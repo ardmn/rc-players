@@ -37,13 +37,29 @@ package final class RemoteWriter {
   /// What a variable was declared as: its kind and its default. Two uses of one name must agree on
   /// both, so an `Int` 1 and a `Double` 1 are different declarations.
   enum VariableDeclaration: Hashable {
-    case float(Float)
+    case float(FloatDefault)
     case string(String)
     case int(Int)
     case visibility(RemoteVisibility)
     case bool(Bool)
     case state(type: String, ordinal: Int)
     case color(RemoteColorValue)
+  }
+  /// A float default, matching another as `Float ==` does (0 matches -0) except that NaN matches
+  /// NaN of any payload, so a name declared with NaN matches itself.
+  struct FloatDefault: Hashable {
+    let value: Float
+
+    init(_ value: Float) { self.value = value }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.value == rhs.value || (lhs.value.isNaN && rhs.value.isNaN)
+    }
+
+    /// Every NaN hashes as `Float.nan`; `Float` itself hashes 0 and -0 alike.
+    func hash(into hasher: inout Hasher) {
+      hasher.combine(value.isNaN ? .nan : value)
+    }
   }
 
   /// The environment the view being written reads.
@@ -223,7 +239,8 @@ package final class RemoteWriter {
       id = newDataID()
       declare(.floatConstant(FloatConstant(id: id, value: literal)))
     case .variable(let name, let defaultValue):
-      id = try variableID(name, .float(defaultValue), type: NamedVariable.float) { id in
+      id = try variableID(name, .float(FloatDefault(defaultValue)), type: NamedVariable.float) {
+        id in
         declare(.floatConstant(FloatConstant(id: id, value: defaultValue)))
       }
     case .unary, .binary:

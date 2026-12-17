@@ -48,6 +48,21 @@ import Testing
       "a state seeded from -0 state reads it as AndroidX stores it", taps: [],
       texts: ["sign 1"]
     ) { AnyRemoteView(NegativeZeroParent()) },
+    // SwiftUI: `State(initialValue: (x < 0) || (x > 1))` with x = NaN is false (b8 NanState).
+    StateScenario(
+      "a NaN variable read twice in an initial value is one variable", taps: [],
+      texts: ["inside"]
+    ) { AnyRemoteView(OutsideUnitRange(.nan, .nan)) },
+    StateScenario(
+      "NaN defaults of two payloads under one name are one variable", taps: [],
+      texts: ["inside"]
+    ) {
+      AnyRemoteView(OutsideUnitRange(.nan, Double(Float(nan: 0x200, signaling: false))))
+    },
+    StateScenario(
+      "0 and -0 defaults under one name are one variable, as when read directly", taps: [],
+      texts: ["inside"]
+    ) { AnyRemoteView(OutsideUnitRange(0, -0.0)) },
     StateScenario(
       "states seeded from host variables start from their defaults", taps: [],
       texts: ["host 5 1.50 Guest", "on"]
@@ -146,6 +161,17 @@ import Testing
         SeededTitle(
           RemoteString(RemoteVariable("name", default: "Ada"))
             + RemoteString(RemoteVariable("name", default: "Bo"))))
+    },
+    // b8: the folded read comes first, then a read declares the name with another default.
+    RefusedState(
+      testDescription: "a variable folded first, then read with another default",
+      error: .conflictingVariable(name: "count")
+    ) {
+      AnyRemoteView(
+        RemoteVStack {
+          SeededTitle("child \(RemoteInt(RemoteVariable("count", default: 3)))")
+          RemoteText("host \(RemoteInt(RemoteVariable("count", default: 8)))")
+        })
     },
     RefusedState(
       testDescription: "a variable read elsewhere with another default",
@@ -535,6 +561,25 @@ private struct JoinedTitle: RemoteView {
   }
 
   var body: some RemoteView { RemoteText(title) }
+}
+
+/// State seeded with whether variable `x` lies outside 0...1, read once with each default.
+private struct OutsideUnitRange: RemoteView {
+  @RemoteState private var isOutside: RemoteBool
+
+  init(_ firstDefault: Double, _ secondDefault: Double) {
+    let first = RemoteFloat(RemoteVariable("x", default: firstDefault))
+    let second = RemoteFloat(RemoteVariable("x", default: secondDefault))
+    _isOutside = RemoteState(wrappedValue: (first < 0) || (second > 1))
+  }
+
+  var body: some RemoteView {
+    RemoteIf(isOutside) {
+      RemoteText("outside")
+    } else: {
+      RemoteText("inside")
+    }
+  }
 }
 
 /// A parent with -0 state seeding its child's with the sign of 1 / it.

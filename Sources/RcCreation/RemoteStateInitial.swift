@@ -91,7 +91,7 @@ extension RemoteWriter {
     switch node {
     case .constant(let number): return try Self.finite(number)
     case .variable(let name, let number):
-      try checkVariable(name, .float(number))
+      try checkVariable(name, .float(FloatDefault(number)))
       return Self.stored(number)
     case .state(let slot):
       _ = try stateID(slot)

@@ -669,6 +669,54 @@ import Testing
     #expect(try visibility() == NativeSwiftVisibility.gone)
   }
 
+  /// Float defaults of one name match as `Float ==` matches them, and NaN matches NaN of any
+  /// payload: the reads are one variable, declared with the first read's default.
+  @Test(arguments: [
+    FloatDefaults("NaN twice", .nan, .nan),
+    FloatDefaults(
+      "NaN of two payloads", .nan, Double(Float(nan: FloatDefaults.otherPayload, signaling: false))),
+    FloatDefaults("0 then -0", 0, -0.0),
+    FloatDefaults("-0 then 0", -0.0, 0),
+  ])
+  func floatVariableWithMatchingDefaultsIsOneVariable(_ defaults: FloatDefaults) throws {
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteColor.red.frame(width: RemoteFloat(RemoteVariable("x", default: defaults.first)))
+        RemoteColor.red.frame(width: RemoteFloat(RemoteVariable("x", default: defaults.second)))
+      }
+    }
+
+    let operations = try WireDocument.load(from: document.encode()).operations
+    let variables = operations.compactMap { operation -> NamedVariable? in
+      if case .namedVariable(let variable) = operation { variable } else { nil }
+    }
+    let variable = try #require(variables.first)
+    let defaultWritten = operations.compactMap { operation -> Float? in
+      if case .floatConstant(let constant) = operation, constant.id == variable.varId {
+        constant.value
+      } else {
+        nil
+      }
+    }
+
+    #expect(variables.map(\.name) == ["x"])
+    #expect(defaultWritten.map(\.bitPattern) == [Float(defaults.first).bitPattern])
+  }
+
+  /// Matching float defaults hash alike, as `Hashable` requires of equal values.
+  @Test(arguments: [
+    FloatDefaults(
+      "NaN of two payloads", .nan, Double(Float(nan: FloatDefaults.otherPayload, signaling: false))),
+    FloatDefaults("0 and -0", 0, -0.0),
+  ])
+  func matchingFloatDefaultsHashAlike(_ defaults: FloatDefaults) {
+    let first = RemoteWriter.FloatDefault(Float(defaults.first))
+    let second = RemoteWriter.FloatDefault(Float(defaults.second))
+
+    #expect(first == second)
+    #expect(first.hashValue == second.hashValue)
+  }
+
   @Test func boolAndIntVariablesWithOneNameConflict() {
     let document = RemoteDocument(width: 100, height: 100) {
       RemoteVStack {
@@ -678,5 +726,19 @@ import Testing
       }
     }
     #expect(throws: RemoteEncodingError.conflictingVariable(name: "x")) { try document.encode() }
+  }
+}
+
+/// Two defaults read under one variable name.
+struct FloatDefaults: Sendable, CustomTestStringConvertible {
+  /// A quiet NaN payload other than `Float.nan`'s, which a `Double` keeps.
+  static let otherPayload: UInt32 = 0x200
+
+  let testDescription: String
+  let first: Double
+  let second: Double
+
+  init(_ testDescription: String, _ first: Double, _ second: Double) {
+    (self.testDescription, self.first, self.second) = (testDescription, first, second)
   }
 }
