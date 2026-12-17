@@ -124,6 +124,13 @@ extension RemoteWriter {
     return text.string
   }
 
+  /// The UTF-8 length of two texts joined, saturating at `Int.max`: doubling oversized text
+  /// passes `Int.max` on a 32-bit platform such as watchOS, where `+` would trap.
+  static func joinedTextByteCount(_ left: Int, _ right: Int) -> Int {
+    let (byteCount, overflow) = left.addingReportingOverflow(right)
+    return overflow ? .max : byteCount
+  }
+
   /// `root`'s value at load. An explicit stack in place of recursion, so an expression of any
   /// depth folds; each node's operands fold left to right before it, as they are written.
   private func fold(_ root: FoldNode) throws(RemoteEncodingError) -> FoldValue {
@@ -218,9 +225,10 @@ extension RemoteWriter {
       return .string(operands[0].float.map(format.text))
     case .string(.concatenation):
       if let left = operands[0].textByteCount, let right = operands[1].textByteCount,
-        left + right > WireLimits.maxStringSize
+        case let byteCount = Self.joinedTextByteCount(left, right),
+        byteCount > WireLimits.maxStringSize
       {
-        return .oversizedText(byteCount: left + right)
+        return .oversizedText(byteCount: byteCount)
       }
       guard let left = operands[0].string, let right = operands[1].string else {
         return .string(nil)

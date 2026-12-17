@@ -275,6 +275,25 @@ import Testing
     }
   }
 
+  /// Oversized text is measured in UTF-8 bytes, as the limit is: "é" is 2 bytes and "🚀" 4
+  /// (RFC 3629), so 4000 bytes of "a" with both are 4006 bytes, not 4002 characters.
+  @Test func oversizedInitialTextIsMeasuredInUTF8Bytes() {
+    let full = RemoteString(
+      RemoteVariable("full", default: String(repeating: "a", count: WireLimits.maxStringSize)))
+    let accented = RemoteString(RemoteVariable("accented", default: "é"))
+    let refusal = RemoteEncodingError.wire(
+      .lengthOutOfRange(
+        field: "utf8", length: WireLimits.maxStringSize + Self.accentAndRocketBytes, min: nil,
+        max: WireLimits.maxStringSize))
+
+    #expect(throws: refusal) {
+      try RemoteDocument.stateTestScreen { SeededTitle(full + accented + "🚀") }.encode()
+    }
+  }
+
+  /// UTF-8 bytes of "é" (2) and "🚀" (4), RFC 3629.
+  private static let accentAndRocketBytes = 6
+
   /// A variable only an initial value reads is checked but not declared: only the folded value
   /// reaches the wire, so the document is the one a literal initial writes. 5000 such states would
   /// pass AndroidX's 10000 state ids if each variable took ids of its own.

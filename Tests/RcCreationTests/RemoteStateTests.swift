@@ -743,6 +743,18 @@ import Testing
     }
     #expect(throws: RemoteEncodingError.conflictingVariable(name: "x")) { try document.encode() }
   }
+
+  /// Joined text lengths saturate rather than trap: past `Int.max`, reachable on 32-bit
+  /// platforms, the refusal reports `Int.max`; below it, the exact sum.
+  @Test(arguments: [
+    (left: Int.max, right: 1, joined: Int.max),
+    (left: Int.max, right: Int.max, joined: Int.max),
+    (left: Int.max - 1, right: 1, joined: Int.max),
+    (left: WireLimits.maxStringSize, right: 1, joined: WireLimits.maxStringSize + 1),
+  ])
+  func joinedTextLengthSaturates(left: Int, right: Int, joined: Int) {
+    #expect(RemoteWriter.joinedTextByteCount(left, right) == joined)
+  }
 }
 
 /// One or two defaults read under one variable name.
