@@ -1740,9 +1740,14 @@ private fun RenderLayoutNodeContent(
   }
   val bodyContent: @Composable (Modifier, Int) -> Unit = { visibleModifier, shownVisibility ->
     // A collapsible layout that keeps none of its children is GONE itself (AndroidX
-    // `computeVisibleChildren`), which only its measure pass can know.
+    // `computeVisibleChildren`), and so is a `FitBox` none of whose alternatives fits (remote-core
+    // `FitBoxLayout`): only their measure pass can know.
     val collapse =
-      if (node is RcLayoutNode.CollapsibleRow || node is RcLayoutNode.CollapsibleColumn) {
+      if (
+        node is RcLayoutNode.CollapsibleRow ||
+          node is RcLayoutNode.CollapsibleColumn ||
+          node is RcLayoutNode.FitBox
+      ) {
         remember(node) { RcCollapse() }
       } else null
     val effectiveModifier =
@@ -2782,6 +2787,7 @@ private fun RenderLayoutNodeContent(
               sharedElements = { index -> children[index].sharedElementComponents() },
               sharesElements =
                 remember(children) { children.any { it.sharedElementComponents().isNotEmpty() } },
+              alternativeSpec = { index -> children[index].modifiers.animationSpec },
             ) { index ->
               val child = children[index]
               key(rcStableKey(child.componentId)) {
@@ -2840,17 +2846,15 @@ private fun RenderLayoutNodeContent(
                 probes[index].maxIntrinsicWidth(maxHeight) <= maxWidth &&
                   probes[index].maxIntrinsicHeight(maxWidth) <= maxHeight
               }
-            // Nothing fits: remote-core hides the box entirely, and showing the smallest
-            // alternative
-            // is
-            // upstream's answer — a clipped component says more than a blank one. `fitbox_fit`
-            // asserts
-            // the other behaviour (box and child both GONE, geometry retained), which is a separate
-            // change: the box's own gone state is a composition-time value while the fit decision
-            // is
-            // made here, and forcing only the child leaves the box drawing its background.
-            val chosen =
-              fits ?: probes.indices.minByOrNull { probes[it].maxIntrinsicWidth(maxHeight) }
+            // Nothing fits: the box is GONE, and so is every alternative, as remote-core's
+            // `FitBoxLayout` and the `fitbox_fit` gold have it. (AndroidX's embedded Compose player
+            // shows the smallest alternative clipped instead; this player no longer follows it
+            // there.) The verdict is the measure pass's, so it goes through the same [RcCollapse]
+            // a collapsible that kept nothing uses: [goneWhenCollapsed], outside the whole
+            // modifier chain, then declines to place the box, so neither its background nor any
+            // alternative is drawn, and the tree reports it and its children GONE.
+            requireNotNull(collapse).collapse(this, fits == null)
+            val chosen = fits
             // Loose, and the FitBox places the result itself: the switcher wraps the winner, and
             // the
             // box aligns that against its own size the way it always has. Letting the switcher fill

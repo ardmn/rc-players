@@ -339,16 +339,14 @@ outgoing pane's presence at the instant of a switch is part of the format, or ho
 a cross-fading host may differ on.
 **Settled by:** a spec statement on part 2, or golds that leave hidden shared slots out.
 
-## 21. `fitbox_fit`: the two AndroidX players disagree when nothing fits
+## 21. Withdrawn: `fitbox_fit`, a FitBox nothing fits in is hidden
 
 When no alternative fits, remote-core hides the FitBox: the box and its child both report `GONE`,
 and `fitbox_fit` asserts that. AndroidX's embedded Compose player shows the smallest alternative,
 clipped, instead ("Add FitBox shared element transitions using Compose Intrinsics", androidx-main
-`6fb763d3fe4`). The CMP player follows the embedded player, on the view that a clipped component
-says more than a blank one.
-
-**Ask:** say which behaviour the format specifies. If it is hiding, the embedded player should
-change too. If it is either, tag the gold `host-specific`.
+`6fb763d3fe4`). The CMP player used to follow the embedded player. It now follows remote-core and
+the gold: the box and every alternative are `GONE` and nothing is drawn, so `fitbox_fit` passes.
+The embedded player still differs; that is a question for it, not for the corpus.
 
 ## 22. `text_on_circle_stream_alignment` counts a text-on-circle that was never drawn
 
