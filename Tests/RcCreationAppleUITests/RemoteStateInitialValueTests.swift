@@ -119,16 +119,36 @@ import Testing
   @Test(arguments: [
     RefusedState(
       testDescription: "an integer from the clock",
-      error: .unsupportedContent(clockRefusal(declaredAt: ClockCount.declaredAt))
+      error: .unsupportedContent(playTimeRefusal(declaredAt: ClockCount.declaredAt))
     ) { AnyRemoteView(ClockCount()) },
     RefusedState(
       testDescription: "a float from the clock",
-      error: .unsupportedContent(clockRefusal(declaredAt: ClockLevel.declaredAt))
+      error: .unsupportedContent(playTimeRefusal(declaredAt: ClockLevel.declaredAt))
     ) { AnyRemoteView(ClockLevel()) },
     RefusedState(
       testDescription: "text formatting the clock",
-      error: .unsupportedContent(clockRefusal(declaredAt: ClockTitle.declaredAt))
+      error: .unsupportedContent(playTimeRefusal(declaredAt: ClockTitle.declaredAt))
     ) { AnyRemoteView(ClockTitle()) },
+    RefusedState(
+      testDescription: "a clock after literal text",
+      error: .unsupportedContent(playTimeRefusal(declaredAt: SeededTitle.declaredAt))
+    ) { AnyRemoteView(SeededTitle("Hour " + RemoteString(RemoteFloat(.hour)))) },
+    RefusedState(
+      testDescription: "a clock before literal text",
+      error: .unsupportedContent(playTimeRefusal(declaredAt: SeededTitle.declaredAt))
+    ) { AnyRemoteView(SeededTitle(RemoteString(RemoteFloat(.hour)) + " h")) },
+    RefusedState(
+      testDescription: "a sum with a scroll position on the right",
+      error: .unsupportedContent(playTimeRefusal(declaredAt: SeededTitle.declaredAt))
+    ) { AnyRemoteView(SeededTitle(RemoteString(1 + RemoteScrollPosition().offset))) },
+    RefusedState(
+      testDescription: "a division with a canvas size on the left",
+      error: .unsupportedContent(playTimeRefusal(declaredAt: SeededTitle.declaredAt))
+    ) { () -> AnyRemoteView in
+      var width: RemoteFloat = 0
+      _ = RemoteCanvas { _, size in width = size.width }
+      return AnyRemoteView(SeededTitle(RemoteString(width / 2)))
+    },
   ])
   func valueOnlyThePlayerKnowsIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
@@ -559,7 +579,7 @@ private struct StorageOwner: RemoteView {
 }
 
 /// The refusal of a state declared at `declaredAt` that starts from a value the player computes.
-private func clockRefusal(declaredAt: String) -> String {
+private func playTimeRefusal(declaredAt: String) -> String {
   "RemoteState declared at \(declaredAt) starts from a time-varying value (the clock, a "
     + "canvas's size or a scroll position) that no document operation captures at load"
 }
@@ -735,6 +755,7 @@ private struct SeededLevel: RemoteView {
 private struct SeededTitle: RemoteView {
   @RemoteState private var title: RemoteString
 
+  static let declaredAt = "\(#fileID):\(#line + 1)"
   init(_ seed: RemoteString) { _title = RemoteState(wrappedValue: seed) }
 
   var body: some RemoteView { RemoteText(title) }
