@@ -454,6 +454,8 @@ jobs:
       # it from ANDROID_HOME. The published stack's `commonTest` also runs on the Android host JVM
       # (`testAndroidHostTest`); compose's run under Robolectric's native graphics, which is where
       # its `androidMain` drawing — and a sample of the remote-m3 catalog — renders.
+      # `:rc-player-aot-gradle-plugin:functionalTest` publishes the player stack, the compiler and the
+      # plugin to `build/local-build-repo`, then runs a library and a consumer as nested builds.
       - name: Run the JVM and Android player suites
         run: |
           ./gradlew \
@@ -490,6 +492,10 @@ jobs:
             :rc-player-profile:test \
             :rc-player-desktop:test \
             :rc-codegen:check \
+            :rc-player-aot:test \
+            :rc-player-aot:checkKotlinAbi \
+            :rc-player-aot-sample:test \
+            :rc-player-aot-gradle-plugin:functionalTest \
             :rc-widget-core:jvmTest \
             :rc-widget-core:testAndroidHostTest \
             :rc-widget-creation:compileAndroidMain \

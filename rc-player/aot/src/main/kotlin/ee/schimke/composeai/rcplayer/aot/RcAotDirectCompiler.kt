@@ -583,13 +583,19 @@ public object RcAotDirectCompiler {
 
     fun floatId(id: Int, scope: Scope): String {
       named[id]?.let { variable ->
-        if (variable.type == RcNamedVariable.FLOAT_TYPE)
+        if (variable.type == RcNamedVariable.FLOAT_TYPE) {
+          // A parameter's default is a constant: a value the document computes is refused rather
+          // than replaced by zero.
+          val definition = definitions[id]
+          if (definition != null && definition !is RcFloatConstant)
+            unsupported("named float $id with a computed value")
           return parameter(
             id,
             variable,
             "Float",
             floatLiteral((definitions[id] as? RcFloatConstant)?.value?.value ?: 0f),
           )
+        }
       }
       return when (val definition = definitions[id]) {
         is RcFloatConstant -> floatLiteral(definition.value.value)
@@ -1122,8 +1128,17 @@ public object RcAotDirectCompiler {
           is RcHeightModifier -> dimension.value
           else -> return ""
         }
-      // The player's `rcChildWeight`: NaN leaves the child unweighted, and Compose throws on a
-      // weight that is not positive, so it becomes the smallest positive one.
+      // The compositional layout (`linearChild`) weighs only a finite, positive weight; anything
+      // else measures the child unweighted.
+      if (header.compositionalMeasure) {
+        if (!value.isNaNEncoded)
+          return if (value.value.isFinite() && value.value > 0f) ".weight(${float(value, scope)})"
+          else ""
+        val weight = float(value, scope)
+        return ".then(($weight).let { w -> if (w.isFinite() && w > 0f) Modifier.weight(w) else Modifier })"
+      }
+      // The player's legacy `rcChildWeight`: NaN leaves the child unweighted, and Compose throws on
+      // a weight that is not positive, so it becomes the smallest positive one.
       if (!value.isNaNEncoded)
         return when {
           value.value.isNaN() -> ""

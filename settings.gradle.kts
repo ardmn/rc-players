@@ -397,11 +397,16 @@ include(":rc-codegen")
 project(":rc-codegen").projectDir = file("rc-codegen")
 
 // Ahead-of-time `.rc` documents: the build-time compiler that turns a document into a Kotlin player
-// function, and the sample that compiles corpus documents with it and measures the options. Neither
-// is published. See docs/design/RC_AOT_PLAYER.md.
+// function, the Gradle plugin that runs it in another project's build (both published), and the
+// sample that compiles corpus documents with it and measures the options (not published). See
+// docs/design/RC_AOT_PLAYER.md.
 include(":rc-player-aot")
 
 project(":rc-player-aot").projectDir = file("rc-player/aot")
+
+include(":rc-player-aot-gradle-plugin")
+
+project(":rc-player-aot-gradle-plugin").projectDir = file("rc-player/aot-gradle-plugin")
 
 include(":rc-player-aot-sample")
 

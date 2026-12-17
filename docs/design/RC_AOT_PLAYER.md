@@ -4,22 +4,35 @@ An app that ships `.rc` documents in its build (cards, tiles, widgets it renders
 assets) knows every document at build time. This note looks at what compiling those documents
 ahead of time can buy, measures the options, and records the choice:
 
-- **`bytes` mode (the default):** each document becomes a Kotlin file with a `@Composable` function
-  that plays it through the normal `RcComposePlayer`, plus an index of every compiled document.
-  It shares all of the player and is what to use today.
-- **`direct` mode (proof of concept):** each document becomes plain Compose UI (`Box`, `Row`,
-  `BasicText`, `drawWithCache`) with no player library behind it. Faster and much smaller, but it is a
-  second implementation of the document semantics and covers about 74% of the corpus.
+- **`player` mode (`bytes` in the compiler, the default):** each document becomes a Kotlin file with
+  a `@Composable` function that plays it through the normal `RcComposePlayer`, plus an index of
+  every compiled document. It shares all of the player and plays every document.
+- **`compose` mode (`direct` in the compiler):** each document becomes plain Compose UI (`Box`,
+  `Row`, `BasicText`, `drawWithCache`) with no player library behind it. Faster and much smaller,
+  but it is a second implementation of the document semantics and covers about 74% of the corpus.
+
+Both ship, through the `ee.schimke.composeai.rc-player-aot` Gradle plugin, so a library can compile
+its documents and publish the result as ordinary Kotlin API. Which one to pick:
+
+- **Use `player` when the app plays other documents too** — streamed, downloaded, or more than a
+  handful of its own. The player is already in the app, so each compiled document costs about its
+  own size, and it plays everything the format can say.
+- **Use `compose` when the app plays one or two documents and nothing else.** Then the player
+  libraries (~2.6 MB) exist only for those documents, and compiling them to Compose removes them,
+  with a third less cold start. A document it cannot compile fails the build, so move that one to
+  a `player` set.
 
 ## The modules
 
 | Module | What it is |
 | --- | --- |
-| `rc-player/aot` (`:rc-player-aot`) | The compiler: `RcAotCompiler` (`bytes`/`document` modes), `RcAotDirectCompiler` (`direct`), and the `RcAotMain` command line a build runs. JVM only; build-time code. |
+| `rc-player/aot` (`ee.schimke.composeai:rc-player-aot`) | The compiler: `RcAotCompiler` (`bytes`/`document` modes), `RcAotDirectCompiler` (`direct`), and the `RcAotMain` command line a build runs. JVM only; build-time code. |
+| `rc-player/aot-gradle-plugin` (`ee.schimke.composeai:rc-player-aot-gradle-plugin`, plugin id `ee.schimke.composeai.rc-player-aot`) | Runs the compiler in a user's build and adds the players to its Kotlin sources. |
 | `rc-player/aot-sample` (`:rc-player-aot-sample`) | Compiles ten corpus documents in every mode into `build/generated/rcAot/<variant>`, tests them, and measures them. |
 
 ```
-RcAotMain --package=<p> --out=<dir> [--mode=bytes|document|direct] [--optimize=true|false] <.rc>...
+RcAotMain --package=<p> --out=<dir> [--mode=bytes|document|direct] [--optimize=true|false]
+          [--visibility=public|internal] [--strict=true|false] <.rc>...
 ```
 
 For each document `appcard__ideal.rc` it writes `AppcardIdealRc.kt` with an
@@ -28,26 +41,62 @@ values, `document`, `prepared`) and `@Composable fun AppcardIdealRc(modifier, th
 onEvent)`. `RcAotDocuments.kt` indexes them (`build`, `prepared`, `players`), which is what a
 baseline-profile journey walks.
 
-### Wiring it into an app
+### The Gradle plugin
 
 ```kotlin
-val rcAotCompiler by configurations.creating
-dependencies { rcAotCompiler(project(":rc-player-aot")) }
+plugins {
+  kotlin("multiplatform") // or kotlin("jvm"), kotlin("android")
+  id("org.jetbrains.kotlin.plugin.compose")
+  id("ee.schimke.composeai.rc-player-aot") version "<version>"
+}
 
-val generateRcAot by tasks.registering(JavaExec::class) {
-  classpath = rcAotCompiler
-  mainClass = "ee.schimke.composeai.rcplayer.aot.RcAotMain"
-  val docs = fileTree("src/main/rc") { include("**/*.rc") }
-  val out = layout.buildDirectory.dir("generated/rcAot")
-  inputs.files(docs); outputs.dir(out)
-  argumentProviders += CommandLineArgumentProvider {
-    listOf("--package=com.example.rc", "--out=${out.get().asFile}") + docs.files.map { it.path }
+rcAot {
+  documentSets {
+    register("cards") {          // the .rc files in src/rc/cards
+      packageName = "com.example.cards"
+      // mode = "player" is the default
+    }
+    register("badge") {          // the .rc files in src/rc/badge
+      packageName = "com.example.badge"
+      compose()                  // mode = "compose"
+      visibility = "internal"    // wrap it in your own API rather than publishing it
+    }
   }
 }
-kotlin.sourceSets.main { kotlin.srcDir(generateRcAot) }
 ```
 
-And in the baseline-profile generator, compose every entry once:
+Each set gets a `generate<Name>RcAot` task. Its output is a source directory of the project's
+Kotlin main source set — `commonMain` under Kotlin Multiplatform (the generated code uses no JVM
+API), `main` under Kotlin JVM or Android — so the players compile, ship and publish with the rest of
+the project. Every generated declaration states its visibility and type, so a library under
+`explicitApi()` takes them as they are.
+
+- **`player` sets** add `ee.schimke.composeai:rc-player-compose` to the source set's `api`
+  dependencies, because the generated functions name its types (`RcPlayerTheme`, `RcNamedValue`,
+  `RcPreparedDocument`). Its version defaults to the one released with the plugin
+  (`rcAot.playerVersion`); `rcAot.addPlayerDependency = false` leaves it to the build, for one that
+  aligns it through `rc-players-bom`.
+- **`compose` sets** depend on nothing of this project's. The project brings Compose `foundation`
+  itself, as any Compose library does. A document the compiler cannot compile fails the build with
+  its name and the feature that stopped it, for example
+  `appcard__ideal__default__compact.rc: layout Image`.
+- **The compiler** runs in its own JVM from the `rcAotCompiler` configuration, which defaults to
+  `ee.schimke.composeai:rc-player-aot` at the plugin's version (`rcAot.compilerVersion`). Out of
+  process so neither the player stack nor the compiler's Kotlin runtime lands on Gradle's
+  classpath beside the build's own Kotlin plugin. The task is cacheable; documents are keyed by
+  name and content, because the name is the function's name.
+- **Consumers** of the published library need neither the plugin nor the `.rc` files: they depend
+  on the library and call `CardsHeroRc(modifier)`.
+
+The plugin is built for the Kotlin that Gradle 9.0 embeds, so it loads in Gradle 9 builds whatever
+Kotlin they compile with. `RcAotPluginFunctionalTest` is the round trip: it publishes the player
+stack, the compiler and the plugin to the root build's `build/local-build-repo`, applies the plugin
+by id and version to a library under `explicitApi()` with one set in each mode, publishes the
+library, and renders both components from a consumer build that knows nothing of the plugin. It
+also checks that a document `compose` refuses fails the build by name, and that `internal` sets
+publish nothing.
+
+In the baseline-profile generator, compose every entry of a set's index once:
 
 ```kotlin
 RcAotDocuments.players.forEach { (name, player) -> /* show player(Modifier) and wait a frame */ }
@@ -181,10 +230,11 @@ checkbox changes the direct drawing and leaves it matching the player's
   a named, typed player function and an index a baseline-profile journey can walk, makes frames
   ~18% cheaper, costs about the size of the `.rc` file, and has nothing to keep in step with the
   player. `document` mode stays available but has no measured win and doubles the code.
-- **Keep `direct` as a proof of concept.** It is the only option that removes real cost (no player
-  libraries, a third less cold start), so it is worth pursuing for apps with a small, fixed set of
-  simple documents — but only behind the fidelity test, with the player as the fallback for what it
-  refuses, and with the understanding that each feature it learns is a second copy of the player's
+- **Ship `direct` too, as the plugin's `compose` mode, for apps with one or two documents.** It is
+  the only option that removes real cost (no player libraries, a third less cold start), so it is
+  worth having for an app with a small, fixed set of simple documents — behind the fidelity test,
+  failing the build for what it refuses so a library never ships a component that silently fell
+  back, and with the understanding that each feature it learns is a second copy of the player's
   semantics. The next steps would be animated floats (`remember` + time), `Image`, and graphics
   layers, which together cover most of the remaining refusals.
 
@@ -195,3 +245,5 @@ checkbox changes the direct drawing and leaves it matching the player's
 - `RcAotRoundTripTest`: every variant's compiled documents equal the decoded (or optimized) ones,
   operation by operation and as encoded bytes.
 - `RcAotDirectFidelityTest`: every direct document within 1% of the player's pixels.
+- `RcAotPluginFunctionalTest` (`:rc-player-aot-gradle-plugin:functionalTest`): the plugin applied to
+  a library and the library consumed, as above.
