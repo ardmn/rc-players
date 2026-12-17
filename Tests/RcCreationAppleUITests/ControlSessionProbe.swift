@@ -22,16 +22,15 @@ struct ControlSessionProbe {
     try session.snapshot().root.shownTexts
   }
 
-  /// Taps the `occurrence`th shown control titled `title`, counting from 0.
-  func tap(_ title: String, occurrence: Int = 0) throws {
-    let matches = try shownControls().filter { self.title(of: $0) == title }
-    guard matches.indices.contains(occurrence) else {
-      throw ProbeError.noControl(title: title, occurrence: occurrence)
+  /// Taps the first shown control titled `title`.
+  func tap(_ title: String) throws {
+    guard let control = try shownControls().first(where: { self.title(of: $0) == title }) else {
+      throw ProbeError.noControl(title: title)
     }
-    _ = try session.click(componentID: matches[occurrence].componentID, timeSeconds: 0)
+    _ = try session.click(componentID: control.componentID, timeSeconds: 0)
   }
 
-  enum ProbeError: Error { case noControl(title: String, occurrence: Int) }
+  enum ProbeError: Error { case noControl(title: String) }
 
   /// What VoiceOver reads first for `control`: its accessibility label, or the first text inside.
   private func title(of control: NativeSwiftNodeSnapshot) -> String? {
