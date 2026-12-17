@@ -119,7 +119,7 @@ import Testing
 
   /// The value a tap or a host last wrote to `name` as an integer, if any.
   private func writtenInteger(_ name: String, in session: NativeSwiftDocumentSession) -> Int? {
-    session.writtenNamedValues().compactMap { written in
+    session.writtenNamedValues().compactMap { (written) -> Int? in
       guard written.name == name, case .integer(let integer, _) = written.value else { return nil }
       return integer
     }.last
