@@ -87,6 +87,14 @@ private enum FoldValue {
   case integer(Int32?)
   case float(Float?)
   case string(String?)
+  /// Text past the text limit, kept as its UTF-8 length only, so joining it again copies nothing.
+  case oversizedText(byteCount: Int)
+
+  /// The UTF-8 length of known or oversized text, `nil` where the text is unknown until play.
+  var textByteCount: Int? {
+    if case .oversizedText(let byteCount) = self { return byteCount }
+    return string?.utf8.count
+  }
 
   var integer: Int32? { if case .integer(let integer) = self { integer } else { nil } }
   var float: Float? { if case .float(let float) = self { float } else { nil } }
@@ -107,7 +115,13 @@ extension RemoteWriter {
 
   /// The text `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteString.Node) throws(RemoteEncodingError) -> String? {
-    try fold(.string(node)).string
+    let text = try fold(.string(node))
+    if case .oversizedText(let byteCount) = text {
+      throw RemoteEncodingError.wire(
+        .lengthOutOfRange(
+          field: "utf8", length: byteCount, min: nil, max: WireLimits.maxStringSize))
+    }
+    return text.string
   }
 
   /// `root`'s value at load. An explicit stack in place of recursion, so an expression of any
@@ -203,6 +217,11 @@ extension RemoteWriter {
         integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)
       return .string(operands[0].float.map(format.text))
     case .string(.concatenation):
+      if let left = operands[0].textByteCount, let right = operands[1].textByteCount,
+        left + right > WireLimits.maxStringSize
+      {
+        return .oversizedText(byteCount: left + right)
+      }
       guard let left = operands[0].string, let right = operands[1].string else {
         return .string(nil)
       }

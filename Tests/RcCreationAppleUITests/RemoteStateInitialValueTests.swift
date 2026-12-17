@@ -257,6 +257,24 @@ import Testing
     }
   }
 
+  /// Text doubled past the 4000-byte limit is refused with its whole UTF-8 length, as a literal
+  /// text of that length is: a 4000-byte host text doubled 14 times is 65 536 000 bytes. A host
+  /// text, since `+` joins two literal texts as it builds them.
+  @Test func oversizedInitialTextIsRefusedWithItsWholeLength() {
+    let doublings = 14
+    let full = RemoteString(
+      RemoteVariable("full", default: String(repeating: "x", count: WireLimits.maxStringSize)))
+    let doubled = (0..<doublings).reduce(full) { text, _ in text + text }
+    let refusal = RemoteEncodingError.wire(
+      .lengthOutOfRange(
+        field: "utf8", length: WireLimits.maxStringSize << doublings, min: nil,
+        max: WireLimits.maxStringSize))
+
+    #expect(throws: refusal) {
+      try RemoteDocument.stateTestScreen { SeededTitle(doubled) }.encode()
+    }
+  }
+
   /// A variable only an initial value reads is checked but not declared: only the folded value
   /// reaches the wire, so the document is the one a literal initial writes. 5000 such states would
   /// pass AndroidX's 10000 state ids if each variable took ids of its own.
@@ -355,6 +373,23 @@ import Testing
     }
 
     #expect(declaredDefaults == [(-0.0 as Float).bitPattern])
+  }
+
+  /// The writer reads a concatenation left to right. AndroidX sees one variable with the first
+  /// spelling, so the same name read twice contributes 2 + 2 bytes, not 3 + 3.
+  @Test func firstReadInsideOneFoldDeterminesTheSpelling() throws {
+    let first = RemoteString(RemoteVariable("name", default: SpellingOrder.composed))
+    let second = RemoteString(RemoteVariable("name", default: SpellingOrder.decomposed))
+    let expectedPrefix = SpellingOrder.composed + SpellingOrder.composed
+    let suffix = String(repeating: "x", count: 4000 - expectedPrefix.utf8.count)
+    let document = RemoteDocument.stateTestScreen {
+      SeededTitle(first + second + RemoteString(suffix))
+    }
+
+    let texts = try ControlSessionProbe(document).texts()
+
+    #expect(texts == [expectedPrefix + suffix])
+    #expect(texts.first.map { Array($0.utf8) } == Array((expectedPrefix + suffix).utf8))
   }
 
   /// The initial text is measured in the first read's spelling: two bytes of "é" and 3998 more
