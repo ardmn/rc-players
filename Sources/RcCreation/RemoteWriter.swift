@@ -161,7 +161,7 @@ package final class RemoteWriter {
     declare declareValue: (Int32) -> Void
   ) throws(RemoteEncodingError) -> Int32 {
     try checkVariable(name, declaration)
-    if let id = variableIDs[name] { return id }
+    if let declaredID = variableIDs[name] { return declaredID }
     let id = newDataID()
     declareValue(id)
     declare(.namedVariable(NamedVariable(varId: id, varType: type, name: name)))
