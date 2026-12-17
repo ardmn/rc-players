@@ -1668,6 +1668,7 @@ private fun RenderLayoutNodeContent(
   val inspecting = LocalRcInspection.current
   // Under inspection, whether an enclosing component is INVISIBLE: see [LocalRcInvisibleAncestor].
   val invisibleAncestor = inspecting && LocalRcInvisibleAncestor.current
+  val clicksDeclinedAbove = LocalRcClicksDeclined.current
   val componentCoordinates = LocalRcComponentCoordinates.current
   // The modifiers a `StateLayout` actually applies — it drops its own fill and padding, see its
   // branch below. Derived here rather than in the branch so the reported content inset describes
@@ -1737,7 +1738,7 @@ private fun RenderLayoutNodeContent(
       }
     }
   }
-  val bodyContent: @Composable (Modifier) -> Unit = { visibleModifier ->
+  val bodyContent: @Composable (Modifier, Int) -> Unit = { visibleModifier, shownVisibility ->
     // A collapsible layout that keeps none of its children is GONE itself (AndroidX
     // `computeVisibleChildren`), which only its measure pass can know.
     val collapse =
@@ -1767,8 +1768,8 @@ private fun RenderLayoutNodeContent(
           node,
           when {
             collapse?.collapsed == true -> 0
-            invisibleAncestor && visibility == 1 -> 2
-            else -> visibility
+            invisibleAncestor && shownVisibility == 1 -> 2
+            else -> shownVisibility
           },
           inspecting,
           contentInset,
@@ -1875,7 +1876,7 @@ private fun RenderLayoutNodeContent(
               }
             }
           }
-          if (visibility == 2) Box(effectiveModifier) { content() } else content()
+          if (shownVisibility == 2) Box(effectiveModifier) { content() } else content()
         }
         is RcLayoutNode.Canvas ->
           Box(
@@ -2885,14 +2886,17 @@ private fun RenderLayoutNodeContent(
         }
       }
   }
-  val body: @Composable (Modifier) -> Unit = { visibleModifier ->
+  // `shownVisibility` is what the component is shown as, which an exit animation holds at VISIBLE
+  // until it has played (see [RcVisibilityTransition]); `visibility` is where it is going.
+  val body: @Composable (Modifier, Int) -> Unit = { visibleModifier, shownVisibility ->
     CompositionLocalProvider(
       LocalRcContentInsetProbe provides insetProbe,
       LocalRcPressProbe provides pressProbe,
       LocalRcViewport provides (ownViewport ?: LocalRcViewport.current),
-      LocalRcInvisibleAncestor provides (inspecting && (invisibleAncestor || visibility == 2)),
+      LocalRcInvisibleAncestor provides (inspecting && (invisibleAncestor || shownVisibility == 2)),
+      LocalRcClicksDeclined provides (clicksDeclinedAbove || shownVisibility == 2),
     ) {
-      bodyContent(visibleModifier)
+      bodyContent(visibleModifier, shownVisibility)
     }
   }
   // A component's visibility can only change when it carries a visibility modifier, which reads a
@@ -2910,13 +2914,13 @@ private fun RenderLayoutNodeContent(
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
   if (node is RcLayoutNode.Content) {
     if (visibility == 0) goneReport()
-    else body(if (visibility == 2) modifier.alpha(0f) else modifier)
+    else body(if (visibility == 2) modifier.alpha(0f) else modifier, visibility)
   } else {
     if (visibilityFixed) {
       // No wrapper: the component itself is the child its parent orders, and it already carries
       // its own `zIndex` from its modifier chain. Adding it here as well would sum the two.
       if (visibility == 0) goneReport()
-      else body(if (visibility == 2) boundsModifier.alpha(0f) else boundsModifier)
+      else body(if (visibility == 2) boundsModifier.alpha(0f) else boundsModifier, visibility)
     } else {
       RcVisibilityTransition(
         visibility = visibility,
@@ -4278,6 +4282,7 @@ private fun Modifier.applyComponentModifiers(
 
   var pressHandlersApplied = false
   val pressProbe = LocalRcPressProbe.current?.takeIf { it.modifiers === modifiers }
+  val clicksDeclined = LocalRcClicksDeclined.current
 
   /**
    * Appends the component's click and touch-action handlers, once, where the first of them is
@@ -4305,7 +4310,12 @@ private fun Modifier.applyComponentModifiers(
     // asks for a ripple, and Compose's default indication would wash the component on press, hover
     // and focus. When it does ask, the clickable's presses reach the ripple's `Indication` through
     // `pressInteractions`.
-    if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
+    if (clicksDeclined) {
+      // Not visible, itself or through an ancestor: AndroidX's click modifiers decline the press
+      // (`ClickModifierOperation.onClick` returns false unless `component.isVisible()`), and it
+      // falls through to whatever is below. No handler at all, so Compose's hit test passes the
+      // press on to the next sibling down rather than stopping at a disabled one.
+    } else if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
     } else if (modifiers.clicks.isNotEmpty()) {
       handled =
@@ -5899,8 +5909,13 @@ private fun reportClickAction(
   val haptics = LocalHapticFeedback.current
   var placed by remember { mutableStateOf(false) }
   // Placed once is not placed now: a collapsible layout that kept this component can drop it on a
-  // later measure, and a collapsible that kept nothing is not placed itself.
-  val hidden = LocalRcPlacementGate.current?.hidden == true || collapse?.collapsed == true
+  // later measure, and a collapsible that kept nothing is not placed itself. An INVISIBLE one is
+  // placed, but AndroidX runs no click of a component that is not visible, a programmatic one
+  // included.
+  val hidden =
+    LocalRcPlacementGate.current?.hidden == true ||
+      collapse?.collapsed == true ||
+      LocalRcClicksDeclined.current
   if (placed && !hidden) {
     DisposableEffect(listener, componentId, clicks, state, haptics) {
       // What a tap runs, feedback included: a single-click block taps the keyboard haptic.
@@ -5957,6 +5972,16 @@ private fun RcGoneDescendantsReport(node: RcLayoutNode) {
  * Always false outside inspection.
  */
 private val LocalRcInvisibleAncestor = compositionLocalOf { false }
+
+/**
+ * Whether this component, or one enclosing it, is INVISIBLE, so its click handlers take no press.
+ * AndroidX's click modifiers run only for a visible component (`Component.isVisible()`, which reads
+ * the component's own visibility and its ancestors'), and a press they decline goes on to the
+ * component below, as View's `INVISIBLE` does. A component fading out keeps taking presses until it
+ * has gone: AndroidX holds it VISIBLE for its exit. Unlike [LocalRcInvisibleAncestor] this is not
+ * an inspection seam: it changes what a press does.
+ */
+private val LocalRcClicksDeclined = compositionLocalOf { false }
 
 /** The children a GONE component's subtree holds, its content nodes included. */
 private fun RcLayoutNode.goneSubtreeChildren(): List<RcLayoutNode> =
@@ -10599,13 +10624,16 @@ private fun RcFlatContainer(
   // clickable merges the semantics below it, so its texts are its own rather than the container's.
   val clickables = ArrayList<Pair<RcLayoutNode, ArrayList<RcFlat.Text>>>()
   val ownedTexts = HashMap<Int, ArrayList<RcFlat.Text>>()
-  fun collect(items: List<RcFlat>, owner: ArrayList<RcFlat.Text>?) {
+  fun collect(items: List<RcFlat>, owner: ArrayList<RcFlat.Text>?, declined: Boolean) {
     items.forEach {
       // A gone component has no node on the per-component path, so nothing to say or to tap; an
-      // invisible one is drawn at alpha 0 there, and keeps its semantics and its clicks.
-      if (it !is RcFlat.Hole && it.node.flatVisibility(state) == 0) return@forEach
+      // invisible one is drawn at alpha 0 there, and keeps its semantics, but takes no tap
+      // ([LocalRcClicksDeclined]), nor does anything inside it.
+      val visibility = if (it is RcFlat.Hole) 1 else it.node.flatVisibility(state)
+      if (visibility == 0) return@forEach
+      val hidden = declined || visibility == 2
       val own =
-        if (it !is RcFlat.Hole && it.node.modifiers.clicks.isNotEmpty()) {
+        if (it !is RcFlat.Hole && !hidden && it.node.modifiers.clicks.isNotEmpty()) {
           ArrayList<RcFlat.Text>().also { list ->
             clickables += it.node to ArrayList()
             ownedTexts[it.node.componentId] = list
@@ -10623,11 +10651,11 @@ private fun RcFlatContainer(
             ((sequence.lastOrNull { entry -> entry !is RcFlatTarget } as? RcFlatRun)
                 ?: RcFlatRun().also(sequence::add))
               .texts += it
-        is RcFlat.Group -> collect(it.children, own)
+        is RcFlat.Group -> collect(it.children, own, hidden)
       }
     }
   }
-  collect(flat, null)
+  collect(flat, null, LocalRcClicksDeclined.current)
   clickables.forEach { (node, texts) ->
     ownedTexts[node.componentId]?.let(texts::addAll)
   }
