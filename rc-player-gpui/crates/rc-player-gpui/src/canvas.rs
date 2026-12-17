@@ -1785,6 +1785,8 @@ fn execute_single_draw_command(
                 let font_size = (font_size_doc * scale * ctx.matrix.avg_scale()).max(6.0);
                 let color = resolve_paint_color(paint, snap);
                 let mut angle = start_rad;
+                let mut total_w = 0.0f32;
+                let mut glyphs = Vec::new();
                 for ch in text.chars() {
                     let s = ch.to_string();
                     let run = TextRun {
@@ -1816,6 +1818,9 @@ fn execute_single_draw_command(
                     let cy_g = cy_v + r_v * mid.sin();
                     let gx = cx_g - adv_doc * 0.5;
                     let gy = cy_g;
+                    // GPUI paints these glyphs upright, so the trace reports them at 0°: what is
+                    // drawn, not the tangent a rotating player would turn them to.
+                    glyphs.push((gx, gy, 0.0));
                     let pt = ctx.to_pt(scale, gx, gy);
                     let origin = point(pt.x, pt.y - shaped.ascent);
                     let line_height = unleaded_line_height(&shaped);
@@ -1825,6 +1830,29 @@ fn execute_single_draw_command(
                         line_height,
                     });
                     angle += adv_doc / r_v;
+                    total_w += adv_doc;
+                }
+                // Every glyph drawn above is reported, as the other text operations report theirs,
+                // so `total_glyphs` and `glyph_runs` describe the frame rather than under-count it.
+                if !snap.runtime.borrow().freeze_simulation {
+                    let (first_x, first_y, _) = glyphs[0];
+                    snap.runtime.borrow_mut().text_runs.push(RcTextRunRecord {
+                        kind: "circle",
+                        glyph_count: glyphs.len(),
+                        text,
+                        anchor_x: first_x,
+                        anchor_y: first_y,
+                        draw_x: first_x,
+                        draw_y: first_y,
+                        width: total_w,
+                        height: font_size_doc,
+                        ascent: font_size_doc * 0.8,
+                        descent: font_size_doc * 0.2,
+                        font_size: font_size_doc,
+                        pan_x: 0.0,
+                        pan_y: 0.0,
+                        glyphs,
+                    });
                 }
             }
         }

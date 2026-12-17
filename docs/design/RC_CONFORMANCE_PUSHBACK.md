@@ -360,16 +360,16 @@ player that does draw the circle text reports 8 glyphs and fails. The gold is me
 implementation gap, not the format.
 
 The native Swift player draws the circle text and reports 8. It is left failing on purpose. So
-does the CMP player.
+do the CMP and GPUI players.
 
 **Patch set 9.** The `Stub` name is gone: `ops:present` now expects `DrawTextOnCircle`. The gold's
 description and `known_unimplemented` now say outright that it counts only the trailing
 `DrawTextOnPath` glyphs, because opcode 57 sits in `Operations.getAllKnownOperations` rather than in
 `PROFILE_ANDROIDX_OPS`. The same description says `AndroidPaintContext` and the View player render
-it. The glyph count (2) and the single glyph run are unchanged. The GPUI player passes, but not
-because it skips the op. It draws the circle text and does not record those glyphs in its
-`glyph_runs` / `total_glyphs` trace, so its trace under-reports what it draws. That is not evidence
-for the gold.
+it. The glyph count (2) and the single glyph run are unchanged. The GPUI player used to pass, but not
+because it skipped the op: it drew the circle text and left those glyphs out of its `glyph_runs` /
+`total_glyphs` trace. Its trace now records them, so it reports 8 glyphs in two runs and fails like
+the others. No player that records what it draws passes this gold.
 **Ask:** regenerate the gold from a player that implements `DRAW_TEXT_ON_CIRCLE`, or drop the glyph
 count and the single glyph run from its checks.
 **Settled by:** a regenerated gold.

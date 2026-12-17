@@ -681,3 +681,57 @@ fn a_glyph_missing_from_the_outlines_is_drawn_upright_instead_of_dropped() {
         "the snowman must be drawn upright above its baseline origin (194, 30), found {ink} ink pixels"
     );
 }
+
+/// `DrawTextOnCircle` glyphs are recorded in the trace like every other text operation's, so
+/// `total_glyphs` and `glyph_runs` report what is drawn. The document is the corpus's
+/// `text_on_circle_stream_alignment` (AndroidX, Apache 2.0): "CIRCLE" on a circle, then "OK" along
+/// a path, eight glyphs in all.
+#[test]
+fn text_on_a_circle_is_recorded_in_the_trace() {
+    const DOCUMENT: &[&str] = &[
+        "AASMAAEAAAABAAAAAAAAAAQABQAEAAABkAAGAAQAAAGQDAkAIwAAAB90ZXh0X29uX2NpcmNsZV9zdHJlYW1fYWxp",
+        "Z25tZW50AA4ABAAAAgHI/////s3////9/////xAAAAABf8AAAEMAAAABf8AAAMn////8z/////soAAAABQAAAAT/",
+        "AAAAAAAACAAAAAFBwAAAZgAAACoAAAAGQ0lSQ0xFOQAAACpDSAAAQ0gAAEKgAAAAAAAAAAAAAAEBnwAAACtBoAAA",
+        "Q7QAAKAAAAArAAAABf+AAAsAAAAAAAAAAEO+AABDtAAAZgAAACwAAAACT0s1AAAALAAAACsAAAAAQKAAANbW1tY=",
+    ];
+    let tmp = std::env::temp_dir().join("rc_gpui_text_on_circle_trace");
+    let _ = std::fs::create_dir_all(&tmp);
+    let mut runner = HeadlessConformanceRunner::new().expect("headless GPUI runner");
+    let job = ConformanceJob {
+        document: DOCUMENT.concat(),
+        output: tmp.to_string_lossy().into_owned(),
+        font_path: None,
+        text_metrics: Some("ahem".to_string()),
+        density: 1.0,
+        animations_enabled: false,
+        values: ValueRequests::default(),
+        frames: vec![FrameRequest {
+            id: "initial".to_string(),
+            width: 400,
+            height: 400,
+            time: 0.0,
+            wall_clock: None,
+            theme: None,
+            reset_doc: false,
+            capture_raster: false,
+            repaint: true,
+            paint_frames: Some(1),
+            animations_enabled: Some(false),
+            new_steps: Vec::new(),
+        }],
+    };
+    let res = runner.execute_job(&job);
+    let records = &res["frames"][0]["records"];
+    let runs = records["glyph_runs"].as_array().expect("glyph_runs array");
+    let circle = runs
+        .iter()
+        .find(|r| r["text"] == "CIRCLE")
+        .unwrap_or_else(|| panic!("no glyph run for the circle text in {runs:?}"));
+    assert_eq!(circle["glyphCount"], 6, "{circle:?}");
+    assert!(
+        runs.iter()
+            .any(|r| r["text"] == "OK" && r["glyphCount"] == 2),
+        "the path text must still be recorded after the circle op: {runs:?}"
+    );
+    assert_eq!(records["total_glyphs"], 8, "{records:?}");
+}
