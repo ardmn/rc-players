@@ -306,6 +306,17 @@ include(":rc-player-baselineprofile")
 
 project(":rc-player-baselineprofile").projectDir = file("rc-player/baselineprofile/generator")
 
+// On-device comparison of the runtime player and both ahead-of-time modes: an app that plays the
+// same documents each way, and the macrobenchmarks (and baseline profile generator) that drive it.
+// Neither is published. See rc-player/aot-benchmark/README.md.
+include(":rc-player-aot-benchmark-app")
+
+project(":rc-player-aot-benchmark-app").projectDir = file("rc-player/aot-benchmark/app")
+
+include(":rc-player-aot-benchmark")
+
+project(":rc-player-aot-benchmark").projectDir = file("rc-player/aot-benchmark/macrobenchmark")
+
 // The conformance lane: scores a player against the AndroidX RemoteCompose conformance corpus and
 // writes the scorecard. Root-level rather than under `rc-player/` because it measures every lane in
 // the repository, the vendored comparison players included, and belongs to none of them.

@@ -45,7 +45,7 @@ baseline-profile journey walks.
 
 ```kotlin
 plugins {
-  kotlin("multiplatform") // or kotlin("jvm"), kotlin("android")
+  kotlin("multiplatform") // or kotlin("jvm"), or com.android.library / application
   id("org.jetbrains.kotlin.plugin.compose")
   id("ee.schimke.composeai.rc-player-aot") version "<version>"
 }
@@ -67,8 +67,10 @@ rcAot {
 
 Each set gets a `generate<Name>RcAot` task. Its output is a source directory of the project's
 Kotlin main source set — `commonMain` under Kotlin Multiplatform (the generated code uses no JVM
-API), `main` under Kotlin JVM or Android — so the players compile, ship and publish with the rest of
-the project. Every generated declaration states its visibility and type, so a library under
+API), `main` under Kotlin JVM — so the players compile, ship and publish with the rest of the
+project. An Android library or app without KMP compiles Kotlin with AGP 9's built-in Kotlin and no
+Kotlin plugin, so there the plugin uses AGP's variant API instead: `generate<Name><Variant>RcAot`
+per variant, added to that variant's Kotlin sources, and `rc-player-compose` goes on `api`. Every generated declaration states its visibility and type, so a library under
 `explicitApi()` takes them as they are.
 
 - **`player` sets** add `ee.schimke.composeai:rc-player-compose` to the source set's `api`
@@ -93,7 +95,9 @@ Kotlin they compile with. `RcAotPluginFunctionalTest` is the round trip: it publ
 stack, the compiler and the plugin to the root build's `build/local-build-repo`, applies the plugin
 by id and version to a library under `explicitApi()` with one set in each mode, publishes the
 library, and renders both components from a consumer build that knows nothing of the plugin. It
-also checks that a document `compose` refuses fails the build by name, and that `internal` sets
+does the same for an Android library under AGP 9 (its release AAR carries both sets, and an Android
+consumer compiles against the published coordinates; skipped without an Android SDK). It also
+checks that a document `compose` refuses fails the build by name, and that `internal` sets
 publish nothing.
 
 In the baseline-profile generator, compose every entry of a set's index once:
@@ -101,6 +105,41 @@ In the baseline-profile generator, compose every entry of a set's index once:
 ```kotlin
 RcAotDocuments.players.forEach { (name, player) -> /* show player(Modifier) and wait a frame */ }
 ```
+
+### Custom components
+
+A document's `LAYOUT_CUSTOM` components — host-rendered slots named by a config string — compile
+in both modes.
+
+- **`player`** names each config in the document object (`CardsHeroRcDocument.Components.SAMPLE_CARD
+  = "sample:card"`) and takes the host's `customComponents: RcCustomComponentRegistry`, passed to
+  `RcComposePlayer` as a runtime host would.
+- **`compose`** takes one renderer per config as a parameter,
+  `card: @Composable (RcAotCustomComponent, Modifier) -> Unit = { _, _ -> }`, so a missing renderer
+  is a compile-time choice rather than a lookup. `RcAotCustomComponent` (in the package's support
+  file) has the player's `RcCustomComponent` reads — `float`, `integer`, `color`, `text`,
+  `hasProperty`, `childCount`, `Child`/`Children`, `customChild` — with properties resolved where the
+  component composes, so one renderer serves both modes through a thin adapter. Return channels
+  (`FLOAT_RETURN`, `TEXT_RETURN`, …) are refused: they write document state from the host, which only
+  the player keeps.
+
+`RcAotCustomComponentTest` (`:rc-player-aot-sample`) draws a fixture with a nested custom component
+through one host renderer in each mode; the two drawings are identical.
+
+### Animation: float lists and the clock
+
+`compose` mode compiles `ANIMATION_TIME` as a frame clock (`rcAnimationTime()`, an infinite
+animation, seconds since the first frame) and float lists as private `FloatArray`s read through
+`A_DEREF` and the other array operators. A package's support file declares
+`LocalRcAotAnimationClock`, which pins that clock as `LocalRcAnimationClock` pins the player's, for
+previews and screenshots at a fixed time.
+
+That is what Lottie animations compiled by Horologist's Lottie compiler need: their keyframes are
+tables indexed by the frame the clock reaches. `fixtures/lottie/` in `:rc-player-aot-sample` holds
+three, captured from that compiler (see its README for how and for what the compiler drops), and
+`RcAotLottieTest` checks compose mode draws what the player draws at 0, 0.25, 0.5, 1 and 1.5 s of
+each, and that each animation moves. The catalog corpus has no keyframe lists, so its coverage
+below is unchanged.
 
 ## Options considered
 
@@ -215,6 +254,16 @@ Fidelity against the player (`rcAotCompare -Prc.aot.all=true`): every one of the
 checkbox changes the direct drawing and leaves it matching the player's
 (`RcAotDirectFidelityTest`).
 
+### On device
+
+The numbers above are a desktop JVM's. `rc-player/aot-benchmark` measures the same comparison on
+Android: an app plays the seven sample documents compose mode compiles, eight times over in a list,
+from `.rc` bytes at runtime, through `player` mode and through `compose` mode; macrobenchmarks
+measure cold startup and scrolling frames per mode, with and without the app's baseline profile
+(which its generator collects with the generated code in it). CI assembles it; run it
+on a device with `./gradlew :rc-player-aot-benchmark:connectedBenchmarkReleaseAndroidTest` (see
+its README).
+
 ## Trade-offs
 
 | | bytes + optimize | document | direct |
@@ -235,8 +284,9 @@ checkbox changes the direct drawing and leaves it matching the player's
   worth having for an app with a small, fixed set of simple documents — behind the fidelity test,
   failing the build for what it refuses so a library never ships a component that silently fell
   back, and with the understanding that each feature it learns is a second copy of the player's
-  semantics. The next steps would be animated floats (`remember` + time), `Image`, and graphics
-  layers, which together cover most of the remaining refusals.
+  semantics. It now has the animation clock and float lists (enough for Lottie); the next steps
+  would be animated floats, `Image`, and graphics layers, which together cover most of the
+  remaining corpus refusals.
 
 ## Tests
 
@@ -245,5 +295,8 @@ checkbox changes the direct drawing and leaves it matching the player's
 - `RcAotRoundTripTest`: every variant's compiled documents equal the decoded (or optimized) ones,
   operation by operation and as encoded bytes.
 - `RcAotDirectFidelityTest`: every direct document within 1% of the player's pixels.
+- `RcAotCustomComponentTest` (compiler and sample): custom components in both modes, return
+  channels refused, one host renderer drawn identically through each.
+- `RcAotLottieTest`: Lottie documents in compose mode against the player at fixed times.
 - `RcAotPluginFunctionalTest` (`:rc-player-aot-gradle-plugin:functionalTest`): the plugin applied to
   a library and the library consumed, as above.

@@ -106,4 +106,22 @@ class RcAotCompilerTest {
       assertFailsWith<RcAotUnsupportedValue> { RcAotDirectCompiler.compile("a.rc", appcard, "p") }
     assertEquals("layout Image", refusal.message)
   }
+
+  @Test
+  fun directModeCompilesKeyframeListsAndTheAnimationClock() {
+    val spinner = File("../aot-sample/fixtures/lottie/spinner.rc").readBytes()
+    val source = RcAotDirectCompiler.compile("spinner.rc", spinner, "p").source
+    assertTrue("val rcTime = rcAnimationTime()" in source, source)
+    assertTrue("rcTime.value" in source)
+    assertTrue(Regex("rcDeref\\(rcArray\\d+, ").containsMatchIn(source))
+    assertTrue(
+      Regex("private val rcArray\\d+: FloatArray = floatArrayOf\\(").containsMatchIn(source),
+    )
+  }
+
+  @Test
+  fun directModeWithoutTheClockKeepsNone() {
+    val source = RcAotDirectCompiler.compile("button.rc", button, "p").source
+    assertTrue("rcAnimationTime()" !in source)
+  }
 }

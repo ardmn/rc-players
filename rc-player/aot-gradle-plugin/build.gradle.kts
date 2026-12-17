@@ -59,6 +59,7 @@ val functionalTest: SourceSet = sourceSets.create("functionalTest")
 
 dependencies {
   compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
+  compileOnly("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
 
   "functionalTestImplementation"(libs.junit)
   "functionalTestImplementation"(kotlin("test"))
@@ -94,6 +95,23 @@ val publishedForFunctionalTest =
     ":rc-player-compose",
   )
 
+val androidSdk =
+  providers
+    .environmentVariable("ANDROID_HOME")
+    .orElse(
+      providers
+        .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+        .asText
+        .map { text ->
+          text
+            .lines()
+            .firstOrNull { it.startsWith("sdk.dir=") }
+            ?.substringAfter("=")
+            ?.trim()
+            .orEmpty()
+        },
+    )
+
 val functionalTestTask =
   tasks.register<Test>("functionalTest") {
     description = "Applies the plugin to a library, publishes it, and compiles a consumer."
@@ -101,9 +119,13 @@ val functionalTestTask =
     testClassesDirs = functionalTest.output.classesDirs
     classpath = functionalTest.runtimeClasspath
     useJUnit()
+    // The Android publications build the stack's AARs, which needs the SDK the Android case is
+    // skipped without; on a host with none the JVM cases still run.
+    val hasAndroidSdk = androidSdk.orElse("").get().isNotEmpty()
     publishedForFunctionalTest.forEach { path ->
       dependsOn("$path:publishKotlinMultiplatformPublicationToLocalBuildRepository")
       dependsOn("$path:publishJvmPublicationToLocalBuildRepository")
+      if (hasAndroidSdk) dependsOn("$path:publishAndroidPublicationToLocalBuildRepository")
     }
     dependsOn(":rc-player-aot:publishMavenPublicationToLocalBuildRepository")
     dependsOn("publishAllPublicationsToLocalBuildRepository")
@@ -115,6 +137,16 @@ val functionalTestTask =
     systemProperty("rcAot.localBuildRepository", localBuildRepository.get().asFile.absolutePath)
     systemProperty("rcAot.kotlinVersion", libs.versions.kotlin.get())
     systemProperty("rcAot.composeVersion", libs.versions.compose.multiplatform.get())
+    systemProperty("rcAot.agpVersion", libs.versions.agp.get())
+    systemProperty(
+      "rcAot.androidxComposeVersion",
+      libs.versions.androidx.compose.asProvider().get(),
+    )
+    systemProperty("rcAot.androidCompileSdk", libs.versions.rc.player.compileSdk.get())
+    // The SDK this build itself uses, handed to the nested Android builds as `sdk.dir`: from
+    // ANDROID_HOME as on CI, else the root `local.properties` a developer checkout carries. Empty
+    // when there is neither, and the Android case is skipped.
+    systemProperty("rcAot.androidSdk", androidSdk.orElse("").get())
     // The test builds resolve Kotlin, Compose and the Gradle plugins they apply from the network
     // and run a Gradle build each; neither belongs in the up-to-date check.
     outputs.upToDateWhen { false }

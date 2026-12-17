@@ -41,3 +41,9 @@ composeAiMavenPublishing {
       "Compiles .rc documents to Kotlin at build time: a player function per document over the shared Compose player, or plain Compose UI with no player. Run by the rc-player-aot Gradle plugin.",
   )
 }
+
+tasks.named<Test>("test") {
+  // -Prc.aot.writeFixtures=true rewrites the fixtures `:rc-player-aot-sample` compiles from the
+  // documents the tests build.
+  systemProperty("rc.aot.writeFixtures", findProperty("rc.aot.writeFixtures") ?: "false")
+}

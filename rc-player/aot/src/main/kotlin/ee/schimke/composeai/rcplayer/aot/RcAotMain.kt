@@ -130,7 +130,8 @@ public object RcAotMain {
         refused[input.name] = e.message.orEmpty()
       }
     }
-    File(out, "RcAotDirectSupport.kt").writeText(RcAotDirectCompiler.support(packageName))
+    File(out, "RcAotDirectSupport.kt")
+      .writeText(withVisibility(RcAotDirectCompiler.support(packageName), visibility))
     if (strict && refused.isNotEmpty()) return refused
     File(out, INDEX_FILE)
       .writeText(

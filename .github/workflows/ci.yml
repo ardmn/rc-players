@@ -456,6 +456,7 @@ jobs:
       # its `androidMain` drawing — and a sample of the remote-m3 catalog — renders.
       # `:rc-player-aot-gradle-plugin:functionalTest` publishes the player stack, the compiler and the
       # plugin to `build/local-build-repo`, then runs a library and a consumer as nested builds.
+      # The ahead-of-time on-device benchmark is only assembled: it needs a device to run.
       - name: Run the JVM and Android player suites
         run: |
           ./gradlew \
@@ -496,6 +497,8 @@ jobs:
             :rc-player-aot:checkKotlinAbi \
             :rc-player-aot-sample:test \
             :rc-player-aot-gradle-plugin:functionalTest \
+            :rc-player-aot-benchmark-app:assembleBenchmarkRelease \
+            :rc-player-aot-benchmark:assembleBenchmarkRelease \
             :rc-widget-core:jvmTest \
             :rc-widget-core:testAndroidHostTest \
             :rc-widget-creation:compileAndroidMain \
