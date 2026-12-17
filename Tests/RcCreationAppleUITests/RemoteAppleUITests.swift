@@ -112,6 +112,68 @@ import Testing
     #expect(document == expected)
   }
 
+  @Test func bindingToggleWritesMainsDocument() throws {
+    let flag = RemoteBinding(RemoteVariable("flag", default: false))
+
+    let document = try RemoteDocument(width: 390, height: 100) {
+      RemoteToggle("Wi-Fi", isOn: flag)
+    }.encodedData()
+    let expected = try #require(
+      Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
+
+    #expect(document == expected)
+  }
+
+  /// iOS `systemGreen` in light mode: the default theme's on track (HIG "Color").
+  private static let systemGreen: UInt32 = 0xFF34_C759
+
+  /// The value a tap or a host last wrote to `name` as an integer, if any.
+  private func writtenInteger(_ name: String, in session: NativeSwiftDocumentSession) -> Int? {
+    session.writtenNamedValues().compactMap { written in
+      guard written.name == name, case .integer(let integer, _) = written.value else { return nil }
+      return integer
+    }.last
+  }
+
+  @Test(arguments: [false, true])
+  func bindingToggleFlipsItsOwner(initiallyOn: Bool) throws {
+    let wifi = RemoteVariable("wifi", default: initiallyOn)
+    let session = try open(
+      RemoteDocument(width: 390, height: 100) {
+        RemoteToggle("Wi-Fi", isOn: RemoteBinding(wifi))
+      })
+    func row() throws -> NativeSwiftNodeSnapshot {
+      try #require(try shownNodes(session).first { $0.isClickable })
+    }
+    #expect(try shown(Self.systemGreen, in: session) == [initiallyOn])
+    #expect(try row().accessibility?.stateDescription == (initiallyOn ? "On" : "Off"))
+
+    _ = try session.click(componentID: try row().componentID, timeSeconds: 0)
+
+    #expect(try shown(Self.systemGreen, in: session) == [!initiallyOn])
+    #expect(try row().accessibility?.stateDescription == (initiallyOn ? "Off" : "On"))
+    #expect(writtenInteger(wifi.name, in: session) == (initiallyOn ? 0 : 1))
+    #expect(session.setInteger(initiallyOn ? 1 : 0, for: wifi.name))
+    #expect(try shown(Self.systemGreen, in: session) == [initiallyOn])
+  }
+
+  @Test func twoTogglesOnOneBindingShowOneValue() throws {
+    let wifi = RemoteBinding(RemoteVariable("wifi", default: false))
+    let session = try open(
+      RemoteDocument(width: 390, height: 200) {
+        RemoteVStack {
+          RemoteToggle("Wi-Fi", isOn: wifi)
+          RemoteToggle("Wireless", isOn: wifi)
+        }
+      })
+    let rows = try shownNodes(session).filter(\.isClickable)
+    try #require(rows.count == 2)
+
+    _ = try session.click(componentID: rows[1].componentID, timeSeconds: 0)
+
+    #expect(try shown(Self.systemGreen, in: session) == [true, true])
+  }
+
   /// A disabled section's controls take no taps and draw dimmed.
   @Test func disabledControlsTakeNoTaps() throws {
     let document = RemoteDocument(width: 390, height: 400) {

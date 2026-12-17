@@ -10,7 +10,7 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   public var projectedValue: RemoteBinding<Value> { self }
 
   /// The host variable the binding reads and writes.
-  let variable: RemoteVariable<Value.RemoteBindingHostValue>
+  package let variable: RemoteVariable<Value.RemoteBindingHostValue>
   private let ownerValue: Value
 
   private init(_ variable: RemoteVariable<Value.RemoteBindingHostValue>, ownerValue: Value) {
