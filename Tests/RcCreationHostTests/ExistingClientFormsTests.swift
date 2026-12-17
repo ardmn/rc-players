@@ -89,6 +89,8 @@ import Testing
     case .invalidImageSize: "invalidImageSize"
     case .unsupportedContent: "unsupportedContent"
     case .canvasSizeOutsideCanvas: "canvasSizeOutsideCanvas"
+    case .stateOutsideView: "stateOutsideView"
+    case .nonConstantInitialState: "nonConstantInitialState"
     case .wire: "wire"
     }
   }

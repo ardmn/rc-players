@@ -47,6 +47,23 @@ public struct RemoteModifiedByViewModifier<Content: RemoteView, Modifier: Remote
   }
 }
 
+extension RemoteModifiedByViewModifier: RemoteStateInstallingBody {
+  func body(installingStatesBy writer: RemoteWriter) throws(RemoteEncodingError)
+    -> any RemoteStackContent
+  {
+    var installed = modifier
+    try writer.installStates(in: &installed)
+    return installed.body(content: RemoteViewModifierContent(view: content))
+  }
+}
+
+/// A view whose `body` comes from a value that owns state as a view does, which the writer
+/// installs before making the body: a view modifier, a button style.
+protocol RemoteStateInstallingBody {
+  func body(installingStatesBy writer: RemoteWriter) throws(RemoteEncodingError)
+    -> any RemoteStackContent
+}
+
 extension RemoteView {
   /// Applies `modifier` to this view.
   public func modifier<Modifier: RemoteViewModifier>(_ modifier: Modifier)

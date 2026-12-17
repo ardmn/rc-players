@@ -43,7 +43,7 @@ public struct RemoteButton<Label: RemoteView>: RemoteView {
       let configuration = RemoteButtonStyleConfiguration(
         label: AnyRemoteView(button.label), role: button.role,
         isEnabled: environment.isEnabled)
-      let styled = environment.buttonStyle.body(configuration: configuration)
+      let styled = RemoteStyledButton(style: environment.buttonStyle, configuration: configuration)
         .accessibilityElement(children: .combine)
         .accessibilityRole(.button)
       if environment.isEnabled {
@@ -104,6 +104,31 @@ extension RemoteButtonStyle {
   /// The style's body with its type hidden, as the environment stores any style.
   func body(configuration: Configuration) -> AnyRemoteView {
     AnyRemoteView(makeBody(configuration: configuration))
+  }
+}
+
+/// A button as its style draws it: the view the writer installs the style's state in, once per
+/// button, as SwiftUI does.
+struct RemoteStyledButton: RemoteView, RemoteContentWrapping, RemoteStateInstallingBody {
+  let style: any RemoteButtonStyle
+  let configuration: RemoteButtonStyleConfiguration
+
+  var body: AnyRemoteView { style.body(configuration: configuration) }
+
+  var wrappedContent: any RemoteStackContent { body }
+
+  func body(installingStatesBy writer: RemoteWriter) throws(RemoteEncodingError)
+    -> any RemoteStackContent
+  {
+    try installedBody(of: style, by: writer)
+  }
+
+  private func installedBody(of style: some RemoteButtonStyle, by writer: RemoteWriter)
+    throws(RemoteEncodingError) -> AnyRemoteView
+  {
+    var installed = style
+    try writer.installStates(in: &installed)
+    return installed.body(configuration: configuration)
   }
 }
 

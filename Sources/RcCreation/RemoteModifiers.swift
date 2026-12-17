@@ -73,8 +73,13 @@ public struct RemoteAction: Hashable, Sendable {
     case setBool(RemoteVariable<Bool>, Bool)
     case toggle(RemoteVariable<Bool>)
     case setDoubleTo(RemoteVariable<Double>, RemoteFloat)
-    /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
+    /// Writes an integer variable or ``RemoteState`` (an `Int`, a `Bool` or a state enum's case)
+    /// from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
+    /// Writes a float ``RemoteState`` from an expression.
+    case setFloatState(RemoteFloat.Node, RemoteFloat)
+    /// Writes a string ``RemoteState``.
+    case setStringState(RemoteString.Node, String)
   }
 
   enum HostValue: Hashable, Sendable {

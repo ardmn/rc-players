@@ -79,6 +79,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
     /// An integer read through its float view: the players keep each integer as a float as well.
     case integerView(RemoteInt.Node)
+    /// A ``RemoteState``'s value.
+    case state(RemoteStateRead<Node>)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
   }
@@ -196,7 +198,8 @@ extension RemoteFloat.Node {
   var readsCanvasSize: Bool {
     switch self {
     case .canvasSize, .canvasPixels: true
-    case .constant, .variable, .system, .declared, .scroll: false
+    // A state's initial value is resolved where the writer reads it.
+    case .constant, .variable, .system, .declared, .scroll, .state: false
     case .integerView(let integer): integer.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
@@ -208,7 +211,7 @@ extension RemoteInt.Node {
   /// Whether the integer reads the size of the canvas being drawn, through a float it truncates.
   var readsCanvasSize: Bool {
     switch self {
-    case .constant, .variable: false
+    case .constant, .variable, .state: false
     case .floatView(let float): float.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
@@ -259,6 +262,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
+    /// A ``RemoteState``'s value.
+    case state(RemoteStateRead<Node>)
   }
 
   let node: Node

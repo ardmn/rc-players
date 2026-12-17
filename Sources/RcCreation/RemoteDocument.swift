@@ -41,6 +41,12 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case unsupportedContent(String)
   /// A canvas's size was used outside that canvas's own drawing.
   case canvasSizeOutsideCanvas
+  /// A ``RemoteState`` declared at `declaredAt` (`file:line`) was read in another document than
+  /// the one that installed it, where its storage does not exist.
+  case stateOutsideView(declaredAt: String)
+  /// A ``RemoteState`` declared at `declaredAt` starts from a value computed while the document
+  /// plays; its storage starts from a constant.
+  case nonConstantInitialState(declaredAt: String)
   /// The bindings refused an operation.
   case wire(WireError)
 }
