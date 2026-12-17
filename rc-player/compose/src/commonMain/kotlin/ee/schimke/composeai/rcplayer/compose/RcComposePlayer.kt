@@ -149,12 +149,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
@@ -3165,18 +3167,63 @@ private fun RcCompositionalLinearLayout(
       }
     },
     modifier = modifier,
-  ) { measurables, constraints ->
-    rcCompositionalLinear(
-      measurables,
-      constraints,
-      horizontal,
-      mainPositioning,
-      crossPositioning,
-      spacing.roundHalfUpToInt(),
-      specs,
-      alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
-    )
-  }
+    measurePolicy =
+      object : MeasurePolicy {
+        override fun MeasureScope.measure(
+          measurables: List<Measurable>,
+          constraints: Constraints,
+        ): MeasureResult =
+          rcCompositionalLinear(
+            measurables,
+            constraints,
+            horizontal,
+            mainPositioning,
+            crossPositioning,
+            spacing.roundHalfUpToInt(),
+            specs,
+            alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+          )
+
+        // Compose's default intrinsics measure every child at its own intrinsic size, which adds
+        // weighted children up rather than sizing them by their shares.
+        private fun intrinsic(
+          measurables: List<IntrinsicMeasurable>,
+          queryHorizontal: Boolean,
+          max: Boolean,
+          cross: Int,
+        ): Int =
+          rcCompositionalLinearIntrinsic(
+            measurables,
+            specs,
+            horizontal,
+            mainPositioning,
+            spacing.roundHalfUpToInt(),
+            queryHorizontal,
+            max,
+            cross,
+          )
+
+        override fun IntrinsicMeasureScope.minIntrinsicWidth(
+          measurables: List<IntrinsicMeasurable>,
+          height: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = true, max = false, cross = height)
+
+        override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+          measurables: List<IntrinsicMeasurable>,
+          height: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = true, max = true, cross = height)
+
+        override fun IntrinsicMeasureScope.minIntrinsicHeight(
+          measurables: List<IntrinsicMeasurable>,
+          width: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = false, max = false, cross = width)
+
+        override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+          measurables: List<IntrinsicMeasurable>,
+          width: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = false, max = true, cross = width)
+      },
+  )
 }
 
 /**
