@@ -14,7 +14,7 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
   /// Where the owner keeps the value, which the binding's actions write.
   let owner: RemoteBindingOwner<Value.RemoteBindingHostValue>
 
-  private init(_ ownerValue: Value, owner: RemoteBindingOwner<Value.RemoteBindingHostValue>) {
+  init(_ ownerValue: Value, owner: RemoteBindingOwner<Value.RemoteBindingHostValue>) {
     (self.ownerValue, self.owner) = (ownerValue, owner)
   }
 
@@ -28,8 +28,11 @@ public struct RemoteBinding<Value: RemoteBindingValue>: Sendable {
 enum RemoteBindingOwner<Host: RemoteVariableValue>: Sendable {
   /// A host's named variable.
   case variable(RemoteVariable<Host>)
-  /// A view's ``RemoteState``.
-  case state(RemoteStateHandle<Host>)
+  /// A view's installed ``RemoteState``.
+  case state(RemoteStateSlot)
+  /// A ``RemoteState`` SwiftUI would not install: the binding reads its initial value, and its
+  /// writes are dropped, as SwiftUI drops them.
+  case uninstalled
 }
 
 extension RemoteBinding where Value == RemoteBool {
@@ -38,17 +41,12 @@ extension RemoteBinding where Value == RemoteBool {
     self.init(RemoteBool(variable), owner: .variable(variable))
   }
 
-  /// A binding to a view's state.
-  init(state: RemoteStateHandle<Bool>) {
-    let read = state.read { isOn in RemoteInt.Node.constant(isOn ? 1 : 0) }
-    self.init(RemoteBool(int: RemoteInt(node: .state(read))), owner: .state(state))
-  }
-
   /// Flips the owner: what a switch does when tapped.
   public func toggle() -> RemoteAction {
     switch owner {
     case .variable(let variable): .toggle(variable)
     case .state: RemoteAction(kind: .setIntTo(ownerValue.int.node, (!ownerValue).int))
+    case .uninstalled: .droppedStateWrite
     }
   }
 
@@ -57,16 +55,20 @@ extension RemoteBinding where Value == RemoteBool {
     switch owner {
     case .variable(let variable): .set(variable, to: value)
     case .state: RemoteAction(kind: .setIntTo(ownerValue.int.node, RemoteBool(value).int))
+    case .uninstalled: .droppedStateWrite
     }
   }
 }
 
 extension RemoteBinding where Value.RemoteBindingHostValue == Bool {
-  /// This binding as a ``RemoteBool`` one, which every binding of a `Bool` owner is.
+  /// This binding as a ``RemoteBool`` one, which every binding of a `Bool` owner is: only
+  /// ``RemoteBool``'s inits make one, so the cast for a never-installed state always succeeds.
   package var boolBinding: RemoteBinding<RemoteBool> {
     switch owner {
     case .variable(let variable): RemoteBinding<RemoteBool>(variable)
-    case .state(let state): RemoteBinding<RemoteBool>(state: state)
+    case .state(let slot): RemoteBinding<RemoteBool>(RemoteBool(state: slot), owner: owner)
+    case .uninstalled:
+      RemoteBinding<RemoteBool>(ownerValue as? RemoteBool ?? false, owner: owner)
     }
   }
 }
@@ -77,17 +79,12 @@ extension RemoteBinding where Value == RemoteInt {
     self.init(RemoteInt(variable), owner: .variable(variable))
   }
 
-  /// A binding to a view's state.
-  init(state: RemoteStateHandle<Int>) {
-    let read = state.read { count in RemoteInt.Node.constant(count) }
-    self.init(RemoteInt(node: .state(read)), owner: .state(state))
-  }
-
   /// Writes `value`, evaluated when the action runs, to the owner.
   public func set(to value: RemoteInt) -> RemoteAction {
     switch owner {
     case .variable(let variable): .set(variable, to: value)
     case .state: RemoteAction(kind: .setIntTo(ownerValue.node, value))
+    case .uninstalled: .droppedStateWrite
     }
   }
 }
@@ -98,17 +95,12 @@ extension RemoteBinding where Value == RemoteFloat {
     self.init(RemoteFloat(variable), owner: .variable(variable))
   }
 
-  /// A binding to a view's state.
-  init(state: RemoteStateHandle<Double>) {
-    let read = state.read { level in RemoteFloat.Node.constant(Float(level)) }
-    self.init(RemoteFloat(node: .state(read)), owner: .state(state))
-  }
-
   /// Writes `value`, evaluated when the action runs, to the owner.
   public func set(to value: RemoteFloat) -> RemoteAction {
     switch owner {
     case .variable(let variable): .set(variable, to: value)
     case .state: RemoteAction(kind: .setFloatState(ownerValue.node, value))
+    case .uninstalled: .droppedStateWrite
     }
   }
 }
@@ -119,19 +111,31 @@ extension RemoteBinding where Value == RemoteString {
     self.init(RemoteString(variable), owner: .variable(variable))
   }
 
-  /// A binding to a view's state.
-  init(state: RemoteStateHandle<String>) {
-    let read = state.read { text in RemoteString.Node.constant(text) }
-    self.init(RemoteString(node: .state(read)), owner: .state(state))
-  }
-
   /// Writes the Swift string `value` to the owner.
   public func set(to value: String) -> RemoteAction {
     switch owner {
     case .variable(let variable): .set(variable, to: value)
     case .state: RemoteAction(kind: .setStringState(ownerValue.node, value))
+    case .uninstalled: .droppedStateWrite
     }
   }
+}
+
+// A value read from an installed ``RemoteState``'s storage.
+extension RemoteBool {
+  init(state slot: RemoteStateSlot) { self.init(int: RemoteInt(state: slot)) }
+}
+
+extension RemoteInt {
+  init(state slot: RemoteStateSlot) { self.init(node: .state(slot)) }
+}
+
+extension RemoteFloat {
+  init(state slot: RemoteStateSlot) { self.init(node: .state(slot)) }
+}
+
+extension RemoteString {
+  init(state slot: RemoteStateSlot) { self.init(node: .state(slot)) }
 }
 
 /// The play-time value types a ``RemoteBinding`` can read and write: ``RemoteBool``,

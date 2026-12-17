@@ -185,12 +185,8 @@ package final class RemoteWriter {
     switch node {
     case .declared(let declared), .system(let declared):
       return declared
-    case .state(let read):
-      return try stateID(read) { (initial) throws(RemoteEncodingError) -> Int32 in
-        // Checked as the same constant written directly is.
-        if let literal = RemoteFloat(node: initial).constant { _ = try Self.finite(literal) }
-        return try floatID(initial)
-      }
+    case .state(let slot):
+      return try stateID(slot)
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
     case .scroll(let position, let value):
@@ -292,10 +288,8 @@ package final class RemoteWriter {
     switch value.node {
     case .constant(let literal):
       return textID(literal)
-    case .state(let read):
-      return try stateID(read) { (initial) throws(RemoteEncodingError) in
-        try stringID(RemoteString(node: initial))
-      }
+    case .state(let slot):
+      return try stateID(slot)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
@@ -362,8 +356,8 @@ package final class RemoteWriter {
       id = try variableID(name, declared, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: value)))
       }
-    case .state(let read):
-      return try stateID(read) { (initial) throws(RemoteEncodingError) in try intID(initial) }
+    case .state(let slot):
+      return try stateID(slot)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)
@@ -1244,11 +1238,11 @@ package final class RemoteWriter {
     case .tap(let actions):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.
-      let resolved = try actions.filter { !$0.writesUninstalledState }.map {
-        action throws(RemoteEncodingError) in try self.operation(action)
+      let resolved = try actions.map { (action) throws(RemoteEncodingError) -> WireOperation? in
+        try self.operation(action)
       }
       emit(.clickModifier(ClickModifier()))
-      for operation in resolved { emit(operation) }
+      for case let operation? in resolved { emit(operation) }
       emit(.containerEnd(ContainerEnd()))
     case .scroll(let scroll):
       try writeScroll(scroll)
@@ -1279,7 +1273,8 @@ package final class RemoteWriter {
     }
   }
 
-  private func operation(_ action: RemoteAction) throws(RemoteEncodingError) -> WireOperation {
+  /// The operation `action` writes, or `nil` for a write SwiftUI drops.
+  private func operation(_ action: RemoteAction) throws(RemoteEncodingError) -> WireOperation? {
     switch action.kind {
     case .host(let id):
       return .hostAction(HostAction(actionId: try Self.int32(id)))
@@ -1336,6 +1331,8 @@ package final class RemoteWriter {
       return try stringChange(of: RemoteString(variable).node, to: value)
     case .setStringState(let target, let newText):
       return try stringChange(of: target, to: newText)
+    case .droppedStateWrite:
+      return nil
     }
   }
 

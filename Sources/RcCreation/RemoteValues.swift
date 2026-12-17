@@ -79,8 +79,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
     /// An integer read through its float view: the players keep each integer as a float as well.
     case integerView(RemoteInt.Node)
-    /// A ``RemoteState``'s value.
-    case state(RemoteStateRead<Node>)
+    /// The value an installed ``RemoteState``'s storage holds.
+    case state(RemoteStateSlot)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
   }
@@ -198,7 +198,7 @@ extension RemoteFloat.Node {
   var readsCanvasSize: Bool {
     switch self {
     case .canvasSize, .canvasPixels: true
-    // A state's initial value is resolved where the writer reads it.
+    // A state reads its storage, a constant declared before the body.
     case .constant, .variable, .system, .declared, .scroll, .state: false
     case .integerView(let integer): integer.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
@@ -262,8 +262,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
-    /// A ``RemoteState``'s value.
-    case state(RemoteStateRead<Node>)
+    /// The value an installed ``RemoteState``'s storage holds.
+    case state(RemoteStateSlot)
   }
 
   let node: Node

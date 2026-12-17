@@ -80,6 +80,8 @@ public struct RemoteAction: Hashable, Sendable {
     case setFloatState(RemoteFloat.Node, RemoteFloat)
     /// Writes a string ``RemoteState``.
     case setStringState(RemoteString.Node, String)
+    /// A write to a ``RemoteState`` SwiftUI would not install, which SwiftUI drops.
+    case droppedStateWrite
   }
 
   enum HostValue: Hashable, Sendable {
@@ -90,6 +92,9 @@ public struct RemoteAction: Hashable, Sendable {
   }
 
   let kind: Kind
+
+  /// A write to a ``RemoteState`` SwiftUI would not install: the tap writes nothing.
+  static let droppedStateWrite = RemoteAction(kind: .droppedStateWrite)
 
   /// Tells the host action `id` happened (`HostAction`). An id outside 32 bits fails to encode
   /// with ``RemoteEncodingError/integerOutOfRange(_:)``.

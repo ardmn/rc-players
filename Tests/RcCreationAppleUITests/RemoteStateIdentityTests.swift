@@ -3,9 +3,8 @@ import RcCreationAppleUI
 import RcWireOperations
 import Testing
 
-/// `@RemoteState` follows SwiftUI's `@State`: each expected screen is what the same views show in
-/// NSHostingView (macOS 27.2.1) after the same taps, per the probes in
-/// external-reviews/pr94-blind-spec/probe-output.txt and external-reviews/pr94-enum-probe/out.txt.
+/// `@RemoteState` follows SwiftUI's `@State`: each expected screen is what the same views, written
+/// with `@State`, show in NSHostingView on macOS 27.2.1 after the same taps.
 @Suite struct RemoteStateIdentityTests {
   /// Each insertion owns its state, and a binding passed down writes the owner's.
   @Test(arguments: [
@@ -93,7 +92,7 @@ import Testing
     StateScenario(
       "state in a tuple payload is installed",
       taps: [("Tuple 0", 0)], texts: ["Tuple 1"]
-    ) { AnyRemoteView(TuplePayload.counter(RemoteState(wrappedValue: 0), title: "Tuple")) },
+    ) { AnyRemoteView(TuplePayload.counter(title: "Tuple", RemoteState(wrappedValue: 0))) },
     StateScenario(
       "each case of a multi-payload enum installs its own payload",
       taps: [("Flag", 0), ("Count 0", 0)], controls: ["Flag: On", "Count 1: ?"]
@@ -137,6 +136,12 @@ import Testing
       "state seeded from never-installed state starts from that state's constant",
       taps: [("Count 3", 0)], texts: ["Count 4", "Level 0.50", "Name Seed", "Seeded on"]
     ) { AnyRemoteView(SeededFromUninstalled()) },
+    // SwiftUI: `State(initialValue:)` over never-installed states 3, false, 0.5 and "a" reads
+    // `+ 1` as 4, `!` as true, `* 2` as 1.0 and `+ "b"` as "ab".
+    StateScenario(
+      "state seeded from an expression over never-installed state starts from its value",
+      taps: [], texts: ["Count 4", "Level 1.00", "Converted 3.00", "Name ab", "Seeded on"]
+    ) { AnyRemoteView(SeededFromUninstalledExpressions()) },
   ])
   func actionsAndControlsWriteState(_ scenario: StateScenario) throws {
     try scenario.expectScreenAfterTaps()
@@ -171,13 +176,21 @@ import Testing
       taps: [("Level", 0), ("Name", 0), ("Light", 0)],
       texts: ["Level", "Name", "Light", "Level 0.50", "Name Initial"]
     ) { AnyRemoteView(UninstalledSetters()) },
+    StateScenario(
+      "never-installed state starting from a host variable reads it",
+      taps: [("Field 1", 0)], texts: ["Field 1"]
+    ) { AnyRemoteView(CounterInside(field: ComputedModel()) { $0.count }) },
+    StateScenario(
+      "a switch bound to never-installed state starting from a host variable shows it",
+      taps: [("Computed", 0)], controls: ["Computed: On"]
+    ) { AnyRemoteView(RemoteToggle("Computed", isOn: ComputedSwitchModel().isOn.projectedValue)) },
   ])
   func uninstalledStateReadsItsInitialValueAndDropsWrites(_ scenario: StateScenario) throws {
     try scenario.expectScreenAfterTaps()
   }
 
-  /// Storage starts from a constant, so an initial value the player computes is refused, naming
-  /// the declaration, whether or not the state is installed.
+  /// Storage starts from a constant, so installing state whose initial value the player computes
+  /// is refused, naming the declaration.
   @Test(arguments: [
     RefusedState(
       testDescription: "a wrapper's initial value computed while the document plays",
@@ -188,10 +201,6 @@ import Testing
       error: .unsupportedContent(
         computedInitialRefusal(declaredAt: DirectComputedInitial.declaredAt))
     ) { AnyRemoteView(DirectComputedInitial()) },
-    RefusedState(
-      testDescription: "a computed initial value of state that is never installed",
-      error: .unsupportedContent(computedInitialRefusal(declaredAt: ComputedModel.declaredAt))
-    ) { AnyRemoteView(CounterInside(field: ComputedModel()) { $0.count }) },
   ])
   func computedInitialStateIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
@@ -231,6 +240,42 @@ import Testing
 
     #expect(second == first)
     #expect(try outside.texts() == ["Outside 0"])
+  }
+
+  /// Installing state gives a boxed payload a box of its own and lets the shared one go, whether
+  /// every field installs or a later one is refused.
+  @Test(arguments: [false, true])
+  func encodingReleasesTheBoxedPayloadItCopies(laterFieldIsRefused: Bool) throws {
+    weak var released: PayloadToken?
+
+    do {
+      let token = PayloadToken()
+      released = token
+      let view = BoxedWithToken.counter(
+        RemoteState(wrappedValue: 0), token,
+        RemoteState(wrappedValue: laterFieldIsRefused ? BoxedWithToken.hostTitle : "Title"))
+      let document = RemoteDocument.stateTestScreen { view }
+      if laterFieldIsRefused {
+        #expect(throws: RemoteEncodingError.self) { try document.encode() }
+      } else {
+        _ = try document.encode()
+      }
+    }
+
+    #expect(released == nil)
+  }
+
+  /// Layout reads never-installed state as its initial value: padding from one folds into a
+  /// flexible spacer's least width exactly as the same literal padding does.
+  @Test func layoutReadsNeverInstalledStateAsItsInitialValue() throws {
+    let literal = RemoteDocument.stateTestScreen {
+      PaddedSpacerRow(padding: RemoteFloat(PaddedSpacerRow.padding))
+    }
+    let fromState = RemoteDocument.stateTestScreen {
+      PaddedSpacerRow(padding: RemoteState(wrappedValue: RemoteFloat(PaddedSpacerRow.padding)))
+    }
+
+    #expect(try fromState.encode() == literal.encode())
   }
 
   /// A binding that escapes one document's encoding names storage only that document has.
@@ -526,11 +571,11 @@ private enum CounterCase: RemoteView {
 
 /// A counter carried in a tuple payload, after a title.
 private enum TuplePayload: RemoteView {
-  case counter(RemoteState<RemoteInt>, title: String)
+  case counter(title: String, RemoteState<RemoteInt>)
 
   var body: some RemoteView {
     switch self {
-    case .counter(let count, let title):
+    case .counter(let title, let count):
       RemoteButton(
         "\(title) \(count.wrappedValue)",
         action: count.projectedValue.set(to: count.wrappedValue + 1))
@@ -739,5 +784,85 @@ private struct BindingOwner: RemoteView {
   var body: some RemoteView {
     capture.binding = $count
     return RemoteText("\(count)")
+  }
+}
+
+/// Never-installed states whose expressions seed another view's states.
+private struct ExpressionSeedModel: Sendable {
+  let count = RemoteState(wrappedValue: RemoteInt(3))
+  let level = RemoteState(wrappedValue: RemoteFloat(0.5))
+  let name = RemoteState(wrappedValue: RemoteString("a"))
+  let isOn = RemoteState(wrappedValue: RemoteBool(false))
+}
+
+/// States starting from expressions over never-installed states, as `State(initialValue:)` would.
+private struct SeededFromUninstalledExpressions: RemoteView {
+  @RemoteState private var count: RemoteInt
+  @RemoteState private var level: RemoteFloat
+  @RemoteState private var converted: RemoteFloat
+  @RemoteState private var name: RemoteString
+  @RemoteState private var isOn: RemoteBool
+
+  init() {
+    let seeds = ExpressionSeedModel()
+    _count = RemoteState(wrappedValue: seeds.count.wrappedValue + 1)
+    _level = RemoteState(wrappedValue: seeds.level.wrappedValue * 2)
+    _converted = RemoteState(wrappedValue: RemoteFloat(seeds.count.wrappedValue))
+    _name = RemoteState(wrappedValue: seeds.name.wrappedValue + "b")
+    _isOn = RemoteState(wrappedValue: !seeds.isOn.wrappedValue)
+  }
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteText("Count \(count)")
+      RemoteText("Level \(level, decimals: 2)")
+      RemoteText("Converted \(converted, decimals: 2)")
+      RemoteText("Name \(name)")
+      RemoteIf(isOn) { RemoteText("Seeded on") }
+    }
+  }
+}
+
+/// A plain struct, not a view, holding a switch's state that starts from a host variable.
+private struct ComputedSwitchModel: Sendable {
+  let isOn = RemoteState(wrappedValue: RemoteBool(RemoteVariable("hostIsOn", default: true)))
+}
+
+/// An object whose release shows that encoding kept no reference to the payload holding it.
+private final class PayloadToken: Sendable {}
+
+/// A counter boxed with an object and a title, so installing the title can fail after the counter.
+private indirect enum BoxedWithToken: RemoteView {
+  /// A title the player computes, which state refuses as its initial value.
+  static let hostTitle = RemoteString(RemoteVariable("hostTitle", default: "Host"))
+
+  case counter(RemoteState<RemoteInt>, PayloadToken, RemoteState<RemoteString>)
+
+  var body: some RemoteView {
+    switch self {
+    case .counter(let count, _, let title):
+      RemoteText("\(title.wrappedValue) \(count.wrappedValue)")
+    }
+  }
+}
+
+/// A row with a flexible spacer padded on both sides.
+private struct PaddedSpacerRow: RemoteView {
+  /// Padding on each side of the spacer, in points.
+  static let padding = 6.0
+  /// The spacer's own least width, in points.
+  static let spacerMinLength = 8.0
+
+  let padding: RemoteFloat
+
+  init(padding: RemoteFloat) { self.padding = padding }
+
+  init(padding: RemoteState<RemoteFloat>) { self.padding = padding.wrappedValue }
+
+  var body: some RemoteView {
+    RemoteHStack(spacing: 0) {
+      RemoteSpacer(minLength: Self.spacerMinLength).padding(.horizontal, padding)
+      RemoteText("Fixed")
+    }
   }
 }
