@@ -16,19 +16,35 @@ import Testing
     #expect(folded == row.androidX)
   }
 
-  /// `Math.min` and `Math.max` on Java floats order -0 below 0 and `Math.signum` keeps the zero
-  /// (AnimatedFloatExpression.java:903, 907, 923); the zero each returns is compared bit for bit.
+  /// `Math.min` and `Math.max` on Java floats order -0 below 0, `Math.signum` keeps the zero and
+  /// `%` keeps the dividend's sign (AnimatedFloatExpression.java:899, 903, 907, 923); each result
+  /// is compared bit for bit, NaN as any NaN.
   @Test(arguments: [
-    SignedZeroParity(.minimum, 0.0, -0.0, androidX: -0.0),
-    SignedZeroParity(.maximum, 0.0, -0.0, androidX: 0.0),
-    SignedZeroParity(.minimum, -0.0, 0.0, androidX: -0.0),
-    SignedZeroParity(.maximum, -0.0, 0.0, androidX: 0.0),
-    SignedZeroParity(.sign, -0.0, androidX: -0.0),
+    FloatParity(.minimum, 0.0, -0.0, androidX: -0.0),
+    FloatParity(.maximum, 0.0, -0.0, androidX: 0.0),
+    FloatParity(.minimum, -0.0, 0.0, androidX: -0.0),
+    FloatParity(.maximum, -0.0, 0.0, androidX: 0.0),
+    FloatParity(.sign, -0.0, androidX: -0.0),
+    FloatParity(.modulo, 7.5, 2, androidX: 1.5),
+    FloatParity(.modulo, -7.5, 2, androidX: -1.5),
+    FloatParity(.modulo, 7.5, -2, androidX: 1.5),
+    FloatParity(.modulo, 5, 0, androidX: .nan),
   ])
-  func signedZeroMatchesAndroidX(_ row: SignedZeroParity) throws {
-    let folded = try RemoteWriter(displayScale: 1).valueAtLoad(row.expression.node)
+  func floatOperationMatchesAndroidX(_ row: FloatParity) throws {
+    let folded = try #require(try RemoteWriter(displayScale: 1).valueAtLoad(row.expression.node))
 
-    #expect(folded?.bitPattern == row.androidX.bitPattern)
+    #expect(folded.isNaN ? row.androidX.isNaN : folded.bitPattern == row.androidX.bitPattern)
+  }
+
+  /// AndroidX stores a loaded -0 as 0: its store starts at 0 and writes only an unequal value
+  /// (RemoteComposeState.java:294-305), so 1 / a -0 variable is +inf (u6 repro on `CoreDocument`).
+  @Test func storedNegativeZeroReadsAsZero() throws {
+    let negativeZero = RemoteFloat(RemoteVariable("zero", default: -0.0))
+    let sign = RemoteInt(truncating: (1 / negativeZero).clamped(to: -1...1))
+
+    let folded = try RemoteWriter(displayScale: 1).valueAtLoad(sign.node)
+
+    #expect(folded == 1)
   }
 
   /// NaN from 0 / 0 passes through `Math.min`, `Math.max` and `Math.signum`, and its integer
@@ -225,8 +241,8 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
   ]
 }
 
-/// `min` or `max` of two float host variables, and AndroidX's result.
-struct SignedZeroParity: Sendable, CustomTestStringConvertible {
+/// A float operation on literals, and AndroidX's result.
+struct FloatParity: Sendable, CustomTestStringConvertible {
   let operation: RemoteFloat.Operator
   let lhs: Float
   let rhs: Float
@@ -238,10 +254,10 @@ struct SignedZeroParity: Sendable, CustomTestStringConvertible {
 
   var testDescription: String { "\(operation) \(lhs) \(rhs)" }
 
-  /// The operation on variables defaulting to `lhs` and `rhs`; a unary one reads `lhs`.
+  /// The operation on literals in the expression, which AndroidX does not store; a unary one
+  /// reads `lhs`.
   var expression: RemoteFloat {
-    let left = RemoteFloat(RemoteVariable("lhs", default: Double(lhs))).node
-    let right = RemoteFloat(RemoteVariable("rhs", default: Double(rhs))).node
+    let (left, right) = (RemoteFloat.Node.constant(lhs), RemoteFloat.Node.constant(rhs))
     return switch operation {
     case .absolute, .sign: RemoteFloat(node: .unary(operation, left))
     default: RemoteFloat(node: .binary(operation, left, right))

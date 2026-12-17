@@ -85,10 +85,18 @@ package final class RemoteWriter {
 
   private func declare(_ operation: WireOperation) { declarations.append(operation) }
 
-  /// The id of new unnamed ``RemoteState`` storage, declared as `declaration` makes it for that id.
+  /// The ids AndroidX keeps state under: it drops a write to any id from this on (androidx
+  /// 4cd983e9, Limits.java:39 `MAX_STATE_DATA`, RemoteComposeState.java:295, 347).
+  static let stateIDLimit: Int32 = 10_000
+
+  /// The id of new unnamed ``RemoteState`` storage, declared as `declaration` makes it for that id;
+  /// refused, naming `declaredAt`, where AndroidX would not keep it.
   func declareStateSlot(
-    _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
+    declaredAt: String, _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
   ) throws(RemoteEncodingError) -> Int32 {
+    guard nextDataID < Self.stateIDLimit else {
+      throw RemoteEncodingError.stateBeyondIDLimit(declaredAt: declaredAt, id: nextDataID)
+    }
     let slotID = newDataID()
     declare(try declaration(slotID))
     return slotID

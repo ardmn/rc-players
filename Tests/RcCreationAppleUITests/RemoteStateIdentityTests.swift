@@ -346,6 +346,43 @@ import Testing
     )
   }
 
+  /// AndroidX keeps state under ids below `Limits.MAX_STATE_DATA` (androidx 4cd983e9,
+  /// Limits.java:39): storage up to id 9999 is accepted, and the state that would get id 10000 is
+  /// refused, naming its declaration.
+  @Test func stateIsRefusedFromAndroidXsStateIDLimit() throws {
+    let androidXStateIDLimit = 10_000
+    // Data ids start at `startId`; the red every counter shows takes one of them.
+    let lastAcceptedCount = androidXStateIDLimit - Int(IdEncoding.startId) - 1
+
+    _ = try RemoteDocument.stateTestScreen { UnreadCounters(count: lastAcceptedCount) }.encode()
+
+    #expect(
+      throws: RemoteEncodingError.unsupportedContent(
+        "RemoteState declared at \(UnreadCounter.declaredAt) needs storage id "
+          + "\(androidXStateIDLimit), past the \(androidXStateIDLimit) ids a player keeps state under"
+      )
+    ) {
+      try RemoteDocument.stateTestScreen { UnreadCounters(count: lastAcceptedCount + 1) }.encode()
+    }
+  }
+
+  /// SwiftUI installs a child's state when it first appears, from the parent's value then (probe:
+  /// parent 3 → 7 while hidden, then shown: child 7). Storage starts at load, and no document
+  /// operation captures a value at insertion, so the child starts from the parent's load value.
+  @Test func childFirstShownAfterItsSeedChangedStartsFromTheLoadValue() throws {
+    let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { HiddenSeededChild() })
+
+    try probe.tap("parent 3")
+    try probe.tap("Show")
+    let texts = try probe.texts()
+
+    #expect(texts.contains("parent 7"))
+    #expect(texts.contains("child 3"))
+    withKnownIssue("A child's state starts at load, not at its first insertion") {
+      #expect(texts.contains("child 7"))
+    }
+  }
+
   /// SwiftUI: a removed branch's state is destroyed, so the reinserted child starts fresh
   /// (probe: "branch hidden then shown").
   @Test func branchReinsertedAtPlayTimeStartsFresh() throws {
@@ -412,6 +449,43 @@ struct RefusedState: Sendable, CustomTestStringConvertible {
   func expectRefusal() {
     #expect(throws: error) { try RemoteDocument.stateTestScreen { content() }.encode() }
   }
+}
+
+/// Storage in each of `count` views, none of them reading it, so only storage takes data ids.
+private struct UnreadCounters: RemoteView {
+  let count: Int
+
+  var body: some RemoteView { RemoteForEach(0..<count) { _ in UnreadCounter() } }
+}
+
+private struct UnreadCounter: RemoteView {
+  static let declaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var count = 7
+
+  var body: some RemoteView { RemoteColor.red }
+}
+
+/// A parent whose state seeds a child shown only after a toggle.
+private struct HiddenSeededChild: RemoteView {
+  @RemoteState private var count = 3
+  @RemoteState private var showsChild = false
+
+  var body: some RemoteView {
+    RemoteVStack(spacing: 0) {
+      RemoteButton("parent \(count)", action: $count.set(to: 7))
+      RemoteToggle("Show", isOn: $showsChild)
+      RemoteIf(showsChild) { SeededCounter(count) }
+    }
+  }
+}
+
+/// A button showing state seeded from `seed`, that increments it.
+private struct SeededCounter: RemoteView {
+  @RemoteState private var count: RemoteInt
+
+  init(_ seed: RemoteInt) { _count = RemoteState(wrappedValue: seed) }
+
+  var body: some RemoteView { RemoteButton("child \(count)", action: $count.set(to: count + 1)) }
 }
 
 /// A switch and a line of text shown while it is on.

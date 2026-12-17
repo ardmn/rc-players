@@ -43,6 +43,11 @@ import Testing
       "a state seeded with the negation of a true Bool state starts false", taps: [],
       texts: []
     ) { AnyRemoteView(NegatingParent(isOff: true)) },
+    // AndroidX stores a loaded -0 as 0 (RemoteComposeState.java:294-305), so 1 / it is +inf.
+    StateScenario(
+      "a state seeded from -0 state reads it as AndroidX stores it", taps: [],
+      texts: ["sign 1"]
+    ) { AnyRemoteView(NegativeZeroParent()) },
     StateScenario(
       "states seeded from host variables start from their defaults", taps: [],
       texts: ["host 5 1.50 Guest", "on"]
@@ -115,6 +120,43 @@ import Testing
       testDescription: "the largest number of decimals",
       error: .invalidNumberFormat(integerDigits: 9, decimals: .max)
     ) { AnyRemoteView(SeededTitle("\(RemoteFloat(1.5), decimals: .max)")) },
+    RefusedState(
+      testDescription: "one variable with two defaults",
+      error: .conflictingVariable(name: "x")
+    ) {
+      AnyRemoteView(
+        SeededTitle(
+          "\(RemoteInt(RemoteVariable("x", default: 1)) + RemoteInt(RemoteVariable("x", default: 2)))"
+        ))
+    },
+    RefusedState(
+      testDescription: "one float variable with two defaults",
+      error: .conflictingVariable(name: "level")
+    ) {
+      AnyRemoteView(
+        SeededTitle(
+          "\(RemoteFloat(RemoteVariable("level", default: 0.5)) + RemoteFloat(RemoteVariable("level", default: 1.5)))"
+        ))
+    },
+    RefusedState(
+      testDescription: "one text variable with two defaults",
+      error: .conflictingVariable(name: "name")
+    ) {
+      AnyRemoteView(
+        SeededTitle(
+          RemoteString(RemoteVariable("name", default: "Ada"))
+            + RemoteString(RemoteVariable("name", default: "Bo"))))
+    },
+    RefusedState(
+      testDescription: "a variable read elsewhere with another default",
+      error: .conflictingVariable(name: "count")
+    ) {
+      AnyRemoteView(
+        RemoteVStack {
+          RemoteText("host \(RemoteInt(RemoteVariable("count", default: 3)))")
+          SeededTitle("child \(RemoteInt(RemoteVariable("count", default: 8)))")
+        })
+    },
     RefusedState(testDescription: "a NaN literal in the text", error: .nonFiniteValue) {
       AnyRemoteView(SeededTitle("\(RemoteFloat(Float.nan))"))
     },
@@ -453,6 +495,15 @@ private struct JoinedTitle: RemoteView {
   }
 
   var body: some RemoteView { RemoteText(title) }
+}
+
+/// A parent with -0 state seeding its child's with the sign of 1 / it.
+private struct NegativeZeroParent: RemoteView {
+  @RemoteState private var zero = RemoteFloat(-0.0)
+
+  var body: some RemoteView {
+    SeededTitle("sign \(RemoteInt(truncating: (1 / zero).clamped(to: -1...1)))")
+  }
 }
 
 /// A parent whose Bool state, negated, seeds its child's.

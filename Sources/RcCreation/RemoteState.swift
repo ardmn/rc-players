@@ -24,12 +24,19 @@ import RcWireOperations
 /// a `State`'s initial value once: other state reads its initial value and a host variable its
 /// default.
 ///
-/// Two limits come from what document operations can express; installing such state throws:
+/// Limits of what document operations can express. Installing such state throws:
 /// - An initial value that reads a time-varying value (the clock, a canvas's size, a scroll
 ///   position) is refused, naming the declaration's `file:line`: no operation captures it once at
 ///   load.
 /// - Initial text over 4000 UTF-8 bytes is refused with `lengthOutOfRange`, as a literal
 ///   ``RemoteText`` of that length is: one text constant holds at most that many.
+/// - State past AndroidX's 10000 state ids is refused, naming the declaration's `file:line`.
+///
+/// And where the player differs from SwiftUI:
+/// - A child first shown after the state it is seeded from changed starts from that state's value
+///   at load, not at the child's first appearance: storage starts at load.
+/// - State under a ``RemoteSwitch`` case keeps its value when the player leaves that case and
+///   comes back, where SwiftUI resets a removed branch's state.
 ///
 /// The writer installs state where SwiftUI installs `State`: in a view's stored properties, in a
 /// ``RemoteViewModifier``, in a ``RemoteButtonStyle`` and in an enum view's case payload. Elsewhere,
@@ -130,7 +137,8 @@ extension RemoteState: RemoteStateProperty {
     guard let initial = try state.pointee.initialAtLoad(state.pointee.initialValue, writer) else {
       throw RemoteEncodingError.computedInitialState(declaredAt: declaredAt)
     }
-    let wireID = try writer.declareStateSlot { (id) throws(RemoteEncodingError) in
+    let wireID = try writer.declareStateSlot(declaredAt: declaredAt) {
+      (id) throws(RemoteEncodingError) in
       try initial.declaration(id: id)
     }
     state.pointee.slot = RemoteStateSlot(
@@ -164,6 +172,13 @@ extension RemoteEncodingError {
   /// that installed it.
   static func stateFromAnotherDocument(declaredAt: String) -> Self {
     .unsupportedContent("RemoteState declared at \(declaredAt) was installed by another document")
+  }
+
+  /// A ``RemoteState`` whose storage would get `id`, past the ids AndroidX keeps state under.
+  static func stateBeyondIDLimit(declaredAt: String, id: Int32) -> Self {
+    .unsupportedContent(
+      "RemoteState declared at \(declaredAt) needs storage id \(id), past the "
+        + "\(RemoteWriter.stateIDLimit) ids a player keeps state under")
   }
 
   /// A ``RemoteState`` whose initial value reads a time-varying value, which no document

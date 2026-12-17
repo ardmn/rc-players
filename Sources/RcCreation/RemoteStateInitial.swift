@@ -42,7 +42,7 @@ enum RemoteStateInitial: Hashable, Sendable {
   static func atLoad(_ value: RemoteFloat, in writer: RemoteWriter) throws(RemoteEncodingError)
     -> Self?
   {
-    try writer.valueAtLoad(value.node).map(Self.float)
+    try writer.valueAtLoad(value.node).map { Self.float(RemoteWriter.stored($0)) }
   }
 
   static func atLoad(_ value: RemoteString, in writer: RemoteWriter) throws(RemoteEncodingError)
@@ -52,6 +52,12 @@ enum RemoteStateInitial: Hashable, Sendable {
   }
 }
 
+extension RemoteWriter {
+  /// `number` as AndroidX stores it at load: -0 is kept as 0, as the store starts at 0 and only
+  /// writes a value unequal to it (androidx 4cd983e9, RemoteComposeState.java:294-305).
+  static func stored(_ number: Float) -> Float { number == 0 ? 0 : number }
+}
+
 // What each node holds when the document loads, checked as writing it is; `nil` where only the
 // playing player knows it (the clock, a canvas's size, a scroll position).
 extension RemoteWriter {
@@ -59,7 +65,10 @@ extension RemoteWriter {
   func valueAtLoad(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32? {
     switch node {
     case .constant(let literal): return try Self.int32(literal)
-    case .variable(_, let declaration): return try declaration.wireValue()
+    case .variable(_, let declaration):
+      // Declared as any read declares it, so a second default under the name conflicts.
+      _ = try intID(node)
+      return try declaration.wireValue()
     case .state(let slot):
       _ = try stateID(slot)
       return slot.initial.integer
@@ -80,7 +89,10 @@ extension RemoteWriter {
   /// The float `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Float? {
     switch node {
-    case .constant(let number), .variable(_, let number): return try Self.finite(number)
+    case .constant(let number): return try Self.finite(number)
+    case .variable(_, let number):
+      _ = try floatID(node)
+      return Self.stored(number)
     case .state(let slot):
       _ = try stateID(slot)
       return slot.initial.float
@@ -98,7 +110,10 @@ extension RemoteWriter {
   /// The text `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteString.Node) throws(RemoteEncodingError) -> String? {
     switch node {
-    case .constant(let text), .variable(_, let text): return text
+    case .constant(let text): return text
+    case .variable(_, let text):
+      _ = try stringID(RemoteString(node: node))
+      return text
     case .state(let slot):
       _ = try stateID(slot)
       return slot.initial.string

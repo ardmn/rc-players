@@ -255,9 +255,12 @@ name.
   position) throws `unsupportedContent` naming the declaration's `file:line`, as no operation
   captures it once at load; initial text over 4000 UTF-8 bytes (AndroidX
   `Limits.MAX_STRING_SIZE`) throws the `lengthOutOfRange` a literal `RemoteText` of that length
-  throws. Known limitation: SwiftUI
-  resets a removed branch's state, but storage under a `RemoteSwitch` state keeps its value when
-  the player leaves that state and comes back.
+  throws; state past AndroidX's 10000 state ids (`Limits.MAX_STATE_DATA`) throws
+  `unsupportedContent` naming its `file:line`. Known limitations: SwiftUI resets a removed
+  branch's state, but storage under a `RemoteSwitch` state keeps its value when the player leaves
+  that state and comes back; and SwiftUI starts a child's state when the child first appears,
+  but storage starts at load, so a child first shown after its seed changed starts from the
+  seed's value at load, as no document operation captures a value at insertion.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
   bindings. It also depends on `RcNumerics`, the players' number formatting and arithmetic, which
   a state's initial value folds with, and on the C target `RcSwiftRuntime`, which does the state
