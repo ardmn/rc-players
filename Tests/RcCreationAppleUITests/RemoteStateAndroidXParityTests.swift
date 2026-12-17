@@ -2,20 +2,32 @@ import Testing
 
 @testable import RcCreation
 
-/// A state's initial value folds as AndroidX computes it. Every expected value is what AndroidX's
-/// own Java produced on the JVM, at androidx 4cd983e99fe1: `StringUtils.floatToString`
-/// (StringUtils.java:131-263, the `TEXT_FROM_FLOAT` formatter, with the writer's padding) and
-/// `IntegerExpressionEvaluator.eval` (IntegerExpressionEvaluator.java:185-250).
+/// A state's initial value folds as AndroidX computes it. Expected values are AndroidX's output on
+/// the JVM: androidx 4cd983e9, StringUtils.java:131-263, IntegerExpressionEvaluator.java:185-250.
 @Suite struct RemoteStateAndroidXParityTests {
   @Test(arguments: NumberParity.cases)
   func numberTextMatchesAndroidX(_ row: NumberParity) throws {
     let text = RemoteString(
-      RemoteFloat(row.value), decimals: row.decimals, integerDigits: row.integerDigits,
+      RemoteFloat(row.number), decimals: row.decimals, integerDigits: row.integerDigits,
       zeroPadded: row.zeroPadded)
 
     let folded = try RemoteWriter(displayScale: 1).valueAtLoad(text.node)
 
     #expect(folded == row.androidX)
+  }
+
+  /// `Math.min` and `Math.max` on Java floats order -0 below 0 (AnimatedFloatExpression.java:903,
+  /// 907); the sign of the zero each returns is compared bit for bit.
+  @Test(arguments: [
+    SignedZeroParity(.minimum, 0.0, -0.0, androidX: -0.0),
+    SignedZeroParity(.maximum, 0.0, -0.0, androidX: 0.0),
+    SignedZeroParity(.minimum, -0.0, 0.0, androidX: -0.0),
+    SignedZeroParity(.maximum, -0.0, 0.0, androidX: 0.0),
+  ])
+  func signedZeroMatchesAndroidX(_ row: SignedZeroParity) throws {
+    let folded = try RemoteWriter(displayScale: 1).valueAtLoad(row.expression.node)
+
+    #expect(folded?.bitPattern == row.androidX.bitPattern)
   }
 
   @Test(arguments: IntegerParity.cases)
@@ -28,18 +40,18 @@ import Testing
 
 /// A number, the format a text gives it, and AndroidX's text for it.
 struct NumberParity: Sendable, CustomTestStringConvertible {
-  let value: Float
+  let number: Float
   let decimals: Int
   let integerDigits: Int
   let zeroPadded: Bool
   let androidX: String
 
-  init(_ value: Float, decimals: Int, integerDigits: Int, zeroPadded: Bool, androidX: String) {
-    (self.value, self.decimals, self.integerDigits) = (value, decimals, integerDigits)
+  init(_ number: Float, decimals: Int, integerDigits: Int, zeroPadded: Bool, androidX: String) {
+    (self.number, self.decimals, self.integerDigits) = (number, decimals, integerDigits)
     (self.zeroPadded, self.androidX) = (zeroPadded, androidX)
   }
 
-  var testDescription: String { "\(value), \(decimals) decimals, \(integerDigits) digits" }
+  var testDescription: String { "\(number), \(decimals) decimals, \(integerDigits) digits" }
 
   static let cases: [NumberParity] = [
     NumberParity(0.0, decimals: 0, integerDigits: 9, zeroPadded: false, androidX: "0"),
@@ -200,4 +212,26 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
     IntegerParity(.sign, 0, androidX: 0),
     IntegerParity(.sign, 7, androidX: 1),
   ]
+}
+
+/// `min` or `max` of two float host variables, and AndroidX's result.
+struct SignedZeroParity: Sendable, CustomTestStringConvertible {
+  let operation: RemoteFloat.Operator
+  let lhs: Float
+  let rhs: Float
+  let androidX: Float
+
+  init(_ operation: RemoteFloat.Operator, _ lhs: Float, _ rhs: Float, androidX: Float) {
+    (self.operation, self.lhs, self.rhs, self.androidX) = (operation, lhs, rhs, androidX)
+  }
+
+  var testDescription: String { "\(operation) \(lhs) \(rhs)" }
+
+  /// The operation on variables defaulting to `lhs` and `rhs`.
+  var expression: RemoteFloat {
+    RemoteFloat(
+      node: .binary(
+        operation, RemoteFloat(RemoteVariable("lhs", default: Double(lhs))).node,
+        RemoteFloat(RemoteVariable("rhs", default: Double(rhs))).node))
+  }
 }

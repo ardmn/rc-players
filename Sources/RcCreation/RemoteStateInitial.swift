@@ -52,15 +52,13 @@ enum RemoteStateInitial: Hashable, Sendable {
   }
 }
 
-// The value each node holds when the document loads: every state holds its initial value and
-// every host variable its default. Each leaf is checked as writing it is, and arithmetic and number
-// text are the players' own (RcNumerics). `nil` where only the playing player knows the value: the
-// clock, a canvas's size, a scroll position.
+// What each node holds when the document loads, checked as writing it is; `nil` where only the
+// playing player knows it (the clock, a canvas's size, a scroll position).
 extension RemoteWriter {
   /// The integer `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32? {
     switch node {
-    case .constant(let value): return try Self.int32(value)
+    case .constant(let literal): return try Self.int32(literal)
     case .variable(_, let declaration): return try declaration.wireValue()
     case .state(let slot):
       _ = try stateID(slot)
@@ -79,7 +77,7 @@ extension RemoteWriter {
   /// The float `node` reads when the document loads.
   func valueAtLoad(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Float? {
     switch node {
-    case .constant(let value), .variable(_, let value): return try Self.finite(value)
+    case .constant(let number), .variable(_, let number): return try Self.finite(number)
     case .state(let slot):
       _ = try stateID(slot)
       return slot.initial.float

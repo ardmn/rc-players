@@ -128,32 +128,61 @@ import Testing
 
   /// Storage another document declared means nothing here, read directly or through another
   /// state's initial value.
-  @Test func stateSeededFromAnotherDocumentsStorageIsRefused() throws {
-    let capture = CountCapture()
-    _ = try RemoteDocument.stateTestScreen { CountOwner(capture: capture) }.encode()
-    let foreignCount = try #require(capture.count)
+  @Test(arguments: ForeignSeed.allCases)
+  func stateSeededFromAnotherDocumentsStorageIsRefused(_ kind: ForeignSeed) throws {
+    let capture = StorageCapture()
+    _ = try RemoteDocument.stateTestScreen { StorageOwner(capture: capture) }.encode()
+    let seed = try #require(capture.text(of: kind))
 
     let refusal =
-      "RemoteState declared at \(CountOwner.declaredAt) was installed by another document"
+      "RemoteState declared at \(StorageOwner.declaredAt(kind)) was installed by another document"
     #expect(throws: RemoteEncodingError.unsupportedContent(refusal)) {
-      try RemoteDocument.stateTestScreen { SeededTitle("\(foreignCount + 1)") }.encode()
+      try RemoteDocument.stateTestScreen { SeededTitle(seed) }.encode()
     }
   }
 }
 
-/// The count a ``CountOwner`` read while one document was encoded, on the writer's thread.
-private final class CountCapture: @unchecked Sendable {
+/// Which kind of storage another document's state seeds from.
+enum ForeignSeed: CaseIterable, Sendable { case integer, float, text }
+
+/// What a ``StorageOwner`` read while one document was encoded, on the writer's thread.
+private final class StorageCapture: @unchecked Sendable {
   var count: RemoteInt?
+  var level: RemoteFloat?
+  var name: RemoteString?
+
+  /// Text over the captured storage of `kind`.
+  func text(of kind: ForeignSeed) -> RemoteString? {
+    switch kind {
+    case .integer: count.map { "\($0 + 1)" }
+    case .float: level.map { "\($0 * 2, decimals: 1)" }
+    case .text: name.map { "\($0)!" }
+    }
+  }
 }
 
-private struct CountOwner: RemoteView {
-  static let declaredAt = "\(#fileID):\(#line + 1)"
+/// A view with storage of each kind, handing it out as it is encoded.
+private struct StorageOwner: RemoteView {
+  static let countDeclaredAt = "\(#fileID):\(#line + 1)"
   @RemoteState private var count = 7
-  let capture: CountCapture
+  static let levelDeclaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var level = RemoteFloat(0.5)
+  static let nameDeclaredAt = "\(#fileID):\(#line + 1)"
+  @RemoteState private var name: RemoteString = "Ada"
+  let capture: StorageCapture
+
+  /// Where the storage of `kind` is declared.
+  static func declaredAt(_ kind: ForeignSeed) -> String {
+    switch kind {
+    case .integer: countDeclaredAt
+    case .float: levelDeclaredAt
+    case .text: nameDeclaredAt
+    }
+  }
 
   var body: some RemoteView {
-    capture.count = count
-    return RemoteText("\(count)")
+    (capture.count, capture.level, capture.name) = (count, level, name)
+    return RemoteText("\(count) \(level) \(name)")
   }
 }
 

@@ -338,7 +338,7 @@ package final class RemoteWriter {
     case .constant(let value):
       return intID(try Self.int32(value))
     case .variable(let name, let declaration):
-      let value = try declaration.wireValue()
+      let defaultWord = try declaration.wireValue()
       let declared: VariableDeclaration =
         switch declaration {
         case .int(let int): .int(int)
@@ -347,7 +347,7 @@ package final class RemoteWriter {
         case .visibility(let visibility): .visibility(visibility)
         }
       id = try variableID(name, declared, type: NamedVariable.int) { id in
-        declare(.integerConstant(IntegerConstant(id: id, value: value)))
+        declare(.integerConstant(IntegerConstant(id: id, value: defaultWord)))
       }
     case .state(let slot):
       return try stateID(slot)
