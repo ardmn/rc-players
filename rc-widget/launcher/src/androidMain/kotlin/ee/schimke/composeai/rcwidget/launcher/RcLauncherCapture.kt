@@ -5,6 +5,7 @@ package ee.schimke.composeai.rcwidget.launcher
 import android.content.Context
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
+import androidx.compose.remote.creation.compose.capture.toRemoteProfile
 import androidx.compose.remote.creation.profile.Profile
 import androidx.compose.runtime.Composable
 import ee.schimke.composeai.rcplayer.edit.RcHardcodedValue
@@ -51,7 +52,7 @@ public suspend fun captureLauncherWidget(
           RcWidgetSizing.dpToPx(size.heightDp, densityDpi),
           densityDpi,
         ),
-      profile = profile,
+      profile = profile.toRemoteProfile(),
     ) {
       ProvideRcWidgetCaptureSize(size) {
         ProvideRcWidgetActions(ids, content)
