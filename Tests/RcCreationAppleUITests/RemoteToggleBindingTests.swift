@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import RcCreation
 import RcCreationAppleUI
@@ -30,8 +29,9 @@ extension RemoteToggle: TitledToggle {
 }
 
 /// `RemoteToggle(_:isOn:)` with a binding writes the document main's title toggle writes for the
-/// binding's host variable, and code written against main's init still resolves to it. Expected
-/// digests are of the documents main (6a7899ba0) writes with `RemoteToggle(title, isOn: variable)`.
+/// binding's host variable, and code written against main's init still resolves to it. The expected
+/// documents are main's title init with that variable, pinned to main's bytes by
+/// `RemoteAppleUITests.toggleWritesMainsDocument`.
 @Suite struct RemoteToggleBindingTests {
   /// An iPhone's width in points: a row of controls.
   private static let phoneWidth = 390.0
@@ -42,12 +42,8 @@ extension RemoteToggle: TitledToggle {
   private static let count = RemoteVariable("count", default: 3)
   private static let ssid = RemoteVariable("ssid", default: "Home")
 
-  /// SHA-256 of main's 1133-byte document for `RemoteToggle("Wi-Fi", isOn: flag)`.
-  private static let mainWifiToggleSHA256 =
-    "f7059ad7472392a4788e4b9d1c1bfb6fa20242e3242e1151e185f02c46af1088"
-
-  /// A matrix cell: a document built with a binding, and the digest of main's document built with
-  /// the binding's variable in its place.
+  /// A matrix cell: a document built with a binding, and the same document built with main's init
+  /// and the binding's variable in its place.
   enum Cell: String, CaseIterable, Sendable {
     case initiallyOn, emptyTitle, interpolatedTitle, hostStringTitle, twoTogglesOnOneBinding
     case bindingThroughChildViews, disabled
@@ -69,33 +65,41 @@ extension RemoteToggle: TitledToggle {
       }
     }
 
-    var mainSHA256: String {
+    /// The same views written with main's init and the binding's variable.
+    @RemoteViewBuilder var mainForm: some RemoteView {
+      let flag = RemoteToggleBindingTests.flag
       switch self {
-      case .initiallyOn: "3dc7764e2cd2f2385ceaeb680d45ff7b7b29ac567c0cc2ce79a8d65a59738b1f"
-      case .emptyTitle: "df10a7158fbaee4378b8b7bebaa2bef06e3d9b08e4bc23250e4cc14625ce1f74"
-      case .interpolatedTitle: "4dc3922cf495260c3c7a1cb72ed056d6d5ee6d700401148a30aaabc009e675ae"
-      case .hostStringTitle: "8e553957915708585d50dbafbb54f555ec0dd20bb7bf95e70ea6a0531b9d5c7f"
+      case .initiallyOn: RemoteToggle("Wi-Fi", isOn: RemoteVariable("flag", default: true))
+      case .emptyTitle: RemoteToggle("", isOn: flag)
+      case .interpolatedTitle: RemoteToggle("Wi-Fi \(RemoteToggleBindingTests.count)", isOn: flag)
+      case .hostStringTitle: RemoteToggle(RemoteString(RemoteToggleBindingTests.ssid), isOn: flag)
       case .twoTogglesOnOneBinding:
-        "7a00dfcd96d2b53d72232d90c8d4886031efb2d73edb48b0a92013e12a1698c8"
-      case .bindingThroughChildViews: RemoteToggleBindingTests.mainWifiToggleSHA256
-      case .disabled: "8425982c5690ae2ab4de7f7df6f0f4a0bdd602f5de2d3ddba02ac95c83feccce"
+        RemoteVStack {
+          RemoteToggle("Wi-Fi", isOn: flag)
+          RemoteToggle("Wireless", isOn: flag)
+        }
+      case .bindingThroughChildViews: RemoteToggle("Wi-Fi", isOn: flag)
+      case .disabled: RemoteToggle("Wi-Fi", isOn: flag).disabled()
       }
     }
   }
 
-  /// The hex SHA-256 of the document `content` writes on a control row.
-  private static func documentSHA256(@RemoteViewBuilder _ content: () -> some RemoteView) throws
-    -> String
-  {
-    let document = try RemoteDocument(
-      width: phoneWidth, height: controlRowHeight, content: content
-    ).encodedData()
-    return SHA256.hash(data: document).map { String(format: "%02x", $0) }.joined()
+  /// The document `content` writes on a control row.
+  private static func document(@RemoteViewBuilder _ content: () -> some RemoteView) throws -> Data {
+    try RemoteDocument(width: phoneWidth, height: controlRowHeight, content: content).encodedData()
+  }
+
+  /// Main's 1133-byte document for `RemoteToggle("Wi-Fi", isOn: flag)` on a control row.
+  private static func mainWifiToggleDocument() throws -> Data {
+    try #require(
+      Data(
+        base64Encoded: RemoteAppleUITests.mainToggleDocumentBase64,
+        options: .ignoreUnknownCharacters))
   }
 
   @Test(arguments: Cell.allCases)
   func aBindingToggleWritesMainsDocument(cell: Cell) throws {
-    #expect(try Self.documentSHA256 { cell.content } == cell.mainSHA256)
+    #expect(try Self.document { cell.content } == Self.document { cell.mainForm })
   }
 
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each
@@ -121,7 +125,7 @@ extension RemoteToggle: TitledToggle {
     ]
 
     for toggle in toggles {
-      #expect(try Self.documentSHA256 { toggle } == Self.mainWifiToggleSHA256)
+      #expect(try Self.document { toggle } == Self.mainWifiToggleDocument())
     }
   }
 
@@ -132,7 +136,7 @@ extension RemoteToggle: TitledToggle {
 
     let toggle = make(RemoteToggle.self, isOn: Self.flag)
 
-    #expect(try Self.documentSHA256 { toggle } == Self.mainWifiToggleSHA256)
+    #expect(try Self.document { toggle } == Self.mainWifiToggleDocument())
   }
 
   @Test func aReferenceTypedWithABindingNamesTheBindingInit() throws {
@@ -140,6 +144,6 @@ extension RemoteToggle: TitledToggle {
 
     let toggle = viaBinding("Wi-Fi", RemoteBinding(Self.flag))
 
-    #expect(try Self.documentSHA256 { toggle } == Self.mainWifiToggleSHA256)
+    #expect(try Self.document { toggle } == Self.mainWifiToggleDocument())
   }
 }

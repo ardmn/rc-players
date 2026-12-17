@@ -78,7 +78,7 @@ import Testing
 
   /// Base64 of the 1133-byte document main (65c8459cfd40) writes for `RemoteToggle("Wi-Fi",
   /// isOn: flag)` on a 390 x 100 canvas.
-  private static let mainToggleDocumentBase64 =
+  static let mainToggleDocumentBase64 =
     """
     AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
     Z5AAAAArAAAABgAAAAMAAAABAAAAKgABAAJmAAAALAAAAAVXaS1GaWYAAAAtAAAAA09mZsQAAAAuAAAAAAAAAAD/
