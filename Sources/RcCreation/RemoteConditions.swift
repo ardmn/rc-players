@@ -17,6 +17,16 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     /// A case of a ``RemoteStateValue`` enum, by type name and position.
     case state(type: String, ordinal: Int)
 
+    /// The declaration the writer checks other uses of the name against.
+    var variableDeclaration: RemoteWriter.VariableDeclaration {
+      switch self {
+      case .int(let int): .int(int)
+      case .bool(let bool): .bool(bool)
+      case .state(let type, let ordinal): .state(type: type, ordinal: ordinal)
+      case .visibility(let visibility): .visibility(visibility)
+      }
+    }
+
     /// The variable's default as its integer slot holds it.
     func wireValue() throws(RemoteEncodingError) -> Int32 {
       switch self {

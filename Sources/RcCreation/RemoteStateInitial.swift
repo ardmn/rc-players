@@ -65,9 +65,9 @@ extension RemoteWriter {
   func valueAtLoad(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32? {
     switch node {
     case .constant(let literal): return try Self.int32(literal)
-    case .variable(_, let declaration):
-      // Declared as any read declares it, so a second default under the name conflicts.
-      _ = try intID(node)
+    case .variable(let name, let declaration):
+      // Checked as a read is, but not declared: only the folded value reaches the wire.
+      try checkVariable(name, declaration.variableDeclaration)
       return try declaration.wireValue()
     case .state(let slot):
       _ = try stateID(slot)
@@ -90,8 +90,8 @@ extension RemoteWriter {
   func valueAtLoad(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Float? {
     switch node {
     case .constant(let number): return try Self.finite(number)
-    case .variable(_, let number):
-      _ = try floatID(node)
+    case .variable(let name, let number):
+      try checkVariable(name, .float(number))
       return Self.stored(number)
     case .state(let slot):
       _ = try stateID(slot)
@@ -111,8 +111,8 @@ extension RemoteWriter {
   func valueAtLoad(_ node: RemoteString.Node) throws(RemoteEncodingError) -> String? {
     switch node {
     case .constant(let text): return text
-    case .variable(_, let text):
-      _ = try stringID(RemoteString(node: node))
+    case .variable(let name, let text):
+      try checkVariable(name, .string(text))
       return text
     case .state(let slot):
       _ = try stateID(slot)

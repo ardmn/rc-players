@@ -24,8 +24,11 @@ package final class RemoteWriter {
   /// Each scroll position's ids, and the positions a scroll view has been written with.
   private var scrollPositions: [RemoteScrollPosition: ScrollIDs] = [:]
   private var scrolledPositions: Set<RemoteScrollPosition> = []
-  /// Each variable's declared id, by name, and the type and value it was declared with.
-  private var variables: [String: (id: Int32, declaration: VariableDeclaration)] = [:]
+  /// Each variable's declared id, by name.
+  private var variableIDs: [String: Int32] = [:]
+  /// The type and value each variable name is used with, declared or only folded into a state's
+  /// initial value.
+  private var variableDeclarations: [String: VariableDeclaration] = [:]
   /// This writer's identity in the ``RemoteState`` storage it declares, which other writers refuse.
   let stateOwner = RemoteStateOwner()
   /// Where each type written so far keeps its ``RemoteState`` properties.
@@ -152,23 +155,29 @@ package final class RemoteWriter {
     return id
   }
 
-  /// The id of `name`, declared by `declaration` the first time. A name is one variable: a second
-  /// use must declare it the same way, or a host write could reach only one of them.
+  /// The id of `name`, declared by `declaration` the first time.
   private func variableID(
     _ name: String, _ declaration: VariableDeclaration, type: Int32,
     declare declareValue: (Int32) -> Void
   ) throws(RemoteEncodingError) -> Int32 {
-    if let existing = variables[name] {
-      guard existing.declaration == declaration else {
-        throw RemoteEncodingError.conflictingVariable(name: name)
-      }
-      return existing.id
-    }
+    try checkVariable(name, declaration)
+    if let id = variableIDs[name] { return id }
     let id = newDataID()
     declareValue(id)
     declare(.namedVariable(NamedVariable(varId: id, varType: type, name: name)))
-    variables[name] = (id, declaration)
+    variableIDs[name] = id
     return id
+  }
+
+  /// Refuses a use of `name` as `declaration` unlike another: a name is one variable, or a host
+  /// write could reach only one of them. Declares nothing.
+  func checkVariable(_ name: String, _ declaration: VariableDeclaration)
+    throws(RemoteEncodingError)
+  {
+    if let existing = variableDeclarations[name], existing != declaration {
+      throw RemoteEncodingError.conflictingVariable(name: name)
+    }
+    variableDeclarations[name] = declaration
   }
 
   /// The wire word for `value`: the literal itself for a constant, else a reference to the
@@ -347,14 +356,7 @@ package final class RemoteWriter {
       return intID(try Self.int32(value))
     case .variable(let name, let declaration):
       let defaultWord = try declaration.wireValue()
-      let declared: VariableDeclaration =
-        switch declaration {
-        case .int(let int): .int(int)
-        case .bool(let bool): .bool(bool)
-        case .state(let type, let ordinal): .state(type: type, ordinal: ordinal)
-        case .visibility(let visibility): .visibility(visibility)
-        }
-      id = try variableID(name, declared, type: NamedVariable.int) { id in
+      id = try variableID(name, declaration.variableDeclaration, type: NamedVariable.int) { id in
         declare(.integerConstant(IntegerConstant(id: id, value: defaultWord)))
       }
     case .state(let slot):

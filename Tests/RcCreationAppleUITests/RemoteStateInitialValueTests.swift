@@ -196,6 +196,37 @@ import Testing
     }
   }
 
+  /// A variable only an initial value reads is checked but not declared: only the folded value
+  /// reaches the wire, so the document is the one a literal initial writes. 5000 such states would
+  /// pass AndroidX's 10000 state ids if each variable took ids of its own.
+  @Test func variableReadOnlyByAnInitialAddsNothingToTheDocument() throws {
+    let stateCount = 5000
+
+    let variableSeeded = try RemoteDocument.stateTestScreen {
+      RemoteForEach(0..<stateCount) { index in
+        SeededTitle("\(RemoteInt(RemoteVariable("seed\(index)", default: 7)))")
+      }
+    }.encode()
+    let literalSeeded = try RemoteDocument.stateTestScreen {
+      RemoteForEach(0..<stateCount) { _ in SeededTitle("\(RemoteInt(7))") }
+    }.encode()
+
+    #expect(variableSeeded == literalSeeded)
+  }
+
+  /// A variable default too large for a float folds through `clamped` to 1; the default itself,
+  /// infinite as a float, is not written, so the player opens the document.
+  @Test func unwrittenVariableDefaultOnlyItsFoldedValueReachesThePlayer() throws {
+    let clampedFromHuge = RemoteFloat(RemoteVariable("x", default: Double.greatestFiniteMagnitude))
+      .clamped(to: 0...1)
+
+    let folded = RemoteDocument.stateTestScreen { SeededLevel(clampedFromHuge) }
+    let literal = RemoteDocument.stateTestScreen { SeededLevel(1) }
+
+    #expect(try folded.encode() == literal.encode())
+    #expect(try ControlSessionProbe(folded).texts() == ["level 1.00"])
+  }
+
   /// Storage another document declared means nothing here, read directly or through another
   /// state's initial value.
   @Test(arguments: ForeignSeed.allCases)
@@ -367,6 +398,15 @@ private struct ComputedBesideSeeded: RemoteView {
       SeededTitle(text)
     }
   }
+}
+
+/// A float state shown as it starts.
+private struct SeededLevel: RemoteView {
+  @RemoteState private var level: RemoteFloat
+
+  init(_ seed: RemoteFloat) { _level = RemoteState(wrappedValue: seed) }
+
+  var body: some RemoteView { RemoteText("level \(level, decimals: 2)") }
 }
 
 /// A text state shown as it starts.
