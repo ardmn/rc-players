@@ -241,7 +241,7 @@ import Testing
     RefusedState(
       testDescription: "a never-installed integer state outside 32 bits",
       error: .integerOutOfRange(Int.max)
-    ) { AnyRemoteView(CounterInside(field: StateFields.outOfRange) { $0 }) },
+    ) { AnyRemoteView(CountFromUninstalled(count: .max)) },
   ])
   func initialValueTheWireCannotHoldIsRefused(_ refused: RefusedState) {
     refused.expectRefusal()
@@ -723,8 +723,6 @@ private struct LeakedState {
 /// A counter the views below hold in places that are not state declarations.
 private enum StateFields {
   static let counter = RemoteState(wrappedValue: RemoteInt(0))
-  /// A counter starting outside the 32 bits the wire carries.
-  static let outOfRange = RemoteState(wrappedValue: RemoteInt(Int.max))
 }
 
 /// A counter button over a counter held inside another field type, which SwiftUI does not
@@ -832,6 +830,16 @@ private struct WidthFromUninstalled: RemoteView {
   var body: some RemoteView {
     let state = RemoteState(wrappedValue: RemoteFloat(width))
     RemoteText("Sized").frame(width: state.wrappedValue)
+  }
+}
+
+/// A label chosen by an integer state that nothing installs, starting at `count`.
+private struct CountFromUninstalled: RemoteView {
+  let count: Int
+
+  var body: some RemoteView {
+    let state = RemoteState(wrappedValue: RemoteInt(count))
+    RemoteSwitch(state.wrappedValue, in: 0..<1) { _ in RemoteText("Zero") }
   }
 }
 

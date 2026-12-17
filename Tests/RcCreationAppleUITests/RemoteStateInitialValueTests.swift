@@ -249,6 +249,27 @@ import Testing
     refused.expectRefusal()
   }
 
+  /// The wire carries signed 32-bit integers (AndroidX 4cd983e99fe1 `WireBuffer.java:455`,
+  /// `writeInt(int)`): one past either end is refused, as a literal and as a host default,
+  /// folded into a state's initial value or read directly.
+  @Test(arguments: [Int(Int32.min) - 1, Int(Int32.max) + 1])
+  func integerOutsideTheWireRangeIsRefused(_ integer: Int) {
+    let host = RemoteInt(RemoteVariable("seed", default: integer))
+    let refusal = RemoteEncodingError.integerOutOfRange(integer)
+
+    #expect(throws: refusal) {
+      try RemoteDocument.stateTestScreen { SeededCount(RemoteInt(integer)) }.encode()
+    }
+    #expect(throws: refusal) {
+      try RemoteDocument.stateTestScreen { SeededCount(host) }.encode()
+    }
+    #expect(throws: refusal) {
+      try RemoteDocument.stateTestScreen {
+        RemoteSwitch(host, in: 0..<1) { _ in RemoteText("Zero") }
+      }.encode()
+    }
+  }
+
   /// A text constant holds at most 4000 UTF-8 bytes (AndroidX `Limits.MAX_STRING_SIZE`): an
   /// initial text joined from two host texts is accepted up to that, and past it refused as a
   /// literal ``RemoteText`` of the same length is.
