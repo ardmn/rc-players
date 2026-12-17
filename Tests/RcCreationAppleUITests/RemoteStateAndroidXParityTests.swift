@@ -16,18 +16,29 @@ import Testing
     #expect(folded == row.androidX)
   }
 
-  /// `Math.min` and `Math.max` on Java floats order -0 below 0 (AnimatedFloatExpression.java:903,
-  /// 907); the sign of the zero each returns is compared bit for bit.
+  /// `Math.min` and `Math.max` on Java floats order -0 below 0 and `Math.signum` keeps the zero
+  /// (AnimatedFloatExpression.java:903, 907, 923); the zero each returns is compared bit for bit.
   @Test(arguments: [
     SignedZeroParity(.minimum, 0.0, -0.0, androidX: -0.0),
     SignedZeroParity(.maximum, 0.0, -0.0, androidX: 0.0),
     SignedZeroParity(.minimum, -0.0, 0.0, androidX: -0.0),
     SignedZeroParity(.maximum, -0.0, 0.0, androidX: 0.0),
+    SignedZeroParity(.sign, -0.0, androidX: -0.0),
   ])
   func signedZeroMatchesAndroidX(_ row: SignedZeroParity) throws {
     let folded = try RemoteWriter(displayScale: 1).valueAtLoad(row.expression.node)
 
     #expect(folded?.bitPattern == row.androidX.bitPattern)
+  }
+
+  /// NaN from 0 / 0 passes through `Math.min`, `Math.max` and `Math.signum`, and its integer
+  /// view is 0, so no comparison with it holds (AnimatedFloatExpression.java:903, 907, 923).
+  @Test(arguments: NaNParity.cases)
+  func notANumberMatchesAndroidX(_ row: NaNParity) throws {
+    let folded = try RemoteWriter(displayScale: 1).valueAtLoad(
+      row.expression(NaNParity.notANumber).node)
+
+    #expect(folded.map(Int.init) == row.androidX)
   }
 
   @Test(arguments: IntegerParity.cases)
@@ -221,17 +232,43 @@ struct SignedZeroParity: Sendable, CustomTestStringConvertible {
   let rhs: Float
   let androidX: Float
 
-  init(_ operation: RemoteFloat.Operator, _ lhs: Float, _ rhs: Float, androidX: Float) {
+  init(_ operation: RemoteFloat.Operator, _ lhs: Float, _ rhs: Float = 0, androidX: Float) {
     (self.operation, self.lhs, self.rhs, self.androidX) = (operation, lhs, rhs, androidX)
   }
 
   var testDescription: String { "\(operation) \(lhs) \(rhs)" }
 
-  /// The operation on variables defaulting to `lhs` and `rhs`.
+  /// The operation on variables defaulting to `lhs` and `rhs`; a unary one reads `lhs`.
   var expression: RemoteFloat {
-    RemoteFloat(
-      node: .binary(
-        operation, RemoteFloat(RemoteVariable("lhs", default: Double(lhs))).node,
-        RemoteFloat(RemoteVariable("rhs", default: Double(rhs))).node))
+    let left = RemoteFloat(RemoteVariable("lhs", default: Double(lhs))).node
+    let right = RemoteFloat(RemoteVariable("rhs", default: Double(rhs))).node
+    return switch operation {
+    case .absolute, .sign: RemoteFloat(node: .unary(operation, left))
+    default: RemoteFloat(node: .binary(operation, left, right))
+    }
   }
+}
+
+/// An integer over NaN and AndroidX's value for it, from `NaNCompare.java` on the JVM.
+struct NaNParity: Sendable, CustomTestStringConvertible {
+  let testDescription: String
+  let expression: @Sendable (RemoteFloat) -> RemoteInt
+  let androidX: Int
+
+  /// 0 / 0 over a variable, so nothing folds it before the state does.
+  static let notANumber: RemoteFloat = {
+    let zero = RemoteFloat(RemoteVariable("zero", default: 0.0))
+    return zero / zero
+  }()
+
+  static let cases: [NaNParity] = [
+    NaNParity(testDescription: "NaN < 1", expression: { ($0 < 1).int }, androidX: 0),
+    NaNParity(testDescription: "NaN > 1", expression: { ($0 > 1).int }, androidX: 0),
+    NaNParity(
+      testDescription: "min(7, NaN)", expression: { RemoteInt(truncating: .min(7, $0)) },
+      androidX: 0),
+    NaNParity(
+      testDescription: "max(7, NaN)", expression: { RemoteInt(truncating: .max(7, $0)) },
+      androidX: 0),
+  ]
 }

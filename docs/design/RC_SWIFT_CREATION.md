@@ -255,9 +255,10 @@ name.
   resets a removed branch's state, but storage under a `RemoteSwitch` state keeps its value when
   the player leaves that state and comes back.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
-  bindings. Its only other dependency, the C target `RcSwiftRuntime`, does the state lookup's
-  runtime steps: it strips a type descriptor's pointer authentication, calls enum value witnesses
-  and makes an indirect payload's box unique, which needs clang on arm64e. The native player core
+  bindings. It also depends on `RcNumerics`, the players' number formatting and arithmetic, which
+  a state's initial value folds with, and on the C target `RcSwiftRuntime`, which does the state
+  lookup's runtime steps: it strips a type descriptor's pointer authentication, calls enum value
+  witnesses and makes an indirect payload's box unique, which needs clang on arm64e. The native player core
   still has its own decoder; moving it onto the bindings is its own change.
 
 ## Verification

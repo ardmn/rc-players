@@ -191,7 +191,8 @@ private func clockRefusal(declaredAt: String) -> String {
   "RemoteState declared at \(declaredAt) starts from a value computed while the document plays"
 }
 
-/// The storage an expression reads: integers at the edges of 32 bits, floats including one past
+/// The storage an expression reads: integers at the edges of 32 bits and of a float's precision,
+/// floats including one past
 /// 32 bits and both signed zeros, and a text.
 struct SeedOperands {
   let small: RemoteInt
@@ -199,6 +200,8 @@ struct SeedOperands {
   let zero: RemoteInt
   let largest: RemoteInt
   let smallest: RemoteInt
+  /// 2^24 + 1, the first integer a float cannot hold.
+  let beyondFloatPrecision: RemoteInt
   let fraction: RemoteFloat
   let beyondInt32: RemoteFloat
   let positiveZero: RemoteFloat
@@ -240,6 +243,10 @@ struct SeedExpression: Sendable, CustomTestStringConvertible {
       "\(RemoteInt(truncating: $0.fraction * 7))"
     },
     // The integer view saturates at Int32.max; the remainder keeps its low digits exact.
+    // The player reads the integer's own storage back, not its float, so the low digit is exact.
+    SeedExpression("an integer read back through its float") {
+      "\(RemoteInt(truncating: RemoteFloat($0.beyondFloatPrecision)) % 100)"
+    },
     SeedExpression("an integer from a float past 32 bits") {
       "\(RemoteInt(truncating: $0.beyondInt32) % 100)"
     },
@@ -269,6 +276,8 @@ private struct ComputedBesideSeeded: RemoteView {
   @RemoteState private var zero = 0
   @RemoteState private var largest = RemoteInt(Int(Int32.max))
   @RemoteState private var smallest = RemoteInt(Int(Int32.min))
+  @RemoteState private var beyondFloatPrecision = RemoteInt(
+    (1 << (Float.significandBitCount + 1)) + 1)
   @RemoteState private var fraction = RemoteFloat(2.5)
   @RemoteState private var beyondInt32 = RemoteFloat(3_000_000_000)
   @RemoteState private var positiveZero = RemoteFloat(0.0)
@@ -279,7 +288,8 @@ private struct ComputedBesideSeeded: RemoteView {
     let text = expression.text(
       SeedOperands(
         small: small, negative: negative, zero: zero, largest: largest, smallest: smallest,
-        fraction: fraction, beyondInt32: beyondInt32, positiveZero: positiveZero,
+        beyondFloatPrecision: beyondFloatPrecision, fraction: fraction, beyondInt32: beyondInt32,
+        positiveZero: positiveZero,
         negativeZero: negativeZero, name: name))
     RemoteVStack(spacing: 0) {
       RemoteText(text)

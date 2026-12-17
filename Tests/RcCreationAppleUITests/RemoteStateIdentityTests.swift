@@ -350,14 +350,19 @@ import Testing
   /// (probe: "branch hidden then shown").
   @Test func branchReinsertedAtPlayTimeStartsFresh() throws {
     let probe = try ControlSessionProbe(RemoteDocument.stateTestScreen { BranchingScreen() })
+
     try probe.tap("Branch")
-
+    let switchedOn = try probe.controls()
     try probe.tap("Show")
+    let hidden = try probe.controls()
     try probe.tap("Show")
+    let shownAgain = try probe.controls()
 
-    let toggles = try probe.controls()
+    #expect(switchedOn.contains("Branch: On"))
+    #expect(!hidden.contains { $0.hasPrefix("Branch") })
+    #expect(shownAgain.contains { $0.hasPrefix("Branch") })
     withKnownIssue("StateLayout branch reset needs a player change on the native and CMP players") {
-      #expect(toggles.contains("Branch: Off"))
+      #expect(shownAgain.contains("Branch: Off"))
     }
   }
 }

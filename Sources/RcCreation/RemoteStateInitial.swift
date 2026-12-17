@@ -63,6 +63,9 @@ extension RemoteWriter {
     case .state(let slot):
       _ = try stateID(slot)
       return slot.initial.integer
+    case .floatView(.integerView(let integer)):
+      // The player reads the integer's own id, as `RemoteWriter.floatID` writes it, not its float.
+      return try valueAtLoad(integer)
     case .floatView(let float):
       return try valueAtLoad(float).map { Int32(RcFloatConversion.integerView($0)) }
     case .unary(let operation, let operand):
@@ -125,6 +128,25 @@ extension RemoteInt.Operator {
     case .maximum: Swift.max(lhs, rhs)
     case .absolute: RcIntegerArithmetic.magnitude(lhs)
     case .sign: RcIntegerArithmetic.sign(lhs)
+    }
+  }
+}
+
+extension RemoteFloat.Operator {
+  /// The operation as AndroidX's `AnimatedFloatExpression` evaluates it with Java's `Math`: NaN
+  /// passes through `min`, `max` and `signum`, and `signum` keeps a zero (androidx 4cd983e9,
+  /// AnimatedFloatExpression.java:903, 907, 923). A unary operator reads `lhs`.
+  func valueAtLoad(_ lhs: Float, _ rhs: Float) -> Float {
+    switch self {
+    case .add: lhs + rhs
+    case .subtract: lhs - rhs
+    case .multiply: lhs * rhs
+    case .divide: lhs / rhs
+    case .modulo: lhs.truncatingRemainder(dividingBy: rhs)
+    case .minimum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.minimum(lhs, rhs)
+    case .maximum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.maximum(lhs, rhs)
+    case .absolute: abs(lhs)
+    case .sign: lhs.isNaN || lhs == 0 ? lhs : RcFloatArithmetic.sign(lhs)
     }
   }
 }
