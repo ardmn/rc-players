@@ -1,7 +1,7 @@
 [versions]
 # Keep Coil's Compose/Skiko requirements aligned with the player's CMP line.
 coil = "3.6.3"
-ktor = "3.6.2"
+ktor = "3.6.3"
 # gRPC for `:rc-player-edit-stream-grpc`: the RC stream over any gRPC transport, Android binder included.
 grpc = "1.86.0"
 grpc-kotlin = "1.5.0"
