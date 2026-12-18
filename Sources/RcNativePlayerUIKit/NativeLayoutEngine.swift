@@ -233,6 +233,11 @@ struct NativeLayoutArrangement<Item: AnyObject> {
     let resetsAlpha: Bool
     /// A FitBox chose this component, ignoring its own visibility modifier.
     let isFitBoxAlternative: Bool
+    /// A compositional (measure version 5) container decided this: the renderer records it for
+    /// `NativeSwiftLayoutExitTracker`. The legacy engine leaves it false.
+    var isCompositional = false
+    /// The container hid the component (`OVERRIDE_GONE`), rather than its own visibility.
+    var isOverriddenGone = false
   }
 
   /// Applied in order; later changes to the same item win.

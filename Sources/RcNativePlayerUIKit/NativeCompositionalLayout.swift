@@ -1373,7 +1373,9 @@ extension NativeLayoutEngine {
       if let key = state.key { child.layoutCache.committed = key }
       let hidden = state.isGone
       result.visibilityChanges.append(
-        .init(item: child, isHidden: hidden, resetsAlpha: false, isFitBoxAlternative: false))
+        .init(
+          item: child, isHidden: hidden, resetsAlpha: false, isFitBoxAlternative: false,
+          isCompositional: true, isOverriddenGone: state.isOverriddenGone))
       guard !hidden, let origin = state.origin else { continue }
       let frame = CGRect(
         x: content.minX + origin.x, y: content.minY + origin.y, width: state.size.width,

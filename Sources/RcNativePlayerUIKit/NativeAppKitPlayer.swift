@@ -1714,6 +1714,21 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// clock, with whatever the process clock says.
   private var snapshotTimeSeconds: TimeInterval
   private var snapshotWallClock: NativeSwiftWallClock?
+  /// The exits a compositional container's layout starts on a child it hides, which the `tree`
+  /// probe reports as the reference does; see `NativeSwiftLayoutExitTracker`.
+  private var layoutExits = NativeSwiftLayoutExitTracker()
+
+  /// Records how a compositional container's layout left component `componentID` — displayed, or
+  /// hidden by the container (`isOverriddenGone`) or by its own visibility — at the instant the
+  /// installed snapshot was resolved.
+  func recordLayoutVisibility(
+    componentID: Int, isDisplayed: Bool, isOverriddenGone: Bool,
+    spec: NativeSwiftAnimationSpec?, specID: Int?
+  ) {
+    layoutExits.observe(
+      id: componentID, isDisplayed: isDisplayed, isOverriddenGone: isOverriddenGone, spec: spec,
+      specID: specID, timeSeconds: snapshotTimeSeconds)
+  }
 
   /// The active document component tree, for the conformance corpus's `tree` probe.
   ///
@@ -1745,8 +1760,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       // `mAncestorVisibility`: a box inside an invisible one is INVISIBLE, inside a gone one GONE.
       // The visibility is the one the reference reports (`mVisibility`), which an exit keeps
       // VISIBLE until it is over, rather than the one this view lays out and draws with.
+      // A child its container's layout has just hidden — a FitBox alternative given up — is
+      // still playing its exit in the reference, VISIBLE at the frame it was last laid out at,
+      // which a hidden view keeps.
+      let isPlayingLayoutExit =
+        view.isHidden
+        && layoutExits.isExiting(id: view.node.componentID, atSeconds: snapshotTimeSeconds)
       let gone =
-        ancestorIsGone || view.isHidden
+        ancestorIsGone || (view.isHidden && !isPlayingLayoutExit)
         || (view.node.presentedVisibility == NativeSwiftVisibility.gone
           && !view.ignoresOwnVisibility)
       let invisible =
@@ -3486,7 +3507,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Writes an arrangement the engine produced for this container onto its children.
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
     scrollMeasurement = arrangement.scrollMeasurement
+    let document = documentView
     for change in arrangement.visibilityChanges {
+      if change.isCompositional, let document {
+        let node = change.item.node
+        document.recordLayoutVisibility(
+          componentID: node.componentID, isDisplayed: !change.isHidden,
+          isOverriddenGone: change.isOverriddenGone, spec: node.animationSpec,
+          specID: node.animationSpecID)
+      }
       change.item.isHidden = change.isHidden
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
