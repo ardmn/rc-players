@@ -328,15 +328,13 @@ final class NativeMacCanvasView: NSView {
     var leading: CGFloat = 0
     let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
     let x = CGFloat(command.first) - width * ((CGFloat(command.third) + 1) / 2)
-    let baseline: CGFloat
-    // A NaN panY is the reference's "no vertical pan": the y given is the baseline, whatever the
-    // flags say (`DrawTextAnchored.paint`).
-    if command.fourth.isNaN {
-      baseline = CGFloat(command.second)
-    } else {
-      baseline = CGFloat(command.second) - (ascent + descent + leading)
-        * ((CGFloat(command.fourth) + 1) / 2)
-    }
+    // The vertical pan places the text's ink, as `DrawTextAnchored.getVerticalOffset` does; a
+    // NaN panY (a plain `DrawText` too) keeps y as the baseline. Core Text's bounds are y-up.
+    let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+    let baseline = CGFloat(
+      NativeSwiftAnchoredText.baseline(
+        anchorY: command.second, panY: command.fourth,
+        inkTop: Float(-ink.maxY), inkBottom: Float(-ink.minY), flags: command.textFlags))
     context.saveGState()
     context.textMatrix = .identity
     context.translateBy(x: 0, y: baseline * 2)

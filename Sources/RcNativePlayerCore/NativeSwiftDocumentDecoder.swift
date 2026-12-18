@@ -1376,11 +1376,14 @@ enum NativeSwiftDocumentDecoder {
         let x = try input.word("draw text x")
         let y = try input.word("draw text y")
         let rtl = Int(try input.u8("draw text rtl"))
+        // Drawn as anchored text with no pan: x at the start of the text, and the id-0 NaN
+        // `panY` that keeps y as the baseline (`NativeSwiftAnchoredText.baseline`).
         try drawingNode().commands.append(
           ParsedDrawCommand(
             kind: NativeSwiftDrawKind.text,
-            words: [x, y, Float(-1).bitPattern, Float(-1).bitPattern],
-            paint: paint, textID: textID, textStart: start, textEnd: end, textFlags: rtl))
+            words: [x, y, Float(-1).bitPattern, Float.nan.bitPattern],
+            paint: paint, textID: textID, textStart: start, textEnd: end, textFlags: rtl,
+            nanSentinelIndices: [3]))
       case NativeSwiftWireOpcode.drawTextAnchored:
         let textID = try input.int("draw anchored text id")
         let words = try (0..<4).map { _ in try input.word("draw anchored text value") }
