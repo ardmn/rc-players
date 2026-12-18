@@ -233,6 +233,7 @@ public sealed interface RemoteColor : RemoteValue<Int> {
                 configuredGreen = null,
                 configuredBlue = null,
                 configuredAlpha = null,
+                hasDropSideEffects = !defaultValue.cacheKey.isSafeToDropColor(),
                 idProvider = { creationState ->
                     val constValue = defaultValue.constantValueOrNull
                     if (constValue != null) {
@@ -281,6 +282,9 @@ public sealed interface RemoteColor : RemoteValue<Int> {
 
             // ColorExpression requires alpha to be constant in the range [0..255]
             val fixedAlpha = floatComponentToByte(alpha.constantValueOrNull ?: 1f)
+            if (alpha.hasConstantValue && fixedAlpha != 255) {
+                return fromAHSV(fixedAlpha, hue, saturation, value)
+            }
 
             val colorWithConstantAlpha =
                 RemoteColorImpl(
@@ -446,6 +450,36 @@ public sealed interface RemoteColor : RemoteValue<Int> {
                 },
             )
         }
+
+        /**
+         * Creates a themed [RemoteColor] that switches between [light] and [dark] by theme.
+         *
+         * Works with constant, named, or dynamic [RemoteColor]s, and returns [light] directly when
+         * [light] and [dark] are equal.
+         *
+         * @param light [RemoteColor] used in light theme
+         * @param dark [RemoteColor] used in dark theme
+         * @return a themed [RemoteColor] switching between [light] and [dark]
+         */
+        @JvmStatic
+        public fun createThemedRemoteColor(light: RemoteColor, dark: RemoteColor): RemoteColor {
+            if (light.cacheKey == dark.cacheKey) {
+                return light
+            }
+            val cacheKey =
+                RemoteOperationCacheKey.create(ColorOperationKey.ThemeLightDark, light, dark)
+            return RemoteColorImpl(
+                cacheKey = cacheKey,
+                idProvider = { creationState ->
+                    creationState.document
+                        .addThemedColor(
+                            RemoteColorId(creationState.getId(light)),
+                            RemoteColorId(creationState.getId(dark)),
+                        )
+                        .id
+                },
+            )
+        }
     }
 }
 
@@ -460,6 +494,7 @@ private class RemoteColorImpl(
     private val configuredGreen: RemoteFloat?,
     private val configuredBlue: RemoteFloat?,
     private val configuredAlpha: RemoteFloat?,
+    internal val hasDropSideEffects: Boolean = false,
     private val idProvider: (creationState: RemoteComposeCreationState) -> Int,
 ) : BaseRemoteValue<Int>(cacheKey), RemoteColor {
     override val equalityType: KClass<*>
@@ -467,8 +502,6 @@ private class RemoteColorImpl(
 
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.COLOR
-
-    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteColor.createForId(id)
 
     constructor(
         cacheKey: RemoteStateCacheKey,
@@ -593,14 +626,15 @@ private class RemoteColorImpl(
                 ?: colorComponent(ColorAttribute.COLOR_BRIGHTNESS)
 }
 
-private enum class ColorOperationKey : RemoteOperation {
+internal enum class ColorOperationKey : RemoteOperation {
     FromHSV,
     FromAHSV,
     FromArgb,
     Component,
     Multiply,
     Tween,
-    TweenInt;
+    TweenInt,
+    ThemeLightDark;
 
     override fun toDebugString(args: List<RemoteStateCacheKey>): String =
         when (this) {
@@ -657,6 +691,11 @@ private enum class ColorOperationKey : RemoteOperation {
                     else -> throw IllegalArgumentException("Unknown component: $component")
                 }
             }
+            ThemeLightDark ->
+                RemoteColor.createThemedRemoteColor(
+                    light = asRemoteColor(args[0]),
+                    dark = asRemoteColor(args[1]),
+                )
         }
     }
 
@@ -803,6 +842,10 @@ public fun lerp(from: RemoteColor, to: RemoteColor, fraction: RemoteFloat): Remo
     if (from.cacheKey == to.cacheKey) {
         return from
     }
+    val constFraction = fraction.constantValueOrNull
+    if (constFraction == 0f && to.cacheKey.isSafeToDropColor()) return from
+    if (constFraction == 1f && from.cacheKey.isSafeToDropColor()) return to
+
     val constFrom = from.constantValueOrNull
     val constTo = to.constantValueOrNull
     if (constFrom != null && constTo != null) {
@@ -841,6 +884,45 @@ public val Long.rc: RemoteColor
     get() = RemoteColor(this.toInt())
 
 /**
+ * Returns `true` when dropping a [RemoteColor] with this cache key has no observable side effects.
+ *
+ * Excludes non-deterministic expressions (`rand`), themed colors ([RemoteStateThemeColorKey]), and
+ * named colors whose default value carries theme or non-deterministic side effects, because
+ * emitting a themed color registers a `ColorTheme` operation discovered by
+ * `CoreDocument.getThemedColors()`.
+ */
+private fun RemoteStateCacheKey.isSafeToDropColor(requireFiniteFloats: Boolean = false): Boolean =
+    isDeterministic(requireFiniteFloats = requireFiniteFloats) && !containsDropSideEffects()
+
+private fun RemoteStateCacheKey.containsDropSideEffects(): Boolean {
+    if (this is RemoteStateThemeColorKey) return true
+    if ((this as? BaseRemoteStateCacheKey)?.getState()?.hasColorDropSideEffects() == true) {
+        return true
+    }
+    if (this !is RemoteOperationCacheKey) return false
+    val visited = HashSet<RemoteStateCacheKey>()
+    val pending = ArrayList<RemoteStateCacheKey>()
+    pending.add(this)
+    while (pending.isNotEmpty()) {
+        val key = pending.removeAt(pending.lastIndex)
+        if (!visited.add(key)) continue
+        if (key is RemoteStateThemeColorKey) return true
+        if ((key as? BaseRemoteStateCacheKey)?.getState()?.hasColorDropSideEffects() == true) {
+            return true
+        }
+        if (key is RemoteOperationCacheKey) {
+            for (i in key.args.indices) {
+                pending.add(key.args[i])
+            }
+        }
+    }
+    return false
+}
+
+private fun RemoteValue<*>.hasColorDropSideEffects(): Boolean =
+    this is RemoteColorImpl && hasDropSideEffects
+
+/**
  * Composites this color on top of [background] using the Porter-Duff 'source over' mode.
  *
  * @param background The background [RemoteColor].
@@ -855,9 +937,85 @@ public fun RemoteColor.compositeOver(background: RemoteColor): RemoteColor {
         return RemoteColor(compositeOver(fg, bg))
     }
 
-    // Both alphas are constant
-    val constBgA = background.alpha.constantValueOrNull
     val constFgA = this.alpha.constantValueOrNull
+    val constBgA = background.alpha.constantValueOrNull
+    val fgSafeToDrop = cacheKey.isSafeToDropColor(requireFiniteFloats = true)
+    val bgSafeToDrop = background.cacheKey.isSafeToDropColor(requireFiniteFloats = true)
+
+    // Opaque foreground: result is always `this` visually; only short-circuit directly when
+    // `background` has no observable theme, PRNG, or non-finite side effects.
+    if (constFgA == 1f) {
+        if (bgSafeToDrop) return this
+        if (background.cacheKey.containsDropSideEffects()) {
+            return lerp(background, this, 1f.rf)
+        }
+        return RemoteColor.rgb(
+            red = lerp(background.red, this.red, 1f.rf),
+            green = lerp(background.green, this.green, 1f.rf),
+            blue = lerp(background.blue, this.blue, 1f.rf),
+            alpha = lerp(background.alpha, 1.rf, 1f.rf),
+        )
+    }
+
+    // Transparent foreground: short-circuit directly to `background` only when `background.alpha`
+    // is a known non-zero finite constant and `this` is safe to drop (dynamic `background.alpha`
+    // must still zero RGB channels whenever `background.alpha == 0f` at runtime).
+    if (constFgA == 0f) {
+        if (constBgA != null && constBgA != 0f && constBgA.isFinite()) {
+            if (fgSafeToDrop) return background
+            if (cacheKey.containsDropSideEffects()) {
+                return lerp(this, background, 1f.rf)
+            }
+            return RemoteColor.rgb(
+                red = lerp(background.red, this.red, 0f.rf),
+                green = lerp(background.green, this.green, 0f.rf),
+                blue = lerp(background.blue, this.blue, 0f.rf),
+                alpha = constBgA.rf,
+            )
+        }
+        if (constBgA == 0f) {
+            if (fgSafeToDrop && bgSafeToDrop) {
+                return RemoteColor.rgb(red = 0.rf, green = 0.rf, blue = 0.rf, alpha = 0.rf)
+            }
+            if (
+                cacheKey.containsDropSideEffects() || background.cacheKey.containsDropSideEffects()
+            ) {
+                var result: RemoteColor = RemoteColor(TransparentArgb)
+                if (background.cacheKey.containsDropSideEffects()) {
+                    result = lerp(background, result, 1f.rf)
+                }
+                if (cacheKey.containsDropSideEffects()) {
+                    result = lerp(this, result, 1f.rf)
+                }
+                return result
+            }
+            return RemoteColor.rgb(
+                red = lerp(0.rf, this.red, 0f.rf) + lerp(0.rf, background.red, 0f.rf),
+                green = lerp(0.rf, this.green, 0f.rf) + lerp(0.rf, background.green, 0f.rf),
+                blue = lerp(0.rf, this.blue, 0f.rf) + lerp(0.rf, background.blue, 0f.rf),
+                alpha = 0.rf,
+            )
+        }
+        val a = background.alpha
+        val isZero = a.isEqualTo(0.rf)
+        val r = isZero.select(ifTrue = 0.rf, ifFalse = background.red)
+        val g = isZero.select(ifTrue = 0.rf, ifFalse = background.green)
+        val b = isZero.select(ifTrue = 0.rf, ifFalse = background.blue)
+        val composed = RemoteColor.rgb(red = r, green = g, blue = b, alpha = a)
+        return when {
+            fgSafeToDrop -> composed
+            cacheKey.containsDropSideEffects() -> lerp(this, composed, 1f.rf)
+            else ->
+                RemoteColor.rgb(
+                    red = lerp(r, this.red, 0f.rf),
+                    green = lerp(g, this.green, 0f.rf),
+                    blue = lerp(b, this.blue, 0f.rf),
+                    alpha = a,
+                )
+        }
+    }
+
+    // Both alphas are constant
     if (constBgA != null && constFgA != null) {
         val aVal = constFgA + constBgA * (1f - constFgA)
         if (aVal == 0f) {

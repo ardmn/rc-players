@@ -21,8 +21,8 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextStyle
-import ee.schimke.composeai.rccreation.compose.text.fromTextStyle
 import ee.schimke.composeai.rccreation.compose.text.toRemoteFontVariationSettings
+import ee.schimke.composeai.rccreation.compose.text.toRemoteTextStyle
 import ee.schimke.composeai.rccreation.wear.material3.wearcompose.TypeScaleTokens
 import ee.schimke.composeai.rccreation.wear.material3.wearcompose.TypographyVariableFontsTokens
 
@@ -39,16 +39,40 @@ internal object RemoteTypographyTokens {
         tracking: TextUnit,
         axes: FontVariation.Settings,
     ): RemoteTextStyle =
-        RemoteTextStyle.fromTextStyle(
-                TextStyle(
-                    fontWeight = FontWeight(weight.toInt()),
-                    fontSize = size,
-                    lineHeight = lineHeight,
-                    letterSpacing = tracking,
-                    fontFeatureSettings = "pnum",
-                ),
+        TextStyle(
+                fontWeight = FontWeight(weight.toInt()),
+                fontSize = size,
+                lineHeight = lineHeight,
+                letterSpacing = tracking,
+                fontFeatureSettings = "pnum",
             )
+            .toRemoteTextStyle()
             .copy(fontVariationSettings = axes.toRemoteFontVariationSettings())
+
+    val ArcLarge =
+        tokenStyle(
+            TypeScaleTokens.ArcLargeWeight,
+            TypeScaleTokens.ArcLargeSize,
+            TypeScaleTokens.ArcLargeLineHeight,
+            TypeScaleTokens.ArcLargeTrackingTop,
+            TypographyVariableFontsTokens.ArcLargeVariationSettings,
+        )
+    val ArcMedium =
+        tokenStyle(
+            TypeScaleTokens.ArcMediumWeight,
+            TypeScaleTokens.ArcMediumSize,
+            TypeScaleTokens.ArcMediumLineHeight,
+            TypeScaleTokens.ArcMediumTrackingTop,
+            TypographyVariableFontsTokens.ArcMediumVariationSettings,
+        )
+    val ArcSmall =
+        tokenStyle(
+            TypeScaleTokens.ArcSmallWeight,
+            TypeScaleTokens.ArcSmallSize,
+            TypeScaleTokens.ArcSmallLineHeight,
+            TypeScaleTokens.ArcSmallTrackingTop,
+            TypographyVariableFontsTokens.ArcSmallVariationSettings,
+        )
 
     val DisplayLarge =
         tokenStyle(

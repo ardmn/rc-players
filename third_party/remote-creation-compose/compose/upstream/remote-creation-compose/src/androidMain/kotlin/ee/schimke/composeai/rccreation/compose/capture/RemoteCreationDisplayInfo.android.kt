@@ -19,14 +19,17 @@
 
 package ee.schimke.composeai.rccreation.compose.capture
 
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The width of the display in [Dp] units. */
+@Stable
 public val RemoteCreationDisplayInfo.widthDp: Dp
     get() = (width / density).dp
 
 /** The height of the display in [Dp] units. */
+@Stable
 public val RemoteCreationDisplayInfo.heightDp: Dp
     get() = (height / density).dp
 

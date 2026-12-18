@@ -17,11 +17,12 @@
 package ee.schimke.composeai.rccreation.compose.widgets
 
 import ee.schimke.composeai.rccreation.common.RemoteActionData
-import ee.schimke.composeai.rccreation.compose.action.RemoteAction
+import ee.schimke.composeai.rccreation.compose.action.InternalRemoteAction
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 
 /** Keep track of lambda to be run when the corresponding id is sent back by the widget */
-internal class WidgetLambdaAction(val widgetId: Int, val content: () -> Unit) : RemoteAction {
+internal class WidgetLambdaAction(val widgetId: Int, val content: () -> Unit) :
+    InternalRemoteAction {
 
     // KMP (rc-players): `RemoteWriter` takes `RemoteActionData`, where upstream builds
     // `remote-creation-core`'s `Action`.

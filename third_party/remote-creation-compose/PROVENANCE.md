@@ -49,7 +49,9 @@ the plan, and the feedback for AndroidX are in
   (2026-11-12). `1.0.0-alpha24` was cut one merge later, at `a9dc564e55c` (its `remote-core`
   `-sources.jar` matches that tree file for file); the only change between them, `fcdee239693`,
   touches no carried source, then to the `1.0.0-alpha25` release (`remote-creation-*` `1.0.0-alpha25`,
-  `foundation` `1.0.0-alpha08`, `remote-material3` `1.0.0-alpha17`, from their `-sources.jar`s).
+  `foundation` `1.0.0-alpha08`, `remote-material3` `1.0.0-alpha17`, from their `-sources.jar`s),
+  then to the `1.0.0-alpha26` release (`remote-creation-*` `1.0.0-alpha26`, `foundation`
+  `1.0.0-alpha09`, `remote-material3` `1.0.0-alpha18`, from their `-sources.jar`s).
 - License: Apache-2.0
 - Paths:
 

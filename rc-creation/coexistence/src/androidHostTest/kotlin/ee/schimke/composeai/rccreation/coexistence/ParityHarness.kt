@@ -39,6 +39,7 @@ internal fun androidxDocument(
       context = context,
       creationDisplayInfo = AndroidxDisplayInfo(Width, Height, 160),
       profile = profile,
+      savedState = null,
       content = content,
     )
     .bytes

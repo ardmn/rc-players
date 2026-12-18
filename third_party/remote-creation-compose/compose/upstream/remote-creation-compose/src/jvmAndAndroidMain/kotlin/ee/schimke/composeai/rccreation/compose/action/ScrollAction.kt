@@ -32,11 +32,12 @@ internal data class ScrollByAction(
     // `remote-creation-core`'s `Action`.
     override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
         with(this as InternalRemoteStateScope) {
-            val positionState = scrollState.positionState
+            val positionState = scrollState.value
+            val updatedValue = positionState + value
             return listOf(
                 RemoteActionData.FloatExpressionChange(
                     positionState.id,
-                    (positionState + value).id,
+                    updatedValue.id,
                 ),
             )
         }
@@ -50,7 +51,8 @@ internal data class ScrollToAction(
     // `remote-creation-core`'s `Action`.
     override fun RemoteStateScope.toRemoteActionData(): List<RemoteActionData> =
         with(this as InternalRemoteStateScope) {
-            listOf(RemoteActionData.FloatExpressionChange(scrollState.positionState.id, value.id))
+            val positionState = scrollState.value
+            listOf(RemoteActionData.FloatExpressionChange(positionState.id, value.id))
         }
 }
 

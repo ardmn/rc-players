@@ -25,6 +25,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.operations.layout.Component
@@ -35,8 +36,10 @@ import androidx.compose.remote.core.operations.layout.managers.FitBoxLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
@@ -48,6 +51,7 @@ import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMapIndexed
 import androidx.compose.ui.util.fastMaxOfOrNull
 import ee.schimke.composeai.rcembedded.player.LocalAnimatedVisibilityScope
+import ee.schimke.composeai.rcembedded.player.LocalRcIsMeasureProbe
 import ee.schimke.composeai.rcembedded.player.LocalRemoteContext
 import ee.schimke.composeai.rcembedded.player.LocalSharedTransitionScope
 import ee.schimke.composeai.rcembedded.player.components.RcPlayerComponent
@@ -92,12 +96,26 @@ internal fun RcPlayerFitBoxLayout(layout: FitBoxLayout, modifier: Modifier) {
         val maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE
 
         // Phase 1 (Probe): Measure child alternatives using the parent's maximum constraints.
-        // Semantics are cleared on probe nodes so unselected nodes do not pollute accessibility.
+        // Semantics, interactions, and focus are suppressed on probe nodes so unselected probes
+        // neither pollute accessibility nor register duplicate focus targets (including unplaced
+        // targets reachable via 2D focus entry).
         val probeMeasurables =
             subcompose(FitBoxSlot.Probe) {
-                children.fastForEach { component ->
-                    Box(modifier = Modifier.clearAndSetSemantics {}) {
-                        RcPlayerComponent(component)
+                CompositionLocalProvider(LocalRcIsMeasureProbe provides true) {
+                    children.fastForEach { component ->
+                        Box(
+                            modifier =
+                                Modifier.clearAndSetSemantics {}
+                                    .focusProperties {
+                                        canFocus = false
+                                        // Block focus entering across nested ScrollableNode or
+                                        // custom FocusTarget boundaries, where canFocus stops.
+                                        onEnter = { cancelFocusChange() }
+                                    }
+                                    .focusGroup(),
+                        ) {
+                            RcPlayerComponent(component)
+                        }
                     }
                 }
             }
@@ -221,12 +239,15 @@ private enum class FitBoxSlot {
 
 private fun mapFitBoxAlignment(horizontal: Int, vertical: Int): Alignment {
     return when {
-        horizontal == FitBoxLayout.START && vertical == FitBoxLayout.TOP -> Alignment.TopStart
-        horizontal == FitBoxLayout.START && vertical == FitBoxLayout.BOTTOM -> Alignment.BottomStart
-        horizontal == FitBoxLayout.START -> Alignment.CenterStart
-        horizontal == FitBoxLayout.END && vertical == FitBoxLayout.TOP -> Alignment.TopEnd
-        horizontal == FitBoxLayout.END && vertical == FitBoxLayout.BOTTOM -> Alignment.BottomEnd
-        horizontal == FitBoxLayout.END -> Alignment.CenterEnd
+        horizontal == FitBoxLayout.START && vertical == FitBoxLayout.TOP ->
+            AbsoluteAlignment.TopLeft
+        horizontal == FitBoxLayout.START && vertical == FitBoxLayout.BOTTOM ->
+            AbsoluteAlignment.BottomLeft
+        horizontal == FitBoxLayout.START -> AbsoluteAlignment.CenterLeft
+        horizontal == FitBoxLayout.END && vertical == FitBoxLayout.TOP -> AbsoluteAlignment.TopRight
+        horizontal == FitBoxLayout.END && vertical == FitBoxLayout.BOTTOM ->
+            AbsoluteAlignment.BottomRight
+        horizontal == FitBoxLayout.END -> AbsoluteAlignment.CenterRight
         vertical == FitBoxLayout.TOP -> Alignment.TopCenter
         vertical == FitBoxLayout.BOTTOM -> Alignment.BottomCenter
         else -> Alignment.Center

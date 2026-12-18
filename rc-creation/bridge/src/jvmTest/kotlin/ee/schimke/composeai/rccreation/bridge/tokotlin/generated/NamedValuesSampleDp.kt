@@ -1,5 +1,5 @@
 // Generated from a Remote Compose document by rc-player-edit's toRemoteComposeKotlin.
-// Document: 360 x 480, version 1.1.0, density behaviour dp.
+// Document: 180 x 240, version 1.1.0, density behaviour dp.
 
 package ee.schimke.composeai.rccreation.bridge.tokotlin.generated
 

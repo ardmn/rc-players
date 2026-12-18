@@ -27,6 +27,7 @@ import androidx.compose.remote.core.operations.DataListFloat
 import androidx.compose.remote.core.operations.NamedVariable
 import androidx.compose.remote.creation.compose.capture.RemoteCapturedDocument
 import androidx.compose.remote.player.core.platform.AndroidRemoteContext
+import androidx.compose.remote.player.core.platform.BitmapLoader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.platform.ValueElement
 import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
+import androidx.compose.ui.util.trace
 import ee.schimke.composeai.rcembedded.player.doc.DocumentPreprocessResult
 import ee.schimke.composeai.rcembedded.player.doc.GraphContext
 import ee.schimke.composeai.rcembedded.player.doc.GraphTimeState
@@ -85,10 +87,12 @@ public class RcPlayerState(
     public val document: CoreDocument,
     /** The default prefix applied to variable names (e.g. `"USER"`, or `null` for none). */
     public val defaultPrefix: String? = "USER",
+    /** Optional [BitmapLoader] for loading `NamedVariable.IMAGE_TYPE` bitmaps. */
+    bitmapLoader: BitmapLoader? = null,
 ) : InspectableValue {
     internal val preprocessed: DocumentPreprocessResult = preprocessDocument(document)
     internal val remoteContext: AndroidRemoteContext =
-        initializePlayerRemoteContext(document, preprocessed)
+        initializePlayerRemoteContext(document, preprocessed, bitmapLoader)
 
     /**
      * Whether the document reads a continuous time variable: found by preprocessing, or registered
@@ -312,7 +316,9 @@ public class RcPlayerState(
     }
 
     private fun setFloat(name: String, value: Float, prefix: String?) {
-        remoteContext.setNamedFloatOverride(resolveName(name, prefix), value)
+        trace("RcPlayer:hostValueChange") {
+            remoteContext.setNamedFloatOverride(resolveName(name, prefix), value)
+        }
     }
 
     private fun getFloat(name: String, prefix: String?): Float =
@@ -334,7 +340,9 @@ public class RcPlayerState(
         )
 
     private fun setInt(name: String, value: Int, prefix: String?) {
-        remoteContext.setNamedIntegerOverride(resolveName(name, prefix), value)
+        trace("RcPlayer:hostValueChange") {
+            remoteContext.setNamedIntegerOverride(resolveName(name, prefix), value)
+        }
     }
 
     private fun getInt(name: String, prefix: String?): Int =
@@ -356,7 +364,9 @@ public class RcPlayerState(
         )
 
     private fun setBoolean(name: String, value: Boolean, prefix: String?) {
-        remoteContext.setNamedBooleanOverride(resolveName(name, prefix), value)
+        trace("RcPlayer:hostValueChange") {
+            remoteContext.setNamedBooleanOverride(resolveName(name, prefix), value)
+        }
     }
 
     private fun getBoolean(name: String, prefix: String?): Boolean = getInt(name, prefix) != 0
@@ -377,7 +387,9 @@ public class RcPlayerState(
         )
 
     private fun setString(name: String, value: String, prefix: String?) {
-        remoteContext.setNamedStringOverride(resolveName(name, prefix), value)
+        trace("RcPlayer:hostValueChange") {
+            remoteContext.setNamedStringOverride(resolveName(name, prefix), value)
+        }
     }
 
     private fun getString(name: String, prefix: String?): String? =
@@ -403,7 +415,9 @@ public class RcPlayerState(
     }
 
     private fun setColor(name: String, color: Int, prefix: String?) {
-        remoteContext.setNamedColorOverride(resolveName(name, prefix), color)
+        trace("RcPlayer:hostValueChange") {
+            remoteContext.setNamedColorOverride(resolveName(name, prefix), color)
+        }
     }
 
     private fun getColor(name: String, prefix: String?): Color = Color(getColorInt(name, prefix))
@@ -426,7 +440,9 @@ public class RcPlayerState(
         )
 
     private fun setBitmap(name: String, bitmap: Bitmap, prefix: String?) {
-        remoteContext.setNamedDataOverride(resolveName(name, prefix), bitmap)
+        trace("RcPlayer:hostValueChange") {
+            remoteContext.setNamedDataOverride(resolveName(name, prefix), bitmap)
+        }
     }
 
     private fun getBitmap(name: String, prefix: String?): Bitmap? =
@@ -448,11 +464,13 @@ public class RcPlayerState(
         )
 
     private fun setFloatArray(name: String, value: FloatArray, prefix: String?) {
-        val resolved = resolveName(name, prefix)
-        val id = remoteContext.findVariableId(resolved)
-        if (id != -1) {
-            remoteContext.mRemoteComposeState.addCollection(id, DataListFloat(id, value))
-            remoteContext.mRemoteComposeState.markVariableDirty(id)
+        trace("RcPlayer:hostValueChange") {
+            val resolved = resolveName(name, prefix)
+            val id = remoteContext.findVariableId(resolved)
+            if (id != -1) {
+                remoteContext.mRemoteComposeState.addCollection(id, DataListFloat(id, value))
+                remoteContext.mRemoteComposeState.markVariableDirty(id)
+            }
         }
     }
 
@@ -499,11 +517,13 @@ public class RcPlayerState(
  * @param capturedDocument The [RemoteCapturedDocument] to bind.
  * @param defaultPrefix The default variable name prefix (default is `"USER"`). Pass `null` for no
  *   prefix.
+ * @param bitmapLoader Optional [BitmapLoader] for loading `NamedVariable.IMAGE_TYPE` bitmaps.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun RcPlayerState(
     capturedDocument: RemoteCapturedDocument,
     defaultPrefix: String? = "USER",
+    bitmapLoader: BitmapLoader? = null,
 ): RcPlayerState {
     RemoteImageSupport.enableEncodedImageReferences()
     val coreDoc =
@@ -512,25 +532,46 @@ public fun RcPlayerState(
                 initFromBuffer(RemoteComposeBuffer.fromInputStream(it))
             }
         }
-    return RcPlayerState(coreDoc, defaultPrefix)
+    return RcPlayerState(coreDoc, defaultPrefix, bitmapLoader)
 }
 
-/** Creates and remembers an [RcPlayerState] for the given [document]. */
+/**
+ * Creates and remembers an [RcPlayerState] for the given [document].
+ *
+ * @param document The [CoreDocument] to bind.
+ * @param defaultPrefix The default variable name prefix (default is `"USER"`). Pass `null` for no
+ *   prefix.
+ * @param bitmapLoader Optional [BitmapLoader] for loading `NamedVariable.IMAGE_TYPE` bitmaps.
+ */
 @Composable
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun rememberRcPlayerState(
     document: CoreDocument,
     defaultPrefix: String? = "USER",
-): RcPlayerState = remember(document, defaultPrefix) { RcPlayerState(document, defaultPrefix) }
+    bitmapLoader: BitmapLoader? = null,
+): RcPlayerState =
+    remember(document, defaultPrefix) { RcPlayerState(document, defaultPrefix, bitmapLoader) }
+        .apply { bitmapLoader?.let(remoteContext::setBitmapLoader) }
 
-/** Creates and remembers an [RcPlayerState] for the given [capturedDocument]. */
+/**
+ * Creates and remembers an [RcPlayerState] for the given [capturedDocument].
+ *
+ * @param capturedDocument The [RemoteCapturedDocument] to bind.
+ * @param defaultPrefix The default variable name prefix (default is `"USER"`). Pass `null` for no
+ *   prefix.
+ * @param bitmapLoader Optional [BitmapLoader] for loading `NamedVariable.IMAGE_TYPE` bitmaps.
+ */
 @Composable
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun rememberRcPlayerState(
     capturedDocument: RemoteCapturedDocument,
     defaultPrefix: String? = "USER",
+    bitmapLoader: BitmapLoader? = null,
 ): RcPlayerState =
-    remember(capturedDocument, defaultPrefix) { RcPlayerState(capturedDocument, defaultPrefix) }
+    remember(capturedDocument, defaultPrefix) {
+            RcPlayerState(capturedDocument, defaultPrefix, bitmapLoader)
+        }
+        .apply { bitmapLoader?.let(remoteContext::setBitmapLoader) }
 
 private class DelegatedMutableState<T>(
     private val name: String,

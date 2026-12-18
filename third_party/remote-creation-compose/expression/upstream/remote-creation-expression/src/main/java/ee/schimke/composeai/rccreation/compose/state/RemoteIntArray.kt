@@ -48,7 +48,7 @@ public sealed interface RemoteIntArray : RemoteValue<List<RemoteInt>> {
     }
 }
 
-private enum class IntArrayOperationKey : RemoteOperation {
+internal enum class IntArrayOperationKey : RemoteOperation {
     Create {
         override val resultKind: RemoteValueKind
             get() = RemoteValueKind.INT_ARRAY
@@ -92,15 +92,23 @@ private class RemoteIntArrayImpl(
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.INT_ARRAY
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteIntArray.createForId(id)
-
     override fun get(v: Int): RemoteInt = constantValueOrNull?.get(v) ?: get(RemoteInt(v))
 
     override fun get(v: RemoteInt): RemoteInt {
         val constArray = constantValueOrNull
-        val constIndex = v.constantValueOrNull
-        if (constArray != null && constIndex != null) {
-            return constArray[constIndex]
+        if (constArray != null) {
+            v.constantValueOrNull?.let {
+                return constArray[it]
+            }
+            ArrayIndexPeepholes.trySimplifyIntIndex(
+                    elements = constArray,
+                    index = v,
+                    selectWithBool = { bool, t, f -> bool.select(t, f) },
+                    selectWithCondition = { cond, t, f -> cond.createSelect(t, f) },
+                )
+                ?.let {
+                    return it
+                }
         }
         return RemoteInt(
             constantValueOrNull = null,
@@ -118,9 +126,18 @@ private class RemoteIntArrayImpl(
 
     override fun get(v: RemoteFloat): RemoteInt {
         val constArray = constantValueOrNull
-        val constIndex = v.constantValueOrNull
-        if (constArray != null && constIndex != null) {
-            return constArray[constIndex.toInt()]
+        if (constArray != null) {
+            v.constantValueOrNull?.let {
+                return constArray[it.toInt()]
+            }
+            ArrayIndexPeepholes.trySimplifyFloatIndex(
+                    elements = constArray,
+                    index = v,
+                    selectWithBool = { bool, t, f -> bool.select(t, f) },
+                )
+                ?.let {
+                    return it
+                }
         }
         return RemoteInt(
             constantValueOrNull = null,
