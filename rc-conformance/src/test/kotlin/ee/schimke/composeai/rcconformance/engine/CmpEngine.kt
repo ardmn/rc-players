@@ -13,6 +13,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.FrameRecomposer
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
@@ -378,9 +379,10 @@ private class CmpSession(
     // The reference turns animation off for a step that declines it and never back on
     // (`setAnimationEnabled(false)` ahead of its resize sweep), so neither does the lane.
     if (!step.bool("animation_enabled", true)) layoutAnimations = false
-    // Every step but an advance paints at the reference's "now": the advances that follow count
-    // their frames from it.
-    if (step.kind != "advance_time") referenceFrames.anchor()
+    // A step that paints with frames of its own is the reference's "now": the advances that follow
+    // count their frames from it. An advance continues the count, and so does a gesture, which is
+    // painted without moving the clock (see `afterGesture`).
+    if (step.kind != "advance_time" && step.kind !in SAME_TIME_GESTURES) referenceFrames.anchor()
     when (step.kind) {
       "paint" -> paintStep(step)
       "resize" -> resize(step.int("width", width), step.int("height", height), step.frames)
@@ -390,10 +392,9 @@ private class CmpSession(
       "theme" -> themeStep(step)
       "advance_time" -> {
         val millis = step.int("advance_millis", 0).toLong()
-        val paints = step.frames.coerceAtLeast(1)
-        advanceFrames(referenceFrames.advance(millis, paints))
+        advanceFrames(referenceFrames.advance(millis))
         animationSeconds += millis / MILLIS_PER_SECOND
-        paint(paints, holdAnimationTime = true)
+        paintAtSameTime(step.frames.coerceAtLeast(1))
       }
       "time" -> paintAt(step.float("seconds"), step.frames, step.bool("measure", true))
       "frame_sequence" -> frameSequence(step, onCapture)
@@ -639,7 +640,52 @@ private class CmpSession(
     test.waitForIdle()
     val advance = step.int("advance_millis", 0)
     if (advance > 0) advanceBy(advance.toLong())
-    if (step.bool("repaint", true)) paint(frames = 1, holdAnimationTime = true)
+    // The reference repaints at the time of the gesture. A frame of the test clock moved every
+    // animation already running on by a frame the reference does not have — two with the frame the
+    // count used to anchor at — so an exit a click interrupted, or a fade still running through a
+    // later click, came out a frame or two early for each click it lived through
+    // (`lean_vis_invisible_roundtrip`'s `vi8_ep` at 2300). Painted at the same time, the change is
+    // composed and what it starts is handed its first frame at the gesture's own time.
+    if (step.bool("repaint", true)) {
+      paintAtSameTime(GESTURE_PAINT_FRAMES)
+      referenceFrames.paintedAtSameTime()
+    }
+    // A gesture that moved the clock — a long press held past its timeout, a drag given time to
+    // fling — starts the count again, from the time it was painted at.
+    if (advance > 0 || step.kind !in SAME_TIME_GESTURES) {
+      referenceFrames.anchor(painted = step.bool("repaint", true))
+    }
+  }
+
+  /**
+   * Runs [frames] frames at the test clock's current time, as the reference paints: its paints
+   * after an advance or a gesture all draw at the time it has reached.
+   *
+   * `mainClock` cannot do that — every frame it runs moves the clock 16 ms, and with it every
+   * Compose animation the player has running — so the frames are driven on the host's frame
+   * recomposer directly, at the time the clock already reads. An animation reads no time passing on
+   * them; a change they compose starts its animations at that time, on the second.
+   */
+  private fun paintAtSameTime(frames: Int) {
+    val frameTimeNanos = test.mainClock.currentTime * NANOS_PER_MILLI
+    repeat(frames) {
+      test.waitForIdle()
+      frameStamp += 1
+      test.runOnUiThread { frameRecomposer.performFrame(frameTimeNanos) }
+    }
+    test.waitForIdle()
+  }
+
+  /**
+   * The host's frame recomposer: what `SkikoComposeUiTest`'s render loop drives a frame through,
+   * and the only way to run one without moving `mainClock`. Private to the test host, so read
+   * reflectively — like [test]'s `scene`, acceptable in a harness pinned to one Compose version,
+   * and a missing field fails the lane loudly rather than measuring something else.
+   */
+  private val frameRecomposer: FrameRecomposer by lazy {
+    val field = SkikoComposeUiTest::class.java.getDeclaredField("frameRecomposer")
+    field.isAccessible = true
+    field.get(test) as FrameRecomposer
   }
 
   private fun press(point: Offset, release: Boolean) {
@@ -674,27 +720,24 @@ private class CmpSession(
   }
 
   /**
-   * Paints [frames] frames, advancing the clock by one frame each (§3).
-   *
-   * With [holdAnimationTime] the document's animation time stays where it is, as the reference's
-   * does through the paints after an advance or a gesture; the frames still run, as nothing draws
-   * without one.
+   * Paints [frames] frames, advancing the clock by one frame each (§3). The paints after an advance
+   * or a gesture do not come here: they draw at the time already reached ([paintAtSameTime]).
    */
-  private fun paint(frames: Int, measure: Boolean = true, holdAnimationTime: Boolean = false) {
+  private fun paint(frames: Int, measure: Boolean = true) {
     if (!measure && frames == 0) return
     repeat(frames.coerceAtLeast(1)) {
       test.waitForIdle()
-      advanceFrame(holdAnimationTime)
+      advanceFrame()
     }
     test.waitForIdle()
   }
 
-  private fun advanceFrame(holdAnimationTime: Boolean = false) {
+  private fun advanceFrame() {
     frameStamp += 1
     val before = test.mainClock.currentTime
     test.mainClock.advanceTimeByFrame()
     elapsedMillis += test.mainClock.currentTime - before
-    if (!holdAnimationTime) animationSeconds += 1.0 / FRAMES_PER_SECOND
+    animationSeconds += 1.0 / FRAMES_PER_SECOND
   }
 
   /** Runs [count] whole frames of the test clock, without painting a step's frames. */
@@ -1432,6 +1475,14 @@ private class CmpSession(
     const val FRAMES_PER_SECOND = 60.0
     /** One frame of the test clock, which advances in whole 16 ms frames. */
     const val FRAME_MILLIS = 16L
+    const val NANOS_PER_MILLI = 1_000_000L
+    /**
+     * The frames a gesture is painted with: one composes the change, the next hands what it starts
+     * its first frame. Both at the gesture's time, so neither moves anything already running.
+     */
+    const val GESTURE_PAINT_FRAMES = 2
+    /** Gestures the reference repaints at its current time, which therefore do not anchor. */
+    val SAME_TIME_GESTURES = setOf("click", "doubleClick", "touch_down", "touch_drag", "touch_up")
     /** The reference harness's wall clock through the warm-up paints: a second before its base. */
     const val WARM_UP_MILLIS = 9_000L
     const val HEADER_CLASS_NAME = "Header"

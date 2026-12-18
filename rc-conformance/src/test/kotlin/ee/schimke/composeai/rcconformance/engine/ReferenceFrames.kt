@@ -8,49 +8,57 @@ import kotlin.math.roundToLong
  * The reference moves its clock (`RemoteContext.currentTime`) by exactly a step's `advance_millis`
  * and then paints, measures and paints again **at that time**: neither the paints after an advance
  * nor the repaint after a gesture move it (`ConformanceGoldGeneratorTest`,
- * `LeanOracleConformanceGoldGeneratorTest.executeTimelineStep`). This lane's paints can only draw
- * by running a frame of the test clock, and each frame moves every Compose animation the player
- * runs on it — layout bounds, enter, exit and presence transitions — by a sixtieth of a second.
- * Advancing the full `advance_millis` and then painting put those animations two frames ahead of
- * the gold after every step, and a few more where the test clock rounded the advance up to whole 16
- * ms frames: three steps after a click, a 400 ms fade had already finished at 300 ms.
+ * `LeanOracleConformanceGoldGeneratorTest.executeTimelineStep`). This lane runs those paints as
+ * frames at the clock's current time (`CmpSession.paintAtSameTime`), so only an advance moves the
+ * clock, and [advance] returns the frames that bring it to the reference time since the [anchor],
+ * to the nearest frame.
  *
- * So the frames a step paints are counted against the time it advances: [advance] runs only the
- * frames that, with the paints still to come, bring the clock to the reference time since the
- * [anchor]. A paint that outruns the advance (a step shorter than its paints) is carried, and the
- * next advance runs that many fewer.
+ * The count is one run from the anchor, not a sum of rounded steps: a run of 10 ms and 20 ms steps
+ * is two frames at 30 ms, not one for each. A gesture does not anchor: it is painted at the
+ * reference's "now" and starts what it starts there, so everything already running keeps counting
+ * on the same run. Anchoring at each gesture dropped the rounding left over from the run before,
+ * and an animation a gesture interrupted drifted by up to half a frame for every gesture it lived
+ * through (`lean_custom_visibility_reversal` clicks twenty times through a 600 ms exit).
  *
- * The anchor is the last step that was not an advance — a gesture's repaint, above all. The
- * reference starts an animation at the time of the measure that sees the change. Here the step's
- * paint composes the change, and a Compose transition takes its start time from the frame after
- * that, the first its animation is handed. That frame is the reference's "now": the count starts
- * one frame early, so the first advance runs it as well as the reference's time since.
- *
- * What that cannot keep exact is an animation already running when a gesture lands: the gesture's
- * repaint and the start frame move it two frames the reference does not. No public test API
- * composes a change without a frame, so the lane times what a gesture starts — what nearly every
- * gold probes — and leaves those two frames on what it interrupts (`lean_vis_invisible_roundtrip`'s
- * two `vi8_ep` / `vi13_ep` checks at 2300, 1/18 ahead).
+ * The anchor is a step that paints with frames of its own — a document's first paint, a resize, a
+ * long press held past its timeout. The reference starts an animation at the time of the measure
+ * that sees the change. Such a step's frame composes the change, and a Compose transition takes its
+ * start time from the frame after that, the first its animation is handed. That frame is the
+ * reference's "now": unless the step has already painted it ([anchor]'s `painted`), the count
+ * starts one frame early, so the first advance runs it as well as the reference's time since. A
+ * gesture repainted before that advance runs the frame itself ([paintedAtSameTime]).
  */
 internal class ReferenceFrames {
   private var referenceMillis = 0L
   private var framesRun = 0L
 
-  /** Starts counting the reference's time from the frame after the one just painted. */
-  fun anchor() {
+  /**
+   * Starts counting the reference's time from the frame after the one just painted, or, when the
+   * step has [painted] the reference's "now" as well, from the frame just painted.
+   */
+  fun anchor(painted: Boolean = false) {
     referenceMillis = 0L
-    framesRun = -1L
+    framesRun = if (painted) 0L else -1L
   }
 
   /**
-   * Moves the reference clock by [millis] and returns the frames to run before the step's
-   * [paintFrames], so that the paints end on the reference time to the nearest frame.
+   * A gesture painted at the reference's "now" without moving the clock. Its frame hands what is
+   * waiting for its first frame — what the anchoring step composed as well as what the gesture
+   * starts — that frame at the current time, so a start frame still owed from the [anchor] is
+   * consumed. Later in a run, the rounding carried from earlier advances is kept.
    */
-  fun advance(millis: Long, paintFrames: Int): Int {
+  fun paintedAtSameTime() {
+    if (framesRun < 0L) framesRun = 0L
+  }
+
+  /**
+   * Moves the reference clock by [millis] and returns the frames that bring the test clock to it.
+   */
+  fun advance(millis: Long): Int {
     referenceMillis += millis.coerceAtLeast(0L)
     val target = (referenceMillis * FRAMES_PER_SECOND / MILLIS_PER_SECOND).roundToLong()
-    val frames = (target - framesRun - paintFrames).coerceAtLeast(0L)
-    framesRun += frames + paintFrames
+    val frames = (target - framesRun).coerceAtLeast(0L)
+    framesRun += frames
     return frames.toInt()
   }
 

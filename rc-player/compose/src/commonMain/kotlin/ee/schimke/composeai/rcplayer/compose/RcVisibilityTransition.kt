@@ -22,6 +22,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -345,29 +346,43 @@ internal fun rcVisibilityDraw(
   val exitCustom = spec.exitAnimation.androidXValue == RcLayoutAnimation.Custom.wireValue
   if (enterDelay <= 0 && exitDelay <= 0 && !enterCustom && !exitCustom) return Modifier
   val functions = LocalRcVisibilityFunctions.current
-  // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering component's
-  // animation has begun once it reads 1, an exiting one's once it reads 0.
-  val started =
-    transition.animateFloat(
-      transitionSpec = {
-        snap(if (targetState == EnterExitState.Visible) enterDelay else exitDelay)
-      },
-      label = "rcVisibilityDelay",
-    ) {
-      if (it == EnterExitState.Visible) 1f else 0f
+  // A custom function's progress is the presence track's own, as AndroidX's `ComponentAnimation`
+  // runs it: each turn of the transition starts a fresh track, 0 to 1 over the whole visibility
+  // duration (and an `AFTER` side's full delay), whatever the interrupted one had reached.
+  // Compose's own animations turn round from where they are instead, on its interruption spring,
+  // which left a reversed custom enter at nearly 1 within a frame or two and its function dropped
+  // once the spring had settled. So the two animations below are made afresh, keyed on the
+  // segment, whenever the transition turns: a new animation is not interrupted, and runs its own
+  // spec from that turn's play time, as Compose starts any animation added to a running
+  // transition. A fade keeps Compose's turn-round from where it is (see `rcPresenceDraw`).
+  val turn: Any? = if (enterCustom || exitCustom) transition.segment else null
+  val (started, shown) =
+    key(turn) {
+      // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering
+      // component's animation has begun once it reads 1, an exiting one's once it reads 0.
+      val started =
+        transition.animateFloat(
+          transitionSpec = {
+            snap(if (targetState == EnterExitState.Visible) enterDelay else exitDelay)
+          },
+          label = "rcVisibilityDelay",
+        ) {
+          if (it == EnterExitState.Visible) 1f else 0f
+        }
+      val shown =
+        if (enterCustom || exitCustom) {
+          transition.animateFloat(
+            transitionSpec = {
+              val delay = if (targetState == EnterExitState.Visible) enterDelay else exitDelay
+              tween(durationMillis, delayMillis = delay, easing = easing)
+            },
+            label = "rcVisibilityProgress",
+          ) {
+            if (it == EnterExitState.Visible) 1f else 0f
+          }
+        } else null
+      started to shown
     }
-  val shown =
-    if (enterCustom || exitCustom) {
-      transition.animateFloat(
-        transitionSpec = {
-          val delay = if (targetState == EnterExitState.Visible) enterDelay else exitDelay
-          tween(durationMillis, delayMillis = delay, easing = easing)
-        },
-        label = "rcVisibilityProgress",
-      ) {
-        if (it == EnterExitState.Visible) 1f else 0f
-      }
-    } else null
   return Modifier.drawWithContent {
     val entering = transition.targetState == EnterExitState.Visible
     val animating = transition.currentState != transition.targetState
