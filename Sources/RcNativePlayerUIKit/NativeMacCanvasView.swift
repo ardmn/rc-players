@@ -182,6 +182,7 @@ final class NativeMacCanvasView: NSView {
       paint(path, command, context)
     case NativeSwiftDrawKind.text: drawText(command, context)
     case NativeSwiftDrawKind.textOnCircle: drawTextOnCircle(command, context)
+    case NativeSwiftDrawKind.textOnPath: drawTextOnPath(command, context)
     case NativeSwiftDrawKind.path, NativeSwiftDrawKind.tweenPath:
       paint(path(command.path), command, context)
     case NativeSwiftDrawKind.bitmap: drawImage(command, context)
@@ -351,6 +352,29 @@ final class NativeMacCanvasView: NSView {
       let string = textString(command, outlinesStroke: true)
     else { return }
     NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
+  }
+
+  /// Draws a `DrawTextOnPath`: the string typeset as `drawText` does, each glyph moved onto the
+  /// path where `NativeSwiftTextOnPath` places it.
+  private func drawTextOnPath(_ command: NativeMacDrawCommand, _ context: CGContext) {
+    guard let layout = NativeSwiftTextOnPath(drawing: command),
+      let string = textString(command, outlinesStroke: true)
+    else { return }
+    let typeset = typesetCircleStrings.typeset(string)
+    let placements = layout.glyphs(
+      lineOffsets: typeset.glyphs.map { Float($0.lineX) }, advances: typeset.advances)
+    for (glyph, placement) in zip(typeset.glyphs, placements) {
+      context.saveGState()
+      context.translateBy(x: CGFloat(placement.x), y: CGFloat(placement.y))
+      context.rotate(by: CGFloat(placement.rotationRadians))
+      // CoreText draws y-up: flip so the glyph stands on its baseline.
+      context.scaleBy(x: 1, y: -1)
+      context.textMatrix = .identity
+      // The run draws at its line x: shift so the glyph's origin is on the placement.
+      context.textPosition = CGPoint(x: -glyph.lineX, y: 0)
+      CTRunDraw(glyph.run, context, CFRange(location: glyph.index, length: 1))
+      context.restoreGState()
+    }
   }
 
   /// The command's string typeset in its font and colour; nil when it has no text.
