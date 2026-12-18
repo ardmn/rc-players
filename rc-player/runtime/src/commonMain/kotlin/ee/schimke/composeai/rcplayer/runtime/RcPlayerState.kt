@@ -4,6 +4,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
 import ee.schimke.composeai.rcplayer.protocol.RcAndroidSystemColors
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBooleanConstant
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -49,6 +50,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcParticleLoop
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcPathExpression
 import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleLookup
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentDescription
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
@@ -523,6 +526,10 @@ private constructor(
   private val colorOverrides = mutableSetOf<Int>()
   private val idMaps = mutableMapOf<Int, RcIdMap>()
   private val bitmaps = mutableMapOf<Int, RcBitmapData>()
+  private val propertyBundleIndex: RcPropertyBundleIndex =
+    seed?.propertyBundleIndex ?: rcPropertyBundleIndexOf(document)
+  private val propertyBundles: MutableMap<Int, MutableMap<Int, Int>> =
+    propertyBundleIndex.bundles.mapValuesTo(mutableMapOf()) { LinkedHashMap(it.value) }
   private val floatExpressionEvaluator = RcFloatExpressionEvaluator(arrays = ::floatArray)
   private val pathExpressionGenerator = RcPathExpressionGenerator(floatExpressionEvaluator)
   private val mesh2DGenerator = RcMesh2DGenerator(floatExpressionEvaluator)
@@ -1005,6 +1012,57 @@ private constructor(
 
   public fun path(id: Int): RcPathData? = paths[id]
 
+  /**
+   * Reads an integer property from [componentId]'s property bundle, returning [defaultValue] when
+   * the component has no bundle or does not define [propertyId].
+   */
+  public fun componentProperty(componentId: Int, propertyId: Int, defaultValue: Int = 0): Int {
+    val resolvedId = propertyBundleIndex.contentParentComponentIds[componentId] ?: componentId
+    return propertyBundles[resolvedId]?.get(propertyId) ?: defaultValue
+  }
+
+  /**
+   * Sets [propertyId] to [value] in [componentId]'s property bundle, creating a bundle if absent.
+   * Returns `false` without mutating when the bundle already holds
+   * [RcPropertyBundleModifier.MAX_ENTRIES] distinct keys and [propertyId] is not present.
+   */
+  public fun setComponentProperty(componentId: Int, propertyId: Int, value: Int): Boolean {
+    val resolvedId = propertyBundleIndex.contentParentComponentIds[componentId] ?: componentId
+    val bundle = propertyBundles.getOrPut(resolvedId) { LinkedHashMap() }
+    if (propertyId !in bundle && bundle.size >= RcPropertyBundleModifier.MAX_ENTRIES) {
+      return false
+    }
+    val previous = bundle.put(propertyId, value)
+    if (previous != value) {
+      effectSink(RcPlayerEffect.NextFrame)
+    }
+    return true
+  }
+
+  private fun resolvePropertyBundleComponentId(
+    operation: RcPropertyBundleLookup,
+    enclosingComponentId: Int? = null,
+  ): Int? =
+    if (operation.componentId == RcPropertyBundleLookup.SELF_COMPONENT_ID) {
+      enclosingComponentId ?: propertyBundleIndex.selfLookupTargets[operation]
+    } else {
+      propertyBundleIndex.contentParentComponentIds[operation.componentId] ?: operation.componentId
+    }
+
+  private fun applyPropertyBundleLookup(
+    operation: RcPropertyBundleLookup,
+    enclosingComponentId: Int?,
+  ) {
+    val targetId = resolvePropertyBundleComponentId(operation, enclosingComponentId)
+    val value =
+      if (targetId != null) {
+        propertyBundles[targetId]?.get(operation.propertyId) ?: operation.defaultValue
+      } else {
+        operation.defaultValue
+      }
+    setInteger(operation.valueId, value)
+  }
+
   public fun setPath(id: Int, path: RcPathData) {
     paths[id] = path
   }
@@ -1429,6 +1487,7 @@ private constructor(
           else -> error("Unknown AndroidX data-map type ${entry.type}")
         }
       }
+      is RcPropertyBundleLookup -> applyPropertyBundleLookup(operation, enclosingComponentId = null)
       is RcDynamicFloatList -> {
         val length = resolve(operation.length).toInt()
         require(length in 0..RcFloatList.MAX_VALUES) {
@@ -1653,14 +1712,29 @@ private constructor(
     children: List<RcLinkedNode>,
     requestedTheme: Int = RcTheme.UNSPECIFIED,
   ) {
-    fun applyScope(nodes: List<RcLinkedNode>, inheritedTheme: Int, applyDirect: Boolean) {
+    fun applyScope(
+      nodes: List<RcLinkedNode>,
+      inheritedTheme: Int,
+      applyDirect: Boolean,
+      allowPropertyBundleLookup: Boolean,
+      enclosingComponentId: Int?,
+    ) {
       var currentTheme = inheritedTheme
       nodes.forEach { node ->
         when (node) {
           is RcLinkedNode.Operation ->
-            if (applyDirect) {
+            if (
+              applyDirect ||
+                (allowPropertyBundleLookup &&
+                  (node.operation is RcPropertyBundleLookup || node.operation is RcTheme))
+            ) {
               currentTheme =
-                applyContentStateOperation(node.operation, currentTheme, requestedTheme)
+                applyContentStateOperation(
+                  node.operation,
+                  currentTheme,
+                  requestedTheme,
+                  enclosingComponentId,
+                )
             }
           is RcLinkedNode.Container if applyDirect && node.isThemedColorLoop() -> {
             val loop = node.operation as RcLoopOperation
@@ -1680,7 +1754,15 @@ private constructor(
                 theme == requestedTheme
             if (visible) {
               runCatching {
-                forEachLoopValue(loop) { applyScope(node.children, theme, applyDirect = true) }
+                forEachLoopValue(loop) {
+                  applyScope(
+                    node.children,
+                    theme,
+                    applyDirect = true,
+                    allowPropertyBundleLookup = true,
+                    enclosingComponentId = enclosingComponentId,
+                  )
+                }
               }
             }
           }
@@ -1700,7 +1782,19 @@ private constructor(
               node.operation is RcRootLayout ||
                 node.operation is RcLayoutContent ||
                 node.operation.opcode == RcOpcodes.CANVAS_OPERATIONS
-            applyScope(node.children, currentTheme, isContentScope)
+            val layoutId = node.operation.layoutComponentIdOrNull()
+            // Only layout/content scopes eagerly replay property-bundle lookups; conditional,
+            // loop, function and action containers must NOT bypass their predicates.
+            val isPropertyLookupScope =
+              allowPropertyBundleLookup &&
+                (isContentScope || node.operation is RcCanvasContent || layoutId != null)
+            applyScope(
+              node.children,
+              currentTheme,
+              isContentScope,
+              isPropertyLookupScope,
+              layoutId ?: enclosingComponentId,
+            )
           }
         }
       }
@@ -1712,7 +1806,15 @@ private constructor(
     // those out ids unset, so `color(outId)` answered 0 and a `CoreText` reading one rendered fully
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
-    evaluating { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+    evaluating {
+      applyScope(
+        children,
+        RcTheme.UNSPECIFIED,
+        applyDirect = true,
+        allowPropertyBundleLookup = true,
+        enclosingComponentId = null,
+      )
+    }
   }
 
   /**
@@ -1739,6 +1841,7 @@ private constructor(
     operation: RcOperation?,
     currentTheme: Int,
     requestedTheme: Int,
+    enclosingComponentId: Int? = null,
   ): Int {
     if (operation is RcTheme) return operation.theme
     val visible =
@@ -1762,6 +1865,7 @@ private constructor(
       is RcImageAttribute -> if (operation.imageId in bitmaps) applyImageAttribute(operation)
       is RcIdLookup,
       is RcDataMapLookup -> applyDataOperation(operation)
+      is RcPropertyBundleLookup -> applyPropertyBundleLookup(operation, enclosingComponentId)
       is RcTextMerge,
       is RcTextLength,
       is RcTextSubtext,
@@ -1785,7 +1889,8 @@ private constructor(
         is RcDynamicFloatList,
         is RcUpdateDynamicFloatList,
         is RcIdLookup,
-        is RcDataMapLookup -> applyDataOperation(operation)
+        is RcDataMapLookup,
+        is RcPropertyBundleLookup -> applyDataOperation(operation)
         is RcTextMerge,
         is RcTextLength,
         is RcTextSubtext,
@@ -2773,6 +2878,7 @@ public fun RcOperation.isLayoutComputeExecutable(): Boolean =
     is RcUpdateDynamicFloatList,
     is RcIdLookup,
     is RcDataMapLookup,
+    is RcPropertyBundleLookup,
     is RcTextMerge,
     is RcTextLength,
     is RcTextSubtext,

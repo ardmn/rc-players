@@ -172,6 +172,17 @@ enum RawOp {
         list_id: i32,
         index: FloatWord,
     },
+    ModifierPropertyBundle {
+        _bundle_id: i32,
+        _parent_bundle_id: i32,
+        properties: Vec<(i32, i32)>,
+    },
+    PropertyBundleLookup {
+        value_id: i32,
+        component_id: i32,
+        property_id: i32,
+        default_value: i32,
+    },
     DataBitmap(RcBitmap),
     DataFont {
         id: i32,
@@ -1031,6 +1042,47 @@ fn decode_one_op(
             list_id: r.read_id("id_lookup.list")?,
             index: r.read_float_word("id_lookup.idx")?,
         }),
+
+        opcode::MODIFIER_PROPERTY_BUNDLE => {
+            let version = r.read_i32("prop_bundle.version")?;
+            if version != 0 {
+                return Err(r.malformed(format!(
+                    "Unsupported PropertyBundleModifierOperation version: {version}"
+                )));
+            }
+            let bundle_id = r.read_i32("prop_bundle.bundle_id")?;
+            let parent_bundle_id = r.read_i32("prop_bundle.parent_bundle_id")?;
+            let count = r.read_i32("prop_bundle.count")?;
+            if count < 0 || (count as usize) > crate::wire::property_key::MAX_ENTRIES {
+                return Err(r.malformed(format!("Invalid PropertyBundle entry count: {count}")));
+            }
+            let mut properties = Vec::with_capacity(count as usize);
+            for _ in 0..count {
+                let prop_id = r.read_i32("prop_bundle.prop_id")?;
+                let value = r.read_i32("prop_bundle.value")?;
+                properties.push((prop_id, value));
+            }
+            Ok(RawOp::ModifierPropertyBundle {
+                _bundle_id: bundle_id,
+                _parent_bundle_id: parent_bundle_id,
+                properties,
+            })
+        }
+
+        opcode::PROPERTY_BUNDLE_LOOKUP => {
+            let version = r.read_i32("prop_lookup.version")?;
+            if version != 0 {
+                return Err(r.malformed(format!(
+                    "Unsupported PropertyBundleLookupOperation version: {version}"
+                )));
+            }
+            Ok(RawOp::PropertyBundleLookup {
+                value_id: r.read_declared_id("prop_lookup.value_id")?,
+                component_id: r.read_id("prop_lookup.component_id")?,
+                property_id: r.read_i32("prop_lookup.property_id")?,
+                default_value: r.read_i32("prop_lookup.default_value")?,
+            })
+        }
 
         opcode::DATA_BITMAP => {
             let id = r.read_declared_id("bitmap.id")?;
@@ -3184,6 +3236,9 @@ struct DocBuilder {
     text_ops: Vec<RcTextOp>,
     id_lists: HashMap<i32, Vec<i32>>,
     id_maps: HashMap<i32, RcIdMap>,
+    property_bundles: HashMap<i32, HashMap<i32, i32>>,
+    content_parent_ids: HashMap<i32, i32>,
+    enclosing_component_id: Option<i32>,
     float_lists: HashMap<i32, Vec<FloatWord>>,
     dynamic_float_list_ids: Vec<i32>,
     bitmaps: HashMap<i32, RcBitmap>,
@@ -3256,6 +3311,9 @@ impl DocBuilder {
             text_ops: Vec::new(),
             id_lists: HashMap::new(),
             id_maps: HashMap::new(),
+            property_bundles: HashMap::new(),
+            content_parent_ids: HashMap::new(),
+            enclosing_component_id: None,
             float_lists: HashMap::new(),
             dynamic_float_list_ids: Vec::new(),
             bitmaps: HashMap::new(),
@@ -3596,6 +3654,45 @@ impl DocBuilder {
                     out_id: *out_id,
                     list_id: *list_id,
                     index: *index,
+                });
+            }
+            RawOp::ModifierPropertyBundle { properties, .. } => {
+                let target_id = self.enclosing_component_id.or_else(|| {
+                    parent_layout.as_ref().map(|p| {
+                        self.content_parent_ids
+                            .get(&p.component_id)
+                            .copied()
+                            .unwrap_or(p.component_id)
+                    })
+                });
+                if let Some(target_id) = target_id {
+                    let map: HashMap<i32, i32> = properties.iter().copied().collect();
+                    self.property_bundles.insert(target_id, map);
+                }
+            }
+            RawOp::PropertyBundleLookup {
+                value_id,
+                component_id,
+                property_id,
+                default_value,
+            } => {
+                let raw_target = if *component_id == crate::wire::property_key::SELF_COMPONENT_ID {
+                    self.enclosing_component_id
+                        .or_else(|| parent_layout.as_ref().map(|n| n.component_id))
+                        .unwrap_or(crate::wire::property_key::SELF_COMPONENT_ID)
+                } else {
+                    *component_id
+                };
+                let target_id = self
+                    .content_parent_ids
+                    .get(&raw_target)
+                    .copied()
+                    .unwrap_or(raw_target);
+                eval_out.push(RcEvalOp::PropertyBundleLookup {
+                    value_id: *value_id,
+                    component_id: target_id,
+                    property_id: *property_id,
+                    default_value: *default_value,
                 });
             }
             RawOp::DataBitmap(bm) => {
@@ -4274,6 +4371,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 if let Some(parent) = parent_layout {
                     parent.children.push(node);
@@ -4284,6 +4382,17 @@ impl DocBuilder {
                 }
             }
             RawOp::LayoutContent { id } => {
+                let resolved_parent = self.enclosing_component_id.or_else(|| {
+                    parent_layout.as_ref().map(|parent| {
+                        self.content_parent_ids
+                            .get(&parent.component_id)
+                            .copied()
+                            .unwrap_or(parent.component_id)
+                    })
+                });
+                if let Some(resolved_parent) = resolved_parent {
+                    self.content_parent_ids.insert(*id, resolved_parent);
+                }
                 let mut node = RcNode::new(*id, RcNodeKind::Content);
                 node.theme_filter = *theme_filter;
                 self.populate_layout_node(
@@ -4293,6 +4402,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4312,6 +4422,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4339,6 +4450,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4366,6 +4478,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4395,6 +4508,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4420,6 +4534,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4439,6 +4554,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4452,10 +4568,22 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
             RawOp::LayoutCanvasContent { id } => {
+                let resolved_parent = self.enclosing_component_id.or_else(|| {
+                    parent_layout.as_ref().map(|parent| {
+                        self.content_parent_ids
+                            .get(&parent.component_id)
+                            .copied()
+                            .unwrap_or(parent.component_id)
+                    })
+                });
+                if let Some(resolved_parent) = resolved_parent {
+                    self.content_parent_ids.insert(*id, resolved_parent);
+                }
                 let mut node = RcNode::new(*id, RcNodeKind::CanvasContent);
                 node.theme_filter = *theme_filter;
                 self.populate_layout_node(
@@ -4465,6 +4593,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4478,6 +4607,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4492,6 +4622,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4517,6 +4648,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4535,6 +4667,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4548,6 +4681,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4954,6 +5088,7 @@ impl DocBuilder {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn populate_layout_node(
         &mut self,
         node: &mut RcNode,
@@ -4962,6 +5097,7 @@ impl DocBuilder {
         cond_prefix: &str,
         cond_sibling: &mut usize,
         parent_cond_uid: Option<usize>,
+        eval_out: &mut Vec<RcEvalOp>,
     ) {
         if let Some(id) = self.pending_layout_animation_id.take() {
             node.layout_animation_id = id;
@@ -4969,6 +5105,10 @@ impl DocBuilder {
         let mut local_theme = inherited_theme;
         let mut local_eval = Vec::new();
         let mut local_draws = Vec::new();
+        let prev_enclosing = self.enclosing_component_id;
+        if !matches!(node.kind, RcNodeKind::Content | RcNodeKind::CanvasContent) {
+            self.enclosing_component_id = Some(node.component_id);
+        }
         for c in children {
             let prev_eval = local_eval.len();
             self.lower_node_into(
@@ -4993,14 +5133,25 @@ impl DocBuilder {
                 }
             }
         }
+        self.enclosing_component_id = prev_enclosing;
         node.eval_ops.extend(local_eval.clone());
         // Hoist pure state operations from root/content scopes into document-level eval_ops
-        // (matching RcPlayerState.applyLayoutContentStateOperations!).
+        // (matching RcPlayerState.applyLayoutContentStateOperations!). When inside a conditional,
+        // route into the caller's `eval_out` so the enclosing conditional guards execution.
         if matches!(
             node.kind,
             RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::Canvas | RcNodeKind::CanvasContent
         ) {
-            self.eval_ops.extend(local_eval);
+            if parent_cond_uid.is_some() {
+                eval_out.extend(local_eval);
+            } else {
+                self.eval_ops.extend(local_eval);
+            }
+        } else {
+            eval_out.extend(filter_property_lookup_eval_ops(
+                &local_eval,
+                inherited_theme,
+            ));
         }
         node.draw_commands.extend(local_draws);
     }
@@ -5182,6 +5333,8 @@ impl DocBuilder {
             component_bindings: self.component_bindings,
             conditional_tree: self.conditional_tree,
             operation_count: self.operation_count,
+            property_bundles: self.property_bundles,
+            content_parent_ids: self.content_parent_ids,
             unsupported_ops: Vec::new(),
             uses_moving_system_vars: self.uses_moving_system_vars,
             has_3d: self.has_3d,
@@ -5189,6 +5342,51 @@ impl DocBuilder {
             three_d_mesh_count: self.three_d_mesh_count,
         }
     }
+}
+
+fn filter_property_lookup_eval_ops(ops: &[RcEvalOp], inherited_theme: i32) -> Vec<RcEvalOp> {
+    let mut out = Vec::new();
+    let mut cur_theme = inherited_theme;
+    let mut emitted_theme = inherited_theme;
+    for op in ops {
+        match op {
+            RcEvalOp::Theme(t) => cur_theme = *t,
+            RcEvalOp::PropertyBundleLookup { .. } => {
+                if cur_theme != emitted_theme {
+                    out.push(RcEvalOp::Theme(cur_theme));
+                    emitted_theme = cur_theme;
+                }
+                out.push(op.clone());
+            }
+            RcEvalOp::Conditional {
+                uid,
+                cond_type,
+                left,
+                right,
+                body,
+            } => {
+                let filtered = filter_property_lookup_eval_ops(body, cur_theme);
+                if !filtered.is_empty() {
+                    if cur_theme != emitted_theme {
+                        out.push(RcEvalOp::Theme(cur_theme));
+                        emitted_theme = cur_theme;
+                    }
+                    out.push(RcEvalOp::Conditional {
+                        uid: *uid,
+                        cond_type: *cond_type,
+                        left: *left,
+                        right: *right,
+                        body: filtered,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    if emitted_theme != inherited_theme {
+        out.push(RcEvalOp::Theme(inherited_theme));
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------

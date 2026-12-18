@@ -82,6 +82,8 @@ pub struct RcDocument {
     /// All conditionals in linked tree order for `trace:branches` reporting.
     pub conditional_tree: Vec<RcConditionalMeta>,
     pub operation_count: usize,
+    pub property_bundles: HashMap<i32, HashMap<i32, i32>>,
+    pub content_parent_ids: HashMap<i32, i32>,
     pub unsupported_ops: Vec<RcUnsupportedOp>,
     pub uses_moving_system_vars: bool,
     pub has_3d: bool,
@@ -157,6 +159,8 @@ impl Default for RcDocument {
             component_bindings: Vec::new(),
             conditional_tree: Vec::new(),
             operation_count: 0,
+            property_bundles: HashMap::new(),
+            content_parent_ids: HashMap::new(),
             unsupported_ops: Vec::new(),
             uses_moving_system_vars: false,
             has_3d: false,
@@ -455,6 +459,12 @@ pub enum RcEvalOp {
         out_id: i32,
         map_id: i32,
         key_text_id: i32,
+    },
+    PropertyBundleLookup {
+        value_id: i32,
+        component_id: i32,
+        property_id: i32,
+        default_value: i32,
     },
     DynamicFloatList {
         id: i32,

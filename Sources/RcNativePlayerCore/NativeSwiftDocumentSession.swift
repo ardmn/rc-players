@@ -31,6 +31,8 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   @exclusivity(unchecked) var floats: [Int: Float]
   /// Current integer value by id (`RcPlayerState.integers`).
   @exclusivity(unchecked) var integers: [Int: Int]
+  /// Mutable component property bundles initialized from `MODIFIER_PROPERTY_BUNDLE` (95).
+  var propertyBundles: [Int: [Int: Int]]
   /// Float overrides take precedence over ordinary document writes.
   var overriddenFloats: Set<Int> = []
   /// Ids whose integer expression stops running after an action write (`overriddenIntegers`).
@@ -107,6 +109,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     colors = document.colors
     let (floats, integers) = Self.initialNumericViews(of: document)
     (self.floats, self.integers) = (floats, integers)
+    propertyBundles = document.propertyBundles
     (recordedFloats, recordedIntegers) = (floats, integers)
     floatConstantIDs = Set(
       document.numericConstants.compactMap {
@@ -258,6 +261,44 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     staticSnapshotCache = other.staticSnapshotCache
     visibilityTracker = other.visibilityTracker
     scrollSettles = other.scrollSettles
+    propertyBundles = other.propertyBundles
+  }
+
+  /// Reads an integer property from `componentID`'s property bundle, returning `defaultValue` when
+  /// the component has no bundle or does not define `propertyID`.
+  public func componentProperty(
+    componentID: Int, propertyID: Int, defaultValue: Int = 0
+  ) -> Int {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return componentPropertyUnlocked(
+      componentID: componentID, propertyID: propertyID, defaultValue: defaultValue)
+  }
+
+  /// Sets `propertyID` to `value` in `componentID`'s property bundle, creating a bundle if absent.
+  /// Returns `false` without mutating when the bundle already holds
+  /// `NativeSwiftPropertyKey.maxEntries` (256) distinct keys and `propertyID` is not present.
+  @discardableResult
+  public func setComponentProperty(componentID: Int, propertyID: Int, value: Int) -> Bool {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    let resolvedID = document.contentParentComponentIDs[componentID] ?? componentID
+    var bundle = propertyBundles[resolvedID] ?? [:]
+    if bundle[propertyID] == nil, bundle.count >= NativeSwiftPropertyKey.maxEntries {
+      return false
+    }
+    let previous = bundle[propertyID]
+    bundle[propertyID] = value
+    propertyBundles[resolvedID] = bundle
+    if previous != value {
+      invalidateResolution()
+    }
+    return true
+  }
+
+  func componentPropertyUnlocked(componentID: Int, propertyID: Int, defaultValue: Int) -> Int {
+    let resolvedID = document.contentParentComponentIDs[componentID] ?? componentID
+    return propertyBundles[resolvedID]?[propertyID] ?? defaultValue
   }
 
   /// A session with this one's state, sharing nothing mutable.

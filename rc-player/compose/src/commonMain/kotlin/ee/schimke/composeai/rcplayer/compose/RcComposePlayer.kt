@@ -311,6 +311,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcPathExpression
 import ee.schimke.composeai.rcplayer.protocol.RcPathTween
 import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleLookup
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
@@ -8356,6 +8357,7 @@ private fun DrawScope.drawOperationsRouted(
       is RcTextLookupInt -> state.applyTextOperation(operation)
       is RcDataMapLookup -> state.applyDataOperation(operation)
       is RcIdLookup -> state.applyDataOperation(operation)
+      is RcPropertyBundleLookup -> state.applyDataOperation(operation)
       is RcDynamicFloatList -> state.applyDataOperation(operation)
       is RcUpdateDynamicFloatList -> state.applyDataOperation(operation)
       is RcFloatFunctionCall -> {
@@ -9001,12 +9003,13 @@ private fun DrawScope.drawTextAnchored(
   val top = (boxes.minOfOrNull { it.top } ?: 0f) - layout.firstBaseline
   val bottom =
     (boxes.maxOfOrNull { it.bottom } ?: layout.size.height.toFloat()) - layout.firstBaseline
+  val panY = if (operation.panY.referencedId == 0) Float.NaN else state.resolve(operation.panY)
   val position =
     computeAnchoredTextPosition(
       state.resolve(operation.x),
       state.resolve(operation.y),
       state.resolve(operation.panX),
-      state.resolve(operation.panY),
+      panY,
       left,
       top,
       right,

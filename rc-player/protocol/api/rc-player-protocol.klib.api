@@ -3828,6 +3828,65 @@ final class ee.schimke.composeai.rcplayer.protocol/RcPlaySound : ee.schimke.comp
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcPlaySound.toString|toString(){}[0]
 }
 
+final class ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val componentId // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.componentId|{}componentId[0]
+        final fun <get-componentId>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.componentId.<get-componentId>|<get-componentId>(){}[0]
+    final val defaultValue // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.defaultValue|{}defaultValue[0]
+        final fun <get-defaultValue>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.defaultValue.<get-defaultValue>|<get-defaultValue>(){}[0]
+    final val opcode // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.opcode|{}opcode[0]
+        final fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.opcode.<get-opcode>|<get-opcode>(){}[0]
+    final val propertyId // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.propertyId|{}propertyId[0]
+        final fun <get-propertyId>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.propertyId.<get-propertyId>|<get-propertyId>(){}[0]
+    final val valueId // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.valueId|{}valueId[0]
+        final fun <get-valueId>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.Companion|null[0]
+        final const val SELF_COMPONENT_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.Companion.SELF_COMPONENT_ID|{}SELF_COMPONENT_ID[0]
+            final fun <get-SELF_COMPONENT_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.Companion.SELF_COMPONENT_ID.<get-SELF_COMPONENT_ID>|<get-SELF_COMPONENT_ID>(){}[0]
+        final const val VERSION // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.Companion.VERSION|{}VERSION[0]
+            final fun <get-VERSION>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleLookup.Companion.VERSION.<get-VERSION>|<get-VERSION>(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin.collections/Map<kotlin/Int, kotlin/Int>) // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.collections.Map<kotlin.Int,kotlin.Int>){}[0]
+
+    final val bundleId // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.bundleId|{}bundleId[0]
+        final fun <get-bundleId>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.bundleId.<get-bundleId>|<get-bundleId>(){}[0]
+    final val opcode // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.opcode|{}opcode[0]
+        final fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.opcode.<get-opcode>|<get-opcode>(){}[0]
+    final val parentBundleId // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.parentBundleId|{}parentBundleId[0]
+        final fun <get-parentBundleId>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.parentBundleId.<get-parentBundleId>|<get-parentBundleId>(){}[0]
+    final val properties // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.properties|{}properties[0]
+        final fun <get-properties>(): kotlin.collections/Map<kotlin/Int, kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.properties.<get-properties>|<get-properties>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/Map<kotlin/Int, kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin.collections/Map<kotlin/Int, kotlin/Int> = ...): ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.copy|copy(kotlin.Int;kotlin.Int;kotlin.collections.Map<kotlin.Int,kotlin.Int>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.Companion|null[0]
+        final const val MAX_ENTRIES // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.Companion.MAX_ENTRIES|{}MAX_ENTRIES[0]
+            final fun <get-MAX_ENTRIES>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.Companion.MAX_ENTRIES.<get-MAX_ENTRIES>|<get-MAX_ENTRIES>(){}[0]
+        final const val VERSION // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.Companion.VERSION|{}VERSION[0]
+            final fun <get-VERSION>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyBundleModifier.Companion.VERSION.<get-VERSION>|<get-VERSION>(){}[0]
+    }
+}
+
 final class ee.schimke.composeai.rcplayer.protocol/RcReferencedOperations : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcReferencedOperations|null[0]
     constructor <init>(kotlin/Int) // ee.schimke.composeai.rcplayer.protocol/RcReferencedOperations.<init>|<init>(kotlin.Int){}[0]
 
@@ -5545,6 +5604,8 @@ final object ee.schimke.composeai.rcplayer.protocol/RcOpcodes { // ee.schimke.co
         final fun <get-MODIFIER_OFFSET>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_OFFSET.<get-MODIFIER_OFFSET>|<get-MODIFIER_OFFSET>(){}[0]
     final const val MODIFIER_PADDING // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_PADDING|{}MODIFIER_PADDING[0]
         final fun <get-MODIFIER_PADDING>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_PADDING.<get-MODIFIER_PADDING>|<get-MODIFIER_PADDING>(){}[0]
+    final const val MODIFIER_PROPERTY_BUNDLE // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_PROPERTY_BUNDLE|{}MODIFIER_PROPERTY_BUNDLE[0]
+        final fun <get-MODIFIER_PROPERTY_BUNDLE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_PROPERTY_BUNDLE.<get-MODIFIER_PROPERTY_BUNDLE>|<get-MODIFIER_PROPERTY_BUNDLE>(){}[0]
     final const val MODIFIER_RIPPLE // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_RIPPLE|{}MODIFIER_RIPPLE[0]
         final fun <get-MODIFIER_RIPPLE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_RIPPLE.<get-MODIFIER_RIPPLE>|<get-MODIFIER_RIPPLE>(){}[0]
     final const val MODIFIER_ROUNDED_CLIP_RECT // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.MODIFIER_ROUNDED_CLIP_RECT|{}MODIFIER_ROUNDED_CLIP_RECT[0]
@@ -5589,6 +5650,8 @@ final object ee.schimke.composeai.rcplayer.protocol/RcOpcodes { // ee.schimke.co
         final fun <get-PATH_TWEEN>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.PATH_TWEEN.<get-PATH_TWEEN>|<get-PATH_TWEEN>(){}[0]
     final const val PLAY_SOUND // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.PLAY_SOUND|{}PLAY_SOUND[0]
         final fun <get-PLAY_SOUND>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.PLAY_SOUND.<get-PLAY_SOUND>|<get-PLAY_SOUND>(){}[0]
+    final const val PROPERTY_BUNDLE_LOOKUP // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.PROPERTY_BUNDLE_LOOKUP|{}PROPERTY_BUNDLE_LOOKUP[0]
+        final fun <get-PROPERTY_BUNDLE_LOOKUP>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.PROPERTY_BUNDLE_LOOKUP.<get-PROPERTY_BUNDLE_LOOKUP>|<get-PROPERTY_BUNDLE_LOOKUP>(){}[0]
     final const val REFERENCED_OPERATIONS // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.REFERENCED_OPERATIONS|{}REFERENCED_OPERATIONS[0]
         final fun <get-REFERENCED_OPERATIONS>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.REFERENCED_OPERATIONS.<get-REFERENCED_OPERATIONS>|<get-REFERENCED_OPERATIONS>(){}[0]
     final const val REM // ee.schimke.composeai.rcplayer.protocol/RcOpcodes.REM|{}REM[0]
@@ -5711,6 +5774,27 @@ final object ee.schimke.composeai.rcplayer.protocol/RcProfileOperations { // ee.
         final fun <get-WEAR_WIDGETS>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcProfileOperations.WEAR_WIDGETS.<get-WEAR_WIDGETS>|<get-WEAR_WIDGETS>(){}[0]
 
     final fun of(kotlin/Int, kotlin/Int): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcProfileOperations.of|of(kotlin.Int;kotlin.Int){}[0]
+}
+
+final object ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys { // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys|null[0]
+    final const val CAN_FOCUS // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.CAN_FOCUS|{}CAN_FOCUS[0]
+        final fun <get-CAN_FOCUS>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.CAN_FOCUS.<get-CAN_FOCUS>|<get-CAN_FOCUS>(){}[0]
+    final const val FOCUSED // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUSED|{}FOCUSED[0]
+        final fun <get-FOCUSED>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUSED.<get-FOCUSED>|<get-FOCUSED>(){}[0]
+    final const val FOCUS_DOWN_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_DOWN_ID|{}FOCUS_DOWN_ID[0]
+        final fun <get-FOCUS_DOWN_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_DOWN_ID.<get-FOCUS_DOWN_ID>|<get-FOCUS_DOWN_ID>(){}[0]
+    final const val FOCUS_LEFT_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_LEFT_ID|{}FOCUS_LEFT_ID[0]
+        final fun <get-FOCUS_LEFT_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_LEFT_ID.<get-FOCUS_LEFT_ID>|<get-FOCUS_LEFT_ID>(){}[0]
+    final const val FOCUS_NEXT_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_NEXT_ID|{}FOCUS_NEXT_ID[0]
+        final fun <get-FOCUS_NEXT_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_NEXT_ID.<get-FOCUS_NEXT_ID>|<get-FOCUS_NEXT_ID>(){}[0]
+    final const val FOCUS_PREVIOUS_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_PREVIOUS_ID|{}FOCUS_PREVIOUS_ID[0]
+        final fun <get-FOCUS_PREVIOUS_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_PREVIOUS_ID.<get-FOCUS_PREVIOUS_ID>|<get-FOCUS_PREVIOUS_ID>(){}[0]
+    final const val FOCUS_RIGHT_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_RIGHT_ID|{}FOCUS_RIGHT_ID[0]
+        final fun <get-FOCUS_RIGHT_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_RIGHT_ID.<get-FOCUS_RIGHT_ID>|<get-FOCUS_RIGHT_ID>(){}[0]
+    final const val FOCUS_UP_ID // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_UP_ID|{}FOCUS_UP_ID[0]
+        final fun <get-FOCUS_UP_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.FOCUS_UP_ID.<get-FOCUS_UP_ID>|<get-FOCUS_UP_ID>(){}[0]
+    final const val PROPERTY_PRESSED // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.PROPERTY_PRESSED|{}PROPERTY_PRESSED[0]
+        final fun <get-PROPERTY_PRESSED>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcPropertyKeys.PROPERTY_PRESSED.<get-PROPERTY_PRESSED>|<get-PROPERTY_PRESSED>(){}[0]
 }
 
 final object ee.schimke.composeai.rcplayer.protocol/RcRippleModifier : ee.schimke.composeai.rcplayer.protocol/RcOperation { // ee.schimke.composeai.rcplayer.protocol/RcRippleModifier|null[0]

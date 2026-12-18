@@ -687,7 +687,11 @@ fn sync_eval_op_to_snap(op: &crate::model::RcEvalOp, snap: &mut RcFrameSnapshot)
                 snap.integers.insert(out_id, v);
             }
         }
-        RcEvalOp::IdLookup { out_id, .. } | RcEvalOp::DataMapLookup { out_id, .. } => {
+        RcEvalOp::IdLookup { out_id, .. }
+        | RcEvalOp::DataMapLookup { out_id, .. }
+        | RcEvalOp::PropertyBundleLookup {
+            value_id: out_id, ..
+        } => {
             let rt = snap.runtime.borrow();
             if let Some(&v) = rt.floats.get(out_id) {
                 snap.floats.insert(*out_id, v);

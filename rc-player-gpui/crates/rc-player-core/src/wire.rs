@@ -459,6 +459,8 @@ pub mod opcode {
     pub const ANIMATED_FLOAT: u8 = 81;
     pub const MODIFIER_MULTI_CLICK: u8 = 83;
     pub const LAYOUT_CUSTOM: u8 = 93;
+    pub const MODIFIER_PROPERTY_BUNDLE: u8 = 95;
+    pub const PROPERTY_BUNDLE_LOOKUP: u8 = 96;
     pub const MODIFIER_EVENT_HANDLER: u8 = 100;
     pub const DATA_BITMAP: u8 = 101;
     pub const DATA_TEXT: u8 = 102;
@@ -702,6 +704,8 @@ pub mod opcode {
             ANIMATED_FLOAT => "FloatExpression",
             MODIFIER_MULTI_CLICK => "MultiClickModifier",
             LAYOUT_CUSTOM => "Custom",
+            MODIFIER_PROPERTY_BUNDLE => "PropertyBundleModifierOperation",
+            PROPERTY_BUNDLE_LOOKUP => "PropertyBundleLookupOperation",
             MODIFIER_EVENT_HANDLER => "EventHandlerModifierOperation",
             DATA_BITMAP => "BitmapData",
             DATA_TEXT => "TextData",
@@ -891,6 +895,8 @@ pub mod opcode {
             ANIMATED_FLOAT => "AnimatedFloat",
             MODIFIER_MULTI_CLICK => "ModifierMultiClick",
             LAYOUT_CUSTOM => "LayoutCustom",
+            MODIFIER_PROPERTY_BUNDLE => "ModifierPropertyBundle",
+            PROPERTY_BUNDLE_LOOKUP => "PropertyBundleLookup",
             MODIFIER_EVENT_HANDLER => "ModifierEventHandler",
             DATA_BITMAP => "DataBitmap",
             DATA_TEXT => "DataText",
@@ -1556,6 +1562,25 @@ pub mod conditional {
     pub const GREATER_THAN: u8 = 4;
     pub const GREATER_THAN_OR_EQUAL: u8 = 5;
     pub const CHANGED: u8 = 6;
+}
+
+/// Well-known property keys for `PropertyBundleModifierOperation` (95) /
+/// `PropertyBundleLookupOperation` (96) (`PropertyKeys` in AndroidX alpha26).
+pub mod property_key {
+    pub const FOCUSED: i32 = 1;
+    pub const PROPERTY_PRESSED: i32 = 2;
+    pub const CAN_FOCUS: i32 = 34;
+    pub const FOCUS_NEXT_ID: i32 = 35;
+    pub const FOCUS_PREVIOUS_ID: i32 = 36;
+    pub const FOCUS_LEFT_ID: i32 = 37;
+    pub const FOCUS_RIGHT_ID: i32 = 38;
+    pub const FOCUS_UP_ID: i32 = 39;
+    pub const FOCUS_DOWN_ID: i32 = 40;
+
+    /// `Limits.MAX_PROPERTY_BUNDLE_ENTRIES` in AndroidX alpha26.
+    pub const MAX_ENTRIES: usize = 256;
+    /// `PropertyBundleLookupOperation.SELF_COMPONENT_ID` in AndroidX alpha26.
+    pub const SELF_COMPONENT_ID: i32 = -1;
 }
 
 /// Named click types for `MultiClickModifier` (83).

@@ -802,6 +802,12 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.animatedFloat: ["FloatExpression", "AnimatedFloat"],
     NativeSwiftWireOpcode.modifierMultiClick: ["MultiClickModifier", "ModifierMultiClick"],
     NativeSwiftWireOpcode.layoutCustom: ["Custom", "LayoutCustom"],
+    NativeSwiftWireOpcode.modifierPropertyBundle: [
+      "PropertyBundleModifierOperation", "ModifierPropertyBundle",
+    ],
+    NativeSwiftWireOpcode.propertyBundleLookup: [
+      "PropertyBundleLookupOperation", "PropertyBundleLookup",
+    ],
     NativeSwiftWireOpcode.dataBitmap: ["BitmapData", "DataBitmap"],
     NativeSwiftWireOpcode.dataText: ["TextData", "DataText"],
     NativeSwiftWireOpcode.rootContentDescription: ["RootContentDescription"],

@@ -975,6 +975,8 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun clearNamedValue (Ljava/lang/String;)V
 	public final fun color (I)I
 	public final fun compareParticles (Lee/schimke/composeai/rcplayer/protocol/RcParticleCompare;Lkotlin/jvm/functions/Function0;)V
+	public final fun componentProperty (III)I
+	public static synthetic fun componentProperty$default (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;IIIILjava/lang/Object;)I
 	public final fun docVariableMappings (I)Ljava/util/List;
 	public final fun drawId (I)I
 	public final fun emitDebugMessage (Lee/schimke/composeai/rcplayer/protocol/RcDebugMessage;)V
@@ -1035,6 +1037,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun resolve-jeHuU8k (I)F
 	public final fun seedParticles (Lee/schimke/composeai/rcplayer/protocol/RcParticleDefine;)V
 	public final fun setColor (II)V
+	public final fun setComponentProperty (III)Z
 	public final fun setDynamicFloatValues (I[F)V
 	public final fun setFloat (IF)V
 	public final fun setHostDensity (FF)V
