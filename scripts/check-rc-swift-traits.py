@@ -8,34 +8,22 @@ import subprocess
 import tempfile
 
 
-STATE_VIEW = """
-struct ToggleRow: RemoteView {
-  @RemoteState private var isOn = false
+PROBE_NAME = "TraitsProbe"
+TOGGLE_VIEW = """
+let connected = "Connected"
 
-  var body: some RemoteView {
-    RemoteVStack {
+struct ToggleRow: RemoteView {{
+  {storage}
+
+  var body: some RemoteView {{
+    RemoteVStack {{
       RemoteToggle("Wi-Fi", isOn: $isOn)
-      RemoteIf(isOn) { RemoteText("Connected") }
-    }
-  }
-}
+      RemoteIf(isOn) {{ RemoteText(connected) }}
+    }}
+  }}
+}}
 
-let row = ToggleRow()
-"""
-
-BINDING_VIEW = """
-struct ToggleRow: RemoteView {
-  @RemoteBinding var isOn: RemoteBool
-
-  var body: some RemoteView {
-    RemoteVStack {
-      RemoteToggle("Wi-Fi", isOn: $isOn)
-      RemoteIf(isOn) { RemoteText("Connected") }
-    }
-  }
-}
-
-let row = ToggleRow(isOn: RemoteBinding(RemoteVariable("wifi", default: false)))
+let row = {row}
 """
 
 PLAYBACK = """
@@ -47,13 +35,13 @@ func shownNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
 let document = RemoteDocument(width: 320, height: 100) { row }
 let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
 let before = shownNodes(try session.snapshot().root)
-precondition(!before.contains { $0.text?.value == "Connected" })
+precondition(!before.contains { $0.text?.value == connected })
 guard let toggle = before.first(where: { $0.isClickable }) else {
   fatalError("Missing toggle")
 }
 _ = try session.click(componentID: toggle.componentID, timeSeconds: 0)
 let after = shownNodes(try session.snapshot().root)
-precondition(after.contains { $0.text?.value == "Connected" })
+precondition(after.contains { $0.text?.value == connected })
 """
 
 DIAGNOSTIC = "Enable the 'RemoteState' package trait to use @RemoteState."
@@ -67,11 +55,11 @@ def manifest(dependency: Path, *, opt_out: bool) -> str:
 import PackageDescription
 
 let package = Package(
-  name: "TraitsProbe",
+  name: "{PROBE_NAME}",
   platforms: [.macOS(.v12)],
   dependencies: [.package(path: {path}{traits})],
   targets: [
-    .executableTarget(name: "TraitsProbe", dependencies: [
+    .executableTarget(name: "{PROBE_NAME}", dependencies: [
       .product(name: "RcCreation", package: {identity}),
       .product(name: "RcCreationAppleUI", package: {identity}),
       .product(name: "RcNativePlayerCore", package: {identity}),
@@ -104,21 +92,31 @@ def runtime_objects(package: Path) -> list[Path]:
     ]
 
 
-def check_consumer(package: Path, dependency: Path, *, opt_out: bool) -> None:
-    source = package / "Sources" / "TraitsProbe" / "main.swift"
-    source.parent.mkdir(parents=True)
-    (package / "Package.swift").write_text(manifest(dependency, opt_out=opt_out))
+def consumer_source(*, opt_out: bool) -> str:
+    if opt_out:
+        storage = "@RemoteBinding var isOn: RemoteBool"
+        row = 'ToggleRow(isOn: RemoteBinding(RemoteVariable("wifi", default: false)))'
+    else:
+        storage = "@RemoteState private var isOn = false"
+        row = "ToggleRow()"
     imports = (
         "import RcCreation\nimport RcCreationAppleUI\n"
         "@_spi(RemoteComposeController) import RcNativePlayerCore\n"
     )
-    source.write_text(imports + (BINDING_VIEW if opt_out else STATE_VIEW) + PLAYBACK)
-    require_success(swift("run", package, "TraitsProbe"))
+    return imports + TOGGLE_VIEW.format(storage=storage, row=row) + PLAYBACK
+
+
+def check_consumer(package: Path, dependency: Path, *, opt_out: bool) -> None:
+    source = package / "Sources" / PROBE_NAME / "main.swift"
+    source.parent.mkdir(parents=True)
+    (package / "Package.swift").write_text(manifest(dependency, opt_out=opt_out))
+    source.write_text(consumer_source(opt_out=opt_out))
+    require_success(swift("run", package, PROBE_NAME))
 
     if opt_out:
         if runtime_objects(package):
             raise SystemExit("An opted-out RcCreation consumer compiled RcSwiftRuntime")
-        source.write_text(imports + STATE_VIEW + PLAYBACK)
+        source.write_text(consumer_source(opt_out=False))
         rejected = swift("build", package)
         errors = [line for line in rejected.stdout.splitlines() if "error:" in line]
         if rejected.returncode == 0 or not any(DIAGNOSTIC in line for line in errors):
