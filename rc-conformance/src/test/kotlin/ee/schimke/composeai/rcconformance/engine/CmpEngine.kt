@@ -335,6 +335,9 @@ private class CmpSession(
    */
   private var animationSeconds by mutableDoubleStateOf(0.0)
 
+  /** The reference time the `advance_time` steps since the last other step have moved. */
+  private val referenceFrames = ReferenceFrames()
+
   init {
     // Deterministic from the first frame: nothing may advance the clock except this engine.
     test.mainClock.autoAdvance = false
@@ -375,6 +378,9 @@ private class CmpSession(
     // The reference turns animation off for a step that declines it and never back on
     // (`setAnimationEnabled(false)` ahead of its resize sweep), so neither does the lane.
     if (!step.bool("animation_enabled", true)) layoutAnimations = false
+    // Every step but an advance paints at the reference's "now": the advances that follow count
+    // their frames from it.
+    if (step.kind != "advance_time") referenceFrames.anchor()
     when (step.kind) {
       "paint" -> paintStep(step)
       "resize" -> resize(step.int("width", width), step.int("height", height), step.frames)
@@ -383,8 +389,11 @@ private class CmpSession(
       "settle" -> Unit
       "theme" -> themeStep(step)
       "advance_time" -> {
-        advanceBy(step.int("advance_millis", 0).toLong())
-        paint(step.frames)
+        val millis = step.int("advance_millis", 0).toLong()
+        val paints = step.frames.coerceAtLeast(1)
+        advanceFrames(referenceFrames.advance(millis, paints))
+        animationSeconds += millis / MILLIS_PER_SECOND
+        paint(paints, holdAnimationTime = true)
       }
       "time" -> paintAt(step.float("seconds"), step.frames, step.bool("measure", true))
       "frame_sequence" -> frameSequence(step, onCapture)
@@ -630,7 +639,7 @@ private class CmpSession(
     test.waitForIdle()
     val advance = step.int("advance_millis", 0)
     if (advance > 0) advanceBy(advance.toLong())
-    if (step.bool("repaint", true)) paint(frames = 1)
+    if (step.bool("repaint", true)) paint(frames = 1, holdAnimationTime = true)
   }
 
   private fun press(point: Offset, release: Boolean) {
@@ -664,22 +673,36 @@ private class CmpSession(
     animationSeconds = 0.0
   }
 
-  /** Paints [frames] frames, advancing the clock by one frame each (§3). */
-  private fun paint(frames: Int, measure: Boolean = true) {
+  /**
+   * Paints [frames] frames, advancing the clock by one frame each (§3).
+   *
+   * With [holdAnimationTime] the document's animation time stays where it is, as the reference's
+   * does through the paints after an advance or a gesture; the frames still run, as nothing draws
+   * without one.
+   */
+  private fun paint(frames: Int, measure: Boolean = true, holdAnimationTime: Boolean = false) {
     if (!measure && frames == 0) return
     repeat(frames.coerceAtLeast(1)) {
       test.waitForIdle()
-      advanceFrame()
+      advanceFrame(holdAnimationTime)
     }
     test.waitForIdle()
   }
 
-  private fun advanceFrame() {
+  private fun advanceFrame(holdAnimationTime: Boolean = false) {
     frameStamp += 1
     val before = test.mainClock.currentTime
     test.mainClock.advanceTimeByFrame()
     elapsedMillis += test.mainClock.currentTime - before
-    animationSeconds += 1.0 / FRAMES_PER_SECOND
+    if (!holdAnimationTime) animationSeconds += 1.0 / FRAMES_PER_SECOND
+  }
+
+  /** Runs [count] whole frames of the test clock, without painting a step's frames. */
+  private fun advanceFrames(count: Int) {
+    if (count <= 0) return
+    frameStamp += 1
+    test.mainClock.advanceTimeBy(count * FRAME_MILLIS)
+    elapsedMillis += count * FRAME_MILLIS
   }
 
   /** Advances to [targetMillis] since this composition's first frame, if it is still ahead. */
