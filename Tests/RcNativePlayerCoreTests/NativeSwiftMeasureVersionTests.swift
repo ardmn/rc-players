@@ -49,6 +49,50 @@ struct NativeSwiftMeasureVersionTests {
     }
   }
 
+  /// `defaultMeasureVersion`: the host picks the version of a document that declares none.
+  @Test func theHostDefaultAppliesOnlyWhenTheDocumentDeclaresNone() throws {
+    func version(declared: Int?, hostDefault: Int?) throws -> (session: Int, snapshot: Int) {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Self.document(measureVersion: declared).data)
+      if let hostDefault { session.setDefaultMeasureVersion(hostDefault) }
+      let box = try #require(try session.snapshot().root.node(withComponentID: 5))
+      return (session.effectiveMeasureVersion, box.measureVersion)
+    }
+    let legacy = NativeSwiftMeasureVersion.enforceConstraints
+    let compositional = NativeSwiftMeasureVersion.compositional
+
+    // No key 17: the host's default, 5 unless it says otherwise.
+    #expect(try version(declared: nil, hostDefault: nil) == (compositional, compositional))
+    #expect(try version(declared: nil, hostDefault: legacy) == (legacy, legacy))
+    // An explicit key 17 always wins over the host's default.
+    #expect(try version(declared: legacy, hostDefault: compositional) == (legacy, legacy))
+    #expect(
+      try version(declared: compositional, hostDefault: legacy) == (compositional, compositional))
+    // A value that names no measure version is ignored.
+    #expect(try version(declared: nil, hostDefault: 9) == (compositional, compositional))
+    #expect(try version(declared: nil, hostDefault: -1) == (compositional, compositional))
+  }
+
+  @Test func theHostDefaultReachesASnapshotAlreadyTakenAndADetachedCopy() throws {
+    let session = try NativeSwiftDocumentSession.open(data: Self.document(measureVersion: nil).data)
+    _ = try session.snapshot()
+    session.setDefaultMeasureVersion(NativeSwiftMeasureVersion.enforceConstraints)
+    let box = try #require(try session.snapshot().root.node(withComponentID: 5))
+    #expect(box.measureVersion == NativeSwiftMeasureVersion.enforceConstraints)
+    #expect(
+      session.detachedCopy().effectiveMeasureVersion
+        == NativeSwiftMeasureVersion.enforceConstraints)
+  }
+
+  @Test func aPreparedDocumentReportsWhetherItDeclaresAVersion() throws {
+    #expect(
+      try NativeSwiftPreparedDocument.decode(data: Self.document(measureVersion: nil).data)
+        .declaredMeasureVersion == nil)
+    #expect(
+      try NativeSwiftPreparedDocument.decode(data: Self.document(measureVersion: 4).data)
+        .declaredMeasureVersion == 4)
+  }
+
   @Test func theModifiersAreKeptInDeclarationOrder() throws {
     let box = try Self.box(Self.document(measureVersion: nil))
 

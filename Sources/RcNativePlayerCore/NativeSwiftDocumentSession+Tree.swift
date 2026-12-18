@@ -165,7 +165,7 @@ extension NativeSwiftDocumentSession {
     {
       presentedVisibility = timeline.presentedVisibility(
         state,
-        compositional: document.measureVersion >= NativeSwiftMeasureVersion.compositional)
+        compositional: measureVersion >= NativeSwiftMeasureVersion.compositional)
       if timeline.isCustom {
         visibility = state.layoutVisibility
         let functionID =
@@ -367,7 +367,7 @@ extension NativeSwiftDocumentSession {
       custom: custom,
       layoutComputes: node.layoutComputes.map { resolvedLayoutCompute($0, values: values) },
       visibilityTransition: visibilityTransition)
-    snapshot.measureVersion = document.measureVersion
+    snapshot.measureVersion = measureVersion
     snapshot.presentedVisibility = presentedVisibility ?? visibility
     snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
       guard node.kind == .text else { return 0 }

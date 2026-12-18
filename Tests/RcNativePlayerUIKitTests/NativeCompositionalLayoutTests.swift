@@ -104,6 +104,89 @@ import Testing
     expectFrame(tree, 4, CGRect(x: 140, y: 0, width: 260, height: 20))
   }
 
+  /// The UIKit host lays out right to left under an RTL interface. Version 5 mirrors each
+  /// placement within its container's content box, as version 4's positions do, and leaves the
+  /// offset modifier unmirrored.
+  @Test func rightToLeftMirrorsPlacementsWithinTheContentBox() {
+    func tree(_ direction: NativeLayoutDirection) -> NativeLayoutFrameTree {
+      let root = item(
+        .root, id: 1,
+        children: [
+          item(.row, id: 2) {
+            $0.spacing = 10
+            $0.layoutModifiers = [
+              .padding(left: 5, top: 0, right: 15, bottom: 0),
+              .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 400),
+              .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 20),
+            ]
+          }
+        ])
+      let offset = weighted(4, 2)
+      offset.layoutNode.offset = CGPoint(x: 3, y: 0)
+      root.layoutChildren[0].layoutChildren = [weighted(3, 1), offset]
+      let engine = NativeLayoutEngine(
+        context: NativeLayoutContext(layoutDirection: direction, honoursMeasureVersion: true))
+      return engine.frameTree(root: root, size: CGSize(width: 500, height: 100))
+    }
+    let leftToRight = tree(.leftToRight)
+    expectFrame(leftToRight, 3, CGRect(x: 5, y: 0, width: 130, height: 20))
+    expectFrame(leftToRight, 4, CGRect(x: 148, y: 0, width: 260, height: 20))
+    // The content box is x 5..405: the first child takes its right end, the second its left end,
+    // and the offset still moves it 3 points right.
+    let rightToLeft = tree(.rightToLeft)
+    expectFrame(rightToLeft, 3, CGRect(x: 275, y: 0, width: 130, height: 20))
+    expectFrame(rightToLeft, 4, CGRect(x: 8, y: 0, width: 260, height: 20))
+  }
+
+  /// Under version 5 a FitBox alternative keeps its own visibility, as remote-core's
+  /// `FitBoxLayout.measureInnerCompositional` does (and the AppKit player and CMP since #1254): a
+  /// GONE alternative is no candidate, so a box whose only fitting alternative is GONE is GONE
+  /// itself, and a chosen INVISIBLE alternative stays invisible. Version 4 overrides both
+  /// (`NativeLayoutEngineTests.fitBoxShowsTheFirstAlternativeThatFits`).
+  @Test func aFitBoxAlternativeKeepsItsOwnVisibility() {
+    func fitBox(secondVisibility: Int) -> Item {
+      let wide = item(.box, id: 3) {
+        $0.layoutModifiers = [
+          .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 150),
+          .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 20),
+        ]
+      }
+      let narrow = item(.box, id: 4) {
+        $0.visibility = secondVisibility
+        $0.layoutModifiers = [
+          .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 80),
+          .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 20),
+        ]
+      }
+      return item(.box, id: 2, children: [wide, narrow]) {
+        $0.componentKind = "FitBoxLayout"
+        $0.layoutModifiers = [
+          .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: 100),
+          .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 50),
+        ]
+      }
+    }
+    let size = CGSize(width: 400, height: 400)
+
+    let gone = Self.engine.frameTree(
+      root: item(
+        .root, id: 1, children: [fitBox(secondVisibility: NativeSwiftVisibility.gone)]),
+      size: size)
+    #expect(gone.frame(ofComponent: 2)?.isHidden == true)
+    #expect(gone.frame(ofComponent: 3)?.isHidden == true)
+    #expect(gone.frame(ofComponent: 4)?.isHidden == true)
+
+    let box = fitBox(secondVisibility: NativeSwiftVisibility.invisible)
+    let invisible = Self.engine.frameTree(root: item(.root, id: 1, children: [box]), size: size)
+    #expect(invisible.frame(ofComponent: 2)?.isHidden == false)
+    #expect(invisible.frame(ofComponent: 3)?.isHidden == true)
+    #expect(invisible.frame(ofComponent: 4)?.isHidden == false)
+    expectFrame(invisible, 4, CGRect(x: 0, y: 0, width: 80, height: 20))
+    // Chosen, but not forced opaque or marked as overriding its own visibility.
+    let arrangement = Self.engine.arrange(box, in: CGRect(x: 0, y: 0, width: 100, height: 50))
+    #expect(arrangement.visibilityChanges.allSatisfy { !$0.resetsAlpha && !$0.isFitBoxAlternative })
+  }
+
   @Test func aCoercedSizeIsCentredInTheBoxItWasGiven() {
     // `requiredWidthIn(min = 300)` under a 200-point parent measures at 300 and reports 200,
     // centring the overflow: the content box starts 50 points to the left.

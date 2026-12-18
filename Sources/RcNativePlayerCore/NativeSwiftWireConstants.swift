@@ -304,6 +304,11 @@ public enum NativeSwiftMeasureVersion {
   public static let inlineExpression = 3
   public static let enforceConstraints = 4
   public static let compositional = 5
+
+  /// Whether `version` names one of the versions above.
+  public static func isKnown(_ version: Int) -> Bool {
+    (legacy...compositional).contains(version)
+  }
 }
 
 public enum NativeSwiftDimensionType {

@@ -51,6 +51,9 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
   var floatArrayOverrides: [Int: [Float]] = [:]
   var hostDensity: Float = 1
   var hostFontScale: Float = 1
+  /// The measure version a document that declares none lays out with; see
+  /// `setDefaultMeasureVersion(_:)`.
+  var defaultMeasureVersion = NativeSwiftMeasureVersion.compositional
   var requestedTheme = NativeSwiftTheme.unspecified
   /// Current colour by id (`RcPlayerState.colors`).
   var colors: [Int: UInt32]
@@ -247,6 +250,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     lastMeasuredComponents = other.lastMeasuredComponents
     hostDensity = other.hostDensity
     hostFontScale = other.hostFontScale
+    defaultMeasureVersion = other.defaultMeasureVersion
     floatAnimationRuntimes = other.floatAnimationRuntimes.mapValues { $0.detachedCopy() }
     particleSystems = other.particleSystems.mapValues { $0.detachedCopy() }
     impulseInitialPass = other.impulseInitialPass
@@ -337,6 +341,35 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     loadHostDensity()
     invalidateResolution()
   }
+
+  /// The measure version a document that does not declare header key 17
+  /// (`FEATURE_MEASURE_VERSION`) lays out with: AndroidX's `COMPOSITIONAL_MEASURE` (5) unless the
+  /// host says otherwise. A document that declares a version always keeps it.
+  ///
+  /// A host that still plays such documents with the version 4 layout they were tuned against
+  /// passes `NativeSwiftMeasureVersion.enforceConstraints`. A value that names no measure version
+  /// (outside `legacy...compositional`) is ignored rather than stored. Takes effect at the next
+  /// snapshot; the version the snapshot carries is what the native renderers lay out with.
+  public func setDefaultMeasureVersion(_ version: Int) {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    guard NativeSwiftMeasureVersion.isKnown(version), version != defaultMeasureVersion else {
+      return
+    }
+    defaultMeasureVersion = version
+    staticSnapshotCache = nil
+  }
+
+  /// The measure version this session lays out with: the document's own, else the host's
+  /// default (`setDefaultMeasureVersion(_:)`).
+  public var effectiveMeasureVersion: Int {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    return measureVersion
+  }
+
+  /// `effectiveMeasureVersion` for callers already holding `stateLock`.
+  var measureVersion: Int { document.declaredMeasureVersion ?? defaultMeasureVersion }
 
   /// Pins the instant the document was first painted, on the `timeSeconds` clock.
   ///

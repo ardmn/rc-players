@@ -61,6 +61,9 @@ final class NativeCompositionalMeasurement {
     var origin: CGPoint?
     var contentWidth: CGFloat = 0
     var contentHeight: CGFloat = 0
+    /// `origin` is already right to left: a position computation ran on the mirrored alignment,
+    /// so the arrangement places it as it is.
+    var originIsMirrored = false
 
     var isGone: Bool { key == nil || isSelfHidden || isOverriddenGone }
   }
@@ -515,6 +518,11 @@ extension NativeLayoutEngine {
         let size = placed[index].size
         var origin = self.boxOrigin(size: size, in: content, container: node)
         if runsComputes, !child.layoutNode.layoutComputes.isEmpty {
+          // As version 4's `arrangeOverlay`: aligned in the layout direction first, then computed.
+          if self.context.layoutDirection == .rightToLeft {
+            origin.x = content.width - origin.x - size.width
+            placed[index].originIsMirrored = true
+          }
           origin =
             self.computedFrame(
               of: child.layoutNode, frame: CGRect(origin: origin, size: size),
@@ -836,6 +844,10 @@ extension NativeLayoutEngine {
         ? CGPoint(x: offset.x + current, y: offset.y + crossPosition)
         : CGPoint(x: offset.x + crossPosition, y: offset.y + current)
       if runsComputes, !items[index].layoutNode.layoutComputes.isEmpty {
+        if context.layoutDirection == .rightToLeft {
+          origin.x = content.width - origin.x - size.width
+          states[index].originIsMirrored = true
+        }
         origin =
           computedFrame(
             of: items[index].layoutNode, frame: CGRect(origin: origin, size: size),
@@ -1377,8 +1389,16 @@ extension NativeLayoutEngine {
           item: child, isHidden: hidden, resetsAlpha: false, isFitBoxAlternative: false,
           isCompositional: true, isOverriddenGone: state.isOverriddenGone))
       guard !hidden, let origin = state.origin else { continue }
+      // Right to left (the UIKit host under an RTL interface; AppKit always lays out left to
+      // right) mirrors each placement within the content box, as the version 4 arrangement's
+      // positions do, before the offset modifier moves it. A horizontal scroll's content box is
+      // its whole scrolled extent, so it mirrors across that.
+      // A position computation's result is already in the layout direction (`originIsMirrored`).
+      let x =
+        context.layoutDirection == .rightToLeft && !state.originIsMirrored
+        ? content.width - origin.x - state.size.width : origin.x
       let frame = CGRect(
-        x: content.minX + origin.x, y: content.minY + origin.y, width: state.size.width,
+        x: content.minX + x, y: content.minY + origin.y, width: state.size.width,
         height: state.size.height)
       result.placements.append(
         .init(

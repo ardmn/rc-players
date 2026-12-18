@@ -81,7 +81,7 @@ enum NativeSwiftDocumentDecoder {
     let height: Int
     var density: Float = 1
     var densityBehavior = NativeSwiftDensityBehavior.legacy
-    var measureVersion = NativeSwiftMeasureVersion.compositional
+    var measureVersion: Int?
     if encodedMajor < 0x10000 {
       major = encodedMajor
       width = try input.int(NativeSwiftWireField.width)
@@ -3438,7 +3438,8 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      measureVersion: measureVersion, root: root, nodes: nodes, texts: texts, floats: floats,
+      declaredMeasureVersion: measureVersion, root: root, nodes: nodes, texts: texts,
+      floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
