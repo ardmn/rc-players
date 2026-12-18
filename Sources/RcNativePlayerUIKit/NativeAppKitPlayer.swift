@@ -2961,8 +2961,60 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     NSFont(descriptor: font.fontDescriptor, size: size) ?? font
   }
 
+  /// The block an autosize candidate takes: TextKit breaks the lines, and the block is measured
+  /// from them the way the reference's text layout reports one.
+  ///
+  /// Each line is as wide as its glyphs without the whitespace it ends at, as a wrapped Android
+  /// line's width leaves out the space it broke after; TextKit's used rect keeps that space and,
+  /// once a line is that wide, reports the whole container (`core_text_autosize_multiline`'s four
+  /// lines are 198 wide in a 200 box, not 200). The height is the font's own line height per line,
+  /// unrounded: TextKit rounds each line fragment up to a whole point, which turned down every
+  /// half-point candidate (`core_text_autosize_min_clamped`'s two 14.5-point lines are 29, which
+  /// fits 30, where TextKit's 15-point fragments made 30, which does not).
+  private static func autosizeBlockSize(
+    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
+  ) -> CGSize {
+    guard maxWidth > 0 else { return .zero }
+    let storage = NSTextStorage(string: text.value, attributes: [.font: font])
+    let manager = NSLayoutManager()
+    let container = NSTextContainer(
+      size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    container.maximumNumberOfLines = maximumLines
+    container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
+    if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
+      container.lineBreakMode = .byWordWrapping
+    }
+    manager.addTextContainer(container)
+    storage.addLayoutManager(manager)
+    manager.ensureLayout(for: container)
+    let characters = storage.string as NSString
+    var lines = 0
+    var width: CGFloat = 0
+    manager.enumerateLineFragments(
+      forGlyphRange: manager.glyphRange(for: container)
+    ) { _, _, _, glyphRange, _ in
+      lines += 1
+      var characterRange = manager.characterRange(
+        forGlyphRange: glyphRange, actualGlyphRange: nil)
+      while characterRange.length > 0,
+        let scalar = UnicodeScalar(
+          characters.character(at: characterRange.location + characterRange.length - 1)),
+        CharacterSet.whitespacesAndNewlines.contains(scalar)
+      {
+        characterRange.length -= 1
+      }
+      guard characterRange.length > 0 else { return }
+      let visibleGlyphs = manager.glyphRange(
+        forCharacterRange: characterRange, actualCharacterRange: nil)
+      width = max(width, manager.boundingRect(forGlyphRange: visibleGlyphs, in: container).width)
+    }
+    let lineHeight = font.ascender - font.descender + font.leading
+    return CGSize(width: min(width, maxWidth), height: CGFloat(lines) * lineHeight)
+  }
+
   /// `CoreText` autosize within `available`: the font size `NativeSwiftTextAutosize.fontSize`
-  /// chooses, testing each candidate with TextKit's own layout, and the block it takes.
+  /// chooses, testing each candidate with TextKit's own line breaking, and the block it takes.
   ///
   /// The candidate block is the declared `maxLines` of text, whatever the overflow, as the
   /// reference measures it; it fits when it is strictly shorter than the space. The size is not
@@ -2975,7 +3027,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let font = label.font else { return nil }
     let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
     func block(_ size: Float) -> CGSize {
-      textLayoutSize(
+      autosizeBlockSize(
         text, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
         maximumLines: lineCap)
     }
@@ -3409,10 +3461,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
-        let height = min(
+        let measured =
           node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
-            ?? label.intrinsicContentSize.height,
-          content.height)
+          ?? label.intrinsicContentSize.height
+        // An autosized block is sized with unrounded line heights (`autosizeBlockSize`) and TextKit
+        // rounds each line up, so clamping a block of several lines to the box would drop its last
+        // line. One line is never dropped, and growing its field would move it down.
+        // TextKit's rounded single line can stand a few points taller than the font's own line,
+        // so a block counts as several lines only past one and a half of them.
+        let lineHeight = label.font.map { $0.ascender - $0.descender + $0.leading } ?? 0
+        let keepsEveryLine =
+          node.text?.autosize != nil && lineHeight > 0 && measured > lineHeight * 1.5
+        // The field grows only by TextKit's rounding of the lines that fit the box, never to lines
+        // past them: a block clipped to `maxLines` would otherwise paint its overflow below the box.
+        let fittingLines = keepsEveryLine ? max(floor(content.height / lineHeight + 0.001), 1) : 0
+        let height =
+          keepsEveryLine
+          ? min(measured, max(content.height, fittingLines * ceil(lineHeight)))
+          : min(measured, content.height)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box
