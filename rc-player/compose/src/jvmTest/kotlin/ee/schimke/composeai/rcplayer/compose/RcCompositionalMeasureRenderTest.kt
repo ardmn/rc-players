@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -67,6 +68,63 @@ class RcCompositionalMeasureRenderTest {
 
     assertEquals(60, render(null, children).widthOf(RED))
     assertEquals(30, render(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS, children).widthOf(RED))
+  }
+
+  /** `width(60).widthIn(max = 30)`: 60 under measure version 5, 30 under version 4. */
+  private val orderSensitiveChildren =
+    listOf(
+      RcBoxLayout(5, 50, START, TOP),
+      exactWidth(60f),
+      RcWidthInModifier(RcFloatWord.literal(0f), RcFloatWord.literal(30f)),
+      exactHeight(20f),
+      background(RED),
+      RcLayoutContent(51),
+      END_CONTAINER,
+      END_CONTAINER,
+    )
+
+  @Test
+  fun undeclaredDocumentUsesVersion5WithTheDefaultHostSetting() {
+    assertEquals(
+      60,
+      render(null, orderSensitiveChildren, hostDefault = RcHeader.MEASURE_VERSION_DEFAULT)
+        .widthOf(RED),
+    )
+  }
+
+  @Test
+  fun undeclaredDocumentUsesTheHostDefault() {
+    assertEquals(
+      30,
+      render(
+          null,
+          orderSensitiveChildren,
+          hostDefault = RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+        )
+        .widthOf(RED),
+    )
+  }
+
+  @Test
+  fun declaredMeasureVersionOverridesTheHostDefault() {
+    assertEquals(
+      60,
+      render(
+          RcHeader.MEASURE_VERSION_COMPOSITIONAL,
+          orderSensitiveChildren,
+          hostDefault = RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+        )
+        .widthOf(RED),
+    )
+    assertEquals(
+      30,
+      render(
+          RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+          orderSensitiveChildren,
+          hostDefault = RcHeader.MEASURE_VERSION_COMPOSITIONAL,
+        )
+        .widthOf(RED),
+    )
   }
 
   @Test
@@ -335,6 +393,7 @@ class RcCompositionalMeasureRenderTest {
     measureVersion: Int?,
     children: List<RcOperation>,
     prelude: List<RcOperation> = emptyList(),
+    hostDefault: Int? = null,
   ): Pixels {
     val properties =
       listOfNotNull(
@@ -359,7 +418,11 @@ class RcCompositionalMeasureRenderTest {
       )
     val scene =
       ImageComposeScene(width = SIZE, height = SIZE, density = Density(1f)) {
-        RcComposePlayer(document)
+        if (hostDefault == null) RcComposePlayer(document)
+        else
+          CompositionLocalProvider(LocalRcDefaultMeasureVersion provides hostDefault) {
+            RcComposePlayer(document)
+          }
       }
     try {
       val bitmap = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }

@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.protocol
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RcHeaderMeasureVersionTest {
@@ -23,6 +24,23 @@ class RcHeaderMeasureVersionTest {
     }
 
     assertTrue(declaring(RcHeader.MEASURE_VERSION_COMPOSITIONAL).compositionalMeasure)
+  }
+
+  @Test
+  fun aHostDefaultAppliesOnlyWhenNoVersionIsDeclared() {
+    val undeclared = RcHeader(RcVersion(1, 1, 0))
+    assertNull(undeclared.declaredMeasureVersion)
+    assertEquals(
+      RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+      undeclared.measureVersion(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
+    )
+
+    val declared = declaring(RcHeader.MEASURE_VERSION_COMPOSITIONAL)
+    assertEquals(RcHeader.MEASURE_VERSION_COMPOSITIONAL, declared.declaredMeasureVersion)
+    assertEquals(
+      RcHeader.MEASURE_VERSION_COMPOSITIONAL,
+      declared.measureVersion(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
+    )
   }
 
   private fun declaring(version: Int) =

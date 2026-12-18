@@ -405,6 +405,10 @@ public final class ee/schimke/composeai/rcplayer/compose/RcManifestTypefaceLoade
 	public final fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcMeasureVersionKt {
+	public static final fun getLocalRcDefaultMeasureVersion ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
 public final class ee/schimke/composeai/rcplayer/compose/RcNamedValuesKt {
 	public static final fun getColor (Lee/schimke/composeai/rcplayer/runtime/RcNamedValue$Color;)J
 	public static final fun rcNamedColor-8_81llA (J)Lee/schimke/composeai/rcplayer/runtime/RcNamedValue$Color;

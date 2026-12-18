@@ -1,7 +1,7 @@
 //! Measure version 5 (`COMPOSITIONAL_MEASURE`) engine tests: modifier chains evaluate in
 //! declaration order and linear weights share what is left after spacing, as in AndroidX.
 
-use rc_player_core::decoder::decode_document;
+use rc_player_core::decoder::{DecodeOptions, decode_document, decode_document_with_options};
 use rc_player_core::layout::{
     COMPOSITIONAL_MEASURE, DEFAULT_MEASURE_VERSION, LayoutHost, LayoutMemory, LayoutResult,
     layout_document, vis,
@@ -308,6 +308,34 @@ fn measure_version_defaults_to_compositional() {
     assert_eq!(doc.header.measure_version, COMPOSITIONAL_MEASURE);
     let declared = decode_document(&header_only_document(&[(17, 4)])).expect("decode");
     assert_eq!(declared.header.measure_version, 4);
+}
+
+#[test]
+fn undeclared_measure_version_follows_the_host_default() {
+    let options = DecodeOptions::default().with_default_measure_version(4);
+    let undeclared =
+        decode_document_with_options(&header_only_document(&[(5, 100), (6, 100)]), options)
+            .expect("decode");
+    assert_eq!(undeclared.header.measure_version, 4);
+    // The default options keep version 5.
+    let default = decode_document_with_options(
+        &header_only_document(&[(5, 100), (6, 100)]),
+        DecodeOptions::default(),
+    )
+    .expect("decode");
+    assert_eq!(default.header.measure_version, COMPOSITIONAL_MEASURE);
+}
+
+#[test]
+fn declared_measure_version_overrides_the_host_default() {
+    let to_v4 = DecodeOptions::default().with_default_measure_version(4);
+    let declared_v5 =
+        decode_document_with_options(&header_only_document(&[(17, 5)]), to_v4).expect("decode");
+    assert_eq!(declared_v5.header.measure_version, COMPOSITIONAL_MEASURE);
+    let to_v5 = DecodeOptions::default().with_default_measure_version(COMPOSITIONAL_MEASURE);
+    let declared_v4 =
+        decode_document_with_options(&header_only_document(&[(17, 4)]), to_v5).expect("decode");
+    assert_eq!(declared_v4.header.measure_version, 4);
 }
 
 #[test]

@@ -27,22 +27,46 @@ const MAX_PARTICLE_EXPR_WORDS: usize = 32;
 const MAX_COMPARE_EXPR_WORDS: usize = 46;
 const MAX_SOUND_BYTES: usize = 256 * 1024;
 
-/// Options controlling which optional wire extensions are accepted when decoding `.rc` streams.
+/// Options controlling which optional wire extensions are accepted when decoding `.rc` streams,
+/// and how a document that leaves a header property out is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodeOptions {
     /// Enable the draft 3D extension (`androidx.remote.draft-3d`, opcodes 110–118 and 120).
     pub enable_3d: bool,
+    /// The measure version a document that declares no `FEATURE_MEASURE_VERSION` (header key 17)
+    /// is laid out with. A document's declared version always wins.
+    ///
+    /// Defaults to [`crate::layout::DEFAULT_MEASURE_VERSION`] (5, `COMPOSITIONAL_MEASURE`), as
+    /// androidx-main reads an undeclared document. Every released AndroidX player to date
+    /// (`remote-core` 1.0.0-alpha26 included) and the Android 16 platform player read one as 4
+    /// (`ENFORCE_CONSTRAINTS`), and their writers declare no version: a host playing documents
+    /// written for them can set 4 to lay them out as their author saw them.
+    pub default_measure_version: i32,
 }
 
 impl DecodeOptions {
     /// Decode only core AndroidX operations; draft 3D opcodes fail with `WireError::Unsupported`.
     pub const fn core_only() -> Self {
-        Self { enable_3d: false }
+        Self {
+            enable_3d: false,
+            default_measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
+        }
     }
 
     /// Decode core operations plus the draft 3D extension.
     pub const fn with_3d() -> Self {
-        Self { enable_3d: true }
+        Self {
+            enable_3d: true,
+            default_measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
+        }
+    }
+
+    /// These options, laying out a document that declares no measure version with `version`.
+    pub const fn with_default_measure_version(self, version: i32) -> Self {
+        Self {
+            default_measure_version: version,
+            ..self
+        }
     }
 }
 
@@ -615,7 +639,7 @@ pub fn decode_document_with_options(
             "document must start with Header (0), got opcode {first_op}"
         )));
     }
-    let header = decode_header(&mut r)?;
+    let header = decode_header(&mut r, options.default_measure_version)?;
     let ops_start = r.offset();
 
     let mut op_budget = MAX_OPERATIONS.saturating_sub(1);
@@ -5391,7 +5415,10 @@ fn decode_3d_command(op: u8, r: &mut WireReader<'_>) -> Result<Rc3DCommand, Wire
     }
 }
 
-fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
+fn decode_header(
+    r: &mut WireReader<'_>,
+    default_measure_version: i32,
+) -> Result<RcHeader, WireError> {
     let encoded_major = r.read_u32("header.major")?;
     let minor = r.read_i32("header.minor")?;
     let patch = r.read_i32("header.patch")?;
@@ -5409,7 +5436,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             density_at_generation: 1.0,
             density_behavior: density_behavior::LEGACY,
             modern: false,
-            measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
+            measure_version: default_measure_version,
         })
     } else {
         if (encoded_major & 0xffff_0000) != HEADER_MAGIC {
@@ -5424,7 +5451,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
         let mut height: Option<i32> = None;
         let mut density = 1.0f32;
         let mut density_behavior = density_behavior::LEGACY;
-        let mut measure_version = crate::layout::DEFAULT_MEASURE_VERSION;
+        let mut measure_version = default_measure_version;
 
         for _ in 0..prop_count {
             let tag = r.read_u16("header.prop.tag")?;

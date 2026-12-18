@@ -15,7 +15,8 @@ pub struct RcHeader {
     pub density_behavior: i32,
     pub modern: bool,
     /// `FEATURE_MEASURE_VERSION` (header key 17): which AndroidX measure policy lays the document
-    /// out. Absent means [`crate::layout::DEFAULT_MEASURE_VERSION`] (5, `COMPOSITIONAL_MEASURE`).
+    /// out. Absent means the host's `DecodeOptions::default_measure_version`, by default
+    /// [`crate::layout::DEFAULT_MEASURE_VERSION`] (5, `COMPOSITIONAL_MEASURE`).
     pub measure_version: i32,
 }
 

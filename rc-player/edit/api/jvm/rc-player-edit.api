@@ -325,6 +325,7 @@ public final class ee/schimke/composeai/rcplayer/edit/RcProfileAdaptation {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApproximations ()Ljava/util/List;
 	public final fun getDocument ()Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun getNotices ()Ljava/util/List;
 	public final fun getViolations ()Ljava/util/List;
 	public fun hashCode ()I
 	public final fun isPlayable ()Z
@@ -468,6 +469,7 @@ public final class ee/schimke/composeai/rcplayer/edit/RcTargetProfile {
 	public final fun decode ([BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static synthetic fun decode$default (Lee/schimke/composeai/rcplayer/edit/RcTargetProfile;[BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public final fun getApiLevel ()I
+	public final fun getMeasureVersion ()I
 	public final fun getMissingFeatures ()Ljava/util/Set;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getProfiles ()I

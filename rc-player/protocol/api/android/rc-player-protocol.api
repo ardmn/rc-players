@@ -1727,6 +1727,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcHeader : ee/schimke/
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCapabilities ()J
 	public final fun getCompositionalMeasure ()Z
+	public final fun getDeclaredMeasureVersion ()Ljava/lang/Integer;
 	public final fun getDensity ()F
 	public final fun getDensityBehavior ()I
 	public final fun getHeight ()I
@@ -1740,6 +1741,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcHeader : ee/schimke/
 	public final fun getVersion ()Lee/schimke/composeai/rcplayer/protocol/RcVersion;
 	public final fun getWidth ()I
 	public fun hashCode ()I
+	public final fun measureVersion (I)I
 	public fun toString ()Ljava/lang/String;
 }
 

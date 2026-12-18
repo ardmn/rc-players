@@ -1607,6 +1607,8 @@ private fun RenderLayoutNodeContent(
   val offscreenTargets = LocalRcOffscreenTargets.current
   val captures = LocalRcComponentCaptures.current
   val density = androidx.compose.ui.platform.LocalDensity.current
+  // Measure version 5 or later: declared by the document, or the host's default when it is not.
+  val compositionalMeasure = state.compositionalMeasure()
   val visibility =
     if (forceGone) {
       0
@@ -1688,13 +1690,11 @@ private fun RenderLayoutNodeContent(
   // keeps the padding sum, its translation being reported apart (see `rcScrollOffset`).
   val parentViewport = LocalRcViewport.current
   val ownViewport =
-    if (state.document.header.compositionalMeasure && node.modifiers.scrolls.isNotEmpty())
+    if (compositionalMeasure && node.modifiers.scrolls.isNotEmpty())
       remember(node.modifiers, parentViewport) { RcViewport(node.modifiers, parentViewport) }
     else null
   val insetProbe =
-    if (
-      inspecting && state.document.header.compositionalMeasure && layoutModifiers.scrolls.isEmpty()
-    )
+    if (inspecting && compositionalMeasure && layoutModifiers.scrolls.isEmpty())
       remember(layoutModifiers) { RcContentInsetProbe(layoutModifiers) }
     else null
   val pressProbe =
@@ -2045,7 +2045,7 @@ private fun RenderLayoutNodeContent(
             }
           }
         is RcLayoutNode.Row ->
-          if (state.document.header.compositionalMeasure) {
+          if (compositionalMeasure) {
             RcCompositionalLinearLayout(
               node.content.children,
               horizontal = true,
@@ -2135,7 +2135,7 @@ private fun RenderLayoutNodeContent(
             }
           }
         is RcLayoutNode.Column ->
-          if (state.document.header.compositionalMeasure) {
+          if (compositionalMeasure) {
             RcCompositionalLinearLayout(
               node.content.children,
               horizontal = false,
@@ -2196,7 +2196,7 @@ private fun RenderLayoutNodeContent(
             }
           }
         is RcLayoutNode.Flow ->
-          if (state.document.header.compositionalMeasure) {
+          if (compositionalMeasure) {
             RcCompositionalFlowLayout(
               node,
               modifier =
@@ -2782,7 +2782,7 @@ private fun RenderLayoutNodeContent(
           // (remote-core's `FitBoxLayout.measureInnerCompositional`). Measure version 4 overrides
           // it:
           // the alternative chosen is VISIBLE, the rest GONE (`computeSizePriorityFix`).
-          val ownVisibility = state.document.header.compositionalMeasure
+          val ownVisibility = compositionalMeasure
           val candidates = children.map { child ->
             !ownVisibility ||
               child.modifiers.visibility?.let {
@@ -3445,7 +3445,7 @@ private fun RcCollapsibleLayout(
   val gates =
     remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
   // Measure version 5: `CompositionalLinearMeasure.measureCollapsible`.
-  val compositional = state.document.header.compositionalMeasure
+  val compositional = state.compositionalMeasure()
   val density = androidx.compose.ui.platform.LocalDensity.current
   val specs =
     if (compositional) {
@@ -4136,7 +4136,7 @@ private fun Modifier.applyComponentModifiers(
   // `widthIn` after a `width` narrows nothing the width has already fixed, and a second `width`
   // intersects with the first. Earlier versions apply the constraints first and the first
   // dimension of each axis only.
-  val compositional = state.document.header.compositionalMeasure
+  val compositional = state.compositionalMeasure()
   // The viewport a `fillParentMax*` reads (measure version 5): the one the nearest scroll above
   // set, less the paddings applied since. Kept per chain position, as AndroidX's
   // `CompositionalMeasurePolicy` passes `vpW` and `vpH` down the chain: each scroll has a viewport
@@ -10629,6 +10629,7 @@ private fun RcFlatContainer(
   val typefaces = LocalRcTypefaces.current
   val frameTime = LocalRcFrameTime.current
   val paintVersion = LocalRcPaintVersion.current
+  val compositional = state.compositionalMeasure()
   val children = container.flatContainerChildren().orEmpty()
   val flat =
     rcFlatChildren(children, plain) { rcFlatTextSpec(it, state, density, fontFamilies, typefaces) }
@@ -10791,7 +10792,7 @@ private fun RcFlatContainer(
         is RcFlatTextNode -> textNodes[id.componentId] = measurable
       }
     }
-    val engine = RcFlatEngine(this, state, textMeasurer, byId)
+    val engine = RcFlatEngine(this, state, textMeasurer, byId, compositional)
     val measured = engine.arrange(container, flat, constraints)
     val out = RcFlatOut()
     measured.place(0, 0, out)
@@ -10859,11 +10860,10 @@ private class RcFlatEngine(
   private val state: RcPlayerState,
   private val textMeasurer: TextMeasurer,
   private val holes: Map<Int, androidx.compose.ui.layout.Measurable>,
+  /** Measure version 5: every dimension applies in order, and gaps are reserved before weights. */
+  private val compositional: Boolean,
 ) {
   private fun px(value: Float): Float = state.dpTypedPixels(value, scope)
-
-  /** Measure version 5: every dimension applies in order, and gaps are reserved before weights. */
-  private val compositional = state.document.header.compositionalMeasure
 
   /** A child, or null when it is gone. */
   fun measure(item: RcFlat, constraints: Constraints): RcFlatMeasured? {

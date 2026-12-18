@@ -2460,6 +2460,8 @@ final class ee.schimke.composeai.rcplayer.protocol/RcHeader : ee.schimke.compose
         final fun <get-capabilities>(): kotlin/Long // ee.schimke.composeai.rcplayer.protocol/RcHeader.capabilities.<get-capabilities>|<get-capabilities>(){}[0]
     final val compositionalMeasure // ee.schimke.composeai.rcplayer.protocol/RcHeader.compositionalMeasure|{}compositionalMeasure[0]
         final fun <get-compositionalMeasure>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcHeader.compositionalMeasure.<get-compositionalMeasure>|<get-compositionalMeasure>(){}[0]
+    final val declaredMeasureVersion // ee.schimke.composeai.rcplayer.protocol/RcHeader.declaredMeasureVersion|{}declaredMeasureVersion[0]
+        final fun <get-declaredMeasureVersion>(): kotlin/Int? // ee.schimke.composeai.rcplayer.protocol/RcHeader.declaredMeasureVersion.<get-declaredMeasureVersion>|<get-declaredMeasureVersion>(){}[0]
     final val density // ee.schimke.composeai.rcplayer.protocol/RcHeader.density|{}density[0]
         final fun <get-density>(): kotlin/Float // ee.schimke.composeai.rcplayer.protocol/RcHeader.density.<get-density>|<get-density>(){}[0]
     final val densityBehavior // ee.schimke.composeai.rcplayer.protocol/RcHeader.densityBehavior|{}densityBehavior[0]
@@ -2494,6 +2496,7 @@ final class ee.schimke.composeai.rcplayer.protocol/RcHeader : ee.schimke.compose
     final fun copy(ee.schimke.composeai.rcplayer.protocol/RcVersion = ..., kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcHeaderProperty> = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Boolean = ...): ee.schimke.composeai.rcplayer.protocol/RcHeader // ee.schimke.composeai.rcplayer.protocol/RcHeader.copy|copy(ee.schimke.composeai.rcplayer.protocol.RcVersion;kotlin.collections.List<ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty>;kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcHeader.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcHeader.hashCode|hashCode(){}[0]
+    final fun measureVersion(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcHeader.measureVersion|measureVersion(kotlin.Int){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcHeader.toString|toString(){}[0]
 
     final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcHeader.Companion|null[0]

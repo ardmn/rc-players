@@ -272,6 +272,7 @@ tasks.withType<Test>().configureEach {
       "rc.textImages.out",
       "rc.bitmapFonts.out",
       "rc.canvasPathText.out",
+      "rc.measureVersion.out",
     )) {
     (project.findProperty(name) as String?)?.let { systemProperty(name, it) }
   }

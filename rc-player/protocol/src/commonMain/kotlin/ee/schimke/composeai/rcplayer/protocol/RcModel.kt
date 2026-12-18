@@ -65,7 +65,17 @@ public data class RcHeader(
    * [MEASURE_VERSION_DEFAULT] when it declares none, as AndroidX's `CoreDocument` reads it.
    */
   public val measureVersion: Int
-    get() = intProperty(FEATURE_MEASURE_VERSION) ?: MEASURE_VERSION_DEFAULT
+    get() = measureVersion(MEASURE_VERSION_DEFAULT)
+
+  /** The [FEATURE_MEASURE_VERSION] the document declares, or null when it declares none. */
+  public val declaredMeasureVersion: Int?
+    get() = intProperty(FEATURE_MEASURE_VERSION)
+
+  /**
+   * The measure version the document's layout follows when a host plays a document that declares
+   * none with [default]: its declared [FEATURE_MEASURE_VERSION] always wins.
+   */
+  public fun measureVersion(default: Int): Int = declaredMeasureVersion ?: default
 
   /** Whether [measureVersion] is [MEASURE_VERSION_COMPOSITIONAL] or later. */
   public val compositionalMeasure: Boolean
