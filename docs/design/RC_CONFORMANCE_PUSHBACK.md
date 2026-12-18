@@ -50,6 +50,69 @@ not valid by AndroidX's wire format:
 rest of the corpus, or mark them as TypeScript-sourced so that runners can score them separately.
 **Settled by:** a regenerated set, or a statement that these documents are meant to be valid.
 
+### Regenerated here with AndroidX's own code
+
+Branch
+[`agent/regen-androidx-golds`](https://github.com/yschimke/rc-players/tree/agent/regen-androidx-golds)
+(off `vendor/androidx-rc-conformance`, not merged into it) rebuilds all twenty documents with
+`RemoteComposeWriter` from `remote-creation-core` alpha26, and records every expected value by
+playing them through alpha26's `CoreDocument` with the harness of `ConformanceGoldGeneratorTest`.
+Its `REGENERATED.md` lists what changed in each document and why, and `regen-androidx/regen.sh`
+reproduces the files byte for byte. Where an original was invalid, the gold now holds the nearest
+valid document: the 43-word expression is split into two chained ones, the missing text is defined,
+the `IdLookup` reads a list, `PathExpression.count` is a float, the particle compares get the
+`ParticlesCreate` they need, and the 3D gold is written by `RemoteComposeWriter3D`. One part was
+dropped: `wire_component_value_and_custom_layout` loses its `LAYOUT_CUSTOM` component, which needs a
+host `CustomContext`. None of the twenty had raster checks, and none were added.
+
+Each player scored on the original corpus and then on that branch. CMP and GPUI are local runs at
+the branch head, which CI run
+[50239231440](https://github.com/yschimke/rc-players/actions/runs/50239231440) agrees with; native
+AppKit is that CI run, against scheduled run 50224399500 on the original corpus:
+
+| gold | CMP | GPUI | native AppKit |
+| --- | --- | --- | --- |
+| `canvas_draw_text_run_and_content` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `expr_rpn_comprehensive_float_operators` | ERROR → PASS | PASS → PASS | FAIL → FAIL |
+| `interactivity_touch_down_up_cancel` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `interactivity_value_string_and_int_actions` | PASS → **FAIL** | PASS → **FAIL** | FAIL → FAIL |
+| `matrix_3d_pipeline_operations` | ERROR → ERROR | PASS → PASS | FAIL → FAIL |
+| `particle_attractor_radial_field` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `particle_compare_conditional_respawn` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `wire_component_value_and_custom_layout` | FAIL → PASS | FAIL → PASS | FAIL → FAIL |
+| `path_expression_polar_parametric`, `path_expression_wave_oscillator` | PASS → PASS | PASS → PASS | FAIL → PASS |
+| `canvas_draw_bitmap_and_offscreen`, `loom_macro_parameter_remapping` | PASS → PASS | PASS → PASS | FAIL → FAIL |
+| `loom_macro_block_slot_injection` | PASS → PASS | PASS → PASS | PASS → **FAIL** |
+| the other seven | PASS → PASS | PASS → PASS | PASS → PASS |
+
+The eight `semantics_*` golds (§2) pass on all three before and after. No gold outside these
+twenty-eight changed status. Whole-corpus totals (pass / fail / error), original → regenerated:
+CMP 361/50/2 → 366/46/1, GPUI 404/9/0 → 408/5/0, native AppKit 366/47/0 → 371/42/0. The AppKit
+column comes from the workflow run, whose corpus predates one fix on the branch (a layout-compute
+width the headless harness cannot answer was dropped from `wire_component_value_and_custom_layout`);
+it does not change that gold's AppKit result.
+
+What the regenerated golds leave as real gaps in our players:
+
+* **CMP does not run `RunActionOperation` when it paints.** In remote-core it is a paint operation
+  and runs its actions on every paint, so after two frames text 42 is `UpdatedText` and the integer
+  has had `+ 41` applied twice (83). CMP leaves both at their initial values.
+* **GPUI runs those actions more often than AndroidX does over the same two frames**: the integer
+  reads 206, five applications rather than two. How many paint passes a frame makes is not
+  specified, so this gold is sensitive to it; we leave the expectation as AndroidX recorded it.
+  The native AppKit player applies it once (42).
+* **The CMP lane cannot play the 3D gold** (see §3): alpha26 plays it, so it is a gap against
+  AndroidX rather than a TypeScript expectation. Neither can native AppKit.
+* **Native AppKit reports `PROBE_NOT_IMPLEMENTED`** for the valid documents of
+  `canvas_draw_bitmap_and_offscreen` (`DrawToBitmap`), `expr_rpn_comprehensive_float_operators`,
+  both `loom_macro_*` golds (`PatternArgument` / `PatternBlock` as AndroidX writes them), the 3D
+  gold and `wire_component_value_and_custom_layout`. `loom_macro_block_slot_injection` passed only
+  while its document was the TypeScript one.
+
+`generate-expanded-corpus.mjs` wrote 104 golds in all. The other 84 were not regenerated: nothing
+has shown their documents to be invalid on AndroidX's wire, but their expectations have the same
+TypeScript provenance.
+
 ## 2. `ops:*` never says which operation names it asserts, and the corpus uses three sets
 
 `CONFORMANCE_FORMAT.md` gives `ops:present` as `["DrawRect", …]` and says nothing about which
@@ -80,6 +143,11 @@ failing on purpose.
 is `androidJavaClass` in `operations-registry.json`, and regenerate the seven golds.
 **Settled by:** a stated vocabulary.
 
+On `agent/regen-androidx-golds` every `ops:*` name is now a remote-core alpha26 class name: the
+TypeScript-only names went with the regenerated documents in §1, and the eight `semantics_*` golds
+assert `CoreSemantics` rather than `AccessibilitySemantics`. All eight still pass on CMP and GPUI.
+`records:components` needed no change.
+
 ## 3. `matrix_3d_pipeline_operations` is in the core profile but tests a TypeScript extension
 
 It asserts `DefineMesh3D`, `SetCamera3D`, `Matrix3DOp`, `DrawMesh3D`, `Paint3DState`, `SetLights3D`
@@ -92,6 +160,10 @@ and `VectorExpression`. The corpus's own `operations-registry.json` counts those
 The CMP player can now decode and draw these operations with the opt-in `:rc-player-3d`
 extension ([`RC_3D_EXTENSION.md`](RC_3D_EXTENSION.md)). The conformance lane does not install it,
 so the gold still fails there, which is the right result for the core profile.
+
+Correction: remote-core alpha26 does play these opcodes when the document carries
+`PROFILE_EXPERIMENTAL`. The regenerated gold (written by `RemoteComposeWriter3D`) is recorded that
+way, so the CMP lane's error is a gap against AndroidX, not only a profile question.
 
 ## 4. `expr_integer_bitwise_ops` has no expressions in it
 
