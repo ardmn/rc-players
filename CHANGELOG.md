@@ -1,5 +1,28 @@
 # Changelog
 
+## [4.15.0](https://github.com/yschimke/rc-players/compare/v4.14.0...v4.15.0) (2026-12-18)
+
+
+### Features
+
+* add AndroidX 1.0.0-alpha26 property bundle and easing parity across players ([#1264](https://github.com/yschimke/rc-players/issues/1264)) ([fb61654](https://github.com/yschimke/rc-players/commit/fb61654a97ced26d24058f492cca65cf8207ab13))
+* **creation:** sync vendored CMP creation, Wear Material3, and embedded player to AndroidX alpha26 ([#1259](https://github.com/yschimke/rc-players/issues/1259)) ([371b361](https://github.com/yschimke/rc-players/commit/371b36191d378b6e8900488ea92b3cb98afa8451))
+* **players:** let hosts choose the measure version of an undeclared document ([#1267](https://github.com/yschimke/rc-players/issues/1267)) ([7cd67bf](https://github.com/yschimke/rc-players/commit/7cd67bf9c7f41b5fa40272119f995cb17d4a15f5))
+* **rc-creation-apple-ui:** RemoteToggle with a title and a binding ([#1241](https://github.com/yschimke/rc-players/issues/1241)) ([4bce8bd](https://github.com/yschimke/rc-players/commit/4bce8bde424eacb388c0fc167f63f57548c2533b))
+
+
+### Bug Fixes
+
+* **compose:** a measure version 5 FitBox keeps its alternatives' own visibility ([#1254](https://github.com/yschimke/rc-players/issues/1254)) ([f1516a8](https://github.com/yschimke/rc-players/commit/f1516a827f4d3b8510fc66e232b0024172adbdc3))
+* **conformance:** keep the cmp lane's frame clock on the reference time across advance_time ([#1253](https://github.com/yschimke/rc-players/issues/1253)) ([9b92cab](https://github.com/yschimke/rc-players/commit/9b92cab5ccb8915488923b45c49640518fdd1189))
+* **deps:** update dependency playwright to v1.66.1 ([#1256](https://github.com/yschimke/rc-players/issues/1256)) ([7b742ae](https://github.com/yschimke/rc-players/commit/7b742aec5333cecedc26959383cfe8a9e68547a0))
+* restart reversed custom visibility tracks and paint the cmp lane at reference time ([#1261](https://github.com/yschimke/rc-players/issues/1261)) ([ae7654a](https://github.com/yschimke/rc-players/commit/ae7654ac342135a544a50aee67a97b68b86d901d))
+
+
+### Performance Improvements
+
+* **compose:** provide only the composition locals a component changes ([#1268](https://github.com/yschimke/rc-players/issues/1268)) ([dee7d65](https://github.com/yschimke/rc-players/commit/dee7d652632dea688cea0fd3fff11035dc6a9795))
+
 ## [4.14.0](https://github.com/yschimke/rc-players/compare/v4.13.3...v4.14.0) (2026-12-17)
 
 
