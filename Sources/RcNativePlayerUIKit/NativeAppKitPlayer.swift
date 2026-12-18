@@ -473,6 +473,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     timeSeconds: TimeInterval = 0,
     wallClock: NativeSwiftWallClock = .capture,
     downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     executionLimits: RemoteComposeNativeExecutionLimits = .init()
   ) throws -> Data {
     guard pixelWidth > 0, pixelHeight > 0 else {
@@ -482,6 +483,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let scale = density.isFinite && density > 0 ? density : 1
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    session.setDefaultMeasureVersion(defaultMeasureVersion)
     session.setRequestedTheme(theme)
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
@@ -554,6 +556,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     data: Data,
     compatibility: NativeMacCompatibility = .compatible,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
     hapticHandler: ((Int) -> Void)? = nil,
     inputs: NativeSwiftInputConfiguration? = nil,
@@ -563,6 +566,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    session.setDefaultMeasureVersion(defaultMeasureVersion)
     let wallClock = nativeSystemWallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
@@ -802,6 +806,12 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.animatedFloat: ["FloatExpression", "AnimatedFloat"],
     NativeSwiftWireOpcode.modifierMultiClick: ["MultiClickModifier", "ModifierMultiClick"],
     NativeSwiftWireOpcode.layoutCustom: ["Custom", "LayoutCustom"],
+    NativeSwiftWireOpcode.modifierPropertyBundle: [
+      "PropertyBundleModifierOperation", "ModifierPropertyBundle",
+    ],
+    NativeSwiftWireOpcode.propertyBundleLookup: [
+      "PropertyBundleLookupOperation", "PropertyBundleLookup",
+    ],
     NativeSwiftWireOpcode.dataBitmap: ["BitmapData", "DataBitmap"],
     NativeSwiftWireOpcode.dataText: ["TextData", "DataText"],
     NativeSwiftWireOpcode.rootContentDescription: ["RootContentDescription"],
@@ -1363,6 +1373,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     title: String,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
     resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
     onFontFallback: @escaping (String) -> Void = { _ in },
@@ -1373,6 +1384,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     try await openNative(
       data: data, title: title, compatibility: compatibility,
       executionLimits: executionLimits,
+      defaultMeasureVersion: defaultMeasureVersion,
       downloadableFontResolver: downloadableFontResolver,
       resourceResolver: resourceResolver,
       onFontFallback: onFontFallback,
@@ -1413,6 +1425,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     title: String,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     width: CGFloat? = nil,
     height: CGFloat? = nil,
     opaque: Bool = true,
@@ -1428,6 +1441,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) async throws {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    session.setDefaultMeasureVersion(defaultMeasureVersion)
     let wallClock = nativeSystemWallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
@@ -1708,6 +1722,21 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// clock, with whatever the process clock says.
   private var snapshotTimeSeconds: TimeInterval
   private var snapshotWallClock: NativeSwiftWallClock?
+  /// The exits a compositional container's layout starts on a child it hides, which the `tree`
+  /// probe reports as the reference does; see `NativeSwiftLayoutExitTracker`.
+  private var layoutExits = NativeSwiftLayoutExitTracker()
+
+  /// Records how a compositional container's layout left component `componentID` — displayed, or
+  /// hidden by the container (`isOverriddenGone`) or by its own visibility — at the instant the
+  /// installed snapshot was resolved.
+  func recordLayoutVisibility(
+    componentID: Int, isDisplayed: Bool, isOverriddenGone: Bool,
+    spec: NativeSwiftAnimationSpec?, specID: Int?
+  ) {
+    layoutExits.observe(
+      id: componentID, isDisplayed: isDisplayed, isOverriddenGone: isOverriddenGone, spec: spec,
+      specID: specID, timeSeconds: snapshotTimeSeconds)
+  }
 
   /// The active document component tree, for the conformance corpus's `tree` probe.
   ///
@@ -1739,8 +1768,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       // `mAncestorVisibility`: a box inside an invisible one is INVISIBLE, inside a gone one GONE.
       // The visibility is the one the reference reports (`mVisibility`), which an exit keeps
       // VISIBLE until it is over, rather than the one this view lays out and draws with.
+      // A child its container's layout has just hidden — a FitBox alternative given up — is
+      // still playing its exit in the reference, VISIBLE at the frame it was last laid out at,
+      // which a hidden view keeps.
+      let isPlayingLayoutExit =
+        view.isHidden
+        && layoutExits.isExiting(id: view.node.componentID, atSeconds: snapshotTimeSeconds)
       let gone =
-        ancestorIsGone || view.isHidden
+        ancestorIsGone || (view.isHidden && !isPlayingLayoutExit)
         || (view.node.presentedVisibility == NativeSwiftVisibility.gone
           && !view.ignoresOwnVisibility)
       let invisible =
@@ -2926,8 +2961,60 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     NSFont(descriptor: font.fontDescriptor, size: size) ?? font
   }
 
+  /// The block an autosize candidate takes: TextKit breaks the lines, and the block is measured
+  /// from them the way the reference's text layout reports one.
+  ///
+  /// Each line is as wide as its glyphs without the whitespace it ends at, as a wrapped Android
+  /// line's width leaves out the space it broke after; TextKit's used rect keeps that space and,
+  /// once a line is that wide, reports the whole container (`core_text_autosize_multiline`'s four
+  /// lines are 198 wide in a 200 box, not 200). The height is the font's own line height per line,
+  /// unrounded: TextKit rounds each line fragment up to a whole point, which turned down every
+  /// half-point candidate (`core_text_autosize_min_clamped`'s two 14.5-point lines are 29, which
+  /// fits 30, where TextKit's 15-point fragments made 30, which does not).
+  private static func autosizeBlockSize(
+    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
+  ) -> CGSize {
+    guard maxWidth > 0 else { return .zero }
+    let storage = NSTextStorage(string: text.value, attributes: [.font: font])
+    let manager = NSLayoutManager()
+    let container = NSTextContainer(
+      size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    container.maximumNumberOfLines = maximumLines
+    container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
+    if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
+      container.lineBreakMode = .byWordWrapping
+    }
+    manager.addTextContainer(container)
+    storage.addLayoutManager(manager)
+    manager.ensureLayout(for: container)
+    let characters = storage.string as NSString
+    var lines = 0
+    var width: CGFloat = 0
+    manager.enumerateLineFragments(
+      forGlyphRange: manager.glyphRange(for: container)
+    ) { _, _, _, glyphRange, _ in
+      lines += 1
+      var characterRange = manager.characterRange(
+        forGlyphRange: glyphRange, actualGlyphRange: nil)
+      while characterRange.length > 0,
+        let scalar = UnicodeScalar(
+          characters.character(at: characterRange.location + characterRange.length - 1)),
+        CharacterSet.whitespacesAndNewlines.contains(scalar)
+      {
+        characterRange.length -= 1
+      }
+      guard characterRange.length > 0 else { return }
+      let visibleGlyphs = manager.glyphRange(
+        forCharacterRange: characterRange, actualCharacterRange: nil)
+      width = max(width, manager.boundingRect(forGlyphRange: visibleGlyphs, in: container).width)
+    }
+    let lineHeight = font.ascender - font.descender + font.leading
+    return CGSize(width: min(width, maxWidth), height: CGFloat(lines) * lineHeight)
+  }
+
   /// `CoreText` autosize within `available`: the font size `NativeSwiftTextAutosize.fontSize`
-  /// chooses, testing each candidate with TextKit's own layout, and the block it takes.
+  /// chooses, testing each candidate with TextKit's own line breaking, and the block it takes.
   ///
   /// The candidate block is the declared `maxLines` of text, whatever the overflow, as the
   /// reference measures it; it fits when it is strictly shorter than the space. The size is not
@@ -2940,7 +3027,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let font = label.font else { return nil }
     let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
     func block(_ size: Float) -> CGSize {
-      textLayoutSize(
+      autosizeBlockSize(
         text, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
         maximumLines: lineCap)
     }
@@ -3374,10 +3461,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
-        let height = min(
+        let measured =
           node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
-            ?? label.intrinsicContentSize.height,
-          content.height)
+          ?? label.intrinsicContentSize.height
+        // An autosized block is sized with unrounded line heights (`autosizeBlockSize`) and TextKit
+        // rounds each line up, so clamping a block of several lines to the box would drop its last
+        // line. One line is never dropped, and growing its field would move it down.
+        // TextKit's rounded single line can stand a few points taller than the font's own line,
+        // so a block counts as several lines only past one and a half of them.
+        let lineHeight = label.font.map { $0.ascender - $0.descender + $0.leading } ?? 0
+        let keepsEveryLine =
+          node.text?.autosize != nil && lineHeight > 0 && measured > lineHeight * 1.5
+        // The field grows only by TextKit's rounding of the lines that fit the box, never to lines
+        // past them: a block clipped to `maxLines` would otherwise paint its overflow below the box.
+        let fittingLines = keepsEveryLine ? max(floor(content.height / lineHeight + 0.001), 1) : 0
+        let height =
+          keepsEveryLine
+          ? min(measured, max(content.height, fittingLines * ceil(lineHeight)))
+          : min(measured, content.height)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box
@@ -3480,7 +3581,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Writes an arrangement the engine produced for this container onto its children.
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
     scrollMeasurement = arrangement.scrollMeasurement
+    let document = documentView
     for change in arrangement.visibilityChanges {
+      if change.isCompositional, let document {
+        let node = change.item.node
+        document.recordLayoutVisibility(
+          componentID: node.componentID, isDisplayed: !change.isHidden,
+          isOverriddenGone: change.isOverriddenGone, spec: node.animationSpec,
+          specID: node.animationSpecID)
+      }
       change.item.isHidden = change.isHidden
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }

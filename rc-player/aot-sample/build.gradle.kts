@@ -93,8 +93,71 @@ val generateTasks = variants.map { (variant, flags) ->
   }
 }
 
+/**
+ * A document with custom components (`fixtures/custom-component.rc`, written by `:rc-player-aot`'s
+ * RcAotCustomComponentTest), compiled in both modes so a test can draw it with one host renderer
+ * through each.
+ */
+val customFixture = file("fixtures/custom-component.rc")
+
+val customTasks =
+  mapOf("player" to listOf("--mode=bytes", "--optimize=true"), "direct" to listOf("--mode=direct"))
+    .map { (mode, flags) ->
+      tasks.register<JavaExec>(
+        "generateRcAotCustom${mode.replaceFirstChar { it.uppercaseChar() }}",
+      ) {
+        description = "Compile the custom-component fixture ahead of time ($mode)."
+        group = "build"
+        classpath = aotCompiler
+        mainClass.set("ee.schimke.composeai.rcplayer.aot.RcAotMain")
+        val out = generatedRoot.map { it.dir("custom-$mode") }
+        inputs.file(customFixture)
+        inputs.files(aotCompiler)
+        outputs.dir(out)
+        args(
+          listOf(
+            "--package=ee.schimke.composeai.rcplayer.aot.sample.custom.$mode",
+            "--out=${out.get().asFile.absolutePath}",
+            "--strict=true",
+          ) + flags + customFixture.absolutePath,
+        )
+      }
+    }
+
+/**
+ * Lottie animations compiled to `.rc` by Horologist's Lottie compiler (`fixtures/lottie/`, see its
+ * README), in both modes. Compose mode is not strict here: what it refuses is the finding, listed
+ * in build/generated/rcAot/lottie-compose/rc-aot-direct-coverage.txt.
+ */
+val lottieFixtures = fileTree("fixtures/lottie") { include("*.rc") }.files.sortedBy { it.name }
+
+val lottieTasks =
+  mapOf("player" to listOf("--mode=bytes", "--optimize=true"), "compose" to listOf("--mode=direct"))
+    .map { (mode, flags) ->
+      tasks.register<JavaExec>(
+        "generateRcAotLottie${mode.replaceFirstChar { it.uppercaseChar() }}",
+      ) {
+        description = "Compile the Lottie fixtures ahead of time ($mode)."
+        group = "build"
+        classpath = aotCompiler
+        mainClass.set("ee.schimke.composeai.rcplayer.aot.RcAotMain")
+        val out = generatedRoot.map { it.dir("lottie-$mode") }
+        inputs.files(lottieFixtures)
+        inputs.files(aotCompiler)
+        outputs.dir(out)
+        args(
+          listOf(
+            "--package=ee.schimke.composeai.rcplayer.aot.sample.lottie.$mode",
+            "--out=${out.get().asFile.absolutePath}",
+          ) + flags + lottieFixtures.map { it.absolutePath },
+        )
+      }
+    }
+
 kotlin.sourceSets.named("main") {
-  generateTasks.forEach { task -> kotlin.srcDir(task.map { it.outputs.files.singleFile }) }
+  (generateTasks + customTasks + lottieTasks).forEach { task ->
+    kotlin.srcDir(task.map { it.outputs.files.singleFile })
+  }
 }
 
 val benchmarkArgs = listOf(corpus.absolutePath) + documents.map { it.name }

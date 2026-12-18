@@ -25,6 +25,7 @@ enum ParsedResolutionStep {
   case imageSize(id: Int, value: Float)
   case idLookup(ParsedIdLookup)
   case dataMapLookup(ParsedDataMapLookup)
+  case propertyBundleLookup(ParsedPropertyBundleLookup)
   case text(ParsedTextOperation)
   /// `TextLength`, and `TextAttribute`'s length selector.
   case textLength(ParsedTextLength)
@@ -39,6 +40,7 @@ enum ParsedResolutionStep {
     case .colorAttribute(let attribute): body(attribute.outputID)
     case .idLookup(let lookup): body(lookup.outputID)
     case .dataMapLookup(let lookup): body(lookup.outputID)
+    case .propertyBundleLookup(let lookup): body(lookup.outputID)
     case .textLength(let length): body(length.outputID)
     case .timeAttribute(let attribute): body(attribute.outputID)
     case .matrixVectorMath(let operation): operation.outputIDs.forEach(body)
@@ -75,9 +77,10 @@ struct ParsedDocument {
   let height: Int
   let density: Float
   let densityBehavior: Int
-  /// The header's `FEATURE_MEASURE_VERSION` (17); AndroidX's `COMPOSITIONAL_MEASURE` (5) when the
-  /// document does not declare one.
-  var measureVersion = NativeSwiftMeasureVersion.compositional
+  /// The header's `FEATURE_MEASURE_VERSION` (17), or nil when the document does not declare one:
+  /// a session then lays out with its host's `defaultMeasureVersion`, AndroidX's
+  /// `COMPOSITIONAL_MEASURE` (5) unless the host says otherwise.
+  var declaredMeasureVersion: Int? = nil
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
   let texts: [Int: String]
@@ -112,6 +115,10 @@ struct ParsedDocument {
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]
   let dynamicFloatLists: [Int: ParsedDynamicFloatList]
   let dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+  /// Initial property bundles declared via `MODIFIER_PROPERTY_BUNDLE` (95), keyed by component id.
+  let propertyBundles: [Int: [Int: Int]]
+  /// Maps `LayoutContent`/`CanvasContent` wrapper component ids to their owning layout component id.
+  let contentParentComponentIDs: [Int: Int]
   let matrixConstants: [Int: NativeSwiftMatrixSnapshot]
   let matrixExpressions: [Int: ParsedMatrixExpression]
   let animationSpecs: [Int: NativeSwiftAnimationSpec]
@@ -273,6 +280,13 @@ struct ParsedDataMapLookup {
   let keyTextID: Int
   /// The `DATA_MAP_LOOKUP` operation's byte offset, for resolution failures.
   let offset: Int
+}
+
+struct ParsedPropertyBundleLookup {
+  let outputID: Int
+  let componentID: Int
+  let propertyID: Int
+  let defaultValue: Int
 }
 
 struct ParsedNamedAction {

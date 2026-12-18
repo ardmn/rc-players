@@ -22,6 +22,8 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public static final field Companion Lee/schimke/composeai/rccreation/common/AnimatedFloatExpression$Companion;
 	public static final field OFFSET I
 	public fun <init> ()V
+	public final fun eval ([FI)F
+	public static synthetic fun eval$default (Lee/schimke/composeai/rccreation/common/AnimatedFloatExpression;[FIILjava/lang/Object;)F
 }
 
 public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpression$Companion {
@@ -52,17 +54,24 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public final fun getCUBIC ()F
 	public final fun getDEG ()F
 	public final fun getDIV ()F
+	public final fun getDUP ()F
 	public final fun getEXP ()F
 	public final fun getFLOOR ()F
+	public final fun getFRACT ()F
+	public final fun getHYPOT ()F
 	public final fun getIFELSE ()F
+	public final fun getINV ()F
 	public final fun getLERP ()F
 	public final fun getLN ()F
 	public final fun getLOG ()F
+	public final fun getLOG2 ()F
 	public final fun getMAD ()F
 	public final fun getMAX ()F
 	public final fun getMIN ()F
 	public final fun getMOD ()F
 	public final fun getMUL ()F
+	public final fun getNOP ()F
+	public final fun getPINGPONG ()F
 	public final fun getPOW ()F
 	public final fun getRAD ()F
 	public final fun getRAND ()F
@@ -70,8 +79,13 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public final fun getROUND ()F
 	public final fun getSIGN ()F
 	public final fun getSIN ()F
+	public final fun getSMOOTH_STEP ()F
 	public final fun getSQRT ()F
+	public final fun getSQUARE ()F
+	public final fun getSQUARE_SUM ()F
+	public final fun getSTEP ()F
 	public final fun getSUB ()F
+	public final fun getSWAP ()F
 	public final fun getTAN ()F
 	public final fun getVAR1 ()F
 	public final fun getVAR2 ()F
@@ -377,7 +391,7 @@ public final class ee/schimke/composeai/rccreation/common/ImageScaling {
 }
 
 public final class ee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator {
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator;
+	public static final field Companion Lee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator$Companion;
 	public static final field I_ABS I
 	public static final field I_ADD I
 	public static final field I_AND I
@@ -404,6 +418,12 @@ public final class ee/schimke/composeai/rccreation/common/IntegerExpressionEvalu
 	public static final field I_VAR2 I
 	public static final field I_XOR I
 	public static final field OFFSET I
+	public fun <init> ()V
+	public final fun eval (I[II)I
+	public static synthetic fun eval$default (Lee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator;I[IIILjava/lang/Object;)I
+}
+
+public final class ee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator$Companion {
 }
 
 public final class ee/schimke/composeai/rccreation/common/MatrixOperations {

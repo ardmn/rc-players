@@ -1,7 +1,7 @@
 [versions]
 # Keep Coil's Compose/Skiko requirements aligned with the player's CMP line.
 coil = "3.6.3"
-ktor = "3.6.2"
+ktor = "3.6.3"
 # gRPC for `:rc-player-edit-stream-grpc`: the RC stream over any gRPC transport, Android binder included.
 grpc = "1.86.0"
 grpc-kotlin = "1.5.0"
@@ -140,10 +140,10 @@ wear = "1.4.0"
 #    together when they were, and matching them by hand has gone wrong before (a runtime
 #    `NoClassDefFoundError` inside `RemoteButtonImpl` after alpha09 dropped a class
 #    `remote-material3` still called; a pin of a `wear-compose-remote` that did not exist yet).
-#    Check the POMs before landing a bump: `remote-material3:1.0.0-alpha17`,
-#    `androidx.compose.remote.foundation:foundation:1.0.0-alpha08` and
-#    `androidx.glance.wear:*:1.0.0-alpha24` all declare `remote-creation*` `1.0.0-alpha25`, and
-#    `remote-material3:1.0.0-alpha17` declares `foundation` `1.0.0-alpha08`, which is what makes the
+#    Check the POMs before landing a bump: `remote-material3:1.0.0-alpha18`,
+#    `androidx.compose.remote.foundation:foundation:1.0.0-alpha09` and
+#    `androidx.glance.wear:*:1.0.0-alpha25` all declare `remote-creation*` `1.0.0-alpha26`, and
+#    `remote-material3:1.0.0-alpha18` declares `foundation` `1.0.0-alpha09`, which is what makes the
 #    current set consistent.
 #  * A bump changes the ABI consumers link against, not just the API: alpha25 made
 #    `RemoteDensityBehavior` a value class, which renamed the `RemoteCreationDisplayInfo` factory
@@ -165,9 +165,9 @@ wear = "1.4.0"
 #    `RemoteCreationDisplayInfo` + `RemoteDensity` + `LayoutDirection`; `RemotePreview` became
 #    `RemoteContentPreview`. Expect the same class of fix when these pins move — verify a render,
 #    not just a compile.
-compose-remote = "1.0.0-alpha25"
+compose-remote = "1.0.0-alpha26"
 # `androidx.compose.remote.foundation:foundation`, for the widget lane. Moves with `compose-remote`.
-compose-remote-foundation = "1.0.0-alpha08"
+compose-remote-foundation = "1.0.0-alpha09"
 # Matches what the `compose-bom-compat` Compose artifacts already resolve collection to; pinned
 # explicitly because `:third-party-rc-embedded-player` names `ObjectIntMap`/`IntObjectMap` directly.
 androidx-collection = "1.7.0"
@@ -179,16 +179,16 @@ androidx-core = "1.20.0"
 # the set above stays recorded in one place, and because the out-of-tree `remote-m3` catalog in
 # yschimke/wear-m3-catalog resolves the same coordinate. Its POM declares the `remote-creation*`
 # and `foundation` versions it was compiled against, so bump it with `compose-remote` above.
-wear-compose-remote = "1.0.0-alpha17"
+wear-compose-remote = "1.0.0-alpha18"
 # The AndroidX release the vendored creation fork (third_party/remote-creation-compose) was last
 # synced to; see its PROVENANCE.md. `:rc-creation-coexistence-check` compares the fork with AndroidX
 # byte for byte, so it resolves AndroidX at this set, not at the refs above. Move these with the
 # fork's next re-sync; they may trail the refs above until then.
-rc-creation-fork-remote-compose = "1.0.0-alpha25"
-rc-creation-fork-remote-foundation = "1.0.0-alpha08"
-rc-creation-fork-wear-remote = "1.0.0-alpha17"
+rc-creation-fork-remote-compose = "1.0.0-alpha26"
+rc-creation-fork-remote-foundation = "1.0.0-alpha09"
+rc-creation-fork-wear-remote = "1.0.0-alpha18"
 # Glance Wear, for `rc-widget/wear`. Moves with `compose-remote`.
-glance-wear = "1.0.0-alpha24"
+glance-wear = "1.0.0-alpha25"
 kotlinx-coroutines = "1.11.0"
 # The lifecycle Compose Multiplatform resolves on desktop; `rc-creation-bridge`'s tests run a
 # document host under a `ViewModel` and `collectAsStateWithLifecycle` with it, and
@@ -211,7 +211,7 @@ maven-publish = "0.37.0"
 # exist at the release version: `common-io` is published at 3.13.0 and absent at 3.15.0 and
 # 3.17.0, whose BOMs still map it to 3.13.0. Bumping this ref moves the BOM; the BOM moves the
 # modules.
-composeai-contracts = "3.50.0"
+composeai-contracts = "3.51.0"
 
 # compose-preview-daemon, for the two modules this build consumes from it: `data-fonts-google`
 # (the `(family, weight, italic) -> File` downloadable-font cache both vendored players share) and

@@ -121,6 +121,9 @@ public object RcOperationProfiles {
       RcOpcodes.BINARY_DATA,
       RcOpcodes.LAYOUT_RC_DOC,
       RcOpcodes.MAP_RC_DOC_VARIABLES,
+      // remote-core alpha25/26 registers property bundle ops only in its experimental V7 maps.
+      RcOpcodes.MODIFIER_PROPERTY_BUNDLE,
+      RcOpcodes.PROPERTY_BUNDLE_LOOKUP,
     )
 
   /**

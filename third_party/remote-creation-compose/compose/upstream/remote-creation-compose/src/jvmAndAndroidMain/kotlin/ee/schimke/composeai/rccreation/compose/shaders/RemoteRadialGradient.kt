@@ -25,7 +25,6 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
-import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteTileMode
 import ee.schimke.composeai.rccreation.compose.util.fastMap
 import ee.schimke.composeai.rccreation.document.RemotePaintWriter
@@ -52,7 +51,8 @@ import ee.schimke.composeai.rccreation.document.RemotePaintWriter
  *   [RemoteOffset.y] to indicate the far right or far bottom of the drawing area respectively.
  * @param radius radius for the radial gradient, or `null` to use the largest radius fitting the
  *   drawing area
- * @param tileMode determines how the shader fills regions outside its bounds
+ * @param tileMode The [RemoteTileMode] determining how the shader fills regions outside its bounds.
+ *   Defaults to [RemoteTileMode.Clamp].
  * @return a [RemoteShaderBrush] that draws a radial gradient with the given [colorStops]
  */
 @Stable
@@ -88,7 +88,8 @@ public fun RemoteBrush.Companion.radialGradient(
  *   [RemoteOffset.y] to indicate the far right or far bottom of the drawing area respectively.
  * @param radius radius for the radial gradient, or `null` to use the largest radius fitting the
  *   drawing area
- * @param tileMode determines how the shader fills regions outside its bounds
+ * @param tileMode The [RemoteTileMode] determining how the shader fills regions outside its bounds.
+ *   Defaults to [RemoteTileMode.Clamp].
  * @return a [RemoteShaderBrush] that draws a radial gradient across the given [colors]
  */
 @Stable
@@ -115,9 +116,9 @@ internal data class RemoteRadialGradient(
     private val tileMode: RemoteTileMode = RemoteTileMode.Clamp,
 ) : RemoteShaderBrush() {
 
-    override fun RemoteStateScope.createShader(size: RemoteSize): RemoteShader {
+    override fun createShader(size: RemoteSize): RemoteShader {
         val realCenter = center ?: size.center
-        val realRadius = radius ?: (size.width.min(size.height) / 2f)
+        val realRadius = radius ?: (size.minDimension / 2f)
 
         val centerX = resolve(realCenter.x, size.width)
         val centerY = resolve(realCenter.y, size.height)

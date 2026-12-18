@@ -1021,6 +1021,7 @@ pub struct RcFrameParams {
 pub struct RcRuntimeStore {
     pub floats: HashMap<i32, f32>,
     pub integers: HashMap<i32, i32>,
+    pub property_bundles: HashMap<i32, HashMap<i32, i32>>,
     pub booleans: HashMap<i32, bool>,
     pub longs: HashMap<i32, i64>,
     pub texts: HashMap<i32, String>,
@@ -1122,7 +1123,53 @@ impl RcRuntimeStore {
             frame_wall_millis: load_millis,
             doc_load_millis: load_millis,
             freeze_simulation: false,
+            property_bundles: doc.property_bundles.clone(),
         }
+    }
+
+    /// Reads an integer property from `component_id`'s property bundle, returning `default_value`
+    /// when the component has no bundle or does not define `property_id`.
+    pub fn component_property(
+        &self,
+        doc: &RcDocument,
+        component_id: i32,
+        property_id: i32,
+        default_value: i32,
+    ) -> i32 {
+        let resolved_id = doc
+            .content_parent_ids
+            .get(&component_id)
+            .copied()
+            .unwrap_or(component_id);
+        self.property_bundles
+            .get(&resolved_id)
+            .and_then(|b| b.get(&property_id).copied())
+            .unwrap_or(default_value)
+    }
+
+    /// Sets `property_id` to `value` in `component_id`'s property bundle, creating a bundle if
+    /// absent. Returns `false` without mutating when the bundle already holds
+    /// `MAX_PROPERTY_BUNDLE_ENTRIES` (256) distinct keys and `property_id` is not present.
+    pub fn set_component_property(
+        &mut self,
+        doc: &RcDocument,
+        component_id: i32,
+        property_id: i32,
+        value: i32,
+    ) -> bool {
+        let resolved_id = doc
+            .content_parent_ids
+            .get(&component_id)
+            .copied()
+            .unwrap_or(component_id);
+        let bundle = self.property_bundles.entry(resolved_id).or_default();
+        if !bundle.contains_key(&property_id)
+            && bundle.len() >= crate::wire::property_key::MAX_ENTRIES
+        {
+            return false;
+        }
+        bundle.insert(property_id, value);
+        true
     }
 
     /// Evaluates one frame: applies Light/Dark `ColorTheme` fallbacks, seeds system variables,
@@ -1851,6 +1898,15 @@ impl RcRuntimeStore {
                 {
                     self.set_int_var(*out_id, val);
                 }
+            }
+            RcEvalOp::PropertyBundleLookup {
+                value_id,
+                component_id,
+                property_id,
+                default_value,
+            } => {
+                let val = self.component_property(doc, *component_id, *property_id, *default_value);
+                self.set_int_var(*value_id, val);
             }
             RcEvalOp::DataMapLookup {
                 out_id,

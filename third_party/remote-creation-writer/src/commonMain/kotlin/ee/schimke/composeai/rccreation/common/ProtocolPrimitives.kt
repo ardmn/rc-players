@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rccreation.common
 
 import kotlin.math.pow
+import kotlin.math.withSign
 
 /** Protocol-level ID and colour helpers shared by every creation target. */
 public object Utils {
@@ -98,6 +99,201 @@ public object ColumnLayout {
 }
 
 public class AnimatedFloatExpression {
+  public fun eval(exp: FloatArray, len: Int = exp.size): Float {
+    val stack = FloatArray(128)
+    var sp = -1
+    for (i in 0 until len) {
+      val v = exp[i]
+      if (!v.isNaN()) {
+        stack[++sp] = v
+      } else {
+        val op = Utils.idFromNan(v) - OFFSET
+        when (op) {
+          1 -> {
+            stack[sp - 1] = stack[sp - 1] + stack[sp]
+            sp--
+          } // ADD
+          2 -> {
+            stack[sp - 1] = stack[sp - 1] - stack[sp]
+            sp--
+          } // SUB
+          3 -> {
+            stack[sp - 1] = stack[sp - 1] * stack[sp]
+            sp--
+          } // MUL
+          4 -> {
+            stack[sp - 1] = stack[sp - 1] / stack[sp]
+            sp--
+          } // DIV
+          5 -> {
+            stack[sp - 1] = stack[sp - 1] % stack[sp]
+            sp--
+          } // MOD
+          6 -> {
+            stack[sp - 1] = kotlin.math.min(stack[sp - 1], stack[sp])
+            sp--
+          } // MIN
+          7 -> {
+            stack[sp - 1] = kotlin.math.max(stack[sp - 1], stack[sp])
+            sp--
+          } // MAX
+          8 -> {
+            stack[sp - 1] = stack[sp - 1].toDouble().pow(stack[sp].toDouble()).toFloat()
+            sp--
+          } // POW
+          9 -> {
+            stack[sp] = kotlin.math.sqrt(stack[sp])
+          } // SQRT
+          10 -> {
+            stack[sp] = kotlin.math.abs(stack[sp])
+          } // ABS
+          11 -> {
+            stack[sp] = kotlin.math.sign(stack[sp])
+          } // SIGN
+          12 -> {
+            stack[sp - 1] = stack[sp - 1].withSign(stack[sp])
+            sp--
+          } // COPY_SIGN
+          13 -> {
+            stack[sp] = kotlin.math.exp(stack[sp])
+          } // EXP
+          14 -> {
+            stack[sp] = kotlin.math.floor(stack[sp])
+          } // FLOOR
+          15 -> {
+            stack[sp] = kotlin.math.log10(stack[sp])
+          } // LOG
+          16 -> {
+            stack[sp] = kotlin.math.ln(stack[sp])
+          } // LN
+          17 -> {
+            val v = stack[sp]
+            stack[sp] =
+              when {
+                v.isNaN() -> 0f
+                v >= Int.MAX_VALUE.toFloat() -> Int.MAX_VALUE.toFloat()
+                v <= Int.MIN_VALUE.toFloat() -> Int.MIN_VALUE.toFloat()
+                else -> kotlin.math.floor(v.toDouble() + 0.5).toFloat()
+              }
+          } // ROUND (Java Math.round)
+          18 -> {
+            stack[sp] = kotlin.math.sin(stack[sp])
+          } // SIN
+          19 -> {
+            stack[sp] = kotlin.math.cos(stack[sp])
+          } // COS
+          20 -> {
+            stack[sp] = kotlin.math.tan(stack[sp])
+          } // TAN
+          21 -> {
+            stack[sp] = kotlin.math.asin(stack[sp])
+          } // ASIN
+          22 -> {
+            stack[sp] = kotlin.math.acos(stack[sp])
+          } // ACOS
+          23 -> {
+            stack[sp] = kotlin.math.atan(stack[sp])
+          } // ATAN
+          24 -> {
+            stack[sp - 1] = kotlin.math.atan2(stack[sp - 1], stack[sp])
+            sp--
+          } // ATAN2
+          25 -> {
+            stack[sp - 2] = stack[sp] + stack[sp - 1] * stack[sp - 2]
+            sp -= 2
+          } // MAD
+          26 -> {
+            stack[sp - 2] = if (stack[sp] > 0f) stack[sp - 1] else stack[sp - 2]
+            sp -= 2
+          } // IFELSE
+          27 -> {
+            stack[sp - 2] =
+              kotlin.math.min(kotlin.math.max(stack[sp - 2], stack[sp]), stack[sp - 1])
+            sp -= 2
+          } // CLAMP
+          28 -> {
+            stack[sp] = stack[sp].toDouble().pow(1.0 / 3.0).toFloat()
+          } // CBRT (matches AndroidX AnimatedFloatExpression)
+          29 -> {
+            stack[sp] = (stack[sp] * (180.0 / kotlin.math.PI)).toFloat()
+          } // DEG
+          30 -> {
+            stack[sp] = (stack[sp] * (kotlin.math.PI / 180.0)).toFloat()
+          } // RAD
+          31 -> {
+            stack[sp] = kotlin.math.ceil(stack[sp])
+          } // CEIL
+          43 -> {
+            val a = stack[sp - 1]
+            val b = stack[sp]
+            stack[sp - 1] = a * a + b * b
+            sp--
+          } // SQUARE_SUM
+          44 -> {
+            stack[sp - 1] = if (stack[sp - 1] > stack[sp]) 1f else 0f
+            sp--
+          } // STEP
+          45 -> {
+            stack[sp] = stack[sp] * stack[sp]
+          } // SQUARE
+          46 -> {
+            stack[sp + 1] = stack[sp]
+            sp++
+          } // DUP
+          47 -> {
+            stack[sp - 1] = kotlin.math.hypot(stack[sp - 1], stack[sp])
+            sp--
+          } // HYPOT
+          48 -> {
+            val tmp = stack[sp]
+            stack[sp] = stack[sp - 1]
+            stack[sp - 1] = tmp
+          } // SWAP
+          49 -> {
+            val a = stack[sp - 2]
+            val b = stack[sp - 1]
+            val t = stack[sp]
+            stack[sp - 2] = a + (b - a) * t
+            sp -= 2
+          } // LERP
+          50 -> {
+            val value = stack[sp - 2]
+            val maximum = stack[sp - 1]
+            val minimum = stack[sp]
+            stack[sp - 2] =
+              when {
+                value < minimum -> 0f
+                value > maximum -> 1f
+                else -> ((value - minimum) / (maximum - minimum)).let { it * it * (3f - 2f * it) }
+              }
+            sp -= 2
+          } // SMOOTH_STEP
+          51 -> {
+            stack[sp] = kotlin.math.log2(stack[sp])
+          } // LOG2
+          52 -> {
+            stack[sp] = 1f / stack[sp]
+          } // INV
+          53 -> {
+            stack[sp] -= stack[sp].toInt()
+          } // FRACT
+          54 -> {
+            val doubled = stack[sp] * 2f
+            val value = stack[sp - 1] % doubled
+            stack[sp - 1] = if (value < stack[sp]) value else doubled - value
+            sp--
+          } // PINGPONG
+          55 -> Unit // NOP
+          73 -> {
+            stack[sp] = -stack[sp]
+          } // CHANGE_SIGN
+          else -> return Float.NaN
+        }
+      }
+    }
+    return if (sp >= 0) stack[sp] else Float.NaN
+  }
+
   public companion object {
     public const val OFFSET: Int = 0x310000
     public val ADD: Float = op(1)
@@ -140,7 +336,19 @@ public class AnimatedFloatExpression {
     public val A_SPLINE: Float = op(38)
     public val RAND: Float = op(39)
     public val RAND_IN_RANGE: Float = op(42)
+    public val SQUARE_SUM: Float = op(43)
+    public val STEP: Float = op(44)
+    public val SQUARE: Float = op(45)
+    public val DUP: Float = op(46)
+    public val HYPOT: Float = op(47)
+    public val SWAP: Float = op(48)
     public val LERP: Float = op(49)
+    public val SMOOTH_STEP: Float = op(50)
+    public val LOG2: Float = op(51)
+    public val INV: Float = op(52)
+    public val FRACT: Float = op(53)
+    public val PINGPONG: Float = op(54)
+    public val NOP: Float = op(55)
     public val VAR1: Float = op(70)
     public val VAR2: Float = op(71)
     public val VAR3: Float = op(72)
@@ -164,33 +372,141 @@ public class AnimatedFloatExpression {
   }
 }
 
-public object IntegerExpressionEvaluator {
-  public const val OFFSET: Int = 0x10000
-  public const val I_ADD: Int = OFFSET + 1
-  public const val I_SUB: Int = OFFSET + 2
-  public const val I_MUL: Int = OFFSET + 3
-  public const val I_DIV: Int = OFFSET + 4
-  public const val I_MOD: Int = OFFSET + 5
-  public const val I_SHL: Int = OFFSET + 6
-  public const val I_SHR: Int = OFFSET + 7
-  public const val I_USHR: Int = OFFSET + 8
-  public const val I_OR: Int = OFFSET + 9
-  public const val I_AND: Int = OFFSET + 10
-  public const val I_XOR: Int = OFFSET + 11
-  public const val I_COPY_SIGN: Int = OFFSET + 12
-  public const val I_MIN: Int = OFFSET + 13
-  public const val I_MAX: Int = OFFSET + 14
-  public const val I_NEG: Int = OFFSET + 15
-  public const val I_ABS: Int = OFFSET + 16
-  public const val I_INCR: Int = OFFSET + 17
-  public const val I_DECR: Int = OFFSET + 18
-  public const val I_NOT: Int = OFFSET + 19
-  public const val I_SIGN: Int = OFFSET + 20
-  public const val I_CLAMP: Int = OFFSET + 21
-  public const val I_IFELSE: Int = OFFSET + 22
-  public const val I_MAD: Int = OFFSET + 23
-  public const val I_VAR1: Int = OFFSET + 24
-  public const val I_VAR2: Int = OFFSET + 25
+public class IntegerExpressionEvaluator {
+  public fun eval(mask: Int, exp: IntArray, len: Int = exp.size): Int {
+    val stack = IntArray(64)
+    var sp = -1
+    for (i in 0 until len) {
+      val v = exp[i]
+      if ((mask and (1 shl i)) == 0) {
+        stack[++sp] = v
+      } else {
+        when (v) {
+          I_ADD -> {
+            stack[sp - 1] = stack[sp - 1] + stack[sp]
+            sp--
+          }
+          I_SUB -> {
+            stack[sp - 1] = stack[sp - 1] - stack[sp]
+            sp--
+          }
+          I_MUL -> {
+            stack[sp - 1] = stack[sp - 1] * stack[sp]
+            sp--
+          }
+          I_DIV -> {
+            val d = stack[sp]
+            stack[sp - 1] = if (d != 0) stack[sp - 1] / d else 0
+            sp--
+          }
+          I_MOD -> {
+            val d = stack[sp]
+            stack[sp - 1] = if (d != 0) stack[sp - 1] % d else 0
+            sp--
+          }
+          I_SHL -> {
+            stack[sp - 1] = stack[sp - 1] shl stack[sp]
+            sp--
+          }
+          I_SHR -> {
+            stack[sp - 1] = stack[sp - 1] shr stack[sp]
+            sp--
+          }
+          I_USHR -> {
+            stack[sp - 1] = stack[sp - 1] ushr stack[sp]
+            sp--
+          }
+          I_OR -> {
+            stack[sp - 1] = stack[sp - 1] or stack[sp]
+            sp--
+          }
+          I_AND -> {
+            stack[sp - 1] = stack[sp - 1] and stack[sp]
+            sp--
+          }
+          I_XOR -> {
+            stack[sp - 1] = stack[sp - 1] xor stack[sp]
+            sp--
+          }
+          I_COPY_SIGN -> {
+            val sign = stack[sp] shr 31
+            stack[sp - 1] = (stack[sp - 1] xor sign) - sign
+            sp--
+          }
+          I_MIN -> {
+            stack[sp - 1] = kotlin.math.min(stack[sp - 1], stack[sp])
+            sp--
+          }
+          I_MAX -> {
+            stack[sp - 1] = kotlin.math.max(stack[sp - 1], stack[sp])
+            sp--
+          }
+          I_NEG -> {
+            stack[sp] = -stack[sp]
+          }
+          I_ABS -> {
+            stack[sp] = kotlin.math.abs(stack[sp])
+          }
+          I_INCR -> {
+            stack[sp] = stack[sp] + 1
+          }
+          I_DECR -> {
+            stack[sp] = stack[sp] - 1
+          }
+          I_NOT -> {
+            stack[sp] = stack[sp].inv()
+          }
+          I_SIGN -> {
+            stack[sp] = if (stack[sp] > 0) 1 else if (stack[sp] < 0) -1 else 0
+          }
+          I_CLAMP -> {
+            stack[sp - 2] =
+              kotlin.math.min(kotlin.math.max(stack[sp - 2], stack[sp]), stack[sp - 1])
+            sp -= 2
+          }
+          I_IFELSE -> {
+            stack[sp - 2] = if (stack[sp] > 0) stack[sp - 1] else stack[sp - 2]
+            sp -= 2
+          }
+          I_MAD -> {
+            stack[sp - 2] = stack[sp] + stack[sp - 1] * stack[sp - 2]
+            sp -= 2
+          }
+          else -> error("Unsupported integer expression opcode: $v")
+        }
+      }
+    }
+    return stack[sp]
+  }
+
+  public companion object {
+    public const val OFFSET: Int = 0x10000
+    public const val I_ADD: Int = OFFSET + 1
+    public const val I_SUB: Int = OFFSET + 2
+    public const val I_MUL: Int = OFFSET + 3
+    public const val I_DIV: Int = OFFSET + 4
+    public const val I_MOD: Int = OFFSET + 5
+    public const val I_SHL: Int = OFFSET + 6
+    public const val I_SHR: Int = OFFSET + 7
+    public const val I_USHR: Int = OFFSET + 8
+    public const val I_OR: Int = OFFSET + 9
+    public const val I_AND: Int = OFFSET + 10
+    public const val I_XOR: Int = OFFSET + 11
+    public const val I_COPY_SIGN: Int = OFFSET + 12
+    public const val I_MIN: Int = OFFSET + 13
+    public const val I_MAX: Int = OFFSET + 14
+    public const val I_NEG: Int = OFFSET + 15
+    public const val I_ABS: Int = OFFSET + 16
+    public const val I_INCR: Int = OFFSET + 17
+    public const val I_DECR: Int = OFFSET + 18
+    public const val I_NOT: Int = OFFSET + 19
+    public const val I_SIGN: Int = OFFSET + 20
+    public const val I_CLAMP: Int = OFFSET + 21
+    public const val I_IFELSE: Int = OFFSET + 22
+    public const val I_MAD: Int = OFFSET + 23
+    public const val I_VAR1: Int = OFFSET + 24
+    public const val I_VAR2: Int = OFFSET + 25
+  }
 }
 
 /**

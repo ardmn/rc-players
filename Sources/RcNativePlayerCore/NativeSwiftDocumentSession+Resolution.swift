@@ -158,6 +158,11 @@ extension NativeSwiftDocumentSession {
       if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
+    case .propertyBundleLookup(let lookup):
+      let value = componentPropertyUnlocked(
+        componentID: lookup.componentID, propertyID: lookup.propertyID,
+        defaultValue: lookup.defaultValue)
+      setInteger(lookup.outputID, value)
     case .text(let operation):
       applyTextOperation(operation)
     case .textLength(let length):

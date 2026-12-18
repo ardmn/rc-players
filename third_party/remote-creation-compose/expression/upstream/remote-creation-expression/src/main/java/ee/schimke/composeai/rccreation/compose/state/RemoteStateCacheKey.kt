@@ -145,6 +145,9 @@ public interface RemoteStateCacheKey {
      * evaluations within the same frame—for example, expressions calling [rand] or [randRange],
      * stateful animations, or unkeyed `RemoteFloat { ... }` lambdas.
      *
+     * Implementations must ensure that any two equal [RemoteStateCacheKey] instances (`a == b`)
+     * return the same result for [isDeterministic] given the same [requireFiniteFloats] argument.
+     *
      * @param requireFiniteFloats when `true`, also rejects expressions that contain or may produce
      *   non-finite [Float] values (`Infinity` or `NaN`, such as `x / 0f` or `ln(x)`)
      * @return `true` if the expression is deterministic (and finite when requested)
@@ -442,11 +445,13 @@ public abstract class BaseRemoteStateCacheKey : RemoteStateCacheKey {
     ): RemoteValue<*>? = null
 
     final override fun hashCode(): Int {
-        if (_hashCode == 0) {
-            _hashCode = hashCodeImpl()
-            if (_hashCode == 0) _hashCode = 1
+        var h = _hashCode
+        if (h == 0) {
+            h = hashCodeImpl()
+            if (h == 0) h = 1
+            _hashCode = h
         }
-        return _hashCode
+        return h
     }
 
     protected abstract fun hashCodeImpl(): Int
@@ -517,7 +522,10 @@ internal class RemoteStateArrayKey(internal val size: Int) : BaseRemoteStateCach
 
 /** A cache key for constant values (primitive types, strings, etc.). */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public class RemoteConstantCacheKey(public val value: Any?) : BaseRemoteStateCacheKey() {
+public class RemoteConstantCacheKey
+internal constructor(public val value: Any?, retainState: Boolean) : BaseRemoteStateCacheKey() {
+    public constructor(value: Any?) : this(value, retainState = true)
+
     // KMP (rc-players): no `java.lang.ref.WeakReference` in common Kotlin. A constant key keeps no
     // state for a value `resolveConstantState` rebuilds (a number, a boolean, a string, null), and
     // for any other (an image, whose state only `remote-creation-compose` can build) it keeps the
@@ -528,6 +536,7 @@ public class RemoteConstantCacheKey(public val value: Any?) : BaseRemoteStateCac
     override fun getState(): RemoteValue<*>? = state
 
     override fun setState(state: RemoteValue<*>?) {
+        if ((baseExpressionFlags and FLAG_CONSTANT_RETAIN_STATE) == 0) return
         this.state =
             if (value == null || value is Number || value is Boolean || value is String) null
             else state
@@ -599,15 +608,18 @@ public class RemoteConstantCacheKey(public val value: Any?) : BaseRemoteStateCac
         FLAG_DETERMINISTIC or
             FLAG_CAN_CONSTANT_FOLD or
             (if (value is Float && !value.isFinite()) FLAG_HAS_NON_FINITE_FLOAT else 0) or
-            (if (value.isConstantWholeNumber()) FLAG_RESULT_WHOLE_NUMBER else 0)
+            (if (value.isConstantWholeNumber()) FLAG_RESULT_WHOLE_NUMBER else 0) or
+            (if (retainState) FLAG_CONSTANT_RETAIN_STATE else 0)
 
     override val expressionFlags: Int
-        get() =
-            if (getState() is MutableRemoteFloat) {
-                baseExpressionFlags and FLAG_RESULT_WHOLE_NUMBER.inv()
+        get() {
+            val flags = baseExpressionFlags and FLAG_CONSTANT_RETAIN_STATE.inv()
+            return if (state is MutableRemoteFloat) {
+                flags and FLAG_RESULT_WHOLE_NUMBER.inv()
             } else {
-                baseExpressionFlags
+                flags
             }
+        }
 }
 
 /** A cache key for constant color values, identified by their packed ARGB integer value. */
@@ -1115,6 +1127,11 @@ public val RemoteValue<*>.cacheKey: RemoteStateCacheKey
 private fun RemoteValue<*>?.isIntegralValueType(): Boolean =
     this is RemoteInt || this is RemoteBoolean || this is RemoteLong
 
+// Private bit in RemoteConstantCacheKey.baseExpressionFlags indicating whether
+// RemoteConstantCacheKey.setState should retain a WeakReference to the associated RemoteValue.
+// Masked out by expressionFlags.
+private const val FLAG_CONSTANT_RETAIN_STATE: Int = 1 shl 31
+
 private fun Any?.isConstantWholeNumber(): Boolean =
     when (this) {
         is Int,
@@ -1230,19 +1247,6 @@ public enum class RemoteValueKind {
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public val RemoteValue<*>.valueKind: RemoteValueKind
     get() = (this as? RemoteValueAccess)?.valueKind ?: RemoteValueKind.OTHER
-
-/**
- * Creates an ID-backed [RemoteValue] matching this value's concrete domain for wire [id].
- *
- * Useful when synthesizing formal parameters for patterns or expression templates whose type must
- * mirror an existing template value.
- *
- * @param id raw document variable or resource ID
- * @return ID-backed [RemoteValue] of the same domain, or `null` if this type cannot be bound by ID
- */
-@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun RemoteValue<*>.createForIdOrNull(id: Int): RemoteValue<*>? =
-    (this as? RemoteValueAccess)?.createForIdOrNull(id)
 
 /**
  * Adapts [candidate] to match this value's concrete [RemoteValue] type, or returns `this`.

@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -67,6 +68,63 @@ class RcCompositionalMeasureRenderTest {
 
     assertEquals(60, render(null, children).widthOf(RED))
     assertEquals(30, render(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS, children).widthOf(RED))
+  }
+
+  /** `width(60).widthIn(max = 30)`: 60 under measure version 5, 30 under version 4. */
+  private val orderSensitiveChildren =
+    listOf(
+      RcBoxLayout(5, 50, START, TOP),
+      exactWidth(60f),
+      RcWidthInModifier(RcFloatWord.literal(0f), RcFloatWord.literal(30f)),
+      exactHeight(20f),
+      background(RED),
+      RcLayoutContent(51),
+      END_CONTAINER,
+      END_CONTAINER,
+    )
+
+  @Test
+  fun undeclaredDocumentUsesVersion5WithTheDefaultHostSetting() {
+    assertEquals(
+      60,
+      render(null, orderSensitiveChildren, hostDefault = RcHeader.MEASURE_VERSION_DEFAULT)
+        .widthOf(RED),
+    )
+  }
+
+  @Test
+  fun undeclaredDocumentUsesTheHostDefault() {
+    assertEquals(
+      30,
+      render(
+          null,
+          orderSensitiveChildren,
+          hostDefault = RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+        )
+        .widthOf(RED),
+    )
+  }
+
+  @Test
+  fun declaredMeasureVersionOverridesTheHostDefault() {
+    assertEquals(
+      60,
+      render(
+          RcHeader.MEASURE_VERSION_COMPOSITIONAL,
+          orderSensitiveChildren,
+          hostDefault = RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+        )
+        .widthOf(RED),
+    )
+    assertEquals(
+      30,
+      render(
+          RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS,
+          orderSensitiveChildren,
+          hostDefault = RcHeader.MEASURE_VERSION_COMPOSITIONAL,
+        )
+        .widthOf(RED),
+    )
   }
 
   @Test
@@ -270,6 +328,48 @@ class RcCompositionalMeasureRenderTest {
     assertFalse(pixels.has(CYAN))
   }
 
+  @Test
+  fun anIntrinsicColumnSizesItsWeightedChildrenByTheirShares() {
+    // `CompositionalLinearMeasure.computeLinearIntrinsic`, as Compose's `RowColumnMeasurePolicy`:
+    // the weighted children need the largest `intrinsic / weight` times the total weight, so two
+    // 20-high children weighted 1 and 2 make the column max(20 / 1, 20 / 2) * 3 = 60, not 40.
+    val children =
+      listOf(
+        RcColumnLayout(5, 50, START, TOP, RcFloatWord.literal(0f)),
+        RcHeightModifier(RcDimensionType.INTRINSIC_MIN, RcFloatWord.literal(0f)),
+        RcLayoutContent(51),
+      ) +
+        weightedAround(6, RED, horizontal = false, weight = 1f, inner = 20f) +
+        weightedAround(7, GREEN, horizontal = false, weight = 2f, inner = 20f) +
+        listOf(END_CONTAINER, END_CONTAINER)
+
+    val pixels = render(null, children)
+    assertEquals(0, pixels.topOf(RED))
+    assertEquals(20, pixels.heightOf(RED))
+    assertEquals(20, pixels.topOf(GREEN))
+    assertEquals(40, pixels.heightOf(GREEN))
+  }
+
+  @Test
+  fun anIntrinsicRowCountsItsGapsOnceAroundTheWeightedShares() {
+    // max(40 / 2, 30 / 1) * 3 = 90 for the weights, and the 4 gap on top: 94 wide, split 60 / 30.
+    val children =
+      listOf(
+        RcRowLayout(5, 50, START, TOP, RcFloatWord.literal(4f)),
+        RcWidthModifier(RcDimensionType.INTRINSIC_MAX, RcFloatWord.literal(0f)),
+        RcLayoutContent(51),
+      ) +
+        weightedAround(6, RED, horizontal = true, weight = 2f, inner = 40f) +
+        weightedAround(7, GREEN, horizontal = true, weight = 1f, inner = 30f) +
+        listOf(END_CONTAINER, END_CONTAINER)
+
+    val pixels = render(null, children)
+    assertEquals(0, pixels.leftOf(RED))
+    assertEquals(60, pixels.widthOf(RED))
+    assertEquals(64, pixels.leftOf(GREEN))
+    assertEquals(30, pixels.widthOf(GREEN))
+  }
+
   private class Pixels(val bitmap: Bitmap, val width: Int, val height: Int) {
     private fun points(color: Int) =
       (0 until height).flatMap { y ->
@@ -293,6 +393,7 @@ class RcCompositionalMeasureRenderTest {
     measureVersion: Int?,
     children: List<RcOperation>,
     prelude: List<RcOperation> = emptyList(),
+    hostDefault: Int? = null,
   ): Pixels {
     val properties =
       listOfNotNull(
@@ -317,7 +418,11 @@ class RcCompositionalMeasureRenderTest {
       )
     val scene =
       ImageComposeScene(width = SIZE, height = SIZE, density = Density(1f)) {
-        RcComposePlayer(document)
+        if (hostDefault == null) RcComposePlayer(document)
+        else
+          CompositionLocalProvider(LocalRcDefaultMeasureVersion provides hostDefault) {
+            RcComposePlayer(document)
+          }
       }
     try {
       val bitmap = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
@@ -364,6 +469,32 @@ class RcCompositionalMeasureRenderTest {
       exactHeight(20f),
       background(color),
       RcLayoutContent(componentId * 10 + 1),
+      END_CONTAINER,
+      END_CONTAINER,
+    )
+
+  /** A child weighted [weight] on its parent's axis, holding a box [inner] long on that axis. */
+  private fun weightedAround(
+    componentId: Int,
+    color: Int,
+    horizontal: Boolean,
+    weight: Float,
+    inner: Float,
+  ): List<RcOperation> =
+    listOf(
+      RcBoxLayout(componentId, componentId * 10, START, TOP),
+      if (horizontal) RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(weight))
+      else exactWidth(20f),
+      if (horizontal) exactHeight(20f)
+      else RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(weight)),
+      background(color),
+      RcLayoutContent(componentId * 10 + 1),
+      RcBoxLayout(componentId * 10 + 2, componentId * 10 + 3, START, TOP),
+      if (horizontal) exactWidth(inner) else exactWidth(20f),
+      if (horizontal) exactHeight(20f) else exactHeight(inner),
+      RcLayoutContent(componentId * 10 + 4),
+      END_CONTAINER,
+      END_CONTAINER,
       END_CONTAINER,
       END_CONTAINER,
     )

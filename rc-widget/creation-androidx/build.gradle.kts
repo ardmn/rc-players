@@ -75,6 +75,9 @@ val generateAndroidxBinding by
         // rc-players' capture profiles; this module has AndroidX's own (`androidXExperimental`,
         // `androidXExperimentalWrap`) under `src/androidMain`.
         exclude("**/RcCaptureProfiles.kt")
+        // Compat shim bridging alpha25 fork `RemoteOffset` vs alpha26 AndroidX
+        // `RemoteCornerRadius`.
+        exclude("**/RcCornerRadiusCompat.kt")
       },
     )
     packages.put(

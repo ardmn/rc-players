@@ -52,7 +52,7 @@ import ee.schimke.composeai.rccreation.compose.modifier.padding
 import ee.schimke.composeai.rccreation.compose.modifier.size
 import ee.schimke.composeai.rccreation.compose.modifier.width
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
-import ee.schimke.composeai.rccreation.compose.state.rb
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
@@ -414,7 +414,11 @@ class RcEmbeddedPlayerTest {
       ) {
         val bridge = LocalRcHostBridge.current
         if (edit) {
-          RemoteImage(ImageBitmap(1, 1).rb, contentDescription = null, RemoteModifier.size(10.rdp))
+          RemoteImage(
+            RemoteImageBitmap(ImageBitmap(1, 1)),
+            contentDescription = null,
+            RemoteModifier.size(10.rdp),
+          )
         } else {
           RemoteBox(
             RemoteModifier.fillMaxSize()
@@ -448,7 +452,11 @@ class RcEmbeddedPlayerTest {
         onRendered = { rendered++ },
         onFailure = { failures += it },
       ) {
-        RemoteImage(ImageBitmap(1, 1).rb, contentDescription = null, RemoteModifier.size(10.rdp))
+        RemoteImage(
+          RemoteImageBitmap(ImageBitmap(1, 1)),
+          contentDescription = null,
+          RemoteModifier.size(10.rdp),
+        )
       }
     }
     waitUntil { failures.isNotEmpty() }

@@ -68,6 +68,16 @@ public data class RcProfileAdaptation(
   /** Whether the adapted document plays on the target. */
   public val isPlayable: Boolean
     get() = violations.isEmpty()
+
+  /**
+   * What the target plays, but differently from a player that reads the document as written: a
+   * header declaring a measure version newer than [RcTargetProfile.measureVersion], which [adaptTo]
+   * keeps rather than rewrites, and which the target lays out under its own. These do not stop the
+   * document playing ([isPlayable]); check the target's rendering where there are any. Set by
+   * [adaptTo]; not part of [equals], and not carried by [copy].
+   */
+  public var notices: List<RcProfileViolation> = emptyList()
+    internal set
 }
 
 /**
@@ -102,7 +112,9 @@ public data class RcProfileAdaptation(
  * - **The header is rewritten** to declare what the target reads: the fixed width/height form for
  *   level 6 (unless the document sizes itself in dp, which that form cannot say); for level 7 and
  *   above, the target's level and profile bits, but only when the header as written would select an
- *   operation set missing something the document uses.
+ *   operation set missing something the document uses. A property header that declares no measure
+ *   version is given the target's ([RcTargetProfile.measureVersion]); a declared one is kept, and
+ *   reported in [RcProfileAdaptation.notices] when it is newer than the target's.
  *
  * Anything left — an operation the target does not have, an operator it cannot evaluate — is
  * returned in [RcProfileAdaptation.violations] rather than guessed at, unless the overload taking
@@ -179,7 +191,49 @@ public fun RcDocument.adaptTo(
       .foldLiteralFields(target)
       .literalTextColors(target)
       .headerFor(target, display, densityViolations)
+      .declareMeasureVersion(target)
   return RcProfileAdaptation(adapted, adapted.validateFor(target) + densityViolations, dropped)
+    .apply { notices = listOfNotNull(measureVersionNotice(target)) }
+}
+
+/**
+ * [this] with its header declaring [target]'s [RcTargetProfile.measureVersion], when it declares
+ * none and has properties to declare it in, so that players with different defaults — the CMP
+ * player and androidx-main (5) against released AndroidX players and the platform's (4) — lay it
+ * out the same way. A declared version is never changed: one newer than the target's is reported by
+ * [measureVersionNotice] instead. A fixed level 6 header has no properties to carry it.
+ */
+private fun RcDocument.declareMeasureVersion(target: RcTargetProfile): RcDocument {
+  if (!header.modern || header.declaredMeasureVersion != null) return this
+  return copy(
+    header =
+      header.copy(
+        properties =
+          header.properties +
+            RcHeaderProperty(
+              RcHeader.FEATURE_MEASURE_VERSION,
+              RcHeaderValue.IntValue(target.measureVersion),
+            ),
+      ),
+  )
+}
+
+/**
+ * A document declaring a measure version newer than [target] has — version 5 on a launcher or Wear
+ * widget player — is laid out by the target under its own measure, so its modifier order, weights
+ * and spacing can come out differently there. [adaptTo] keeps the declared version rather than
+ * misstating it, and reports it.
+ */
+private fun RcDocument.measureVersionNotice(target: RcTargetProfile): RcProfileViolation? {
+  val declared = header.declaredMeasureVersion ?: return null
+  if (declared <= target.measureVersion) return null
+  return RcProfileViolation(
+    RcProfileViolation.Kind.UNSUPPORTED_FEATURE,
+    null,
+    null,
+    "Header declares measure version $declared; ${target.name} lays documents out with measure " +
+      "version ${target.measureVersion}, so modifier order, weights and spacing can differ there",
+  )
 }
 
 /**

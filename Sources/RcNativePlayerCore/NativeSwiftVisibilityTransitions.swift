@@ -274,7 +274,28 @@ struct NativeSwiftVisibilityTracker {
     }
   }
 
-  var hasActiveTransition: Bool { tracks.values.contains { $0.timeline != nil } }
+  /// Whether a transition this player draws is playing: a `CUSTOM` side
+  /// (`NativeSwiftVisibilityTimeline.isCustom`). Only such a transition changes what a frame paints
+  /// as it plays, so only it asks a host for continuous frames and keeps a session from reusing its
+  /// last snapshot.
+  var hasDrawnTransition: Bool { tracks.values.contains { $0.timeline?.isCustom == true } }
+
+  /// Whether a transition that is only reported — timed so the component reports the visibility the
+  /// reference does, but not drawn — is over by `timeSeconds`, so that the visibility its component
+  /// reports has changed since it was last resolved.
+  ///
+  /// The reported visibility (`NativeSwiftVisibilityTimeline.presentedVisibility`) holds one value
+  /// from a transition's start until it is done, and then the visibility the component lays out
+  /// with. A snapshot resolved while one plays therefore stays right until the transition ends, and
+  /// a session can reuse it until then instead of resolving every frame; at a time this reports, it
+  /// resolves again, which retires the transition. It is the same test `observe` applies.
+  func endsReportedTransition(by timeSeconds: TimeInterval) -> Bool {
+    tracks.values.contains { track in
+      guard let timeline = track.timeline, !timeline.isCustom else { return false }
+      return timeline.state(elapsedMillis: Float((timeSeconds - track.startSeconds) * 1_000))
+        .isDone
+    }
+  }
 
   /// Records that component `id` asks for `visibility` at `timeSeconds` and returns the transition
   /// it is in, if any, with its state then.
@@ -287,7 +308,8 @@ struct NativeSwiftVisibilityTracker {
   ///
   /// Every animation is timed, so that the visibility the component reports follows the reference
   /// (`NativeSwiftVisibilityTimeline.presentedVisibility`), but only a `CUSTOM` side is drawn
-  /// (`NativeSwiftVisibilityTimeline.isCustom`).
+  /// (`NativeSwiftVisibilityTimeline.isCustom`) and asks for frames (`hasDrawnTransition`); any
+  /// other is resolved again only once it is over (`endsReportedTransition(by:)`).
   mutating func observe(
     id: Int, visibility: Int, spec: NativeSwiftAnimationSpec?, specID: Int?,
     timeSeconds: TimeInterval
@@ -316,5 +338,79 @@ struct NativeSwiftVisibilityTracker {
       return nil
     }
     return (timeline, state)
+  }
+}
+
+/// The exits a container starts when its compositional layout hides a child it showed: a `FitBox`
+/// giving an alternative up, a collapsible row or column collapsing one, a flow dropping one that
+/// overflows (`OVERRIDE_GONE`).
+///
+/// remote-core 1.0.0-alpha26 runs such a change through the child's own `ComponentAnimation`, as
+/// it does a change of the child's own visibility. `Component.applyCompositionalLayout` lays the
+/// child out GONE, and `ComponentAnimation.onLayoutChanged` drops any motion and starts a presence
+/// track at the bounds the child held (`mExitX` …). While that track plays the child keeps
+/// `mVisibility` VISIBLE (`if (!mComponentAnimation.isExiting())`), and so do its descendants,
+/// whose `mAncestorVisibility` follows it. The corpus's `tree` probe reads that.
+///
+/// This player does not draw the fade: the child is hidden at once, at the frame it was last laid
+/// out at, which is the exit box. Like an exit to INVISIBLE (`NativeSwiftVisibilityTimeline`), the
+/// child reports the visibility the reference does until its exit would have played. A change of
+/// the child's own visibility to GONE is not a layout exit and is not tracked here.
+public struct NativeSwiftLayoutExitTracker: Sendable {
+  private struct Entry: Sendable {
+    var isDisplayed: Bool
+    var exitStartSeconds: TimeInterval?
+    var exitMilliseconds: Float = 0
+  }
+
+  private var entries: [Int: Entry] = [:]
+
+  public init() {}
+
+  /// How long, in milliseconds, an exit to GONE plays under the compositional measure: its
+  /// presence track, after the motion duration when the exit plays `after` the layout change
+  /// (`ComponentAnimation.onLayoutChanged`, whose geometry track a GONE layout has just dropped,
+  /// so the frozen delay is the whole motion duration). A duration that is not a positive finite
+  /// number counts as 0, as `sanitizeDuration` reads it.
+  public static func exitToGoneMilliseconds(_ spec: NativeSwiftAnimationSpec) -> Float {
+    func sanitized(_ value: Float) -> Float { value > 0 && value.isFinite ? value : 0 }
+    let delay =
+      spec.exitSequence == NativeSwiftAnimationSequence.after ? sanitized(spec.motionDuration) : 0
+    return delay + sanitized(spec.visibilityDuration)
+  }
+
+  /// Records how a container's layout at `timeSeconds` left component `id`: displayed, or hidden,
+  /// and if hidden whether the container hid it (`isOverriddenGone`) rather than its own GONE.
+  ///
+  /// The first observation never starts an exit, as the reference's first layout does not
+  /// animate. A displayed component a container hides starts one on `spec` — `AnimationSpec.DEFAULT`
+  /// when it names none — unless its spec id is 0, the reference's `AnimationSpec.DISABLED`. A
+  /// hidden component that stays hidden keeps the exit it is playing, as the reference keeps an
+  /// in-flight presence track over unrelated layouts. Shown again, or hidden by its own visibility,
+  /// it plays none.
+  public mutating func observe(
+    id: Int, isDisplayed: Bool, isOverriddenGone: Bool, spec: NativeSwiftAnimationSpec?,
+    specID: Int?, timeSeconds: TimeInterval
+  ) {
+    guard let previous = entries[id], !isDisplayed, isOverriddenGone else {
+      entries[id] = Entry(isDisplayed: isDisplayed)
+      return
+    }
+    guard previous.isDisplayed else { return }
+    var entry = Entry(isDisplayed: false)
+    if specID != 0 {
+      entry.exitStartSeconds = timeSeconds
+      entry.exitMilliseconds = Self.exitToGoneMilliseconds(spec ?? .default)
+    }
+    entries[id] = entry
+  }
+
+  /// Whether component `id` is playing the exit a container's layout started, at `timeSeconds`:
+  /// `ComponentAnimation.isExiting` until `isPresenceDone`, on whole milliseconds as the
+  /// reference's clock counts them. An exit that ends at `timeSeconds` is over.
+  public func isExiting(id: Int, atSeconds timeSeconds: TimeInterval) -> Bool {
+    guard let entry = entries[id], let start = entry.exitStartSeconds else { return false }
+    let elapsed = ((timeSeconds - start) * 1_000).rounded()
+    return elapsed.isFinite && elapsed < Double(entry.exitMilliseconds)
   }
 }

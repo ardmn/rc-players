@@ -84,7 +84,7 @@ enum NativeSwiftDocumentDecoder {
     let height: Int
     var density: Float = 1
     var densityBehavior = NativeSwiftDensityBehavior.legacy
-    var measureVersion = NativeSwiftMeasureVersion.compositional
+    var measureVersion: Int?
     if encodedMajor < 0x10000 {
       major = encodedMajor
       width = try input.int(NativeSwiftWireField.width)
@@ -167,6 +167,8 @@ enum NativeSwiftDocumentDecoder {
     var timeAttributes: [ParsedTimeAttribute] = []
     var documentAccessibility: ParsedAccessibility?
     var idLookups: [ParsedIdLookup] = []
+    var propertyBundles: [Int: [Int: Int]] = [:]
+    var contentParentComponentIDs: [Int: Int] = [:]
     /// Declared text styles by id, for `CoreText` to inherit from.
     var textStyles: [Int: ParsedTextProperties] = [:]
     var colorExpressions: [ParsedColorExpression] = []
@@ -330,6 +332,10 @@ enum NativeSwiftDocumentDecoder {
       if let parent = stack.last {
         node.parent = parent
         parent.children.append(node)
+        if node.kind == .content {
+          contentParentComponentIDs[node.componentID] =
+            contentParentComponentIDs[parent.componentID] ?? parent.componentID
+        }
       } else if let implicitCanvasRoot {
         node.parent = implicitCanvasRoot
         implicitCanvasRoot.children.append(node)
@@ -732,6 +738,27 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.int(NativeSwiftWireField.macroDrawToBitmapID)
         _ = try input.int(NativeSwiftWireField.macroDrawToBitmapMode)
         _ = try input.int(NativeSwiftWireField.macroDrawToBitmapColor)
+      case NativeSwiftWireOpcode.modifierPropertyBundle:
+        let version = try input.int("property bundle version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleModifierOperation version: \(version)")
+        }
+        _ = try input.int("property bundle id")
+        _ = try input.int("property bundle parent id")
+        let count = try input.int("property bundle count")
+        guard count >= 0, count <= NativeSwiftPropertyKey.maxEntries else {
+          throw input.malformed("Invalid PropertyBundle entry count: \(count)")
+        }
+        for _ in 0..<count {
+          _ = try input.int("property bundle key")
+          _ = try input.int("property bundle value")
+        }
+      case NativeSwiftWireOpcode.propertyBundleLookup:
+        let version = try input.int("property bundle lookup version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleLookupOperation version: \(version)")
+        }
+        for _ in 0..<4 { _ = try input.int("property bundle lookup field") }
       case NativeSwiftWireOpcode.conditionalOperations:
         _ = try input.u8(NativeSwiftWireField.conditionalType)
         _ = try input.word(NativeSwiftWireField.conditionalLeft)
@@ -972,6 +999,39 @@ enum NativeSwiftDocumentDecoder {
           }
         case NativeSwiftWireOpcode.canvasOperations:
           break
+        case NativeSwiftWireOpcode.modifierPropertyBundle:
+          let version = try reader.int("macro property bundle version")
+          guard version == NativeSwiftPropertyKey.wireVersion else {
+            throw input.malformed(
+              "Unsupported PropertyBundleModifierOperation version: \(version)")
+          }
+          _ = try reader.int("macro property bundle id")
+          _ = try reader.int("macro property bundle parent id")
+          let count = try reader.int("macro property bundle count")
+          guard count >= 0, count <= NativeSwiftPropertyKey.maxEntries else {
+            throw input.malformed("Invalid PropertyBundle entry count: \(count)")
+          }
+          for _ in 0..<count {
+            _ = try reader.int("macro property bundle key")
+            _ = try reader.int("macro property bundle value")
+          }
+        case NativeSwiftWireOpcode.propertyBundleLookup:
+          let version = try reader.int("macro property bundle lookup version")
+          guard version == NativeSwiftPropertyKey.wireVersion else {
+            throw input.malformed(
+              "Unsupported PropertyBundleLookupOperation version: \(version)")
+          }
+          let outputOffset = reader.offset
+          try declaredID(at: outputOffset, name: "macro property bundle lookup output id")
+          let componentOffset = reader.offset
+          let componentID = try reader.int("macro property bundle lookup component id")
+          if componentID != NativeSwiftPropertyKey.selfComponentID,
+            let replacement = mappings[componentID]
+          {
+            replaceID(at: componentOffset, with: replacement)
+          }
+          _ = try reader.int("macro property bundle lookup property id")
+          _ = try reader.int("macro property bundle lookup default value")
         case NativeSwiftWireOpcode.containerEnd:
           // Container ends carry no IDs. Component containers inside a macro body retain their
           // own terminator after capture, so the expanded stream must preserve it verbatim.
@@ -1319,11 +1379,14 @@ enum NativeSwiftDocumentDecoder {
         let x = try input.word("draw text x")
         let y = try input.word("draw text y")
         let rtl = Int(try input.u8("draw text rtl"))
+        // Drawn as anchored text with no pan: x at the start of the text, and the id-0 NaN
+        // `panY` that keeps y as the baseline (`NativeSwiftAnchoredText.baseline`).
         try drawingNode().commands.append(
           ParsedDrawCommand(
             kind: NativeSwiftDrawKind.text,
-            words: [x, y, Float(-1).bitPattern, Float(-1).bitPattern],
-            paint: paint, textID: textID, textStart: start, textEnd: end, textFlags: rtl))
+            words: [x, y, Float(-1).bitPattern, Float.nan.bitPattern],
+            paint: paint, textID: textID, textStart: start, textEnd: end, textFlags: rtl,
+            nanSentinelIndices: [3]))
       case NativeSwiftWireOpcode.drawTextAnchored:
         let textID = try input.int("draw anchored text id")
         let words = try (0..<4).map { _ in try input.word("draw anchored text value") }
@@ -1889,6 +1952,48 @@ enum NativeSwiftDocumentDecoder {
         let lookup = ParsedDataMapLookup(
           outputID: outputID, mapID: mapID, keyTextID: keyTextID, offset: opcodeOffset)
         resolutionSteps.append(.dataMapLookup(lookup))
+      case NativeSwiftWireOpcode.modifierPropertyBundle:
+        let version = try input.int("property bundle version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleModifierOperation version: \(version)")
+        }
+        _ = try input.int("property bundle id")
+        _ = try input.int("property bundle parent id")
+        let count = try input.int("property bundle count")
+        guard count >= 0, count <= NativeSwiftPropertyKey.maxEntries else {
+          throw input.malformed("Invalid PropertyBundle entry count: \(count)")
+        }
+        var properties: [Int: Int] = [:]
+        properties.reserveCapacity(count)
+        for index in 0..<count {
+          let propertyID = try input.int("property bundle key \(index)")
+          let value = try input.int("property bundle value \(index)")
+          properties[propertyID] = value
+        }
+        if let owner = stack.last {
+          let resolvedOwnerID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
+          propertyBundles[resolvedOwnerID] = properties
+        }
+      case NativeSwiftWireOpcode.propertyBundleLookup:
+        let version = try input.int("property bundle lookup version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleLookupOperation version: \(version)")
+        }
+        let outputID = try input.int("property bundle lookup output id")
+        let rawComponentID = try input.int("property bundle lookup component id")
+        let propertyID = try input.int("property bundle lookup property id")
+        let defaultValue = try input.int("property bundle lookup default value")
+        let targetComponentID: Int
+        if rawComponentID == NativeSwiftPropertyKey.selfComponentID, let owner = stack.last {
+          targetComponentID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
+        } else {
+          targetComponentID = contentParentComponentIDs[rawComponentID] ?? rawComponentID
+        }
+        resolutionSteps.append(
+          .propertyBundleLookup(
+            ParsedPropertyBundleLookup(
+              outputID: outputID, componentID: targetComponentID, propertyID: propertyID,
+              defaultValue: defaultValue)))
       case NativeSwiftWireOpcode.colorExpressions:  // Dynamic color expression
         let expression = ParsedColorExpression(
           outputID: try input.int("color expression output id"),
@@ -3336,7 +3441,8 @@ enum NativeSwiftDocumentDecoder {
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      measureVersion: measureVersion, root: root, nodes: nodes, texts: texts, floats: floats,
+      declaredMeasureVersion: measureVersion, root: root, nodes: nodes, texts: texts,
+      floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
@@ -3349,7 +3455,9 @@ enum NativeSwiftDocumentDecoder {
         of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
-      dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
+      dataMaps: dataMaps, propertyBundles: propertyBundles,
+      contentParentComponentIDs: contentParentComponentIDs,
+      matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
       animationSpecs: animationSpecs,
       animationSpecOrder: animationSpecOrder,
       pathIDs: pathIDs, pathTweenIDs: pathTweenIDs,

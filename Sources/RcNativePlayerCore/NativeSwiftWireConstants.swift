@@ -1,5 +1,26 @@
 import Foundation
 
+/// Well-known property keys for `PropertyBundleModifierOperation` (95) /
+/// `PropertyBundleLookupOperation` (96) (`PropertyKeys` in AndroidX alpha26).
+public enum NativeSwiftPropertyKey {
+  public static let focused = 1
+  public static let pressed = 2
+  public static let canFocus = 34
+  public static let focusNextID = 35
+  public static let focusPreviousID = 36
+  public static let focusLeftID = 37
+  public static let focusRightID = 38
+  public static let focusUpID = 39
+  public static let focusDownID = 40
+
+  /// `Limits.MAX_PROPERTY_BUNDLE_ENTRIES` in AndroidX alpha26.
+  public static let maxEntries = 256
+  /// `PropertyBundleLookupOperation.SELF_COMPONENT_ID` in AndroidX alpha26.
+  public static let selfComponentID = -1
+  /// Wire format version for both property bundle operations.
+  public static let wireVersion = 0
+}
+
 /// Native names for the image scale values defined by AndroidX `ImageScaling`.
 /// Keep every wire value here so native hosts do not grow independent magic-number mappings.
 public enum NativeSwiftImageScaleType {
@@ -73,6 +94,8 @@ public enum NativeSwiftWireOpcode {
   public static let animatedFloat = 81
   public static let modifierMultiClick = 83
   public static let layoutCustom = 93
+  public static let modifierPropertyBundle = 95
+  public static let propertyBundleLookup = 96
   public static let modifierEventHandler = 100
   public static let dataBitmap = 101
   public static let dataText = 102
@@ -281,6 +304,11 @@ public enum NativeSwiftMeasureVersion {
   public static let inlineExpression = 3
   public static let enforceConstraints = 4
   public static let compositional = 5
+
+  /// Whether `version` names one of the versions above.
+  public static func isKnown(_ version: Int) -> Bool {
+    (legacy...compositional).contains(version)
+  }
 }
 
 public enum NativeSwiftDimensionType {
@@ -983,6 +1011,33 @@ public enum NativeSwiftDrawTextAnchoredFlag {
   public static let monospaceMeasure = 2
   public static let measureEveryTime = 4
   public static let baselineRelative = 8
+}
+
+/// Where `DrawTextAnchored` puts its baseline, as AndroidX `DrawTextAnchored.paint` computes it.
+///
+/// The text's ink bounds (`getTextBounds` with no measuring flags) are panned against a zero-height
+/// box at the anchor: `panY` -1 sets the ink's bottom on the anchor, 0 centres the ink on it and 1
+/// sets the ink's top there. Under `BASELINE_RELATIVE` the baseline moves half the ink's height
+/// instead of to its top. A NaN `panY` is the reference's "no vertical pan": the anchor is the
+/// baseline, which is also how a plain `DrawText` places its text.
+public enum NativeSwiftAnchoredText {
+  /// The baseline's y.
+  ///
+  /// - Parameters:
+  ///   - anchorY: The operation's `y`.
+  ///   - panY: The operation's `panY`, NaN for no vertical pan.
+  ///   - inkTop: The top of the text's ink relative to its baseline, negative above it (y-down).
+  ///   - inkBottom: The bottom of the text's ink relative to its baseline (y-down).
+  ///   - flags: The operation's `NativeSwiftDrawTextAnchoredFlag` bits.
+  public static func baseline(
+    anchorY: Float, panY: Float, inkTop: Float, inkBottom: Float, flags: Int
+  ) -> Float {
+    guard !panY.isNaN else { return anchorY }
+    let height = inkBottom - inkTop
+    let relative =
+      flags & NativeSwiftDrawTextAnchoredFlag.baselineRelative != 0 ? height / 2 : -inkTop
+    return anchorY - height * (1 - panY) / 2 + relative
+  }
 }
 
 /// `RcBitmapData`'s encodings, from AndroidX `BitmapData`. Only inline data is decodable offline;

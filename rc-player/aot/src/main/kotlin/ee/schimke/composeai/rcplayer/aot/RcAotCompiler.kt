@@ -1,9 +1,11 @@
 package ee.schimke.composeai.rcplayer.aot
 
 import ee.schimke.composeai.rcplayer.edit.optimize
+import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
 
 /** How a compiled document reaches the player at runtime. */
 public enum class RcAotMode {
@@ -62,6 +64,19 @@ public data class RcAotOutput(
  * file, so every operation the player supports plays exactly as it does from bytes.
  */
 public object RcAotCompiler {
+  /**
+   * The config names of the document's custom components (`LAYOUT_CUSTOM`), in document order: the
+   * names a host registers renderers under. A config whose text the document computes rather than
+   * declares is left out; only the player can name it.
+   */
+  internal fun customConfigs(document: RcDocument): List<String> {
+    val texts = document.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
+    return document.operations
+      .filterIsInstance<RcCustomLayout>()
+      .mapNotNull { texts[it.configId] }
+      .distinct()
+  }
+
   public fun compile(name: String, bytes: ByteArray, options: RcAotOptions): RcAotOutput {
     val decoded = RcDocumentCodec.decode(bytes)
     val document = if (options.optimize) decoded.optimize() else decoded
@@ -81,6 +96,7 @@ public object RcAotCompiler {
       appendLine("import androidx.compose.runtime.snapshots.SnapshotStateMap")
       appendLine("import androidx.compose.ui.Modifier")
       appendLine("import ee.schimke.composeai.rcplayer.compose.RcComposePlayer")
+      appendLine("import ee.schimke.composeai.rcplayer.compose.RcCustomComponentRegistry")
       appendLine("import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme")
       appendLine("import ee.schimke.composeai.rcplayer.compose.RcPreparedDocument")
       appendLine("import ee.schimke.composeai.rcplayer.compose.rememberRcNamedValues")
@@ -106,6 +122,24 @@ public object RcAotCompiler {
           appendLine(
             "    /** ${typeName(variable.type)} */ public const val $constant: String = " +
               RcAotLiteralEmitter.stringLiteral(variable.name),
+          )
+        }
+        appendLine("  }")
+        appendLine()
+      }
+      val configs = customConfigs(document)
+      if (configs.isNotEmpty()) {
+        appendLine(
+          "  /** The custom components the document names: register a renderer for each in " +
+            "`customComponents`. */",
+        )
+        appendLine("  public object Components {")
+        val used = HashSet<String>()
+        for (config in configs) {
+          var constant = rcAotConstantName(config)
+          while (!used.add(constant)) constant += "_"
+          appendLine(
+            "    public const val $constant: String = " + RcAotLiteralEmitter.stringLiteral(config),
           )
         }
         appendLine("  }")
@@ -158,9 +192,13 @@ public object RcAotCompiler {
       appendLine("  theme: RcPlayerTheme = RcPlayerTheme.System,")
       appendLine("  namedValues: SnapshotStateMap<String, RcNamedValue> = rememberRcNamedValues(),")
       appendLine("  onEvent: (RcPlayerEvent) -> Unit = {},")
+      appendLine(
+        "  customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,",
+      )
       appendLine(") {")
       appendLine(
-        "  RcComposePlayer($objectName.prepared, modifier, theme, namedValues, onEvent = onEvent)",
+        "  RcComposePlayer($objectName.prepared, modifier, theme, namedValues, onEvent = onEvent, " +
+          "customComponents = customComponents)",
       )
       appendLine("}")
       if (options.mode == RcAotMode.BYTES || hasBytes(document)) {

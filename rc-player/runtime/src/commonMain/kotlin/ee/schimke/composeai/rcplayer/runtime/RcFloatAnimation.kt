@@ -82,11 +82,16 @@ internal class RcFloatAnimation(description: List<RcFloatWord>) {
       TYPE_LINEAR -> cubic(1f, 1f, 0f, 0f)
       TYPE_ANTICIPATE -> cubic(.36f, 0f, .66f, -.56f)
       TYPE_OVERSHOOT -> cubic(.34f, 1.56f, .64f, 1f)
-      TYPE_CUSTOM -> cubic(parameters[0], parameters[1], parameters[2], parameters[3])
-      TYPE_SPLINE -> stepCurve(parameters)
+      TYPE_CUSTOM ->
+        if (parameters.size >= 4) {
+          cubic(parameters[0], parameters[1], parameters[2], parameters[3])
+        } else {
+          cubic(.4f, 0f, .2f, 1f)
+        }
+      TYPE_SPLINE -> if (parameters.isNotEmpty()) stepCurve(parameters) else cubic(.4f, 0f, .2f, 1f)
       TYPE_BOUNCE -> ::bounce
       TYPE_ELASTIC -> ::elastic
-      else -> error("Unknown AndroidX easing type $type")
+      else -> cubic(.4f, 0f, .2f, 1f)
     }
 
   private fun cubic(x1: Float, y1: Float, x2: Float, y2: Float): (Float) -> Float = { x ->

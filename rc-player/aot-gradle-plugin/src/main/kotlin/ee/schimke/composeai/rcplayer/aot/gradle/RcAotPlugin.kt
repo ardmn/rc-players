@@ -18,9 +18,9 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
  *
  * Each [RcAotDocumentSet] gets a `generate<Name>RcAot` task whose output is a source directory of
  * the project's Kotlin main source set — `commonMain` for Kotlin Multiplatform, `main` for Kotlin
- * JVM and Android — so the generated players compile, ship and publish with the rest of the
- * project. A library that applies it publishes the players like any other API: its consumers need
- * neither this plugin nor the `.rc` files.
+ * JVM, each variant's Kotlin sources for Android — so the generated players compile, ship and
+ * publish with the rest of the project. A library that applies it publishes the players like any
+ * other API: its consumers need neither this plugin nor the `.rc` files.
  */
 public class RcAotPlugin : Plugin<Project> {
   override fun apply(project: Project) {
@@ -41,15 +41,7 @@ public class RcAotPlugin : Plugin<Project> {
           "generate${set.name.replaceFirstChar(Char::uppercaseChar)}RcAot",
           RcAotGenerateTask::class.java,
         ) { task ->
-          task.group = "rc-player-aot"
-          task.description = "Compiles the `${set.name}` .rc documents to Kotlin."
-          task.documents.from(
-            set.sourceDirectory.map { dir -> dir.asFileTree.matching { it.include("**/*.rc") } },
-          )
-          task.compilerClasspath.from(compiler)
-          task.packageName.set(set.packageName)
-          task.mode.set(set.mode)
-          task.visibility.set(set.visibility)
+          configureGenerate(project, task, set, compiler)
           task.outputDirectory.convention(
             project.layout.buildDirectory.dir("generated/rcAot/${set.name}"),
           )
@@ -65,13 +57,29 @@ public class RcAotPlugin : Plugin<Project> {
         }
       }
     }
+    // An Android library or app without Kotlin Multiplatform: AGP 9 compiles Kotlin itself, with
+    // no Kotlin plugin applied, so the players join each variant's Kotlin sources instead. Under
+    // KMP the `commonMain` wiring above already reaches the Android target, and this stands down.
+    var android = false
+    for (pluginId in ANDROID_PLUGINS) {
+      project.pluginManager.withPlugin(pluginId) {
+        if (!android) {
+          android = true
+          RcAotAndroid.wire(project, extension, kotlinWired = { wired }) { set, name ->
+            project.tasks.register(name, RcAotGenerateTask::class.java) { task ->
+              configureGenerate(project, task, set, compiler)
+            }
+          }
+        }
+      }
+    }
     project.afterEvaluate {
       if (extension.documentSets.isEmpty()) return@afterEvaluate
-      if (!wired) {
+      if (!wired && !android) {
         throw GradleException(
-          "${project.path} applies ee.schimke.composeai.rc-player-aot but no Kotlin plugin: " +
-            "apply org.jetbrains.kotlin.multiplatform, org.jetbrains.kotlin.jvm or " +
-            "org.jetbrains.kotlin.android, which compile the generated players.",
+          "${project.path} applies ee.schimke.composeai.rc-player-aot but nothing that compiles " +
+            "Kotlin: apply org.jetbrains.kotlin.multiplatform, org.jetbrains.kotlin.jvm, " +
+            "com.android.library or com.android.application.",
         )
       }
       if (!project.pluginManager.hasPlugin(COMPOSE_COMPILER)) {
@@ -105,6 +113,23 @@ public class RcAotPlugin : Plugin<Project> {
         )
       }
     }
+  }
+
+  private fun configureGenerate(
+    project: Project,
+    task: RcAotGenerateTask,
+    set: RcAotDocumentSet,
+    compiler: Configuration,
+  ) {
+    task.group = "rc-player-aot"
+    task.description = "Compiles the `${set.name}` .rc documents to Kotlin."
+    task.documents.from(
+      set.sourceDirectory.map { dir -> dir.asFileTree.matching { it.include("**/*.rc") } },
+    )
+    task.compilerClasspath.from(compiler)
+    task.packageName.set(set.packageName)
+    task.mode.set(set.mode)
+    task.visibility.set(set.visibility)
   }
 
   private fun validate(project: Project, extension: RcAotExtension) {
@@ -194,7 +219,13 @@ public class RcAotPlugin : Plugin<Project> {
       listOf(
         "org.jetbrains.kotlin.multiplatform" to "commonMain",
         "org.jetbrains.kotlin.jvm" to "main",
-        "org.jetbrains.kotlin.android" to "main",
       )
+
+    /**
+     * Android without KMP, wired per variant. `org.jetbrains.kotlin.android` is not in
+     * [KOTLIN_PLUGINS]: where a build still applies it, AGP's variant sources are what reach the
+     * compilation, and wiring `kotlin.sourceSets.main` as well would compile every player twice.
+     */
+    val ANDROID_PLUGINS = listOf("com.android.library", "com.android.application")
   }
 }

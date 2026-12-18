@@ -65,7 +65,7 @@ object RcAotCompare {
   }
 
   @OptIn(ExperimentalComposeUiApi::class)
-  private fun render(
+  fun render(
     width: Int,
     height: Int,
     click: Boolean = false,
@@ -93,7 +93,7 @@ object RcAotCompare {
     }
   }
 
-  private fun differing(a: Image, b: Image): Double {
+  fun differing(a: Image, b: Image): Double {
     val pa = pixels(a)
     val pb = pixels(b)
     var count = 0
@@ -110,7 +110,7 @@ object RcAotCompare {
     return count * 100.0 / pa.size
   }
 
-  private fun sideBySide(a: Image, b: Image): ByteArray {
+  fun sideBySide(a: Image, b: Image): ByteArray {
     val surface = Surface.makeRasterN32Premul(a.width * 2 + 8, a.height)
     val canvas: Canvas = surface.canvas
     canvas.clear(0xffff00ff.toInt())

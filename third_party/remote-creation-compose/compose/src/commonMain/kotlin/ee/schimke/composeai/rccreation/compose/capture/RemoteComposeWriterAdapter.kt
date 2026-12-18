@@ -167,6 +167,46 @@ public class RemoteComposeWriterAdapter(
     override fun addNamedColor(name: String, initialColor: Int): RemoteColorId =
         RemoteColorId(delegate.addNamedColor(name, initialColor))
 
+    override fun addThemedColor(lightId: RemoteColorId, darkId: RemoteColorId): RemoteColorId =
+        throw UnsupportedOperationException(
+            "addThemedColor(RemoteColorId, RemoteColorId) is not yet supported by RemoteComposeWriterAdapter",
+        )
+
+    override fun addPropertyBundleLookupOperation(
+        valueId: RemoteIntId,
+        componentId: Int,
+        propertyId: Int,
+        defaultValue: Int,
+    ) {
+        throw UnsupportedOperationException(
+            "addPropertyBundleLookupOperation is not yet supported by RemoteComposeWriterAdapter",
+        )
+    }
+
+    override fun addPropertyBundleLookupOperation(
+        valueId: RemoteIntId,
+        propertyId: Int,
+        defaultValue: Int,
+    ) {
+        throw UnsupportedOperationException(
+            "addPropertyBundleLookupOperation is not yet supported by RemoteComposeWriterAdapter",
+        )
+    }
+
+    override fun addPropertyBundleLookup(
+        componentId: Int,
+        propertyId: Int,
+        defaultValue: Int,
+    ): RemoteIntId =
+        throw UnsupportedOperationException(
+            "addPropertyBundleLookup is not yet supported by RemoteComposeWriterAdapter",
+        )
+
+    override fun addPropertyBundleLookup(propertyId: Int, defaultValue: Int): RemoteIntId =
+        throw UnsupportedOperationException(
+            "addPropertyBundleLookup is not yet supported by RemoteComposeWriterAdapter",
+        )
+
     override fun addThemedColor(
         groupName: String,
         @Suppress("NoByteOrShort") lightId: Short,

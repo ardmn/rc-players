@@ -7,6 +7,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
+import ee.schimke.composeai.rcplayer.protocol.RcCustomProperty
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -15,6 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcDraw6
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
+import ee.schimke.composeai.rcplayer.protocol.RcFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -99,8 +101,10 @@ public object RcAotDirectCompiler {
       appendLine("public fun $base(")
       appendLine("  modifier: Modifier = Modifier,")
       for (parameter in context.parameters.values) appendLine("  ${parameter.declaration},")
+      for (parameter in context.customs.values) appendLine("  ${parameter.declaration},")
       appendLine(") {")
       appendLine("  val density = LocalDensity.current.density")
+      if (context.readsAnimationTime) appendLine("  val rcTime = rcAnimationTime()")
       for ((id, initial) in context.intStates.toSortedMap()) {
         val start = intStateInitials.getValue(id)
         if (start == "$initial") appendLine("  val i$id = remember { mutableIntStateOf($initial) }")
@@ -113,6 +117,10 @@ public object RcAotDirectCompiler {
       }
       body.lines.forEach { appendLine("  $it") }
       appendLine("}")
+      for ((_, declaration) in context.arrays.values) {
+        appendLine()
+        appendLine(declaration)
+      }
     }
     return RcAotOutput(
       fileName = "${base}Direct.kt",
@@ -135,6 +143,15 @@ public object RcAotDirectCompiler {
     |
     |package $packageName
     |
+    |import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+    |import androidx.compose.runtime.Composable
+    |import androidx.compose.runtime.LaunchedEffect
+    |import androidx.compose.runtime.ProvidableCompositionLocal
+    |import androidx.compose.runtime.State
+    |import androidx.compose.runtime.key
+    |import androidx.compose.runtime.mutableFloatStateOf
+    |import androidx.compose.runtime.remember
+    |import androidx.compose.runtime.staticCompositionLocalOf
     |import androidx.compose.ui.Modifier
     |import androidx.compose.ui.graphics.Color
     |import androidx.compose.ui.graphics.Path
@@ -149,6 +166,99 @@ public object RcAotDirectCompiler {
     |import kotlin.math.ceil
     |import kotlin.math.floor
     |import kotlin.math.pow
+    |
+    |/**
+    | * A custom component as a host renderer sees it: the compiled form of the player's
+    | * `RcCustomComponent`, with the same reads, so a renderer written against them serves either
+    | * mode through a thin adapter. Properties are resolved where the component is composed; each
+    | * remote child is Compose content the host places with [Child] or [Children].
+    | */
+    |public class RcAotCustomComponent(
+    |  public val config: String,
+    |  public val componentId: Int,
+    |  private val types: Set<Int>,
+    |  private val floats: Map<Int, Float>,
+    |  private val ints: Map<Int, Int>,
+    |  private val colors: Map<Int, Int>,
+    |  private val texts: Map<Int, String>,
+    |  private val children: List<@Composable (Modifier) -> Unit>,
+    |  private val customChildren: List<RcAotCustomComponent?>,
+    |) {
+    |  /** Number of remote children, in wire order. The host chooses their layout. */
+    |  public val childCount: Int
+    |    get() = children.size
+    |
+    |  /** Renders one remote child. */
+    |  @Composable
+    |  public fun Child(index: Int, modifier: Modifier = Modifier) {
+    |    require(index in children.indices) { "Custom child index ${'$'}index outside 0 until ${'$'}childCount" }
+    |    key(componentId, index) { children[index](modifier) }
+    |  }
+    |
+    |  /** Renders all children in wire order inside the host's current layout. */
+    |  @Composable
+    |  public fun Children() {
+    |    children.indices.forEach { Child(it) }
+    |  }
+    |
+    |  /** A custom child's config and properties, without rendering it. */
+    |  public fun customChild(index: Int): RcAotCustomComponent? = customChildren.getOrNull(index)
+    |
+    |  public fun hasProperty(type: Int): Boolean = type in types
+    |
+    |  /** A float property, literal or resolved from the document. */
+    |  public fun float(type: Int, default: Float = 0f): Float = floats[type] ?: default
+    |
+    |  /** An integer property, literal or resolved from the document. */
+    |  public fun integer(type: Int, default: Int = 0): Int = ints[type] ?: default
+    |
+    |  /** A colour property as packed ARGB, literal or resolved from the document. */
+    |  public fun color(type: Int, default: Int = 0): Int = colors[type] ?: default
+    |
+    |  /** A string property, resolved through the document's texts. */
+    |  public fun text(type: Int, default: String = ""): String = texts[type] ?: default
+    |}
+    |
+    |/**
+    | * The animation time the documents in this package read, in seconds, when a host wants to set
+    | * it — a preview or a screenshot at a fixed time — as the player's `LocalRcAnimationClock`.
+    | * Null, the default, counts it from the document's first frame.
+    | */
+    |public val LocalRcAotAnimationClock: ProvidableCompositionLocal<(() -> Float)?> =
+    |  staticCompositionLocalOf { null }
+    |
+    |/**
+    | * A document's `ANIMATION_TIME`: seconds since its first frame, or [LocalRcAotAnimationClock]'s.
+    | * Asks for a frame every frame, as an infinite animation, for as long as the document is shown.
+    | */
+    |@Composable
+    |internal fun rcAnimationTime(): State<Float> {
+    |  val clock = LocalRcAotAnimationClock.current
+    |  val time = remember(clock) { mutableFloatStateOf(clock?.invoke() ?: 0f) }
+    |  LaunchedEffect(clock) {
+    |    var origin = Long.MIN_VALUE
+    |    while (true) {
+    |      withInfiniteAnimationFrameNanos { nanos ->
+    |        if (origin == Long.MIN_VALUE) origin = nanos
+    |        time.floatValue = clock?.invoke() ?: ((nanos - origin) / 1_000_000_000f)
+    |      }
+    |    }
+    |  }
+    |  return time
+    |}
+    |
+    |/**
+    | * `A_DEREF`: an element of a float list. Past either end it is 0, where the player's evaluator
+    | * gives the whole expression 0.
+    | */
+    |internal fun rcDeref(values: FloatArray, index: Float): Float = values.getOrElse(index.toInt()) { 0f }
+    |
+    |internal fun rcArrayMax(values: FloatArray): Float = values.maxOrNull() ?: 0f
+    |
+    |internal fun rcArrayMin(values: FloatArray): Float = values.minOrNull() ?: 0f
+    |
+    |internal fun rcArrayAverage(values: FloatArray): Float =
+    |  if (values.isEmpty()) 0f else values.sum() / values.size
     |
     |/** As the player's `rcFontWeight`: NaN is the normal 400, the rest clamped to 1..1000. */
     |internal fun rcFontWeight(resolved: Float): Int =
@@ -532,9 +642,47 @@ public object RcAotDirectCompiler {
     private val idLists = HashMap<Int, RcIdList>()
     val parameters = LinkedHashMap<Int, Parameter>()
     /**
+     * Custom components by config name: each is a `@Composable (RcAotCustomComponent, Modifier)`
+     * parameter, the host's renderer, which draws nothing unless the host passes one — as the
+     * player draws nothing for a config its registry does not name.
+     */
+    val customs = LinkedHashMap<String, Parameter>()
+    /**
+     * The local each nested custom component was built into, so its content lambda and its
+     * `customChild` share one construction rather than generating the subtree twice per level.
+     */
+    private val builtCustoms = java.util.IdentityHashMap<RcLayoutNode.Custom, String>()
+    private var builtCustomCount = 0
+    /**
      * Integer ids an action writes, with their initial values: each becomes `mutableIntStateOf`.
      */
     val intStates = HashMap<Int, Int>()
+
+    /** Whether the document reads `ANIMATION_TIME`: the function then keeps an `rcTime` clock. */
+    var readsAnimationTime = false
+
+    /** Float lists the document declares, by their array id. */
+    private val floatLists = HashMap<Int, RcFloatList>()
+
+    /**
+     * The float lists an expression read, by array id: each a private `FloatArray` in the generated
+     * file, as `name to declaration`.
+     */
+    val arrays = LinkedHashMap<Int, Pair<String, String>>()
+
+    private fun array(id: Int): String {
+      arrays.getOrPut(id) {
+        val list = floatLists[id] ?: unsupported("float array $id that is not a declared list")
+        val values =
+          list.values.joinToString(", ") {
+            if (it.isNaNEncoded) unsupported("float array $id holding a reference")
+            floatLiteral(it.value)
+          }
+        val name = "rcArray${id and 0xfffff}"
+        name to "private val $name: FloatArray = floatArrayOf($values)"
+      }
+      return arrays.getValue(id).first
+    }
 
     init {
       for (operation in document.operations) {
@@ -552,6 +700,7 @@ public object RcAotDirectCompiler {
           is RcTextLookupInt -> definitions[operation.outId] = operation
           is RcComponentValue -> definitions[operation.valueId] = operation
           is RcIdList -> idLists[operation.id] = operation
+          is RcFloatList -> floatLists[operation.id] = operation
           is RcNamedVariable -> named[operation.id] = operation
           else -> Unit
         }
@@ -631,6 +780,10 @@ public object RcAotDirectCompiler {
         null ->
           when (id) {
             RcSystemVariables.DENSITY -> "density"
+            RcSystemVariables.ANIMATION_TIME -> {
+              readsAnimationTime = true
+              "rcTime.value"
+            }
             else -> unsupported("float id $id (a system variable or undefined)")
           }
         else -> unsupported("float id $id is a ${definition::class.simpleName}")
@@ -640,7 +793,16 @@ public object RcAotDirectCompiler {
     /** AndroidX's reverse-Polish float expression as one Kotlin expression. */
     private fun compileFloat(expression: List<RcFloatWord>, scope: Scope): String {
       val stack = ArrayDeque<String>()
-      fun pop() = stack.removeLastOrNull() ?: unsupported("float expression underflow")
+      fun pop() =
+        (stack.removeLastOrNull() ?: unsupported("float expression underflow")).also {
+          if (it.startsWith(ARRAY_MARKER)) unsupported("float array used as a number")
+        }
+      // An array operand: the marker a float list's word pushed, as the generated array's name.
+      fun popArray(): String {
+        val top = stack.removeLastOrNull() ?: unsupported("float expression underflow")
+        if (!top.startsWith(ARRAY_MARKER)) unsupported("float array operator on a number")
+        return array(top.removePrefix(ARRAY_MARKER).toInt())
+      }
       for (word in expression) {
         val payload = word.bits and 0x7fffff
         if (!word.isNaNEncoded) {
@@ -726,15 +888,28 @@ public object RcAotDirectCompiler {
               val a = pop()
               stack.addLast("($a + ($b - $a) * $t)")
             }
+            // A_DEREF, A_MAX, A_MIN, A_SUM, A_AVG, A_LEN.
+            32 -> {
+              val index = pop()
+              stack.addLast("rcDeref(${popArray()}, $index)")
+            }
+            33 -> stack.addLast("rcArrayMax(${popArray()})")
+            34 -> stack.addLast("rcArrayMin(${popArray()})")
+            35 -> stack.addLast("${popArray()}.sum()")
+            36 -> stack.addLast("rcArrayAverage(${popArray()})")
+            37 -> stack.addLast("${popArray()}.size.toFloat()")
             else -> unsupported("float operator $op")
           }
           continue
         }
-        if (payload and 0x700000 == 0x200000) unsupported("float array in expression")
+        if (payload and 0x700000 == 0x200000) {
+          stack.addLast("$ARRAY_MARKER$payload")
+          continue
+        }
         stack.addLast(float(word, scope))
       }
       if (stack.size != 1) unsupported("float expression leaves ${stack.size} values")
-      return stack.single()
+      return pop()
     }
 
     /** A named integer's parameter, or null when [id] is not one. */
@@ -949,6 +1124,119 @@ public object RcAotDirectCompiler {
       }
     }
 
+    /** A custom component's config: a text the document declares, which names its renderer. */
+    private fun configName(id: Int): String =
+      (definitions[id] as? RcTextData)?.takeIf { named[id] == null }?.text
+        ?: unsupported("custom component config $id that is not a declared text")
+
+    /**
+     * The names generated code declares, which a parameter must never take: it would shadow them or
+     * be shadowed by them.
+     * - `rc` then a capital or a digit: `rcTime`, the `rcChild0` lambda argument, the `rcCustom0`
+     *   locals, the padding locals and the support helpers.
+     * - a short prefix and an id: the expression locals `f`/`n`/`c`/`t`, the integer states `i`,
+     *   the paths `p`, the font sizes `fs`, the text lines and the size states (`M` for a negative
+     *   id).
+     * - the fixed locals and receivers: `modifier`, `density`, `size`, `layoutDirection`.
+     *
+     * A clashing name steps around with a trailing `_`, which none of these patterns match.
+     */
+    private val generatedName =
+      Regex(
+        "rc[A-Z0-9][A-Za-z0-9]*|(f|n|c|t|i|p|fs|lines|size)M?[0-9]+|" +
+          "modifier|density|size|layoutDirection",
+      )
+
+    /**
+     * Whether [name] is a parameter already, of either kind (named value or custom renderer), or a
+     * name the function body declares. Both allocators check it, whichever comes first.
+     */
+    private fun parameterNameTaken(name: String): Boolean =
+      parameters.values.any { it.name == name } ||
+        customs.values.any { it.name == name } ||
+        generatedName.matches(name)
+
+    /** The renderer parameter for [config], declared on first use. */
+    private fun custom(config: String): String {
+      customs.getOrPut(config) {
+        var name = rcAotParameterName(config)
+        while (parameterNameTaken(name)) name += "_"
+        Parameter(
+          name,
+          "$name: @Composable (RcAotCustomComponent, Modifier) -> Unit = { _, _ -> }",
+        )
+      }
+      return customs.getValue(config).name
+    }
+
+    /**
+     * `RcAotCustomComponent(…)` for [node]: its properties read as the player's `RcCustomComponent`
+     * reads them — the first property of each type decides, and a reference resolves against the
+     * document — and each remote child as Compose content the host places.
+     *
+     * Return channels are refused: they write document state from the host, which only the player
+     * keeps.
+     */
+    private fun customComponent(node: RcLayoutNode.Custom, scope: Scope, depth: Int): String {
+      val floats = ArrayList<String>()
+      val ints = ArrayList<String>()
+      val colors = ArrayList<String>()
+      val texts = ArrayList<String>()
+      val properties = node.operation.properties.distinctBy { it.type }
+      for (property in properties) {
+        val type = property.type
+        when (property.dataType) {
+          RcCustomProperty.FLOAT_PROP -> floats += "$type to ${float(property.floatValue, scope)}"
+          RcCustomProperty.INT_PROP -> {
+            ints += "$type to ${property.intValue}"
+            colors += "$type to ${property.intValue}"
+          }
+          RcCustomProperty.INT_ID_PROP -> ints += "$type to ${int(property.intValue, scope)}"
+          RcCustomProperty.COLOR_PROP -> colors += "$type to ${property.intValue}"
+          RcCustomProperty.COLOR_ID_PROP ->
+            colors += "$type to ${color(property.intValue, scope)}.toArgbInt()"
+          RcCustomProperty.STRING_PROP -> texts += "$type to ${text(property.intValue, scope)}"
+          else -> unsupported("custom component property data type ${property.dataType}")
+        }
+      }
+      // Each custom child first, into a local both its content lambda and its customChild read.
+      val customChildren =
+        node.children.map { child ->
+          if (child is RcLayoutNode.Custom) {
+            val built = customComponent(child, scope, depth + 1)
+            val name = "rcCustom${builtCustomCount++}"
+            scope.lines += "val $name: RcAotCustomComponent = $built"
+            builtCustoms[child] = name
+            name
+          } else "null"
+        }
+      val content = "rcChild$depth"
+      val children =
+        node.children.map { child ->
+          val inner = scope.child()
+          emitNode(child, inner, content, ParentKind.BOX)
+          buildString {
+            append("{ $content: Modifier ->\n")
+            inner.lines.forEach { append("  $it\n") }
+            append("}")
+          }
+        }
+      fun map(entries: List<String>) =
+        if (entries.isEmpty()) "emptyMap()" else entries.joinToString(", ", "mapOf(", ")")
+      fun list(type: String, entries: List<String>) =
+        if (entries.isEmpty()) "emptyList()"
+        else entries.joinToString(",\n", "listOf<$type>(\n", ",\n)")
+      return buildString {
+        append("RcAotCustomComponent(")
+        append(RcAotLiteralEmitter.stringLiteral(configName(node.operation.configId)))
+        append(", ${node.componentId}, ")
+        append("setOf(${properties.joinToString(", ") { "${it.type}" }}), ")
+        append("${map(floats)}, ${map(ints)}, ${map(colors)}, ${map(texts)}, ")
+        append("${list("@Composable (Modifier) -> Unit", children)}, ")
+        append("${list("RcAotCustomComponent?", customChildren)})")
+      }
+    }
+
     private fun parameter(
       id: Int,
       variable: RcNamedVariable,
@@ -957,9 +1245,7 @@ public object RcAotDirectCompiler {
     ): String {
       parameters.getOrPut(id) {
         var name = rcAotParameterName(variable.name)
-        while (
-          parameters.values.any { it.name == name } || name == "modifier" || name == "density"
-        ) name += "_"
+        while (parameterNameTaken(name)) name += "_"
         Parameter(name, "$name: $type = $default")
       }
       return parameters.getValue(id).name
@@ -1089,6 +1375,18 @@ public object RcAotDirectCompiler {
           scope.lines += "})"
         }
         is RcLayoutNode.CoreText -> emitText(node, scope, "$incoming$weight")
+        is RcLayoutNode.Custom -> {
+          // As the player: a Box with the component's modifiers, and the host's renderer inside it
+          // at the Box's full size.
+          val modifier = modifiers(node, scope, "$incoming$weight", fillsByDefault = false)
+          val renderer = custom(configName(node.operation.configId))
+          scope.lines += "Box($modifier) {"
+          val inner = scope.child()
+          val component = builtCustoms[node] ?: customComponent(node, inner, depth = 0)
+          inner.lines += "$renderer($component, Modifier.fillMaxSize())"
+          scope.lines += inner.lines.map { "  $it" }
+          scope.lines += "}"
+        }
         else -> unsupported("layout ${node::class.simpleName}")
       }
     }
@@ -1734,6 +2032,8 @@ public object RcAotDirectCompiler {
             scope.draws +=
               "drawRoundRect(${paint.color}, Offset($a, $b), Size($c - $a, $d - $b), CornerRadius(${float(operation.fifth, scope)}, ${float(operation.sixth, scope)}), style = ${style(paint)}, colorFilter = ${paint.colorFilter}, blendMode = ${paint.blendMode})"
           }
+          // Declared up front (see `arrays`); drawing it does nothing.
+          is RcFloatList -> Unit
           else -> unsupported("drawing ${operation::class.simpleName}")
         }
       }
@@ -1871,6 +2171,9 @@ public object RcAotDirectCompiler {
   }
 
   private const val FLOAT_OP_OFFSET = 0x310000
+
+  /** What a float list's word pushes while an expression compiles, before its array id. */
+  private const val ARRAY_MARKER = "\u0000array:"
 
   private val REGISTERED_AXES = setOf("wght", "wdth", "ital", "slnt", "opsz")
 

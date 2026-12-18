@@ -66,7 +66,7 @@ internal class RemoteCanvasNode : RemoteComposeNode() {
 /**
  * A Composable that provides a [RemoteDrawScope] for drawing operations in RemoteCompose.
  *
- * Basic example of drawing shapes on a [RemoteCanvas]:
+ * Basic example of drawing shapes on a `RemoteCanvas`:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteCanvasSample
  *
@@ -79,7 +79,7 @@ internal class RemoteCanvasNode : RemoteComposeNode() {
 @RemoteComposable
 @Composable
 public fun RemoteCanvas(
-    modifier: RemoteModifier = RemoteModifier,
+    modifier: RemoteModifier,
     onDraw: RemoteDrawScope.() -> Unit,
 ) {
     RemoteComposeNode(

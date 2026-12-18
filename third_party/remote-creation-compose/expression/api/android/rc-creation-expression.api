@@ -72,10 +72,13 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteDensity
 	public static final field $stable I
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity$Companion;
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDensity ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getFontScale ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public fun hashCode ()I
 	public final fun toPx (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun toPx (Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteDensity$Companion {
@@ -91,6 +94,289 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteDocumen
 	public static fun resolveComponentToken (Lee/schimke/composeai/rccreation/compose/capture/RemoteDocumentScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteComponentToken;
 }
 
+public final class ee/schimke/composeai/rccreation/compose/intervals/AffineTerm {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;
+	public fun hashCode ()I
+	public final fun isInt ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm {
+	public static final field $stable I
+	public fun <init> (Ljava/util/Map;DD)V
+	public final fun add (Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;D)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public static synthetic fun add$default (Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;DILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public final fun evaluate (Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public final fun getConstant ()D
+	public final fun getErrorBound ()D
+	public final fun getTerms ()Ljava/util/Map;
+	public final fun negate ()Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public final fun scale (DD)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public static synthetic fun scale$default (Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;DDILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public final fun subtract (Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public final fun withExtraError (D)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntAffineForm {
+	public static final field $stable I
+	public fun <init> (Ljava/util/Map;J)V
+	public final fun add (Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;)Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;
+	public final fun evaluateIntInterval (Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public final fun getConstant ()J
+	public final fun getTerms ()Ljava/util/Map;
+	public final fun negate ()Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;
+	public final fun scale (J)Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;
+	public final fun subtractAndEvaluateLongBounds (Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lkotlin/Pair;
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment {
+	public fun canFoldStateId (I)Z
+	public fun colorForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public fun colorForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public fun floatArrayElement (ILee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun floatForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun floatForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun floatOverride (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun intForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun intForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun intOverride (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun narrowComparison (Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static synthetic fun narrowComparison$default (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;ZILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun refine (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun stringForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public fun stringForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public fun withFloatNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun withIntNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment$DefaultImpls {
+	public static fun canFoldStateId (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;I)Z
+	public static fun colorForNamed (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public static fun colorForStateId (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;I)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public static fun floatArrayElement (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;ILee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static fun floatForNamed (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static fun floatForStateId (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;I)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static fun floatOverride (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static fun intForNamed (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public static fun intForStateId (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;I)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public static fun intOverride (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public static fun narrowComparison (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static synthetic fun narrowComparison$default (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;ZILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static fun refine (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static fun stringForNamed (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public static fun stringForStateId (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;I)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public static fun withFloatNarrowing (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static fun withIntNarrowing (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext {
+	public abstract fun getConfig ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;
+	public abstract fun getEnvironment ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public abstract fun getEvaluator ()Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;
+	public abstract fun getUnrefinedEnvironment ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun hasBoundedFloatOperands (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Z
+	public fun isInRefinedBranch ()Z
+	public abstract fun optimize (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public abstract fun optimizeUnrefined (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext$DefaultImpls {
+	public static fun hasBoundedFloatOperands (Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Z
+	public static fun isInRefinedBranch (Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Z
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationRule {
+	public fun rewriteAfterChildren (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public fun rewriteBeforeChildren (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationRule$DefaultImpls {
+	public static fun rewriteAfterChildren (Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationRule;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public static fun rewriteBeforeChildren (Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationRule;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizer {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizer$Companion;
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;)V
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;)V
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;Ljava/util/List;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getConfig ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;
+	public final fun getEnvironment ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public final fun getEvaluator ()Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;
+	public final fun getRules ()Ljava/util/List;
+	public final fun optimize (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizer$Companion {
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig$Companion;
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public fun <init> (ZZ)V
+	public fun <init> (ZZZ)V
+	public fun <init> (ZZZZ)V
+	public fun <init> (ZZZZZ)V
+	public fun <init> (ZZZZZZ)V
+	public fun <init> (ZZZZZZZ)V
+	public synthetic fun <init> (ZZZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun copy (ZZZZZZZ)Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;ZZZZZZZILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFoldArrayGets ()Z
+	public final fun getFoldComparisons ()Z
+	public final fun getFoldPointConstants ()Z
+	public final fun getLowerTwoElementArraysToSelect ()Z
+	public final fun getPruneTernaries ()Z
+	public final fun getRefineTernaryBranches ()Z
+	public final fun getSimplifyRangeMath ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig$Companion {
+	public final fun getFULL ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerKt {
+	public static final fun optimizeWithIntervals (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;Ljava/util/List;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public static synthetic fun optimizeWithIntervals$default (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizerConfig;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment : ee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Float;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/lang/Float;Ljava/lang/Float;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun canFoldStateId (I)Z
+	public fun colorForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public fun colorForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public fun floatArrayElement (ILee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun floatForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun floatForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun floatOverride (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public final fun getCanvasHeight ()Ljava/lang/Float;
+	public final fun getCanvasWidth ()Ljava/lang/Float;
+	public fun intForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun intForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun intOverride (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun narrowComparison (Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun refine (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Z)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun stringForNamed (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public fun stringForStateId (I)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public synthetic fun withFloatNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun withFloatNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public synthetic fun withIntNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun withIntNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedColor (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedColor (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public static synthetic fun withNamedColor$default (Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedFloat (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedFloat (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public static synthetic fun withNamedFloat$default (Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedInt (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedInt (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public static synthetic fun withNamedInt$default (Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/IntInterval;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedString (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/StringSummary;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNamedString (Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/StringSummary;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public static synthetic fun withNamedString$default (Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;Ljava/lang/String;Lee/schimke/composeai/rccreation/document/intervals/StringSummary;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withNonFoldableStateId (I)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withStateIdFloat (ILee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+	public final fun withStateIdInt (ILee/schimke/composeai/rccreation/document/intervals/IntInterval;)Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment$Companion {
+	public final fun getEMPTY ()Lee/schimke/composeai/rccreation/compose/intervals/MapIntervalEnvironment;
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation : ee/schimke/composeai/rccreation/compose/state/RemoteOperation {
+	public fun evaluateBooleanInterval (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/TriState;
+	public fun evaluateColorInterval (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public fun evaluateFloatInterval (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun evaluateIntInterval (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public fun evaluateStringSummary (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public fun extractFloatAffine (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;I)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public fun extractIntAffine (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;I)Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;
+	public fun getComparisonCondition ()Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;
+	public fun getRequiresBoundedFloatOperands ()Z
+	public fun getSelectCondition ()Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;
+	public fun isBooleanSelect ()Z
+	public fun propagateFloatNarrowing (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun refineBoolean (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;ZLee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun refineComparison (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;ZLee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public fun selectComparisonKind (Ljava/util/List;)Lee/schimke/composeai/rccreation/compose/state/RemoteValueKind;
+	public fun simplifyWithIntervals (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public fun unwrapAliasKey (Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation$DefaultImpls {
+	public static fun canConstantFoldWithArgs (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Ljava/util/List;)Z
+	public static fun canFailOnOperandIndex (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;I)Z
+	public static fun evaluateBooleanInterval (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/TriState;
+	public static fun evaluateColorInterval (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public static fun evaluateFloatInterval (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static fun evaluateIntInterval (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public static fun evaluateStringSummary (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public static fun extractFloatAffine (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;I)Lee/schimke/composeai/rccreation/compose/intervals/FloatAffineForm;
+	public static fun extractIntAffine (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;I)Lee/schimke/composeai/rccreation/compose/intervals/IntAffineForm;
+	public static fun getComparisonCondition (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;
+	public static fun getPrecedence (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)I
+	public static fun getRequiresBoundedFloatOperands (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)Z
+	public static fun getResultKind (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)Lee/schimke/composeai/rccreation/compose/state/RemoteValueKind;
+	public static fun getSelectCondition (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;
+	public static fun isBooleanSelect (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)Z
+	public static fun isDeterministic (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;)Z
+	public static fun isResultWholeNumber (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Ljava/util/List;)Z
+	public static fun mayProduceNonFiniteFloatForArgs (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Ljava/util/List;)Z
+	public static fun propagateFloatNarrowing (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static fun reconstruct (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Ljava/util/List;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public static fun refineBoolean (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;ZLee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static fun refineComparison (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;ZLee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+	public static fun requiresConstantForOperandIndex (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;I)Z
+	public static fun selectComparisonKind (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Ljava/util/List;)Lee/schimke/composeai/rccreation/compose/state/RemoteValueKind;
+	public static fun simplifyWithIntervals (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/IntervalOptimizationContext;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public static fun unwrapAliasKey (Lee/schimke/composeai/rccreation/compose/intervals/RemoteIntervalOperation;Lee/schimke/composeai/rccreation/compose/state/RemoteOperationCacheKey;Lee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator;)Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/intervals/RemoteValueIntervalEvaluator {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun compareFloatKeys (Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/TriState;
+	public final fun compareIntKeys (Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/TriState;
+	public final fun evalBoolKey (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/TriState;
+	public final fun evalBoolean (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)Lee/schimke/composeai/rccreation/document/intervals/TriState;
+	public final fun evalColor (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public final fun evalColorKey (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
+	public final fun evalFloat (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public final fun evalFloatKey (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public final fun evalInt (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public final fun evalIntKey (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/IntInterval;
+	public final fun evalString (Lee/schimke/composeai/rccreation/compose/state/RemoteString;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public final fun evalStringKey (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;)Lee/schimke/composeai/rccreation/document/intervals/StringSummary;
+	public final fun getEnvironment ()Lee/schimke/composeai/rccreation/compose/intervals/IntervalEnvironment;
+}
+
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteComponent {
 	public static final field $stable I
 	public fun equals (Ljava/lang/Object;)Z
@@ -101,6 +387,7 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteComponen
 	public final fun getPositionInRoot ()Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
 	public final fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteComponentKt {
@@ -125,9 +412,12 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteOffset {
 	public static final field $stable I
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset$Companion;
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMinDimension ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getX ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getY ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteOffset$Companion {
@@ -251,7 +541,11 @@ public final class ee/schimke/composeai/rccreation/compose/state/MutableRemoteIm
 
 public final class ee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap$DefaultImpls {
 	public static fun getConstantValue (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;)Ljava/lang/Object;
+	public static fun getDeclaredHeight (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;)Ljava/lang/Integer;
+	public static fun getDeclaredWidth (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;)Ljava/lang/Integer;
 	public static fun getHasConstantValue (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;)Z
+	public static fun getHasIntrinsicDimensions (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;)Z
+	public static fun getUrlOrNull (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;)Ljava/lang/String;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/MutableRemoteInt : ee/schimke/composeai/rccreation/compose/state/MutableRemoteValue, ee/schimke/composeai/rccreation/compose/state/RemoteInt {
@@ -369,6 +663,7 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public static fun createNamedRemoteColor (Ljava/lang/String;ILee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public static fun createNamedRemoteColor (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public static fun createThemedRemoteColor (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public abstract fun getAlpha ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getBlue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getBrightness ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
@@ -389,6 +684,7 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteColor$Com
 	public final fun createNamedRemoteColor (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public static synthetic fun createNamedRemoteColor$default (Lee/schimke/composeai/rccreation/compose/state/RemoteColor$Companion;Ljava/lang/String;ILee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public static synthetic fun createNamedRemoteColor$default (Lee/schimke/composeai/rccreation/compose/state/RemoteColor$Companion;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public final fun createThemedRemoteColor (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public final fun createThemedRemoteColor (Ljava/lang/String;SSII)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public final fun getBlack ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public final fun getBlue ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
@@ -519,11 +815,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteDp$Defaul
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteDpKt {
 	public static final fun RemoteDp (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static final fun RemoteDp (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static final fun asRemoteDp (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static final fun createNamedRemoteDp (Ljava/lang/String;FLee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static final fun createNamedRemoteDp (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;Lkotlin/jvm/functions/Function0;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static synthetic fun createNamedRemoteDp$default (Ljava/lang/String;FLee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static synthetic fun createNamedRemoteDp$default (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static final fun getRdp (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static final fun getRdp (I)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static final fun max (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
@@ -596,7 +887,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun isLessThanOrEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun isNotEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun min (F)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
-	public abstract fun min (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun minus (F)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun minus (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun plus (F)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
@@ -746,7 +1036,11 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap$Companion;
 	public static fun createNamedRemoteImageBitmap (Ljava/lang/String;Ljava/lang/String;IILee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 	public static fun createNamedRemoteImageBitmap (Ljava/lang/String;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
+	public fun getDeclaredHeight ()Ljava/lang/Integer;
+	public fun getDeclaredWidth ()Ljava/lang/Integer;
+	public fun getHasIntrinsicDimensions ()Z
 	public abstract fun getHeight ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public fun getUrlOrNull ()Ljava/lang/String;
 	public abstract fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 }
 
@@ -761,13 +1055,20 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteImageBitm
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap$DefaultImpls {
 	public static fun getConstantValue (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Ljava/lang/Object;
+	public static fun getDeclaredHeight (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Ljava/lang/Integer;
+	public static fun getDeclaredWidth (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Ljava/lang/Integer;
 	public static fun getHasConstantValue (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Z
+	public static fun getHasIntrinsicDimensions (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Z
+	public static fun getUrlOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteImageBitmapKt {
-	public static final fun MutableRemoteImageBitmap (Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/BitmapIdProvider;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
-	public static synthetic fun MutableRemoteImageBitmap$default (Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lee/schimke/composeai/rccreation/compose/state/BitmapIdProvider;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
+	public static final fun MutableRemoteImageBitmap (Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/compose/state/BitmapIdProvider;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
+	public static synthetic fun MutableRemoteImageBitmap$default (Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/compose/state/BitmapIdProvider;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
+	public static final fun RemoteImageBitmap (Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/compose/state/BitmapIdProvider;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 	public static final fun RemoteImageBitmap (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
+	public static final fun RemoteImageBitmap (Ljava/lang/String;II)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
+	public static synthetic fun RemoteImageBitmap$default (Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/compose/state/BitmapIdProvider;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemoteInt : ee/schimke/composeai/rccreation/compose/state/RemoteValue {
@@ -1016,7 +1317,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateCach
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKeyKt {
 	public static final fun adaptToType (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
-	public static final fun createForIdOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;I)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public static final fun getCacheKey (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;
 	public static final fun getValueKind (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValueKind;
 }
@@ -1214,7 +1514,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteValue$Dom
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemoteValueAccess {
 	public fun adaptToType (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
-	public fun createForIdOrNull (I)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public fun getAsEncoded ()Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public fun getAsEncodedMutable ()Lee/schimke/composeai/rccreation/compose/state/MutableRemoteValue;
 	public abstract fun getCacheKey ()Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;
@@ -1227,7 +1526,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteValueAccess$DefaultImpls {
 	public static fun adaptToType (Lee/schimke/composeai/rccreation/compose/state/RemoteValueAccess;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
-	public static fun createForIdOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteValueAccess;I)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public static fun getAsEncoded (Lee/schimke/composeai/rccreation/compose/state/RemoteValueAccess;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public static fun getAsEncodedMutable (Lee/schimke/composeai/rccreation/compose/state/RemoteValueAccess;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteValue;
 	public static fun getFloatId (Lee/schimke/composeai/rccreation/compose/state/RemoteValueAccess;Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;)F
@@ -1581,7 +1879,6 @@ public final class ee/schimke/composeai/rccreation/document/FloatRpn {
 	public static final field ID_STORE_R1 I
 	public static final field ID_STORE_R2 I
 	public static final field ID_STORE_R3 I
-	public static final field ID_STORE_RO I
 	public static final field ID_SUB I
 	public static final field ID_SWAP I
 	public static final field ID_TAN I
@@ -1664,7 +1961,6 @@ public final class ee/schimke/composeai/rccreation/document/FloatRpn {
 	public final fun getSTORE_R1 ()F
 	public final fun getSTORE_R2 ()F
 	public final fun getSTORE_R3 ()F
-	public final fun getSTORE_RO ()F
 	public final fun getSUB ()F
 	public final fun getSWAP ()F
 	public final fun getTAN ()F
@@ -1693,7 +1989,9 @@ public final class ee/schimke/composeai/rccreation/document/IdEncoding {
 	public static final field LONG_ID_OFFSET J
 	public static final field MACRO_LOCAL_END_ID I
 	public static final field MACRO_LOCAL_START_ID I
+	public static final field NAN_EXPONENT I
 	public static final field NAN_PREFIX I
+	public static final field NO_ID I
 	public static final field PAYLOAD_MASK I
 	public static final field PTR_DEREFERENCE I
 	public static final field REGION_ARRAY I
@@ -1767,6 +2065,35 @@ public final class ee/schimke/composeai/rccreation/document/LayoutPositioning {
 	public static final field TOP I
 }
 
+public final class ee/schimke/composeai/rccreation/document/MaybeDereferencedId {
+	public static final field Companion Lee/schimke/composeai/rccreation/document/MaybeDereferencedId$Companion;
+	public static final field PTR_DEREFERENCE I
+	public static final field VALUE_MASK I
+	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/document/MaybeDereferencedId;
+	public static final fun dereferenced-H5NfNkU (I)I
+	public static final fun direct-H5NfNkU (I)I
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public static final fun fromRawInt-H5NfNkU (I)I
+	public static final fun getDirectId-impl (I)Ljava/lang/Integer;
+	public static final fun getPointerId-impl (I)Ljava/lang/Integer;
+	public final fun getRaw ()I
+	public static final fun getUnmaskedId-impl (I)I
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public static final fun isDereferenced-impl (I)Z
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class ee/schimke/composeai/rccreation/document/MaybeDereferencedId$Companion {
+	public final fun dereferenced-H5NfNkU (I)I
+	public final fun direct-H5NfNkU (I)I
+	public final fun fromRawInt-H5NfNkU (I)I
+}
+
 public final class ee/schimke/composeai/rccreation/document/MaybeVariableFloat {
 	public static final field Companion Lee/schimke/composeai/rccreation/document/MaybeVariableFloat$Companion;
 	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;
@@ -1817,8 +2144,13 @@ public final class ee/schimke/composeai/rccreation/document/NanEncoding {
 	public static final field ID_MASK I
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/document/NanEncoding;
 	public static final field LONG_ID_OFFSET J
+	public static final field MACRO_LOCAL_END_ID I
+	public static final field MACRO_LOCAL_START_ID I
+	public static final field NAN_EXPONENT I
 	public static final field NAN_PREFIX I
+	public static final field NO_ID I
 	public static final field REGION_ARRAY I
+	public static final field REGION_MASK I
 	public static final field REGION_OPERATION I
 	public static final field REGION_SUB_ID_MASK I
 	public static final field REGION_SYSTEM I
@@ -1826,12 +2158,18 @@ public final class ee/schimke/composeai/rccreation/document/NanEncoding {
 	public static final field START_ARRAY_ID I
 	public static final field START_ID I
 	public static final fun asNan (I)F
+	public static final fun decodeIdOrNull (F)Ljava/lang/Integer;
 	public static final fun decodeLongId (J)I
+	public static final fun decodeLongIdOrNull (J)Ljava/lang/Integer;
 	public static final fun encodeLongId (I)J
 	public static final fun idFromNan (F)I
+	public static final fun idRegion (I)I
 	public static final fun isArrayNan (F)Z
 	public static final fun isLongId (J)Z
+	public static final fun isMacroLocalId (I)Z
 	public static final fun isNan (F)Z
+	public static final fun isNonIdFloatNan (F)Z
+	public static final fun isSystemGlobalId (I)Z
 }
 
 public final class ee/schimke/composeai/rccreation/document/PaintCommandTags {
@@ -1957,6 +2295,15 @@ public final class ee/schimke/composeai/rccreation/document/PathWinding {
 	public static final field WINDING I
 	public static final fun pack (II)I
 	public static synthetic fun pack$default (IIILjava/lang/Object;)I
+}
+
+public final class ee/schimke/composeai/rccreation/document/ProfileOperationRegistry {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun isOpcodeSupported (III)Z
+	public final fun register (ILkotlin/jvm/functions/Function1;)V
+	public final fun resolveOperationIds (I)Ljava/util/Set;
+	public final fun unregister (I)V
 }
 
 public final class ee/schimke/composeai/rccreation/document/RcProfiles {
@@ -2188,11 +2535,16 @@ public abstract interface class ee/schimke/composeai/rccreation/document/RemoteD
 	public abstract fun addPathData-QtR3Q_o ([FI)I
 	public static synthetic fun addPathData-QtR3Q_o$default (Lee/schimke/composeai/rccreation/document/RemoteDocumentWriter;[FIILjava/lang/Object;)I
 	public abstract fun addPathString-SwDZp_U (Ljava/lang/String;)I
+	public abstract fun addPropertyBundleLookup-o8Xxhv4 (III)I
+	public abstract fun addPropertyBundleLookup-pTRjH1Y (II)I
+	public abstract fun addPropertyBundleLookupOperation-9TcTZMg (IIII)V
+	public abstract fun addPropertyBundleLookupOperation-GNtpDzo (III)V
 	public abstract fun addShader-bZT7Z0M (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)I
 	public static synthetic fun addShader-bZT7Z0M$default (Lee/schimke/composeai/rccreation/document/RemoteDocumentWriter;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)I
 	public abstract fun addText-LuwraP0 (Ljava/lang/String;)I
 	public abstract fun addTextStyle-tUkdt2E (Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;[Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;I)I
 	public static synthetic fun addTextStyle-tUkdt2E$default (Lee/schimke/composeai/rccreation/document/RemoteDocumentWriter;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;[Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;IILjava/lang/Object;)I
+	public abstract fun addThemedColor-3TIeyEE (II)I
 	public abstract fun addThemedColor-zgfbg2M (Ljava/lang/String;SSII)I
 	public abstract fun addValueFloatChangeAction-TqvhQP4 (II)V
 	public abstract fun addValueFloatExpressionChangeAction-P9GgKlc (II)V
@@ -2700,6 +3052,17 @@ public final class ee/schimke/composeai/rccreation/document/intervals/ColorInter
 	public final fun getUNKNOWN ()Lee/schimke/composeai/rccreation/document/intervals/ColorInterval;
 }
 
+public final class ee/schimke/composeai/rccreation/document/intervals/FloatAnimationBounds {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/rccreation/document/intervals/FloatAnimationBounds;
+	public static final fun boundAnimatedFloat ([FLee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static final fun cubicBezierYBounds (FF)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static final fun evalCubicEasingInterval (Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;)Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public static final fun evaluateCubicEasing (FFFFF)F
+	public static final fun isConservativelyTaintedAnimation ([F)Z
+	public static final fun parseAnimationSpec ([F)Lee/schimke/composeai/rccreation/document/intervals/ParsedAnimationSpec;
+}
+
 public final class ee/schimke/composeai/rccreation/document/intervals/FloatInterval {
 	public static final field $stable I
 	public static final field Companion Lee/schimke/composeai/rccreation/document/intervals/FloatInterval$Companion;
@@ -2839,6 +3202,16 @@ public final class ee/schimke/composeai/rccreation/document/intervals/IntervalCo
 
 public final class ee/schimke/composeai/rccreation/document/intervals/IntervalComparison$Companion {
 	public final fun fromWireCode (I)Lee/schimke/composeai/rccreation/document/intervals/IntervalComparison;
+}
+
+public final class ee/schimke/composeai/rccreation/document/intervals/ParsedAnimationSpec {
+	public static final field $stable I
+	public fun <init> (Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;Ljava/lang/Float;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInitialValue ()Ljava/lang/Float;
+	public final fun getProgressRange ()Lee/schimke/composeai/rccreation/document/intervals/FloatInterval;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/document/intervals/SlotInterval {

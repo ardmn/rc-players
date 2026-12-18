@@ -1,11 +1,14 @@
 package ee.schimke.composeai.rcplayer.aot.gradle
 
 import java.io.File
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -25,6 +28,10 @@ class RcAotPluginFunctionalTest {
   private val kotlinVersion = System.getProperty("rcAot.kotlinVersion")
   private val composeVersion = System.getProperty("rcAot.composeVersion")
   private val corpus = File(System.getProperty("rcAot.corpus"))
+  private val agpVersion = System.getProperty("rcAot.agpVersion")
+  private val androidxComposeVersion = System.getProperty("rcAot.androidxComposeVersion")
+  private val androidCompileSdk = System.getProperty("rcAot.androidCompileSdk")
+  private val androidSdk = System.getProperty("rcAot.androidSdk").orEmpty()
 
   @Test
   fun aLibraryPublishesBothModesAndAConsumerRendersThem() {
@@ -46,6 +53,144 @@ class RcAotPluginFunctionalTest {
     val results = consumer.resolve("build/test-results/test/TEST-RendersTest.xml").readText()
     assertContains(results, "tests=\"2\" skipped=\"0\" failures=\"0\" errors=\"0\"")
   }
+
+  /**
+   * An Android library under AGP 9's built-in Kotlin, which applies no Kotlin plugin: the players
+   * join each variant's Kotlin sources, the release AAR carries both sets, and an Android consumer
+   * compiles against the published coordinates.
+   */
+  @Test
+  fun anAndroidLibraryPublishesBothModesAndAConsumerCompilesThem() {
+    assumeTrue(
+      "an Android SDK (ANDROID_HOME or local.properties) builds the Android library",
+      androidSdk.isNotEmpty() && File(androidSdk).isDirectory,
+    )
+    val repository = temporaryFolder.newFolder("repository")
+    val library = temporaryFolder.newFolder("android-library")
+    library.resolve("settings.gradle.kts").writeText(settings("rc-android-library"))
+    library.resolve("local.properties").writeText(sdkDir())
+    library
+      .resolve("build.gradle.kts")
+      .writeText(
+        """
+        plugins {
+          id("com.android.library") version "$agpVersion"
+          id("org.jetbrains.kotlin.plugin.compose") version "$kotlinVersion"
+          id("ee.schimke.composeai.rc-player-aot") version "$pluginVersion"
+          `maven-publish`
+        }
+
+        group = "com.example"
+        version = "1.0"
+
+        android {
+          namespace = "com.example.rc"
+          compileSdk = $androidCompileSdk
+          defaultConfig { minSdk = 24 }
+          publishing { singleVariant("release") }
+        }
+
+        kotlin { explicitApi() }
+
+        dependencies {
+          api("androidx.compose.foundation:foundation:$androidxComposeVersion")
+        }
+
+        rcAot {
+          documentSets {
+            register("cards") { packageName = "com.example.cards" }
+            register("badge") {
+              packageName = "com.example.badge"
+              compose()
+            }
+          }
+        }
+
+        publishing {
+          publications {
+            register<MavenPublication>("release") { afterEvaluate { from(components["release"]) } }
+          }
+          repositories { maven { url = uri("${repository.invariantSeparatorsPath}") } }
+        }
+        """
+          .trimIndent(),
+      )
+    copyDocument(APPCARD, library.resolve("src/rc/cards"))
+    copyDocument(BUTTON, library.resolve("src/rc/badge"))
+
+    val published = gradle(library, "publish").build()
+    assertEquals(TaskOutcome.SUCCESS, published.task(":generateCardsReleaseRcAot")?.outcome)
+    assertEquals(TaskOutcome.SUCCESS, published.task(":generateBadgeReleaseRcAot")?.outcome)
+
+    val coordinates = repository.resolve("com/example/rc-android-library/1.0")
+    assertContains(
+      coordinates.resolve("rc-android-library-1.0.pom").readText(),
+      "<artifactId>rc-player-compose</artifactId>",
+    )
+    val classes = aarClasses(coordinates.resolve("rc-android-library-1.0.aar"))
+    assertContains(classes, "com/example/cards/AppcardIdealDefaultCompactRcDocument.class")
+    // The compose set's file is `…RcDirect.kt`; match the player's file class either way.
+    assertTrue(classes.any { it.startsWith("com/example/cards/AppcardIdealDefaultCompactRc") })
+    assertTrue(
+      classes.any { it.startsWith("com/example/badge/ButtonFilledIdealDefaultCompactRc") },
+      "the compose set is missing from the AAR: $classes",
+    )
+
+    val consumer = temporaryFolder.newFolder("android-consumer")
+    consumer.resolve("settings.gradle.kts").writeText(settings("rc-android-consumer", repository))
+    consumer.resolve("local.properties").writeText(sdkDir())
+    consumer
+      .resolve("build.gradle.kts")
+      .writeText(
+        """
+        plugins {
+          id("com.android.library") version "$agpVersion"
+          id("org.jetbrains.kotlin.plugin.compose") version "$kotlinVersion"
+        }
+
+        android {
+          namespace = "com.example.consumer"
+          compileSdk = $androidCompileSdk
+          defaultConfig { minSdk = 24 }
+        }
+
+        dependencies { implementation("com.example:rc-android-library:1.0") }
+        """
+          .trimIndent(),
+      )
+    val source = consumer.resolve("src/main/kotlin/com/example/consumer/Both.kt")
+    source.parentFile.mkdirs()
+    source.writeText(
+      """
+      package com.example.consumer
+
+      import androidx.compose.runtime.Composable
+      import androidx.compose.ui.Modifier
+      import com.example.badge.ButtonFilledIdealDefaultCompactRc
+      import com.example.cards.AppcardIdealDefaultCompactRc
+
+      @Composable
+      fun Both() {
+        AppcardIdealDefaultCompactRc(Modifier)
+        ButtonFilledIdealDefaultCompactRc(Modifier)
+      }
+      """
+        .trimIndent(),
+    )
+    val compiled = gradle(consumer, "compileReleaseKotlin").build()
+    assertEquals(TaskOutcome.SUCCESS, compiled.task(":compileReleaseKotlin")?.outcome)
+  }
+
+  private fun sdkDir(): String = "sdk.dir=${File(androidSdk).invariantSeparatorsPath}\n"
+
+  /** The class entries of an AAR's `classes.jar`. */
+  private fun aarClasses(aar: File): Set<String> =
+    ZipFile(aar).use { zip ->
+      val jar = zip.getInputStream(zip.getEntry("classes.jar")).readBytes()
+      ZipInputStream(jar.inputStream()).use { classes ->
+        generateSequence { classes.nextEntry }.map { it.name }.toSet()
+      }
+    }
 
   @Test
   fun aDocumentComposeModeCannotCompileFailsTheBuildByName() {
