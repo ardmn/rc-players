@@ -339,6 +339,11 @@ jobs:
       - name: Test Swift authoring with RemoteState disabled
         if: steps.filter.outputs.required == 'true'
         run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
+      - name: Install Python for the SwiftPM consumer check
+        if: steps.filter.outputs.required == 'true'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3
       - name: Build the staged rc-swift mirror package on Linux
         if: steps.filter.outputs.required == 'true'
         run: |
