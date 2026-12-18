@@ -274,7 +274,28 @@ struct NativeSwiftVisibilityTracker {
     }
   }
 
-  var hasActiveTransition: Bool { tracks.values.contains { $0.timeline != nil } }
+  /// Whether a transition this player draws is playing: a `CUSTOM` side
+  /// (`NativeSwiftVisibilityTimeline.isCustom`). Only such a transition changes what a frame paints
+  /// as it plays, so only it asks a host for continuous frames and keeps a session from reusing its
+  /// last snapshot.
+  var hasDrawnTransition: Bool { tracks.values.contains { $0.timeline?.isCustom == true } }
+
+  /// Whether a transition that is only reported — timed so the component reports the visibility the
+  /// reference does, but not drawn — is over by `timeSeconds`, so that the visibility its component
+  /// reports has changed since it was last resolved.
+  ///
+  /// The reported visibility (`NativeSwiftVisibilityTimeline.presentedVisibility`) holds one value
+  /// from a transition's start until it is done, and then the visibility the component lays out
+  /// with. A snapshot resolved while one plays therefore stays right until the transition ends, and
+  /// a session can reuse it until then instead of resolving every frame; at a time this reports, it
+  /// resolves again, which retires the transition. It is the same test `observe` applies.
+  func endsReportedTransition(by timeSeconds: TimeInterval) -> Bool {
+    tracks.values.contains { track in
+      guard let timeline = track.timeline, !timeline.isCustom else { return false }
+      return timeline.state(elapsedMillis: Float((timeSeconds - track.startSeconds) * 1_000))
+        .isDone
+    }
+  }
 
   /// Records that component `id` asks for `visibility` at `timeSeconds` and returns the transition
   /// it is in, if any, with its state then.
@@ -287,7 +308,8 @@ struct NativeSwiftVisibilityTracker {
   ///
   /// Every animation is timed, so that the visibility the component reports follows the reference
   /// (`NativeSwiftVisibilityTimeline.presentedVisibility`), but only a `CUSTOM` side is drawn
-  /// (`NativeSwiftVisibilityTimeline.isCustom`).
+  /// (`NativeSwiftVisibilityTimeline.isCustom`) and asks for frames (`hasDrawnTransition`); any
+  /// other is resolved again only once it is over (`endsReportedTransition(by:)`).
   mutating func observe(
     id: Int, visibility: Int, spec: NativeSwiftAnimationSpec?, specID: Int?,
     timeSeconds: TimeInterval

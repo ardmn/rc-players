@@ -417,7 +417,10 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
     let values = floats
     let resolvedColors = colors
     // Resolved ahead of the snapshot's other fields: resolving advances the visibility transitions,
-    // and whether one is still playing decides `needsContinuousFrames`.
+    // and whether a drawn one is still playing decides `needsContinuousFrames`. A transition that is
+    // only reported paints nothing as it plays, so it asks for no frames: what it reports changes
+    // once, when it ends, and the next snapshot at or after that time resolves again
+    // (`canReuseStaticSnapshot`).
     let root = try resolve(
       document.root, values: values, colors: resolvedColors, timeSeconds: timeSeconds)
     let snapshot = NativeSwiftDocumentSnapshot(
@@ -437,7 +440,7 @@ public final class NativeSwiftDocumentSession: @unchecked Sendable {
           metadata: texts[area.metadataID])
       },
       needsContinuousFrames: document.needsContinuousFrames || document.hasParticleLoop
-        || particleCompareFired || visibilityTracker.hasActiveTransition || scrollSettles.isSettling
+        || particleCompareFired || visibilityTracker.hasDrawnTransition || scrollSettles.isSettling
         || floatAnimationRuntimes.contains {
           !overriddenFloats.contains($0.key) && $0.value.isAnimating(at: Float(timeSeconds))
         },
