@@ -392,6 +392,7 @@ recorded because the audit report shows them as CMP differences.
 | `core_text_autosize_min_clamped@resize_1` | the `CoreText` is 118×59 | text across about 182 px | 118×59 |
 | `modifier_constraints_in` (every step) | measure version 5, the default for a document that declares none: `width(50).widthIn(100, 200)` is 50 wide and `width(300).widthIn(50, 120)` 300, at x = 50 | 100 and 120 wide: measure version 4, which applies the ranges first | 50 and 300 |
 | `image_layout_sizing_options` (every step) | the same: the bottom row's second box at x = 140, 260 wide | that box's image about 5 px further right, as measure version 4 places it | as the tree |
+| `fitbox_child_visibility` (every step) | measure version 5, the default for a document that declares none: the child's own visibility (an id naming a *text* slot, so `GONE`) makes it no candidate, and the FitBox, with nothing left to show, is `GONE` too (remote-core `FitBoxLayout.measureInnerCompositional`, alpha26 and tip of tree alike) | the FitBox's background and the child, centred: measure version 4, whose `computeSizePriorityFix` adds `OVERRIDE_VISIBLE` to the child it chooses | nothing |
 
 The first row is the recorder's graphics layer; the others look like frames captured before the
 step's change was applied, or at the previous size (the resize case is the View-player recording

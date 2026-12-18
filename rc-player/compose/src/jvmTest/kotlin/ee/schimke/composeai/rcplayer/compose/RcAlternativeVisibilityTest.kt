@@ -33,6 +33,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcFitBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
@@ -142,6 +144,137 @@ class RcAlternativeVisibilityTest {
       scene.close()
     }
   }
+
+  /**
+   * Under measure version 5 remote-core's `FitBoxLayout.measureInnerCompositional` skips an
+   * alternative its own visibility modifier makes GONE: it is no candidate, so the next one that
+   * fits is shown. It used to be chosen anyway, the FitBox overriding its visibility as measure
+   * version 4 does.
+   */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun aCompositionalFitBoxSkipsAnAlternativeThatIsGoneByItsOwnVisibility() =
+    runSkikoComposeUiTest(size = Size(120f, 60f), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) {
+          RcComposePlayer(ownVisibilityFitBox(firstVisibility = GONE), Modifier.fillMaxSize())
+        }
+      }
+      waitForIdle()
+      assertEquals(0, goneOrVisibility(7), "the alternative hidden by its own modifier")
+      assertEquals(1, reportedVisibility(8), "the next one that fits")
+      assertEquals(Size(50f, 60f), reportedBounds(8))
+      val pixels = onRoot().captureToImage().toPixelMap()
+      assertEquals(GREEN_COLOR, pixels[20, 30], "the alternative shown")
+      assertEquals(0f, pixels[80, 30].alpha, "the hidden one is not drawn")
+    }
+
+  /**
+   * Under measure version 5 an INVISIBLE alternative keeps its visibility when it is chosen
+   * (`measureInnerCompositional`: "Preserve base visibility"): it takes its space and draws
+   * nothing. It used to be drawn, made VISIBLE by the FitBox.
+   */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun aCompositionalFitBoxKeepsAnInvisibleAlternativeInvisible() =
+    runSkikoComposeUiTest(size = Size(120f, 60f), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) {
+          RcComposePlayer(ownVisibilityFitBox(firstVisibility = INVISIBLE), Modifier.fillMaxSize())
+        }
+      }
+      waitForIdle()
+      assertEquals(2, reportedVisibility(7), "the chosen alternative stays INVISIBLE")
+      assertEquals(Size(100f, 60f), reportedBounds(7))
+      assertEquals(0, goneOrVisibility(8), "the one after it is not chosen")
+      val pixels = onRoot().captureToImage().toPixelMap()
+      assertEquals(0f, pixels[20, 30].alpha, "an INVISIBLE alternative draws nothing")
+    }
+
+  /**
+   * A FitBox whose only alternative is GONE by its own visibility has nothing to show, so under
+   * measure version 5 it is GONE itself, as `fitbox_child_visibility` has it.
+   */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun aCompositionalFitBoxWhoseOnlyAlternativeIsGoneIsGone() =
+    runSkikoComposeUiTest(size = Size(120f, 60f), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) {
+          RcComposePlayer(
+            ownVisibilityFitBox(firstVisibility = GONE, second = false),
+            Modifier.fillMaxSize(),
+          )
+        }
+      }
+      waitForIdle()
+      assertEquals(0, goneOrVisibility(5), "the FitBox")
+      assertEquals(0, goneOrVisibility(7), "its alternative")
+      assertEquals(0f, onRoot().captureToImage().toPixelMap()[20, 30].alpha)
+    }
+
+  /**
+   * Measure version 4 is unchanged: the FitBox overrides its alternatives' own visibility
+   * (`computeSizePriorityFix` adds `OVERRIDE_VISIBLE` to the one it chooses).
+   */
+  @OptIn(ExperimentalTestApi::class)
+  @Test
+  fun aMeasureVersion4FitBoxOverridesItsAlternativesOwnVisibility() =
+    runSkikoComposeUiTest(size = Size(120f, 60f), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) {
+          RcComposePlayer(
+            ownVisibilityFitBox(firstVisibility = GONE, measureVersion = 4),
+            Modifier.fillMaxSize(),
+          )
+        }
+      }
+      waitForIdle()
+      assertEquals(1, reportedVisibility(7), "chosen and made VISIBLE by the FitBox")
+      assertEquals(RED_COLOR, onRoot().captureToImage().toPixelMap()[20, 30])
+    }
+
+  /**
+   * A 120 px FitBox: a 100 px red alternative whose own visibility reads [firstVisibility], then a
+   * 50 px green one.
+   */
+  private fun ownVisibilityFitBox(
+    firstVisibility: Int,
+    second: Boolean = true,
+    measureVersion: Int? = null,
+  ): RcDocument =
+    RcDocument(
+      RcHeader(
+        RcVersion(1, 0, 0),
+        properties =
+          listOfNotNull(
+            RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(120)),
+            RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(60)),
+            measureVersion?.let {
+              RcHeaderProperty(RcHeader.FEATURE_MEASURE_VERSION, RcHeaderValue.IntValue(it))
+            },
+          ),
+      ),
+      listOf<RcOperation>(
+        RcIntegerConstant(10, firstVisibility),
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcFitBoxLayout(5, 0, horizontalPositioning = 1, verticalPositioning = 4),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f)),
+        RcLayoutContent(6),
+      ) +
+        listOf(
+          RcCanvasLayout(7, 70),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(100f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f)),
+          RcVisibilityModifier(10),
+        ) +
+        square(100f, RED) +
+        listOf(end) +
+        (if (second) canvas(8, width = 50f, color = GREEN) else emptyList()) +
+        listOf(end, end, end, end),
+    )
 
   /**
    * A `FitBox` whose own spec does not animate hands over like AndroidX's: the alternative it gives
@@ -542,6 +675,11 @@ class RcAlternativeVisibilityTest {
       .firstOrNull { it.layoutInfo.isPlaced }
       ?.visibility()
 
+  /** [reportedVisibility], with a component that is not placed at all reported GONE. */
+  @OptIn(ExperimentalTestApi::class)
+  private fun SkikoComposeUiTest.goneOrVisibility(componentId: Int): Int =
+    reportedVisibility(componentId) ?: 0
+
   private fun SemanticsNode.visibility(): Int =
     if (!layoutInfo.isPlaced) 0 else config.getOrElseNullable(RcComponentVisibilityKey) { 1 } ?: 1
 
@@ -632,6 +770,8 @@ class RcAlternativeVisibilityTest {
   private companion object {
     const val RED = 0xffff0000.toInt()
     const val GREEN = 0xff00ff00.toInt()
+    const val GONE = 0
+    const val INVISIBLE = 2
     val RED_COLOR = androidx.compose.ui.graphics.Color(RED)
     val GREEN_COLOR = androidx.compose.ui.graphics.Color(GREEN)
   }

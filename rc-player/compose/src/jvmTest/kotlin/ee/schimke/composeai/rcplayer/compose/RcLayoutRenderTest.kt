@@ -1610,15 +1610,38 @@ class RcLayoutRenderTest {
   }
 
   @Test
-  fun aFitBoxChildsOwnVisibilityModifierDoesNotHideIt() {
-    // `fitbox_child_visibility`: the modifier's id names a *text* slot ("visible"), which resolves
-    // to no integer, and the fallback for an unresolvable id is GONE. A FitBox owns its children's
-    // visibility — it is what marks a branch GONE when nothing fits — so the modifier is ignored
-    // there, as AndroidX's own inspector does.
-    val red = 0xffff0000.toInt()
+  fun aMeasureVersion4FitBoxChildsOwnVisibilityModifierDoesNotHideIt() {
+    // `fitbox_child_visibility`'s document: the modifier's id names a *text* slot ("visible"),
+    // which
+    // resolves to no integer, and the fallback for an unresolvable id is GONE. Under measure
+    // version
+    // 4 a FitBox owns its children's visibility — `computeSizePriorityFix` adds `OVERRIDE_VISIBLE`
+    // to the child it chooses — so the modifier is overridden.
+    val bitmap = renderFitBoxWithAGoneChild(MEASURE_VERSION_4)
+    assertEquals(RED, bitmap.getColor(25, 25), "the FitBox child is visible")
+    assertEquals(0, bitmap.getColor(5, 5), "and the FitBox paints nothing around it")
+  }
+
+  @Test
+  fun aCompositionalFitBoxChildsOwnVisibilityModifierHidesIt() {
+    // The same document under measure version 5, the default for one that declares none:
+    // `measureInnerCompositional` skips a child its own visibility makes GONE, so the FitBox has
+    // nothing to show and is GONE itself, as `fitbox_child_visibility` asserts.
+    val bitmap = renderFitBoxWithAGoneChild(emptyList())
+    assertEquals(0, bitmap.getColor(25, 25), "the FitBox child is gone")
+    assertEquals(0, bitmap.getColor(60, 60), "and so is the FitBox")
+  }
+
+  private fun renderFitBoxWithAGoneChild(properties: List<RcHeaderProperty>): Bitmap {
     val document =
       RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 120, legacyHeight = 120, modern = false),
+        RcHeader(
+          RcVersion(1, 0, 0),
+          properties,
+          legacyWidth = 120,
+          legacyHeight = 120,
+          modern = false,
+        ),
         listOf<RcOperation>(
           RcRootLayout(1),
           RcLayoutContent(2),
@@ -1641,9 +1664,7 @@ class RcLayoutRenderTest {
     try {
       val bitmap = Bitmap().apply { allocN32Pixels(120, 120) }
       check(scene.render().readPixels(bitmap))
-
-      assertEquals(red, bitmap.getColor(25, 25), "the FitBox child is visible")
-      assertEquals(0, bitmap.getColor(5, 5), "and the FitBox paints nothing around it")
+      return bitmap
     } finally {
       scene.close()
     }

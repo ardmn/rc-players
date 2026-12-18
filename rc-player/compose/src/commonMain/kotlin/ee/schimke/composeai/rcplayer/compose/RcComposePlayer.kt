@@ -1573,14 +1573,16 @@ private fun RenderLayoutNodeContent(
   forceGone: Boolean = false,
   /**
    * Ignore the node's own visibility modifier, for the branch of a layout that owns its children's
-   * visibility — a `FitBox` or a `StateLayout`.
+   * visibility — a `StateLayout`, or a measure version 4 `FitBox`.
    *
-   * AndroidX does the same: its inspector resolves a `FitBox`/`StateLayout` child's visibility from
-   * the component itself rather than from the modifier, because the layout is what marks a branch
-   * GONE when it declines to show it. Honouring the modifier there instead made
-   * `fitbox_child_visibility` and `state_layout_child_visibility` report a `visibility: "visible"`
-   * child as gone — the modifier's id names a *text* slot, which resolves to no integer, and the
-   * fallback for an unresolvable id is GONE.
+   * AndroidX does the same: its inspector resolves a `StateLayout` child's visibility from the
+   * component itself rather than from the modifier, because the layout is what marks a branch GONE
+   * when it declines to show it. Honouring the modifier there instead made
+   * `state_layout_child_visibility` report a `visibility: "visible"` child as gone — the modifier's
+   * id names a *text* slot, which resolves to no integer, and the fallback for an unresolvable id
+   * is GONE. A measure version 5 `FitBox` is the exception: remote-core's
+   * `measureInnerCompositional` keeps its alternatives' own visibility, so that same child is GONE
+   * there, and so is the FitBox with nothing else to show (`fitbox_child_visibility`).
    */
   ignoreOwnVisibility: Boolean = false,
   state: RcPlayerState,
@@ -2775,6 +2777,18 @@ private fun RenderLayoutNodeContent(
             node.content.modifiers.visibility?.let {
               androidXVisibility(state.integer(it.visibilityId) ?: 0)
             } ?: 1
+          // Measure version 5 leaves an alternative its own visibility: one its modifier makes GONE
+          // is no candidate, and an INVISIBLE one keeps its space but draws nothing
+          // (remote-core's `FitBoxLayout.measureInnerCompositional`). Measure version 4 overrides
+          // it:
+          // the alternative chosen is VISIBLE, the rest GONE (`computeSizePriorityFix`).
+          val ownVisibility = state.document.header.compositionalMeasure
+          val candidates = children.map { child ->
+            !ownVisibility ||
+              child.modifiers.visibility?.let {
+                androidXVisibility(state.integer(it.visibilityId) ?: 0) != 0
+              } ?: true
+          }
           // The switcher, hoisted out of the measure pass so it reads as ordinary composition: it
           // is
           // called from `subcompose` with the alternative the probe chose.
@@ -2793,7 +2807,7 @@ private fun RenderLayoutNodeContent(
               key(rcStableKey(child.componentId)) {
                 RenderLayoutNode(
                   child,
-                  ignoreOwnVisibility = true,
+                  ignoreOwnVisibility = !ownVisibility,
                   state = state,
                   textMeasurer = textMeasurer,
                   images = images,
@@ -2843,7 +2857,8 @@ private fun RenderLayoutNodeContent(
               }
             val fits =
               probes.indices.firstOrNull { index ->
-                probes[index].maxIntrinsicWidth(maxHeight) <= maxWidth &&
+                candidates[index] &&
+                  probes[index].maxIntrinsicWidth(maxHeight) <= maxWidth &&
                   probes[index].maxIntrinsicHeight(maxWidth) <= maxHeight
               }
             // Nothing fits: the box is GONE, and so is every alternative, as remote-core's
