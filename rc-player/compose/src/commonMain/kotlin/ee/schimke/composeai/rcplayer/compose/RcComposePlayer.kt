@@ -58,6 +58,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -1673,6 +1674,11 @@ private fun RenderLayoutNodeContent(
   // Under inspection, whether an enclosing component is INVISIBLE: see [LocalRcInvisibleAncestor].
   val invisibleAncestor = inspecting && LocalRcInvisibleAncestor.current
   val clicksDeclinedAbove = LocalRcClicksDeclined.current
+  // The values the enclosing component provides, which this one's body replaces only where it
+  // differs from them (see `body`).
+  val invisibleAncestorAbove = LocalRcInvisibleAncestor.current
+  val insetProbeAbove = LocalRcContentInsetProbe.current
+  val pressProbeAbove = LocalRcPressProbe.current
   val componentCoordinates = LocalRcComponentCoordinates.current
   // The modifiers a `StateLayout` actually applies — it drops its own fill and padding, see its
   // branch below. Derived here rather than in the branch so the reported content inset describes
@@ -2907,13 +2913,28 @@ private fun RenderLayoutNodeContent(
   }
   // `shownVisibility` is what the component is shown as, which an exit animation holds at VISIBLE
   // until it has played (see [RcVisibilityTransition]); `visibility` is where it is going.
+  //
+  // The body provides only the locals whose value differs from the one it would replace: providing
+  // an equal value changes nothing a reader sees, but each provided value costs every component a
+  // composition-local map of its own. Outside inspection, and for a component that is shown and has
+  // no scroll of its own, that is none of them. The provider itself stays, so the content's group
+  // does not move when a value starts or stops differing: a component turning INVISIBLE keeps its
+  // subtree's state, as it did when all five were provided.
   val body: @Composable (Modifier, Int) -> Unit = { visibleModifier, shownVisibility ->
     CompositionLocalProvider(
-      LocalRcContentInsetProbe provides insetProbe,
-      LocalRcPressProbe provides pressProbe,
-      LocalRcViewport provides (ownViewport ?: LocalRcViewport.current),
-      LocalRcInvisibleAncestor provides (inspecting && (invisibleAncestor || shownVisibility == 2)),
-      LocalRcClicksDeclined provides (clicksDeclinedAbove || shownVisibility == 2),
+      values =
+        rcChangedLocals(
+          insetProbe = insetProbe,
+          insetProbeAbove = insetProbeAbove,
+          pressProbe = pressProbe,
+          pressProbeAbove = pressProbeAbove,
+          viewport = ownViewport,
+          viewportAbove = parentViewport,
+          invisibleAncestor = inspecting && (invisibleAncestor || shownVisibility == 2),
+          invisibleAncestorAbove = invisibleAncestorAbove,
+          clicksDeclined = clicksDeclinedAbove || shownVisibility == 2,
+          clicksDeclinedAbove = clicksDeclinedAbove,
+        ),
     ) {
       bodyContent(visibleModifier, shownVisibility)
     }
@@ -6001,6 +6022,44 @@ private val LocalRcInvisibleAncestor = compositionLocalOf { false }
  * an inspection seam: it changes what a press does.
  */
 private val LocalRcClicksDeclined = compositionLocalOf { false }
+
+/**
+ * The composition locals a component's body provides: each of the five only when it differs from
+ * the value the enclosing component left (`...Above`), since an equal one changes nothing a reader
+ * sees. The probes compare by identity, as their readers match them by their modifiers; [viewport]
+ * is the component's own scroll viewport, null to keep the enclosing one.
+ */
+private fun rcChangedLocals(
+  insetProbe: RcContentInsetProbe?,
+  insetProbeAbove: RcContentInsetProbe?,
+  pressProbe: RcPressProbe?,
+  pressProbeAbove: RcPressProbe?,
+  viewport: RcViewport?,
+  viewportAbove: RcViewport?,
+  invisibleAncestor: Boolean,
+  invisibleAncestorAbove: Boolean,
+  clicksDeclined: Boolean,
+  clicksDeclinedAbove: Boolean,
+): Array<ProvidedValue<*>> {
+  var count = 0
+  if (insetProbe !== insetProbeAbove) count++
+  if (pressProbe !== pressProbeAbove) count++
+  if (viewport != null && viewport !== viewportAbove) count++
+  if (invisibleAncestor != invisibleAncestorAbove) count++
+  if (clicksDeclined != clicksDeclinedAbove) count++
+  if (count == 0) return NoRcChangedLocals
+  val values = ArrayList<ProvidedValue<*>>(count)
+  if (insetProbe !== insetProbeAbove) values += LocalRcContentInsetProbe provides insetProbe
+  if (pressProbe !== pressProbeAbove) values += LocalRcPressProbe provides pressProbe
+  if (viewport != null && viewport !== viewportAbove) values += LocalRcViewport provides viewport
+  if (invisibleAncestor != invisibleAncestorAbove) {
+    values += LocalRcInvisibleAncestor provides invisibleAncestor
+  }
+  if (clicksDeclined != clicksDeclinedAbove) values += LocalRcClicksDeclined provides clicksDeclined
+  return values.toTypedArray()
+}
+
+private val NoRcChangedLocals: Array<ProvidedValue<*>> = emptyArray()
 
 /** The children a GONE component's subtree holds, its content nodes included. */
 private fun RcLayoutNode.goneSubtreeChildren(): List<RcLayoutNode> =
