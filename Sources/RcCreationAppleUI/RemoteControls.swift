@@ -126,6 +126,8 @@ struct HIGButton: RemoteView {
 /// ```swift
 /// let wifi = RemoteVariable("wifi", default: true)
 /// RemoteToggle("Wi-Fi", isOn: wifi)
+/// // In a view given `@RemoteBinding var isOn: RemoteBool`:
+/// RemoteToggle("Wi-Fi", isOn: $isOn)
 /// ```
 public struct RemoteToggle: RemoteView {
   let title: RemoteString
@@ -134,6 +136,15 @@ public struct RemoteToggle: RemoteView {
   public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
     self.title = title
     self.isOn = isOn
+  }
+
+  /// A switch that reads and flips a value its owner passes. Disfavoured so a reference to
+  /// `init(_:isOn:)` without a type still names the variable init; generic so a client protocol
+  /// still infers its `isOn` type from the variable init.
+  @_disfavoredOverload
+  public init<Value>(_ title: RemoteString, isOn: RemoteBinding<Value>)
+  where Value.RemoteBindingHostValue == Bool {
+    self.init(title, isOn: isOn.variable)
   }
 
   /// The switch's size: iOS's 51 by 31 points, with a 27-point knob.
