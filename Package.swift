@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.1
 //
 // Swift Package Manager distribution for the Remote Compose player's Apple framework (#4068).
 //
@@ -35,11 +35,8 @@ import PackageDescription
 /// Kotlin/Native XCFramework. SwiftPM resolves every declared binary target before compilation, so
 /// a conditional import alone cannot provide this mode.
 ///
-/// Off Apple platforms the package is the document core and its tests alone, Swift but for one
-/// small C target: every other target imports CoreGraphics, CoreText, UIKit or AppKit, and a
-/// remote binary target cannot be resolved there at all. The manifest is compiled for the host, so `os()` decides it. This is
-/// what lets the Linux CI job run `swift test --filter RcNativePlayerCoreTests`, which otherwise
-/// builds every test target in the package, not just the filtered one.
+/// Off Apple platforms the package exposes the document core and authoring targets. The manifest
+/// checks its host so SwiftPM can build the tests without Apple frameworks or a binary target.
 #if os(Linux) || os(Windows)
   let coreOnly = true
 #else
@@ -47,14 +44,13 @@ import PackageDescription
 #endif
 let nativeOnly =
   coreOnly || ProcessInfo.processInfo.environment["RC_COMPOSE_PLAYER_NATIVE_ONLY"] == "1"
+let remoteStateTrait = "RemoteState"
 
 var products: [Product] = [
   .library(name: "RcPlayerAppleFonts", targets: ["RcPlayerAppleFonts"]),
   .library(name: "RcComposePlayerSwiftUI", targets: ["RcComposePlayerSwiftUI"]),
   .library(name: "RcNativePlayerCore", targets: ["RcNativePlayerCore"]),
-  // Authoring `.rc` documents from Swift, in SwiftUI's shape: views, modifiers and stacks. Swift
-  // and one small C target, with no player dependency, so it builds on every platform, Linux
-  // included.
+  // Authoring `.rc` documents from Swift, with no player dependency.
   .library(name: "RcCreation", targets: ["RcCreation"]),
   // Apple's counterparts of AndroidX's remote-foundation and remote-material3, on RcCreation:
   // system colours, symbols, icons and images; then HIG controls and WidgetKit-style widgets.
@@ -104,7 +100,12 @@ var targets: [Target] = [
   // and the script builds compile its sources into the player's module, hence `canImport`.
   .target(name: "RcNumerics"),
   // Writes through the generated bindings: every operation it emits is a `WireOperation`.
-  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime", "RcNumerics"]),
+  .target(
+    name: "RcCreation",
+    dependencies: [
+      "RcWireOperations", "RcNumerics",
+      .target(name: "RcSwiftRuntime", condition: .when(traits: [remoteStateTrait])),
+    ]),
   // RcCreation's state lookup steps on the Swift runtime: strips a type descriptor's pointer
   // authentication, calls enum value witnesses, makes a box unique. In C, as only clang signs and
   // authenticates pointers on arm64e.
@@ -209,13 +210,17 @@ if !nativeOnly {
 }
 
 // Every target compiles in the Swift 6 language mode: complete strict-concurrency checking, with
-// data races as errors. Tools 6.0 defaults to it already; stating it keeps a later tools bump from
+// data races as errors. Stating it keeps a later tools bump from
 // changing the mode silently. It does not move the deployment floor above: the concurrency
 // annotations the sources rely on all back-deploy to iOS 13 and macOS 12.
 let package = Package(
   name: "RcComposePlayer",
   platforms: [.iOS(.v13), .macOS(.v12), .visionOS(.v1)],
   products: products,
+  traits: [
+    .default(enabledTraits: [remoteStateTrait]),
+    .trait(name: remoteStateTrait, description: "View-owned state in RcCreation"),
+  ],
   targets: targets,
   swiftLanguageModes: [.v6]
 )

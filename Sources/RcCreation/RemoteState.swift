@@ -43,6 +43,9 @@ import RcWireOperations
 /// as in SwiftUI, it is never installed: it reads its initial value and writes are dropped. That
 /// is state in an optional, a tuple or a plain struct field, read outside `body`, in a class view
 /// (which SwiftUI refuses to mount), or in a module built with `-disable-reflection-metadata`.
+#if !RemoteState
+  @available(*, unavailable, message: "Enable the 'RemoteState' package trait to use @RemoteState.")
+#endif
 @propertyWrapper
 public struct RemoteState<Value: RemoteBindingValue>: Sendable {
   /// The value the state starts from, which it reads until the writer installs it.
@@ -78,92 +81,139 @@ public struct RemoteState<Value: RemoteBindingValue>: Sendable {
     guard let slot else { return RemoteBinding(initialValue, owner: .uninstalled) }
     return RemoteBinding(storedValue(slot), owner: .state(slot))
   }
-}
 
-extension RemoteState where Value == RemoteBool {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var isOn = false`.
-  public init(wrappedValue: RemoteBool, fileID: String = #fileID, line: Int = #line) {
+  public init(wrappedValue: Value, fileID: String = #fileID, line: Int = #line)
+  where Value == RemoteBool {
     self.init(
       wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteBool.init(state:))
   }
-}
 
-extension RemoteState where Value == RemoteInt {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var count = 0`.
-  public init(wrappedValue: RemoteInt, fileID: String = #fileID, line: Int = #line) {
+  public init(wrappedValue: Value, fileID: String = #fileID, line: Int = #line)
+  where Value == RemoteInt {
     self.init(
       wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteInt.init(state:))
   }
-}
 
-extension RemoteState where Value == RemoteFloat {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var level = 0.5`.
   ///
   /// Disfavoured so that an integer literal (`= 0`) makes a ``RemoteInt``, as Swift's own
   /// default literal type would.
   @_disfavoredOverload
-  public init(wrappedValue: RemoteFloat, fileID: String = #fileID, line: Int = #line) {
+  public init(wrappedValue: Value, fileID: String = #fileID, line: Int = #line)
+  where Value == RemoteFloat {
     self.init(
       wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteFloat.init(state:))
   }
-}
 
-extension RemoteState where Value == RemoteString {
   /// Storage that starts as `wrappedValue` in each insertion: `@RemoteState var name = "Home"`.
-  public init(wrappedValue: RemoteString, fileID: String = #fileID, line: Int = #line) {
+  public init(wrappedValue: Value, fileID: String = #fileID, line: Int = #line)
+  where Value == RemoteString {
     self.init(
       wrappedValue, initialAtLoad: RemoteStateInitial.atLoad(_:in:),
       fileID: fileID, line: line, storedValue: RemoteString.init(state:))
   }
 }
 
-/// A property the writer gives storage in each insertion of its owner, found by its type as
-/// SwiftUI's `DynamicPropertyCache` finds a `DynamicProperty`.
-protocol RemoteStateProperty {
-  /// Gives the property at `field` new storage declared by `writer`.
-  static func install(at field: UnsafeMutableRawPointer, by writer: RemoteWriter)
-    throws(RemoteEncodingError)
-}
-
-extension RemoteState: RemoteStateProperty {
-  static func install(at field: UnsafeMutableRawPointer, by writer: RemoteWriter)
-    throws(RemoteEncodingError)
-  {
-    let state = field.assumingMemoryBound(to: Self.self)
-    let declaredAt = state.pointee.declaredAt
-    guard let initial = try state.pointee.initialAtLoad(state.pointee.initialValue, writer) else {
-      throw RemoteEncodingError.computedInitialState(declaredAt: declaredAt)
-    }
-    let wireID = try writer.declareStateSlot(declaredAt: declaredAt) {
-      (id) throws(RemoteEncodingError) in
-      try initial.declaration(id: id)
-    }
-    state.pointee.slot = RemoteStateSlot(
-      wireID: wireID, owner: writer.stateOwner, declaredAt: declaredAt, initial: initial)
+#if RemoteState
+  /// A property the writer gives storage in each insertion of its owner, found by its type as
+  /// SwiftUI's `DynamicPropertyCache` finds a `DynamicProperty`.
+  protocol RemoteStateProperty {
+    /// Gives the property at `field` new storage declared by `writer`.
+    static func install(at field: UnsafeMutableRawPointer, by writer: RemoteWriter)
+      throws(RemoteEncodingError)
   }
-}
+
+  extension RemoteState: RemoteStateProperty {
+    static func install(at field: UnsafeMutableRawPointer, by writer: RemoteWriter)
+      throws(RemoteEncodingError)
+    {
+      let state = field.assumingMemoryBound(to: Self.self)
+      let declaredAt = state.pointee.declaredAt
+      guard let initial = try state.pointee.initialAtLoad(state.pointee.initialValue, writer) else {
+        throw RemoteEncodingError.computedInitialState(declaredAt: declaredAt)
+      }
+      let wireID = try writer.declareStateSlot(declaredAt: declaredAt) {
+        (id) throws(RemoteEncodingError) in
+        try initial.declaration(id: id)
+      }
+      state.pointee.slot = RemoteStateSlot(
+        wireID: wireID, owner: writer.stateOwner, declaredAt: declaredAt, initial: initial)
+    }
+  }
+
+  extension RemoteWriter {
+    /// The ids AndroidX keeps state under: it drops a write to any id from this on (androidx
+    /// 4cd983e9, Limits.java:39 `MAX_STATE_DATA`, RemoteComposeState.java:295, 347).
+    static let stateIDLimit: Int32 = 10_000
+
+    /// The id of new unnamed ``RemoteState`` storage, declared as `declaration` makes it for that id;
+    /// refused, naming `declaredAt`, where AndroidX would not keep it.
+    func declareStateSlot(
+      declaredAt: String, _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
+    ) throws(RemoteEncodingError) -> Int32 {
+      guard nextDataID < Self.stateIDLimit else {
+        throw RemoteEncodingError.stateBeyondIDLimit(declaredAt: declaredAt, id: nextDataID)
+      }
+      let slotID = newDataID()
+      declare(try declaration(slotID))
+      return slotID
+    }
+
+    /// Gives each ``RemoteState`` stored in `owner` new storage for this insertion, as SwiftUI
+    /// installs a view's state: by field offset, so two fields holding copies of one wrapper stay
+    /// two states, and a custom `Mirror` plays no part.
+    func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {
+      let layout = stateFieldCache.layout(of: Owner.self)
+      try withUnsafeMutablePointer(to: &owner) { (owner) throws(RemoteEncodingError) in
+        try layout.install(in: UnsafeMutableRawPointer(owner), of: Owner.self, by: self)
+      }
+    }
+
+  }
+
+  extension RemoteEncodingError {
+    /// A ``RemoteState`` whose storage would get `id`, past the ids AndroidX keeps state under.
+    static func stateBeyondIDLimit(declaredAt: String, id: Int32) -> Self {
+      .unsupportedContent(
+        "RemoteState declared at \(declaredAt) needs storage id \(id), past the "
+          + "\(RemoteWriter.stateIDLimit) ids a player keeps state under")
+    }
+
+    /// A ``RemoteState`` whose initial value reads a time-varying value, which no document
+    /// operation captures once at load.
+    static func computedInitialState(declaredAt: String) -> Self {
+      .unsupportedContent(
+        "RemoteState declared at \(declaredAt) starts from a time-varying value (the clock, a "
+          + "canvas's size or a scroll position) that no document operation captures at load")
+    }
+  }
+
+  /// The ``RemoteState`` fields of each type one writer has installed, read once from metadata.
+  final class RemoteStateFieldCache {
+    private var layoutsByType: [ObjectIdentifier: RemoteStateLayout] = [:]
+
+    /// Where `type` keeps its ``RemoteState`` properties.
+    func layout(of type: Any.Type) -> RemoteStateLayout {
+      let key = ObjectIdentifier(type)
+      if let cached = layoutsByType[key] { return cached }
+      let layout = RemoteStateLayout(of: type)
+      layoutsByType[key] = layout
+      return layout
+    }
+  }
+
+#else
+  extension RemoteWriter {
+    func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {}
+  }
+#endif
 
 extension RemoteWriter {
-  /// The ids AndroidX keeps state under: it drops a write to any id from this on (androidx
-  /// 4cd983e9, Limits.java:39 `MAX_STATE_DATA`, RemoteComposeState.java:295, 347).
-  static let stateIDLimit: Int32 = 10_000
-
-  /// The id of new unnamed ``RemoteState`` storage, declared as `declaration` makes it for that id;
-  /// refused, naming `declaredAt`, where AndroidX would not keep it.
-  func declareStateSlot(
-    declaredAt: String, _ declaration: (Int32) throws(RemoteEncodingError) -> WireOperation
-  ) throws(RemoteEncodingError) -> Int32 {
-    guard nextDataID < Self.stateIDLimit else {
-      throw RemoteEncodingError.stateBeyondIDLimit(declaredAt: declaredAt, id: nextDataID)
-    }
-    let slotID = newDataID()
-    declare(try declaration(slotID))
-    return slotID
-  }
-
   /// Writes the `body` of a copy of `view` that holds this insertion's ``RemoteState`` storage.
   func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
     var inserted = view
@@ -172,16 +222,6 @@ extension RemoteWriter {
       try write(maker.body(installingStatesBy: self))
     } else {
       try write(inserted.body)
-    }
-  }
-
-  /// Gives each ``RemoteState`` stored in `owner` new storage for this insertion, as SwiftUI
-  /// installs a view's state: by field offset, so two fields holding copies of one wrapper stay
-  /// two states, and a custom `Mirror` plays no part.
-  func installStates<Owner>(in owner: inout Owner) throws(RemoteEncodingError) {
-    let layout = stateFieldCache.layout(of: Owner.self)
-    try withUnsafeMutablePointer(to: &owner) { (owner) throws(RemoteEncodingError) in
-      try layout.install(in: UnsafeMutableRawPointer(owner), of: Owner.self, by: self)
     }
   }
 
@@ -223,35 +263,6 @@ extension RemoteEncodingError {
   /// that installed it.
   static func stateFromAnotherDocument(declaredAt: String) -> Self {
     .unsupportedContent("RemoteState declared at \(declaredAt) was installed by another document")
-  }
-
-  /// A ``RemoteState`` whose storage would get `id`, past the ids AndroidX keeps state under.
-  static func stateBeyondIDLimit(declaredAt: String, id: Int32) -> Self {
-    .unsupportedContent(
-      "RemoteState declared at \(declaredAt) needs storage id \(id), past the "
-        + "\(RemoteWriter.stateIDLimit) ids a player keeps state under")
-  }
-
-  /// A ``RemoteState`` whose initial value reads a time-varying value, which no document
-  /// operation captures once at load.
-  static func computedInitialState(declaredAt: String) -> Self {
-    .unsupportedContent(
-      "RemoteState declared at \(declaredAt) starts from a time-varying value (the clock, a "
-        + "canvas's size or a scroll position) that no document operation captures at load")
-  }
-}
-
-/// The ``RemoteState`` fields of each type one writer has installed, read once from metadata.
-final class RemoteStateFieldCache {
-  private var layoutsByType: [ObjectIdentifier: RemoteStateLayout] = [:]
-
-  /// Where `type` keeps its ``RemoteState`` properties.
-  func layout(of type: Any.Type) -> RemoteStateLayout {
-    let key = ObjectIdentifier(type)
-    if let cached = layoutsByType[key] { return cached }
-    let layout = RemoteStateLayout(of: type)
-    layoutsByType[key] = layout
-    return layout
   }
 }
 

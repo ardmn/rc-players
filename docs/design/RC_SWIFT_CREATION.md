@@ -263,10 +263,14 @@ name.
   seed's value at load, as no document operation captures a value at insertion.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
   bindings. It also depends on `RcNumerics`, the players' number formatting and arithmetic, which
-  a state's initial value folds with, and on the C target `RcSwiftRuntime`, which does the state
-  lookup's runtime steps: it strips a type descriptor's pointer authentication, calls enum value
-  witnesses and makes an indirect payload's box unique, which needs clang on arm64e. The native
-  player core still has its own decoder; moving it onto the bindings is its own change.
+  a state's initial value folds with. The default SwiftPM trait `RemoteState` adds the C target
+  `RcSwiftRuntime` for state lookup, including pointer authentication and enum value witnesses.
+  SwiftPM builds that target with the consuming toolchain. The lookup uses Swift runtime metadata
+  layouts, which are not a stable ABI across Linux toolchain versions. Modules that declare state
+  need reflection metadata. Compiling them with `-disable-reflection-metadata` leaves their state
+  uninstalled, so reads use the initial value and writes are dropped. Disabling the trait makes
+  `@RemoteState` unavailable at compile time and removes `RcCreation`'s C dependency. The native
+  player core still has its own decoder.
 
 ## Verification
 

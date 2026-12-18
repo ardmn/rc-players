@@ -31,8 +31,10 @@ package final class RemoteWriter {
   var variableDeclarations: [String: VariableDeclaration] = [:]
   /// This writer's identity in the ``RemoteState`` storage it declares, which other writers refuse.
   let stateOwner = RemoteStateOwner()
-  /// Where each type written so far keeps its ``RemoteState`` properties.
-  let stateFieldCache = RemoteStateFieldCache()
+  #if RemoteState
+    /// Where each type written so far keeps its ``RemoteState`` properties.
+    let stateFieldCache = RemoteStateFieldCache()
+  #endif
 
   /// What a variable was declared as: its kind and its default. Two uses of one name must agree on
   /// both, so an `Int` 1 and a `Double` 1 are different declarations.

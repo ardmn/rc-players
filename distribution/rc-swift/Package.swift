@@ -1,4 +1,4 @@
-// swift-tools-version:6.0
+// swift-tools-version:6.1
 //
 // Source-only distribution of the Remote Compose native player and Creation APIs, synced from
 // https://github.com/yschimke/rc-players on every release.
@@ -7,6 +7,8 @@
 // binary target, so SwiftPM resolves it without downloading the Compose Multiplatform framework
 // and works on Linux as well as Apple platforms.
 import PackageDescription
+
+let remoteStateTrait = "RemoteState"
 
 #if os(Linux) || os(Windows)
   let coreOnly = true
@@ -29,7 +31,12 @@ var targets: [Target] = [
   .target(name: "RcNativePlayerCore", dependencies: ["RcNumerics"]),
   .target(name: "RcWireOperations"),
   .target(name: "RcSwiftRuntime"),
-  .target(name: "RcCreation", dependencies: ["RcWireOperations", "RcSwiftRuntime", "RcNumerics"]),
+  .target(
+    name: "RcCreation",
+    dependencies: [
+      "RcWireOperations", "RcNumerics",
+      .target(name: "RcSwiftRuntime", condition: .when(traits: [remoteStateTrait])),
+    ]),
   .target(name: "RcCreationFoundation", dependencies: ["RcCreation"]),
   .target(name: "RcCreationAppleUI", dependencies: ["RcCreation", "RcCreationFoundation"]),
 ]
@@ -56,6 +63,10 @@ let package = Package(
   name: "RcSwift",
   platforms: [.iOS(.v13), .macOS(.v12), .visionOS(.v1)],
   products: products,
+  traits: [
+    .default(enabledTraits: [remoteStateTrait]),
+    .trait(name: remoteStateTrait, description: "View-owned state in RcCreation"),
+  ],
   targets: targets,
   swiftLanguageModes: [.v6]
 )

@@ -115,6 +115,7 @@ jobs:
               distribution/native-uikit \
               distribution/rc-swift \
               scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
               scripts/publish-rc-swift.sh \
               build.gradle.kts \
               settings.gradle.kts \
@@ -323,6 +324,7 @@ jobs:
               Tests/RcWireOperationsTests \
               distribution/rc-swift \
               scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
               scripts/rc-catalog-corpus/corpus
           then
             required=false
@@ -334,6 +336,9 @@ jobs:
           swift test
           --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationHostTests|RcWireOperationsTests'
           --skip NativeSwiftFuzzTests
+      - name: Test Swift authoring with RemoteState disabled
+        if: steps.filter.outputs.required == 'true'
+        run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
       - name: Build the staged rc-swift mirror package on Linux
         if: steps.filter.outputs.required == 'true'
         run: |
@@ -342,6 +347,7 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           scripts/stage-rc-swift-repo.sh "$work/rc-swift"
           swift build --package-path "$work/rc-swift"
+          python3 scripts/check-rc-swift-traits.py "$work/rc-swift"
 
   # The Linux lane: everything that does not need a Mac. The JVM cuts of the whole player stack,
   # both vendored players, and the build-only fixture generators.
@@ -841,6 +847,14 @@ jobs:
         env:
           RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
         run: swift test --skip NativeSwiftFuzzTests
+      - name: Test Swift authoring with RemoteState disabled
+        env:
+          RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
+        run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
+      - name: Test RemoteState traits from a SwiftPM consumer
+        env:
+          RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
+        run: python3 scripts/check-rc-swift-traits.py "$PWD"
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
       # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
