@@ -1549,7 +1549,12 @@ private constructor(
   public fun applyImageAttribute(operation: RcImageAttribute) {
     val bitmap =
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
-    val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
+    // A host image (`RcNamedValue.Image`) replaces the bitmap whatever size the document declared,
+    // as AndroidX's `overrideData` resizes the `BitmapData` to the bitmap it is given.
+    val loaded =
+      loadedImageSizes[operation.imageId]?.takeIf {
+        bitmap.hasPlaceholderSize() || operation.imageId in imageOverrides
+      }
     updateFloat(
       id = operation.outId,
       value =
@@ -1567,7 +1572,8 @@ private constructor(
    * Records the decoded size of bitmap [imageId], once the renderer has it. A URL or file bitmap is
    * declared with a placeholder size — 1 x 1, or 0 x 0 for any encoding — so until then
    * `ImageAttribute` can only report the placeholder; afterwards it reports the image's own size,
-   * as AndroidX does once its loader updates the `BitmapData`.
+   * as AndroidX does once its loader updates the `BitmapData`. A host image set by name reports its
+   * own size too, whatever the document declared.
    */
   public fun setLoadedImageSize(imageId: Int, width: Int, height: Int) {
     loadedImageSizes[imageId] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
