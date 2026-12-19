@@ -1129,6 +1129,7 @@ final class ee.schimke.composeai.rccreation.compose.state/DecimalFormatSymbols {
 
 final class ee.schimke.composeai.rccreation.compose.state/MeshExpressionLowering { // ee.schimke.composeai.rccreation.compose.state/MeshExpressionLowering|null[0]
     constructor <init>(ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState) // ee.schimke.composeai.rccreation.compose.state/MeshExpressionLowering.<init>|<init>(ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState){}[0]
+    constructor <init>(ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState, kotlin/Function1<kotlin/FloatArray, kotlin/Boolean>) // ee.schimke.composeai.rccreation.compose.state/MeshExpressionLowering.<init>|<init>(ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState;kotlin.Function1<kotlin.FloatArray,kotlin.Boolean>){}[0]
 
     final val base // ee.schimke.composeai.rccreation.compose.state/MeshExpressionLowering.base|{}base[0]
         final fun <get-base>(): ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState // ee.schimke.composeai.rccreation.compose.state/MeshExpressionLowering.base.<get-base>|<get-base>(){}[0]

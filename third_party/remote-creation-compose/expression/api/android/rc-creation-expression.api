@@ -489,6 +489,7 @@ public final class ee/schimke/composeai/rccreation/compose/state/DecimalFormatSy
 public final class ee/schimke/composeai/rccreation/compose/state/MeshExpressionLowering {
 	public static final field $stable I
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;)V
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;Lkotlin/jvm/functions/Function1;)V
 	public final fun combine ([Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;[F)[F
 	public final fun getBase ()Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;
 	public final fun lower (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)[F

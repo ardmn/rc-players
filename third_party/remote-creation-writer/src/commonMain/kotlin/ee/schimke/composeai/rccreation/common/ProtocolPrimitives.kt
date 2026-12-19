@@ -349,6 +349,13 @@ public class AnimatedFloatExpression {
     public val FRACT: Float = op(53)
     public val PINGPONG: Float = op(54)
     public val NOP: Float = op(55)
+    // LOCAL PATCH (rc-players): a particle comparison's selectors, for `particlesComparison`.
+    /** After a particle variable in a two-particle comparison: the first particle's value. */
+    public val CMD1: Float = op(64)
+    /** After a particle variable in a two-particle comparison: the second particle's value. */
+    public val CMD2: Float = op(65)
+    public val CMD3: Float = op(66)
+    public val CMD4: Float = op(67)
     public val VAR1: Float = op(70)
     public val VAR2: Float = op(71)
     public val VAR3: Float = op(72)
