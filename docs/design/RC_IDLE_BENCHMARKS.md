@@ -52,8 +52,12 @@ close to zero as can be measured in a benchmark build.**
 
 - **`rc:frame`** (`rc-player.frame`) wraps the whole document pass for one frame: beginFrame, then
   evaluate, then draw. Every per-frame span already in the player nests under it.
-- **`rc:wake/<reason>`** is an instant emitted just before the frame, naming the loop that asked
-  for it. The reasons come from the table above: `first`, `continuous`, `floatAnimation`,
+- **`rc:wake/<reason>`** is an instant emitted **when a scheduling loop resumes**: on return from
+  its `delay` or `withFrameNanos`, before any early-exit check. It names the loop. A resumption that
+  then exits without asking for a frame still leaves its instant. One case already exists: the
+  second-tick loop breaks after `QUIET_TICKS_BEFORE_IDLE` and asks for no frame. So wakes that
+  produce no frame are countable. A frame that follows is tied to its wake by the nearest preceding
+  instant on the same thread, or by the `reason` argument on `rc:frame`. The reasons come from the table above: `first`, `continuous`, `floatAnimation`,
   `secondTick`, `wakeInterval`, `nextFrame`, `namedValue`, `hostChange`, `repaint`, `input`,
   `resize`. There is also `external`: a frame Compose gave us that no player loop requested, such
   as a parent recomposition.
@@ -130,8 +134,16 @@ The design follows six rules.
    10,000 idle frames with tracing off, then assert that
    `ThreadMXBean.getThreadAllocatedBytes` grew by 0 bytes inside `rc:frame`, and that the frame cost
    matches `main` within the noise band.
-4. **Release builds can remove it entirely.** The gate is a method, `RcPerf.isCounting()`, so R8
-   can fold it. `:rc-player-trace` publishes an **opt-in** keep-rules file, `rc-player-no-trace.pro`,
+4. **Release builds can remove it entirely.** Today `RcTrace.begin`, `instant` and `counter` each
+   read `recorder` and call `RcTracePlatform.isEnabled` directly, without going through
+   `RcTrace.isEnabled`. A rule on `isEnabled` alone would therefore strip nothing. P0 changes that so
+   there is **one foldable gate**, `RcTrace.isActive(): Boolean` (`recorder != null ||
+   RcTracePlatform.anyEnabled()`), checked first by every emission entry point:
+   - `rcTrace` becomes `if (!RcTrace.isActive()) return block()` before it reaches `begin`;
+   - `begin`, `instant` and `counter` return immediately when the gate is false;
+   - `RcPerf.isCounting()` is `RcTrace.isActive() && <frame.stats enabled>`.
+
+   The per-category checks stay, but only behind that gate. `:rc-player-trace` publishes an **opt-in** keep-rules file, `rc-player-no-trace.pro`,
    that apps add to their release build type:
 
    ```proguard
@@ -139,11 +151,14 @@ The design follows six rules.
      boolean isCounting() return false;
    }
    -assumevalues class ee.schimke.composeai.rcplayer.trace.RcTrace {
-     boolean isEnabled(java.lang.String) return false;
+     boolean isActive() return false;
    }
    ```
 
-   R8 then removes every counting branch and span body as dead code. It is opt-in, not a consumer
+   R8 then removes every counting branch and every span/instant/counter emission as dead code. The
+   release dex check in item 4 verifies this against the real emission path: it looks for no
+   `RcTracePlatform` or `RcTraceRecorder` references at `rcTrace` call sites. A test that only checks
+   the gate method would not catch a missed path. It is opt-in, not a consumer
    rule, because a consumer rule would also apply to the `benchmark` build type. That build type is
    minified too (Macrobenchmark requires non-debuggable, release-like builds), and a consumer rule
    cannot be undone there. Without the rule, the residual cost is the current one: one static
@@ -284,16 +299,21 @@ that applied it. It ignores frames that the face's baseline cadence would have d
 update's own frames stop. An update that is applied in a single frame settles in that frame's
 duration, not NULL.
 
+Each frame is classified by the `reason` recorded **on that frame**, not by whichever wake instant
+happens to fall in a window before it. Otherwise, at 60 Hz, the next baseline `continuous` frame
+would be attributed to the preceding update. Where the tracer has no slice arguments (§2.1
+fallback), the player emits a monotonically increasing `rc:frameId` counter on both the wake and
+the frame, and the query joins on that id instead of on time.
+
 ```sql
 WITH events AS (
   SELECT ts FROM slice WHERE name = 'rc:event/namedValue'
 ),
-update_frames AS (           -- frames whose wake reason is the update or what it set moving
+update_frames AS (           -- frames whose OWN recorded reason is the update or what it set moving
   SELECT f.ts, f.dur FROM slice f
-  JOIN slice w ON w.name IN ('rc:wake/namedValue', 'rc:wake/hostChange',
-                             'rc:wake/floatAnimation', 'rc:wake/nextFrame')
-              AND w.ts BETWEEN f.ts - 20e6 AND f.ts
+  JOIN args r ON r.arg_set_id = f.arg_set_id AND r.key = 'debug.reason'
   WHERE f.name = 'rc:frame'
+    AND r.string_value IN ('namedValue', 'hostChange', 'floatAnimation', 'nextFrame')
 )
 SELECT e.ts,
        (SELECT MAX(u.ts + u.dur) FROM update_frames u
@@ -464,7 +484,7 @@ milliwatts.
 
 - **Trace args.** Does `androidx.tracing` 2.x's `Tracer` expose per-slice debug args on the JVM and
   Android back ends we use? If it does not, §2.1 falls back to same-timestamp counters, and the SQL
-  joins on `ts` instead of `arg_set_id`.
+  joins on the `rc:frameId` counter instead of `arg_set_id`.
 - **Coverage of production watch faces.** On a real watch, a published RC/WFF face is rendered by
   the system, not by this player. Lanes A and B bound *our* players. Only a system Perfetto trace
   on a device shows the production renderer. Lane C's queries need only the span names *we* emit,
