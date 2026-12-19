@@ -50,6 +50,22 @@ class RcFrameWorkCountersTest {
     assertEquals(setOf(0L), misses.drop(1).toSet(), "misses per frame: $misses")
   }
 
+  /** Two players in one scene each report their own work, never the other's or the sum. */
+  @Test
+  fun playersSharingASceneCountTheirOwnWork() {
+    val run =
+      RcIdleHarness.run(
+        RcIdleFixtures.secondsFace,
+        durationMillis = 5_000,
+        height = 20,
+        alongside = RcIdleFixtures.labelledSecondsFace,
+      )
+    val ops = run.counterValues(RcFrameStats.OPS_EXECUTED)
+
+    assertEquals(setOf(2L, 5L), ops.toSet(), "ops per sample: $ops")
+    assertEquals(ops.count { it == 2L }, ops.count { it == 5L }, "ops per sample: $ops")
+  }
+
   @Test
   fun aComplicationUpdateIsOneNamedValueWrite() {
     val name = RcIdleFixtures.COMPLICATION_NAME

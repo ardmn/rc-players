@@ -48,6 +48,7 @@ internal object RcIdleHarness {
     steps: List<Step> = emptyList(),
     width: Int = document.header.width.coerceAtLeast(1),
     height: Int = document.header.height.coerceAtLeast(1),
+    alongside: RcDocument? = null,
   ): RcIdleRun {
     val scheduler = TestCoroutineScheduler()
     val time = VirtualTimeSource(startEpochMillis) { scheduler.currentTime }
@@ -59,7 +60,15 @@ internal object RcIdleHarness {
     val scene =
       ImageComposeScene(width, height, Density(1f), StandardTestDispatcher(scheduler)) {
         CompositionLocalProvider(LocalRcTimeSource provides time) {
-          RcComposePlayer(document, namedValues = namedValues)
+          if (alongside == null) {
+            RcComposePlayer(document, namedValues = namedValues)
+          } else {
+            // Two players in one scene, as the cards of a feed share one.
+            androidx.compose.foundation.layout.Column {
+              RcComposePlayer(document, namedValues = namedValues)
+              RcComposePlayer(alongside)
+            }
+          }
         }
       }
     try {

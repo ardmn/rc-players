@@ -32,6 +32,7 @@ internal class RcFrameScheduleTrace {
   // publishes the earliest, since that is when the player next wakes.
   private val deadlines = LongArray(WAKE_SOURCES) { Long.MAX_VALUE }
   private var namedValueObserved = false
+  private var stats: RcFrameStats? = null
 
   fun wake(reason: String) {
     if (!RcTrace.isEnabled(RcTraceCategory.FRAME)) return
@@ -79,10 +80,25 @@ internal class RcFrameScheduleTrace {
       RcFrameStats.current = null
       return
     }
-    RcFrameStats.beginFrame()
+    // This player's frame starts: what it does next in this composition or draw counts as its own.
+    RcFrameStats.current = workStats()
     frameId += 1
     RcTrace.frame(pendingReason, epochMillis, frameId)
     pendingReason = RcFrameReason.EXTERNAL
+  }
+
+  /**
+   * The player's own work counts ([RcFrameStats]), made the first time something listens; `null`
+   * while nothing does.
+   */
+  fun workStats(): RcFrameStats? {
+    if (!RcTrace.isEnabled(RcTraceCategory.FRAME)) return null
+    return stats ?: RcFrameStats().also { stats = it }
+  }
+
+  /** The player's root has drawn: its counts for the frame are emitted, and start again. */
+  fun endFrame() {
+    stats?.endFrame()
   }
 
   /** The player's clock-read classification: 0 none, 1 every second, 2 continuous. */

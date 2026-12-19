@@ -158,10 +158,12 @@ class RcIdleBudgetTest {
         trace.clockReads(i and 1)
         trace.nextWake(RcFrameScheduleTrace.SECOND_TICK, i.toLong())
         RcTrace.counter(RcTraceCategory.FRAME, "rc:opsExecuted", i.toLong())
-        // The counting sites: a static read and a branch never taken, then the frame's end.
-        val stats = RcFrameStats.current
-        if (stats != null) stats.opsExecuted++
-        RcFrameStats.endFrame()
+        // The counting sites: a static read and a branch never taken, around the root's draw.
+        RcFrameStats.counting(trace.workStats()) {
+          val stats = RcFrameStats.current
+          if (stats != null) stats.opsExecuted++
+        }
+        trace.endFrame()
         rcTrace(RcTraceCategory.FRAME, "rc:drawRoot") { i }
       }
     }

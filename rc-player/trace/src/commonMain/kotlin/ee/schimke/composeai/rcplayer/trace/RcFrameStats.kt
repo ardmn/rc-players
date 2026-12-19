@@ -1,23 +1,26 @@
 package ee.schimke.composeai.rcplayer.trace
 
 import kotlin.jvm.JvmField
-import kotlin.jvm.JvmStatic
 
 /**
- * The work one document frame did, counted while something listens to [RcTraceCategory.FRAME] and
- * emitted as counter samples when the frame ends. See `docs/design/RC_IDLE_BENCHMARKS.md` §2.2.
+ * The work one player's document frame did, counted while something listens to
+ * [RcTraceCategory.FRAME] and emitted as counter samples when the frame ends. See
+ * `docs/design/RC_IDLE_BENCHMARKS.md` §2.2.
  *
- * Player instrumentation rather than an API for hosts: the player's modules count into [current]
- * and the player calls [beginFrame] and [endFrame]; a host reads the counters from a trace or an
- * [RcTraceRecorder].
+ * Player instrumentation rather than an API for hosts. Each player owns one, made the first time
+ * something listens, and makes it [current] around its own work (with [counting]: its frame's
+ * start, its root draw, a host value it applies); the player's modules count into [current], and
+ * the player calls [endFrame] once its root has drawn. Players that share a scene, or one embedded
+ * in another, so each count their own work: the samples of several players share the counters'
+ * names, interleaved in time. A host reads them from a trace or an [RcTraceRecorder].
  *
- * **What it costs.** [current] is `null` unless the gate ([RcTrace.isEnabled]) was on when the
- * frame began, so with nothing listening each counting site is one static read and a branch that is
- * never taken, and nothing allocates. A loop reads [current] once into a local, not once per step.
- * The R8 rule that folds the gate (`rc-player/trace/rc-player-no-trace.pro`) leaves [current] only
- * ever assigned `null`, so the counting branches go with it.
+ * **What it costs.** [current] is `null` unless the gate ([RcTrace.isEnabled]) is on, so with
+ * nothing listening each counting site is one static read and a branch that is never taken, and
+ * nothing allocates. A loop reads [current] once into a local, not once per step. The R8 rule that
+ * folds the gate (`rc-player/trace/rc-player-no-trace.pro`) leaves [current] only ever assigned
+ * `null`, so the counting branches go with it.
  */
-public class RcFrameStats private constructor() {
+public class RcFrameStats {
   /** Operations the draw stream walked, containers and loop iterations included. */
   @JvmField public var opsExecuted: Int = 0
 
@@ -42,10 +45,13 @@ public class RcFrameStats private constructor() {
   /** Host values written into the document. */
   @JvmField public var namedValueWrites: Int = 0
 
-  // The text layouts handed out lately, by identity: a layout cache hands the same object back, so
-  // one seen before was a hit. Sized above Compose's own cache, so its hits are all seen.
+  // The text layouts handed out lately, by identity, with when each was last seen: a layout cache
+  // hands the same object back, so one seen before was a hit. The least recently seen makes way for
+  // a new one, so a layout reused every frame stays, however many others come and go. Sized above
+  // Compose's own cache, so its hits are all seen.
   private val recentLayouts = arrayOfNulls<Any>(RECENT_LAYOUTS)
-  private var nextLayout = 0
+  private val lastSeen = LongArray(RECENT_LAYOUTS)
+  private var requests = 0L
 
   /**
    * Counts one text layout request, whose result's layout is [layout]: the object a layout cache
@@ -53,10 +59,26 @@ public class RcFrameStats private constructor() {
    */
   public fun textMeasured(layout: Any) {
     textMeasures++
-    for (recent in recentLayouts) if (recent === layout) return
+    requests++
+    var oldest = 0
+    for (index in recentLayouts.indices) {
+      if (recentLayouts[index] === layout) {
+        lastSeen[index] = requests
+        return
+      }
+      if (lastSeen[index] < lastSeen[oldest]) oldest = index
+    }
     textMeasureMisses++
-    recentLayouts[nextLayout] = layout
-    nextLayout = (nextLayout + 1) % RECENT_LAYOUTS
+    recentLayouts[oldest] = layout
+    lastSeen[oldest] = requests
+  }
+
+  /**
+   * The frame has drawn: emits one sample of each counter and starts the counts again from zero.
+   */
+  public fun endFrame() {
+    if (RcTrace.isEnabled(RcTraceCategory.FRAME)) emit()
+    reset()
   }
 
   private fun emit() {
@@ -88,33 +110,19 @@ public class RcFrameStats private constructor() {
      */
     @JvmField public var current: RcFrameStats? = null
 
-    // One instance for the process, made the first time something listens: the player draws on
-    // one thread, and a frame's counts are emitted before the next frame starts.
-    private var instance: RcFrameStats? = null
-
     /**
-     * A document frame starts: counting turns on if the gate is on, from zero. Work done before
-     * this — host values written as the frame was scheduled — is counted into it too, since
-     * [endFrame] left the counts at zero and [current] in place.
+     * Runs [block] with [stats] [current], then puts back whatever was current before: the counts
+     * of a player drawn inside another player's draw go to the inner one, and the outer one's
+     * resume after it. A `null` [stats], as when nothing listens, counts [block] nowhere.
      */
-    @JvmStatic
-    public fun beginFrame() {
-      if (!RcTrace.isEnabled(RcTraceCategory.FRAME)) {
-        current = null
-        return
+    public inline fun <T> counting(stats: RcFrameStats?, block: () -> T): T {
+      val previous = current
+      current = stats
+      try {
+        return block()
+      } finally {
+        current = previous
       }
-      if (current == null) current = instance ?: RcFrameStats().also { instance = it }
-    }
-
-    /**
-     * The frame has drawn: emits one sample of each counter and starts the counts again from zero.
-     * Does nothing unless [beginFrame] turned counting on.
-     */
-    @JvmStatic
-    public fun endFrame() {
-      val stats = current ?: return
-      if (RcTrace.isEnabled(RcTraceCategory.FRAME)) stats.emit()
-      stats.reset()
     }
 
     public const val OPS_EXECUTED: String = "rc:opsExecuted"

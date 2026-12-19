@@ -796,7 +796,9 @@ internal fun RcComposePlayerResolved(
     remember(state) {
       { current ->
         scheduleTrace.namedValueApplied()
-        state.applyHostValueChanges(applied = appliedNamedValues, current = current)
+        RcFrameStats.counting(scheduleTrace.workStats()) {
+          state.applyHostValueChanges(applied = appliedNamedValues, current = current)
+        }
         appliedNamedValues.clear()
         appliedNamedValues.putAll(current)
       }
@@ -1235,12 +1237,15 @@ internal fun RcComposePlayerResolved(
       .drawWithContent {
         invalidationVersion // Subscribe the draw layer to action and WakeIn invalidations.
         drawObserver?.onFrame()
-        drawContent()
-        // A canvas document evaluates its expressions here rather than in composition.
-        noteClockReads()
-        wakeFloatAnimations()
+        // Counted as this player's work, and whatever was counting before resumes after it.
+        RcFrameStats.counting(scheduleTrace.workStats()) {
+          drawContent()
+          // A canvas document evaluates its expressions here rather than in composition.
+          noteClockReads()
+          wakeFloatAnimations()
+        }
         // The frame's work is done: composition, layout and every component's draw.
-        RcFrameStats.endFrame()
+        scheduleTrace.endFrame()
       }
       // The root components' `ROOT_X` / `ROOT_Y` are measured from (see [RcPlayerRoot]).
       .onPlaced { playerRoot.coordinates = it }

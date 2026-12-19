@@ -11,6 +11,8 @@ abstract fun interface ee.schimke.composeai.rcplayer.trace/RcTraceClock { // ee.
 }
 
 final class ee.schimke.composeai.rcplayer.trace/RcFrameStats { // ee.schimke.composeai.rcplayer.trace/RcFrameStats|null[0]
+    constructor <init>() // ee.schimke.composeai.rcplayer.trace/RcFrameStats.<init>|<init>(){}[0]
+
     final var bitmapUploads // ee.schimke.composeai.rcplayer.trace/RcFrameStats.bitmapUploads|{}bitmapUploads[0]
         final fun <get-bitmapUploads>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.bitmapUploads.<get-bitmapUploads>|<get-bitmapUploads>(){}[0]
         final fun <set-bitmapUploads>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.bitmapUploads.<set-bitmapUploads>|<set-bitmapUploads>(kotlin.Int){}[0]
@@ -36,6 +38,7 @@ final class ee.schimke.composeai.rcplayer.trace/RcFrameStats { // ee.schimke.com
         final fun <get-textMeasures>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasures.<get-textMeasures>|<get-textMeasures>(){}[0]
         final fun <set-textMeasures>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasures.<set-textMeasures>|<set-textMeasures>(kotlin.Int){}[0]
 
+    final fun endFrame() // ee.schimke.composeai.rcplayer.trace/RcFrameStats.endFrame|endFrame(){}[0]
     final fun textMeasured(kotlin/Any) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasured|textMeasured(kotlin.Any){}[0]
 
     final object Companion { // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion|null[0]
@@ -60,8 +63,7 @@ final class ee.schimke.composeai.rcplayer.trace/RcFrameStats { // ee.schimke.com
             final fun <get-current>(): ee.schimke.composeai.rcplayer.trace/RcFrameStats? // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.current.<get-current>|<get-current>(){}[0]
             final fun <set-current>(ee.schimke.composeai.rcplayer.trace/RcFrameStats?) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.current.<set-current>|<set-current>(ee.schimke.composeai.rcplayer.trace.RcFrameStats?){}[0]
 
-        final fun beginFrame() // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.beginFrame|beginFrame(){}[0]
-        final fun endFrame() // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.endFrame|endFrame(){}[0]
+        final inline fun <#A2: kotlin/Any?> counting(ee.schimke.composeai.rcplayer.trace/RcFrameStats?, kotlin/Function0<#A2>): #A2 // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.counting|counting(ee.schimke.composeai.rcplayer.trace.RcFrameStats?;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
     }
 }
 

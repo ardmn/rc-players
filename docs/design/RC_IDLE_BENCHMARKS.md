@@ -77,16 +77,18 @@ close to zero as can be measured in a benchmark build.**
 
 These are emitted as counter samples at the end of each `rc:frame`: once the root has drawn, so a
 layout document's composition, measurement and every component's canvas are in the frame they
-belong to. `RcFrameStats` (`rc-player-trace`) holds the counts; the player turns it on when a frame
-starts and the gate is on, and `RcFrameStats.endFrame()` emits one sample of each and starts again
-from zero.
+belong to. Each player owns an `RcFrameStats` (`rc-player-trace`) and makes it current around its own work
+(its frame's start, its root draw, a host value it applies), so players sharing a scene, or one
+embedded in another, count their own work. Once the root has drawn, the player emits one sample of
+each counter and starts again from zero. Several players' samples share the counter names,
+interleaved in time.
 
 | Counter | Meaning |
 | --- | --- |
 | `rc:opsExecuted` | operations the draw stream walked, containers and each loop iteration included |
 | `rc:exprsEvaluated` | float, integer and colour expressions evaluated |
 | `rc:drawCommands` | drawing operations issued to a canvas (shapes, paths, text, bitmaps, meshes); a layout component's own background and border, drawn by its modifiers, are not among them |
-| `rc:textMeasures` / `rc:textMeasureMisses` | text layouts the draw stream asked for, and those laid out afresh. `TextMeasurer`'s cache hands back a copy around the same paragraph on a hit, so a paragraph seen among the last 32 is a hit |
+| `rc:textMeasures` / `rc:textMeasureMisses` | text layouts the draw stream asked for, and those laid out afresh. `TextMeasurer`'s cache hands back a copy around the same paragraph on a hit, so a paragraph among the 32 most recently used is a hit |
 | `rc:bitmapUploads` | bitmaps created while drawing (today, the raster an ink measurement scans); each is uploaded on first draw |
 | `rc:offscreenAllocs` | offscreen targets allocated rather than reused from the pool |
 | `rc:namedValueWrites` | host values written into the document, counted into the frame that draws them |

@@ -31,14 +31,13 @@ public final class ee/schimke/composeai/rcplayer/trace/RcFrameStats {
 	public field opsExecuted I
 	public field textMeasureMisses I
 	public field textMeasures I
-	public static final fun beginFrame ()V
-	public static final fun endFrame ()V
+	public fun <init> ()V
+	public final fun endFrame ()V
 	public final fun textMeasured (Ljava/lang/Object;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/trace/RcFrameStats$Companion {
-	public final fun beginFrame ()V
-	public final fun endFrame ()V
+	public final fun counting (Lee/schimke/composeai/rcplayer/trace/RcFrameStats;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rcplayer/trace/RcTrace {
