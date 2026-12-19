@@ -1,5 +1,23 @@
 # Changelog
 
+## [4.18.0](https://github.com/yschimke/rc-players/compare/v4.17.0...v4.18.0) (2026-12-19)
+
+
+### Features
+
+* **edit:** lower DrawTextOnCircle a glyph at a time for players without it ([#1289](https://github.com/yschimke/rc-players/issues/1289)) ([b62a520](https://github.com/yschimke/rc-players/commit/b62a520de1c26238fcda2139b84b8e5c3a4054a5))
+* hosts set a named bitmap as encoded bytes ([#1295](https://github.com/yschimke/rc-players/issues/1295)) ([7a8cbbf](https://github.com/yschimke/rc-players/commit/7a8cbbfb2766e6df4bf19f4a002b52606af09f5d))
+* **trace:** frame and wake instrumentation with a virtual-time idle harness ([#1288](https://github.com/yschimke/rc-players/issues/1288)) ([7301d48](https://github.com/yschimke/rc-players/commit/7301d48a04432bd6446b7496c38e0004142155ec))
+* **trace:** per-frame work counters ([#1293](https://github.com/yschimke/rc-players/issues/1293)) ([c21f2ac](https://github.com/yschimke/rc-players/commit/c21f2ac9549a48eef45333a9d9d05ea0fb18a53c))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.8 ([#1292](https://github.com/yschimke/rc-players/issues/1292)) ([d769b55](https://github.com/yschimke/rc-players/commit/d769b554e4233b272ac9b01c3e52057cc444905c))
+* **edit:** keep text-on-circle lowering a no-op where the operation draws nothing ([#1290](https://github.com/yschimke/rc-players/issues/1290)) ([f5a5b6b](https://github.com/yschimke/rc-players/commit/f5a5b6b4952b0e4d84c10804beab6c40cf97ce84))
+* **player:** draw each seconds tick in one frame ([#1296](https://github.com/yschimke/rc-players/issues/1296)) ([8683584](https://github.com/yschimke/rc-players/commit/8683584a9cd2df078a9a62b61defc7467dd860a8))
+* **trace:** count work per player and keep reused text layouts in the hit history ([#1294](https://github.com/yschimke/rc-players/issues/1294)) ([f0fca09](https://github.com/yschimke/rc-players/commit/f0fca09ede11091a9a2d9418647433132d82af8d))
+
 ## [4.17.0](https://github.com/yschimke/rc-players/compare/v4.16.0...v4.17.0) (2026-12-19)
 
 
