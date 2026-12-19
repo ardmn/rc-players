@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.edit
 
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw3
+import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextOnCircle
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
@@ -52,6 +53,9 @@ public fun RcDocument.textOnCircleAsGlyphs(): RcDocument {
         add(operation)
         continue
       }
+      // An empty string, or a radius known not to be positive, draws nothing: neither leaves the
+      // operation behind for a player that cannot read it.
+      if (text.isEmpty() || operation.knownRadius()?.let { it <= 0f } == true) continue
       addAll(operation.asGlyphs(glyphs(text), ::glyphText, ids))
     }
   }
@@ -70,8 +74,13 @@ private fun constantTexts(operations: List<RcOperation>): Map<Int, String> {
       texts[id] = if (id in texts || operation !is RcTextData) null else operation.text
     }
   }
-  return texts.filterValues { it != null }.mapValues { it.value!! }.filterValues { it.isNotEmpty() }
+  return texts.filterValues { it != null }.mapValues { it.value!! }
 }
+
+/** `radius + warpRadiusOffset` when both are literals; null when either is a variable. */
+private fun RcDrawTextOnCircle.knownRadius(): Float? =
+  if (radius.isNaNEncoded || warpRadiusOffset.isNaNEncoded) null
+  else radius.value + warpRadiusOffset.value
 
 /** [text] split into what a player draws as one glyph each: code points, surrogate pairs kept. */
 private fun glyphs(text: String): List<String> = buildList {
@@ -134,6 +143,12 @@ private fun RcDrawTextOnCircle.asGlyphs(
       ),
     )
   add(RcNoArg(RcOpcodes.MATRIX_SAVE))
+  if (knownRadius() == null) {
+    // The operation draws nothing unless the effective radius is positive. A variable one can
+    // cross zero, so the glyphs are scaled by `max(sign(R), 0)`: to nothing while it is not.
+    val shown = expression(listOf(radiusWord, operator(SIGN), literal(0f), operator(MAX)))
+    add(RcDraw4(RcOpcodes.MATRIX_SCALE, shown, shown, centerX, centerY))
+  }
   add(RcDraw3(RcOpcodes.MATRIX_ROTATE, first, centerX, centerY))
   // The baseline on the circle, above the centre outside and below it inside.
   val baseline = expression(listOf(centerY, radiusWord, operator(if (inside) ADD else SUB)))
@@ -181,3 +196,5 @@ private const val ADD = 1
 private const val SUB = 2
 private const val MUL = 3
 private const val DIV = 4
+private const val MAX = 7
+private const val SIGN = 11

@@ -10,6 +10,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcDraw3
+import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextOnCircle
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -193,6 +194,40 @@ class RcTextOnCircleRenderTest {
     assertTrue(inkOnRing(render(adapted.document)) > 0)
   }
 
+  /**
+   * The operation draws nothing at a radius that is not positive, and neither do its glyphs: a
+   * literal one drops the draw, and a variable one, which can cross zero, scales the glyphs away.
+   */
+  @Test
+  fun loweredGlyphsDrawNothingWhereTheRadiusIsNotPositive() {
+    val literal = document(radius = -RADIUS - WARP).textOnCircleAsGlyphs()
+    assertTrue(literal.operations.none { it is RcDrawTextOnCircle || it is RcDrawTextAnchored })
+    assertEquals(0, inkAnywhere(render(literal)))
+    val variable =
+      document(
+        definitions =
+          listOf(
+            RcFloatConstant(RADIUS_ID, RcFloatWord.literal(-RADIUS - WARP)),
+            RcFloatConstant(WARP_ID, RcFloatWord.literal(WARP)),
+          ),
+        radiusWord = variable(RADIUS_ID),
+        warpWord = variable(WARP_ID),
+      )
+    assertEquals(0, inkAnywhere(render(variable)))
+    val lowered = variable.textOnCircleAsGlyphs()
+    assertTrue(lowered.operations.none { it is RcDrawTextOnCircle })
+    assertEquals(0, inkAnywhere(render(lowered)))
+  }
+
+  /** An empty constant string is a draw of nothing: dropped, not left for a player without it. */
+  @Test
+  fun anEmptyStringOnACircleIsDropped() {
+    val lowered = document(text = "").textOnCircleAsGlyphs()
+    assertTrue(lowered.operations.none { it is RcDrawTextOnCircle || it is RcDrawTextAnchored })
+    val adapted = document(text = "").adaptTo(RcTargetProfiles.ANDROIDX)
+    assertTrue(adapted.violations.none { "57" in it.toString() || "TextOnCircle" in it.toString() })
+  }
+
   /** A string the document computes has no glyphs to split ahead of time: left as it was. */
   @Test
   fun aComputedStringIsLeftForTheOperation() {
@@ -351,10 +386,11 @@ class RcTextOnCircleRenderTest {
     radiusWord: RcFloatWord = RcFloatWord.literal(radius),
     startAngle: RcFloatWord = RcFloatWord.literal(-90f),
     warpWord: RcFloatWord = RcFloatWord.literal(warpRadiusOffset),
+    text: String = "REMOTE COMPOSE",
   ): RcDocument {
     val operations = mutableListOf<RcOperation>()
     operations += definitions
-    operations += RcTextData(7, "REMOTE COMPOSE")
+    operations += RcTextData(7, text)
     operations += RcRootLayout(1)
     operations += RcLayoutContent(2)
     operations += RcCanvasLayout(3, 30)

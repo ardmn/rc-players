@@ -321,6 +321,7 @@ private val TEXT_ON_CIRCLE_GLYPH_OPCODES =
     RcOpcodes.ANIMATED_FLOAT,
     RcOpcodes.MATRIX_SAVE,
     RcOpcodes.MATRIX_ROTATE,
+    RcOpcodes.MATRIX_SCALE,
     RcOpcodes.MATRIX_RESTORE,
     RcOpcodes.DRAW_TEXT_ANCHOR,
   )
