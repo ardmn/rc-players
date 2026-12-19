@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.runtime
 
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
@@ -27,6 +28,16 @@ internal class RcFloatAnimation(description: List<RcFloatWord>) {
   var targetValue: Float = Float.NaN
     private set
 
+  /**
+   * The share of [duration] the current leg runs for: 1 except after [retarget] turned a running
+   * tween back, when it is the share of the interrupted leg's range the reversal retraces.
+   */
+  private var durationScale = 1f
+
+  /** How long the current leg runs, in seconds. */
+  val legDuration: Float
+    get() = duration * durationScale
+
   fun setInitial(value: Float) {
     initialValue = if (wrap.isNaN()) value else value % wrap
   }
@@ -37,6 +48,33 @@ internal class RcFloatAnimation(description: List<RcFloatWord>) {
   fun adopt(other: RcFloatAnimation) {
     initialValue = other.initialValue
     targetValue = other.targetValue
+    durationScale = other.durationScale
+  }
+
+  /**
+   * Moves the target to [target] from where the tween is [elapsedSeconds] into its current leg.
+   *
+   * A new leg starts at the displayed value. It runs the whole [duration], as AndroidX's
+   * `FloatExpression` does, except when it turns a running tween back: then it runs only the share
+   * of the interrupted leg it retraces. A tween reversed 90% of the way through returns in 90% of
+   * the duration, and one reversed just after it started returns at once, rather than spending the
+   * whole duration crawling back over a few pixels. A retarget that keeps going the same way, or
+   * that arrives once the tween has settled, runs the full duration.
+   */
+  fun retarget(elapsedSeconds: Float, target: Float) {
+    val wasRunning = isRunning(elapsedSeconds)
+    val previousInitial = initialValue
+    val previousTarget = targetValue
+    setInitial(value(elapsedSeconds))
+    setTarget(target)
+    durationScale = 1f
+    if (!wasRunning) return
+    val span = previousTarget - previousInitial
+    val remaining = targetValue - initialValue
+    if (!span.isFinite() || !remaining.isFinite() || span == 0f) return
+    // Only a reversal is shortened: the new leg heads back against the interrupted one.
+    if ((span > 0f) == (remaining > 0f)) return
+    durationScale = (abs(remaining) / abs(span)).coerceIn(0f, 1f)
   }
 
   fun setTarget(value: Float) {
@@ -65,14 +103,16 @@ internal class RcFloatAnimation(description: List<RcFloatWord>) {
       initialValue = targetValue
       return targetValue
     }
-    return easing(elapsedSeconds / duration) * (targetValue - initialValue) + initialValue
+    val length = legDuration
+    if (length <= 0f) return targetValue
+    return easing(elapsedSeconds / length) * (targetValue - initialValue) + initialValue
   }
 
   fun isRunning(elapsedSeconds: Float): Boolean =
     initialValue.isFinite() &&
       targetValue.isFinite() &&
       initialValue != targetValue &&
-      elapsedSeconds < duration
+      elapsedSeconds < legDuration
 
   private fun easing(type: Int, parameters: List<Float>): (Float) -> Float =
     when (type) {
