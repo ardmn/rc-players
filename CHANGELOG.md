@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.18.1](https://github.com/yschimke/rc-players/compare/v4.18.0...v4.18.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **player:** draw each wake-in and next-frame request in one frame ([#1297](https://github.com/yschimke/rc-players/issues/1297)) ([b5e1bf2](https://github.com/yschimke/rc-players/commit/b5e1bf23de9887383a2fc376ee443ddea8f1c98a))
+* **player:** report a host image's own size from ImageAttribute ([#1302](https://github.com/yschimke/rc-players/issues/1302)) ([0f99b1e](https://github.com/yschimke/rc-players/commit/0f99b1e428286d50a896eb8da57e036ec07f5360))
+* **player:** tick a face that reads only minutes once a minute ([#1299](https://github.com/yschimke/rc-players/issues/1299)) ([54c3cd0](https://github.com/yschimke/rc-players/commit/54c3cd074d16494de5a75ec8fdccf52f5c640e9c))
+
 ## [4.18.0](https://github.com/yschimke/rc-players/compare/v4.17.0...v4.18.0) (2026-12-19)
 
 
