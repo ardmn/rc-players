@@ -5857,6 +5857,8 @@ final object ee.schimke.composeai.rcplayer.protocol/RcSystemVariables { // ee.sc
         final fun <get-CLOCK>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.CLOCK.<get-CLOCK>|<get-CLOCK>(){}[0]
     final val CONTINUOUS // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.CONTINUOUS|{}CONTINUOUS[0]
         final fun <get-CONTINUOUS>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.CONTINUOUS.<get-CONTINUOUS>|<get-CONTINUOUS>(){}[0]
+    final val EVERY_SECOND // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.EVERY_SECOND|{}EVERY_SECOND[0]
+        final fun <get-EVERY_SECOND>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.EVERY_SECOND.<get-EVERY_SECOND>|<get-EVERY_SECOND>(){}[0]
     final val MOVING // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.MOVING|{}MOVING[0]
         final fun <get-MOVING>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.MOVING.<get-MOVING>|<get-MOVING>(){}[0]
     final val PER_SECOND // ee.schimke.composeai.rcplayer.protocol/RcSystemVariables.PER_SECOND|{}PER_SECOND[0]

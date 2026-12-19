@@ -3579,6 +3579,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcSystemVariables {
 	public final fun getALL ()Ljava/util/Set;
 	public final fun getCLOCK ()Ljava/util/Set;
 	public final fun getCONTINUOUS ()Ljava/util/Set;
+	public final fun getEVERY_SECOND ()Ljava/util/Set;
 	public final fun getMOVING ()Ljava/util/Set;
 	public final fun getPER_SECOND ()Ljava/util/Set;
 }

@@ -792,6 +792,14 @@ private constructor(
   public val readClockRecently: Boolean
     get() = recentTimeAttributeReadClock || hasRecentlyReadSystem(RcSystemVariables.CLOCK)
 
+  /**
+   * Whether a read since [forgetRecentClockReads] moves every second: a whole-seconds clock
+   * ([RcSystemVariables.EVERY_SECOND]) or a time attribute. Without one, a [readClockRecently]
+   * document reads only minutes, hours or the calendar, which change at most once a minute.
+   */
+  public val readSecondsClockRecently: Boolean
+    get() = recentTimeAttributeReadClock || hasRecentlyReadSystem(RcSystemVariables.EVERY_SECOND)
+
   /** [readsContinuousClock], for the reads since [forgetRecentClockReads] only. */
   public val readContinuousClockRecently: Boolean
     get() =

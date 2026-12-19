@@ -931,31 +931,43 @@ internal fun RcComposePlayerResolved(
     }
   }
   val documentDeclaresFloatAnimation = prepared.declaresFloatAnimation
-  // What the document's reads of the clock ask of the player: nothing, a frame each second, or a
-  // frame on every vsync for as long as it is shown (as opposed to a float tween or spring, which
-  // needs frames only while it is moving). The state records every clock read as the player
-  // evaluates the document, so this is what the document does rather than what it might: a
-  // `remote-m3` indeterminate progress sweeps over `CONTINUOUS_SEC` with no animation attached
-  // (#4264), and a digital watch face reads only whole seconds, which AndroidX sleeps to the next
-  // second and so does this.
+  // What the document's reads of the clock ask of the player: nothing, a frame each minute, a frame
+  // each second, or a frame on every vsync for as long as it is shown (as opposed to a float tween
+  // or spring, which needs frames only while it is moving). The state records every clock read as
+  // the player evaluates the document, so this is what the document does rather than what it
+  // might: a `remote-m3` indeterminate progress sweeps over `CONTINUOUS_SEC` with no animation
+  // attached (#4264), a digital watch face reads only whole seconds, which AndroidX sleeps to the
+  // next second and so does this, and an HH:MM face reads only minutes and hours, which change on
+  // the minute.
   //
   // It rises with any read, and falls once the document stops reading: the loops below lower it
-  // after [QUIET_FRAMES_BEFORE_IDLE] frames, or [QUIET_TICKS_BEFORE_IDLE] seconds, in which nothing
-  // drawn read the clock. An animation that has ended (a "live" badge that is gone) then stops
+  // after [QUIET_FRAMES_BEFORE_IDLE] frames, or [QUIET_TICKS_BEFORE_IDLE] ticks, in which nothing
+  // drawn read the clock at that rate. An animation that has ended (a "live" badge that is gone)
+  // then stops
   // asking for frames, and a branch that shows again reads the clock again and raises it.
   var clockReads by remember(prepared.lineage) { mutableIntStateOf(CLOCK_READS_NONE) }
+  // What the reads since the state last forgot them ask for.
+  val recentClockReads: () -> Int = {
+    when {
+      state.readContinuousClockRecently -> CLOCK_READS_CONTINUOUS
+      state.readSecondsClockRecently -> CLOCK_READS_EVERY_SECOND
+      state.readClockRecently -> CLOCK_READS_EVERY_MINUTE
+      else -> CLOCK_READS_NONE
+    }
+  }
   val noteClockReads: () -> Unit = {
-    val reads =
-      when {
-        state.readContinuousClockRecently -> CLOCK_READS_CONTINUOUS
-        state.readClockRecently -> CLOCK_READS_EVERY_SECOND
-        else -> CLOCK_READS_NONE
-      }
+    val reads = recentClockReads()
     if (reads > clockReads) clockReads = reads
   }
   val documentReadsContinuousClock = clockReads == CLOCK_READS_CONTINUOUS
   SideEffect { scheduleTrace.clockReads(clockReads) }
-  val ticksEverySecond = clockReads == CLOCK_READS_EVERY_SECOND
+  // The period of the clock tick the reads ask for, or 0 for none.
+  val tickMillis =
+    when (clockReads) {
+      CLOCK_READS_EVERY_SECOND -> MILLIS_PER_SECOND
+      CLOCK_READS_EVERY_MINUTE -> MILLIS_PER_MINUTE
+      else -> 0L
+    }
   // An implicit graphics-layer tween needs no document frames: it runs on Compose's own frame clock
   // and updates only its layer (see `applyGraphicsLayer`).
   //
@@ -1023,7 +1035,7 @@ internal fun RcComposePlayerResolved(
             quietFrames = 0
             state.forgetRecentClockReads()
           } else if (++quietFrames >= QUIET_FRAMES_BEFORE_IDLE) {
-            clockReads = if (state.readClockRecently) CLOCK_READS_EVERY_SECOND else CLOCK_READS_NONE
+            clockReads = recentClockReads()
             state.forgetRecentClockReads()
           }
         }
@@ -1080,30 +1092,39 @@ internal fun RcComposePlayerResolved(
     noteClockReads()
     wakeFloatAnimations()
   }
-  LaunchedEffect(ticksEverySecond, needsContinuousFrames, infiniteAnimationPolicy) {
-    if (ticksEverySecond && !needsContinuousFrames) {
+  LaunchedEffect(tickMillis, needsContinuousFrames, infiniteAnimationPolicy) {
+    if (tickMillis > 0L && !needsContinuousFrames) {
+      // The tick's own level of reads, and what it reports: a second or a minute.
+      val tickReads =
+        if (tickMillis == MILLIS_PER_SECOND) CLOCK_READS_EVERY_SECOND else CLOCK_READS_EVERY_MINUTE
+      val reason =
+        if (tickMillis == MILLIS_PER_SECOND) RcFrameReason.SECOND_TICK
+        else RcFrameReason.MINUTE_TICK
       withContext(infiniteAnimationContext) {
         state.forgetRecentClockReads()
         var quietTicks = 0
         try {
           while (true) {
             val now = latestTimeSource.currentTimeMillis()
-            val untilNextSecond = MILLIS_PER_SECOND - now.mod(MILLIS_PER_SECOND)
-            scheduleTrace.nextWake(RcFrameScheduleTrace.SECOND_TICK, now + untilNextSecond)
-            delay(untilNextSecond)
+            val untilNextTick = tickMillis - now.mod(tickMillis)
+            scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, now + untilNextTick)
+            delay(untilNextTick)
             // Before the early exit below: a tick that stops the loop still woke the CPU.
-            scheduleTrace.wake(RcFrameReason.SECOND_TICK)
-            // What the last tick drew: a clock nothing shown reads any more needs no more ticks.
-            if (state.readClockRecently) {
+            scheduleTrace.wake(reason)
+            // What the last ticks drew: a clock nothing shown reads at this rate any more needs
+            // slower ticks (a face that stopped showing seconds), or none.
+            val reads = recentClockReads()
+            if (reads >= tickReads) {
               quietTicks = 0
               state.forgetRecentClockReads()
             } else if (++quietTicks >= QUIET_TICKS_BEFORE_IDLE) {
-              clockReads = CLOCK_READS_NONE
+              clockReads = reads
               break
             }
-            // A tick a second, forever: infinite too. The invalidation is written inside the
-            // frame's own callback, so this frame's composition and draw apply it: written after
-            // the frame returned, it asked for a second frame that drew the same second again.
+            // A tick a second or a minute, forever: infinite too. The invalidation is written
+            // inside the frame's own callback, so this frame's composition and draw apply it:
+            // written after the frame returned, it asked for a second frame that drew the same
+            // tick again.
             withInfiniteFrameNanos { nanos ->
               recordFrame(nanos)
               invalidationVersion += 1
@@ -1111,7 +1132,7 @@ internal fun RcComposePlayerResolved(
           }
         } finally {
           // Stopped or cancelled: this loop no longer means to wake.
-          scheduleTrace.nextWake(RcFrameScheduleTrace.SECOND_TICK, Long.MAX_VALUE)
+          scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, Long.MAX_VALUE)
         }
       }
     }
@@ -5860,8 +5881,9 @@ private const val LINE_EXTENT_EPSILON = 0.01f
 
 /** What a document's reads of the clock ask for, in rising order: see `clockReads`. */
 private const val CLOCK_READS_NONE = 0
-private const val CLOCK_READS_EVERY_SECOND = 1
-private const val CLOCK_READS_CONTINUOUS = 2
+private const val CLOCK_READS_EVERY_MINUTE = 1
+private const val CLOCK_READS_EVERY_SECOND = 2
+private const val CLOCK_READS_CONTINUOUS = 3
 
 internal fun rcAhemWrap(text: String, availableWidthPx: Float, fontSizePx: Float): List<String> {
   if (fontSizePx <= 0f || availableWidthPx <= 0f) return listOf(text)
@@ -10452,11 +10474,15 @@ private fun blendMode(value: Int): BlendMode =
   }
 
 private const val MILLIS_PER_SECOND = 1_000L
+private const val MILLIS_PER_MINUTE = 60_000L
 
 /** Frames without a continuous clock read before a document stops asking for every frame. */
 private const val QUIET_FRAMES_BEFORE_IDLE = 3
 
-/** Ticks without a clock read before a document stops asking for one a second. */
+/**
+ * Ticks without a clock read at the tick's rate before a document stops asking for one a second (it
+ * drops to a minute) or a minute (to none).
+ */
 private const val QUIET_TICKS_BEFORE_IDLE = 2
 
 /**

@@ -1029,6 +1029,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun getOnValuesChanged ()Lkotlin/jvm/functions/Function0;
 	public final fun getReadClockRecently ()Z
 	public final fun getReadContinuousClockRecently ()Z
+	public final fun getReadSecondsClockRecently ()Z
 	public final fun getReadsClock ()Z
 	public final fun getReadsContinuousClock ()Z
 	public final fun getRootContentBehavior ()Lee/schimke/composeai/rcplayer/protocol/RcRootContentBehavior;

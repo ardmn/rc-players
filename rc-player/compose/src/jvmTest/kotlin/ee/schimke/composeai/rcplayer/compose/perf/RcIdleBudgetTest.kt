@@ -137,24 +137,54 @@ class RcIdleBudgetTest {
     assertEquals(0, run.framesIn(1_200, run.durationMillis).size, run.summary(1_200))
   }
 
+  /**
+   * A face that reads only minutes and hours (HH:MM, the ambient shape) wakes once a minute, on the
+   * minute, and draws that minute in one frame.
+   */
   @Test
-  fun aMinutesFaceStillTicksEverySecond() {
+  fun aMinutesFaceTicksOnceAMinuteOnTheBoundary() {
     val run =
-      record("minutes", RcIdleHarness.run(RcIdleFixtures.minutesFace, durationMillis = 125_000))
+      record("minutes", RcIdleHarness.run(RcIdleFixtures.minutesFace, durationMillis = 185_000))
+    val minutes = run.boundaries(60_000)
+
+    for (minute in minutes.dropLast(1)) {
+      val window = run.summary(minute, minute + 60_000)
+      assertEquals(
+        listOf("rc:wake/minuteTick"),
+        run.wakesIn(minute, minute + 60_000).map { it.name },
+        window,
+      )
+      val frames = run.framesIn(minute, minute + 60_000)
+      assertEquals(1, frames.size, window)
+      assertEquals(RcFrameReason.MINUTE_TICK, frames.single().reason)
+      assertTrue(frames.single().epochMillis % 60_000 < 20, window)
+    }
+    // Nothing between the first frame and the first minute: no per-second ticks on the way.
+    assertEquals(0, run.wakesIn(100, minutes.first()).size, run.summary(0, minutes.first()))
+    assertEquals(listOf(0L, 1L), run.counterValues(RcFrameScheduleTrace.CLOCK_READS))
+  }
+
+  /** A face that shows a date and no time ticks once a minute too, to catch midnight. */
+  @Test
+  fun aDateFaceTicksOnceAMinute() {
+    val run = RcIdleHarness.run(RcIdleFixtures.dateFace, durationMillis = 125_000)
     val minute = run.boundaries(60_000).first()
 
-    // BASELINE, target 1 frame and 1 wake per minute: the player classifies clock reads as none,
-    // per-second or continuous, so a face that reads only minutes is ticked every second.
     assertEquals(
-      60,
-      run.wakesIn(minute, minute + 60_000).size,
+      listOf("rc:wake/minuteTick"),
+      run.wakesIn(minute, minute + 60_000).map { it.name },
       run.summary(minute, minute + 60_000),
     )
-    assertEquals(
-      60,
-      run.framesIn(minute, minute + 60_000).size,
-      run.summary(minute, minute + 60_000),
-    )
+  }
+
+  /** A face showing seconds and minutes ticks every second: the faster read wins. */
+  @Test
+  fun aFaceReadingSecondsAndMinutesTicksEverySecond() {
+    val run = RcIdleHarness.run(RcIdleFixtures.secondsAndMinutesFace, durationMillis = 5_000)
+    val second = run.boundaries(1_000).first()
+
+    assertEquals(4, run.wakesIn(second, second + 4_000).size, run.summary(second, second + 4_000))
+    assertTrue(run.wakesIn(0, run.durationMillis).all { it.name == "rc:wake/secondTick" })
   }
 
   @Test
@@ -167,7 +197,7 @@ class RcIdleBudgetTest {
       (0L..run.durationMillis step RcIdleHarness.VSYNC_MILLIS).count { it in 1_000 until 3_000 }
     assertEquals(vsyncs, window.size, run.summary(1_000, 3_000))
     assertTrue(window.all { it.reason == RcFrameReason.CONTINUOUS }, run.summary(1_000, 3_000))
-    assertEquals(listOf(0L, 2L), run.counterValues(RcFrameScheduleTrace.CLOCK_READS))
+    assertEquals(listOf(0L, 3L), run.counterValues(RcFrameScheduleTrace.CLOCK_READS))
   }
 
   @Test
@@ -227,7 +257,7 @@ class RcIdleBudgetTest {
         trace.namedValueApplied()
         trace.frame(i.toLong())
         trace.clockReads(i and 1)
-        trace.nextWake(RcFrameScheduleTrace.SECOND_TICK, i.toLong())
+        trace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, i.toLong())
         RcTrace.counter(RcTraceCategory.FRAME, "rc:opsExecuted", i.toLong())
         // The counting sites: a static read and a branch never taken, around the root's draw.
         RcFrameStats.counting(trace.workStats()) {

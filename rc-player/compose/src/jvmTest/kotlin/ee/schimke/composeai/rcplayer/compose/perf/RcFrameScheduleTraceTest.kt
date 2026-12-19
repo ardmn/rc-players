@@ -11,9 +11,9 @@ class RcFrameScheduleTraceTest {
   @Test
   fun theNextWakeIsTheEarliestOutstandingDeadline() = traced { recorder ->
     val trace = RcFrameScheduleTrace()
-    trace.nextWake(RcFrameScheduleTrace.SECOND_TICK, 2_000L)
+    trace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, 2_000L)
     trace.nextWake(RcFrameScheduleTrace.WAKE_INTERVAL, 5_000L)
-    trace.nextWake(RcFrameScheduleTrace.SECOND_TICK, Long.MAX_VALUE)
+    trace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, Long.MAX_VALUE)
     trace.nextWake(RcFrameScheduleTrace.WAKE_INTERVAL, Long.MAX_VALUE)
     assertEquals(
       listOf(2_000L, 5_000L, Long.MAX_VALUE),

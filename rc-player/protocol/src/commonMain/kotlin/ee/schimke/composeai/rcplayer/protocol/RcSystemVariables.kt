@@ -136,6 +136,13 @@ public object RcSystemVariables {
    */
   public val PER_SECOND: Set<Int> = setOf(TIME_IN_SEC, TIME_IN_MIN, TIME_IN_HR, EPOCH_SECOND)
 
+  /**
+   * The per-second variables that do change every second. The rest of [PER_SECOND] (minutes and
+   * hours) and the calendar fields change at most once a minute, on the minute: a document that
+   * reads only those needs a frame each minute.
+   */
+  public val EVERY_SECOND: Set<Int> = setOf(TIME_IN_SEC, EPOCH_SECOND)
+
   /** The moving variables that change every frame. */
   public val CONTINUOUS: Set<Int> = MOVING - PER_SECOND
 

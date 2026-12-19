@@ -30,7 +30,7 @@ The CMP player (`RcComposePlayer.kt`) already tries to idle. Frames come from a 
 | --- | --- | --- |
 | Continuous clock | `needsContinuousFrames` loop (`withInfiniteFrameNanos`) | every vsync while the document reads a continuous clock. Drops to per-second after `QUIET_FRAMES_BEFORE_IDLE = 3` frames without such a read |
 | Float animation | `floatAnimationLoop` | every vsync while `hasActiveFloatAnimations`, then stops |
-| Second tick | `ticksEverySecond` loop: `delay(1000 - now % 1000)` | 1/s on the boundary. Stops after `QUIET_TICKS_BEFORE_IDLE = 2` ticks without a clock read |
+| Clock tick | `tickMillis` loop: `delay(period - now % period)` | 1/s on the boundary for a document reading whole seconds; 1/min on the minute for one reading only minutes, hours or the calendar. Drops a level after `QUIET_TICKS_BEFORE_IDLE = 2` ticks without a read at its rate |
 | Wake interval | `wakeRequests` (`RcWakeIn`) | one frame after a document-requested delay |
 | Next-frame request | `nextFrameRequests` | one frame |
 | Named / host values | `LaunchedEffect(state, namedValues)`, `hostChanges`, deferred changes | one recomposition per change |
@@ -61,7 +61,7 @@ close to zero as can be measured in a benchmark build.**
   second-tick loop breaks after `QUIET_TICKS_BEFORE_IDLE` and asks for no frame. So wakes that
   produce no frame are countable. A frame that follows is tied to its wake by the nearest preceding
   instant on the same thread, or by the `reason` argument on `rc:frame`. The reasons come from the table above: `first`, `continuous`, `floatAnimation`,
-  `secondTick`, `wakeInterval`, `nextFrame`, `namedValue`, `hostChange`, `repaint`, `input`,
+  `secondTick`, `minuteTick`, `wakeInterval`, `nextFrame`, `namedValue`, `hostChange`, `repaint`, `input`,
   `resize`. There is also `external`: a frame Compose gave us that no player loop requested, such
   as a parent recomposition.
 - **`rc:event/<kind>`** (`namedValue`, `hostChange`, `input`) is an instant emitted when an external
@@ -97,7 +97,8 @@ interleaved in time.
 
 These are emitted as counters whenever they change.
 
-- **`rc:clockReads`**: 0 means none, 1 means every second, 2 means continuous. This is the
+- **`rc:clockReads`**: 0 means none, 1 means every minute, 2 means every second, 3 means
+  continuous. This is the
   player's own classification (`CLOCK_READS_*`).
 - **`rc:nextWakeEpochMillis`**: when the player has decided to wake next. Every loop that `delay`s
   sets it. `Long.MAX_VALUE` means it is waiting on an external event. An external event voids the
@@ -306,7 +307,7 @@ WHERE s.name = 'rc:frame'
 Example query: settle time after a complication value lands. It is anchored to the
 `rc:event/namedValue` instant the player emits when the value **arrives** (§2.1), not to the frame
 that applied it. It ignores frames that the face's baseline cadence would have drawn anyway
-(`secondTick`, `continuous`, `wakeInterval`). A once-a-second face therefore settles as soon as the
+(`secondTick`, `minuteTick`, `continuous`, `wakeInterval`). A once-a-second face therefore settles as soon as the
 update's own frames stop. An update that is applied in a single frame settles in that frame's
 duration, not NULL.
 
@@ -382,7 +383,7 @@ These are the primitive assertions. Each is a Lane A predicate and a Lane C quer
 | `opsPerFrame` / `exprsPerFrame` / `drawCommandsPerFrame` | max and p95 work per frame |
 | `wastedFrames`, `allocationPerIdleFrame`, `damageArea` | Lane A rendering-side checks |
 | `memory.afterLoad / steadyState` | heap, bitmap and offscreen bytes (Lane B: `MemoryUsageMetric`) |
-| `nextWakeHonoured` | no **scheduled** frame (`secondTick`, `wakeInterval`, `continuous`) earlier than the `rc:nextWakeEpochMillis` the player declared. Frames answering an `rc:event/*` (`namedValue`, `hostChange`, `input`, `repaint`, `resize`) are exempt: an external event cancels the previous promise, and the player re-declares its next wake after handling it |
+| `nextWakeHonoured` | no **scheduled** frame (`secondTick`, `minuteTick`, `wakeInterval`, `continuous`) earlier than the `rc:nextWakeEpochMillis` the player declared. Frames answering an `rc:event/*` (`namedValue`, `hostChange`, `input`, `repaint`, `resize`) are exempt: an external event cancels the previous promise, and the player re-declares its next wake after handling it |
 
 ### Expected cadence from the document
 
@@ -498,7 +499,8 @@ too, tested by `RcFrameWorkCountersTest`. The first baselines on virtual time:
 | --- | --- | --- | --- |
 | static | 1 frame | 1 frame, then 0 frames and 0 wakes over 60 s | ✓ |
 | seconds | 1 frame/s on the boundary | 1 wake and 1 frame/s on the boundary, each showing its own second | ✓ |
-| minutes (HH:MM, ambient) | 1 frame/min | **60 wakes and 60 frames/min**: clock reads are classified none, per-second or continuous, so a face that reads only minutes is ticked every second | gap |
+| minutes (HH:MM, ambient) | 1 frame/min | 1 wake and 1 frame/min, on the minute | ✓ |
+| date (day of month) | 1 frame/min, to catch midnight | 1 wake and 1 frame/min | ✓ |
 | continuous | every vsync | every vsync | ✓ |
 | complication update | settle fast, then quiet | 1 frame in the vsync the value lands, then quiet | ✓ |
 | wake-in (`RcWakeIn` 2 s) | 1 frame per wake | 1 frame per wake, every 2 s on the dot | ✓ |
@@ -521,6 +523,13 @@ its next delay started only after those frames, every 2 s wake also drifted 16 m
 one before. Both loops now invalidate inside their frame callback. The requests travel through a
 flow and a channel that only the loops read. A wake-in face draws once per wake, on its interval,
 and a next-frame chain starts one vsync sooner.
+
+The minutes face first measured **60 wakes and 60 frames/min**. The player sorted clock reads into
+none, per-second and continuous, so a face that read only minutes was ticked every second. A
+per-minute level now sits below per-second. Whole seconds (`TIME_IN_SEC`, `EPOCH_SECOND`) and time
+attributes ask for a tick each second. Minutes, hours, the calendar fields and the UTC offset
+change at most once a minute, on the minute, so they ask for a tick each minute. A face reading both
+ticks every second, and one that stops showing seconds drops to minutes after two quiet ticks.
 
 `RcIdleBudgetTest` asserts the budget where it is met. Where it is not, it pins the baseline, so a
 fix shows up as a deliberate change to the expected number.

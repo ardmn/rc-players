@@ -110,7 +110,7 @@ internal class RcFrameScheduleTrace {
   }
 
   /**
-   * When [source] (one of [SECOND_TICK], [WAKE_INTERVAL]) next means to wake; [Long.MAX_VALUE] once
+   * When [source] (one of [CLOCK_TICK], [WAKE_INTERVAL]) next means to wake; [Long.MAX_VALUE] once
    * it has no deadline. The counter carries the earliest across sources: two loops can be waiting
    * at once, and the player wakes for whichever comes first.
    */
@@ -128,8 +128,8 @@ internal class RcFrameScheduleTrace {
     const val CLOCK_READS: String = "rc:clockReads"
     const val NEXT_WAKE: String = "rc:nextWakeEpochMillis"
 
-    /** [nextWake]'s sources: the second tick and a document's `WakeIn`. */
-    const val SECOND_TICK: Int = 0
+    /** [nextWake]'s sources: the second or minute tick and a document's `WakeIn`. */
+    const val CLOCK_TICK: Int = 0
     const val WAKE_INTERVAL: Int = 1
     private const val WAKE_SOURCES = 2
   }

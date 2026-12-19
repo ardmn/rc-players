@@ -39,6 +39,25 @@ internal object RcIdleFixtures {
   /** A digital HH:MM face (the ambient shape): needs one frame per minute, on the boundary. */
   val minutesFace: RcDocument = bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_MIN))
 
+  /** A date display (day of the month) and no time: needs a frame per minute, to catch midnight. */
+  val dateFace: RcDocument = bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.DAY_OF_MONTH))
+
+  /** HH:MM:SS: reads minutes and seconds, so it needs the seconds' frame each second. */
+  val secondsAndMinutesFace: RcDocument =
+    bar(
+      RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_SEC),
+      after =
+        listOf(
+          RcDraw4(
+            RcOpcodes.DRAW_RECT,
+            RcFloatWord.literal(0f),
+            RcFloatWord.literal(0f),
+            RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_MIN),
+            RcFloatWord.literal(1f),
+          ),
+        ),
+    )
+
   /** A face reading a continuous clock (a sweeping hand): every vsync, by design. */
   val continuousFace: RcDocument =
     bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.CONTINUOUS_SEC))

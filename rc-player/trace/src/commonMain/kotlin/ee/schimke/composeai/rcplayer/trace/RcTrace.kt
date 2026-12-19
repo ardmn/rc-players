@@ -180,6 +180,9 @@ public object RcFrameReason {
   /** The once-a-second tick for a document that reads the clock at second granularity. */
   public const val SECOND_TICK: String = "secondTick"
 
+  /** The once-a-minute tick for a document that reads only minutes, hours or the calendar. */
+  public const val MINUTE_TICK: String = "minuteTick"
+
   /** A document-requested wake after a delay. */
   public const val WAKE_INTERVAL: String = "wakeInterval"
 
@@ -199,6 +202,7 @@ public object RcFrameReason {
       CONTINUOUS -> "rc:wake/continuous"
       FLOAT_ANIMATION -> "rc:wake/floatAnimation"
       SECOND_TICK -> "rc:wake/secondTick"
+      MINUTE_TICK -> "rc:wake/minuteTick"
       WAKE_INTERVAL -> "rc:wake/wakeInterval"
       NEXT_FRAME -> "rc:wake/nextFrame"
       NAMED_VALUE -> "rc:wake/namedValue"

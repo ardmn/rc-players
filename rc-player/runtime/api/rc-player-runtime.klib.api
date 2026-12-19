@@ -1233,6 +1233,8 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
         final fun <get-readClockRecently>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readClockRecently.<get-readClockRecently>|<get-readClockRecently>(){}[0]
     final val readContinuousClockRecently // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readContinuousClockRecently|{}readContinuousClockRecently[0]
         final fun <get-readContinuousClockRecently>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readContinuousClockRecently.<get-readContinuousClockRecently>|<get-readContinuousClockRecently>(){}[0]
+    final val readSecondsClockRecently // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readSecondsClockRecently|{}readSecondsClockRecently[0]
+        final fun <get-readSecondsClockRecently>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readSecondsClockRecently.<get-readSecondsClockRecently>|<get-readSecondsClockRecently>(){}[0]
     final val readsClock // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readsClock|{}readsClock[0]
         final fun <get-readsClock>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readsClock.<get-readsClock>|<get-readsClock>(){}[0]
     final val readsContinuousClock // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readsContinuousClock|{}readsContinuousClock[0]
