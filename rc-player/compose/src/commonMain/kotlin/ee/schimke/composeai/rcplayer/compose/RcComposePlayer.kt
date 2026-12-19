@@ -76,6 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -955,19 +956,29 @@ internal fun RcComposePlayerResolved(
       else -> CLOCK_READS_NONE
     }
   }
+  // Called from the root draw too, so it reads the level unobserved: a draw that read it would
+  // be drawn again by the write that raises it, at the same frame time.
   val noteClockReads: () -> Unit = {
     val reads = recentClockReads()
-    if (reads > clockReads) clockReads = reads
+    if (reads > Snapshot.withoutReadObservation { clockReads }) clockReads = reads
   }
-  val documentReadsContinuousClock = clockReads == CLOCK_READS_CONTINUOUS
-  SideEffect { scheduleTrace.clockReads(clockReads) }
+  // The loops below follow `clockReads` through `snapshotFlow`; composition never reads it. The
+  // first draw raises it from none, and a composition that read it would then recompose the player
+  // and draw the same frame again before the first tick. A new document lineage remembers a new
+  // `clockReads`, so each loop is keyed on the lineage too: a collector started for the previous
+  // document would follow the old holder and never see the new document's reads.
+  val documentReadsContinuousClock: () -> Boolean = { clockReads == CLOCK_READS_CONTINUOUS }
+  LaunchedEffect(prepared.lineage) {
+    snapshotFlow { clockReads }.collect(scheduleTrace::clockReads)
+  }
   // The period of the clock tick the reads ask for, or 0 for none.
-  val tickMillis =
+  val tickMillisNow: () -> Long = {
     when (clockReads) {
       CLOCK_READS_EVERY_SECOND -> MILLIS_PER_SECOND
       CLOCK_READS_EVERY_MINUTE -> MILLIS_PER_MINUTE
       else -> 0L
     }
+  }
   // An implicit graphics-layer tween needs no document frames: it runs on Compose's own frame clock
   // and updates only its layer (see `applyGraphicsLayer`).
   //
@@ -976,8 +987,9 @@ internal fun RcComposePlayerResolved(
   // that declares any animation keeps redrawing for it as before: the player cannot tell from its
   // own state when such a host will next move the clock.
   val animationClock = LocalRcAnimationClock.current
-  val needsContinuousFrames =
-    documentReadsContinuousClock || (animationClock != null && documentDeclaresFloatAnimation)
+  val needsContinuousFrames: () -> Boolean = {
+    documentReadsContinuousClock() || (animationClock != null && documentDeclaresFloatAnimation)
+  }
   var frameNanos by remember { mutableLongStateOf(0L) }
   val frameTime = remember { mutableFloatStateOf(0f) }
   val paintVersion =
@@ -1017,30 +1029,37 @@ internal fun RcComposePlayerResolved(
   // at a fixed time pauses these loops, and idles on its first frame.
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
   val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
-  LaunchedEffect(needsContinuousFrames, infiniteAnimationPolicy) {
-    if (needsContinuousFrames) {
-      withContext(infiniteAnimationContext) {
-        state.forgetRecentClockReads()
-        var quietFrames = 0
-        val onFrame: (Long) -> Unit = { nanos ->
-          scheduleTrace.wake(RcFrameReason.CONTINUOUS)
-          recordFrame(nanos)
-        }
-        while (true) {
-          withInfiniteFrameNanos(onFrame)
-          // A host that drives the clock keeps every frame; see `needsContinuousFrames`.
-          if (animationClock != null || !documentReadsContinuousClock) continue
-          // Between two frame callbacks the player composed, laid out and drew a whole frame.
-          if (state.readContinuousClockRecently) {
-            quietFrames = 0
-            state.forgetRecentClockReads()
-          } else if (++quietFrames >= QUIET_FRAMES_BEFORE_IDLE) {
-            clockReads = recentClockReads()
-            state.forgetRecentClockReads()
+  LaunchedEffect(
+    prepared.lineage,
+    infiniteAnimationPolicy,
+    animationClock,
+    documentDeclaresFloatAnimation,
+  ) {
+    snapshotFlow { needsContinuousFrames() }
+      .collectLatest { needs ->
+        if (!needs) return@collectLatest
+        withContext(infiniteAnimationContext) {
+          state.forgetRecentClockReads()
+          var quietFrames = 0
+          val onFrame: (Long) -> Unit = { nanos ->
+            scheduleTrace.wake(RcFrameReason.CONTINUOUS)
+            recordFrame(nanos)
+          }
+          while (true) {
+            withInfiniteFrameNanos(onFrame)
+            // A host that drives the clock keeps every frame; see `needsContinuousFrames`.
+            if (animationClock != null || !documentReadsContinuousClock()) continue
+            // Between two frame callbacks the player composed, laid out and drew a whole frame.
+            if (state.readContinuousClockRecently) {
+              quietFrames = 0
+              state.forgetRecentClockReads()
+            } else if (++quietFrames >= QUIET_FRAMES_BEFORE_IDLE) {
+              clockReads = recentClockReads()
+              state.forgetRecentClockReads()
+            }
           }
         }
       }
-    }
   }
   // Float tweens and springs get frames only while one is moving, as AndroidX's `FloatExpression`
   // requests a repaint only until its animation settles. Looping for as long as the document merely
@@ -1056,86 +1075,105 @@ internal fun RcComposePlayerResolved(
   val wakeFloatAnimations: () -> Unit = {
     if (
       documentDeclaresFloatAnimation &&
-        !needsContinuousFrames &&
+        !Snapshot.withoutReadObservation { needsContinuousFrames() } &&
         !floatAnimationLoop.running &&
         state.hasActiveFloatAnimations
     ) {
       floatAnimationLoop.wake += 1
     }
   }
-  LaunchedEffect(floatAnimationLoop.wake, needsContinuousFrames) {
-    if (!documentDeclaresFloatAnimation || needsContinuousFrames) return@LaunchedEffect
-    floatAnimationLoop.running = true
-    try {
-      var first = true
-      while (true) {
-        withFrameNanos { nanos ->
-          scheduleTrace.wake(RcFrameReason.FLOAT_ANIMATION)
-          // The target moved while the loop was asleep, so it was stamped with the last frame
-          // time the player had — possibly seconds ago. Resume the animation clock from there
-          // instead of jumping it across the idle gap, or a tween would start already finished.
-          // Nothing else reads this clock while the document is idle: a document that reads it
-          // directly is `needsContinuousFrames` and never sleeps.
-          if (first && floatAnimationLoop.wake > 0 && lastFrameNanos[0] != Long.MIN_VALUE) {
-            frameOriginNanos += nanos - lastFrameNanos[0]
+  LaunchedEffect(
+    prepared.lineage,
+    floatAnimationLoop.wake,
+    animationClock,
+    documentDeclaresFloatAnimation,
+  ) {
+    if (!documentDeclaresFloatAnimation) return@LaunchedEffect
+    // Restarted when continuous frames stop, as a key change did, and stopped when they start.
+    snapshotFlow { needsContinuousFrames() }
+      .collectLatest { continuous ->
+        if (continuous) return@collectLatest
+        floatAnimationLoop.running = true
+        try {
+          var first = true
+          while (true) {
+            withFrameNanos { nanos ->
+              scheduleTrace.wake(RcFrameReason.FLOAT_ANIMATION)
+              // The target moved while the loop was asleep, so it was stamped with the last frame
+              // time the player had — possibly seconds ago. Resume the animation clock from there
+              // instead of jumping it across the idle gap, or a tween would start already finished.
+              // Nothing else reads this clock while the document is idle: a document that reads it
+              // directly is `needsContinuousFrames` and never sleeps.
+              if (first && floatAnimationLoop.wake > 0 && lastFrameNanos[0] != Long.MIN_VALUE) {
+                frameOriginNanos += nanos - lastFrameNanos[0]
+              }
+              recordFrame(nanos)
+            }
+            first = false
+            if (!state.hasActiveFloatAnimations) break
           }
-          recordFrame(nanos)
+        } finally {
+          floatAnimationLoop.running = false
         }
-        first = false
-        if (!state.hasActiveFloatAnimations) break
       }
-    } finally {
-      floatAnimationLoop.running = false
-    }
   }
   SideEffect {
     noteClockReads()
     wakeFloatAnimations()
   }
-  LaunchedEffect(tickMillis, needsContinuousFrames, infiniteAnimationPolicy) {
-    if (tickMillis > 0L && !needsContinuousFrames) {
-      // The tick's own level of reads, and what it reports: a second or a minute.
-      val tickReads =
-        if (tickMillis == MILLIS_PER_SECOND) CLOCK_READS_EVERY_SECOND else CLOCK_READS_EVERY_MINUTE
-      val reason =
-        if (tickMillis == MILLIS_PER_SECOND) RcFrameReason.SECOND_TICK
-        else RcFrameReason.MINUTE_TICK
-      withContext(infiniteAnimationContext) {
-        state.forgetRecentClockReads()
-        var quietTicks = 0
-        try {
-          while (true) {
-            val now = latestTimeSource.currentTimeMillis()
-            val untilNextTick = tickMillis - now.mod(tickMillis)
-            scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, now + untilNextTick)
-            delay(untilNextTick)
-            // Before the early exit below: a tick that stops the loop still woke the CPU.
-            scheduleTrace.wake(reason)
-            // What the last ticks drew: a clock nothing shown reads at this rate any more needs
-            // slower ticks (a face that stopped showing seconds), or none.
-            val reads = recentClockReads()
-            if (reads >= tickReads) {
-              quietTicks = 0
-              state.forgetRecentClockReads()
-            } else if (++quietTicks >= QUIET_TICKS_BEFORE_IDLE) {
-              clockReads = reads
-              break
-            }
-            // A tick a second or a minute, forever: infinite too. The invalidation is written
-            // inside the frame's own callback, so this frame's composition and draw apply it:
-            // written after the frame returned, it asked for a second frame that drew the same
-            // tick again.
-            withInfiniteFrameNanos { nanos ->
-              recordFrame(nanos)
-              invalidationVersion += 1
+  LaunchedEffect(
+    prepared.lineage,
+    infiniteAnimationPolicy,
+    animationClock,
+    documentDeclaresFloatAnimation,
+  ) {
+    snapshotFlow { if (needsContinuousFrames()) 0L else tickMillisNow() }
+      .collectLatest { tickMillis ->
+        if (tickMillis > 0L) {
+          // The tick's own level of reads, and what it reports: a second or a minute.
+          val tickReads =
+            if (tickMillis == MILLIS_PER_SECOND) CLOCK_READS_EVERY_SECOND
+            else CLOCK_READS_EVERY_MINUTE
+          val reason =
+            if (tickMillis == MILLIS_PER_SECOND) RcFrameReason.SECOND_TICK
+            else RcFrameReason.MINUTE_TICK
+          withContext(infiniteAnimationContext) {
+            state.forgetRecentClockReads()
+            var quietTicks = 0
+            try {
+              while (true) {
+                val now = latestTimeSource.currentTimeMillis()
+                val untilNextTick = tickMillis - now.mod(tickMillis)
+                scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, now + untilNextTick)
+                delay(untilNextTick)
+                // Before the early exit below: a tick that stops the loop still woke the CPU.
+                scheduleTrace.wake(reason)
+                // What the last ticks drew: a clock nothing shown reads at this rate any more needs
+                // slower ticks (a face that stopped showing seconds), or none.
+                val reads = recentClockReads()
+                if (reads >= tickReads) {
+                  quietTicks = 0
+                  state.forgetRecentClockReads()
+                } else if (++quietTicks >= QUIET_TICKS_BEFORE_IDLE) {
+                  clockReads = reads
+                  break
+                }
+                // A tick a second or a minute, forever: infinite too. The invalidation is written
+                // inside the frame's own callback, so this frame's composition and draw apply it:
+                // written after the frame returned, it asked for a second frame that drew the same
+                // tick again.
+                withInfiniteFrameNanos { nanos ->
+                  recordFrame(nanos)
+                  invalidationVersion += 1
+                }
+              }
+            } finally {
+              // Stopped or cancelled: this loop no longer means to wake.
+              scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, Long.MAX_VALUE)
             }
           }
-        } finally {
-          // Stopped or cancelled: this loop no longer means to wake.
-          scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, Long.MAX_VALUE)
         }
       }
-    }
   }
   LaunchedEffect(nextFrameRequests) {
     for (request in nextFrameRequests) {

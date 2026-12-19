@@ -1,7 +1,10 @@
 package ee.schimke.composeai.rcplayer.compose.perf
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
@@ -49,20 +52,25 @@ internal object RcIdleHarness {
     width: Int = document.header.width.coerceAtLeast(1),
     height: Int = document.header.height.coerceAtLeast(1),
     alongside: RcDocument? = null,
+    replacement: Pair<Long, RcDocument>? = null,
   ): RcIdleRun {
     val scheduler = TestCoroutineScheduler()
     val time = VirtualTimeSource(startEpochMillis) { scheduler.currentTime }
     val recorder = RcTraceRecorder(clock = { scheduler.currentTime * NANOS_PER_MILLI })
     val namedValues = mutableStateMapOf<String, RcNamedValue>().apply { putAll(initialValues) }
+    // The document the player shows, swapped at the same call site at `replacement`'s time.
+    var shown by mutableStateOf(document)
     val previous = RcTrace.recorder
     RcTrace.recorder = recorder
     val renders = mutableListOf<Long>()
     val barWidths = mutableListOf<Int>()
+    val damage = mutableListOf<Double>()
+    var previousPixels: ByteArray? = null
     val scene =
       ImageComposeScene(width, height, Density(1f), StandardTestDispatcher(scheduler)) {
         CompositionLocalProvider(LocalRcTimeSource provides time) {
           if (alongside == null) {
-            RcComposePlayer(document, namedValues = namedValues)
+            RcComposePlayer(shown, namedValues = namedValues)
           } else {
             // Two players in one scene, as the cards of a feed share one.
             androidx.compose.foundation.layout.Column {
@@ -85,10 +93,17 @@ internal object RcIdleHarness {
         }
         scheduler.advanceTimeBy(vsync - scheduler.currentTime)
         scheduler.runCurrent()
+        if (replacement != null && vsync >= replacement.first && shown !== replacement.second) {
+          shown = replacement.second
+          Snapshot.sendApplyNotifications()
+        }
         if (scene.hasInvalidations()) {
           val image = scene.render(vsync * NANOS_PER_MILLI)
           renders += vsync
-          barWidths += barWidth(image, width)
+          val pixels = pixels(image)
+          barWidths += barWidth(pixels, image.width, image.height, width)
+          damage += damageFraction(previousPixels, pixels, image.width, image.height)
+          previousPixels = pixels
           scheduler.runCurrent()
         }
         vsync += VSYNC_MILLIS
@@ -102,6 +117,7 @@ internal object RcIdleHarness {
       durationMillis = durationMillis,
       renders = renders,
       barWidths = barWidths,
+      damage = damage,
       frames = recorder.frames(),
       instants = recorder.instants(),
       counters = recorder.counterSamples(),
@@ -115,15 +131,58 @@ internal object RcIdleHarness {
 
   private const val NANOS_PER_MILLI = 1_000_000L
 
-  /** How many pixels of the fixtures' red bar the render shows along its middle row. */
-  private fun barWidth(image: org.jetbrains.skia.Image, width: Int): Int {
+  /** The render's pixels, 4 bytes each (N32: B, G, R, A on every platform the JVM lane runs). */
+  private fun pixels(image: org.jetbrains.skia.Image): ByteArray {
     val bitmap = org.jetbrains.skia.Bitmap().apply { allocN32Pixels(image.width, image.height) }
     check(image.readPixels(bitmap))
-    val row = 5.coerceAtMost(image.height - 1)
-    return (0 until minOf(width, image.width)).count { x ->
-      val colour = bitmap.getColor(x, row)
-      (colour ushr 16 and 0xff) > 200 && (colour ushr 8 and 0xff) < 60
+    return checkNotNull(bitmap.readPixels()).also { bitmap.close() }
+  }
+
+  /** How many pixels of the fixtures' red bar the render shows along its middle row. */
+  private fun barWidth(pixels: ByteArray, imageWidth: Int, imageHeight: Int, width: Int): Int {
+    val row = 5.coerceAtMost(imageHeight - 1)
+    return (0 until minOf(width, imageWidth)).count { x ->
+      val at = (row * imageWidth + x) * 4
+      val red = pixels[at + 2].toInt() and 0xff
+      val green = pixels[at + 1].toInt() and 0xff
+      red > 200 && green < 60
     }
+  }
+
+  /**
+   * The bounding box of the pixels that differ from the render before, as a fraction of the screen:
+   * 1 for the first render, 0 for a render that changed nothing (a wasted frame).
+   */
+  private fun damageFraction(
+    previous: ByteArray?,
+    pixels: ByteArray,
+    imageWidth: Int,
+    imageHeight: Int,
+  ): Double {
+    if (previous == null || previous.size != pixels.size) return 1.0
+    var left = imageWidth
+    var top = imageHeight
+    var right = -1
+    var bottom = -1
+    for (y in 0 until imageHeight) {
+      for (x in 0 until imageWidth) {
+        val at = (y * imageWidth + x) * 4
+        if (
+          previous[at] != pixels[at] ||
+            previous[at + 1] != pixels[at + 1] ||
+            previous[at + 2] != pixels[at + 2] ||
+            previous[at + 3] != pixels[at + 3]
+        ) {
+          if (x < left) left = x
+          if (x > right) right = x
+          if (y < top) top = y
+          if (y > bottom) bottom = y
+        }
+      }
+    }
+    if (right < 0) return 0.0
+    return (right - left + 1).toDouble() * (bottom - top + 1) /
+      (imageWidth.toDouble() * imageHeight)
   }
 
   private class VirtualTimeSource(private val start: Long, private val elapsed: () -> Long) :
@@ -155,6 +214,11 @@ internal class RcIdleRun(
   val renders: List<Long>,
   /** The red bar's width in pixels after each of [renders]: what the frame showed. */
   val barWidths: List<Int>,
+  /**
+   * For each of [renders], the bounding box of the pixels it changed, as a fraction of the screen
+   * (`docs/design/RC_IDLE_BENCHMARKS.md` §3, Lane A): 1 for the first render, 0 for a wasted one.
+   */
+  val damage: List<Double>,
   val frames: List<RcTraceFrame>,
   val instants: List<RcTraceEvent>,
   val counters: List<RcTraceCounterSample>,
@@ -175,6 +239,14 @@ internal class RcIdleRun(
 
   fun rendersIn(from: Long, to: Long): List<Long> = renders.filter { it in from until to }
 
+  /**
+   * Renders whose pixels equal the render before's: a frame that showed nothing new. The harness
+   * delivers no input, so every such render is waste: a tick for a clock nothing shows, a tail
+   * frame after an animation, a recomposition for a value that changed nothing drawn.
+   */
+  val wastedRenders: List<Long>
+    get() = renders.indices.filter { damage[it] == 0.0 }.map { renders[it] }
+
   /** Virtual time of each wall-clock boundary of [periodMillis] inside the run. */
   fun boundaries(periodMillis: Long): List<Long> {
     val first = (startEpochMillis / periodMillis + 1) * periodMillis - startEpochMillis
@@ -191,6 +263,7 @@ internal class RcIdleRun(
       append("window=${from}..${to}ms ")
       append("frames=${window.size} (${"%.2f".format(window.size / seconds)}/s) ")
       append("renders=${rendersIn(from, to).size} ")
+      append("wasted=${wastedRenders.count { it in from until to }} ")
       append("wakes=${wakesIn(from, to).size} ")
       append("reasons=${window.groupingBy { it.reason }.eachCount()} ")
       append(

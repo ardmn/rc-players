@@ -481,7 +481,7 @@ Beyond the four examples in the brief:
 | Phase | Deliverable | Gate |
 | --- | --- | --- |
 | **P0** | §2 instrumentation (`rc:frame`, `rc:wake/*`, the work counters, `rc:nextWakeEpochMillis`), built to the §2.5 cost rules, with the zero-allocation-when-off test and an off-vs-`main` frame-cost check. `RcTraceRecorder` with an injectable clock and counter series. Lane A harness with 4 fixtures (digital seconds, digital HH:MM, ambient, complication update). Baselines recorded, nothing fixed yet. | the harness's own tests |
-| **P1** | Budget DSL with the §4 assertions. `wastedFrames`, damage area and allocation per frame. Corpus sweep report. `ab.sh`. PR rule for scheduling changes. | Lane A in `check` for fixtures with a budget |
+| **P1** | Budget DSL with the §4 assertions (built; see P1 status). `wastedFrames` and damage area (built), allocation per frame. Corpus sweep report. `ab.sh`. PR rule for scheduling changes. | Lane A in `check` for fixtures with a budget |
 | **P2** | `:rc-player-benchmark-host` + `:rc-player-benchmark`. Shared SQL as `TraceMetric`s. The tracing-overhead benchmark pair and the release dex check (§2.5). Emulator CI job for counts. Device runbook for power and timing. | nightly, non-blocking at first |
 | **P3** | `analyze.py` report. Inferred budgets from static document analysis. Lint for continuous-clock reads that only need second granularity. Expected-cadence surfaced to UI Builder / watchface-remote. | — |
 
@@ -533,6 +533,42 @@ ticks every second, and one that stops showing seconds drops to minutes after tw
 
 `RcIdleBudgetTest` asserts the budget where it is met. Where it is not, it pins the baseline, so a
 fix shows up as a deliberate change to the expected number.
+
+## P1 status: wasted frames and the budget DSL
+
+Lane A now compares each render's pixels with the render before. `RcIdleRun.damage` holds the
+changed bounding box as a fraction of the screen, and `wastedRenders` lists the renders that
+changed nothing. The §4 DSL is built as `rcPerfBudget` (`perf/RcPerfBudget.kt`), and every fixture
+has a budget (`perf/RcIdleBudgets.kt`) that `RcPerfBudgetTest` plays. It supports these
+assertions:
+
+- `frames { exactly(n) / atMost(n) / between(a, b) .perSecond() / perMinute() / every(period)
+  .aligned(within) }`
+- `quiet { after / between / betweenTicks(period) }`
+- `wakeReasons { only / none }`
+- `afterEvent { settlesWithin; framesAtMost }`, measured from each `setNamedValue`
+- `opsPerFrame` / `exprsPerFrame` / `drawCommandsPerFrame { max; p95 }`
+- `wastedFrames { max / exactly }`
+- `damageArea { max; p95 }`
+- `nextWakeHonoured()`
+
+A budget takes its document as an argument, and `start = "12:00:30"` sets the wall clock. `check()`
+returns every violation in one run instead of stopping at the first. The budgets run in
+`:rc-player-compose:jvmTest`, so they are part of `check`. Still to do from §4:
+`allocationPerIdleFrame`, `memory`, and the TOML export for Lane C.
+
+The pixel check found a wasted frame on its first run. Every face that reads the clock drew a
+second frame at 16 ms, with reason `external`, whose pixels matched the first frame; faces that
+read no clock (static, complication, wake-in) did not. The first draw raises `clockReads` from none.
+Two places read that value: composition, to key the tick and continuous loops, and the root draw
+itself, whose `noteClockReads()` compared against it. Raising it therefore redrew the frame at the
+unchanged time. Now the loops follow `clockReads` through `snapshotFlow` and the draw reads it
+unobserved, so every budget holds `wastedFrames { max(0) }`.
+
+Wasted frames also tell a player bug from a document bug. The wake-in fixture's 4 wakes and the
+impulse fixture's roughly 60 frames all draw identical pixels, because those documents ask for
+frames that show nothing new. Cadence is what the document asked for, and only the pixels show it
+was wasted.
 
 ## Open questions
 

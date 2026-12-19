@@ -14,7 +14,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * P0 idle budgets (`docs/design/RC_IDLE_BENCHMARKS.md` §4), checked exactly on virtual time.
+ * P0 idle checks (`docs/design/RC_IDLE_BENCHMARKS.md` §4) that the budget DSL does not express:
+ * what a tick showed, the scheduling counters' values, the disabled path's cost. The fixtures'
+ * cadence budgets are [RcIdleBudgets], played by [RcPerfBudgetTest].
  *
  * Where the player already meets the budget, the test asserts the budget. Where it does not yet,
  * the test pins today's **baseline** and says what the target is: a fix that improves it fails the
@@ -25,51 +27,36 @@ import kotlin.test.assertTrue
  * `ui.perfetto.dev` opens.
  */
 class RcIdleBudgetTest {
-  @Test
-  fun aStaticFaceIsQuietAfterItsFirstFrame() {
-    val run =
-      record("static", RcIdleHarness.run(RcIdleFixtures.staticFace, durationMillis = 60_000))
-
-    assertEquals(RcFrameReason.FIRST, run.frames.first().reason)
-    assertEquals(0, run.framesIn(100, 60_000).size, run.summary(100))
-    assertEquals(0, run.wakesIn(100, 60_000).size, run.summary(100))
-  }
-
-  @Test
-  fun aSecondsFaceWakesOncePerSecondOnTheBoundary() {
-    val run =
-      record("seconds", RcIdleHarness.run(RcIdleFixtures.secondsFace, durationMillis = 30_000))
-    val boundaries = run.boundaries(1_000).drop(1)
-
-    for (boundary in boundaries.dropLast(1)) {
-      val wakes = run.wakesIn(boundary, boundary + 1_000)
-      assertEquals(
-        listOf("rc:wake/secondTick"),
-        wakes.map { it.name },
-        "one tick in the second from $boundary: ${run.summary(boundary, boundary + 1_000)}",
-      )
-    }
-    // Every frame draws the second it shows, within 20 ms of that second starting.
-    for (frame in run.framesIn(boundaries.first(), run.durationMillis)) {
-      assertTrue(
-        frame.epochMillis % 1_000 < 20,
-        "frame ${frame.frameId} drew at ${frame.epochMillis}",
-      )
-      assertEquals(RcFrameReason.SECOND_TICK, frame.reason)
-    }
-    // One frame per tick: the tick's invalidation lands in the frame the tick asked for.
-    assertEquals(
-      1.0,
-      run.framesIn(boundaries.first(), boundaries.last()).size / (boundaries.size - 1.0),
-      run.summary(boundaries.first(), boundaries.last()),
-    )
-  }
-
   /**
    * The single frame a tick draws shows that tick's second: the bar is as wide as the second, in
    * the canvas face (which reads the clock in draw) and in a layout tree (which reads it in
    * composition).
    */
+  /**
+   * A host swaps a static document for a seconds face at the same call site: the scheduling loops
+   * follow the new document's clock reads, so it ticks each second as if it were shown first. A
+   * loop kept from the static document followed its clock-read holder, and never ticked.
+   */
+  @Test
+  fun aDocumentSwappedInAtTheSameCallSiteTicks() {
+    for ((name, face) in
+      listOf(
+        "seconds" to RcIdleFixtures.secondsFace,
+        "continuous" to RcIdleFixtures.continuousFace,
+      )) {
+      val run =
+        RcIdleHarness.run(
+          RcIdleFixtures.staticFace,
+          durationMillis = 5_000,
+          replacement = 1_000L to face,
+        )
+      assertTrue(
+        run.rendersIn(2_000, 5_000).size >= 3,
+        "$name: the swapped-in document draws its clock: ${run.summary()}",
+      )
+    }
+  }
+
   @Test
   fun eachTickDrawsItsOwnSecondInOneFrame() {
     for ((name, inLayout) in listOf("canvas" to false, "layout" to true)) {
@@ -92,31 +79,6 @@ class RcIdleBudgetTest {
         )
       }
     }
-  }
-
-  /**
-   * A face that asks to be woken ([RcWakeIn]) draws once per wake, on the interval it asked for:
-   * the wake's invalidation lands in the frame the wake asked for, and re-arming the next wake from
-   * that draw recomposes nothing.
-   */
-  @Test
-  fun aWakeInFaceDrawsOncePerWakeOnItsInterval() {
-    val run = record("wakeIn", RcIdleHarness.run(RcIdleFixtures.wakeInFace, durationMillis = 9_000))
-    val wakes = run.wakesIn(100, run.durationMillis)
-
-    assertEquals(4, wakes.size, run.summary(0))
-    assertEquals(
-      listOf(RcFrameReason.FIRST),
-      run.framesIn(0, 100).map { it.reason },
-      run.summary(0),
-    )
-    val frames = run.framesIn(100, run.durationMillis)
-    assertEquals(
-      listOf(2_000L, 4_000L, 6_000L, 8_000L),
-      frames.map { it.epochMillis - run.startEpochMillis },
-      run.summary(0),
-    )
-    assertTrue(frames.all { it.reason == RcFrameReason.WAKE_INTERVAL }, run.summary(0))
   }
 
   /**
@@ -227,19 +189,6 @@ class RcIdleBudgetTest {
       run.framesIn(100, eventMillis).size,
       "quiet before the update: ${run.summary(0)}",
     )
-  }
-
-  @Test
-  fun noScheduledWakeComesBeforeTheWakeThePlayerDeclared() {
-    val run = RcIdleHarness.run(RcIdleFixtures.secondsFace, durationMillis = 10_000)
-    val declared = run.counters.filter { it.name == RcFrameScheduleTrace.NEXT_WAKE }
-    val ticks = run.instants.filter { it.name == "rc:wake/secondTick" }
-    assertTrue(ticks.size >= 9, run.summary())
-    for (tick in ticks) {
-      val promise = declared.last { it.timeNanos < tick.startNanos }
-      val wokeAt = run.startEpochMillis + tick.startNanos / 1_000_000
-      assertTrue(wokeAt >= promise.value, "woke at $wokeAt before the declared ${promise.value}")
-    }
   }
 
   @Test

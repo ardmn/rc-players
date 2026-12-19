@@ -62,9 +62,41 @@ internal object RcIdleFixtures {
   val continuousFace: RcDocument =
     bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.CONTINUOUS_SEC))
 
+  /** A bar as wide as the minute of the hour (`TIME_IN_MIN % 60`): changes once a minute. */
+  val minuteOfHourBar: RcDocument =
+    expressionBar(
+      listOf(
+        RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_MIN),
+        RcFloatWord.literal(60f),
+        RcFloatWord(OPERATOR or (OPERATOR_OFFSET + MOD)),
+      ),
+    )
+
+  /**
+   * A bar sweeping the width once a second (`CONTINUOUS_SEC % 1 * 60`): a continuous clock whose
+   * every frame moves it, as a sweeping hand does.
+   */
+  val sweepingBar: RcDocument =
+    expressionBar(
+      listOf(
+        RcFloatWord(NAN_REFERENCE or RcSystemVariables.CONTINUOUS_SEC),
+        RcFloatWord.literal(1f),
+        RcFloatWord(OPERATOR or (OPERATOR_OFFSET + MOD)),
+        RcFloatWord.literal(60f),
+        RcFloatWord(OPERATOR or (OPERATOR_OFFSET + MUL)),
+      ),
+    )
+
   /** A face that asks to be woken every two seconds ([RcWakeIn]) and reads no clock. */
   val wakeInFace: RcDocument =
     bar(RcFloatWord.literal(30f), after = listOf(RcWakeIn(RcFloatWord.literal(2f))))
+
+  /**
+   * A face that asks to be woken every second: 1000 ms is not a whole number of 16 ms vsyncs, so
+   * each wake lands between frames and draws on the next.
+   */
+  val wakeEverySecondFace: RcDocument =
+    bar(RcFloatWord.literal(30f), after = listOf(RcWakeIn(RcFloatWord.literal(1f))))
 
   /**
    * A face running a one-second impulse from the start: while it processes, each draw asks for the
@@ -170,6 +202,13 @@ internal object RcIdleFixtures {
             0,
           ),
         ),
+    )
+
+  /** A bar whose width is the float expression [words] (reverse Polish, as the wire has it). */
+  private fun expressionBar(words: List<RcFloatWord>): RcDocument =
+    bar(
+      RcFloatWord(NAN_REFERENCE or WIDTH_ID),
+      RcFloatExpression(WIDTH_ID, words, null),
     )
 
   private fun bar(
