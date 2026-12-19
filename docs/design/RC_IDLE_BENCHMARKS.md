@@ -48,10 +48,13 @@ Every app that plays a document pays for this instrumentation, not only benchmar
 for its cost are a hard requirement of this proposal (§2.5): **zero cost in a release build, and as
 close to zero as can be measured in a benchmark build.**
 
-### 2.1 One span per document frame, with its reason
+### 2.1 One mark per document frame, with its reason
 
-- **`rc:frame`** (`rc-player.frame`) wraps the whole document pass for one frame: beginFrame, then
-  evaluate, then draw. Every per-frame span already in the player nests under it.
+- **`rc:frame`** (`rc-player.frame`) marks the start of each document frame, where the player calls
+  `RcPlayerState.beginFrame`. The per-phase spans that frame opens (`rc:beginFrame`, `rc:drawRoot`,
+  `rc:drawCanvas`, …) follow it on the same thread. *As built (P0):* it is an instant
+  (`RcTrace.frame`), not a span. A layout document's frame begins in composition and draws later in
+  the draw phase, so no single call wraps the whole pass. Frame cost is read from the phase spans.
 - **`rc:wake/<reason>`** is an instant emitted **when a scheduling loop resumes**: on return from
   its `delay` or `withFrameNanos`, before any early-exit check. It names the loop. A resumption that
   then exits without asking for a frame still leaves its instant. One case already exists: the
@@ -64,9 +67,10 @@ close to zero as can be measured in a benchmark build.**
 - **`rc:event/<kind>`** (`namedValue`, `hostChange`, `input`) is an instant emitted when an external
   event **arrives**, before any frame handles it. Settle times are measured from this instant, not
   from the frame that applied the event.
-- Where the tracer can attach arguments, `rc:frame` carries `reason`, `epochMillis` (the
-  `frameEpochMillis` the frame used) and `frameTimeSeconds`. Otherwise these are emitted as
-  counters at the same timestamp. **`epochMillis` matters a lot:** Perfetto timestamps are boot
+- `rc:frame` carries `reason`, `epochMillis` (the `frameEpochMillis` the frame used) and `frameId`
+  as arguments. On the JVM and Android these are Perfetto debug annotations, written through
+  `androidx.tracing`'s `EventMetadata.addMetadataEntry`. Wasm folds them into the mark name, and the
+  recorder keeps them as `RcTraceFrame`. **`epochMillis` matters a lot:** Perfetto timestamps are boot
   time, and "on the second boundary" is a wall-clock property.
 
 ### 2.2 Work counters, per frame
@@ -134,24 +138,22 @@ The design follows six rules.
    10,000 idle frames with tracing off, then assert that
    `ThreadMXBean.getThreadAllocatedBytes` grew by 0 bytes inside `rc:frame`, and that the frame cost
    matches `main` within the noise band.
-4. **Release builds can remove it entirely.** Today `RcTrace.begin`, `instant` and `counter` each
-   read `recorder` and call `RcTracePlatform.isEnabled` directly, without going through
-   `RcTrace.isEnabled`. A rule on `isEnabled` alone would therefore strip nothing. P0 changes that so
-   there is **one foldable gate**, `RcTrace.isActive(): Boolean` (`recorder != null ||
-   RcTracePlatform.anyEnabled()`), checked first by every emission entry point:
-   - `rcTrace` becomes `if (!RcTrace.isActive()) return block()` before it reaches `begin`;
-   - `begin`, `instant` and `counter` return immediately when the gate is false;
-   - `RcPerf.isCounting()` is `RcTrace.isActive() && <frame.stats enabled>`.
+4. **Release builds can remove it entirely.** Before P0, `RcTrace.begin`, `instant` and `counter`
+   each read `recorder` and called `RcTracePlatform.isEnabled` directly, without going through
+   `RcTrace.isEnabled`, so a rule on `isEnabled` alone would have stripped nothing. *As built (P0):*
+   **`RcTrace.isEnabled(category)` is the one gate**, and every emission entry point checks it first:
+   - `rcTrace` is `if (!RcTrace.isEnabled(category)) return block()` before it reaches `begin`;
+   - `begin`, `instant`, `counter` and `frame` return immediately when the gate is false;
+   - the player's scheduling instrumentation (`RcFrameScheduleTrace`) checks it before doing
+     anything else, including recording the pending reason;
+   - the future per-frame work counters will be gated on it too.
 
-   The per-category checks stay, but only behind that gate. `:rc-player-trace` publishes an **opt-in** keep-rules file, `rc-player-no-trace.pro`,
-   that apps add to their release build type:
+   `:rc-player-trace` ships an **opt-in** rules file, `rc-player/trace/rc-player-no-trace.pro`, that
+   apps add to their release build type:
 
    ```proguard
-   -assumevalues class ee.schimke.composeai.rcplayer.trace.RcPerf {
-     boolean isCounting() return false;
-   }
    -assumevalues class ee.schimke.composeai.rcplayer.trace.RcTrace {
-     boolean isActive() return false;
+     boolean isEnabled(java.lang.String) return false;
    }
    ```
 
@@ -476,20 +478,38 @@ Beyond the four examples in the brief:
 P0 and P1 need no device and catch the scheduling bugs that matter most. P2 turns counts into
 milliwatts.
 
+## P0 status and first baselines
+
+These are built: the gate and recorder changes, `rc:frame`, `rc:wake/*`, `rc:event/namedValue`,
+`rc:clockReads` and `rc:nextWakeEpochMillis`, and the Lane A harness with five fixtures
+(`rc-player/compose/src/jvmTest/.../perf/`). The per-frame work counters of §2.2 are not built
+yet. The first baselines on virtual time:
+
+| Fixture | Needs | Measured | |
+| --- | --- | --- | --- |
+| static | 1 frame | 1 frame, then 0 frames and 0 wakes over 60 s | ✓ |
+| seconds | 1 frame/s on the boundary | 1 wake/s on the boundary, but **2 frames/s**: the tick's frame, then the invalidation it bumps redraws one vsync later | gap |
+| minutes (HH:MM, ambient) | 1 frame/min | **60 wakes and 120 frames/min**: clock reads are classified none, per-second or continuous, so a face that reads only minutes is ticked every second | gap |
+| continuous | every vsync | every vsync | ✓ |
+| complication update | settle fast, then quiet | 1 frame in the vsync the value lands, then quiet | ✓ |
+
+`RcIdleBudgetTest` asserts the budget where it is met. Where it is not, it pins the baseline, so a
+fix shows up as a deliberate change to the expected number.
+
 ## Open questions
 
 - **Category-check cost on Android.** How much does `Tracer.global.isCategoryEnabled` cost on
   Android with no driver installed? If it is measurable, sample it once per frame for all sites, not
   per `rcTrace` call. That would cut today's cost as well.
 
-- **Trace args.** Does `androidx.tracing` 2.x's `Tracer` expose per-slice debug args on the JVM and
-  Android back ends we use? If it does not, §2.1 falls back to same-timestamp counters, and the SQL
-  joins on the `rc:frameId` counter instead of `arg_set_id`.
+- **Trace args — answered.** `androidx.tracing` 2.0.5's `Tracer.instant` and `beginSection` take an
+  `EventMetadata` block (`addMetadataEntry` for string, long, double and boolean), so `rc:frame`
+  carries its arguments directly and the queries can join on `arg_set_id`.
 - **Coverage of production watch faces.** On a real watch, a published RC/WFF face is rendered by
   the system, not by this player. Lanes A and B bound *our* players. Only a system Perfetto trace
   on a device shows the production renderer. Lane C's queries need only the span names *we* emit,
   so the system renderer is covered only to the extent it emits comparable sections.
-- **Virtual time.** Does `mainClock` in `runComposeUiTest` drive `delay` on the coroutine context
-  `RcComposePlayer`'s `LaunchedEffect`s run on, under `ImageComposeScene` on desktop? It does in
-  Compose's own test runtime. Confirming it is the first P0 task. The fallback is an injectable
-  delay through `LocalRcTimeSource`.
+- **Virtual time — answered.** Lane A does not use `runComposeUiTest`. It builds an
+  `ImageComposeScene` on a `StandardTestDispatcher`, so the player's `delay`s follow the test
+  scheduler. It renders a vsync only when `hasInvalidations()` says the scene has work, and it stamps
+  the wall clock and the recorder from the same scheduler (`RcIdleHarness`).

@@ -1,0 +1,61 @@
+package ee.schimke.composeai.rcplayer.compose.perf
+
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcDraw4
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcPaintData
+import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
+import ee.schimke.composeai.rcplayer.protocol.RcVersion
+
+/**
+ * The P0 fixture faces of `docs/design/RC_IDLE_BENCHMARKS.md` §6, reduced to the clock or value
+ * read that decides their schedule: each draws one bar whose width is the value it shows.
+ */
+internal object RcIdleFixtures {
+  const val COMPLICATION_NAME: String = "watchface.complication.top.value"
+  private const val COMPLICATION_ID = 42
+
+  /** A digital face showing seconds: needs one frame per second, on the boundary. */
+  val secondsFace: RcDocument = bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_SEC))
+
+  /** A digital HH:MM face (the ambient shape): needs one frame per minute, on the boundary. */
+  val minutesFace: RcDocument = bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_MIN))
+
+  /** A face reading a continuous clock (a sweeping hand): every vsync, by design. */
+  val continuousFace: RcDocument =
+    bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.CONTINUOUS_SEC))
+
+  /** A static face: one frame, then nothing. */
+  val staticFace: RcDocument = bar(RcFloatWord.literal(30f))
+
+  /** A face showing one host complication value and no clock: frames only when the value lands. */
+  val complicationFace: RcDocument =
+    bar(
+      RcFloatWord(NAN_REFERENCE or COMPLICATION_ID),
+      RcFloatConstant(COMPLICATION_ID, RcFloatWord.literal(10f)),
+      RcNamedVariable(COMPLICATION_ID, RcNamedVariable.FLOAT_TYPE, COMPLICATION_NAME),
+    )
+
+  private fun bar(width: RcFloatWord, vararg prelude: RcOperation): RcDocument =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 10, modern = false),
+      listOf(
+        *prelude,
+        RcPaintData(listOf(4, 0xffff0000.toInt())),
+        RcDraw4(
+          RcOpcodes.DRAW_RECT,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          width,
+          RcFloatWord.literal(10f),
+        ),
+      ),
+    )
+
+  private const val NAN_REFERENCE = 0x7fc00000
+}
