@@ -754,6 +754,7 @@ private fun reportFailure(message: String, hostId: String?): Unit =
 internal fun postPlayerEvent(event: RcPlayerEvent) {
   when (event) {
     is RcPlayerEvent.DebugMessage -> postDebugMessage(event.message, event.value, event.flags)
+    is RcPlayerEvent.PlaybackFailure -> postDebugMessage(event.reason, 0f, 0)
     is RcPlayerEvent.HostAction -> postHostAction(event.actionId)
     is RcPlayerEvent.HostActionMetadata -> postHostMetadataAction(event.actionId, event.metadata)
     is RcPlayerEvent.HostNamedAction ->

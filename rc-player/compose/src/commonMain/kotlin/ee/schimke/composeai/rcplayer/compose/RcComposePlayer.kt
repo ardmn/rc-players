@@ -7665,6 +7665,19 @@ private fun DrawScope.drawOperations(
       activeTargets,
     )
     completed = true
+  } catch (limit: RcDrawOperationLimitExceeded) {
+    // Unwind to the canvas that started this frame: it stops here, undrawn past the budget, and
+    // the host is told; an enclosing canvas (DrawContent) runs out on its next operation in turn.
+    if (targets != null) throw limit
+    state.reportPlaybackFailure(DRAW_OPERATION_LIMIT_MESSAGE, limit)
+  } catch (invalid: RuntimeException) {
+    // Data the document carries that this player cannot draw (an unknown paint command, a font or
+    // shader it never declared) stops this frame the same way, instead of failing the host's draw.
+    if (targets != null || invalid is CancellationException) throw invalid
+    state.reportPlaybackFailure(
+      invalid.message ?: invalid::class.simpleName ?: "Invalid document",
+      invalid,
+    )
   } finally {
     state.endPaint()
     if (targets == null) {

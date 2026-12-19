@@ -16,6 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -245,12 +246,19 @@ class RcGraphicsResourceRenderTest {
         RcPaintData(listOf(9, 11)),
         rect(0f, 0f, 8f, 8f),
       )
+    val failures = mutableListOf<String>()
     val scene =
-      ImageComposeScene(width = 8, height = 8, density = Density(1f)) { RcComposePlayer(document) }
+      ImageComposeScene(width = 8, height = 8, density = Density(1f)) {
+        RcComposePlayer(
+          document,
+          onEvent = { if (it is RcPlayerEvent.PlaybackFailure) failures += it.reason },
+        )
+      }
 
     try {
-      val failure = runCatching { scene.render(0L) }.exceptionOrNull()
-      assertTrue(failure?.message.orEmpty().contains("unsupported by the platform runtime"))
+      // The frame stops and the host is told, instead of the host's draw failing.
+      scene.render(0L).close()
+      assertTrue(failures.any { it.contains("unsupported by the platform runtime") }, "$failures")
     } finally {
       scene.close()
     }

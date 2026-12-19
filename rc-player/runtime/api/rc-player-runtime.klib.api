@@ -794,6 +794,22 @@ sealed interface ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent { // ee.sch
         final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.HostNamedAction.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.HostNamedAction.toString|toString(){}[0]
     }
+
+    final class PlaybackFailure : ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent { // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure|null[0]
+        constructor <init>(kotlin/String, kotlin/Throwable? = ...) // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+
+        final val cause // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.cause|{}cause[0]
+            final fun <get-cause>(): kotlin/Throwable? // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.cause.<get-cause>|<get-cause>(){}[0]
+        final val reason // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.component1|component1(){}[0]
+        final fun component2(): kotlin/Throwable? // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Throwable? = ...): ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.copy|copy(kotlin.String;kotlin.Throwable?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent.PlaybackFailure.toString|toString(){}[0]
+    }
 }
 
 sealed interface ee.schimke.composeai.rcplayer.runtime/RcSoundEffect { // ee.schimke.composeai.rcplayer.runtime/RcSoundEffect|null[0]
@@ -1295,6 +1311,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun publishTouchPosition(kotlin/Float, kotlin/Float): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.publishTouchPosition|publishTouchPosition(kotlin.Float;kotlin.Float){}[0]
     final fun readsComponentSizeOnly(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.readsComponentSizeOnly|readsComponentSizeOnly(kotlin.Int){}[0]
     final fun redeclare(kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation>): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.redeclare|redeclare(kotlin.collections.List<ee.schimke.composeai.rcplayer.protocol.RcOperation>){}[0]
+    final fun reportPlaybackFailure(kotlin/String, kotlin/Throwable? = ...) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.reportPlaybackFailure|reportPlaybackFailure(kotlin.String;kotlin.Throwable?){}[0]
     final fun requestWakeIn(ee.schimke.composeai.rcplayer.protocol/RcWakeIn) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.requestWakeIn|requestWakeIn(ee.schimke.composeai.rcplayer.protocol.RcWakeIn){}[0]
     final fun resolve(ee.schimke.composeai.rcplayer.protocol/RcFloatWord): kotlin/Float // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.resolve|resolve(ee.schimke.composeai.rcplayer.protocol.RcFloatWord){}[0]
     final fun seedParticles(ee.schimke.composeai.rcplayer.protocol/RcParticleDefine) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.seedParticles|seedParticles(ee.schimke.composeai.rcplayer.protocol.RcParticleDefine){}[0]
