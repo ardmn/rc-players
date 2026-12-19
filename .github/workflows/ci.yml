@@ -455,7 +455,7 @@ jobs:
       # test runs anywhere. It is here rather than beside the lane because the lane is scheduled and
       # non-gating, while a generator that renders the wrong number would be believed.
       - name: Test the conformance report generator
-        run: node --test scripts/conformance-report/render-report.test.mjs
+        run: node --test scripts/conformance-report/render-report.test.mjs scripts/conformance-report/pushback.test.mjs
 
       # The release's other half: which Central uploads `publishPlayers` schedules for each shape of
       # plan. An empty plan must upload nothing — not even the BOM (compose-ai-tools#5532) — and a

@@ -1,0 +1,507 @@
+{
+  "$comment": "What the conformance site's toggles exempt, and the text of its pushback page. The evidence is RC_CONFORMANCE_PUSHBACK.md; this file is what a page needs from it. An entry's `exempt` matchers say which failing checks it explains: `players` and `golds` are required (`*` ends a prefix pattern, a lone `*` is every gold), and `probes`, `at` and `targets` narrow it to some checks. A failing gold counts as exempt only when every binding check it fails is matched by an entry of an exempted kind, so a gold that also fails for a reason of our own stays failing. Entries without `exempt` are text only.",
+  "players": ["cmp", "native-appkit", "gpui"],
+  "kinds": {
+    "pushback": {
+      "label": "Pushback",
+      "toggle": "Ignore failures we push back on",
+      "intro": "We think these golds or format rules are wrong or underspecified. Each one is left failing in our players rather than matched. The numbers (§) are the entries in `RC_CONFORMANCE_PUSHBACK.md`, which has the full evidence."
+    },
+    "rule": {
+      "label": "Rules the format leaves unspecified",
+      "intro": "These golds bind to one recorder's behaviour where the format says nothing. They are questions for the format, so the toggles exempt nothing for them."
+    },
+    "cannot-fail": {
+      "label": "Checks that cannot fail, or test something else",
+      "intro": "These golds pass in every player, so they change no score; the checks need to assert something."
+    },
+    "accepted": {
+      "label": "Accepted differences",
+      "toggle": "Ignore accepted platform differences",
+      "intro": "In these cases the gold is right about AndroidX, but our player deliberately behaves like its own platform. We don't change a player to win a check."
+    },
+    "gap": {
+      "label": "Player gaps still open",
+      "intro": "These failures are ours to fix, and no toggle hides them. GPUI has none outside pushback."
+    }
+  },
+  "entries": [
+    {
+      "id": "pb-1",
+      "kind": "pushback",
+      "section": "1",
+      "title": "Twenty golds were written by the TypeScript player",
+      "golds": "20 golds, e.g. `expr_rpn_comprehensive_float_operators`, `data_id_lookup_indirection`, `path_expression_*`",
+      "asserts": "Documents built by the TypeScript player, including a 43-word `FloatExpression`, a text id that is never defined, an `IdLookup` into a text, and a path count written as an int.",
+      "androidx": "AndroidX's JVM player refuses 13 of the 20 and fails the other 7.",
+      "proposal": "Regenerate them with `ConformanceGoldGeneratorTest`, or tag them TypeScript-sourced. Rebuilt with AndroidX's own writer on `agent/regen-androidx-golds`, most of them pass in every player.",
+      "exempt": [
+        {
+          "players": ["*"],
+          "golds": [
+            "canvas_clip_path_and_skew", "canvas_draw_bitmap_and_offscreen",
+            "canvas_draw_text_run_and_content", "data_id_lookup_indirection",
+            "expr_rpn_comprehensive_float_operators", "interactivity_touch_down_up_cancel",
+            "interactivity_value_string_and_int_actions", "loom_macro_block_slot_injection",
+            "loom_macro_parameter_remapping", "matrix_3d_pipeline_operations",
+            "matrix_from_path_tangent_frame", "particle_attractor_radial_field",
+            "particle_compare_conditional_respawn", "path_draw_tween_path_render",
+            "path_expression_polar_parametric", "path_expression_wave_oscillator",
+            "path_tween_morph_interpolation", "text_style_and_layout_text",
+            "wire_component_value_and_custom_layout", "wire_id_lookup_table"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pb-2",
+      "kind": "pushback",
+      "section": "2",
+      "title": "`ops:*` names only the TypeScript player uses",
+      "golds": "7 golds, e.g. `canvas_draw_text_run_and_content`",
+      "asserts": "`ops:*` names only the TypeScript player uses (`TouchDownModifier`, `CanvasOperationsOp`, `Matrix3DOp` …).",
+      "androidx": "Its operations have other class names.",
+      "proposal": "`ops:*` uses AndroidX's concrete class names (`androidJavaClass` in the registry).",
+      "exempt": [
+        {
+          "players": ["*"],
+          "golds": ["*"],
+          "probes": ["ops:present", "ops:absent"],
+          "targets": [
+            "TouchDownModifier", "TouchUpModifier", "TouchCancelModifier", "RippleModifier",
+            "DrawContentModifier", "DimensionConstraintsModifier", "CanvasOperationsOp",
+            "ParticlesCompareOp", "Matrix3D*", "DrawTextOnCircleStub"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pb-3",
+      "kind": "pushback",
+      "section": "3",
+      "title": "3D operations in the core profile",
+      "golds": "`matrix_3d_pipeline_operations`",
+      "asserts": "3D operations (opcodes 110–116) in the core profile.",
+      "androidx": "Rejects opcode 110.",
+      "proposal": "Move it to the extended profile. (Its failures are already §1's: the document is TypeScript-written.)"
+    },
+    {
+      "id": "pb-4",
+      "kind": "pushback",
+      "section": "4",
+      "title": "`expr_integer_bitwise_ops` has no expressions",
+      "golds": "`expr_integer_bitwise_ops`",
+      "asserts": "Eight integer slots read 0.",
+      "androidx": "The 73-byte document has no expressions.",
+      "proposal": "Regenerate it.",
+      "exempt": [{ "players": ["*"], "golds": ["expr_integer_bitwise_ops"] }]
+    },
+    {
+      "id": "pb-22",
+      "kind": "pushback",
+      "section": "22",
+      "title": "A text-on-circle that was never drawn",
+      "golds": "`text_on_circle_stream_alignment`",
+      "asserts": "2 glyphs: only the path text, as if the circle text were never drawn.",
+      "androidx": "Draws the circle text; 8 glyphs.",
+      "proposal": "Drop the glyph count, or regenerate from a player that draws it.",
+      "exempt": [
+        {
+          "players": ["*"],
+          "golds": ["text_on_circle_stream_alignment"],
+          "probes": ["ops:total_glyphs", "records:glyph_runs"]
+        }
+      ]
+    },
+    {
+      "id": "pb-24",
+      "kind": "pushback",
+      "section": "24",
+      "title": "A shared element stamped with another box's geometry",
+      "golds": "`state_layout_shared_element_nested_ids`, `state_layout_same_size_shared_element_switch`",
+      "asserts": "The innermost box at the middle box's 60×60, (30, 30).",
+      "androidx": "A recopy loop stamps that box on; the gold's own description says it must not.",
+      "proposal": "Keep each box's own geometry: 24×24 at (18, 18).",
+      "exempt": [
+        {
+          "players": ["*"],
+          "golds": [
+            "state_layout_shared_element_nested_ids",
+            "state_layout_same_size_shared_element_switch"
+          ],
+          "probes": ["tree"]
+        }
+      ]
+    },
+    {
+      "id": "pb-26",
+      "kind": "pushback",
+      "section": "26",
+      "title": "Particle golds accumulate where remote-core re-seeds",
+      "golds": "8 `particle_*` golds",
+      "asserts": "The simulation advances one step per frame.",
+      "androidx": "Current remote-core re-seeds every frame, because `ParticlesCreate.paint` re-initializes.",
+      "proposal": "Regenerate with current remote-core, or make a create seed once and say so in AREA-11.",
+      "exempt": [
+        {
+          "players": ["*"],
+          "golds": [
+            "particle_boundary_bounce", "particle_deterministic_seeding", "particle_drag_damping",
+            "particle_gravity_fountain", "particle_lifetime_decay", "particle_linear_drift",
+            "particle_radial_burst", "particle_restart_threshold"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pb-20",
+      "kind": "pushback",
+      "section": "20",
+      "title": "What a StateLayout reports for panes that are not shown",
+      "golds": "`state_layout_shared_element_across_states`, the three `animation_state_*` golds",
+      "asserts": "Before the first switch, a shared element in a hidden pane is `GONE` at its own box; after any switch, `VISIBLE` at the active element's box. Neither is on screen.",
+      "androidx": "GPUI ports remote-core's bookkeeping and passes. CMP reports `GONE` both times.",
+      "proposal": "A component in a state that is not shown reports `GONE` with no geometry, or is left out of the tree.",
+      "exempt": [
+        {
+          "players": ["cmp"],
+          "golds": ["state_layout_shared_element_across_states"],
+          "probes": ["tree"],
+          "at": ["step_1"]
+        },
+        {
+          "players": ["cmp"],
+          "golds": ["animation_state_*"],
+          "probes": ["tree"],
+          "at": ["frame_20"]
+        }
+      ]
+    },
+    {
+      "id": "pb-23",
+      "kind": "pushback",
+      "section": "23",
+      "title": "Advisory rasters that contradict their own gold",
+      "golds": "Advisory rasters in 15 golds",
+      "asserts": "Frames recorded before the step applied, or at the old size.",
+      "androidx": "The gold's own tree disagrees with its picture.",
+      "proposal": "Re-record those frames, or drop them. (They are advisory, so they change no score.)"
+    },
+    {
+      "id": "rule-measure-version",
+      "kind": "rule",
+      "section": "—",
+      "title": "Measure version (header key 17)",
+      "asserts": "AREA-01 and AREA-05 still say a document with no key 17 uses version 4. Every gold uses version 5, and so does androidx-main's default. Released players still default to 4: AndroidX alpha26 runs version 5 only when a document declares it, and alpha25 and the Android 16 platform player have no version 5. Our players default to 5, and hosts can choose 4 (`COMPOSITIONAL_MEASURE`).",
+      "proposal": "Make 5 the stated default."
+    },
+    {
+      "id": "rule-5",
+      "kind": "rule",
+      "section": "5, 14",
+      "title": "`clock_snapshot`",
+      "asserts": "Three undocumented shapes, and no time zone.",
+      "proposal": "Document the shapes; state the zone (UTC)."
+    },
+    {
+      "id": "rule-6",
+      "kind": "rule",
+      "section": "6",
+      "title": "`frame_sequence`",
+      "asserts": "What `base_time_millis` means; one frame per step; the one-second warm-up the generator holds.",
+      "proposal": "Document all three."
+    },
+    {
+      "id": "rule-7",
+      "kind": "rule",
+      "section": "7",
+      "title": "Advisory flags",
+      "asserts": "21 rasters bind, some inconsistently within one gold.",
+      "proposal": "Confirm which are intended."
+    },
+    {
+      "id": "rule-9",
+      "kind": "rule",
+      "section": "9",
+      "title": "Hit testing and `Offset`",
+      "asserts": "Whether a tap hits where the box is drawn, or where it was laid out.",
+      "proposal": "Hit-test where it is drawn."
+    },
+    {
+      "id": "rule-11",
+      "kind": "rule",
+      "section": "11",
+      "title": "Mid-animation geometry",
+      "asserts": "Frames sampled from AndroidX's own frame clock bind exactly.",
+      "proposal": "Make mid-transition checks advisory, or record them on a 1/60 s clock. Until then the failures stay ours: bounds animation is an open gap (#1068)."
+    },
+    {
+      "id": "rule-18",
+      "kind": "rule",
+      "section": "18",
+      "title": "Drags",
+      "asserts": "Positions assume no touch slop.",
+      "proposal": "Define gesture positions as after recognition."
+    },
+    {
+      "id": "rule-19",
+      "kind": "rule",
+      "section": "19",
+      "title": "Flings",
+      "asserts": "The release velocity is handed to the document.",
+      "proposal": "Make it a declared host input."
+    },
+    {
+      "id": "rule-25",
+      "kind": "rule",
+      "section": "25",
+      "title": "`modifier_marquee_ticker`",
+      "asserts": "remote-core's sinusoidal marquee curve.",
+      "proposal": "Say whether the curve is part of the format; if not, tag it host-specific."
+    },
+    {
+      "id": "rule-27",
+      "kind": "rule",
+      "section": "27",
+      "title": "Click hit area",
+      "asserts": "Whether padding written before a click handler takes presses: Lean oracles say no, remote-core says yes.",
+      "proposal": "State which model the format means."
+    },
+    {
+      "id": "rule-10",
+      "kind": "rule",
+      "section": "10",
+      "title": "Multi-click",
+      "asserts": "Whether a single click may wait for the double-tap timeout.",
+      "proposal": "Treat it as host behaviour."
+    },
+    {
+      "id": "cf-12",
+      "kind": "cannot-fail",
+      "section": "12",
+      "title": "Value checks that read back the document's own constant",
+      "golds": "8 `scheduling_*`, 8 `semantics_*`, 5 data and wire golds",
+      "asserts": "The only value checked is a constant the document declares beside the operation.",
+      "proposal": "Assert the operation's own effect."
+    },
+    {
+      "id": "cf-13",
+      "kind": "cannot-fail",
+      "section": "13",
+      "title": "`clock_time_attribute_from_load`",
+      "asserts": "Tests the month, not time since load.",
+      "proposal": "Rename it, and add a `TIME_FROM_LOAD_SEC` gold."
+    },
+    {
+      "id": "cf-15",
+      "kind": "cannot-fail",
+      "section": "15",
+      "title": "`text_attribute_and_transform`",
+      "asserts": "A tolerance of 1,000 accepts 0.",
+      "proposal": "Declare Ahem metrics and a real tolerance."
+    },
+    {
+      "id": "cf-16",
+      "kind": "cannot-fail",
+      "section": "16",
+      "title": "`colortheme_theme_light_dark_switch`",
+      "asserts": "`THEME(1)` is not a theme, and nothing switches.",
+      "proposal": "Use `THEME_DARK` / `THEME_LIGHT` with `theme` steps."
+    },
+    {
+      "id": "acc-cmp-pixels",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "Layout is in whole pixels",
+      "golds": "`lean_box`, `lean_linear_*`, `lean_flow_*`, `lean_density_*`, `lean_mod_chain_*`, `lean_collapsible_column`",
+      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Settled frames are exact.",
+      "exempt": [
+        {
+          "players": ["cmp"],
+          "golds": [
+            "lean_box", "lean_linear_*", "lean_flow_*", "lean_density_*", "lean_mod_chain_*",
+            "lean_collapsible_column"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "acc-cmp-hit-area",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "A click's hit area follows modifier order",
+      "golds": "none of AndroidX's own golds; the Lean oracles agree with CMP",
+      "why": "Padding written before a `clickable` is outside its press area, as in `Modifier.padding().clickable()`. remote-core tests the whole box (pushback §27)."
+    },
+    {
+      "id": "acc-cmp-crossfade",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "A StateLayout's outgoing pane cross-fades",
+      "golds": "`state_layout_state_switch`, `interaction_click_button`, checks in `modifier_multi_click`",
+      "why": "CMP cross-fades every branch, as AndroidX's embedded Compose player does, so the old pane is still drawn at the instant of a switch, and the tree says so. remote-core ends a one-box pane's transition at once. Settled steps match.",
+      "exempt": [
+        {
+          "players": ["cmp"],
+          "golds": ["state_layout_state_switch", "interaction_click_button"],
+          "probes": ["tree"]
+        },
+        {
+          "players": ["cmp"],
+          "golds": ["modifier_multi_click"],
+          "probes": ["tree"],
+          "at": ["step_2", "step_4"]
+        }
+      ]
+    },
+    {
+      "id": "acc-cmp-double-tap",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "A single click waits for the double-tap timeout",
+      "golds": "`modifier_multi_click`",
+      "why": "A component with a double-click handler holds its single click until the double-tap timeout, as Compose's `combinedClickable` and AndroidX's released embedded Compose player do. Without one, the click is delivered at once.",
+      "exempt": [
+        {
+          "players": ["cmp"],
+          "golds": ["modifier_multi_click"],
+          "probes": ["tree"],
+          "at": ["step_0"]
+        }
+      ]
+    },
+    {
+      "id": "acc-cmp-marquee",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "The marquee is Compose's `basicMarquee`",
+      "golds": "`modifier_marquee_ticker` (5 `scroll_x` checks)",
+      "why": "AndroidX's embedded Compose player maps the operation onto `basicMarquee`, which keeps its offset private (pushback §25).",
+      "exempt": [{ "players": ["cmp"], "golds": ["modifier_marquee_ticker"] }]
+    },
+    {
+      "id": "acc-cmp-slop",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "Touch slop is kept",
+      "golds": "`interaction_scroll_*`, `interaction_swipe_scroll_decay`",
+      "why": "Drags are recognised as in Compose. The lane pays the slop up front, so documents still see the declared movement (pushback §18, §19).",
+      "exempt": [
+        {
+          "players": ["cmp"],
+          "golds": ["interaction_scroll_*", "interaction_swipe_scroll_decay"]
+        }
+      ]
+    },
+    {
+      "id": "acc-cmp-inspection",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "GONE and INVISIBLE descendants appear only under inspection",
+      "golds": "none",
+      "why": "Components inside a hidden parent are published to the semantics tree only when inspection is on, as Compose does."
+    },
+    {
+      "id": "acc-cmp-alignment",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "Unnamed text alignment and overflow values fall back to Start and Clip",
+      "golds": "Lean oracles that write `ALIGN_START` / `OVERFLOW_CLIP`",
+      "why": "Matches CoreText's defaults rather than refusing a document AndroidX plays."
+    },
+    {
+      "id": "acc-cmp-raster",
+      "kind": "accepted",
+      "player": "cmp",
+      "title": "Rasters are advisory",
+      "golds": "most raster checks",
+      "why": "Skia through Compose antialiases and filters bitmaps differently from Android's canvas. Tree and value checks bind."
+    },
+    {
+      "id": "acc-appkit-textkit",
+      "kind": "accepted",
+      "player": "native-appkit",
+      "title": "TextKit line breaking",
+      "golds": "`core_text_multiline_wrap`, `core_text_overflow_ellipsis`",
+      "why": "The native player breaks lines with TextKit, as every AppKit text view does. CoreText autosize is not exempt: the `core_text_autosize_*` golds were gaps, fixed in #1270.",
+      "exempt": [
+        {
+          "players": ["native-appkit"],
+          "golds": ["core_text_multiline_wrap", "core_text_overflow_ellipsis"]
+        }
+      ]
+    },
+    {
+      "id": "acc-appkit-sampling",
+      "kind": "accepted",
+      "player": "native-appkit",
+      "title": "Core Graphics bitmap sampling",
+      "golds": "`canvas_bitmap_scaled`",
+      "why": "Core Graphics filters a scaled bitmap differently from Android's canvas.",
+      "exempt": [{ "players": ["native-appkit"], "golds": ["canvas_bitmap_scaled"] }]
+    },
+    {
+      "id": "gap-bounds-animation",
+      "kind": "gap",
+      "players": ["cmp", "native-appkit"],
+      "title": "Layout bounds don't animate mid-flight",
+      "golds": "`lean_animated_decorators`, `lean_state_transition_*`, `lean_depth3_tree_anim`, `lean_animation_geom`, `lean_easing_*`, `animation_state_*`, `animation_measure_transition`",
+      "why": "remote-core animates a component's measured size and position between layouts (`AnimateMeasure`).",
+      "status": "In progress by its author (#1068)"
+    },
+    {
+      "id": "gap-cmp-presence",
+      "kind": "gap",
+      "players": ["cmp"],
+      "title": "Presence timing",
+      "golds": "`lean_custom_visibility_seq` (30 checks)",
+      "why": "What remains is the sibling's position while a GONE exit closes its space, which is bounds animation.",
+      "status": "Fixed in #1261, except the bounds part (#1068)"
+    },
+    {
+      "id": "gap-appkit-visibility",
+      "kind": "gap",
+      "players": ["native-appkit"],
+      "title": "Visibility, presses and StateLayout",
+      "golds": "`interaction_click_toggle_visibility`, `interaction_touch_down_up_press`, five `state_layout_*` golds",
+      "why": "The press and StateLayout golds still differ mid-animation; that part is bounds animation (#1068).",
+      "status": "Fixed in #1260, apart from the bounds part"
+    },
+    {
+      "id": "gap-appkit-text",
+      "kind": "gap",
+      "players": ["native-appkit"],
+      "title": "Text on a path, a clock raster, probes on rebuilt documents",
+      "golds": "`text_on_path_glyph_placement`, `clock_digital_calendar`, `loom_macro_*`, `canvas_draw_bitmap_and_offscreen`, `interactivity_value_string_and_int_actions`, `path_expression_*`",
+      "why": "Found on the documents AndroidX's own writer rebuilt.",
+      "status": "Fixed in #1262, #1263 and #1269; `path_expression_*` still open"
+    },
+    {
+      "id": "gap-run-actions",
+      "kind": "gap",
+      "players": ["cmp", "gpui"],
+      "title": "Run actions on paint",
+      "golds": "`interactivity_value_string_and_int_actions` (regenerated)",
+      "why": "AndroidX applies them on every paint (int reads 83). CMP never applies them, GPUI applies them five times; native-appkit applies them on every paint (#1269). How many paint passes a frame makes is unspecified, so this gold also needs a rule.",
+      "status": "Open"
+    },
+    {
+      "id": "gap-cmp-3d",
+      "kind": "gap",
+      "players": ["cmp"],
+      "title": "The 3D module is not installed in the lane",
+      "golds": "`matrix_3d_pipeline_operations`",
+      "why": "Opcode 110 is refused. alpha26 plays it under the experimental profile.",
+      "status": "Open"
+    },
+    {
+      "id": "gap-appkit-probes",
+      "kind": "gap",
+      "players": ["native-appkit"],
+      "title": "No probe value on some valid AndroidX documents",
+      "golds": "`expr_rpn_comprehensive_float_operators`, `matrix_3d_pipeline_operations`, `wire_component_value_and_custom_layout` (regenerated)",
+      "why": "The chained float expressions, 3D and component values.",
+      "status": "Open"
+    }
+  ]
+}
