@@ -1,5 +1,27 @@
 # Changelog
 
+## [4.16.0](https://github.com/yschimke/rc-players/compare/v4.15.0...v4.16.0) (2026-12-19)
+
+
+### Features
+
+* **creation:** write particle systems and impulses ([#1272](https://github.com/yschimke/rc-players/issues/1272)) ([f9df969](https://github.com/yschimke/rc-players/commit/f9df96904bd1f20f6e7018d89cbf78878d3c1b4e))
+* **rc-creation:** @RemoteState, view-owned state as SwiftUI's @State ([#1248](https://github.com/yschimke/rc-players/issues/1248)) ([4cdb45c](https://github.com/yschimke/rc-players/commit/4cdb45cfddc252721bff9d014906ca5bf4821f98))
+* **runtime:** shorten a reversed tween to the share it retraces ([#1271](https://github.com/yschimke/rc-players/issues/1271)) ([f7f6456](https://github.com/yschimke/rc-players/commit/f7f6456848ca348f8e72ac3bf106f7f0cbd10fb2))
+* **swift:** measure version 5 on the UIKit player and a defaultMeasureVersion host option ([#1266](https://github.com/yschimke/rc-players/issues/1266)) ([084ef63](https://github.com/yschimke/rc-players/commit/084ef638c2b255f6d5519af090cc070df906d87e))
+
+
+### Bug Fixes
+
+* **appkit:** report a FitBox alternative given up as VISIBLE while its exit plays ([#1260](https://github.com/yschimke/rc-players/issues/1260)) ([854f69c](https://github.com/yschimke/rc-players/commit/854f69c8d81506eec00e07a957da20459e4b1147))
+* **deps:** update dependency androidx.activity:activity-compose to v1.13.1 ([#1275](https://github.com/yschimke/rc-players/issues/1275)) ([60e92a7](https://github.com/yschimke/rc-players/commit/60e92a77193209c5e02555975cc665554beb9288))
+* **deps:** update dependency com.squareup:kotlinpoet to v2.5.0 ([#1277](https://github.com/yschimke/rc-players/issues/1277)) ([49d82db](https://github.com/yschimke/rc-players/commit/49d82db20226bebc4db918319f4baca51bf49f82))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.6 ([#1276](https://github.com/yschimke/rc-players/issues/1276)) ([40b1055](https://github.com/yschimke/rc-players/commit/40b10555251ccd8976fd1bfbccc27bb39e7bdcf1))
+* **native-appkit:** draw DrawTextOnPath along its path ([#1262](https://github.com/yschimke/rc-players/issues/1262)) ([5a615e8](https://github.com/yschimke/rc-players/commit/5a615e82cfd647d10fefa3f832015f2e67162c2b))
+* **native-appkit:** measure autosized CoreText blocks as the reference does ([#1270](https://github.com/yschimke/rc-players/issues/1270)) ([09b78ac](https://github.com/yschimke/rc-players/commit/09b78ac92847c67dc6e83c4c2833d8442affd000))
+* **native-appkit:** pan anchored text vertically by its ink, as AndroidX does ([#1263](https://github.com/yschimke/rc-players/issues/1263)) ([f58c5e6](https://github.com/yschimke/rc-players/commit/f58c5e605442473a0c6d9a219835aca2940c1f92))
+* **swift:** keep the static path while a visibility change only reports ([#1265](https://github.com/yschimke/rc-players/issues/1265)) ([fe7beff](https://github.com/yschimke/rc-players/commit/fe7beff1118d51d4b17afecc6f1ff1a0c526d84f))
+
 ## [4.15.0](https://github.com/yschimke/rc-players/compare/v4.14.0...v4.15.0) (2026-12-18)
 
 
