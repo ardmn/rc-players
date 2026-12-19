@@ -98,11 +98,15 @@ jobs:
           echo "golds=$golds" >> "$GITHUB_OUTPUT"
 
       - name: Score
+        env:
+          RC_PLAYER: ${{ matrix.player }}
+          RC_SPEC_DIR: ${{ steps.corpus.outputs.spec }}
+          RC_FILTER: ${{ github.event.inputs.filter }}
         run: |
           ./gradlew --no-daemon :rc-conformance:conformance \
-            -Prc.player=${{ matrix.player }} \
-            -Prc.specDir='${{ steps.corpus.outputs.spec }}' \
-            -Prc.filter='${{ github.event.inputs.filter }}'
+            "-Prc.player=${RC_PLAYER}" \
+            "-Prc.specDir=${RC_SPEC_DIR}" \
+            "-Prc.filter=${RC_FILTER}"
 
       - name: Summarise
         if: always()
@@ -184,11 +188,14 @@ jobs:
         run: scripts/package-macos-player.sh
 
       - name: Score
+        env:
+          RC_SPEC_DIR: ${{ steps.corpus.outputs.spec }}
+          RC_FILTER: ${{ github.event.inputs.filter }}
         run: |
           ./gradlew --no-daemon :rc-conformance:conformance \
             -Prc.player=native-appkit \
-            -Prc.specDir='${{ steps.corpus.outputs.spec }}' \
-            -Prc.filter='${{ github.event.inputs.filter }}'
+            "-Prc.specDir=${RC_SPEC_DIR}" \
+            "-Prc.filter=${RC_FILTER}"
 
       - name: Summarise
         if: always()
@@ -264,11 +271,14 @@ jobs:
         run: cargo build --release --locked -p rc-player-gpui-conformance --bin rc-player-gpui-conformance
 
       - name: Score
+        env:
+          RC_SPEC_DIR: ${{ steps.corpus.outputs.spec }}
+          RC_FILTER: ${{ github.event.inputs.filter }}
         run: |
           ./gradlew --no-daemon :rc-conformance:conformance \
             -Prc.player=gpui \
-            -Prc.specDir='${{ steps.corpus.outputs.spec }}' \
-            -Prc.filter='${{ github.event.inputs.filter }}'
+            "-Prc.specDir=${RC_SPEC_DIR}" \
+            "-Prc.filter=${RC_FILTER}"
 
       - name: Summarise
         if: always()
@@ -344,6 +354,8 @@ jobs:
           node-version: 26.15.1
 
       - name: Render
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           # The subject lane comes first, and that ordering is what the cross-lane split is computed
@@ -359,7 +371,7 @@ jobs:
             --reference typescript \
             --run-id "$(date -u +%Y-%m-%d)" \
             --commit "${{ github.sha }}" \
-            --ref "${{ github.ref_name }}" \
+            --ref "${REF_NAME}" \
             cmp=artifacts/conformance-cmp/conformance-results.json \
             native-appkit=artifacts/conformance-native-appkit/conformance-results.json \
             gpui=artifacts/conformance-gpui/conformance-results.json \

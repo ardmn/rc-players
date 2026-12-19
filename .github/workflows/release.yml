@@ -162,11 +162,14 @@ jobs:
       # signal — set by `workflow_call` and by `workflow_dispatch`, empty for a tag push — so the
       # two recovery routes are excluded by naming `workflow_dispatch` explicitly.
       - name: Compute the publish plan
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           PUBLISH_SET=""
           PUBLISH_PLANNED=false
-          if [ -n "${{ inputs.tag }}" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+          if [ -n "$INPUT_TAG" ] && [ "$EVENT_NAME" != "workflow_dispatch" ]; then
             # `--write-manifest` puts the baseline the plan resolved from Central into the
             # workspace, where the Gradle build reads it to give a skipped module the version it
             # is already published at. Written, never committed.
