@@ -262,8 +262,8 @@ back as a correct component tree with their drawing marked rather than written.
 The `RcCreation` SwiftPM product writes documents from Swift in SwiftUI's shape: `RemoteView` structs
 with a `body`, modifiers on any view, stacks, string interpolation, typed variables the host writes
 later, adaptive colours and text styles. Every operation goes through the generated `RcWireOperations`
-bindings, and encoding throws a typed `RemoteEncodingError`. Pure Swift with no player dependency, so
-it builds on Linux too. Its tests read every document back through the native player core. Design and
+bindings, and encoding throws a typed `RemoteEncodingError`. Swift with a small C runtime shim and
+no player dependency, so it builds on Linux too. Its tests read every document back through the native player core. Design and
 coverage: [`docs/design/RC_SWIFT_CREATION.md`](docs/design/RC_SWIFT_CREATION.md).
 
 ```swift
@@ -368,9 +368,8 @@ XCFramework is uploaded. The copy on `main` is a permanent placeholder: a manife
 checksum of an asset that does not exist yet, so `main` and the `v`-prefixed tag both fail the
 checksum check by design. Editing the two values by hand is never right. Usage is documented, and
 type-checked in CI, in [`docs/design/RC_PLAYER_SWIFT.md`](docs/design/RC_PLAYER_SWIFT.md).
-The manifest is `swift-tools-version: 6.0` and builds every target in the Swift 6 language mode
-(complete strict concurrency), so it needs a Swift 6 toolchain — Xcode 16 or newer; the deployment
-floor stays iOS 13, macOS 12 and visionOS 1.
+The manifest requires Swift 6.1 or Xcode 16.3 and builds in the Swift 6 language mode with complete
+strict concurrency. The deployment floor stays iOS 13, macOS 12 and visionOS 1.
 Application targets normally select the `RcComposePlayerSwiftUI` product for direct `Data`, typed
 events/errors, and SwiftUI/UIKit entry points; the `RcComposePlayer` product remains the raw binary
 interop surface.
@@ -386,8 +385,31 @@ The package's tests are three SwiftPM test targets written with swift-testing:
 platform layer and `RcComposePlayerSwiftUITests` for the SwiftUI overlay's controller backend for
 the native fallback. Run them on the Mac with `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test` —
 native-only mode keeps the Kotlin binary target out of the package graph — and on an iOS simulator
-with `scripts/check-native-swift-ios-tests.sh`. On Linux the manifest declares only the core and its
-tests, so `swift test --filter RcNativePlayerCoreTests` runs there too.
+with `scripts/check-native-swift-ios-tests.sh`. The document core and authoring tests also run on
+Linux.
+
+#### The RemoteState package trait
+
+`RcCreation` includes `@RemoteState` by default with the usual `import RcCreation`.
+It uses the `RcSwiftRuntime` C target to find state fields in Swift type metadata. The same trait
+is available in the source-only [rc-swift mirror](https://github.com/yschimke/rc-swift).
+
+For pure Swift authoring without that C dependency, set `rcSwiftVersion` to a release that includes
+the trait and pass `traits: []` to your SwiftPM dependency:
+
+```swift
+.package(url: "https://github.com/yschimke/rc-swift.git", from: rcSwiftVersion, traits: [])
+```
+
+The dependency graph enables the union of all requested traits. Every dependency on the package
+must omit `RemoteState` to build `RcCreation` without it. In that configuration, `@RemoteState`
+is unavailable at compile time and the diagnostic names the trait to enable. `RemoteVariable`,
+`RemoteBinding` and the controls that use them remain available. With the trait enabled, types
+that declare state need reflection metadata. See the
+[authoring design](docs/design/RC_SWIFT_CREATION.md#decisions) for the runtime requirements.
+
+Use SwiftPM 6.2 or later when opting out for a pure Swift build. SwiftPM 6.1 can still link
+[trait-conditional targets](https://github.com/swiftlang/swift-package-manager/issues/8626).
 
 [`samples/apple-player`](samples/apple-player/) is the full application check: a SwiftUI document
 player linked against the current release XCFramework build, built in CI for the arm64 iOS

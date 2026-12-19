@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 // Resolving the component tree into a snapshot, and estimating component sizes.
 extension NativeSwiftDocumentSession {
@@ -303,7 +306,7 @@ extension NativeSwiftDocumentSession {
             NativeSwiftGraphicsLayerAttribute.compositingStrategy
           ]
           .map { value in
-            value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
+            value.isFinite ? RcFloatConversion.clampedInt(value) : NativeSwiftCompositingStrategy.auto
           } ?? NativeSwiftCompositingStrategy.auto),
       offsetX: node.offsetWords.reduce(0) {
         $0 + NativeSwiftFloatExpression.resolve($1.x, values: values)

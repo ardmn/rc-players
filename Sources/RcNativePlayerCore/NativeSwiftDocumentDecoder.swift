@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 let nativeSwiftMaximumStringBytes = 4_000
 
@@ -632,7 +635,7 @@ enum NativeSwiftDocumentDecoder {
             }
             if !imageSizeIDs.contains(id) {
               floats[id] = value
-              constantIntegerViewByID[id] = nativeSwiftIntegerView(value)
+              constantIntegerViewByID[id] = RcFloatConversion.integerView(value)
             }
             numericConstants.append(.float(id: id, value: value))
           }
@@ -1730,7 +1733,7 @@ enum NativeSwiftDocumentDecoder {
           }
           if !imageSizeIDs.contains(floatID) {
             floats[floatID] = value
-            constantIntegerViewByID[floatID] = nativeSwiftIntegerView(value)
+            constantIntegerViewByID[floatID] = RcFloatConversion.integerView(value)
           }
           numericConstants.append(.float(id: floatID, value: value))
         }
@@ -2283,7 +2286,7 @@ enum NativeSwiftDocumentDecoder {
         let size = Float(
           type == NativeSwiftImageAttributeType.width ? image.width : image.height)
         floats[outputID] = size
-        constantIntegerViewByID[outputID] = nativeSwiftIntegerView(size)
+        constantIntegerViewByID[outputID] = RcFloatConversion.integerView(size)
         imageSizeIDs.insert(outputID)
         resolutionSteps.append(.imageSize(id: outputID, value: size))
       case NativeSwiftWireOpcode.layoutRoot:  // Root

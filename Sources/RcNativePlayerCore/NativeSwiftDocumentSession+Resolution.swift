@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
@@ -151,7 +154,7 @@ extension NativeSwiftDocumentSession {
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
-      let index = nativeSwiftClampedInt(position)
+      let index = RcFloatConversion.clampedInt(position)
       if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
@@ -412,7 +415,7 @@ extension NativeSwiftDocumentSession {
     case .lookup(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
-      let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
+      let index = RcFloatConversion.clampedInt(position).clamped(to: textIDs.indices)
       writeText(textID: lookup.outputID, text: texts[textIDs[index]] ?? "")
     case .transform(let transform):
       resolveTextTransform(transform, values: floats)
@@ -420,9 +423,9 @@ extension NativeSwiftDocumentSession {
       // O(text length) per resolution.
       let units = Array((texts[subtext.textID] ?? "").utf16)
       let startPosition = NativeSwiftFloatExpression.resolve(subtext.start, values: floats)
-      let start = nativeSwiftClampedInt(startPosition).clamped(to: 0...units.count)
+      let start = RcFloatConversion.clampedInt(startPosition).clamped(to: 0...units.count)
       let lengthValue = NativeSwiftFloatExpression.resolve(subtext.length, values: floats)
-      let length = nativeSwiftClampedInt(lengthValue)
+      let length = RcFloatConversion.clampedInt(lengthValue)
       // Clamp against the remaining units before adding, so a saturated length cannot overflow.
       let end =
         length == Self.subtextToEnd
@@ -439,8 +442,8 @@ extension NativeSwiftDocumentSession {
     let source = texts[transform.textID] ?? ""
     let units = Array(source.utf16)
     let start = max(
-      0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
-    let requestedLength = nativeSwiftClampedInt(
+      0, RcFloatConversion.clampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
+    let requestedLength = RcFloatConversion.clampedInt(
       NativeSwiftFloatExpression.resolve(transform.length, values: values))
     let startOffset = min(start, units.count)
     let remaining = units.count - startOffset

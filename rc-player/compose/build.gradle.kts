@@ -423,6 +423,7 @@ val rcNativePlayerUIKitPackageZip =
         rename("RcNativePlayerUIKit.profile.json", "PROFILE.json")
       }
       into("Sources/RcPlayerAppleFonts") { from(rootProject.file("Sources/RcPlayerAppleFonts")) }
+      into("Sources/RcNumerics") { from(rootProject.file("Sources/RcNumerics")) }
       into("Sources/RcNativePlayerCore") { from(rootProject.file("Sources/RcNativePlayerCore")) }
       into("Sources/RcNativePlayerUIKit") { from(rootProject.file("Sources/RcNativePlayerUIKit")) }
       // The manifest declares the test target, so its sources and fixtures ship with it: SwiftPM

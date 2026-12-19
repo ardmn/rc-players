@@ -44,18 +44,8 @@ import Testing
     }
   }
 
-  /// The nodes the player shows: none under a gone node, as a switch's other states are.
-  private func shownNodes(_ session: NativeSwiftDocumentSession) throws
-    -> [NativeSwiftNodeSnapshot]
-  {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      node.visibility == NativeSwiftVisibility.gone ? [] : [node] + node.children.flatMap(walk)
-    }
-    return walk(try session.snapshot().root)
-  }
-
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    try shownNodes(session).compactMap(\.text?.value)
+    try session.snapshot().root.shownTexts
   }
 
   @Test func toggleFlipsWhenItsRowIsTapped() throws {
@@ -63,7 +53,7 @@ import Testing
     let session = try open(
       RemoteDocument(width: 390, height: 100) { RemoteToggle("Wi-Fi", isOn: wifi) })
     func row() throws -> NativeSwiftNodeSnapshot {
-      try #require(try shownNodes(session).first { $0.isClickable })
+      try #require(try session.snapshot().root.shownNodes.first { $0.isClickable })
     }
     // The on state's green track is shown only while the switch is on, and VoiceOver reads the
     // state as the toggle's value.
@@ -143,7 +133,7 @@ import Testing
         RemoteToggle("Wi-Fi", isOn: RemoteBinding(wifi))
       })
     func row() throws -> NativeSwiftNodeSnapshot {
-      try #require(try shownNodes(session).first { $0.isClickable })
+      try #require(try session.snapshot().root.shownNodes.first { $0.isClickable })
     }
     #expect(try shown(Self.systemGreen, in: session) == [initiallyOn])
     #expect(try row().accessibility?.stateDescription == (initiallyOn ? "On" : "Off"))
@@ -166,7 +156,7 @@ import Testing
           RemoteToggle("Wireless", isOn: wifi)
         }
       })
-    let rows = try shownNodes(session).filter(\.isClickable)
+    let rows = try session.snapshot().root.shownNodes.filter(\.isClickable)
     try #require(rows.count == 2)
 
     _ = try session.click(componentID: rows[1].componentID, timeSeconds: 0)
