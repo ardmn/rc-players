@@ -656,6 +656,17 @@ sealed interface ee.schimke.composeai.rcplayer.runtime/RcNamedValue { // ee.schi
         final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.FloatValue.toString|toString(){}[0]
     }
 
+    final class Image : ee.schimke.composeai.rcplayer.runtime/RcNamedValue { // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image|null[0]
+        constructor <init>(kotlin/ByteArray) // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image.<init>|<init>(kotlin.ByteArray){}[0]
+
+        final val encoded // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image.encoded|{}encoded[0]
+            final fun <get-encoded>(): kotlin/ByteArray // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image.encoded.<get-encoded>|<get-encoded>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Image.toString|toString(){}[0]
+    }
+
     final class Integer : ee.schimke.composeai.rcplayer.runtime/RcNamedValue { // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Integer|null[0]
         constructor <init>(kotlin/Int) // ee.schimke.composeai.rcplayer.runtime/RcNamedValue.Integer.<init>|<init>(kotlin.Int){}[0]
 
@@ -1292,6 +1303,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun forEachParticle(ee.schimke.composeai.rcplayer.protocol/RcParticleLoop, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forEachParticle|forEachParticle(ee.schimke.composeai.rcplayer.protocol.RcParticleLoop;kotlin.Function0<kotlin.Unit>){}[0]
     final fun forgetRecentClockReads() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forgetRecentClockReads|forgetRecentClockReads(){}[0]
     final fun hasComponentValues(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.hasComponentValues|hasComponentValues(kotlin.Int){}[0]
+    final fun imageOverride(kotlin/Int): kotlin/ByteArray? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.imageOverride|imageOverride(kotlin.Int){}[0]
     final fun integer(kotlin/Int): kotlin/Int? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.integer|integer(kotlin.Int){}[0]
     final fun isContinuouslyDriven(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.isContinuouslyDriven|isContinuouslyDriven(kotlin.Int){}[0]
     final fun long(kotlin/Int): kotlin/Long? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.long|long(kotlin.Int){}[0]

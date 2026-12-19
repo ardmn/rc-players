@@ -799,6 +799,14 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcNamedValue$FloatValue
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/runtime/RcNamedValue$Image : ee/schimke/composeai/rcplayer/runtime/RcNamedValue {
+	public fun <init> ([B)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEncoded ()[B
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcNamedValue$Integer : ee/schimke/composeai/rcplayer/runtime/RcNamedValue {
 	public fun <init> (I)V
 	public final fun component1 ()I
@@ -1027,6 +1035,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun getRootContentDescription ()Ljava/lang/String;
 	public final fun getValueReadObserver ()Lkotlin/jvm/functions/Function1;
 	public final fun hasComponentValues (I)Z
+	public final fun imageOverride (I)[B
 	public final fun integer (I)Ljava/lang/Integer;
 	public final fun isContinuouslyDriven (I)Z
 	public final fun long (I)Ljava/lang/Long;

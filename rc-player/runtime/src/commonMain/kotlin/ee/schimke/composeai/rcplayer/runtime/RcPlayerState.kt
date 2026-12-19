@@ -524,6 +524,12 @@ private constructor(
    */
   private val floatArrayOverrides = RcObservedValues<FloatArray>(noteMapRead)
 
+  /**
+   * Host bitmap overrides by image id: encoded bytes a player decodes ([imageOverride]). Observed,
+   * and part of [valueSignature], so whatever draws the bitmap is redrawn when the host swaps it.
+   */
+  private val imageOverrides = RcObservedValues<ByteArray>(noteMapRead)
+
   /** Colour ids the host overrides by name; document writes to them are ignored ([setColor]). */
   private val colorOverrides = mutableSetOf<Int>()
   private val idMaps = mutableMapOf<Int, RcIdMap>()
@@ -943,8 +949,11 @@ private constructor(
     // `RcNamedValue` case, so `readNamedValue` throws for it — and doing that here would fail
     // *construction* of every document that merely declares an image variable, override or not.
     // There is nothing to restore for a variable a host cannot set in the first place.
+    // An image override is removed on clear rather than restored, so it records nothing here.
     variableNames.forEach { (name, variable) ->
-      if (variable.type.namedVariableCarriesHostValue()) {
+      if (
+        variable.type.namedVariableCarriesHostValue() && variable.type != RcNamedVariable.IMAGE_TYPE
+      ) {
         documentNamedValues[name] = readNamedValue(name)
       }
     }
@@ -989,6 +998,7 @@ private constructor(
       booleans.peek(id),
       paths.peek(id),
       (floatArrayOverrides.peek(id) ?: dynamicFloatLists.peek(id))?.toList(),
+      imageOverrides.peek(id),
     )
 
   public fun text(id: Int): String? = texts[id]
@@ -2791,6 +2801,8 @@ private constructor(
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
+      // Likewise the document's own bitmap is untouched beneath an image override.
+      RcNamedVariable.IMAGE_TYPE -> imageOverrides.remove(variable.id)
       RcNamedVariable.STRING_TYPE -> {
         // A text override outlives the frame it was set in: `beginFrame` rebuilds `texts` from
         // `baseTexts` and then re-applies `textOverrides` on top, every frame. So clearing one
@@ -2841,9 +2853,7 @@ private constructor(
    * Whether an `RcNamedVariable.type` is one [RcNamedValue] models, and therefore one a host can
    * read or override.
    *
-   * `IMAGE_TYPE` is a valid AndroidX type with no host-value counterpart here — overriding a bitmap
-   * needs the host to decode one. It stays loadable — a document declaring one renders — but
-   * neither [namedValue] nor [setNamedValue] can speak about it.
+   * `IMAGE_TYPE` is carried as encoded bytes ([RcNamedValue.Image]), which a player decodes.
    */
   private fun Int.namedVariableCarriesHostValue(): Boolean =
     RcHostValueType.ofWire(this)?.hostSuppliable == true
@@ -2861,6 +2871,13 @@ private constructor(
       RcNamedVariable.LONG_TYPE -> RcNamedValue.LongValue(longs[variable.id] ?: 0L)
       RcNamedVariable.FLOAT_ARRAY_TYPE ->
         RcNamedValue.FloatArrayValue(floatValues(variable.id)?.toList().orEmpty())
+      RcNamedVariable.IMAGE_TYPE ->
+        (imageOverrides[variable.id] ?: documentEncodedImage(variable.id))?.let {
+          RcNamedValue.Image(it)
+        }
+          ?: throw IllegalArgumentException(
+            "Named image '$name' holds no encoded bitmap: none set, and the document's is not inline",
+          )
       else ->
         throw IllegalArgumentException(
           "Named variable '$name' has AndroidX type ${variable.type}, which carries no host value",
@@ -2907,8 +2924,26 @@ private constructor(
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
       is RcNamedValue.FloatArrayValue ->
         floatArrayOverrides[variable.id] = value.values.toFloatArray()
+      is RcNamedValue.Image -> imageOverrides[variable.id] = value.encodedUnsafe()
     }
   }
+
+  /**
+   * The encoded bitmap a host set for image [id] through its name ([RcNamedValue.Image]), which a
+   * player draws in place of the document's; null when none is set. Not copied: read only.
+   */
+  public fun imageOverride(id: Int): ByteArray? = imageOverrides[id]
+
+  /** The document's own bitmap [id] as encoded bytes, when it holds it inline as an image file. */
+  private fun documentEncodedImage(id: Int): ByteArray? =
+    bitmaps[id]
+      ?.takeIf {
+        it.encoding == RcBitmapData.ENCODING_INLINE &&
+          it.type != RcBitmapData.TYPE_RAW8888 &&
+          it.type != RcBitmapData.TYPE_RAW8
+      }
+      ?.data
+      ?.copyOf()
 }
 
 public fun RcOperation.isLayoutComputeExecutable(): Boolean =
@@ -2987,6 +3022,28 @@ public sealed interface RcNamedValue {
 
   /** A float array — `FLOAT_ARRAY_TYPE` — the list the document reads at that name's id. */
   public data class FloatArrayValue(val values: List<Float>) : RcNamedValue
+
+  /**
+   * A bitmap — `IMAGE_TYPE` — as encoded image bytes (PNG, JPEG, WebP: what the platform decodes):
+   * drawn wherever the document draws that name's bitmap, in place of the one the document holds,
+   * at the document's size for it. This module holds the bytes only; a player decodes them.
+   */
+  public class Image(encoded: ByteArray) : RcNamedValue {
+    // Copied in and out, so neither the host nor a reader can change an image already handed over.
+    private val bytes: ByteArray = encoded.copyOf()
+
+    /** The encoded image. */
+    public val encoded: ByteArray
+      get() = bytes.copyOf()
+
+    internal fun encodedUnsafe(): ByteArray = bytes
+
+    override fun equals(other: Any?): Boolean = other is Image && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = bytes.contentHashCode()
+
+    override fun toString(): String = "Image(${bytes.size} bytes)"
+  }
 }
 
 public sealed interface RcPlayerEvent {
@@ -3105,6 +3162,8 @@ private data class RcValueSignature(
   val boolean: Boolean?,
   val path: RcPathData?,
   val floats: List<Float>?,
+  /** Compared by identity: each override the host sets is its own copy of the bytes. */
+  val image: ByteArray?,
 )
 
 /**

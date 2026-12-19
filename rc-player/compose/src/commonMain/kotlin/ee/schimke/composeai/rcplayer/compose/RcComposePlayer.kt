@@ -1156,10 +1156,12 @@ internal fun RcComposePlayerResolved(
   // [RcPlayerStateSeed.continuesInPlace] compares), so it keeps the base's: the same map, which
   // every component is composed with.
   val inlineImages = remember(base) { base.inlineImagesForPlayer() }
-  val images =
+  val loadedImages =
     rememberRcImages(base.document, base.linked, inlineImages, base.externalBitmaps) {
       invalidationVersion += 1
     }
+  // A bitmap a host set by name draws in place of the document's.
+  val images = remember(loadedImages, state) { RcHostImages(loadedImages, state) }
   val touchExpressions = prepared.touchExpressions
   val offscreenTargets =
     remember(base, drawOperationLimit) {
