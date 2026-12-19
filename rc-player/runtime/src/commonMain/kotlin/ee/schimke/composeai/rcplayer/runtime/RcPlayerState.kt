@@ -74,6 +74,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import kotlin.coroutines.cancellation.CancellationException
@@ -1597,6 +1598,8 @@ private constructor(
   }
 
   public fun applyColorExpression(operation: RcColorExpression) {
+    val stats = RcFrameStats.current
+    if (stats != null) stats.exprsEvaluated++
     val result =
       when (operation.mode) {
         in RcColorExpression.COLOR_COLOR_INTERPOLATE..RcColorExpression.ID_ID_INTERPOLATE -> {
@@ -2885,6 +2888,8 @@ private constructor(
       )
     }
     if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return
+    val stats = RcFrameStats.current
+    if (stats != null) stats.namedValueWrites++
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       is RcNamedValue.FloatValue -> overrideFloat(variable.id, value.value)

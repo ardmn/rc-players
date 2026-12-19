@@ -75,16 +75,21 @@ close to zero as can be measured in a benchmark build.**
 
 ### 2.2 Work counters, per frame
 
-These are emitted as counter samples at the end of each `rc:frame`.
+These are emitted as counter samples at the end of each `rc:frame`: once the root has drawn, so a
+layout document's composition, measurement and every component's canvas are in the frame they
+belong to. `RcFrameStats` (`rc-player-trace`) holds the counts; the player turns it on when a frame
+starts and the gate is on, and `RcFrameStats.endFrame()` emits one sample of each and starts again
+from zero.
 
 | Counter | Meaning |
 | --- | --- |
-| `rc:opsExecuted` | operations the draw stream walked |
-| `rc:exprsEvaluated` | float/int/colour expressions evaluated |
-| `rc:drawCommands` | canvas calls issued |
-| `rc:textMeasures` / `rc:textMeasureMisses` | text-measure calls and cache misses |
-| `rc:bitmapUploads`, `rc:offscreenAllocs` | GPU-side work that is very expensive on a watch |
-| `rc:namedValueWrites` | host values applied this frame |
+| `rc:opsExecuted` | operations the draw stream walked, containers and each loop iteration included |
+| `rc:exprsEvaluated` | float, integer and colour expressions evaluated |
+| `rc:drawCommands` | drawing operations issued to a canvas (shapes, paths, text, bitmaps, meshes); a layout component's own background and border, drawn by its modifiers, are not among them |
+| `rc:textMeasures` / `rc:textMeasureMisses` | text layouts the draw stream asked for, and those laid out afresh. `TextMeasurer`'s cache hands back a copy around the same paragraph on a hit, so a paragraph seen among the last 32 is a hit |
+| `rc:bitmapUploads` | bitmaps created while drawing (today, the raster an ink measurement scans); each is uploaded on first draw |
+| `rc:offscreenAllocs` | offscreen targets allocated rather than reused from the pool |
+| `rc:namedValueWrites` | host values written into the document, counted into the frame that draws them |
 
 ### 2.3 Scheduling intent
 
@@ -146,7 +151,9 @@ The design follows six rules.
    - `begin`, `instant`, `counter` and `frame` return immediately when the gate is false;
    - the player's scheduling instrumentation (`RcFrameScheduleTrace`) checks it before doing
      anything else, including recording the pending reason;
-   - the future per-frame work counters will be gated on it too.
+   - the per-frame work counters are gated on it too: `RcFrameStats.current` is set only when the
+     gate is on at frame start, and every counting site reads it into a local and branches on
+     `null`.
 
    `:rc-player-trace` ships an **opt-in** rules file, `rc-player/trace/rc-player-no-trace.pro`, that
    apps add to their release build type:
@@ -482,8 +489,8 @@ milliwatts.
 
 These are built: the gate and recorder changes, `rc:frame`, `rc:wake/*`, `rc:event/namedValue`,
 `rc:clockReads` and `rc:nextWakeEpochMillis`, and the Lane A harness with five fixtures
-(`rc-player/compose/src/jvmTest/.../perf/`). The per-frame work counters of §2.2 are not built
-yet. The first baselines on virtual time:
+(`rc-player/compose/src/jvmTest/.../perf/`). The per-frame work counters of §2.2 are built
+too, tested by `RcFrameWorkCountersTest`. The first baselines on virtual time:
 
 | Fixture | Needs | Measured | |
 | --- | --- | --- | --- |
@@ -492,6 +499,12 @@ yet. The first baselines on virtual time:
 | minutes (HH:MM, ambient) | 1 frame/min | **60 wakes and 120 frames/min**: clock reads are classified none, per-second or continuous, so a face that reads only minutes is ticked every second | gap |
 | continuous | every vsync | every vsync | ✓ |
 | complication update | settle fast, then quiet | 1 frame in the vsync the value lands, then quiet | ✓ |
+
+The work counters show what the seconds face's extra frame costs. With one expression and one
+label (`labelledSecondsFace`), the tick's frame walks 5 operations, evaluates 1 expression, issues 2
+draws and asks for the label's layout once. The second frame repeats all of that except the
+expression, whose value for the second is already known: the whole draw stream is walked again for
+an unchanged picture. The label is laid out once and every later request is a cache hit.
 
 `RcIdleBudgetTest` asserts the budget where it is met. Where it is not, it pins the baseline, so a
 fix shows up as a deliberate change to the expected number.

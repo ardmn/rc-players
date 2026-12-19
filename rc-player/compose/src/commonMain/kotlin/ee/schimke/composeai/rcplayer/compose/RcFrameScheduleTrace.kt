@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTrace
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 
@@ -74,7 +75,11 @@ internal class RcFrameScheduleTrace {
   }
 
   fun frame(epochMillis: Long) {
-    if (!RcTrace.isEnabled(RcTraceCategory.FRAME)) return
+    if (!RcTrace.isEnabled(RcTraceCategory.FRAME)) {
+      RcFrameStats.current = null
+      return
+    }
+    RcFrameStats.beginFrame()
     frameId += 1
     RcTrace.frame(pendingReason, epochMillis, frameId)
     pendingReason = RcFrameReason.EXTERNAL

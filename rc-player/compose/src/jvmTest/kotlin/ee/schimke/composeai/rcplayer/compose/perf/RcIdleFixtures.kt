@@ -2,7 +2,9 @@ package ee.schimke.composeai.rcplayer.compose.perf
 
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
+import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
+import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -10,6 +12,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 
 /**
@@ -41,7 +44,41 @@ internal object RcIdleFixtures {
       RcNamedVariable(COMPLICATION_ID, RcNamedVariable.FLOAT_TYPE, COMPLICATION_NAME),
     )
 
-  private fun bar(width: RcFloatWord, vararg prelude: RcOperation): RcDocument =
+  /**
+   * A seconds face with one float expression (the bar's width, twice the second) and one text
+   * label: the work counters' fixture, since the bars above evaluate nothing and measure no text.
+   */
+  val labelledSecondsFace: RcDocument =
+    bar(
+      RcFloatWord(NAN_REFERENCE or WIDTH_ID),
+      RcFloatExpression(
+        WIDTH_ID,
+        listOf(
+          RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_SEC),
+          RcFloatWord.literal(2f),
+          RcFloatWord(OPERATOR or (OPERATOR_OFFSET + MUL)),
+        ),
+        null,
+      ),
+      RcTextData(LABEL_ID, "SEC"),
+      after =
+        listOf(
+          RcDrawTextAnchored(
+            LABEL_ID,
+            RcFloatWord.literal(30f),
+            RcFloatWord.literal(5f),
+            RcFloatWord.literal(0f),
+            RcFloatWord.literal(0f),
+            0,
+          ),
+        ),
+    )
+
+  private fun bar(
+    width: RcFloatWord,
+    vararg prelude: RcOperation,
+    after: List<RcOperation> = emptyList(),
+  ): RcDocument =
     RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 10, modern = false),
       listOf(
@@ -54,8 +91,14 @@ internal object RcIdleFixtures {
           width,
           RcFloatWord.literal(10f),
         ),
+        *after.toTypedArray(),
       ),
     )
 
   private const val NAN_REFERENCE = 0x7fc00000
+  private const val OPERATOR = 0xff800000.toInt()
+  private const val OPERATOR_OFFSET = 0x310000
+  private const val MUL = 3
+  private const val WIDTH_ID = 51
+  private const val LABEL_ID = 52
 }

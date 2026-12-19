@@ -12,6 +12,35 @@ public final class ee/schimke/composeai/rcplayer/trace/RcFrameReason {
 	public final fun wakeName (Ljava/lang/String;)Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/trace/RcFrameStats {
+	public static final field BITMAP_UPLOADS Ljava/lang/String;
+	public static final field Companion Lee/schimke/composeai/rcplayer/trace/RcFrameStats$Companion;
+	public static final field DRAW_COMMANDS Ljava/lang/String;
+	public static final field EXPRS_EVALUATED Ljava/lang/String;
+	public static final field NAMED_VALUE_WRITES Ljava/lang/String;
+	public static final field OFFSCREEN_ALLOCS Ljava/lang/String;
+	public static final field OPS_EXECUTED Ljava/lang/String;
+	public static final field TEXT_MEASURES Ljava/lang/String;
+	public static final field TEXT_MEASURE_MISSES Ljava/lang/String;
+	public field bitmapUploads I
+	public static field current Lee/schimke/composeai/rcplayer/trace/RcFrameStats;
+	public field drawCommands I
+	public field exprsEvaluated I
+	public field namedValueWrites I
+	public field offscreenAllocs I
+	public field opsExecuted I
+	public field textMeasureMisses I
+	public field textMeasures I
+	public static final fun beginFrame ()V
+	public static final fun endFrame ()V
+	public final fun textMeasured (Ljava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rcplayer/trace/RcFrameStats$Companion {
+	public final fun beginFrame ()V
+	public final fun endFrame ()V
+}
+
 public final class ee/schimke/composeai/rcplayer/trace/RcTrace {
 	public static final field FRAME_NAME Ljava/lang/String;
 	public static final field INSTANCE Lee/schimke/composeai/rcplayer/trace/RcTrace;

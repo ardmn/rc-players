@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 
 /** Resource ceilings for document-scoped mutable bitmap render targets. */
 internal data class RcOffscreenTargetLimits(
@@ -102,6 +103,7 @@ internal class RcOffscreenTargetPool(
     }
     reserve(source.width, source.height)
     val mutableImage = ImageBitmap(source.width, source.height)
+    countAllocation()
     val canvas = GraphicsCanvas(mutableImage)
     canvas.drawImage(source, Offset.Zero, Paint())
     val target = Target(mutableImage, canvas)
@@ -191,6 +193,11 @@ internal class RcOffscreenTargetPool(
     allocatedPixels = 0L
   }
 
+  private fun countAllocation() {
+    val stats = RcFrameStats.current
+    if (stats != null) stats.offscreenAllocs++
+  }
+
   private fun acquire(width: Int, height: Int): Target {
     val index = spare.indexOfFirst { it.matches(width, height) }
     if (index >= 0) return spare.removeAt(index)
@@ -198,6 +205,7 @@ internal class RcOffscreenTargetPool(
     while (spare.isNotEmpty() && !fits(width, height)) drop(spare.removeAt(0))
     reserve(width, height)
     val image = ImageBitmap(width, height)
+    countAllocation()
     componentAllocations++
     allocatedPixels += width.toLong() * height.toLong()
     return Target(image, GraphicsCanvas(image))

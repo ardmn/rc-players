@@ -356,6 +356,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
 import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import kotlin.coroutines.EmptyCoroutineContext
@@ -1238,6 +1239,8 @@ internal fun RcComposePlayerResolved(
         // A canvas document evaluates its expressions here rather than in composition.
         noteClockReads()
         wakeFloatAnimations()
+        // The frame's work is done: composition, layout and every component's draw.
+        RcFrameStats.endFrame()
       }
       // The root components' `ROOT_X` / `ROOT_Y` are measured from (see [RcPlayerRoot]).
       .onPlaced { playerRoot.coordinates = it }
@@ -8154,9 +8157,11 @@ private fun DrawScope.drawOperationsRouted(
   targets: RcDrawTargetState,
 ) {
   var currentTheme = RcTheme.UNSPECIFIED
+  val stats = RcFrameStats.current
   for (operationIndex in operations.indices) {
     val node = operations[operationIndex]
     targets.countOperation()
+    if (stats != null) stats.opsExecuted++
     if (node is RcLinkedNode.Container) {
       val functionDefinition = node.operation as? RcFloatFunctionDefine
       if (functionDefinition != null) {
@@ -8211,6 +8216,7 @@ private fun DrawScope.drawOperationsRouted(
             val loop = node.operation as RcLoopOperation
             state.forEachLoopValue(loop) {
               targets.countOperation()
+              if (stats != null) stats.opsExecuted++
               drawOperations(
                 node.children,
                 state,
@@ -8352,6 +8358,7 @@ private fun DrawScope.drawOperationsRouted(
       continue
     }
     if (filterTheme && !isThemeVisible(requestedTheme, currentTheme)) continue
+    if (stats != null && operation.opcode in DRAW_COMMAND_OPCODES) stats.drawCommands++
     when (operation) {
       is RcPaintData -> applyPaint(operation, paint, state, images, functions.shaders)
       is RcDraw4 -> draw4(operation, paint, state)
@@ -8978,11 +8985,13 @@ private fun DrawScope.drawTextOperation(
   val style = textStyle(paint)
   val layout =
     rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
-      textMeasurer.measure(
-        text,
-        style,
-        layoutDirection = if (operation.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-      )
+      textMeasurer
+        .measure(
+          text,
+          style,
+          layoutDirection = if (operation.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        )
+        .counted()
     }
   drawRcTextLayout(
     layout,
@@ -9057,11 +9066,13 @@ private fun DrawScope.drawTextAnchored(
   val rtl = operation.flags and RcDrawTextAnchored.TEXT_RTL != 0
   val layout =
     rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
-      textMeasurer.measure(
-        text,
-        style,
-        layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-      )
+      textMeasurer
+        .measure(
+          text,
+          style,
+          layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        )
+        .counted()
     }
   val boxes = text.indices.map(layout::getBoundingBox)
   val left = boxes.minOfOrNull { it.left } ?: 0f
@@ -9260,7 +9271,7 @@ private fun measureTextSegments(
 ): List<RcTextSegment> =
   rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
     unicodeScalars(text).map { scalar ->
-      val layout = textMeasurer.measure(scalar, style)
+      val layout = textMeasurer.measure(scalar, style).counted()
       RcTextSegment(scalar, layout.size.width.toFloat(), layout.firstBaseline, layout)
     }
   }
@@ -9385,7 +9396,7 @@ private fun DrawScope.measureTextOperation(
   val text = state.text(textId).orEmpty()
   val layout =
     rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
-      textMeasurer.measure(text, textStyle(paint))
+      textMeasurer.measure(text, textStyle(paint)).counted()
     }
   val baseline = layout.firstBaseline
   // Ink: the pixels the glyphs cover, as `Paint.getTextBounds` measures them. Empty for blank text.
@@ -11230,25 +11241,27 @@ private class RcFlatEngine(
   /** A plain text, sized to its lines as `fitToLines` sizes the component. */
   private fun text(spec: RcFlatTextSpec, constraints: Constraints): RcFlatMeasured {
     val result =
-      textMeasurer.measure(
-        spec.text,
-        spec.style,
-        spec.overflow,
-        softWrap = true,
-        maxLines = spec.maxLines,
-        constraints =
-          // The component's height limits too: a text clipped or ellipsised by a fixed height
-          // is laid out within it, as `BasicText` lays it out.
-          Constraints(
-            minWidth = constraints.minWidth,
-            maxWidth =
-              if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity,
-            minHeight = constraints.minHeight,
-            maxHeight = constraints.maxHeight,
-          ),
-        layoutDirection = scope.layoutDirection,
-        density = scope,
-      )
+      textMeasurer
+        .measure(
+          spec.text,
+          spec.style,
+          spec.overflow,
+          softWrap = true,
+          maxLines = spec.maxLines,
+          constraints =
+            // The component's height limits too: a text clipped or ellipsised by a fixed height
+            // is laid out within it, as `BasicText` lays it out.
+            Constraints(
+              minWidth = constraints.minWidth,
+              maxWidth =
+                if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity,
+              minHeight = constraints.minHeight,
+              maxHeight = constraints.maxHeight,
+            ),
+          layoutDirection = scope.layoutDirection,
+          density = scope,
+        )
+        .counted()
     var width = constraints.constrainWidth(result.size.width)
     var shift = 0
     if (result.lineCount > 0 && !result.hasVisualOverflow) {
@@ -11677,3 +11690,39 @@ internal val LocalRcStableKeys = staticCompositionLocalOf<(Int) -> Long> { { it.
 @Composable
 @ReadOnlyComposable
 private fun rcStableKey(componentId: Int): Long = LocalRcStableKeys.current(componentId)
+
+/**
+ * Counts this text layout into the frame's [RcFrameStats], when something listens. A cache hit in
+ * `TextMeasurer` is a copy of the cached result around the same paragraph, so the paragraph is what
+ * tells a hit from a fresh layout.
+ */
+private fun TextLayoutResult.counted(): TextLayoutResult {
+  val stats = RcFrameStats.current
+  if (stats != null) stats.textMeasured(multiParagraph)
+  return this
+}
+
+/** The operations [RcFrameStats.drawCommands] counts: each issues canvas drawing calls. */
+private val DRAW_COMMAND_OPCODES: Set<Int> =
+  setOf(
+    RcOpcodes.DRAW_RECT,
+    RcOpcodes.DRAW_TEXT_RUN,
+    RcOpcodes.DRAW_BITMAP,
+    RcOpcodes.DRAW_BITMAP_FONT_TEXT_RUN,
+    RcOpcodes.DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH,
+    RcOpcodes.DRAW_CIRCLE,
+    RcOpcodes.DRAW_BITMAP_INT,
+    RcOpcodes.DRAW_LINE,
+    RcOpcodes.DRAW_ROUND_RECT,
+    RcOpcodes.DRAW_SECTOR,
+    RcOpcodes.DRAW_TEXT_ON_PATH,
+    RcOpcodes.DRAW_OVAL,
+    RcOpcodes.DRAW_TEXT_ON_CIRCLE,
+    RcOpcodes.DRAW_MESH_2D,
+    RcOpcodes.DRAW_PATH,
+    RcOpcodes.DRAW_TWEEN_PATH,
+    RcOpcodes.DRAW_TEXT_ANCHOR,
+    RcOpcodes.DRAW_BITMAP_SCALED,
+    RcOpcodes.DRAW_BITMAP_TEXT_ANCHORED,
+    RcOpcodes.DRAW_ARC,
+  )

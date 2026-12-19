@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose.perf
 import ee.schimke.composeai.rcplayer.compose.RcFrameScheduleTrace
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTrace
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
@@ -157,6 +158,10 @@ class RcIdleBudgetTest {
         trace.clockReads(i and 1)
         trace.nextWake(RcFrameScheduleTrace.SECOND_TICK, i.toLong())
         RcTrace.counter(RcTraceCategory.FRAME, "rc:opsExecuted", i.toLong())
+        // The counting sites: a static read and a branch never taken, then the frame's end.
+        val stats = RcFrameStats.current
+        if (stats != null) stats.opsExecuted++
+        RcFrameStats.endFrame()
         rcTrace(RcTraceCategory.FRAME, "rc:drawRoot") { i }
       }
     }
