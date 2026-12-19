@@ -369,9 +369,12 @@ import kotlin.math.min
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -628,8 +631,11 @@ internal fun RcComposePlayerResolved(
   // player, as before.
   val perValueInvalidation = RcValueVersions.enabled && prepared.layout != null
   val valueVersions = remember(base) { RcValueVersions() }
-  var wakeIntervalSeconds by remember(base) { mutableStateOf<Float?>(null) }
-  var nextFrameRequestVersion by remember(base) { mutableIntStateOf(0) }
+  // A draw's requests for a later frame, read only by the loops that schedule it, never by
+  // composition: held in snapshot state, a request made while drawing recomposed the player and
+  // drew the frame a second time.
+  val wakeRequests = remember(base) { MutableStateFlow<RcWakeRequest?>(null) }
+  val nextFrameRequests = remember(base) { Channel<Unit>(Channel.CONFLATED) }
   // Keyed on the document alone. `namedValues` is deliberately *not* in the key: a host rebuilding
   // an equal map in a parent recomposition would otherwise construct a fresh `RcPlayerState` and
   // discard running animation timelines, mid-drag touch state and every variable a document action
@@ -661,12 +667,12 @@ internal fun RcComposePlayerResolved(
               is RcPlayerEffect.HapticFeedback ->
                 latestHapticFeedback.performAndroidXHaptic(effect.type)
               is RcPlayerEffect.WakeIn -> {
-                val current = wakeIntervalSeconds
+                val current = wakeRequests.value?.seconds
                 if (!effect.seconds.isNaN() && (current == null || effect.seconds < current)) {
-                  wakeIntervalSeconds = effect.seconds
+                  wakeRequests.value = RcWakeRequest(effect.seconds)
                 }
               }
-              RcPlayerEffect.NextFrame -> nextFrameRequestVersion += 1
+              RcPlayerEffect.NextFrame -> nextFrameRequests.trySend(Unit)
             }
           },
           // Read through `latestTimeSource` for the reason `systemColorLookup` is below: a host
@@ -1110,37 +1116,44 @@ internal fun RcComposePlayerResolved(
       }
     }
   }
-  LaunchedEffect(nextFrameRequestVersion) {
-    if (nextFrameRequestVersion > 0) {
+  LaunchedEffect(nextFrameRequests) {
+    for (request in nextFrameRequests) {
+      // Invalidated inside the frame's callback, as the seconds tick is: this frame draws it.
       withFrameNanos { nanos ->
         scheduleTrace.wake(RcFrameReason.NEXT_FRAME)
         recordFrame(nanos)
+        invalidationVersion += 1
       }
-      invalidationVersion += 1
-      scheduleTrace.cause(RcFrameReason.NEXT_FRAME)
     }
   }
-  LaunchedEffect(wakeIntervalSeconds) {
-    val seconds = wakeIntervalSeconds ?: return@LaunchedEffect
-    val delayMillis =
-      if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
-      else (seconds * 1_000f).toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong())
-    if (delayMillis > 0L) {
-      scheduleTrace.nextWake(
-        RcFrameScheduleTrace.WAKE_INTERVAL,
-        latestTimeSource.currentTimeMillis() + delayMillis,
-      )
-      try {
-        delay(delayMillis)
-      } finally {
-        scheduleTrace.nextWake(RcFrameScheduleTrace.WAKE_INTERVAL, Long.MAX_VALUE)
+  // The latest request wins: a sooner one replaces the wait (see the effect sink above).
+  LaunchedEffect(wakeRequests) {
+    wakeRequests.collectLatest { request ->
+      val seconds = request?.seconds ?: return@collectLatest
+      val delayMillis =
+        if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
+        else (seconds * 1_000f).toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong())
+      if (delayMillis > 0L) {
+        scheduleTrace.nextWake(
+          RcFrameScheduleTrace.WAKE_INTERVAL,
+          latestTimeSource.currentTimeMillis() + delayMillis,
+        )
+        try {
+          delay(delayMillis)
+        } finally {
+          scheduleTrace.nextWake(RcFrameScheduleTrace.WAKE_INTERVAL, Long.MAX_VALUE)
+        }
+      }
+      scheduleTrace.wake(RcFrameReason.WAKE_INTERVAL)
+      // Invalidated inside the frame's callback, as the seconds tick is: this frame draws the wake,
+      // and that draw's [RcWakeIn] arms the next one. Written after the frame returned, the
+      // invalidation asked for a second frame at the same time.
+      withFrameNanos { nanos ->
+        recordFrame(nanos)
+        wakeRequests.value = null
+        invalidationVersion += 1
       }
     }
-    scheduleTrace.wake(RcFrameReason.WAKE_INTERVAL)
-    withFrameNanos(recordFrame)
-    wakeIntervalSeconds = null
-    invalidationVersion += 1
-    scheduleTrace.cause(RcFrameReason.WAKE_INTERVAL)
   }
   val linkedDocument = prepared.linked
   val layout = prepared.layout
@@ -11736,3 +11749,9 @@ private val DRAW_COMMAND_OPCODES: Set<Int> =
     RcOpcodes.DRAW_BITMAP_TEXT_ANCHORED,
     RcOpcodes.DRAW_ARC,
   )
+
+/**
+ * One [RcPlayerEffect.WakeIn] the player will honour. Compared by identity, so a draw that asks
+ * again for the same interval is a new request even if the loop never saw the one before end.
+ */
+private class RcWakeRequest(val seconds: Float)

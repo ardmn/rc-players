@@ -10,6 +10,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcImpulseProcess
+import ee.schimke.composeai.rcplayer.protocol.RcImpulseStart
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -20,6 +22,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 
 /**
@@ -39,6 +42,25 @@ internal object RcIdleFixtures {
   /** A face reading a continuous clock (a sweeping hand): every vsync, by design. */
   val continuousFace: RcDocument =
     bar(RcFloatWord(NAN_REFERENCE or RcSystemVariables.CONTINUOUS_SEC))
+
+  /** A face that asks to be woken every two seconds ([RcWakeIn]) and reads no clock. */
+  val wakeInFace: RcDocument =
+    bar(RcFloatWord.literal(30f), after = listOf(RcWakeIn(RcFloatWord.literal(2f))))
+
+  /**
+   * A face running a one-second impulse from the start: while it processes, each draw asks for the
+   * next frame ([RcImpulseProcess] requests one).
+   */
+  val impulseFace: RcDocument =
+    bar(
+      RcFloatWord.literal(30f),
+      after =
+        listOf(
+          RcImpulseStart(RcFloatWord.literal(1f), RcFloatWord.literal(0f)),
+          RcImpulseProcess,
+          RcNoArg(RcOpcodes.CONTAINER_END),
+        ),
+    )
 
   /** A static face: one frame, then nothing. */
   val staticFace: RcDocument = bar(RcFloatWord.literal(30f))

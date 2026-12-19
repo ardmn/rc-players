@@ -94,6 +94,49 @@ class RcIdleBudgetTest {
     }
   }
 
+  /**
+   * A face that asks to be woken ([RcWakeIn]) draws once per wake, on the interval it asked for:
+   * the wake's invalidation lands in the frame the wake asked for, and re-arming the next wake from
+   * that draw recomposes nothing.
+   */
+  @Test
+  fun aWakeInFaceDrawsOncePerWakeOnItsInterval() {
+    val run = record("wakeIn", RcIdleHarness.run(RcIdleFixtures.wakeInFace, durationMillis = 9_000))
+    val wakes = run.wakesIn(100, run.durationMillis)
+
+    assertEquals(4, wakes.size, run.summary(0))
+    assertEquals(
+      listOf(RcFrameReason.FIRST),
+      run.framesIn(0, 100).map { it.reason },
+      run.summary(0),
+    )
+    val frames = run.framesIn(100, run.durationMillis)
+    assertEquals(
+      listOf(2_000L, 4_000L, 6_000L, 8_000L),
+      frames.map { it.epochMillis - run.startEpochMillis },
+      run.summary(0),
+    )
+    assertTrue(frames.all { it.reason == RcFrameReason.WAKE_INTERVAL }, run.summary(0))
+  }
+
+  /**
+   * A draw that asks for the next frame ([RcImpulseProcess]) gets exactly that frame: one per vsync
+   * while the impulse runs, the first on the vsync after the first draw, then quiet.
+   */
+  @Test
+  fun anImpulseDrawsEachRequestedFrameOnce() {
+    val run =
+      record("impulse", RcIdleHarness.run(RcIdleFixtures.impulseFace, durationMillis = 3_000))
+    val frames = run.framesIn(0, run.durationMillis)
+    val times = frames.map { it.epochMillis - run.startEpochMillis }
+
+    assertEquals(RcFrameReason.FIRST, frames.first().reason)
+    assertEquals(RcIdleHarness.VSYNC_MILLIS, times[1], run.summary(0))
+    assertEquals(times.size, times.toSet().size, "one frame per vsync: $times")
+    assertTrue(frames.drop(1).all { it.reason == RcFrameReason.NEXT_FRAME }, run.summary(0))
+    assertEquals(0, run.framesIn(1_200, run.durationMillis).size, run.summary(1_200))
+  }
+
   @Test
   fun aMinutesFaceStillTicksEverySecond() {
     val run =

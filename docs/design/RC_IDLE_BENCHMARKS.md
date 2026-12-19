@@ -31,8 +31,8 @@ The CMP player (`RcComposePlayer.kt`) already tries to idle. Frames come from a 
 | Continuous clock | `needsContinuousFrames` loop (`withInfiniteFrameNanos`) | every vsync while the document reads a continuous clock. Drops to per-second after `QUIET_FRAMES_BEFORE_IDLE = 3` frames without such a read |
 | Float animation | `floatAnimationLoop` | every vsync while `hasActiveFloatAnimations`, then stops |
 | Second tick | `ticksEverySecond` loop: `delay(1000 - now % 1000)` | 1/s on the boundary. Stops after `QUIET_TICKS_BEFORE_IDLE = 2` ticks without a clock read |
-| Wake interval | `wakeIntervalSeconds` | one frame after a document-requested delay |
-| Next-frame request | `nextFrameRequestVersion` | one frame |
+| Wake interval | `wakeRequests` (`RcWakeIn`) | one frame after a document-requested delay |
+| Next-frame request | `nextFrameRequests` | one frame |
 | Named / host values | `LaunchedEffect(state, namedValues)`, `hostChanges`, deferred changes | one recomposition per change |
 | Repaint | `state.onRepaint` → `paintVersion` | one draw |
 | First frame | `LaunchedEffect(document) { withFrameNanos(recordFrame) }` | once |
@@ -501,6 +501,8 @@ too, tested by `RcFrameWorkCountersTest`. The first baselines on virtual time:
 | minutes (HH:MM, ambient) | 1 frame/min | **60 wakes and 60 frames/min**: clock reads are classified none, per-second or continuous, so a face that reads only minutes is ticked every second | gap |
 | continuous | every vsync | every vsync | ✓ |
 | complication update | settle fast, then quiet | 1 frame in the vsync the value lands, then quiet | ✓ |
+| wake-in (`RcWakeIn` 2 s) | 1 frame per wake | 1 frame per wake, every 2 s on the dot | ✓ |
+| impulse (next-frame chain) | 1 frame per requested frame | 1 frame per vsync, the first on the vsync after the first draw | ✓ |
 
 The seconds face first measured **2 frames/s**. The tick loop bumped its invalidation after the
 tick's frame had returned, so a second frame one vsync later drew the same second again. The work
@@ -510,6 +512,15 @@ only the expression, whose value for that second was already known. The bump is 
 the tick's frame callback, so that frame's composition and draw apply it, and each tick draws once.
 `eachTickDrawsItsOwnSecondInOneFrame` checks that the one frame shows the tick's second, on a plain
 canvas and inside a layout tree.
+
+The wake-interval and next-frame loops had the same late bump, and a second cost on top. A draw's
+`RcWakeIn` or next-frame request was written to snapshot state that composition read (each loop's
+`LaunchedEffect` key), so making the request recomposed the player and drew the frame again. A
+wake-in face drew **3 frames per wake**: the wake, the late bump and that recomposition. Because
+its next delay started only after those frames, every 2 s wake also drifted 16 ms later than the
+one before. Both loops now invalidate inside their frame callback. The requests travel through a
+flow and a channel that only the loops read. A wake-in face draws once per wake, on its interval,
+and a next-frame chain starts one vsync sooner.
 
 `RcIdleBudgetTest` asserts the budget where it is met. Where it is not, it pins the baseline, so a
 fix shows up as a deliberate change to the expected number.
