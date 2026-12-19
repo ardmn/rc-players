@@ -554,6 +554,10 @@ public final class ee/schimke/composeai/rcplayer/edit/RcTextImagesKt {
 	public static synthetic fun coreTextAsImages$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcTargetProfile;Lee/schimke/composeai/rcplayer/runtime/RcTextRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcTextImages;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcTextOnCircleGlyphsKt {
+	public static final fun textOnCircleAsGlyphs (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcUiBuilderDesign {
 	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/List;)V
 	public final fun getAssets ()Ljava/util/Map;

@@ -104,6 +104,9 @@ public data class RcProfileAdaptation(
  * - **A canvas's drawing is put in a `CanvasContent`**, and the `ComponentValue`s of the canvas's
  *   size made to name it, for a target up to API level 7, as the creation writer writes a canvas
  *   there; a border is written in the legacy form there too. See `docs/design/VERSION_QUIRKS.md`.
+ * - **`DrawTextOnCircle` is drawn a glyph at a time** for a target without a reader for it — every
+ *   released AndroidX player — when its string is a constant: see [textOnCircleAsGlyphs]. The
+ *   glyphs land where the operation puts them; only kerning between neighbours is lost.
  * - **Remarks are dropped** where the target does not decode them; they draw nothing.
  * - **A variable image alpha, text size, padding, or background or border colour or size is
  *   replaced by its value** below API level 7, where those fields must be literals, when the
@@ -174,6 +177,7 @@ public fun RcDocument.adaptTo(
       .coreTextAsTextLayout(target, RcApproximation.TEXT in approximations, dropped)
       .colorThemes(target, RcApproximation.THEME_COLORS in approximations)
       .wallClockAnimation(target, RcApproximation.WALL_CLOCK_ANIMATION in approximations)
+      .textOnCircle(target)
       .dropRemarks(target)
       .rewriteUnsupported(target, unsupported)
       .canvasContentFor(target)
@@ -298,6 +302,28 @@ private fun RcDocument.colorThemes(target: RcTargetProfile, approximate: Boolean
     fixedTheme = if (RcOpcodes.THEME in target.supportedOpcodes) null else RcTheme.DARK,
   )
 }
+
+private fun RcDocument.textOnCircle(target: RcTargetProfile): RcDocument =
+  if (
+    RcOpcodes.DRAW_TEXT_ON_CIRCLE in target.supportedOpcodes ||
+      !target.supportedOpcodes.containsAll(TEXT_ON_CIRCLE_GLYPH_OPCODES)
+  ) {
+    this
+  } else {
+    textOnCircleAsGlyphs()
+  }
+
+/** What [textOnCircleAsGlyphs] draws with. */
+private val TEXT_ON_CIRCLE_GLYPH_OPCODES =
+  setOf(
+    RcOpcodes.DATA_TEXT,
+    RcOpcodes.TEXT_MEASURE,
+    RcOpcodes.ANIMATED_FLOAT,
+    RcOpcodes.MATRIX_SAVE,
+    RcOpcodes.MATRIX_ROTATE,
+    RcOpcodes.MATRIX_RESTORE,
+    RcOpcodes.DRAW_TEXT_ANCHOR,
+  )
 
 private fun RcDocument.wallClockAnimation(
   target: RcTargetProfile,
