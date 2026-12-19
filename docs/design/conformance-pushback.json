@@ -338,13 +338,19 @@
       "kind": "accepted",
       "player": "cmp",
       "title": "A StateLayout's outgoing pane cross-fades",
-      "golds": "`state_layout_state_switch`, `interaction_click_button`, checks in `modifier_multi_click`",
+      "golds": "`state_layout_state_switch`, `interaction_click_button`, `state_layout_expandable_card` at its first switch, checks in `modifier_multi_click`",
       "why": "CMP cross-fades every branch, as AndroidX's embedded Compose player does, so the old pane is still drawn at the instant of a switch, and the tree says so. remote-core ends a one-box pane's transition at once. Settled steps match.",
       "exempt": [
         {
           "players": ["cmp"],
           "golds": ["state_layout_state_switch", "interaction_click_button"],
           "probes": ["tree"]
+        },
+        {
+          "players": ["cmp"],
+          "golds": ["state_layout_expandable_card"],
+          "probes": ["tree"],
+          "at": ["step_0"]
         },
         {
           "players": ["cmp"],
