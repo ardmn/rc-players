@@ -1095,10 +1095,13 @@ internal fun RcComposePlayerResolved(
               clockReads = CLOCK_READS_NONE
               break
             }
-            // A tick a second, forever: infinite too.
-            withInfiniteFrameNanos(recordFrame)
-            invalidationVersion += 1
-            scheduleTrace.cause(RcFrameReason.SECOND_TICK)
+            // A tick a second, forever: infinite too. The invalidation is written inside the
+            // frame's own callback, so this frame's composition and draw apply it: written after
+            // the frame returned, it asked for a second frame that drew the same second again.
+            withInfiniteFrameNanos { nanos ->
+              recordFrame(nanos)
+              invalidationVersion += 1
+            }
           }
         } finally {
           // Stopped or cancelled: this loop no longer means to wake.

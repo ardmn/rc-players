@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose.perf
 
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
+import ee.schimke.composeai.rcplayer.trace.RcFrameReason
 import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,10 +39,9 @@ class RcFrameWorkCountersTest {
 
     val exprs = run.counterValues(RcFrameStats.EXPRS_EVALUATED)
 
-    // The width is evaluated once per second it shows: by the tick's frame, while the second
-    // frame each tick draws (the BASELINE in RcIdleBudgetTest) reuses it — but still walks all
-    // five operations, issues both draws and asks for the label's layout again.
-    assertEquals(List(exprs.size) { if (it % 2 == 0) 1L else 0L }, exprs, run.summary())
+    // One frame per second it shows, each evaluating the width once.
+    val ticks = run.frames.indices.filter { run.frames[it].reason == RcFrameReason.SECOND_TICK }
+    assertEquals(setOf(1L), ticks.map { exprs[it] }.toSet(), run.summary())
     assertEquals(setOf(5L), run.counterValues(RcFrameStats.OPS_EXECUTED).toSet())
     assertEquals(setOf(2L), run.counterValues(RcFrameStats.DRAW_COMMANDS).toSet())
     assertEquals(setOf(1L), measures.toSet())

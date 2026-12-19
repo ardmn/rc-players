@@ -497,16 +497,19 @@ too, tested by `RcFrameWorkCountersTest`. The first baselines on virtual time:
 | Fixture | Needs | Measured | |
 | --- | --- | --- | --- |
 | static | 1 frame | 1 frame, then 0 frames and 0 wakes over 60 s | ✓ |
-| seconds | 1 frame/s on the boundary | 1 wake/s on the boundary, but **2 frames/s**: the tick's frame, then the invalidation it bumps redraws one vsync later | gap |
-| minutes (HH:MM, ambient) | 1 frame/min | **60 wakes and 120 frames/min**: clock reads are classified none, per-second or continuous, so a face that reads only minutes is ticked every second | gap |
+| seconds | 1 frame/s on the boundary | 1 wake and 1 frame/s on the boundary, each showing its own second | ✓ |
+| minutes (HH:MM, ambient) | 1 frame/min | **60 wakes and 60 frames/min**: clock reads are classified none, per-second or continuous, so a face that reads only minutes is ticked every second | gap |
 | continuous | every vsync | every vsync | ✓ |
 | complication update | settle fast, then quiet | 1 frame in the vsync the value lands, then quiet | ✓ |
 
-The work counters show what the seconds face's extra frame costs. With one expression and one
-label (`labelledSecondsFace`), the tick's frame walks 5 operations, evaluates 1 expression, issues 2
-draws and asks for the label's layout once. The second frame repeats all of that except the
-expression, whose value for the second is already known: the whole draw stream is walked again for
-an unchanged picture. The label is laid out once and every later request is a cache hit.
+The seconds face first measured **2 frames/s**. The tick loop bumped its invalidation after the
+tick's frame had returned, so a second frame one vsync later drew the same second again. The work
+counters put a price on that frame. With one expression and one label (`labelledSecondsFace`), it
+walked all 5 operations again, issued both draws and asked for the label's layout again. It skipped
+only the expression, whose value for that second was already known. The bump is now written inside
+the tick's frame callback, so that frame's composition and draw apply it, and each tick draws once.
+`eachTickDrawsItsOwnSecondInOneFrame` checks that the one frame shows the tick's second, on a plain
+canvas and inside a layout tree.
 
 `RcIdleBudgetTest` asserts the budget where it is met. Where it is not, it pins the baseline, so a
 fix shows up as a deliberate change to the expected number.

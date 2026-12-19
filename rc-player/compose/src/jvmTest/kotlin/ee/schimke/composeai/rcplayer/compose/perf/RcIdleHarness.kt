@@ -57,6 +57,7 @@ internal object RcIdleHarness {
     val previous = RcTrace.recorder
     RcTrace.recorder = recorder
     val renders = mutableListOf<Long>()
+    val barWidths = mutableListOf<Int>()
     val scene =
       ImageComposeScene(width, height, Density(1f), StandardTestDispatcher(scheduler)) {
         CompositionLocalProvider(LocalRcTimeSource provides time) {
@@ -85,8 +86,9 @@ internal object RcIdleHarness {
         scheduler.advanceTimeBy(vsync - scheduler.currentTime)
         scheduler.runCurrent()
         if (scene.hasInvalidations()) {
-          scene.render(vsync * NANOS_PER_MILLI)
+          val image = scene.render(vsync * NANOS_PER_MILLI)
           renders += vsync
+          barWidths += barWidth(image, width)
           scheduler.runCurrent()
         }
         vsync += VSYNC_MILLIS
@@ -99,6 +101,7 @@ internal object RcIdleHarness {
       startEpochMillis = startEpochMillis,
       durationMillis = durationMillis,
       renders = renders,
+      barWidths = barWidths,
       frames = recorder.frames(),
       instants = recorder.instants(),
       counters = recorder.counterSamples(),
@@ -111,6 +114,17 @@ internal object RcIdleHarness {
   const val DEFAULT_START: Long = 1_787_157_045_250L
 
   private const val NANOS_PER_MILLI = 1_000_000L
+
+  /** How many pixels of the fixtures' red bar the render shows along its middle row. */
+  private fun barWidth(image: org.jetbrains.skia.Image, width: Int): Int {
+    val bitmap = org.jetbrains.skia.Bitmap().apply { allocN32Pixels(image.width, image.height) }
+    check(image.readPixels(bitmap))
+    val row = 5.coerceAtMost(image.height - 1)
+    return (0 until minOf(width, image.width)).count { x ->
+      val colour = bitmap.getColor(x, row)
+      (colour ushr 16 and 0xff) > 200 && (colour ushr 8 and 0xff) < 60
+    }
+  }
 
   private class VirtualTimeSource(private val start: Long, private val elapsed: () -> Long) :
     RcTimeSource {
@@ -139,6 +153,8 @@ internal class RcIdleRun(
   val durationMillis: Long,
   /** Virtual times at which the scene had work and rendered a vsync. */
   val renders: List<Long>,
+  /** The red bar's width in pixels after each of [renders]: what the frame showed. */
+  val barWidths: List<Int>,
   val frames: List<RcTraceFrame>,
   val instants: List<RcTraceEvent>,
   val counters: List<RcTraceCounterSample>,

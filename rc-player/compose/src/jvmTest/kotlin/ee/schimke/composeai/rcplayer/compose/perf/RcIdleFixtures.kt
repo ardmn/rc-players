@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose.perf
 
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
@@ -7,13 +9,18 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
+import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 
 /**
  * The P0 fixture faces of `docs/design/RC_IDLE_BENCHMARKS.md` §6, reduced to the clock or value
@@ -43,6 +50,56 @@ internal object RcIdleFixtures {
       RcFloatConstant(COMPLICATION_ID, RcFloatWord.literal(10f)),
       RcNamedVariable(COMPLICATION_ID, RcNamedVariable.FLOAT_TYPE, COMPLICATION_NAME),
     )
+
+  /**
+   * A bar as wide as the second of the minute (`TIME_IN_SEC % 60`), so a render shows which second
+   * it drew: on a plain canvas, which reads the clock in draw, or ([inLayout]) inside a layout tree
+   * (root, content, one canvas component), which reads it in composition.
+   */
+  fun secondOfMinuteBar(inLayout: Boolean): RcDocument {
+    val second =
+      RcFloatExpression(
+        WIDTH_ID,
+        listOf(
+          RcFloatWord(NAN_REFERENCE or RcSystemVariables.TIME_IN_SEC),
+          RcFloatWord.literal(60f),
+          RcFloatWord(OPERATOR or (OPERATOR_OFFSET + MOD)),
+        ),
+        null,
+      )
+    val drawing =
+      listOf(
+        RcPaintData(listOf(4, 0xffff0000.toInt())),
+        RcDraw4(
+          RcOpcodes.DRAW_RECT,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          RcFloatWord(NAN_REFERENCE or WIDTH_ID),
+          RcFloatWord.literal(10f),
+        ),
+      )
+    val operations =
+      if (!inLayout) {
+        listOf(second) + drawing
+      } else {
+        listOf(
+          second,
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcCanvasLayout(3, 30),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
+          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+        ) +
+          drawing +
+          // Root, content, the canvas component and its operation block.
+          List(4) { RcNoArg(RcOpcodes.CONTAINER_END) }
+      }
+    return RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 10, modern = false),
+      operations,
+    )
+  }
 
   /**
    * A seconds face with one float expression (the bar's width, twice the second) and one text
@@ -99,6 +156,7 @@ internal object RcIdleFixtures {
   private const val OPERATOR = 0xff800000.toInt()
   private const val OPERATOR_OFFSET = 0x310000
   private const val MUL = 3
+  private const val MOD = 5
   private const val WIDTH_ID = 51
   private const val LABEL_ID = 52
 }

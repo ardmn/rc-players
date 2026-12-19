@@ -57,13 +57,41 @@ class RcIdleBudgetTest {
       )
       assertEquals(RcFrameReason.SECOND_TICK, frame.reason)
     }
-    // BASELINE, target 1: each tick draws twice — once for the frame the tick loop asks for, once
-    // for the invalidation it bumps after it (RcComposePlayer's `ticksEverySecond` loop).
+    // One frame per tick: the tick's invalidation lands in the frame the tick asked for.
     assertEquals(
-      2.0,
+      1.0,
       run.framesIn(boundaries.first(), boundaries.last()).size / (boundaries.size - 1.0),
       run.summary(boundaries.first(), boundaries.last()),
     )
+  }
+
+  /**
+   * The single frame a tick draws shows that tick's second: the bar is as wide as the second, in
+   * the canvas face (which reads the clock in draw) and in a layout tree (which reads it in
+   * composition).
+   */
+  @Test
+  fun eachTickDrawsItsOwnSecondInOneFrame() {
+    for ((name, inLayout) in listOf("canvas" to false, "layout" to true)) {
+      val run =
+        RcIdleHarness.run(RcIdleFixtures.secondOfMinuteBar(inLayout), durationMillis = 10_000)
+      val first = run.boundaries(1_000).first()
+      val ticks = run.renders.indices.filter { run.renders[it] >= first }
+
+      assertEquals(
+        run.boundaries(1_000).size,
+        ticks.size,
+        "$name: one render per tick: ${run.summary()}",
+      )
+      for (index in ticks) {
+        val second = (run.startEpochMillis + run.renders[index]) / 1_000 % 60
+        assertEquals(
+          second.toInt(),
+          run.barWidths[index],
+          "$name: render at ${run.renders[index]} ms shows second $second",
+        )
+      }
+    }
   }
 
   @Test
@@ -80,7 +108,7 @@ class RcIdleBudgetTest {
       run.summary(minute, minute + 60_000),
     )
     assertEquals(
-      120,
+      60,
       run.framesIn(minute, minute + 60_000).size,
       run.summary(minute, minute + 60_000),
     )
