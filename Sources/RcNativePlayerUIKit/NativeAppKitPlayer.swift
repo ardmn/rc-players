@@ -599,7 +599,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     conformanceFontName: String? = nil,
     particleSession: NativeSwiftDocumentSession? = nil,
     firstPaintTime: TimeInterval? = nil,
-    density: CGFloat = 1
+    density: CGFloat = 1,
+    paints: Int = 1
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     // A conformance capture has to answer the probes of documents with no RootLayout, data-only or
@@ -665,6 +666,15 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     if !steps.isEmpty {
       // Re-resolve after the gestures and lay out again: a gesture changes the document's state, and
       // the frame a check is bound to has to show the result rather than the state it started in.
+      try player.refresh(timeSeconds: timeSeconds, wallClock: wallClock)
+      player.layoutSubtreeIfNeeded()
+    }
+    // The reference harness paints a `paint` step's frames at one instant, and AndroidX's
+    // `RunActionOperation` runs its actions on each of those paints. The view has painted the
+    // instant once by here: at the first snapshot when nothing was driven, else at the refresh
+    // after the gestures. Each further paint runs them again.
+    if paints > 1 {
+      for _ in 1..<paints { try session.repaint(timeSeconds: timeSeconds) }
       try player.refresh(timeSeconds: timeSeconds, wallClock: wallClock)
       player.layoutSubtreeIfNeeded()
     }
@@ -1458,7 +1468,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     }
     var resolvedImages: [Int: Data] = [:]
     var resourceBytes = 0
-    for image in snapshot.images {
+    // A blank bitmap (`ENCODING_EMPTY`) has nothing to resolve: the canvas creates it when a
+    // `DrawToBitmap` first draws into it.
+    for image in snapshot.images where image.encoding != NativeSwiftBitmapEncoding.empty {
       try Task.checkCancellation()
       let bytes: Data
       if image.encoding == NativeSwiftBitmapEncoding.inline {
@@ -1869,7 +1881,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     self.fonts = fonts
     self.conformanceFontName = conformanceFontName
     images = try Dictionary(
-      uniqueKeysWithValues: snapshot.images.map { resource in
+      uniqueKeysWithValues: snapshot.images.filter {
+        $0.encoding != NativeSwiftBitmapEncoding.empty
+      }.map { resource in
         let bytes = resolvedImages[resource.id]
           ?? (resource.encoding == NativeSwiftBitmapEncoding.inline ? resource.data : nil)
         guard let bytes, let image = NSImage(data: bytes)

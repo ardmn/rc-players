@@ -171,9 +171,11 @@ private struct NativeConformanceFrameRequest: Decodable {
   /// The instant the reference harness's warm-up paints ran at, on `time`'s clock: what a marquee
   /// latches as its first paint. Absent, the frame itself is the first paint.
   let firstPaintTime: TimeInterval?
+  /// How many times the reference harness paints this frame at its instant; absent, once.
+  let paints: Int
 
   private enum CodingKeys: String, CodingKey {
-    case id, time, width, height, steps, values, theme
+    case id, time, width, height, steps, values, theme, paints
     case clock = "wall_clock"
     case firstPaintTime = "first_paint_time"
   }
@@ -187,6 +189,7 @@ private struct NativeConformanceFrameRequest: Decodable {
     clock = try values.decodeIfPresent(NativeConformanceClock.self, forKey: .clock)
     theme = try values.decodeIfPresent(Int.self, forKey: .theme)
     firstPaintTime = try values.decodeIfPresent(TimeInterval.self, forKey: .firstPaintTime)
+    paints = try values.decodeIfPresent(Int.self, forKey: .paints) ?? 1
     steps = try values.decodeIfPresent([NativeMacInputStep].self, forKey: .steps) ?? []
     self.values =
       try values.decodeIfPresent(NativeMacValueRequest.self, forKey: .values)
@@ -789,7 +792,8 @@ struct RemoteComposeMacApplication {
               viewport: request.viewport, executionLimits: executionLimits,
               values: request.values, steps: request.steps,
               conformanceFontName: conformanceFontName, particleSession: particleSession,
-              firstPaintTime: request.firstPaintTime, density: job.density ?? 1)
+              firstPaintTime: request.firstPaintTime, density: job.density ?? 1,
+              paints: request.paints)
             let path = URL(fileURLWithPath: job.output).appendingPathComponent(
               "\(request.id).png")
             try frame.png.write(to: path, options: .atomic)

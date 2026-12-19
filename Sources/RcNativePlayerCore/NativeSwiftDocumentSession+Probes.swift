@@ -18,6 +18,29 @@ extension NativeSwiftDocumentSession {
     return NativeSwiftProbeValues(floats: floats, integers: integers, texts: texts, colors: colors)
   }
 
+  /// Paints the instant `timeSeconds` once more, for a host that paints one frame several times.
+  ///
+  /// AndroidX's `RunActionOperation` is a paint operation: it runs its actions on every paint, at
+  /// whatever instant, and the reference harness paints each `paint` step's `frames` times at one
+  /// clock. This session runs them once per frame time (`runFrameActions`), which is what a live
+  /// view resolving one frame more than once needs, so a further paint at the same instant is
+  /// said explicitly. Nothing else moves: time does not, so animations and particles stay put.
+  @_spi(Conformance) public func repaint(timeSeconds: TimeInterval) throws {
+    stateLock.lock()
+    defer { stateLock.unlock() }
+    // A document with no `RUN_ACTION` paints the same thing again.
+    guard !document.runActions.isEmpty else { return }
+    guard lastRunActionFrameTime == timeSeconds else {
+      // Not painted at this instant yet: this is its first paint.
+      try resolveFrameAndRunDocument(timeSeconds: timeSeconds, wallClock: frameWallClock)
+      staticSnapshotCache = nil
+      return
+    }
+    lastRunActionFrameTime = nil
+    if try runFrameActions(timeSeconds: timeSeconds) { try reapplyResolutionSteps() }
+    staticSnapshotCache = nil
+  }
+
   /// Every value the session holds now, without resolving.
   @_spi(Conformance) public func currentValues() -> NativeSwiftProbeValues {
     stateLock.lock()

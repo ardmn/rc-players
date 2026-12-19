@@ -182,13 +182,18 @@ private class NativeSwiftSession(
      * The input driven before this frame, replayed by the player: it opens a document per frame.
      */
     val steps: List<JsonObject>,
+    /**
+     * How many times the reference paints this frame at its instant: a `paint` step's `frames`.
+     * AndroidX runs a `RunActionOperation`'s actions on every paint, so the count is observable.
+     */
+    val paints: Int = 1,
   )
 
   override fun execute(step: Step, onCapture: (String) -> Unit) {
     when (step.kind) {
       "paint" -> {
         step.float("animation_time_seconds")?.let { clock = it.toDouble() }
-        request(step.id)
+        request(step.id, paints = step.frames.coerceAtLeast(1))
       }
       "resize" -> {
         width = step.int("width", width)
@@ -314,8 +319,8 @@ private class NativeSwiftSession(
     request(step.id)
   }
 
-  private fun request(id: String) {
-    requested += Frame(id, width, height, clock, wallClock, theme, driven.toList())
+  private fun request(id: String, paints: Int = 1) {
+    requested += Frame(id, width, height, clock, wallClock, theme, driven.toList(), paints)
     // The captures are taken lazily, in one subprocess, the first time a probe asks for one. A
     // check bound to an earlier step still reads that step's own frame, because each is captured at
     // the viewport recorded when the step ran.
@@ -496,6 +501,7 @@ private class NativeSwiftSession(
                 put("height", frame.height)
                 put("time", frame.time)
                 firstPaintTime?.let { put("first_paint_time", it) }
+                if (frame.paints > 1) put("paints", frame.paints)
                 frame.wallClock?.let { put("wall_clock", it) }
                 frame.theme?.let { put("theme", it) }
                 if (frame.steps.isNotEmpty()) {

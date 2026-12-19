@@ -861,6 +861,43 @@ jobs:
           RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
         run: python3 scripts/check-rc-swift-traits.py "$PWD"
 
+      # A test process that dies on a signal takes Swift Testing's report of the running test with
+      # it, so the crash report macOS writes is the only record of where it died: its exception and
+      # the crashed thread's frames.
+      - name: Print the macOS crash report of a crashed test run
+        if: failure()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # ReportCrash writes the report a few seconds after the process dies; the helper that
+          # loads the test bundle is the process that crashed.
+          for _ in $(seq 1 30); do
+            reports=(~/Library/Logs/DiagnosticReports/{swiftpm-testing-helper,RcComposePlayerPackageTests}*.ips)
+            [ ${#reports[@]} -gt 0 ] && break
+            sleep 1
+          done
+          if [ ${#reports[@]} -eq 0 ]; then echo "No crash report was written."; exit 0; fi
+          for report in "${reports[@]}"; do
+            echo "== $report"
+            python3 - "$report" <<'PY'
+          import json, sys
+          text = open(sys.argv[1]).read()
+          body = json.loads(text[text.index("\n") + 1:])
+          print("exception:", json.dumps(body.get("exception")), body.get("termination", {}).get("indicator"))
+          images = body.get("usedImages", [])
+          for thread in body.get("threads", []):
+              if not thread.get("triggered"):
+                  continue
+              print("crashed thread:", thread.get("name") or thread.get("queue") or thread.get("id"))
+              frames = thread.get("frames", [])
+              for index, frame in enumerate(frames[:80]):
+                  image = images[frame["imageIndex"]].get("name", "?") if frame.get("imageIndex") is not None and frame["imageIndex"] < len(images) else "?"
+                  print(f"{index:3} {image:40} {frame.get('symbol', hex(frame.get('imageOffset', 0)))} {frame.get('sourceFile', '')}:{frame.get('sourceLine', '')}")
+              if len(frames) > 80:
+                  print(f"... {len(frames) - 80} more frames; last:", frames[-1].get("symbol"))
+          PY
+          done
+
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
       # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
       # sample app.
