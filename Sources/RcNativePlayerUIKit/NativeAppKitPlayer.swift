@@ -484,7 +484,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let player = try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: timeSeconds, wallClock: wallClock, session: session,
       compatibility: .compatible, executionLimits: executionLimits, report: report,
-      fonts: fonts,
+      fonts: fonts, paintsAsTheReferenceHarness: true,
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
@@ -635,7 +635,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       snapshot: snapshot, resolvedAt: start, wallClock: wallClock, session: session,
       compatibility: .compatible, executionLimits: executionLimits, report: report,
       fonts: fonts,
-      conformanceFontName: conformanceFontName,
+      conformanceFontName: conformanceFontName, paintsAsTheReferenceHarness: true,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
     player.layoutDensity = layoutDensity
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
@@ -1878,6 +1878,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
     hapticHandler: ((Int) -> Void)? = nil,
     frameDriver: NativeMacFrameDriver? = nil,
+    paintsAsTheReferenceHarness: Bool = false,
     onEvent: @escaping (NativeSwiftEvent) -> Void,
     onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void,
     onError: @escaping (String) -> Void
@@ -1917,7 +1918,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     self.onDiagnostics = onDiagnostics
     self.onError = onError
     let ownDisplay = NativeMacViewDisplayFrames()
-    self.frameDriver = frameDriver ?? NativeMacFrameDriver(displayFrames: ownDisplay)
+    // The reference harness has no Reduce Motion, so a capture ignores the machine's setting.
+    self.frameDriver =
+      frameDriver
+      ?? (paintsAsTheReferenceHarness
+        ? NativeMacFrameDriver(displayFrames: ownDisplay, reduceMotionIsOn: { false })
+        : NativeMacFrameDriver(displayFrames: ownDisplay))
     super.init(
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
@@ -2136,6 +2142,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
     // A pass is laid out by the layout that runs it.
     guard !isRefiningBoundGeometry else { return }
 
+    // A frame installed while a pass is owed continues that refinement, not a new settle.
+    if !refinement.passIsOwed { reduceMotionSettleSize = nil }
     refinement.paintBegan()
     needsLayout = true
     frameDriver.update()
@@ -2254,10 +2262,18 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
   /// computations at most twice (CoreDocument.java:2421-2432 @eea249910d72); a pass still needed
   /// is left owed to the next display refresh.
   private static let passesPerPaint = 2
+  /// Passes a layout runs under Reduce Motion the first time it lays out a host size, or a frame
+  /// installed after the previous one settled: a captured frame's, so geometry lands without
+  /// motion.
+  private static let passesWithReduceMotion = paintsPerCapture * passesPerPaint
+  /// The host size the Reduce Motion settle last ran at. Nil at first and whenever a frame is
+  /// installed with no pass owed, so that frame's first layout settles again.
+  private var reduceMotionSettleSize: NativeSwiftMeasuredSize?
 
   /// Re-resolves bindings that reference a component's measured size, and loads measured scroll
   /// extents, after AppKit has assigned real frames: the UIKit host's two-pass layout, without a
-  /// second session, at most `passesPerPaint` times, each pass laid out before the next measures.
+  /// second session, at most `passesPerPaint` times (`passesWithReduceMotion` for a settle with
+  /// Reduce Motion on), each pass laid out before the next measures.
   private func refineBoundGeometry() {
     let size = NativeSwiftMeasuredSize(width: Float(bounds.width), height: Float(bounds.height))
     // AppKit lays a window's views out again on its own; while a refresh will come, a pass a
@@ -2268,7 +2284,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner,
       return
     }
 
-    for _ in 0..<Self.passesPerPaint {
+    let settles = frameDriver.isReduceMotionOn && reduceMotionSettleSize != size
+    if settles { reduceMotionSettleSize = size }
+    let passes = settles ? Self.passesWithReduceMotion : Self.passesPerPaint
+    for _ in 0..<passes {
       var measured: [Int: NativeSwiftMeasuredSize] = [:]
       component.collectMeasuredSizes(of: snapshot.boundComponents, into: &measured)
       guard refinement.needsPass(measured: measured, at: size),

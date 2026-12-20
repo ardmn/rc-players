@@ -62,7 +62,8 @@
     /// Whether a refinement pass changed the installed frame and no paint has checked it since.
     var refinementPassIsOwed: Bool { get }
     /// One display refresh's paint: the animation frame due on screen at `targetTimestamp` when
-    /// given, then, while the player is shown, at most two refinement passes.
+    /// given, then, while the player is shown, its layout's refinement passes (more when Reduce
+    /// Motion settles a new frame or size).
     func paint(animationFrameDueAt targetTimestamp: TimeInterval?)
     /// Resolves and installs the frame the document's wake asked for.
     func drawWakeFrame()
