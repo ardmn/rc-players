@@ -1731,6 +1731,10 @@
             guard let self, self.documentNumber == installing else { return }
             self.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
+          onClickAreaAction: { [weak self] areaID, occurrence in
+            guard let self, self.documentNumber == installing else { return }
+            self.enqueue(.clickAreaAction(areaID: areaID, occurrence: occurrence), reply: nil)
+          },
           onCustomReturn: { [weak self] componentID, propertyID, value in
             guard let self, self.documentNumber == installing else {
               if case .acknowledgedText(_, let completion) = value { completion(false) }
@@ -1848,11 +1852,9 @@
       insertSubview(nextView, belowSubview: errorLabel)
       documentView = nextView
       setNeedsLayout()
-      // A replaced tree drops every element VoiceOver knew; tell it to re-read the screen. An
-      // in-place update announces only when its elements changed.
-      Self.announceLayoutChange()
     }
 
+    /// Tells VoiceOver to re-read the screen; the document view calls it when its elements change.
     private static func announceLayoutChange() {
       if UIAccessibility.isVoiceOverRunning {
         UIAccessibility.post(notification: .layoutChanged, argument: nil)

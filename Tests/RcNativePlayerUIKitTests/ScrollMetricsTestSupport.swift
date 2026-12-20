@@ -439,19 +439,21 @@ func firstScroll(in node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
   }
 
   /// A document view of `frame`'s document, sized to `document`, that hands its scroll layouts to
-  /// `onScrollLayout`.
+  /// `onScrollLayout` and reports element list changes to `onAccessibilityElementsChange`.
   @MainActor func documentView(
     of frame: NativePlayerEngine.Frame, sizedAs document: ScrollMetricsDocument,
     contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
     customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
+    onAccessibilityElementsChange: @escaping () -> Void = {},
     onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
   ) throws -> NativeDocumentView {
     let model = try NativeDocument(frame: frame, timeSeconds: 0, limits: .init())
     let view = NativeDocumentView(
       document: model, resources: try resourceStore(of: model), customComponents: customComponents,
       contentSizing: contentSizing, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
+      onClickAreaAction: { _, _ in },
       onCustomReturn: { _, _, _ in }, onScrollLayout: onScrollLayout,
-      onAccessibilityElementsChange: {})
+      onAccessibilityElementsChange: onAccessibilityElementsChange)
     view.frame = CGRect(origin: .zero, size: try document.size)
     return view
   }

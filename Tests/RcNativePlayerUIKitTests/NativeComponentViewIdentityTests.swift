@@ -90,6 +90,14 @@
     /// The document points a document view reported clicks at, in order.
     @MainActor final class ClickLog {
       var points: [CGPoint] = []
+      /// The click-area ids a document view notified without a point, with their metadata.
+      var areaActions: [AreaAction] = []
+    }
+
+    /// A click area reported by id: which of the areas with `areaID`, counted in wire order.
+    struct AreaAction: Equatable {
+      let areaID: Int
+      let occurrence: Int
     }
 
     /// A document view on its own engine, with the registry its updates must reuse.
@@ -137,6 +145,9 @@
         },
         onClickArea: { [clicks] x, y in
           clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        },
+        onClickAreaAction: { [clicks] areaID, occurrence in
+          clicks.areaActions.append(AreaAction(areaID: areaID, occurrence: occurrence))
         },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
@@ -214,10 +225,14 @@
     @Test func aFrameThatOnlyChangesDrawingAnnouncesNothing() async throws {
       let shown = try await Self.engineAndView(frameAt: Self.beforeTheImpulse)
 
+      let announcedWhenShown = shown.announcements.count
+
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
       _ = try await shown.update(toFrameAt: Self.afterTheImpulse)
 
-      #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
+      #expect(
+        shown.announcements.count == announcedWhenShown,
+        "VoiceOver was told a drawing-only frame changed")
     }
 
     /// The document-level click area beside the impulse canvas, and its description.
@@ -280,6 +295,7 @@
       let shown = try await Self.engineAndView(
         showing: Self.canvasWithAnImpulse(clickArea: .fixed), frameAt: Self.beforeTheImpulse)
       let element = try Self.clickAreaElement(in: shown.view)
+      let announcedWhenShown = shown.announcements.count
 
       var elements: [NSObject] = []
       for time in [Self.insideTheImpulse, Self.afterTheImpulse] {
@@ -288,16 +304,17 @@
       }
 
       #expect(elements.allSatisfy { $0 === element }, "a drawing-only frame replaced the element")
-      #expect(shown.announcements.count == 0)
+      #expect(shown.announcements.count == announcedWhenShown)
     }
 
-    @Test func aClickAreaThatMovesInAFrameThatDrawsKeepsItsElementAndClicksWhereItIsNow()
+    @Test func aClickAreaThatMovesInAFrameThatDrawsKeepsItsElementAndReportsItsIdWhenActivated()
       async throws
     {
       let shown = try await Self.engineAndView(
         showing: Self.canvasWithAnImpulse(clickArea: .leftEdgeAtTheAnimationTime),
         frameAt: Self.beforeTheImpulse)
       let element = try Self.clickAreaElement(in: shown.view)
+      let announcedWhenShown = shown.announcements.count
 
       try #require(try await shown.update(toFrameAt: Self.insideTheImpulse))
       try #require(
@@ -306,14 +323,12 @@
       let activated = elementAfter.accessibilityActivate()
 
       #expect(elementAfter === element, "the moved area's element was replaced")
-      #expect(shown.announcements.count == 0)
+      #expect(shown.announcements.count == announcedWhenShown)
       #expect(activated)
-      let edges = Self.clickAreaRect
-      let (top, right, bottom) = (edges[1], edges[2], edges[3])
-      // The wire carries the animation time as a Float.
-      let movedCentre = CGPoint(
-        x: CGFloat((Float(Self.insideTheImpulse) + right) / 2), y: CGFloat((top + bottom) / 2))
-      #expect(shown.clicks.points == [movedCentre])
+      #expect(shown.clicks.points.isEmpty)
+      #expect(
+        shown.clicks.areaActions
+          == [AreaAction(areaID: Self.clickAreaID, occurrence: 0)])
     }
 
     @Test(arguments: [(ClickArea.none, ClickArea.fixed), (ClickArea.fixed, ClickArea.none)])
@@ -325,13 +340,14 @@
       let view = try await Self.documentView(
         showing: Self.canvasWithAnImpulse(clickArea: before), customComponents: registry,
         announcements: announcements)
+      let announcedWhenShown = announcements.count
 
       let accepted = try await Self.update(
         view, toBytes: Self.canvasWithAnImpulse(clickArea: after), customComponents: registry)
 
       #expect(accepted)
       #expect(Self.accessibilityLabels(of: view).contains(Self.clickAreaLabel) == (after == .fixed))
-      #expect(announcements.count == 1)
+      #expect(announcements.count == announcedWhenShown + 1)
     }
 
     // MARK: - Helpers follow the frame
@@ -504,12 +520,19 @@
     static func documentView(
       showing data: Data,
       customComponents: RemoteComposeNativeCustomComponentRegistry = .init(),
-      announcements: AnnouncementLog = AnnouncementLog()
+      announcements: AnnouncementLog = AnnouncementLog(),
+      clicks: ClickLog = ClickLog()
     ) async throws -> NativeDocumentView {
       let document = try await firstFrameModel(of: data)
       let view = NativeDocumentView(
         document: document, resources: try resourceStore(of: document),
-        customComponents: customComponents, onGesture: { _, _, _ in }, onClickArea: { _, _ in },
+        customComponents: customComponents, onGesture: { _, _, _ in },
+        onClickArea: { [clicks] x, y in
+          clicks.points.append(CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        },
+        onClickAreaAction: { [clicks] areaID, occurrence in
+          clicks.areaActions.append(AreaAction(areaID: areaID, occurrence: occurrence))
+        },
         onCustomReturn: { _, _, _ in }, onScrollLayout: { _ in true },
         onAccessibilityElementsChange: { [announcements] in announcements.count += 1 })
       view.frame = CGRect(x: 0, y: 0, width: documentSide, height: documentSide)
@@ -549,6 +572,7 @@
         showing: Self.box(isDescribed: false), customComponents: registry,
         announcements: announcements)
       let viewsBefore = try Self.componentViews(in: view)
+      let announcedWhenShown = announcements.count
 
       let accepted = try await Self.update(
         view, toBytes: Self.box(isDescribed: true), customComponents: registry)
@@ -556,7 +580,8 @@
       #expect(accepted, "a same-tree document that adds semantics was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(Self.accessibilityLabels(of: view).contains(Self.boxLabel))
-      #expect(announcements.count == 1, "VoiceOver was not told an element appeared")
+      #expect(
+        announcements.count == announcedWhenShown + 1, "VoiceOver was not told an element appeared")
     }
 
     @Test func aComponentLosingSemanticsKeepsItsViewDropsItsElementAndAnnouncesIt() async throws {
@@ -567,6 +592,7 @@
         announcements: announcements)
       try #require(Self.accessibilityLabels(of: view).contains(Self.boxLabel))
       let viewsBefore = try Self.componentViews(in: view)
+      let announcedWhenShown = announcements.count
 
       let accepted = try await Self.update(
         view, toBytes: Self.box(isDescribed: false), customComponents: registry)
@@ -574,7 +600,9 @@
       #expect(accepted, "a same-tree document that drops semantics was refused")
       #expect(try Self.componentViews(in: view) == viewsBefore)
       #expect(!Self.accessibilityLabels(of: view).contains(Self.boxLabel))
-      #expect(announcements.count == 1, "VoiceOver was not told an element went away")
+      #expect(
+        announcements.count == announcedWhenShown + 1,
+        "VoiceOver was not told an element went away")
     }
 
     /// A root holding the ``boxSide`` box ``tappableBoxID``, with a tap action when `isTappable`.
@@ -863,10 +891,14 @@
       let hidden = try Self.componentView(Self.tooWideBoxID, in: shown.view)
       try #require(hidden.isHidden, "the FitBox shows the alternative that does not fit")
 
+      let announcedWhenShown = shown.announcements.count
+
       _ = try await shown.update(toFrameAt: Self.insideTheImpulse)
       _ = try await shown.update(toFrameAt: Self.afterTheImpulse)
 
-      #expect(shown.announcements.count == 0, "VoiceOver was told a drawing-only frame changed")
+      #expect(
+        shown.announcements.count == announcedWhenShown,
+        "VoiceOver was told a drawing-only frame changed")
     }
 
     /// A text component (``textComponentID``) showing ``boxLabel`` that also draws a rectangle
