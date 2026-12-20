@@ -392,6 +392,10 @@ public final class ee/schimke/composeai/rcplayer/compose/RcManifestTypefaceLoade
 	public final fun load (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcMeasureVersionKt {
+	public static final fun getLocalRcDefaultMeasureVersion ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+}
+
 public final class ee/schimke/composeai/rcplayer/compose/RcNamedValuesKt {
 	public static final fun getColor (Lee/schimke/composeai/rcplayer/runtime/RcNamedValue$Color;)J
 	public static final fun rcNamedColor-8_81llA (J)Lee/schimke/composeai/rcplayer/runtime/RcNamedValue$Color;
@@ -983,6 +987,8 @@ public final class ee/schimke/composeai/rcplayer/compose/RcPlayerInspectionKt {
 	public static final fun getRcContentInsetKey ()Landroidx/compose/ui/semantics/SemanticsPropertyKey;
 	public static final fun getRcDocumentState (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;
 	public static final fun getRcDocumentStateKey ()Landroidx/compose/ui/semantics/SemanticsPropertyKey;
+	public static final fun getRcPressBounds (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)Landroidx/compose/ui/geometry/Rect;
+	public static final fun getRcPressBoundsKey ()Landroidx/compose/ui/semantics/SemanticsPropertyKey;
 	public static final fun getRcScrollOffset (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;)J
 	public static final fun getRcScrollOffsetKey ()Landroidx/compose/ui/semantics/SemanticsPropertyKey;
 	public static final fun setRcAccessibilityOnlyClick (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Z)V
@@ -991,6 +997,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcPlayerInspectionKt {
 	public static final fun setRcComponentVisibility (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;I)V
 	public static final fun setRcContentInset-Uv8p0NA (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;J)V
 	public static final fun setRcDocumentState (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)V
+	public static final fun setRcPressBounds (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;Landroidx/compose/ui/geometry/Rect;)V
 	public static final fun setRcScrollOffset-Uv8p0NA (Landroidx/compose/ui/semantics/SemanticsPropertyReceiver;J)V
 }
 

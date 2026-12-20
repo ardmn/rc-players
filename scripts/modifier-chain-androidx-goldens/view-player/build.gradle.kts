@@ -43,9 +43,9 @@ android {
 dependencies {
   // remote-player-view's main dependencies at the pinned revision; core 1.16.0, as
   // 1.19 needs compileSdk 37 (AndroidX itself builds core from source).
-  implementation("androidx.annotation:annotation:1.9.1")
+  implementation("androidx.annotation:annotation:1.11.0")
   implementation("org.jspecify:jspecify:1.0.0")
-  implementation("androidx.core:core:1.16.0")
+  implementation("androidx.core:core:1.20.0")
   implementation("androidx.customview:customview:1.2.0")
   androidTestImplementation("androidx.test.ext:junit:1.3.0")
   androidTestImplementation("androidx.test:runner:1.7.0")

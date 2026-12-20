@@ -68,6 +68,16 @@ public data class RcProfileAdaptation(
   /** Whether the adapted document plays on the target. */
   public val isPlayable: Boolean
     get() = violations.isEmpty()
+
+  /**
+   * What the target plays, but differently from a player that reads the document as written: a
+   * header declaring a measure version newer than [RcTargetProfile.measureVersion], which [adaptTo]
+   * keeps rather than rewrites, and which the target lays out under its own. These do not stop the
+   * document playing ([isPlayable]); check the target's rendering where there are any. Set by
+   * [adaptTo]; not part of [equals], and not carried by [copy].
+   */
+  public var notices: List<RcProfileViolation> = emptyList()
+    internal set
 }
 
 /**
@@ -94,6 +104,9 @@ public data class RcProfileAdaptation(
  * - **A canvas's drawing is put in a `CanvasContent`**, and the `ComponentValue`s of the canvas's
  *   size made to name it, for a target up to API level 7, as the creation writer writes a canvas
  *   there; a border is written in the legacy form there too. See `docs/design/VERSION_QUIRKS.md`.
+ * - **`DrawTextOnCircle` is drawn a glyph at a time** for a target without a reader for it — every
+ *   released AndroidX player — when its string is a constant: see [textOnCircleAsGlyphs]. The
+ *   glyphs land where the operation puts them; only kerning between neighbours is lost.
  * - **Remarks are dropped** where the target does not decode them; they draw nothing.
  * - **A variable image alpha, text size, padding, or background or border colour or size is
  *   replaced by its value** below API level 7, where those fields must be literals, when the
@@ -102,7 +115,9 @@ public data class RcProfileAdaptation(
  * - **The header is rewritten** to declare what the target reads: the fixed width/height form for
  *   level 6 (unless the document sizes itself in dp, which that form cannot say); for level 7 and
  *   above, the target's level and profile bits, but only when the header as written would select an
- *   operation set missing something the document uses.
+ *   operation set missing something the document uses. A property header that declares no measure
+ *   version is given the target's ([RcTargetProfile.measureVersion]); a declared one is kept, and
+ *   reported in [RcProfileAdaptation.notices] when it is newer than the target's.
  *
  * Anything left — an operation the target does not have, an operator it cannot evaluate — is
  * returned in [RcProfileAdaptation.violations] rather than guessed at, unless the overload taking
@@ -162,6 +177,7 @@ public fun RcDocument.adaptTo(
       .coreTextAsTextLayout(target, RcApproximation.TEXT in approximations, dropped)
       .colorThemes(target, RcApproximation.THEME_COLORS in approximations)
       .wallClockAnimation(target, RcApproximation.WALL_CLOCK_ANIMATION in approximations)
+      .textOnCircle(target)
       .dropRemarks(target)
       .rewriteUnsupported(target, unsupported)
       .canvasContentFor(target)
@@ -179,7 +195,49 @@ public fun RcDocument.adaptTo(
       .foldLiteralFields(target)
       .literalTextColors(target)
       .headerFor(target, display, densityViolations)
+      .declareMeasureVersion(target)
   return RcProfileAdaptation(adapted, adapted.validateFor(target) + densityViolations, dropped)
+    .apply { notices = listOfNotNull(measureVersionNotice(target)) }
+}
+
+/**
+ * [this] with its header declaring [target]'s [RcTargetProfile.measureVersion], when it declares
+ * none and has properties to declare it in, so that players with different defaults — the CMP
+ * player and androidx-main (5) against released AndroidX players and the platform's (4) — lay it
+ * out the same way. A declared version is never changed: one newer than the target's is reported by
+ * [measureVersionNotice] instead. A fixed level 6 header has no properties to carry it.
+ */
+private fun RcDocument.declareMeasureVersion(target: RcTargetProfile): RcDocument {
+  if (!header.modern || header.declaredMeasureVersion != null) return this
+  return copy(
+    header =
+      header.copy(
+        properties =
+          header.properties +
+            RcHeaderProperty(
+              RcHeader.FEATURE_MEASURE_VERSION,
+              RcHeaderValue.IntValue(target.measureVersion),
+            ),
+      ),
+  )
+}
+
+/**
+ * A document declaring a measure version newer than [target] has — version 5 on a launcher or Wear
+ * widget player — is laid out by the target under its own measure, so its modifier order, weights
+ * and spacing can come out differently there. [adaptTo] keeps the declared version rather than
+ * misstating it, and reports it.
+ */
+private fun RcDocument.measureVersionNotice(target: RcTargetProfile): RcProfileViolation? {
+  val declared = header.declaredMeasureVersion ?: return null
+  if (declared <= target.measureVersion) return null
+  return RcProfileViolation(
+    RcProfileViolation.Kind.UNSUPPORTED_FEATURE,
+    null,
+    null,
+    "Header declares measure version $declared; ${target.name} lays documents out with measure " +
+      "version ${target.measureVersion}, so modifier order, weights and spacing can differ there",
+  )
 }
 
 /**
@@ -244,6 +302,29 @@ private fun RcDocument.colorThemes(target: RcTargetProfile, approximate: Boolean
     fixedTheme = if (RcOpcodes.THEME in target.supportedOpcodes) null else RcTheme.DARK,
   )
 }
+
+private fun RcDocument.textOnCircle(target: RcTargetProfile): RcDocument =
+  if (
+    RcOpcodes.DRAW_TEXT_ON_CIRCLE in target.supportedOpcodes ||
+      !target.supportedOpcodes.containsAll(TEXT_ON_CIRCLE_GLYPH_OPCODES)
+  ) {
+    this
+  } else {
+    textOnCircleAsGlyphs()
+  }
+
+/** What [textOnCircleAsGlyphs] draws with. */
+private val TEXT_ON_CIRCLE_GLYPH_OPCODES =
+  setOf(
+    RcOpcodes.DATA_TEXT,
+    RcOpcodes.TEXT_MEASURE,
+    RcOpcodes.ANIMATED_FLOAT,
+    RcOpcodes.MATRIX_SAVE,
+    RcOpcodes.MATRIX_ROTATE,
+    RcOpcodes.MATRIX_SCALE,
+    RcOpcodes.MATRIX_RESTORE,
+    RcOpcodes.DRAW_TEXT_ANCHOR,
+  )
 
 private fun RcDocument.wallClockAnimation(
   target: RcTargetProfile,

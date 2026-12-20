@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.runtime
 
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
@@ -39,6 +40,8 @@ public class RcFloatExpressionEvaluator(private val arrays: (Int) -> FloatArray?
     variables: FloatArray = FloatArray(0),
     resolve: (RcFloatWord) -> Float = { it.value },
   ): Float {
+    val stats = RcFrameStats.current
+    if (stats != null) stats.exprsEvaluated++
     // A word pushes at most one value, so this stack cannot overflow.
     val stack = FloatArray(max(128, expression.size + 1))
     var sp = -1

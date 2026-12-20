@@ -1,5 +1,5 @@
 // Generated from a Remote Compose document by rc-player-edit's toRemoteComposeKotlin.
-// Document: 360 x 480, version 1.1.0, density behaviour dp.
+// Document: 180 x 240, version 1.1.0, density behaviour dp.
 
 package ee.schimke.composeai.rccreation.bridge.tokotlin.generated
 
@@ -13,11 +13,11 @@ import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxWidth
 import ee.schimke.composeai.rccreation.compose.modifier.padding
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
-import ee.schimke.composeai.rccreation.compose.state.asRemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
+import ee.schimke.composeai.rccreation.compose.state.toRemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontFamily
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontStyle
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontVariation
@@ -63,8 +63,8 @@ fun TextSampleDp() {
       overflow = RemoteTextOverflow.Clip,
       style =
         RemoteTextStyle(
-          letterSpacing = 0.5f.sp.asRemoteTextUnit(),
-          lineHeight = 24f.sp.asRemoteTextUnit(),
+          letterSpacing = 0.5f.sp.toRemoteTextUnit(),
+          lineHeight = 24f.sp.toRemoteTextUnit(),
           textDecoration = RemoteTextDecoration.Underline,
         ),
       fontVariationSettings =

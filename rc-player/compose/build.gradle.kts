@@ -272,6 +272,7 @@ tasks.withType<Test>().configureEach {
       "rc.textImages.out",
       "rc.bitmapFonts.out",
       "rc.canvasPathText.out",
+      "rc.measureVersion.out",
     )) {
     (project.findProperty(name) as String?)?.let { systemProperty(name, it) }
   }
@@ -422,6 +423,7 @@ val rcNativePlayerUIKitPackageZip =
         rename("RcNativePlayerUIKit.profile.json", "PROFILE.json")
       }
       into("Sources/RcPlayerAppleFonts") { from(rootProject.file("Sources/RcPlayerAppleFonts")) }
+      into("Sources/RcNumerics") { from(rootProject.file("Sources/RcNumerics")) }
       into("Sources/RcNativePlayerCore") { from(rootProject.file("Sources/RcNativePlayerCore")) }
       into("Sources/RcNativePlayerUIKit") { from(rootProject.file("Sources/RcNativePlayerUIKit")) }
       // The manifest declares the test target, so its sources and fixtures ship with it: SwiftPM

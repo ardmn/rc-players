@@ -17,6 +17,7 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
 import androidx.compose.runtime.Immutable
+import ee.schimke.composeai.rccreation.common.RemoteContext
 import ee.schimke.composeai.rccreation.compose.state.RemoteConfiguration
 import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
@@ -50,6 +51,20 @@ public class RemoteDensity(
      */
     public fun toPx(textUnit: RemoteTextUnit): RemoteFloat = textUnit.toPx(this)
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RemoteDensity) return false
+        return density == other.density && fontScale == other.fontScale
+    }
+
+    override fun hashCode(): Int {
+        var result = density.hashCode()
+        result = 31 * result + fontScale.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "RemoteDensity(density=$density, fontScale=$fontScale)"
+
     public companion object {
         private const val DEFAULT_FONT_SIZE = 14f
 
@@ -59,7 +74,7 @@ public class RemoteDensity(
          */
         public val Host: RemoteDensity
             get() {
-                val density = RemoteConfiguration.density
+                val density = RemoteFloat(RemoteContext.FLOAT_DENSITY)
                 val fontScale = RemoteConfiguration.fontSizePx / DEFAULT_FONT_SIZE / density
                 return RemoteDensity(density, fontScale)
             }

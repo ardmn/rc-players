@@ -324,6 +324,18 @@ pub struct RcPresentation {
     pub custom: Option<(i32, f32)>,
 }
 
+/// A measure version 5 `StateLayout`'s pane bookkeeping.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RcStateLayoutState {
+    /// `measuredLayoutIndex`.
+    pub measured: usize,
+    /// `previousLayoutIndex` while `inTransition`.
+    pub transition_from: Option<usize>,
+    /// Whether the state has switched at least once, so its shared elements take their
+    /// visibility from the `StateLayout` (`refreshSharedVisibility`).
+    pub switched: bool,
+}
+
 /// A component's dual-box layout state (`Component.mLayout*` / `mVisibility`) and its
 /// `ComponentAnimation`, which is only present while a track runs.
 #[derive(Debug, Clone)]
@@ -1009,6 +1021,7 @@ pub struct RcFrameParams {
 pub struct RcRuntimeStore {
     pub floats: HashMap<i32, f32>,
     pub integers: HashMap<i32, i32>,
+    pub property_bundles: HashMap<i32, HashMap<i32, i32>>,
     pub booleans: HashMap<i32, bool>,
     pub longs: HashMap<i32, i64>,
     pub texts: HashMap<i32, String>,
@@ -1028,6 +1041,9 @@ pub struct RcRuntimeStore {
     pub layout_anims: HashMap<i32, RcLayoutBoundsAnim>,
     /// Measure version 5 geometry tracks (`ComponentAnimation`), by component id.
     pub component_anims: HashMap<i32, RcComponentAnim>,
+    /// Measure version 5 `StateLayout`s by component id: the pane index last measured
+    /// (`measuredLayoutIndex`) and the previous one while a transition runs.
+    pub state_layouts: HashMap<i32, RcStateLayoutState>,
     pub particle_runtime: ParticleRuntime,
     pub float_anims: HashMap<i32, FloatAnimEngine>,
     pub impulse_timelines: HashMap<usize, ImpulseTimeline>,
@@ -1089,6 +1105,7 @@ impl RcRuntimeStore {
             active_scroll_drag: None,
             layout_anims: HashMap::new(),
             component_anims: HashMap::new(),
+            state_layouts: HashMap::new(),
             particle_runtime: ParticleRuntime::default(),
             float_anims,
             impulse_timelines: HashMap::new(),
@@ -1106,7 +1123,53 @@ impl RcRuntimeStore {
             frame_wall_millis: load_millis,
             doc_load_millis: load_millis,
             freeze_simulation: false,
+            property_bundles: doc.property_bundles.clone(),
         }
+    }
+
+    /// Reads an integer property from `component_id`'s property bundle, returning `default_value`
+    /// when the component has no bundle or does not define `property_id`.
+    pub fn component_property(
+        &self,
+        doc: &RcDocument,
+        component_id: i32,
+        property_id: i32,
+        default_value: i32,
+    ) -> i32 {
+        let resolved_id = doc
+            .content_parent_ids
+            .get(&component_id)
+            .copied()
+            .unwrap_or(component_id);
+        self.property_bundles
+            .get(&resolved_id)
+            .and_then(|b| b.get(&property_id).copied())
+            .unwrap_or(default_value)
+    }
+
+    /// Sets `property_id` to `value` in `component_id`'s property bundle, creating a bundle if
+    /// absent. Returns `false` without mutating when the bundle already holds
+    /// `MAX_PROPERTY_BUNDLE_ENTRIES` (256) distinct keys and `property_id` is not present.
+    pub fn set_component_property(
+        &mut self,
+        doc: &RcDocument,
+        component_id: i32,
+        property_id: i32,
+        value: i32,
+    ) -> bool {
+        let resolved_id = doc
+            .content_parent_ids
+            .get(&component_id)
+            .copied()
+            .unwrap_or(component_id);
+        let bundle = self.property_bundles.entry(resolved_id).or_default();
+        if !bundle.contains_key(&property_id)
+            && bundle.len() >= crate::wire::property_key::MAX_ENTRIES
+        {
+            return false;
+        }
+        bundle.insert(property_id, value);
+        true
     }
 
     /// Evaluates one frame: applies Light/Dark `ColorTheme` fallbacks, seeds system variables,
@@ -1434,6 +1497,56 @@ impl RcRuntimeStore {
         let shown = st.presentation();
         self.has_active_animations |= active;
         Some(shown)
+    }
+
+    /// `Component.seedCompositionalTransitionOrigin`: the shared element `comp_id` of a newly
+    /// selected `StateLayout` pane starts from what `source` (the same element in the previous
+    /// pane) presents now, so its next layout animates from there.
+    pub fn seed_component_transition(&mut self, comp_id: i32, source: i32) {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        let Some(src) = self.component_anims.get_mut(&source) else {
+            return;
+        };
+        let bounds = match &mut src.track {
+            Some(t) => {
+                t.evaluate(now, src.layout);
+                t.presented
+            }
+            None => src.layout,
+        };
+        let vis = src.layout_vis;
+        // `mVisibility` follows the seeded layout: AndroidX snaps to it on the next layout even
+        // when the box does not change.
+        let mut seeded = RcComponentAnim::new(bounds, vis);
+        if let Some(old) = self.component_anims.get(&comp_id) {
+            seeded.last_root = old.last_root;
+        }
+        self.component_anims.insert(comp_id, seeded);
+    }
+
+    /// Whether the component's `ComponentAnimation` still runs this frame once laid out at
+    /// `layout` (`None`: not laid out): a track that has not finished, or a new box that will
+    /// start one.
+    ///
+    /// `exiting`: the component is about to be laid out GONE, which starts an exit unless it
+    /// already left.
+    pub fn component_animating(
+        &self,
+        comp_id: i32,
+        layout: Option<[f32; 4]>,
+        exiting: bool,
+    ) -> bool {
+        let now = (self.frame_anim_secs as f64 * 1000.0).round();
+        let Some(a) = self.component_anims.get(&comp_id) else {
+            return false;
+        };
+        if a.track.as_ref().is_some_and(|t| !t.is_done(now)) {
+            return true;
+        }
+        if exiting {
+            return vis_is_visible(a.current_vis) && !vis_is_gone(a.layout_vis);
+        }
+        layout.is_some_and(|b| b != a.layout && !vis_is_gone(a.layout_vis))
     }
 
     /// What a measure version 5 component presented at its last step, without advancing it
@@ -1785,6 +1898,15 @@ impl RcRuntimeStore {
                 {
                     self.set_int_var(*out_id, val);
                 }
+            }
+            RcEvalOp::PropertyBundleLookup {
+                value_id,
+                component_id,
+                property_id,
+                default_value,
+            } => {
+                let val = self.component_property(doc, *component_id, *property_id, *default_value);
+                self.set_int_var(*value_id, val);
             }
             RcEvalOp::DataMapLookup {
                 out_id,

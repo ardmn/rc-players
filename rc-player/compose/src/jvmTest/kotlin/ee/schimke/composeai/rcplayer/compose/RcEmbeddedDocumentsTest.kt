@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -46,6 +45,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
@@ -216,7 +216,7 @@ class RcEmbeddedDocumentsTest {
     val parent = RcPreparedDocument(parentWithUrlDoc(url))
     val limits =
       mutableStateOf(RcComposeExecutionLimits(maximumDrawOperations = childOperations.size - 1))
-    val failures = mutableListOf<IllegalArgumentException>()
+    val failures = mutableListOf<String>()
     val childDiagnostics = mutableListOf<RcPlayerEvent.DebugMessage>()
     val scene =
       ImageComposeScene(width = parentSize, height = parentSize, density = Density(1f)) {
@@ -224,22 +224,17 @@ class RcEmbeddedDocumentsTest {
           RcComposePlayer(
             prepared = parent,
             executionLimits = limits.value,
-            onEvent = { if (it is RcPlayerEvent.DebugMessage) childDiagnostics += it },
-            modifier =
-              Modifier.drawWithContent {
-                try {
-                  drawContent()
-                } catch (error: IllegalArgumentException) {
-                  failures += error
-                  drawRect(Color.Red)
-                }
-              },
+            onEvent = {
+              if (it is RcPlayerEvent.DebugMessage) childDiagnostics += it
+              if (it is RcPlayerEvent.PlaybackFailure) failures += it.reason
+            },
           )
         }
       }
     try {
-      scene.render(0L).use { assertEquals(Color.Red.toArgb(), pixelAt(it, center, center)) }
-      assertEquals("Too many operations executed", failures.single().message)
+      // The child stops at the budget rather than failing the host's frame.
+      scene.render(0L).use { assertNotEquals(color, pixelAt(it, center, center)) }
+      assertEquals("Too many operations executed", failures.single())
       assertEquals(1, childDiagnostics.size)
       limits.value = limits.value.copy(maximumDrawOperations = childOperations.size)
       scene.render(nextFrameNanos).use { assertEquals(color, pixelAt(it, center, center)) }

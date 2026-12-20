@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
@@ -59,7 +60,10 @@ internal fun Modifier.rcLinearChild(key: Int): Modifier = this then RcLinearChil
  * composition order, which is wire order, so a component id that two children share is matched
  * occurrence by occurrence.
  */
-private fun wireIndices(measurables: List<Measurable>, children: List<RcLinearChild>): List<Int?> {
+private fun wireIndices(
+  measurables: List<IntrinsicMeasurable>,
+  children: List<RcLinearChild>,
+): List<Int?> {
   val byKey = HashMap<Int, ArrayDeque<Int>>()
   children.forEachIndexed { index, child ->
     byKey.getOrPut(child.key) { ArrayDeque() }.addLast(index)
@@ -126,6 +130,89 @@ internal fun MeasureScope.rcCompositionalLinear(
     alignLine,
   )
 }
+
+/**
+ * `CompositionalLinearMeasure.computeLinearIntrinsic`: a measure version 5 row's or column's
+ * intrinsic size on [queryHorizontal], given [cross] on the other axis ([Constraints.Infinity] for
+ * none). [max] picks the children's maximum intrinsics rather than their minimum.
+ *
+ * Along the layout's own axis a weighted child is not simply added: it asks for the space that
+ * would give *it* its intrinsic size at its share, so the weighted children together need the
+ * largest `intrinsic / weight` times the total weight — Compose's `RowColumnMeasurePolicy` sums
+ * them the same way. Across the axis each unweighted child is asked at its intrinsic main size, and
+ * each weighted one at its share of what the unweighted children and the gaps leave of [cross].
+ *
+ * A GONE child, and a measurable that is no wire child, is no part of the layout here either: no
+ * size, no gap.
+ */
+internal fun rcCompositionalLinearIntrinsic(
+  measurables: List<IntrinsicMeasurable>,
+  children: List<RcLinearChild>,
+  horizontal: Boolean,
+  mainPositioning: Int,
+  spacing: Int,
+  queryHorizontal: Boolean,
+  max: Boolean,
+  cross: Int,
+): Int {
+  val sp = effectiveSpacing(mainPositioning, spacing)
+  val indices = wireIndices(measurables, children)
+  val active =
+    measurables.indices.mapNotNull { position ->
+      val child = indices[position]?.let(children::getOrNull)
+      if (child == null || child.gone) null else measurables[position] to child
+    }
+  val gaps = if (active.size > 1) sp * (active.size - 1) else 0
+  if (horizontal == queryHorizontal) {
+    var fixedMain = 0
+    var weightUnit = 0f
+    var totalWeight = 0f
+    active.forEach { (measurable, child) ->
+      val size = measurable.intrinsic(queryHorizontal, max, cross)
+      if (child.weight > 0f) {
+        totalWeight += child.weight
+        weightUnit = maxOf(weightUnit, size / child.weight)
+      } else {
+        fixedMain += size
+      }
+    }
+    return fixedMain + (weightUnit * totalWeight).roundHalfUpToInt() + gaps
+  }
+
+  var fixedMain = 0
+  var maxCross = 0
+  var totalWeight = 0f
+  active.forEach { (measurable, child) ->
+    if (child.weight > 0f) {
+      totalWeight += child.weight
+      return@forEach
+    }
+    val main = measurable.intrinsic(horizontal, max, Constraints.Infinity)
+    fixedMain += main
+    maxCross = maxOf(maxCross, measurable.intrinsic(queryHorizontal, max, main))
+  }
+  if (totalWeight > 0f) {
+    val bounded = cross != Constraints.Infinity
+    val remaining = if (bounded) (cross - fixedMain - gaps).coerceAtLeast(0) else 0
+    active.forEach { (measurable, child) ->
+      if (child.weight <= 0f) return@forEach
+      val share =
+        if (bounded) (remaining * child.weight / totalWeight).roundHalfUpToInt()
+        else Constraints.Infinity
+      maxCross = maxOf(maxCross, measurable.intrinsic(queryHorizontal, max, share))
+    }
+  }
+  return maxCross
+}
+
+/** The [max] or minimum intrinsic size on [horizontal], given [cross] on the other axis. */
+private fun IntrinsicMeasurable.intrinsic(horizontal: Boolean, max: Boolean, cross: Int): Int =
+  when {
+    horizontal && max -> maxIntrinsicWidth(cross)
+    horizontal -> minIntrinsicWidth(cross)
+    max -> maxIntrinsicHeight(cross)
+    else -> minIntrinsicHeight(cross)
+  }
 
 /**
  * A measure version 5 collapsible row or column: `CompositionalLinearMeasure.measureCollapsible`.
