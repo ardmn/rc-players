@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.EnterExitState
@@ -12,6 +13,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SharedTransitionScope.ResizeMode
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -21,14 +23,29 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.round
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
@@ -63,6 +80,13 @@ internal val LocalRcSharedTransitionScope = compositionLocalOf<SharedTransitionS
 internal val LocalRcAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /**
+ * Whether [rcBranchEnterExitModifier] honours its spec's `AFTER` sequencing: true under a FitBox's
+ * alternatives, each a visibility change of its own, and false under a state layout's switcher,
+ * whose branches start together.
+ */
+internal val LocalRcBranchSequenced = compositionLocalOf { false }
+
+/**
  * The component selected for each shared-element animation id in the branch being composed.
  *
  * AndroidX's `findAnimatedComponents` stores components by animation id while walking a state, so a
@@ -94,6 +118,13 @@ internal fun RcAnimatedAlternatives(
    * layout, and composing it for each card was a measurable share of a dashboard's first frame.
    */
   sharesElements: Boolean = true,
+  /**
+   * Each alternative's own animation spec, for a switcher whose own [spec] does not animate. A
+   * `FitBox` passes it: AndroidX's `FitBoxLayout` has no transition of its own, it marks the
+   * alternative it gives up GONE and the one it takes VISIBLE, and each runs its own visibility
+   * animation. Null for a switcher that does not fall back, which then swaps at once.
+   */
+  alternativeSpec: ((Int) -> RcAnimationSpec?)? = null,
   content: @Composable (Int) -> Unit,
 ) {
   // A host that turns layout animations off gets the new alternative at once, and so does a
@@ -102,8 +133,12 @@ internal fun RcAnimatedAlternatives(
   // the embedded player's `StateLayout` / `FitBox` switchers have done the same since
   // androidx/androidx@cffb71595. Reading only the duration let a disabled spec cross-fade for its
   // default 300 ms.
-  val duration =
-    if (LocalRcLayoutAnimations.current && spec.isEnabled) spec.rcMotionDurationMillis() else 0
+  val layoutAnimations = LocalRcLayoutAnimations.current
+  val duration = if (layoutAnimations && spec.isEnabled) spec.rcMotionDurationMillis() else 0
+  if (duration <= 0 && layoutAnimations && alternativeSpec != null) {
+    RcAlternativesOwnVisibility(target, alignment, label, sharedElements, alternativeSpec, content)
+    return
+  }
   if (duration <= 0) {
     // No transition to run, so no `AnimatedContent` or shared-transition scope around it either:
     // with nothing in flight there are no bounds for a shared element to morph between.
@@ -133,6 +168,7 @@ internal fun RcAnimatedAlternatives(
       RegisterLayoutAnimation(transition) { transition.isRunning }
       CompositionLocalProvider(
         LocalRcAnimatedVisibilityScope provides this@AnimatedContent,
+        LocalRcBranchSequenced provides false,
         // What is inside an alternative is this switcher's to animate, not a version's.
         LocalRcVersionScope provides null,
         LocalRcSharedElementComponents provides sharedElements(index),
@@ -164,6 +200,7 @@ internal fun RcAnimatedAlternatives(
       CompositionLocalProvider(
         LocalRcSharedTransitionScope provides this@SharedTransitionLayout,
         LocalRcAnimatedVisibilityScope provides this@AnimatedContent,
+        LocalRcBranchSequenced provides false,
         // What is inside an alternative is this switcher's to animate, not a version's.
         LocalRcVersionScope provides null,
         LocalRcSharedElementComponents provides sharedElements(index),
@@ -172,6 +209,167 @@ internal fun RcAnimatedAlternatives(
       }
     }
   }
+}
+
+/**
+ * Switches between [target]'s alternatives with no transition of the switcher's own: the one given
+ * up plays its own visibility exit and the one taken its own enter, each by its own spec, and the
+ * switcher takes the new alternative's size at once.
+ *
+ * That is remote-core's `FitBoxLayout`: choosing an alternative is a visibility change on each
+ * child, which its `ComponentAnimation` animates like any other. Its `AnimateMeasure` keeps a
+ * component going GONE at its original bounds — position, size, and the fade's layer — until the
+ * exit has played, and brings the one arriving in at its target bounds, aligned in the box's new
+ * size. Only the child chosen is measured for the box's size. An alternative with no visibility
+ * animation leaves and arrives at once.
+ *
+ * So each alternative still present is its own `AnimatedVisibility`, and [RcAlternativesLayout]
+ * places them: one `AnimatedContent` would put every alternative, and its fade layer, by one
+ * alignment within one shared size.
+ */
+@Composable
+private fun RcAlternativesOwnVisibility(
+  target: Int,
+  alignment: Alignment,
+  label: String,
+  sharedElements: (Int) -> Map<Int, Int>,
+  alternativeSpec: (Int) -> RcAnimationSpec?,
+  content: @Composable (Int) -> Unit,
+) {
+  // Only the alternative the switcher is first composed with is shown at once. Once it has
+  // switched, every alternative composed, the first one again included, plays its own enter.
+  val start = remember { RcAlternativeStart(target) }
+  if (target != start.initial) start.initial = null
+  val present = remember { mutableStateListOf(target) }
+  if (target !in present) present += target
+  val currentTarget by rememberUpdatedState(target)
+  val placement = remember(alignment) { RcAlternativesLayout(alignment) }
+  placement.target = target
+  Layout(
+    content = {
+      // Drawn in declaration order, as remote-core paints a FitBox's children.
+      present.sorted().forEach { index ->
+        key(index) {
+          val visible = remember { MutableTransitionState(index == start.initial) }
+          visible.targetState = index == target
+          RegisterLayoutAnimation(visible) { !visible.isIdle }
+          if (visible.isIdle && !visible.currentState) {
+            LaunchedEffect(Unit) { if (index != currentTarget) present -= index }
+          }
+          AnimatedVisibility(
+            visibleState = visible,
+            modifier = Modifier.layoutId(index),
+            enter = rcAlternativeEnter(alternativeSpec(index)),
+            exit = rcAlternativeExit(alternativeSpec(index)),
+            label = label,
+          ) {
+            CompositionLocalProvider(
+              LocalRcAnimatedVisibilityScope provides this,
+              LocalRcBranchSequenced provides true,
+              LocalRcVersionScope provides null,
+              LocalRcSharedElementComponents provides sharedElements(index),
+            ) {
+              content(index)
+            }
+          }
+        }
+      }
+    },
+    measurePolicy = placement.policy,
+  )
+}
+
+/**
+ * The alternative a switcher was first composed with, until it first switches; null after. A plain
+ * holder, not state: it is written and read in the same composition.
+ */
+private class RcAlternativeStart(var initial: Int?)
+
+/**
+ * Lays out a FitBox's alternatives as remote-core's `AnimateMeasure` bounds them. The alternative
+ * shown is measured under the switcher's constraints, sizes the switcher, and is aligned in it. One
+ * leaving keeps what it last had while shown: its constraints, so its size, and its place in the
+ * switcher's parent, so a box that changes size or alignment offset under it does not move it, and
+ * its fade's layer has its whole bounds.
+ */
+private class RcAlternativesLayout(private val alignment: Alignment) {
+  var target: Int = -1
+
+  /** What each alternative last had while shown. */
+  private val held = HashMap<Int, Held>()
+
+  private class Held(var constraints: Constraints, var inParent: IntOffset = IntOffset.Zero)
+
+  val policy = MeasurePolicy { measurables, constraints ->
+    val lookingAhead = isLookingAhead
+    val shownIndex = target
+    val placeables = measurables.map { measurable ->
+      val index = measurable.layoutId as Int
+      val given = if (index == shownIndex) constraints else held[index]?.constraints ?: constraints
+      if (index == shownIndex && !lookingAhead) {
+        held.getOrPut(index) { Held(constraints) }.constraints = constraints
+      }
+      index to measurable.measure(given)
+    }
+    held.keys.retainAll(placeables.map { it.first }.toSet())
+    val shown = placeables.firstOrNull { it.first == shownIndex }?.second
+    val width = constraints.constrainWidth(shown?.width ?: 0)
+    val height = constraints.constrainHeight(shown?.height ?: 0)
+    layout(width, height) {
+      // Where the switcher is in its parent this pass, so one leaving stays where it was there.
+      val self = coordinates?.positionInParent()?.round() ?: IntOffset.Zero
+      placeables.forEach { (index, placeable) ->
+        if (index == shownIndex) {
+          val at =
+            alignment.align(
+              IntSize(placeable.width, placeable.height),
+              IntSize(width, height),
+              layoutDirection,
+            )
+          if (!lookingAhead) held[index]?.inParent = self + at
+          placeable.place(at)
+        } else {
+          placeable.place(held[index]?.inParent?.minus(self) ?: IntOffset.Zero)
+        }
+      }
+    }
+  }
+}
+
+/*
+ * An alternative's enter and exit have one owner each, split as a state layout's branches split
+ * them: the switcher plays a plain `FADE_IN` / `FADE_OUT`, and [rcBranchEnterExitModifier] on the
+ * alternative's root plays every other animation (slides, `ROTATE`'s fade, scale and turn, a
+ * `PARTICLE` or custom exit), as it skips the plain fades. Playing the whole spec here as well
+ * applied a slide twice, so it travelled twice its width.
+ */
+
+/** An alternative's own fade in, or none when its spec does not fade it in. */
+private fun rcAlternativeEnter(spec: RcAnimationSpec?): EnterTransition {
+  val duration = spec?.takeIf { it.isEnabled }?.rcVisibilityDurationMillis() ?: 0
+  if (spec == null || duration <= 0) return EnterTransition.None
+  if (spec.enterAnimation.androidXValue != RcLayoutAnimation.FadeIn.wireValue) {
+    return EnterTransition.None
+  }
+  return spec.rcEnterTransition(
+    duration,
+    spec.rcVisibilityEasing(),
+    spec.rcVisibilityDelayMillis(entering = true),
+  )
+}
+
+/** An alternative's own fade out, or none when its spec does not fade it out. */
+private fun rcAlternativeExit(spec: RcAnimationSpec?): ExitTransition {
+  val duration = spec?.takeIf { it.isEnabled }?.rcVisibilityDurationMillis() ?: 0
+  if (spec == null || duration <= 0) return ExitTransition.None
+  if (spec.exitAnimation.androidXValue != RcLayoutAnimation.FadeOut.wireValue) {
+    return ExitTransition.None
+  }
+  return spec.rcExitTransition(
+    duration,
+    spec.rcVisibilityEasing(),
+    spec.rcVisibilityDelayMillis(entering = false),
+  )
 }
 
 /**
@@ -305,16 +503,35 @@ internal fun rcBranchEnterExitModifier(
   if (!enters && !exits) return null
   val durationMillis = spec.rcVisibilityDurationMillis().takeIf { it > 0 } ?: return null
   val easing = remember(spec) { spec.rcVisibilityEasing() }
-  val enter = if (enters) spec.rcEnterTransition(durationMillis, easing) else EnterTransition.None
-  val exit = if (exits) spec.rcExitTransition(durationMillis, easing) else ExitTransition.None
+  // A FitBox's alternative is a visibility change of its own, so its `AFTER` sides wait the motion
+  // duration as any visibility animation does (see [RcVisibilityTransition]); the fade the switcher
+  // plays waits the same. A state layout's branches start together.
+  val sequenced = LocalRcBranchSequenced.current
+  val enterDelay = if (sequenced) spec.rcVisibilityDelayMillis(entering = true) else 0
+  val exitDelay = if (sequenced) spec.rcVisibilityDelayMillis(entering = false) else 0
+  val enter =
+    if (enters) spec.rcEnterTransition(durationMillis, easing, enterDelay) else EnterTransition.None
+  val exit =
+    if (exits) spec.rcExitTransition(durationMillis, easing, exitDelay) else ExitTransition.None
   return with(animatedVisibilityScope) {
     // `ROTATE`'s turn rides the branch's own transition, as it rides the visibility one there.
     val rotation =
       if (spec.enterAnimation.androidXValue == RcLayoutAnimation.Rotate.wireValue) {
-        rcEnterRotation(durationMillis, easing)
+        rcEnterRotation(durationMillis, easing, enterDelay)
       } else Modifier
     val placed = remember { RcPlacement() }
-    val custom = rcVisibilityDraw(spec, durationMillis, easing, 0, 0, componentId, placed::position)
+    // With a delay, this also holds an `AFTER` enter unpainted until its delay is over, as
+    // remote-core's `AnimateMeasure` paints nothing of it before then.
+    val custom =
+      rcVisibilityDraw(
+        spec,
+        durationMillis,
+        easing,
+        enterDelay,
+        exitDelay,
+        componentId,
+        placed::position,
+      )
     val placement =
       if (custom === Modifier) Modifier
       else Modifier.onPlaced { placed.position = it.positionInParent() }

@@ -27,10 +27,20 @@ import ee.schimke.composeai.rccreation.common.CoreDocument
 import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.state.rf
 import kotlin.jvm.JvmInline
+import kotlin.math.roundToInt
 
 private const val baseDensity = 160f
 
-/** Density behavior for the RemoteCompose document. */
+/**
+ * Density behavior for the RemoteCompose document, configured via
+ * [RemoteCreationDisplayInfo.densityBehavior].
+ *
+ * This governs how raw `RemoteFloat` layout/modifier dimensions and document header dimensions are
+ * interpreted by the player (whereas `RemoteDp`-based modifiers adapt automatically).
+ *
+ * Note: [Pixels] and [Dp] require a profile at API level 8 or higher; using them with an older
+ * profile throws [IllegalArgumentException] when creating the document.
+ */
 @Immutable
 @JvmInline
 public value class RemoteDensityBehavior internal constructor(internal val value: Int) {
@@ -86,7 +96,7 @@ internal constructor(
     public val width: Int,
     public val height: Int,
     public val density: Float,
-    public val fontScale: Float = 1.0f,
+    @get:FloatRange(from = 0.0, fromInclusive = false) public val fontScale: Float = 1.0f,
     public val isInspectionMode: Boolean = false,
     public val densityBehavior: RemoteDensityBehavior = RemoteDensityBehavior.Legacy,
 ) {
@@ -138,6 +148,7 @@ internal constructor(
  *   [RemoteDensityBehavior.Legacy].
  * @return A [RemoteCreationDisplayInfo] object containing the specified display metrics.
  */
+@Stable
 public fun RemoteCreationDisplayInfo(
     @IntRange(from = 1) width: Int,
     @IntRange(from = 1) height: Int,
@@ -157,13 +168,26 @@ public fun RemoteCreationDisplayInfo(
 }
 
 // KMP (rc-players): the Kotlin writer's `CreationDisplayInfo`.
-internal fun RemoteCreationDisplayInfo.toCreationDisplayInfo() =
-    CreationDisplayInfo(
-        width = this.width,
-        height = this.height,
+internal fun RemoteCreationDisplayInfo.toCreationDisplayInfo(): CreationDisplayInfo {
+    val docWidth =
+        if (this.densityBehavior == RemoteDensityBehavior.Dp) {
+            (this.width / this.density).roundToInt()
+        } else {
+            this.width
+        }
+    val docHeight =
+        if (this.densityBehavior == RemoteDensityBehavior.Dp) {
+            (this.height / this.density).roundToInt()
+        } else {
+            this.height
+        }
+    return CreationDisplayInfo(
+        width = docWidth,
+        height = docHeight,
         densityDpi = (this.density * baseDensity).toInt(),
         densityBehavior = this.densityBehavior.value,
     )
+}
 
 /**
  * LOCAL PATCH (rc-players): the header's density-behavior word, so a writer other than the byte

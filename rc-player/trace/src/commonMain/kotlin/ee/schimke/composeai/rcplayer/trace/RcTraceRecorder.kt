@@ -10,6 +10,33 @@ public data class RcTraceEvent(
   public val durationNanos: Long,
 )
 
+/** One counter sample. [timeNanos] is on the owning [RcTraceRecorder]'s clock. */
+public data class RcTraceCounterSample(
+  public val category: String,
+  public val name: String,
+  public val timeNanos: Long,
+  public val value: Long,
+)
+
+/** One `rc:frame` mark ([RcTrace.frame]). [timeNanos] is on the owning recorder's clock. */
+public data class RcTraceFrame(
+  public val timeNanos: Long,
+  public val reason: String,
+  public val epochMillis: Long,
+  public val frameId: Long,
+)
+
+/**
+ * The time base an [RcTraceRecorder] stamps events with, in nanoseconds from an arbitrary origin.
+ *
+ * Injectable so a test driving the player on virtual time (a coroutine test scheduler plus an
+ * explicit frame clock) can record a timeline in that same virtual time: "no frame between two
+ * second boundaries" is then an exact statement rather than a measurement.
+ */
+public fun interface RcTraceClock {
+  public fun nanoTime(): Long
+}
+
 /** Aggregate timings for every span sharing a [name]. Durations are nanoseconds. */
 public data class RcTraceSectionStats(
   public val category: String,
@@ -42,20 +69,27 @@ public class RcTraceRecorder(
    * but individual events stop being retained, and [droppedEvents] reports how many were shed.
    */
   private val maxEvents: Int = DEFAULT_MAX_EVENTS,
+  /**
+   * Where event times come from. `null` (the default) is a monotonic clock starting at creation;
+   * [reset] restarts it. An injected clock is read as is and never restarted.
+   */
+  private val clock: RcTraceClock? = null,
 ) {
-  private val origin = TimeSource.Monotonic.markNow()
+  private var origin = TimeSource.Monotonic.markNow()
   private val retained = mutableListOf<RcTraceEvent>()
   private val durationsByName = mutableMapOf<String, MutableList<Long>>()
   private val categoryByName = mutableMapOf<String, String>()
   private val counters = mutableMapOf<String, Long>()
+  private val counterSamples = mutableListOf<RcTraceCounterSample>()
   private val instants = mutableListOf<RcTraceEvent>()
+  private val frames = mutableListOf<RcTraceFrame>()
 
   /** Events discarded because [maxEvents] was reached. Their durations still count in [summary]. */
   public var droppedEvents: Int = 0
     private set
 
-  /** Nanoseconds since this recorder was created. */
-  public fun elapsedNanos(): Long = origin.elapsedNow().inWholeNanoseconds
+  /** Now on this recorder's clock: nanoseconds since creation, or the injected [clock]'s time. */
+  public fun elapsedNanos(): Long = clock?.nanoTime() ?: origin.elapsedNow().inWholeNanoseconds
 
   internal fun record(category: String, name: String, startNanos: Long, endNanos: Long) {
     val duration = (endNanos - startNanos).coerceAtLeast(0L)
@@ -86,12 +120,42 @@ public class RcTraceRecorder(
     }
   }
 
-  internal fun recordCounter(name: String, value: Long) {
+  internal fun recordCounter(category: String, name: String, value: Long) {
     counters[name] = value
+    if (counterSamples.size < maxEvents) {
+      counterSamples +=
+        RcTraceCounterSample(
+          category = category,
+          name = name,
+          timeNanos = elapsedNanos(),
+          value = value,
+        )
+    }
+  }
+
+  internal fun recordFrame(reason: String, epochMillis: Long, frameId: Long) {
+    if (frames.size < maxEvents) {
+      frames +=
+        RcTraceFrame(
+          timeNanos = elapsedNanos(),
+          reason = reason,
+          epochMillis = epochMillis,
+          frameId = frameId,
+        )
+    }
   }
 
   /** Retained completed spans, in the order they closed. */
   public fun events(): List<RcTraceEvent> = retained.toList()
+
+  /** Retained instants, in the order they were emitted. */
+  public fun instants(): List<RcTraceEvent> = instants.toList()
+
+  /** Retained `rc:frame` marks, in the order they were emitted. */
+  public fun frames(): List<RcTraceFrame> = frames.toList()
+
+  /** Every retained counter sample, in the order it was taken. */
+  public fun counterSamples(): List<RcTraceCounterSample> = counterSamples.toList()
 
   /** Last sampled value of every counter, by name. */
   public fun counters(): Map<String, Long> = counters.toMap()
@@ -123,8 +187,11 @@ public class RcTraceRecorder(
     durationsByName.clear()
     categoryByName.clear()
     counters.clear()
+    counterSamples.clear()
     instants.clear()
+    frames.clear()
     droppedEvents = 0
+    origin = TimeSource.Monotonic.markNow()
   }
 
   /**
@@ -160,6 +227,32 @@ public class RcTraceRecorder(
       append("\",\"ph\":\"i\",\"s\":\"p\",\"pid\":1,\"tid\":1,\"ts\":")
       append(event.startNanos / 1000.0)
       append('}')
+    }
+    frames.forEach { frame ->
+      append(",{\"name\":\"")
+      append(RcTrace.FRAME_NAME)
+      append("\",\"cat\":\"")
+      append(RcTraceCategory.FRAME)
+      append("\",\"ph\":\"i\",\"s\":\"t\",\"pid\":1,\"tid\":1,\"ts\":")
+      append(frame.timeNanos / 1000.0)
+      append(",\"args\":{\"reason\":\"")
+      appendJsonEscaped(frame.reason)
+      append("\",\"epochMillis\":")
+      append(frame.epochMillis)
+      append(",\"frameId\":")
+      append(frame.frameId)
+      append("}}")
+    }
+    counterSamples.forEach { sample ->
+      append(",{\"name\":\"")
+      appendJsonEscaped(sample.name)
+      append("\",\"cat\":\"")
+      appendJsonEscaped(sample.category)
+      append("\",\"ph\":\"C\",\"pid\":1,\"tid\":1,\"ts\":")
+      append(sample.timeNanos / 1000.0)
+      append(",\"args\":{\"value\":")
+      append(sample.value)
+      append("}}")
     }
     append("]}")
   }

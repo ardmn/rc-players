@@ -20,6 +20,7 @@ import androidx.annotation.RestrictTo
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.NamedVariable
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
+import ee.schimke.composeai.rccreation.document.mvf
 import kotlin.jvm.JvmStatic
 import kotlin.reflect.KClass
 
@@ -107,7 +108,7 @@ private fun RemoteFloatArray.arrayForCreationState(
     }
 }
 
-private enum class FloatArrayOperationKey : RemoteOperation {
+internal enum class FloatArrayOperationKey : RemoteOperation {
     Create {
         override val resultKind: RemoteValueKind
             get() = RemoteValueKind.FLOAT_ARRAY
@@ -161,16 +162,24 @@ private class RemoteFloatArrayImpl(
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.FLOAT_ARRAY
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteFloatArray.createForId(id)
-
     private val idListCacheKey: RemoteStateCacheKey =
         RemoteOperationCacheKey.create(FloatArrayOperationKey.IdList, this)
 
     override fun get(v: RemoteFloat): RemoteFloat {
         val constArray = constantValueOrNull
-        val constIndex = v.constantValueOrNull
-        if (constArray != null && constIndex != null) {
-            return constArray[constIndex.toInt()]
+        if (constArray != null) {
+            v.constantValueOrNull?.let {
+                return constArray[it.toInt()]
+            }
+            ArrayIndexPeepholes.trySimplifyFloatIndex(
+                    elements = constArray,
+                    index = v,
+                    selectWithBool = { bool, t, f -> bool.select(t, f) },
+                    selectWithCondition = { cond, t, f -> cond.createSelect(t, f) },
+                )
+                ?.let {
+                    return it
+                }
         }
         return RemoteFloat(
             constantValueOrNull = null,
@@ -189,9 +198,18 @@ private class RemoteFloatArrayImpl(
 
     override fun get(v: RemoteInt): RemoteFloat {
         val constArray = constantValueOrNull
-        val constIndex = v.constantValueOrNull
-        if (constArray != null && constIndex != null) {
-            return constArray[constIndex]
+        if (constArray != null) {
+            v.constantValueOrNull?.let {
+                return constArray[it]
+            }
+            ArrayIndexPeepholes.trySimplifyIntIndex(
+                    elements = constArray,
+                    index = v,
+                    selectWithBool = { bool, t, f -> bool.select(t, f) },
+                )
+                ?.let {
+                    return it
+                }
         }
         return RemoteFloat(
             constantValueOrNull = null,
@@ -214,7 +232,29 @@ private class RemoteFloatArrayImpl(
         if (idProvider != null) {
             return idProvider.invoke(creationState)
         }
-        val asFloat = constantValueOrNull!!.fastMap { creationState.getFloatId(it) }.toFloatArray()
+        val elements = constantValueOrNull!!
+        var hasDynamicElement = false
+        for (i in elements.indices) {
+            if (!elements[i].hasConstantValue) {
+                hasDynamicElement = true
+                break
+            }
+        }
+        if (hasDynamicElement) {
+            // Static float arrays (DataListFloat) do not resolve variable references at runtime.
+            // Use a dynamic float array populated via setArrayValue so each element resolves
+            // during the update pass.
+            val arrayId = creationState.document.addDynamicFloatArray(elements.size.toFloat().mvf)
+            for (i in elements.indices) {
+                creationState.document.setArrayValue(
+                    arrayId,
+                    i.toFloat().mvf,
+                    creationState.getMaybeVariableFloat(elements[i]),
+                )
+            }
+            return arrayId.id
+        }
+        val asFloat = elements.fastMap { creationState.getFloatId(it) }.toFloatArray()
         return creationState.document.addFloatArray(asFloat).id
     }
 

@@ -3,6 +3,9 @@
 // where and when the reference player's does: <https://android.googlesource.com/platform/frameworks/support/+/66ea9cc404a424fed77dbc050d7e6d3143ec8a6f/compose/remote/remote-core/src/main/java/androidx/compose/remote/core/operations/TouchExpression.java>.
 
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 /// AndroidX `TouchExpression`'s stop modes (`STOP_*`): how a value settles when the touch ends.
 public enum NativeSwiftTouchStopMode {
@@ -273,7 +276,7 @@ enum NativeSwiftEvenNotches {
     from position: Float, slope: Float, minimum: Float, maximum: Float, count: Float,
     notchMaximum: Float
   ) -> Float? {
-    let wholeCount = Float(nativeSwiftIntegerView(count))
+    let wholeCount = Float(RcFloatConversion.integerView(count))
     guard wholeCount != 0 else { return nil }
 
     // Clamped to the maximum first, as `getStopPosition` clamps: a minimum above it wins.
@@ -281,7 +284,7 @@ enum NativeSwiftEvenNotches {
     let target = max(min(aim, maximum), minimum)
     let step = (notchMaximum - minimum) / wholeCount
     let stepsToTarget = (target - minimum) / step
-    let notchIndex = Float(nativeSwiftIntegerView(nearestNotchBias + stepsToTarget))
+    let notchIndex = Float(RcFloatConversion.integerView(nearestNotchBias + stepsToTarget))
     let notch = minimum + step * notchIndex
     return max(min(notch, maximum), minimum)
   }

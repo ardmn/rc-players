@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.runtime
 
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -8,6 +9,8 @@ import kotlin.math.min
 /** Platform-neutral implementation of AndroidX alpha18's integer RPN evaluator. */
 public object RcIntegerExpressionEvaluator {
   public fun evaluate(expression: RcIntegerExpression, resolveId: (Int) -> Int): Int {
+    val stats = RcFrameStats.current
+    if (stats != null) stats.exprsEvaluated++
     val stack = IntArray(expression.values.size)
     var top = -1
     expression.values.forEachIndexed { index, token ->

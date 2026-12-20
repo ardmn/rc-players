@@ -60,6 +60,27 @@ public data class RcHeader(
   public val densityBehavior: Int
     get() = intProperty(DOC_DENSITY_BEHAVIOR) ?: DENSITY_BEHAVIOR_LEGACY
 
+  /**
+   * The measure version the document's layout follows: its [FEATURE_MEASURE_VERSION], or
+   * [MEASURE_VERSION_DEFAULT] when it declares none, as AndroidX's `CoreDocument` reads it.
+   */
+  public val measureVersion: Int
+    get() = measureVersion(MEASURE_VERSION_DEFAULT)
+
+  /** The [FEATURE_MEASURE_VERSION] the document declares, or null when it declares none. */
+  public val declaredMeasureVersion: Int?
+    get() = intProperty(FEATURE_MEASURE_VERSION)
+
+  /**
+   * The measure version the document's layout follows when a host plays a document that declares
+   * none with [default]: its declared [FEATURE_MEASURE_VERSION] always wins.
+   */
+  public fun measureVersion(default: Int): Int = declaredMeasureVersion ?: default
+
+  /** Whether [measureVersion] is [MEASURE_VERSION_COMPOSITIONAL] or later. */
+  public val compositionalMeasure: Boolean
+    get() = measureVersion >= MEASURE_VERSION_COMPOSITIONAL
+
   public val capabilities: Long
     get() = (property(DOC_CAPABILITIES) as? RcHeaderValue.LongValue)?.value ?: legacyCapabilities
 
@@ -108,6 +129,20 @@ public data class RcHeader(
 
     /** The measure pass version, an int. */
     public const val FEATURE_MEASURE_VERSION: Int = 17
+
+    /**
+     * [FEATURE_MEASURE_VERSION]: `LayoutManager.ENFORCE_CONSTRAINTS`, AndroidX's default to alpha.
+     */
+    public const val MEASURE_VERSION_ENFORCE_CONSTRAINTS: Int = 4
+
+    /**
+     * [FEATURE_MEASURE_VERSION]: `LayoutManager.COMPOSITIONAL_MEASURE`, modifiers evaluated as one
+     * Compose-style chain in declaration order.
+     */
+    public const val MEASURE_VERSION_COMPOSITIONAL: Int = 5
+
+    /** The [FEATURE_MEASURE_VERSION] of a document that declares none: AndroidX tip-of-tree's. */
+    public const val MEASURE_VERSION_DEFAULT: Int = MEASURE_VERSION_COMPOSITIONAL
 
     /** The touch handling version, an int. */
     public const val FEATURE_TOUCH_VERSION: Int = 18
@@ -1677,6 +1712,55 @@ public data object RcClickModifier : RcOperation {
   override val opcode: Int = RcOpcodes.MODIFIER_CLICK
 }
 
+/** Well-known property keys for [RcPropertyBundleModifier] (`PropertyKeys` in AndroidX alpha26). */
+public object RcPropertyKeys {
+  public const val FOCUSED: Int = 1
+  public const val PROPERTY_PRESSED: Int = 2
+  public const val CAN_FOCUS: Int = 34
+  public const val FOCUS_NEXT_ID: Int = 35
+  public const val FOCUS_PREVIOUS_ID: Int = 36
+  public const val FOCUS_LEFT_ID: Int = 37
+  public const val FOCUS_RIGHT_ID: Int = 38
+  public const val FOCUS_UP_ID: Int = 39
+  public const val FOCUS_DOWN_ID: Int = 40
+}
+
+/**
+ * Attaches an integer key-value property bundle to its enclosing component
+ * (`PropertyBundleModifierOperation`, opcode 95).
+ */
+public data class RcPropertyBundleModifier(
+  val bundleId: Int,
+  val parentBundleId: Int,
+  val properties: Map<Int, Int>,
+) : RcOperation {
+  override val opcode: Int = RcOpcodes.MODIFIER_PROPERTY_BUNDLE
+
+  public companion object {
+    public const val VERSION: Int = 0
+    public const val MAX_ENTRIES: Int = 256
+  }
+}
+
+/**
+ * Looks up an integer property from a component's [RcPropertyBundleModifier] and stores the result
+ * (or [defaultValue] when absent) into integer variable [valueId] (`PropertyBundleLookupOperation`,
+ * opcode 96).
+ */
+public data class RcPropertyBundleLookup(
+  val valueId: Int,
+  val componentId: Int,
+  val propertyId: Int,
+  val defaultValue: Int,
+) : RcOperation {
+  override val opcode: Int = RcOpcodes.PROPERTY_BUNDLE_LOOKUP
+
+  public companion object {
+    public const val VERSION: Int = 0
+    public const val SELF_COMPONENT_ID: Int = -1
+  }
+}
+
 /** Legacy document-space click region registered with AndroidX `CoreDocument`. */
 public data class RcClickArea(
   val id: Int,
@@ -1998,6 +2082,8 @@ public object RcOpcodes {
   public const val MODIFIER_HEIGHT: Int = 67
   public const val DATA_FLOAT: Int = 80
   public const val ANIMATED_FLOAT: Int = 81
+  public const val MODIFIER_PROPERTY_BUNDLE: Int = 95
+  public const val PROPERTY_BUNDLE_LOOKUP: Int = 96
   public const val DATA_BITMAP: Int = 101
   public const val DATA_TEXT: Int = 102
   public const val ROOT_CONTENT_DESCRIPTION: Int = 103

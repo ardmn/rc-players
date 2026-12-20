@@ -78,7 +78,7 @@ class RcInitialScrollPositionTest {
                 context = context,
                 content = {
                     val scrollState = remember {
-                        RemoteScrollState(positionState = MutableRemoteFloat(100f), notches = 2)
+                        RemoteScrollState(value = MutableRemoteFloat(100f), notches = 2)
                     }
                     RemoteRow(
                         modifier = RemoteModifier.size(100.rdp).horizontalScroll(scrollState),

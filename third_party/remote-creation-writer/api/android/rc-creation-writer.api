@@ -22,6 +22,8 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public static final field Companion Lee/schimke/composeai/rccreation/common/AnimatedFloatExpression$Companion;
 	public static final field OFFSET I
 	public fun <init> ()V
+	public final fun eval ([FI)F
+	public static synthetic fun eval$default (Lee/schimke/composeai/rccreation/common/AnimatedFloatExpression;[FIILjava/lang/Object;)F
 }
 
 public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpression$Companion {
@@ -47,22 +49,33 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public final fun getCEIL ()F
 	public final fun getCHANGE_SIGN ()F
 	public final fun getCLAMP ()F
+	public final fun getCMD1 ()F
+	public final fun getCMD2 ()F
+	public final fun getCMD3 ()F
+	public final fun getCMD4 ()F
 	public final fun getCOPY_SIGN ()F
 	public final fun getCOS ()F
 	public final fun getCUBIC ()F
 	public final fun getDEG ()F
 	public final fun getDIV ()F
+	public final fun getDUP ()F
 	public final fun getEXP ()F
 	public final fun getFLOOR ()F
+	public final fun getFRACT ()F
+	public final fun getHYPOT ()F
 	public final fun getIFELSE ()F
+	public final fun getINV ()F
 	public final fun getLERP ()F
 	public final fun getLN ()F
 	public final fun getLOG ()F
+	public final fun getLOG2 ()F
 	public final fun getMAD ()F
 	public final fun getMAX ()F
 	public final fun getMIN ()F
 	public final fun getMOD ()F
 	public final fun getMUL ()F
+	public final fun getNOP ()F
+	public final fun getPINGPONG ()F
 	public final fun getPOW ()F
 	public final fun getRAD ()F
 	public final fun getRAND ()F
@@ -70,8 +83,13 @@ public final class ee/schimke/composeai/rccreation/common/AnimatedFloatExpressio
 	public final fun getROUND ()F
 	public final fun getSIGN ()F
 	public final fun getSIN ()F
+	public final fun getSMOOTH_STEP ()F
 	public final fun getSQRT ()F
+	public final fun getSQUARE ()F
+	public final fun getSQUARE_SUM ()F
+	public final fun getSTEP ()F
 	public final fun getSUB ()F
+	public final fun getSWAP ()F
 	public final fun getTAN ()F
 	public final fun getVAR1 ()F
 	public final fun getVAR2 ()F
@@ -377,7 +395,7 @@ public final class ee/schimke/composeai/rccreation/common/ImageScaling {
 }
 
 public final class ee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator {
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator;
+	public static final field Companion Lee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator$Companion;
 	public static final field I_ABS I
 	public static final field I_ADD I
 	public static final field I_AND I
@@ -404,6 +422,12 @@ public final class ee/schimke/composeai/rccreation/common/IntegerExpressionEvalu
 	public static final field I_VAR2 I
 	public static final field I_XOR I
 	public static final field OFFSET I
+	public fun <init> ()V
+	public final fun eval (I[II)I
+	public static synthetic fun eval$default (Lee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator;I[IIILjava/lang/Object;)I
+}
+
+public final class ee/schimke/composeai/rccreation/common/IntegerExpressionEvaluator$Companion {
 }
 
 public final class ee/schimke/composeai/rccreation/common/MatrixOperations {
@@ -986,6 +1010,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public static final field Companion Lee/schimke/composeai/rccreation/common/RemoteDocumentWriter$Companion;
 	public static final field DensityBehaviorDp I
 	public static final field HorizontalStart I
+	public static final field MeasureVersionCompositional I
 	public static final field VerticalTop I
 	public fun <init> (IIII)V
 	public synthetic fun <init> (IIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1023,6 +1048,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun addNamedInt (Ljava/lang/String;I)J
 	public fun addNamedLong (Ljava/lang/String;J)I
 	public fun addNamedString (Ljava/lang/String;Ljava/lang/String;)I
+	public fun addParticles (I[I[[FI)V
 	public fun addPathData ([FI)I
 	public fun addPatternForEach (II)V
 	public fun addShader (ILjava/util/Map;Ljava/util/Map;Ljava/util/Map;)I
@@ -1046,6 +1072,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun createFloatFunction ([F)I
 	public fun createFloatId ()F
 	public fun createOffscreenBitmap (I)I
+	public fun createParticles ([F[[FI)F
 	public fun createTextFromFloat (FSSI)I
 	public fun dataIdScope (J)V
 	public fun definePattern (I[I)V
@@ -1107,6 +1134,11 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun idLookup (FF)I
 	public fun idLookup (IFF)V
 	public fun image (Lee/schimke/composeai/rccreation/common/RemoteImageData;)V
+	public fun impulse (FF)V
+	public fun impulse (FFLkotlin/jvm/functions/Function0;)V
+	public fun impulseEnd ()V
+	public fun impulseProcess ()V
+	public fun impulseProcess (Lkotlin/jvm/functions/Function0;)V
 	public fun inflatePattern (I[I)V
 	public fun integerExpression ([J)J
 	public fun isRetired (I)Z
@@ -1114,6 +1146,10 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun matrixExpression ([F)F
 	public fun matrixFromMesh2D (IFFI)V
 	public fun nextId ()I
+	public fun particlesComparison (FSFF[F[[FLkotlin/jvm/functions/Function0;)V
+	public fun particlesComparison (FSFF[F[[F[[FLkotlin/jvm/functions/Function0;)V
+	public fun particlesLoop (F[F[[FLkotlin/jvm/functions/Function0;)V
+	public fun particlesLoopEnd ()V
 	public fun reserveFloatVariable ()F
 	public fun restore ()V
 	public final fun root (Lkotlin/jvm/functions/Function1;)V
@@ -1139,6 +1175,8 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun startFitBox (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public fun startFlow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;IIII)V
 	public fun startLoop (IFFF)V
+	public fun startParticlesComparison (FSFF[F[[F[[F)V
+	public fun startParticlesLoop (F[F[[F)V
 	public fun startRoot ()V
 	public fun startRow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public fun startStateLayout (Lee/schimke/composeai/rccreation/common/RemoteModifierData;I)V
@@ -1699,6 +1737,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun addNamedInt (Ljava/lang/String;I)J
 	public abstract fun addNamedLong (Ljava/lang/String;J)I
 	public abstract fun addNamedString (Ljava/lang/String;Ljava/lang/String;)I
+	public abstract fun addParticles (I[I[[FI)V
 	public abstract fun addPathData ([FI)I
 	public static synthetic fun addPathData$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;[FIILjava/lang/Object;)I
 	public abstract fun addPatternForEach (II)V
@@ -1723,6 +1762,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun createFloatId ()F
 	public abstract fun createOffscreenBitmap (I)I
 	public static synthetic fun createOffscreenBitmap$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;IILjava/lang/Object;)I
+	public abstract fun createParticles ([F[[FI)F
 	public abstract fun createTextFromFloat (FSSI)I
 	public fun dataIdScope (J)V
 	public abstract fun definePattern (I[I)V
@@ -1779,6 +1819,11 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun idLookup (FF)I
 	public abstract fun idLookup (IFF)V
 	public abstract fun image (Lee/schimke/composeai/rccreation/common/RemoteImageData;)V
+	public abstract fun impulse (FF)V
+	public fun impulse (FFLkotlin/jvm/functions/Function0;)V
+	public abstract fun impulseEnd ()V
+	public abstract fun impulseProcess ()V
+	public fun impulseProcess (Lkotlin/jvm/functions/Function0;)V
 	public abstract fun inflatePattern (I[I)V
 	public abstract fun integerExpression ([J)J
 	public fun isRetired (I)Z
@@ -1787,6 +1832,10 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun matrixFromMesh2D (IFFI)V
 	public static synthetic fun matrixFromMesh2D$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;IFFIILjava/lang/Object;)V
 	public abstract fun nextId ()I
+	public fun particlesComparison (FSFF[F[[FLkotlin/jvm/functions/Function0;)V
+	public fun particlesComparison (FSFF[F[[F[[FLkotlin/jvm/functions/Function0;)V
+	public fun particlesLoop (F[F[[FLkotlin/jvm/functions/Function0;)V
+	public abstract fun particlesLoopEnd ()V
 	public abstract fun reserveFloatVariable ()F
 	public abstract fun restore ()V
 	public fun rotate (F)V
@@ -1810,6 +1859,8 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun startFitBox (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public abstract fun startFlow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;IIII)V
 	public abstract fun startLoop (IFFF)V
+	public abstract fun startParticlesComparison (FSFF[F[[F[[F)V
+	public abstract fun startParticlesLoop (F[F[[F)V
 	public abstract fun startRoot ()V
 	public abstract fun startRow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public abstract fun startStateLayout (Lee/schimke/composeai/rccreation/common/RemoteModifierData;I)V
@@ -1851,9 +1902,14 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun drawTextRun (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/lang/String;IIIIFFZ)V
 	public static fun endGlobal (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public static fun getBuffer (Lee/schimke/composeai/rccreation/common/RemoteWriter;)Lee/schimke/composeai/rccreation/common/RemoteWriter;
+	public static fun impulse (Lee/schimke/composeai/rccreation/common/RemoteWriter;FFLkotlin/jvm/functions/Function0;)V
+	public static fun impulseProcess (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lkotlin/jvm/functions/Function0;)V
 	public static fun isRetired (Lee/schimke/composeai/rccreation/common/RemoteWriter;I)Z
 	public static fun loop (Lee/schimke/composeai/rccreation/common/RemoteWriter;IFFFLkotlin/jvm/functions/Function0;)V
 	public static synthetic fun matrixFromMesh2D$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;IFFIILjava/lang/Object;)V
+	public static fun particlesComparison (Lee/schimke/composeai/rccreation/common/RemoteWriter;FSFF[F[[FLkotlin/jvm/functions/Function0;)V
+	public static fun particlesComparison (Lee/schimke/composeai/rccreation/common/RemoteWriter;FSFF[F[[F[[FLkotlin/jvm/functions/Function0;)V
+	public static fun particlesLoop (Lee/schimke/composeai/rccreation/common/RemoteWriter;F[F[[FLkotlin/jvm/functions/Function0;)V
 	public static fun rotate (Lee/schimke/composeai/rccreation/common/RemoteWriter;F)V
 	public static fun scale (Lee/schimke/composeai/rccreation/common/RemoteWriter;FF)V
 	public static fun setColorName (Lee/schimke/composeai/rccreation/common/RemoteWriter;ILjava/lang/String;)V

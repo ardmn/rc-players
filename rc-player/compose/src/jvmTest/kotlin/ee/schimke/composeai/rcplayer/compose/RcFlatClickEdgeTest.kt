@@ -72,10 +72,18 @@ class RcFlatClickEdgeTest {
   fun aClickableInsideAClippedGroupTakesNoTapInItsCorners() =
     assertTapsAsComponents(clippedClickable(ownClip = false))
 
-  /** Invisible, a group still lays out what it holds, at alpha 0, and its clickables take taps. */
+  /**
+   * Invisible, a group still lays out what it holds, at alpha 0, but as in AndroidX its clickables
+   * take no tap (a click modifier runs only for a visible component), flattened or not.
+   */
   @Test
-  fun aClippedClickableInsideAnInvisibleGroupIsStillTapped() =
-    assertTapsAsComponents(clippedClickable(ownClip = true, invisibleGroup = true))
+  fun aClickableInsideAnInvisibleGroupTakesNoTap() {
+    val prepared = RcPreparedDocument(clippedClickable(ownClip = true, invisibleGroup = true))
+    val points = listOf(Offset(3f, 3f), Offset(50f, 50f))
+    val components = taps(prepared, flatten = false, points)
+    assertEquals(listOf(false, false), components.map { it.isNotEmpty() }, "fixture: $components")
+    assertEquals(components, taps(prepared, flatten = true, points))
+  }
 
   /**
    * Deciding what flattens is linear in the tree: nested groups with a visibility each ask whether

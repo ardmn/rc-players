@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCornerRadius
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -245,7 +246,7 @@ private fun RemoteFloat.coerceIn(min: RemoteFloat, max: RemoteFloat): RemoteFloa
  * member.
  */
 private fun RemoteDrawScope.drawCircleIndicator(
-    paint: RemotePaint?,
+    paint: RemotePaint,
     center: RemoteOffset,
     radius: RemoteFloat,
 ) {
@@ -254,7 +255,7 @@ private fun RemoteDrawScope.drawCircleIndicator(
         paint = paint,
         topLeft = RemoteOffset(center.x - radius, center.y - radius),
         size = RemoteSize(size, size),
-        cornerRadius = RemoteOffset(radius, radius),
+        cornerRadius = RemoteCornerRadius(radius),
     )
 }
 
