@@ -88,6 +88,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"
@@ -162,11 +167,14 @@ jobs:
       # signal — set by `workflow_call` and by `workflow_dispatch`, empty for a tag push — so the
       # two recovery routes are excluded by naming `workflow_dispatch` explicitly.
       - name: Compute the publish plan
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           PUBLISH_SET=""
           PUBLISH_PLANNED=false
-          if [ -n "${{ inputs.tag }}" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+          if [ -n "$INPUT_TAG" ] && [ "$EVENT_NAME" != "workflow_dispatch" ]; then
             # `--write-manifest` puts the baseline the plan resolved from Central into the
             # workspace, where the Gradle build reads it to give a skipped module the version it
             # is already published at. Written, never committed.
@@ -223,12 +231,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
       - name: Upgrade npm (OIDC trusted publishing needs >= 11.5.1)
@@ -291,6 +304,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"
@@ -332,6 +350,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"
@@ -401,6 +424,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"

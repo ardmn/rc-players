@@ -640,6 +640,11 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
         var next: Span? = null
         var optimized = false
 
+        // LOCAL PATCH (rc-players): the values that mean something only inside this span (a
+        // particle loop's or comparison's variables, bound to each particle in turn). An expression
+        // that reads one is not hoisted out of it; see [commonSubExpressionElimination].
+        var boundKeys: Set<RemoteStateCacheKey> = emptySet()
+
         /** Wire IDs of the path data written in this span, keyed by content and winding. */
         private val pathDataIds = MutableObjectIntMap<PathDataKey>()
 
@@ -1471,6 +1476,21 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
             }
         }
 
+        // LOCAL PATCH (rc-players): an expression that reads a value a span binds (a particle
+        // variable) is worked out where it is used, not hoisted to a span outside that one, where
+        // nothing is bound: two particle bodies that share one each work it out themselves.
+        val bindingSpans = ArrayList<Span>()
+        spanTreeRoot.collectBindingSpans(bindingSpans)
+        if (bindingSpans.isNotEmpty()) {
+            commonOps.removeAll { key ->
+                val idealSpan = keyToIdealSpan[key] ?: return@removeAll false
+                bindingSpans.any { span ->
+                    !idealSpan.isWithin(span) && key.readsAny(span.boundKeys, mutableSetOf())
+                }
+            }
+            if (commonOps.isEmpty()) return
+        }
+
         // Pass 2: Create SpanOps and add to operationMap
         val spanToExpressions = mutableMapOf<Span, ArrayList<SpanOp>>()
 
@@ -1630,6 +1650,38 @@ internal class CanvasOperationBuffer(val enableOptimizations: Boolean = false) {
                 traverseCacheKey(arg, counts, commonOps, visited)
             }
         }
+    }
+
+    // LOCAL PATCH (rc-players): helpers for the binding spans in [commonSubExpressionElimination].
+    private fun Span.collectBindingSpans(into: MutableList<Span>) {
+        if (boundKeys.isNotEmpty()) into.add(this)
+        var current = child
+        while (current != null) {
+            current.collectBindingSpans(into)
+            current = current.next
+        }
+    }
+
+    private fun Span.isWithin(ancestor: Span): Boolean {
+        var current: Span? = this
+        while (current != null) {
+            if (current === ancestor) return true
+            current = current.parent
+        }
+        return false
+    }
+
+    private fun RemoteOperationCacheKey.readsAny(
+        keys: Set<RemoteStateCacheKey>,
+        visited: MutableSet<RemoteStateCacheKey>,
+    ): Boolean {
+        if (!visited.add(this)) return false
+        for (i in 0 until args.size) {
+            val arg = args[i]
+            if (arg in keys) return true
+            if (arg is RemoteOperationCacheKey && arg.readsAny(keys, visited)) return true
+        }
+        return false
     }
 
     private fun RemoteOperationCacheKey.forEachCommonDependency(

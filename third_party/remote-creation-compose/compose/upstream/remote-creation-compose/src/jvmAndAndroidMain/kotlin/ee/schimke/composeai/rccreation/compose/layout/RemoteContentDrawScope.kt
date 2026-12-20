@@ -19,18 +19,32 @@ package ee.schimke.composeai.rccreation.compose.layout
  * A remote-compatible drawing scope for RemoteCompose that provides access to the content of the
  * component being drawn.
  */
-public class RemoteContentDrawScope
-internal constructor(
+public sealed interface RemoteContentDrawScope : RemoteDrawScope {
+    /** Draws the content of the component. */
+    public fun drawContent()
+}
+
+internal fun RemoteContentDrawScope(
+    remoteCanvas: RemoteCanvas,
+    content: RemoteDrawScope.() -> Unit = { remoteCanvas.drawComponentContent() },
+    inset: DrawInset? = null,
+): RemoteContentDrawScope =
+    RemoteCanvasContentDrawScope(
+        remoteCanvas = remoteCanvas,
+        content = content,
+        inset = inset,
+    )
+
+internal class RemoteCanvasContentDrawScope(
     remoteCanvas: RemoteCanvas,
     private val content: RemoteDrawScope.() -> Unit = { remoteCanvas.drawComponentContent() },
     // LOCAL PATCH (rc-players): the padding a `drawWithContent` sits inside is the fork's
-    // `DrawInset`, which `RemoteDrawScope` applies; upstream passes the content size and the
+    // `DrawInset`, which `RemoteCanvasDrawScope` applies; upstream passes the content size and the
     // offset to this class (`1d18c52eb`). See `DrawWithContentModifier.kt`.
     inset: DrawInset? = null,
-) : RemoteDrawScope(remoteCanvas, inset) {
+) : RemoteCanvasDrawScope(remoteCanvas, inset), RemoteContentDrawScope {
 
-    /** Draws the content of the component. */
-    public fun drawContent() {
+    override fun drawContent() {
         // LOCAL PATCH (rc-players): the content is drawn back at the component's origin by the
         // lambda `DrawWithContentModifier` passes, not by translating here.
         content()

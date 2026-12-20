@@ -17,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
@@ -46,6 +47,7 @@ class RcPlayerInspectionTest {
 
   private companion object {
     const val UNRESOLVED_ID = 999
+    const val INVISIBLE_ID = 998
   }
 
   /** A root containing one fixed-size box — the smallest document with a real component tree. */
@@ -220,6 +222,56 @@ class RcPlayerInspectionTest {
       }
 
     assertEquals(mapOf(3 to 0, 5 to 0, 7 to 0), published - 1)
+  }
+
+  /**
+   * AndroidX reports every component inside an INVISIBLE one as INVISIBLE, short of one that is
+   * GONE itself, as it reports those inside a GONE one GONE. A component beside the INVISIBLE one
+   * keeps its own visibility.
+   */
+  @Test
+  fun publishesTheComponentsInsideAnInvisibleOneAsInvisible() {
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+        listOf(
+          RcIntegerConstant(INVISIBLE_ID, 2),
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
+          RcVisibilityModifier(INVISIBLE_ID),
+          RcLayoutContent(4),
+          RcBoxLayout(5, -1, 1, 4),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+          RcLayoutContent(6),
+          RcBoxLayout(7, -1, 1, 4),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
+          end,
+          end,
+          end,
+          // GONE inside the INVISIBLE column: still GONE.
+          RcBoxLayout(9, -1, 1, 4),
+          RcVisibilityModifier(UNRESOLVED_ID),
+          end,
+          end,
+          end,
+          // Beside it, and shown.
+          RcBoxLayout(11, -1, 1, 4),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+          end,
+          end,
+          end,
+        ),
+      )
+    val published =
+      publishedComponents(inspecting = true, document).associate {
+        it.config[RcComponentIdKey] to it.config.getOrElseNullable(RcComponentVisibilityKey) { 1 }
+      }
+
+    assertEquals(mapOf(3 to 2, 5 to 2, 7 to 2, 9 to 0, 11 to 1), published - 1)
   }
 
   @Test

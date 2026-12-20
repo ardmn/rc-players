@@ -29,8 +29,8 @@ import ee.schimke.composeai.rccreation.compose.modifier.size
 import ee.schimke.composeai.rccreation.compose.modifier.visibility
 import ee.schimke.composeai.rccreation.compose.modifier.width
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
-import ee.schimke.composeai.rccreation.compose.state.asRemoteDp
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteInt
 import ee.schimke.composeai.rccreation.compose.state.rf
@@ -66,7 +66,7 @@ fun InteractionSampleLegacy() {
         },
     )
     RemoteRow(modifier = RemoteModifier.width(RemoteIntrinsicSize.Max)) {
-      RemoteBox(modifier = RemoteModifier.width(panelSide.asRemoteDp()).height(8.rdp))
+      RemoteBox(modifier = RemoteModifier.width(RemoteDp(panelSide)).height(8.rdp))
     }
     RemoteFitBox(modifier = RemoteModifier.size(64.rdp)) {
       RemoteBox(modifier = RemoteModifier.size(128.rdp).background(RemoteColor(Color(0xFF444444))))

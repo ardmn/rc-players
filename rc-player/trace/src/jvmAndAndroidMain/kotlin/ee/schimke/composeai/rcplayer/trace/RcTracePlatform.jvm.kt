@@ -37,6 +37,20 @@ internal actual object RcTracePlatform {
   actual fun counter(category: String, name: String, value: Long) {
     Tracer.global.counter(category = category, name = name).setValue(value)
   }
+
+  actual fun frame(
+    category: String,
+    name: String,
+    reason: String,
+    epochMillis: Long,
+    frameId: Long,
+  ) {
+    Tracer.global.instant(category = category, name = name, token = null) {
+      addMetadataEntry("reason", reason)
+      addMetadataEntry("epochMillis", epochMillis)
+      addMetadataEntry("frameId", frameId)
+    }
+  }
 }
 
 /**

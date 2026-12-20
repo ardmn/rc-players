@@ -227,6 +227,33 @@ class RcSystemVariableTest {
   }
 
   @Test
+  fun onlyWholeSecondsAskForATickEachSecond() {
+    val state =
+      RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
+    state.beginFrame(timeSeconds = 0f, epochMillis = EPOCH_MILLIS)
+
+    // Minutes, hours and the calendar change at most once a minute.
+    for (id in
+      listOf(
+        RcSystemVariables.TIME_IN_MIN,
+        RcSystemVariables.TIME_IN_HR,
+        RcSystemVariables.DAY_OF_MONTH,
+        RcSystemVariables.OFFSET_TO_UTC,
+      )) {
+      state.forgetRecentClockReads()
+      state.system(id)
+      assertTrue(state.readClockRecently, "id $id")
+      assertFalse(state.readSecondsClockRecently, "id $id")
+    }
+    // Whole seconds change every second.
+    for (id in listOf(RcSystemVariables.TIME_IN_SEC, RcSystemVariables.EPOCH_SECOND)) {
+      state.forgetRecentClockReads()
+      state.system(id)
+      assertTrue(state.readSecondsClockRecently, "id $id")
+    }
+  }
+
+  @Test
   fun aClockIsReadWhenTheDocumentReadsIt() {
     // Loading the clock at the top of a frame is not reading it.
     val state =

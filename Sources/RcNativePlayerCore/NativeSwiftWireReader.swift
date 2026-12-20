@@ -22,6 +22,13 @@ struct WireReader {
     Data(bytes[start..<end])
   }
 
+  /// Consumes the next byte when it is `value`; leaves the stream alone otherwise.
+  mutating func consumeByte(ifEqualTo value: Int) -> Bool {
+    guard offset < bytes.count, Int(bytes[offset]) == value else { return false }
+    offset += 1
+    return true
+  }
+
   mutating func u8(_ field: @autoclosure () -> String) throws -> Int {
     guard offset < bytes.count else { throw malformed("Unexpected end while reading \(field())") }
     defer { offset += 1 }

@@ -101,7 +101,7 @@ class RcTraceRecorderTest {
   fun resetClearsEverything() {
     val recorder = RcTraceRecorder(maxEvents = 1)
     repeat(3) { recorder.record(RcTraceCategory.FRAME, "draw", startNanos = 0, endNanos = 1) }
-    recorder.recordCounter("operations", 42)
+    recorder.recordCounter(RcTraceCategory.DOCUMENT, "operations", 42)
     recorder.reset()
 
     assertTrue(recorder.events().isEmpty())
@@ -126,5 +126,92 @@ class RcTraceRecorderTest {
     RcTrace.recorder = RcTraceRecorder()
     assertTrue(RcTrace.isEnabled(RcTraceCategory.FRAME))
     assertNotNull(RcTrace.begin(RcTraceCategory.FRAME, "draw"))
+  }
+
+  @Test
+  fun nothingIsRecordedWithoutAListener() {
+    // With no recorder and no platform tracer, every entry point is a no-op behind the one gate.
+    RcTrace.frame(RcFrameReason.SECOND_TICK, epochMillis = 1_000L, frameId = 1L)
+    RcTrace.instant(RcTraceCategory.FRAME, RcFrameReason.wakeName(RcFrameReason.SECOND_TICK))
+    RcTrace.counter(RcTraceCategory.FRAME, "rc:clockReads", 1L)
+    var ran = false
+    rcTrace(RcTraceCategory.FRAME, "draw") { ran = true }
+    assertTrue(ran, "a disabled span still runs its block")
+
+    val recorder = RcTraceRecorder()
+    RcTrace.recorder = recorder
+    assertTrue(recorder.frames().isEmpty())
+    assertTrue(recorder.instants().isEmpty())
+    assertTrue(recorder.counterSamples().isEmpty())
+  }
+
+  @Test
+  fun anInjectedClockStampsEveryKindOfEvent() {
+    var now = 0L
+    val recorder = RcTraceRecorder(clock = { now })
+    RcTrace.recorder = recorder
+
+    now = 1_000L
+    RcTrace.instant(RcTraceCategory.FRAME, "rc:wake/secondTick")
+    now = 2_000L
+    RcTrace.frame(RcFrameReason.SECOND_TICK, epochMillis = 60_000L, frameId = 7L)
+    now = 3_000L
+    RcTrace.counter(RcTraceCategory.FRAME, "rc:clockReads", 1L)
+    now = 4_000L
+    rcTrace(RcTraceCategory.FRAME, "draw") { now = 4_500L }
+
+    assertEquals(1_000L, recorder.instants().single().startNanos)
+    assertEquals(
+      RcTraceFrame(timeNanos = 2_000L, reason = "secondTick", epochMillis = 60_000L, frameId = 7L),
+      recorder.frames().single(),
+    )
+    assertEquals(3_000L, recorder.counterSamples().single().timeNanos)
+    assertEquals(4_000L, recorder.events().single().startNanos)
+    assertEquals(500L, recorder.events().single().durationNanos)
+  }
+
+  @Test
+  fun countersKeepEverySample() {
+    var now = 0L
+    val recorder = RcTraceRecorder(clock = { now })
+    RcTrace.recorder = recorder
+
+    RcTrace.counter(RcTraceCategory.FRAME, "rc:nextWakeEpochMillis", 1_000L)
+    now = 10L
+    RcTrace.counter(RcTraceCategory.FRAME, "rc:nextWakeEpochMillis", 2_000L)
+
+    assertEquals(listOf(1_000L, 2_000L), recorder.counterSamples().map { it.value })
+    assertEquals(listOf(0L, 10L), recorder.counterSamples().map { it.timeNanos })
+  }
+
+  @Test
+  fun chromeTraceCarriesFramesAndCounters() {
+    val recorder = RcTraceRecorder(clock = { 1_000L })
+    RcTrace.recorder = recorder
+    RcTrace.frame(RcFrameReason.NAMED_VALUE, epochMillis = 5L, frameId = 3L)
+    RcTrace.counter(RcTraceCategory.FRAME, "rc:clockReads", 2L)
+
+    val json = recorder.toChromeTraceJson("test")
+    assertTrue(
+      "\"args\":{\"reason\":\"namedValue\",\"epochMillis\":5,\"frameId\":3}" in json,
+      json,
+    )
+    assertTrue("\"ph\":\"C\"" in json && "\"args\":{\"value\":2}" in json, json)
+  }
+
+  @Test
+  fun everyReasonHasAPrecomputedWakeName() {
+    listOf(
+        RcFrameReason.FIRST,
+        RcFrameReason.CONTINUOUS,
+        RcFrameReason.FLOAT_ANIMATION,
+        RcFrameReason.SECOND_TICK,
+        RcFrameReason.WAKE_INTERVAL,
+        RcFrameReason.NEXT_FRAME,
+        RcFrameReason.NAMED_VALUE,
+        RcFrameReason.REPAINT,
+        RcFrameReason.EXTERNAL,
+      )
+      .forEach { assertEquals("rc:wake/$it", RcFrameReason.wakeName(it)) }
   }
 }

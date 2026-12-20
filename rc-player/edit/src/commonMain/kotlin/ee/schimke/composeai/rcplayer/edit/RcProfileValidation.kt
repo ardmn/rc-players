@@ -87,7 +87,9 @@ public data class RcProfileViolation(
      * rule below level 7, a bitmap font's glyph spacing below level 8, a canvas the platform's
      * launcher player draws as nothing because its drawing is not in a `CanvasContent`. The
      * creation writer refuses the first three at those levels. [adaptTo] rewrites the last one and
-     * leaves the others, which no rewrite keeps the meaning of.
+     * leaves the others, which no rewrite keeps the meaning of. Also, among
+     * [RcProfileAdaptation.notices] rather than the violations, a measure version newer than the
+     * target lays documents out with.
      */
     UNSUPPORTED_FEATURE,
   }

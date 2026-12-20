@@ -32,7 +32,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3.Companion.c
 import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3.Companion.createScaleX
 import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3.Companion.createScaleY
 import ee.schimke.composeai.rccreation.compose.state.RemoteMatrix3x3.Companion.createTranslateXy
-import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.compose.state.RemoteTileMode
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.document.RemoteBitmapId
@@ -63,7 +62,7 @@ internal data class RemoteImageBrush(
 ) : RemoteShaderBrush() {
 
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-    override fun RemoteStateScope.createShader(size: RemoteSize): RemoteShader {
+    override fun createShader(size: RemoteSize): RemoteShader {
         return RemoteImageShader(bitmap, tileModeX, tileModeY).apply {
             remoteMatrix3x3 = createScaleMatrix(size)
         }
@@ -107,8 +106,25 @@ internal data class RemoteImageBrush(
                 finalScaleY = scale
             }
             RemoteContentScale.None -> {
-                finalScaleX = 1.rf
-                finalScaleY = 1.rf
+                val knownWidth =
+                    intrinsicWidth.constantValueOrNull ?: bitmap.declaredWidth?.toFloat()
+                val knownHeight =
+                    intrinsicHeight.constantValueOrNull ?: bitmap.declaredHeight?.toFloat()
+                if (
+                    knownWidth != null &&
+                        knownHeight != null &&
+                        size.width.constantValueOrNull == knownWidth &&
+                        size.height.constantValueOrNull == knownHeight
+                ) {
+                    return createIdentity()
+                }
+                val dx = (size.width - intrinsicWidth) / 2f
+                val dy = (size.height - intrinsicHeight) / 2f
+                return if (dx.constantValueOrNull == 0f && dy.constantValueOrNull == 0f) {
+                    createIdentity()
+                } else {
+                    createTranslateXy(dx, dy)
+                }
             }
             else -> return createIdentity()
         }
@@ -123,6 +139,7 @@ internal data class RemoteImageBrush(
 /**
  * Creates a texture brush with a specified [image].
  *
+ * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteImageBrushSample
  * @param image [RemoteImageBitmap] to use as a texture
  * @param tileModeX [RemoteTileMode] to use for the bitmap along the x-axis, defaulting to
  *   [RemoteTileMode.Clamp]

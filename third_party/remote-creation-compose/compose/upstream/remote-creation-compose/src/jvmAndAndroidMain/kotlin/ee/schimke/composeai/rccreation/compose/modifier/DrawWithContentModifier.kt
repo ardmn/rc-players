@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.layout.DrawInset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
@@ -26,9 +27,15 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 /**
  * Creates a [RemoteModifier] that allows drawing with the component's content.
  *
+ * Call [RemoteContentDrawScope.drawContent] inside [onDraw] to draw the wrapped component's content
+ * (otherwise the content is omitted). Drawing before [RemoteContentDrawScope.drawContent] renders
+ * behind the content; drawing after renders in front of it.
+ *
+ * @sample ee.schimke.composeai.rccreation.compose.samples.ModifierDrawWithContentSample
  * @param onDraw The drawing block that provides access to [RemoteContentDrawScope].
  * @return a [RemoteModifier] that draws using [onDraw]
  */
+@Stable
 public fun RemoteModifier.drawWithContent(
     onDraw: RemoteContentDrawScope.() -> Unit,
 ): RemoteModifier = then(DrawWithContentModifier(onDraw))

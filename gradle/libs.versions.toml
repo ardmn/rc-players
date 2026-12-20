@@ -1,7 +1,7 @@
 [versions]
 # Keep Coil's Compose/Skiko requirements aligned with the player's CMP line.
 coil = "3.6.3"
-ktor = "3.6.2"
+ktor = "3.6.3"
 # gRPC for `:rc-player-edit-stream-grpc`: the RC stream over any gRPC transport, Android binder included.
 grpc = "1.86.0"
 grpc-kotlin = "1.5.0"
@@ -58,7 +58,7 @@ robolectric-sdk36 = "16-robolectric-13921718-2-i7"
 robolectric-sdk37 = "17-robolectric-16653203-i7"
 # Jetpack XR SceneCore, for the Android XR sample (`rc-player/xr-sample`) that hands the 3D
 # extension's meshes to the XR runtime. Sample-only: nothing published depends on it.
-xr-scenecore = "1.0.0"
+xr-scenecore = "1.0.1"
 # ARCore for Jetpack XR, for the eyes' poses the XR sample's stereo surface follows.
 xr-arcore = "1.0.0"
 # androidx.tracing — atrace-level sections for the Android daemon's render phases (see
@@ -140,10 +140,10 @@ wear = "1.4.0"
 #    together when they were, and matching them by hand has gone wrong before (a runtime
 #    `NoClassDefFoundError` inside `RemoteButtonImpl` after alpha09 dropped a class
 #    `remote-material3` still called; a pin of a `wear-compose-remote` that did not exist yet).
-#    Check the POMs before landing a bump: `remote-material3:1.0.0-alpha17`,
-#    `androidx.compose.remote.foundation:foundation:1.0.0-alpha08` and
-#    `androidx.glance.wear:*:1.0.0-alpha24` all declare `remote-creation*` `1.0.0-alpha25`, and
-#    `remote-material3:1.0.0-alpha17` declares `foundation` `1.0.0-alpha08`, which is what makes the
+#    Check the POMs before landing a bump: `remote-material3:1.0.0-alpha18`,
+#    `androidx.compose.remote.foundation:foundation:1.0.0-alpha09` and
+#    `androidx.glance.wear:*:1.0.0-alpha25` all declare `remote-creation*` `1.0.0-alpha26`, and
+#    `remote-material3:1.0.0-alpha18` declares `foundation` `1.0.0-alpha09`, which is what makes the
 #    current set consistent.
 #  * A bump changes the ABI consumers link against, not just the API: alpha25 made
 #    `RemoteDensityBehavior` a value class, which renamed the `RemoteCreationDisplayInfo` factory
@@ -165,30 +165,30 @@ wear = "1.4.0"
 #    `RemoteCreationDisplayInfo` + `RemoteDensity` + `LayoutDirection`; `RemotePreview` became
 #    `RemoteContentPreview`. Expect the same class of fix when these pins move — verify a render,
 #    not just a compile.
-compose-remote = "1.0.0-alpha25"
+compose-remote = "1.0.0-alpha26"
 # `androidx.compose.remote.foundation:foundation`, for the widget lane. Moves with `compose-remote`.
-compose-remote-foundation = "1.0.0-alpha08"
+compose-remote-foundation = "1.0.0-alpha09"
 # Matches what the `compose-bom-compat` Compose artifacts already resolve collection to; pinned
 # explicitly because `:third-party-rc-embedded-player` names `ObjectIntMap`/`IntObjectMap` directly.
 androidx-collection = "1.7.0"
 # `FontRequest` / `FontsContractCompat` — the downloadable-fonts provider API the vendored embedded
 # player's typeface resolver uses to service `google:` font prefixes.
-androidx-core = "1.19.1"
+androidx-core = "1.20.0"
 # Wear Compose Remote Material 3 — `androidx.wear.compose.remote:remote-material3`, the Wear M3
 # widget layer on top of Remote Compose. Nothing in this build depends on it today; it is kept so
 # the set above stays recorded in one place, and because the out-of-tree `remote-m3` catalog in
 # yschimke/wear-m3-catalog resolves the same coordinate. Its POM declares the `remote-creation*`
 # and `foundation` versions it was compiled against, so bump it with `compose-remote` above.
-wear-compose-remote = "1.0.0-alpha17"
+wear-compose-remote = "1.0.0-alpha18"
 # The AndroidX release the vendored creation fork (third_party/remote-creation-compose) was last
 # synced to; see its PROVENANCE.md. `:rc-creation-coexistence-check` compares the fork with AndroidX
 # byte for byte, so it resolves AndroidX at this set, not at the refs above. Move these with the
 # fork's next re-sync; they may trail the refs above until then.
-rc-creation-fork-remote-compose = "1.0.0-alpha25"
-rc-creation-fork-remote-foundation = "1.0.0-alpha08"
-rc-creation-fork-wear-remote = "1.0.0-alpha17"
+rc-creation-fork-remote-compose = "1.0.0-alpha26"
+rc-creation-fork-remote-foundation = "1.0.0-alpha09"
+rc-creation-fork-wear-remote = "1.0.0-alpha18"
 # Glance Wear, for `rc-widget/wear`. Moves with `compose-remote`.
-glance-wear = "1.0.0-alpha24"
+glance-wear = "1.0.0-alpha25"
 kotlinx-coroutines = "1.11.0"
 # The lifecycle Compose Multiplatform resolves on desktop; `rc-creation-bridge`'s tests run a
 # document host under a `ViewModel` and `collectAsStateWithLifecycle` with it, and
@@ -211,7 +211,7 @@ maven-publish = "0.37.0"
 # exist at the release version: `common-io` is published at 3.13.0 and absent at 3.15.0 and
 # 3.17.0, whose BOMs still map it to 3.13.0. Bumping this ref moves the BOM; the BOM moves the
 # modules.
-composeai-contracts = "3.50.0"
+composeai-contracts = "3.52.0"
 
 # compose-preview-daemon, for the two modules this build consumes from it: `data-fonts-google`
 # (the `(family, weight, italic) -> File` downloadable-font cache both vendored players share) and
@@ -226,7 +226,7 @@ composeai-contracts = "3.50.0"
 # that changed, so a coordinate is not guaranteed to exist at the release version: 3.13.0 ships
 # `data-layoutinspector-connector:3.13.0` but `data-fonts-google` is still at 3.12.0. The BOM maps
 # every module to the version it is actually published at for that release.
-composeai-preview-daemon = "3.30.4"
+composeai-preview-daemon = "3.30.8"
 
 [libraries]
 grpc-api = { module = "io.grpc:grpc-api", version.ref = "grpc" }
@@ -240,7 +240,7 @@ remote-generator-annotation = { module = "androidx.annotation:annotation", versi
 remote-generator-javapoet = { module = "com.squareup:javapoet", version = "1.13.0" }
 remote-generator-json = { module = "org.json:json", version = "20231013" }
 remote-generator-jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
-remote-generator-kotlinpoet = { module = "com.squareup:kotlinpoet", version = "2.4.0" }
+remote-generator-kotlinpoet = { module = "com.squareup:kotlinpoet", version = "2.5.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-ktor = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
@@ -328,7 +328,7 @@ androidx-compose-ui-test-junit4-cmp = { module = "androidx.compose.ui:ui-test-ju
 androidx-compose-ui-text-google-fonts-cmp = { module = "androidx.compose.ui:ui-text-google-fonts", version.ref = "androidx-compose-for-cmp" }
 androidx-compose-ui-test-manifest-cmp = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "androidx-compose-for-cmp" }
 androidx-compose-foundation-cmp = { module = "androidx.compose.foundation:foundation", version.ref = "androidx-compose-for-cmp" }
-androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.0" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.1" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 androidx-benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "androidx-benchmark" }
