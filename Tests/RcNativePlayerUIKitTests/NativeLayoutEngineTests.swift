@@ -618,6 +618,8 @@ import Testing
 
   // MARK: - FitBox
 
+  /// Measure version 4 (this engine's default context): the box overrides an alternative's own
+  /// visibility. Version 5 does not — `NativeCompositionalLayoutTests` covers that.
   @Test func fitBoxShowsTheFirstAlternativeThatFits() {
     let root = item(
       .box, id: 1,
@@ -695,6 +697,38 @@ import Testing
     #expect(
       engine.preferredSize(of: box, in: CGSize(width: 160, height: 100))
         == CGSize(width: 80, height: 10))
+  }
+
+  /// A position computation sees the child aligned in the layout direction and its result is where
+  /// the child goes: right to left does not mirror it again, under measure version 4
+  /// (`arrangeOverlay`) and 5 (`measureBox`, where only the UIKit host lays out right to left).
+  @Test(arguments: [
+    NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
+  ])
+  func aComputedPositionIsNotMirroredRightToLeft(measureVersion: Int) {
+    func sized(_ width: Float, _ height: Float) -> [NativeSwiftLayoutModifier] {
+      [
+        .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: width),
+        .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: height),
+      ]
+    }
+    for direction in [NativeLayoutDirection.leftToRight, .rightToLeft] {
+      let child = fixed(2, width: 20, height: 10) {
+        $0.measureVersion = measureVersion
+        $0.layoutModifiers = sized(20, 10)
+        $0.layoutComputes = [Self.endAlignedWithInset(10)]
+      }
+      let root = item(.box, id: 1, children: [child]) {
+        $0.componentKind = "BoxLayout"
+        $0.measureVersion = measureVersion
+        $0.layoutModifiers = sized(200, 100)
+      }
+      let engine = NativeLayoutEngine(
+        context: NativeLayoutContext(layoutDirection: direction, honoursMeasureVersion: true))
+      let tree = engine.frameTree(root: root, size: CGSize(width: 200, height: 100))
+      // x = 200 - 20 - 10 whichever way the box aligned the child first.
+      expectFrame(tree, 2, CGRect(x: 170, y: 0, width: 20, height: 10))
+    }
   }
 
   @Test func layoutComputationsAreInertOutsideABox() {

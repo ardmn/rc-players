@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 // The write rules of the live value store, as `RcPlayerState` writes.
 extension NativeSwiftDocumentSession {
@@ -21,7 +24,7 @@ extension NativeSwiftDocumentSession {
   /// Both numeric views of a float write, without ending a settle: the settle's own writes.
   func writeFloatViews(variableID: Int, value: Float) {
     floats[variableID] = value
-    integers[variableID] = nativeSwiftIntegerView(value)
+    integers[variableID] = RcFloatConversion.integerView(value)
   }
 
   /// A float write that claims a system id so the clock stops overwriting it
@@ -89,7 +92,7 @@ extension NativeSwiftDocumentSession {
   /// An integer expression's input: the integer, else an unclaimed system id's truncated float
   /// (system values load as floats only), else 0 (`RcPlayerState.integerVariable`).
   func integerVariable(_ id: Int) -> Int {
-    integers[id] ?? unclaimedSystemFloat(id).map(nativeSwiftIntegerView) ?? 0
+    integers[id] ?? unclaimedSystemFloat(id).map(RcFloatConversion.integerView) ?? 0
   }
 
   /// The float the player loaded at system id `id`, unless the document or a write claimed it.

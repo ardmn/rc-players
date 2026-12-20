@@ -31,9 +31,8 @@ internal class RcFloatExpressionRuntime(
       } else {
         // A reactive target can change before the previous tween settles. Continue from the
         // displayed value, as the embedded player's Animatable does, rather than jumping to the
-        // target of the interrupted animation.
-        tween?.setInitial(tween.value(timeSeconds - lastChange))
-        tween?.setTarget(target)
+        // target of the interrupted animation; a reversal runs only for the share it retraces.
+        tween?.retarget(timeSeconds - lastChange, target)
         spring?.retarget(target, timeSeconds)
       }
       lastTarget = target

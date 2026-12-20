@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 // Resolving the component tree into a snapshot, and estimating component sizes.
 extension NativeSwiftDocumentSession {
@@ -13,16 +16,56 @@ extension NativeSwiftDocumentSession {
       && document.particleOperations.isEmpty
       && document.runActions.isEmpty
       && document.frameEffects.isEmpty
-      && !visibilityTracker.hasActiveTransition
+      && !visibilityTracker.hasDrawnTransition
+      && !visibilityTracker.endsReportedTransition(by: timeSeconds)
       && !floatAnimationRuntimes.contains {
         !overriddenFloats.contains($0.key) && $0.value.isAnimating(at: Float(timeSeconds))
       }
   }
 
+  /// A component and its subtree, with the frame's values.
+  ///
+  /// This is the recursive step, one call per tree level, so its own stack frame stays small: the
+  /// node's values are resolved in `resolvedPrelude` before its children, as the snapshot's fields
+  /// are evaluated, and the snapshot is built in `resolvedSnapshot` after them. Neither is on the
+  /// stack while the children resolve. Built in one function, the debug-build frame of that
+  /// function (over 16 KB) times the tree depth overflowed a 512 KB secondary thread — the stack
+  /// size of Swift's cooperative pool and Swift Testing's workers on Darwin.
   func resolve(
     _ node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
     timeSeconds: TimeInterval, visibilityOverride: Int? = nil, stateBranchActive: Int? = nil
   ) throws -> NativeSwiftNodeSnapshot {
+    let prelude = try resolvedPrelude(
+      node, values: values, colors: resolvedColors, timeSeconds: timeSeconds,
+      visibilityOverride: visibilityOverride)
+    let children = try resolvedChildren(
+      of: node, values: values, colors: resolvedColors, timeSeconds: timeSeconds,
+      stateBranchActive: stateBranchActive)
+    return try resolvedSnapshot(
+      node, prelude: prelude, children: children, values: values, colors: resolvedColors)
+  }
+
+  /// What `resolve` evaluates for a component before its children, in that order: its text,
+  /// custom properties, visibility (with its transition, which may load function arguments) and
+  /// sizes.
+  private struct ResolvedPrelude {
+    let text: NativeSwiftTextSnapshot?
+    let custom: NativeSwiftCustomSnapshot?
+    let visibility: Int
+    let visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+    let presentedVisibility: Int?
+    let maximumWidth: Float
+    let maximumHeight: Float
+    let cornerRadius: Float
+    let resolvedWidth: (type: Int, value: Float)
+    let resolvedHeight: (type: Int, value: Float)
+  }
+
+  @inline(never)
+  private func resolvedPrelude(
+    _ node: ParsedNode, values: [Int: Float], colors resolvedColors: [Int: UInt32],
+    timeSeconds: TimeInterval, visibilityOverride: Int?
+  ) throws -> ResolvedPrelude {
     let text: NativeSwiftTextSnapshot?
     if let source = node.text {
       // A size Android's paint ignores draws at its default size, in pixels; a zero size is
@@ -31,7 +74,8 @@ extension NativeSwiftDocumentSession {
       let takesSize = NativeSwiftTextSnapshot.paintTakesTextSize(resolvedSize)
       guard !takesSize || resolvedSize > 0 else {
         throw NativeSwiftCoreError.malformed(
-          offset: 0, reason: "\(NativeSwiftWireField.textSize) resolved to 0, which is not positive")
+          offset: 0, reason: "\(NativeSwiftWireField.textSize) resolved to 0, which is not positive"
+        )
       }
       let size = takesSize ? resolvedSize : NativeSwiftTextSnapshot.androidDefaultSize
       // A weight variable with no value yet keeps the normal weight.
@@ -70,7 +114,8 @@ extension NativeSwiftDocumentSession {
         fontSettings: fontSettings(source, values: values),
         sizeIsDensityTyped: takesSize
           && NativeSwiftTextSnapshot.isDensityTypedFontSize(
-            source.sizeWord, densityBehavior: document.densityBehavior))
+            source.sizeWord, densityBehavior: document.densityBehavior)
+      )
     } else {
       text = nil
     }
@@ -115,23 +160,34 @@ extension NativeSwiftDocumentSession {
       visibilityOverride ?? node.visibilityID.map { resolvedVisibility(of: $0) }
       ?? NativeSwiftVisibility.visible
     var visibilityTransition: NativeSwiftVisibilityTransitionSnapshot?
+    var presentedVisibility: Int?
     if visibilityOverride == nil, node.visibilityID != nil,
       let (timeline, state) = visibilityTracker.observe(
         id: node.componentID, visibility: visibility, spec: node.animationSpec,
         specID: node.animationSpecID, timeSeconds: timeSeconds)
     {
-      visibility = state.layoutVisibility
-      let functionID =
-        timeline.isEntering ? timeline.spec.enterFunctionID : timeline.spec.exitFunctionID
-      visibilityTransition = NativeSwiftVisibilityTransitionSnapshot(
-        from: timeline.from, to: timeline.to, phase: state.phase, progress: state.progress,
-        functionID: functionID,
-        function: document.functions[functionID].map {
-          NativeSwiftVisibilityFunction(
-            function: $0, values: values, integers: integers, colors: resolvedColors,
-            texts: texts, matrices: document.matrixExpressions, progress: state.progress,
-            componentID: node.componentID)
-        })
+      presentedVisibility = timeline.presentedVisibility(
+        state,
+        compositional: measureVersion >= NativeSwiftMeasureVersion.compositional)
+      if timeline.isCustom {
+        visibility = state.layoutVisibility
+        let functionID =
+          timeline.isEntering ? timeline.spec.enterFunctionID : timeline.spec.exitFunctionID
+        let function = document.functions[functionID]
+        if state.phase == .playing, let function {
+          loadVisibilityFunctionArguments(
+            function, progress: state.progress, componentID: node.componentID)
+        }
+        visibilityTransition = NativeSwiftVisibilityTransitionSnapshot(
+          from: timeline.from, to: timeline.to, phase: state.phase, progress: state.progress,
+          functionID: functionID,
+          function: function.map {
+            NativeSwiftVisibilityFunction(
+              function: $0, values: values, integers: integers, colors: resolvedColors,
+              texts: texts, matrices: document.matrixExpressions, progress: state.progress,
+              componentID: node.componentID)
+          })
+      }
     }
 
     let maximumWidth = try resolvedFloat(
@@ -151,14 +207,37 @@ extension NativeSwiftDocumentSession {
       NativeSwiftWireField.height,
       values: values)
 
-    return NativeSwiftNodeSnapshot(
+    return ResolvedPrelude(
+      text: text, custom: custom, visibility: visibility,
+      visibilityTransition: visibilityTransition, presentedVisibility: presentedVisibility,
+      maximumWidth: maximumWidth, maximumHeight: maximumHeight, cornerRadius: cornerRadius,
+      resolvedWidth: resolvedWidth, resolvedHeight: resolvedHeight)
+  }
+
+  /// A component's snapshot from its prelude and resolved children: everything `resolve`
+  /// evaluates after the children, in the snapshot's field order.
+  @inline(never)
+  private func resolvedSnapshot(
+    _ node: ParsedNode, prelude: ResolvedPrelude, children: [NativeSwiftNodeSnapshot],
+    values: [Int: Float], colors resolvedColors: [Int: UInt32]
+  ) throws -> NativeSwiftNodeSnapshot {
+    let text = prelude.text
+    let custom = prelude.custom
+    let visibility = prelude.visibility
+    let visibilityTransition = prelude.visibilityTransition
+    let presentedVisibility = prelude.presentedVisibility
+    let maximumWidth = prelude.maximumWidth
+    let maximumHeight = prelude.maximumHeight
+    let cornerRadius = prelude.cornerRadius
+    let resolvedWidth = prelude.resolvedWidth
+    let resolvedHeight = prelude.resolvedHeight
+
+    var snapshot = NativeSwiftNodeSnapshot(
       kind: node.kind,
       componentKind: node.componentKind,
       isCanvasContent: node.isCanvasContent,
       componentID: node.componentID,
-      children: try resolvedChildren(
-        of: node, values: values, colors: resolvedColors, timeSeconds: timeSeconds,
-        stateBranchActive: stateBranchActive),
+      children: children,
       commands: try node.commands.compactMap { command -> NativeSwiftDrawCommandSnapshot? in
         guard impulseAllows(command.impulseGate) else { return nil }
         return try command.resolve(
@@ -227,10 +306,14 @@ extension NativeSwiftDocumentSession {
             NativeSwiftGraphicsLayerAttribute.compositingStrategy
           ]
           .map { value in
-            value.isFinite ? nativeSwiftClampedInt(value) : NativeSwiftCompositingStrategy.auto
+            value.isFinite ? RcFloatConversion.clampedInt(value) : NativeSwiftCompositingStrategy.auto
           } ?? NativeSwiftCompositingStrategy.auto),
-      offsetX: node.offsetXWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
-      offsetY: node.offsetYWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
+      offsetX: node.offsetWords.reduce(0) {
+        $0 + NativeSwiftFloatExpression.resolve($1.x, values: values)
+      },
+      offsetY: node.offsetWords.reduce(0) {
+        $0 + NativeSwiftFloatExpression.resolve($1.y, values: values)
+      },
       zIndex: node.zIndexWord.map { NativeSwiftFloatExpression.resolve($0, values: values) } ?? 0,
       visibility: visibility,
       backgroundARGB: node.backgroundColorID.flatMap { resolvedColors[$0] } ?? node.backgroundARGB,
@@ -287,6 +370,96 @@ extension NativeSwiftDocumentSession {
       custom: custom,
       layoutComputes: node.layoutComputes.map { resolvedLayoutCompute($0, values: values) },
       visibilityTransition: visibilityTransition)
+    snapshot.measureVersion = measureVersion
+    snapshot.presentedVisibility = presentedVisibility ?? visibility
+    snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
+      guard node.kind == .text else { return 0 }
+      if let id = NativeSwiftFloatExpression.referenceID(word),
+        id == NativeSwiftAlignByLine.firstBaseline || id == NativeSwiftAlignByLine.lastBaseline
+      {
+        return nil
+      }
+      let value = NativeSwiftFloatExpression.resolve(word, values: values)
+      return value.isFinite ? value : 0
+    }
+    // A state layout takes its active branch's size, as its collapsed fields above drop its own
+    // size and padding; its scroll still applies.
+    snapshot.layoutModifiers = node.layoutModifiers.filter { modifier in
+      guard node.stateIndexID != nil else { return true }
+      if case .scroll = modifier { return true }
+      return false
+    }.map { resolvedLayoutModifier($0, values: values) }
+    snapshot.pressRegions = resolvedPressRegions(
+      node.pressSteps, values: values, chainIsAsWritten: node.stateIndexID == nil)
+    return snapshot
+  }
+
+  /// `NativeSwiftPressRegion`s from a component's press steps, with the frame's values. A value
+  /// that is not a finite number moves nothing, as a padding or offset that does not resolve.
+  /// `chainIsAsWritten` is false when the snapshot's `layoutModifiers` drop some of the wire's, so
+  /// a position counted on the wire names no element of the chain the host lays out.
+  private func resolvedPressRegions(
+    _ steps: [ParsedPressStep], values: [Int: Float], chainIsAsWritten: Bool
+  ) -> [NativeSwiftPressRegion] {
+    func finite(_ word: UInt32) -> Float {
+      let value = NativeSwiftFloatExpression.resolve(word, values: values)
+      return value.isFinite ? value : 0
+    }
+    var box = NativeSwiftPressRegion.Box()
+    var clips: [NativeSwiftPressRegion.Box] = []
+    var regions: [NativeSwiftPressRegion] = []
+    for step in steps {
+      switch step {
+      case .padding(let words):
+        box.left += finite(words.left)
+        box.top += finite(words.top)
+        box.right += finite(words.right)
+        box.bottom += finite(words.bottom)
+      case .offset(let x, let y):
+        box.offsetX += finite(x)
+        box.offsetY += finite(y)
+      case .clip(let position):
+        box.chainPosition = chainIsAsWritten ? position : nil
+        clips.append(box)
+      case .handler(let gesture, let position):
+        box.chainPosition = chainIsAsWritten ? position : nil
+        regions.append(NativeSwiftPressRegion(gesture: gesture, box: box, clips: clips))
+      }
+    }
+    return regions
+  }
+
+  /// A chain modifier with the frame's values. A value that does not resolve to a finite number is
+  /// what AndroidX's sanitizing reads it as: no size, no padding, a bound not applied.
+  private func resolvedLayoutModifier(
+    _ modifier: ParsedLayoutModifier, values: [Int: Float]
+  ) -> NativeSwiftLayoutModifier {
+    func finite(_ word: UInt32, otherwise fallback: Float) -> Float {
+      // `Utils.isNanId`: a NaN whose payload is id 0 references nothing — it is the modifier's own
+      // "unset" NaN (a plain `fillMaxWidth()` writes one), not a read of variable 0.
+      if Float(bitPattern: word).isNaN, NativeSwiftFloatExpression.referenceID(word) == 0 {
+        return fallback
+      }
+      let value = NativeSwiftFloatExpression.resolve(word, values: values)
+      return value.isFinite ? value : fallback
+    }
+    switch modifier {
+    case .dimension(let horizontal, let type, let word):
+      // A fill's NaN is its default fraction, the whole axis.
+      let fallback: Float = NativeSwiftDimensionType.isFill(type) ? 1 : 0
+      return .dimension(
+        horizontal: horizontal, type: type, value: finite(word, otherwise: fallback))
+    case .constraint(let horizontal, let required, let minimumWord, let maximumWord):
+      return .constraint(
+        horizontal: horizontal, required: required, minimum: finite(minimumWord, otherwise: -1),
+        maximum: finite(maximumWord, otherwise: -1))
+    case .padding(let words):
+      return .padding(
+        left: finite(words.left, otherwise: 0), top: finite(words.top, otherwise: 0),
+        right: finite(words.right, otherwise: 0), bottom: finite(words.bottom, otherwise: 0))
+    case .scroll(let direction):
+      return .scroll(direction)
+    }
   }
 
   /// A component's `LayoutComputeOperation` with the frame's values and lists its body reads, so a
@@ -625,6 +798,26 @@ extension NativeSwiftDocumentSession {
         return flattenedChildren(of: child, values: values)
       }
       return [child]
+    }
+  }
+}
+
+extension NativeSwiftDocumentSession {
+  /// Leaves a playing custom visibility animation's progress and component id in the arguments of
+  /// its function, as `ComponentAnimation.executeCustomAnimation` loads them before it runs the
+  /// function and leaves them there afterwards: a document — or a probe — reading those variables
+  /// sees the last call's values. The bounds arguments are the host's, which lays the component
+  /// out; they keep whatever they held.
+  func loadVisibilityFunctionArguments(
+    _ function: ParsedFunction, progress: Float, componentID: Int
+  ) {
+    let arguments = function.argumentIDs
+    if arguments.indices.contains(NativeSwiftVisibilityFunctionArgument.progress) {
+      storeFloat(arguments[NativeSwiftVisibilityFunctionArgument.progress], progress)
+    }
+    if arguments.indices.contains(NativeSwiftVisibilityFunctionArgument.componentID) {
+      // `loadInteger` then `loadFloat`: both views hold the id.
+      setInteger(arguments[NativeSwiftVisibilityFunctionArgument.componentID], componentID)
     }
   }
 }

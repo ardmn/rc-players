@@ -140,13 +140,6 @@ private abstract class BaseRemoteEnum<T : Enum<T>>(
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.ENUM
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> =
-        RemoteEnum(
-            intValue = RemoteInt.createForId(NanEncoding.encodeLongId(id)),
-            enumEntries = enumEntries,
-            cacheKey = RemoteStateIdKey(id),
-        )
-
     override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
         when (candidate) {
             is RemoteEnum<*> -> if (candidate.enumEntries == enumEntries) candidate else this
@@ -179,6 +172,14 @@ private abstract class BaseRemoteEnum<T : Enum<T>>(
             constantValueOrNull?.let {
                 return RemoteInt(it.ordinal)
             }
+            val key = cacheKey
+            if (
+                key is RemoteOperationCacheKey &&
+                    key.op == EnumOperationKey.RemoteEnum &&
+                    intValue !is MutableRemoteInt
+            ) {
+                return intValue
+            }
             return RemoteInt(
                 constantValueOrNull = null,
                 cacheKey = RemoteOperationCacheKey.create(EnumOperationKey.Ordinal, this),
@@ -192,7 +193,23 @@ private abstract class BaseRemoteEnum<T : Enum<T>>(
             return mapping(it)
         }
 
-        val stringArray = RemoteStringArray(enumEntries.fastMap(mapping))
+        val mapped = enumEntries.fastMap(mapping)
+        if (
+            mapped.isNotEmpty() &&
+                cacheKey.isDeterministic() &&
+                isOrdinalProvablyInBounds(intValue, enumEntries.size) &&
+                mapped[0].cacheKey.isDeterministic() &&
+                mapped.fastAll { it.cacheKey == mapped[0].cacheKey }
+        ) {
+            for (i in mapped.indices) {
+                val candidate = mapped[i]
+                if (candidate !is MutableRemoteValue<*>) {
+                    return candidate
+                }
+            }
+        }
+
+        val stringArray = RemoteStringArray(mapped)
 
         return RemoteString(
             constantValueOrNull = null,
@@ -302,6 +319,7 @@ internal enum class EnumOperationKey : RemoteOperation {
  *
  * @param intValue The [RemoteInt] representing the enum ordinal.
  * @param enumEntries The [EnumEntries] containing all values of the enum.
+ * @return A [RemoteEnum] backed by [intValue] and [enumEntries].
  */
 public fun <T : Enum<T>> RemoteEnum(
     intValue: RemoteInt,
@@ -340,6 +358,7 @@ public inline fun <reified T : Enum<T>> RemoteEnum(value: T): RemoteEnum<T> =
  */
 @Stable
 public sealed interface MutableRemoteEnum<T : Enum<T>> : RemoteEnum<T>, MutableRemoteValue<T> {
+    /** The underlying [MutableRemoteInt] storing the enum ordinal. */
     public val remoteInt: MutableRemoteInt
 
     @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -381,10 +400,40 @@ private class MutableRemoteEnumImpl<T : Enum<T>>(
 }
 
 /**
+ * Reports whether [ordinal] is statically guaranteed to evaluate within `0 until size`, so
+ * bypassing `textLookup` cannot suppress an out-of-bounds `ArrayIndexOutOfBoundsException`.
+ */
+private fun isOrdinalProvablyInBounds(ordinal: RemoteInt, size: Int): Boolean {
+    if (size <= 0) return false
+    ordinal.constantValueOrNull?.let {
+        return it in 0 until size
+    }
+    if (ordinal is RemoteIntSelect && ordinal.hasConstantBranches) {
+        return ordinal.ifTrue.constantValueOrNull!! in 0 until size &&
+            ordinal.ifFalse.constantValueOrNull!! in 0 until size
+    }
+    BooleanPeepholes.tryUnwrapFromRemoteInt(ordinal)?.let { bool ->
+        if (BooleanPeepholes.isCanonicalBoolean(bool) && size >= 2) return true
+    }
+    val key = ordinal.cacheKey
+    if (
+        key is RemoteOperationCacheKey &&
+            key.op == RemoteIntOperationKey.Clamp &&
+            key.args.size == 3
+    ) {
+        val lo = (key.args[0] as? RemoteConstantCacheKey)?.value as? Int
+        val hi = (key.args[1] as? RemoteConstantCacheKey)?.value as? Int
+        if (lo != null && hi != null && lo <= hi && lo >= 0 && hi < size) return true
+    }
+    return false
+}
+
+/**
  * Creates a [MutableRemoteEnum] backed by [remoteInt] and [enumEntries].
  *
  * @param remoteInt The [MutableRemoteInt] representing the mutable enum ordinal.
  * @param enumEntries The [EnumEntries] containing all values of the enum.
+ * @return A [MutableRemoteEnum] backed by [remoteInt] and [enumEntries].
  */
 @RememberInComposition
 public fun <T : Enum<T>> MutableRemoteEnum(

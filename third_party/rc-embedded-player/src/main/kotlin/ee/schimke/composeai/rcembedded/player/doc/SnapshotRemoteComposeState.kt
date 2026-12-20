@@ -22,7 +22,10 @@ import android.graphics.Bitmap
 import androidx.collection.IntSet
 import androidx.collection.emptyIntSet
 import androidx.compose.remote.core.RemoteComposeState
+import androidx.compose.remote.core.VariableSupport
 import androidx.compose.remote.core.operations.BitmapData
+import androidx.compose.remote.core.operations.MapRcDocVariables
+import androidx.compose.remote.core.operations.layout.managers.RcDocLayout
 import androidx.compose.remote.core.operations.utilities.ArrayAccess
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -70,6 +73,16 @@ internal class SnapshotRemoteComposeState : RemoteComposeState() {
      */
     internal var streamFloatIds: IntSet = emptyIntSet()
 
+    override fun listenToVar(id: Int, variableSupport: VariableSupport) {
+        // RcPlayerRcDoc manages child documents and variable mappings reactively in Compose;
+        // skipping core listener registration prevents CoreDocument.updateVariables from parsing a
+        // phantom child copy or overwriting mapped variables with stale defaults.
+        if (variableSupport is RcDocLayout || variableSupport is MapRcDocVariables) {
+            return
+        }
+        super.listenToVar(id, variableSupport)
+    }
+
     // --- Float ---
     override fun getFloat(id: Int): Float {
         if (streamFloatIds.contains(id)) return super.getFloat(id)
@@ -77,6 +90,7 @@ internal class SnapshotRemoteComposeState : RemoteComposeState() {
     }
 
     override fun cacheFloat(id: Int, item: Float) {
+        if (overriddenFloats[id] == true) return
         super.cacheFloat(id, item)
         if (streamFloatIds.contains(id)) return
         floats[id] = super.getFloat(id)
@@ -84,6 +98,7 @@ internal class SnapshotRemoteComposeState : RemoteComposeState() {
     }
 
     override fun updateFloat(id: Int, value: Float) {
+        if (overriddenFloats[id] == true) return
         if (streamFloatIds.contains(id)) {
             super.updateFloat(id, value)
             return
@@ -137,6 +152,7 @@ internal class SnapshotRemoteComposeState : RemoteComposeState() {
     }
 
     override fun updateInteger(id: Int, value: Int) {
+        if (overriddenIntegers[id] == true) return
         val old = integers[id]
         super.updateInteger(id, value)
         val new = super.getInteger(id)
@@ -188,6 +204,7 @@ internal class SnapshotRemoteComposeState : RemoteComposeState() {
     }
 
     override fun updateColor(id: Int, color: Int) {
+        if (overriddenColors[id] == true) return
         val old = colors[id]
         super.updateColor(id, color)
         val new = super.getColor(id)
@@ -231,12 +248,14 @@ internal class SnapshotRemoteComposeState : RemoteComposeState() {
     }
 
     override fun cacheData(id: Int, item: Any) {
+        if (overriddenData[id] == true) return
         updateBitmapDimensions(id, item)
         super.cacheData(id, item)
         data[id] = item
     }
 
     override fun updateData(id: Int, item: Any) {
+        if (overriddenData[id] == true) return
         // Mirror into the snapshot-backed map like cacheData/overrideData: loadText (and any
         // other update of an *existing* data id) goes through here, and without the mirror the
         // stale snapshot entry keeps being served and nothing recomposes — the update would not

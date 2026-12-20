@@ -82,7 +82,9 @@ struct ParsedPath {
     if sourceReferences(where: isTarget) { return true }
     var index = 0
     while index < words.count {
-      guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else { return false }
+      // The same command encodings `wordData` accepts: AndroidX reads a command from any word's
+      // low 22 bits, NaN-boxed or not.
+      let command = pathCommand(ofWord: words[index])
       index += 1
       let padding: Int
       let argumentCount: Int
@@ -106,9 +108,12 @@ struct ParsedPath {
         padding = 0
         argumentCount = 0
       case NativeSwiftPathCommand.done:
-        return false
+        padding = 0
+        argumentCount = 0
       default:
-        return false
+        // From a word that names no command, `wordData` resolves every variable word that
+        // follows, as AndroidX's `PathData.updateVariables` does.
+        return words[index...].contains { isPathVariableWord($0) && matches($0) }
       }
       index += padding
       guard index + argumentCount <= words.count else { return false }
@@ -183,19 +188,25 @@ struct ParsedPath {
 
   /// `words` as `data(values:)` returns them. The walk is structural, as `references(where:)`'s
   /// is, so an argument that names a variable in the command tokens' id range is still resolved.
+  ///
+  /// From the first word that is not a command AndroidX knows, the rest is read as AndroidX's
+  /// `PathData.updateVariables` reads every word: variables resolved, everything else kept as
+  /// written. AndroidX never walks the commands to resolve a path, so a path that is not
+  /// well-formed still tweens word by word; only drawing it stops at the word it cannot read.
   private func wordData(values: [Int: Float]) throws -> [Float] {
     var data: [Float] = []
     data.reserveCapacity(words.count)
     var index = 0
     while index < words.count {
       let writer = origin(ofWord: index)
-      guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else {
-        throw NativeSwiftCoreError.malformed(
-          offset: writer.offset, reason: "Path command is not encoded")
-      }
+      let command = pathCommand(ofWord: words[index])
       guard let argumentCount = Self.dataArgumentCount(command) else {
-        throw NativeSwiftCoreError.unsupported(
-          opcode: writer.opcode, offset: writer.offset, reason: "path command \(command)")
+        data.append(
+          contentsOf: words[index...].map { word in
+            isPathVariableWord(word)
+              ? NativeSwiftFloatExpression.resolve(word, values: values) : Float(bitPattern: word)
+          })
+        return data
       }
       data.append(Float(bitPattern: pathCommandWord(command)))
       index += 1
@@ -226,20 +237,16 @@ struct ParsedPath {
 
   /// Path data turned into elements as AndroidX's `FloatsToPath.genPath` reads it: the two
   /// padding words after a line or curve token skipped, and `DONE` passed over rather than ending
-  /// the path. A failure is reported against the operation at `offset`.
+  /// the path. A word that names no command ends the path where it stands: `genPath` logs it and
+  /// never moves past it. A failure is reported against the operation at `offset`.
   static func elements(fromData data: [Float], opcode: Int, offset: Int) throws
     -> [NativeSwiftPathElementSnapshot]
   {
     var result: [NativeSwiftPathElementSnapshot] = []
     var index = 0
     while index < data.count {
-      guard let command = NativeSwiftFloatExpression.referenceID(data[index].bitPattern) else {
-        throw NativeSwiftCoreError.malformed(offset: offset, reason: "Path command is not encoded")
-      }
-      guard let argumentCount = dataArgumentCount(command) else {
-        throw NativeSwiftCoreError.unsupported(
-          opcode: opcode, offset: offset, reason: "path command \(command)")
-      }
+      let command = pathCommand(ofWord: data[index].bitPattern)
+      guard let argumentCount = dataArgumentCount(command) else { return result }
       guard index + 1 + argumentCount <= data.count else {
         throw NativeSwiftCoreError.malformed(offset: offset, reason: "Truncated path data")
       }
@@ -273,10 +280,7 @@ struct ParsedPath {
     }
     while index < words.count {
       commandIndex = index
-      guard let command = NativeSwiftFloatExpression.referenceID(words[index]) else {
-        throw NativeSwiftCoreError.malformed(
-          offset: origin(ofWord: index).offset, reason: "Path command is not encoded")
-      }
+      let command = pathCommand(ofWord: words[index])
       index += 1
       switch command {
       case NativeSwiftPathCommand.move:
@@ -301,9 +305,9 @@ struct ParsedPath {
         result.append(NativeSwiftPathElementSnapshot(kind: command, values: []))
       case NativeSwiftPathCommand.done: return result
       default:
-        let source = origin(ofWord: commandIndex)
-        throw NativeSwiftCoreError.unsupported(
-          opcode: source.opcode, offset: source.offset, reason: "path command \(command)")
+        // A word that names no command, NaN-boxed or not: AndroidX's `FloatsToPath.genPath` logs
+        // it and never moves past it, so nothing after it reaches the path.
+        return result
       }
     }
     return result
@@ -960,6 +964,26 @@ struct NativeSwiftPathMeasure {
     return result
   }
 
+  /// `SkPathMeasure::getPosTan`: the point at `distance` along the contour and the unit tangent
+  /// there, the distance clamped to the contour. Nil when the contour has no length or the
+  /// distance is not a number, where the reference's call fails.
+  func positionAndTangent(atDistance distance: Float)
+    -> (x: Float, y: Float, cosine: Float, sine: Float)?
+  {
+    guard !segments.isEmpty, total > 0, !distance.isNaN else { return nil }
+    let located = locate(min(max(Double(distance), 0), total))
+    let segment = segments[located.segment]
+    let point = Self.position(segment, located.t)
+    let direction = Self.tangent(segment, located.t)
+    let magnitude = hypot(direction.x, direction.y)
+    let cosine = magnitude > 0 ? direction.x / magnitude : 1
+    let sine = magnitude > 0 ? direction.y / magnitude : 0
+    let result = (x: Float(point.x), y: Float(point.y), cosine: Float(cosine), sine: Float(sine))
+    guard result.x.isFinite, result.y.isFinite, result.cosine.isFinite, result.sine.isFinite
+    else { return nil }
+    return result
+  }
+
   /// `AndroidPaintContext.matrixFromPath`: the matrix `PathMeasure.getMatrix` gives at
   /// `(length * fraction) % length`, in `NativeSwiftDrawKind.matrixFromPath`'s value order. It
   /// rotates onto the tangent for `NativeSwiftMatrixFromPathFlag.tangent`, then translates to the
@@ -991,5 +1015,73 @@ struct NativeSwiftPathMeasure {
       result[5] = Float(point.y)
     }
     return result.allSatisfy(\.isFinite) ? result : identity
+  }
+}
+
+
+/// One glyph `DrawTextOnPath` places: where its origin goes and which way its baseline runs.
+public struct NativeSwiftPathGlyph: Sendable, Equatable {
+  /// The x the glyph's origin, the left end of its baseline, moves to.
+  public let x: Float
+  /// The y the glyph's origin moves to.
+  public let y: Float
+  /// The baseline's direction, the path's tangent at the glyph: radians clockwise from the x axis
+  /// in y-down coordinates, as `CGContext.rotate(by:)` takes it.
+  public let rotationRadians: Float
+}
+
+/// The layout of one `DrawTextOnPath`'s string along its path.
+///
+/// AndroidX `DrawTextOnPath.paint` calls `Canvas.drawTextOnPath(text, path, hOffset, vOffset)`.
+/// Android's renderer (`SkiaCanvas::drawLayoutOnPath`) measures the path's first contour and moves
+/// each glyph rigidly: it samples the contour at the glyph's centre, `hOffset` plus the glyph's x
+/// plus half its advance, turns the glyph onto the tangent there, and sets its origin half an
+/// advance back along that tangent and `vOffset` along the normal. Hosts typeset and draw; the
+/// places are decided here.
+public struct NativeSwiftTextOnPath: Sendable {
+  private let measure: NativeSwiftPathMeasure
+  /// The distance along the path the string starts at.
+  public let horizontalOffset: Float
+  /// The distance from the path the baseline sits at, positive below a left-to-right path.
+  public let verticalOffset: Float
+
+  /// The layout of a `NativeSwiftDrawKind.textOnPath` command, whose values are the horizontal
+  /// then the vertical offset. Nil for any other command.
+  public init?(drawing command: NativeSwiftDrawCommandSnapshot) {
+    guard command.kind == NativeSwiftDrawKind.textOnPath else { return nil }
+    self.init(
+      path: command.path, horizontalOffset: command.values.first ?? 0,
+      verticalOffset: command.values.dropFirst().first ?? 0)
+  }
+
+  init(path: [NativeSwiftPathElementSnapshot], horizontalOffset: Float, verticalOffset: Float) {
+    measure = NativeSwiftPathMeasure(path)
+    self.horizontalOffset = horizontalOffset
+    self.verticalOffset = verticalOffset
+  }
+
+  /// Places glyphs whose origins sit at `lineOffsets` along their typeset line and which are
+  /// `advances` wide, as `SkiaCanvas::drawLayoutOnPath` places them: sampled at the glyph's centre
+  /// (`SkPathMeasure::getPosTan` clamps that distance to the contour), with the origin half an
+  /// advance back along the tangent. Where the path cannot be sampled at all (it has no length),
+  /// the reference keeps the glyph unrotated at the distance, and so does this.
+  ///
+  /// - Parameters:
+  ///   - lineOffsets: Each glyph's x on its line, in visual order.
+  ///   - advances: Each glyph's advance, in the same order.
+  public func glyphs(lineOffsets: [Float], advances: [Float]) -> [NativeSwiftPathGlyph] {
+    zip(lineOffsets, advances).map { offset, advance in
+      let halfWidth = advance / 2
+      let distance = horizontalOffset + offset + halfWidth
+      // `getPosTan` failing leaves pos (distance, vOffset) and tangent (1, 0), which the
+      // reference then transforms like any other sample.
+      let place =
+        measure.positionAndTangent(atDistance: distance)
+        ?? (x: distance, y: verticalOffset, cosine: 1, sine: 0)
+      return NativeSwiftPathGlyph(
+        x: place.x - verticalOffset * place.sine - halfWidth * place.cosine,
+        y: place.y + verticalOffset * place.cosine - halfWidth * place.sine,
+        rotationRadians: atan2(place.sine, place.cosine))
+    }
   }
 }

@@ -26,6 +26,9 @@ internal expect object RcTracePlatform {
   fun instant(category: String, name: String)
 
   fun counter(category: String, name: String, value: Long)
+
+  /** An instant carrying a frame's reason, wall-clock time and id; see [RcTrace.frame]. */
+  fun frame(category: String, name: String, reason: String, epochMillis: Long, frameId: Long)
 }
 
 /**
