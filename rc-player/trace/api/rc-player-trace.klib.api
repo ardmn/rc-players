@@ -6,6 +6,89 @@
 // - Show declarations: true
 
 // Library unique name: <ee.schimke.composeai:rc-player-trace>
+abstract fun interface ee.schimke.composeai.rcplayer.trace/RcTraceClock { // ee.schimke.composeai.rcplayer.trace/RcTraceClock|null[0]
+    abstract fun nanoTime(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceClock.nanoTime|nanoTime(){}[0]
+}
+
+final class ee.schimke.composeai.rcplayer.trace/RcFrameStats { // ee.schimke.composeai.rcplayer.trace/RcFrameStats|null[0]
+    constructor <init>() // ee.schimke.composeai.rcplayer.trace/RcFrameStats.<init>|<init>(){}[0]
+
+    final var bitmapUploads // ee.schimke.composeai.rcplayer.trace/RcFrameStats.bitmapUploads|{}bitmapUploads[0]
+        final fun <get-bitmapUploads>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.bitmapUploads.<get-bitmapUploads>|<get-bitmapUploads>(){}[0]
+        final fun <set-bitmapUploads>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.bitmapUploads.<set-bitmapUploads>|<set-bitmapUploads>(kotlin.Int){}[0]
+    final var drawCommands // ee.schimke.composeai.rcplayer.trace/RcFrameStats.drawCommands|{}drawCommands[0]
+        final fun <get-drawCommands>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.drawCommands.<get-drawCommands>|<get-drawCommands>(){}[0]
+        final fun <set-drawCommands>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.drawCommands.<set-drawCommands>|<set-drawCommands>(kotlin.Int){}[0]
+    final var exprsEvaluated // ee.schimke.composeai.rcplayer.trace/RcFrameStats.exprsEvaluated|{}exprsEvaluated[0]
+        final fun <get-exprsEvaluated>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.exprsEvaluated.<get-exprsEvaluated>|<get-exprsEvaluated>(){}[0]
+        final fun <set-exprsEvaluated>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.exprsEvaluated.<set-exprsEvaluated>|<set-exprsEvaluated>(kotlin.Int){}[0]
+    final var namedValueWrites // ee.schimke.composeai.rcplayer.trace/RcFrameStats.namedValueWrites|{}namedValueWrites[0]
+        final fun <get-namedValueWrites>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.namedValueWrites.<get-namedValueWrites>|<get-namedValueWrites>(){}[0]
+        final fun <set-namedValueWrites>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.namedValueWrites.<set-namedValueWrites>|<set-namedValueWrites>(kotlin.Int){}[0]
+    final var offscreenAllocs // ee.schimke.composeai.rcplayer.trace/RcFrameStats.offscreenAllocs|{}offscreenAllocs[0]
+        final fun <get-offscreenAllocs>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.offscreenAllocs.<get-offscreenAllocs>|<get-offscreenAllocs>(){}[0]
+        final fun <set-offscreenAllocs>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.offscreenAllocs.<set-offscreenAllocs>|<set-offscreenAllocs>(kotlin.Int){}[0]
+    final var opsExecuted // ee.schimke.composeai.rcplayer.trace/RcFrameStats.opsExecuted|{}opsExecuted[0]
+        final fun <get-opsExecuted>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.opsExecuted.<get-opsExecuted>|<get-opsExecuted>(){}[0]
+        final fun <set-opsExecuted>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.opsExecuted.<set-opsExecuted>|<set-opsExecuted>(kotlin.Int){}[0]
+    final var textMeasureMisses // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasureMisses|{}textMeasureMisses[0]
+        final fun <get-textMeasureMisses>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasureMisses.<get-textMeasureMisses>|<get-textMeasureMisses>(){}[0]
+        final fun <set-textMeasureMisses>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasureMisses.<set-textMeasureMisses>|<set-textMeasureMisses>(kotlin.Int){}[0]
+    final var textMeasures // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasures|{}textMeasures[0]
+        final fun <get-textMeasures>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasures.<get-textMeasures>|<get-textMeasures>(){}[0]
+        final fun <set-textMeasures>(kotlin/Int) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasures.<set-textMeasures>|<set-textMeasures>(kotlin.Int){}[0]
+
+    final fun endFrame() // ee.schimke.composeai.rcplayer.trace/RcFrameStats.endFrame|endFrame(){}[0]
+    final fun textMeasured(kotlin/Any) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.textMeasured|textMeasured(kotlin.Any){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion|null[0]
+        final const val BITMAP_UPLOADS // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.BITMAP_UPLOADS|{}BITMAP_UPLOADS[0]
+            final fun <get-BITMAP_UPLOADS>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.BITMAP_UPLOADS.<get-BITMAP_UPLOADS>|<get-BITMAP_UPLOADS>(){}[0]
+        final const val DRAW_COMMANDS // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.DRAW_COMMANDS|{}DRAW_COMMANDS[0]
+            final fun <get-DRAW_COMMANDS>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.DRAW_COMMANDS.<get-DRAW_COMMANDS>|<get-DRAW_COMMANDS>(){}[0]
+        final const val EXPRS_EVALUATED // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.EXPRS_EVALUATED|{}EXPRS_EVALUATED[0]
+            final fun <get-EXPRS_EVALUATED>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.EXPRS_EVALUATED.<get-EXPRS_EVALUATED>|<get-EXPRS_EVALUATED>(){}[0]
+        final const val NAMED_VALUE_WRITES // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.NAMED_VALUE_WRITES|{}NAMED_VALUE_WRITES[0]
+            final fun <get-NAMED_VALUE_WRITES>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.NAMED_VALUE_WRITES.<get-NAMED_VALUE_WRITES>|<get-NAMED_VALUE_WRITES>(){}[0]
+        final const val OFFSCREEN_ALLOCS // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.OFFSCREEN_ALLOCS|{}OFFSCREEN_ALLOCS[0]
+            final fun <get-OFFSCREEN_ALLOCS>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.OFFSCREEN_ALLOCS.<get-OFFSCREEN_ALLOCS>|<get-OFFSCREEN_ALLOCS>(){}[0]
+        final const val OPS_EXECUTED // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.OPS_EXECUTED|{}OPS_EXECUTED[0]
+            final fun <get-OPS_EXECUTED>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.OPS_EXECUTED.<get-OPS_EXECUTED>|<get-OPS_EXECUTED>(){}[0]
+        final const val TEXT_MEASURES // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.TEXT_MEASURES|{}TEXT_MEASURES[0]
+            final fun <get-TEXT_MEASURES>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.TEXT_MEASURES.<get-TEXT_MEASURES>|<get-TEXT_MEASURES>(){}[0]
+        final const val TEXT_MEASURE_MISSES // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.TEXT_MEASURE_MISSES|{}TEXT_MEASURE_MISSES[0]
+            final fun <get-TEXT_MEASURE_MISSES>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.TEXT_MEASURE_MISSES.<get-TEXT_MEASURE_MISSES>|<get-TEXT_MEASURE_MISSES>(){}[0]
+
+        final var current // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.current|{}current[0]
+            final fun <get-current>(): ee.schimke.composeai.rcplayer.trace/RcFrameStats? // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.current.<get-current>|<get-current>(){}[0]
+            final fun <set-current>(ee.schimke.composeai.rcplayer.trace/RcFrameStats?) // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.current.<set-current>|<set-current>(ee.schimke.composeai.rcplayer.trace.RcFrameStats?){}[0]
+
+        final inline fun <#A2: kotlin/Any?> counting(ee.schimke.composeai.rcplayer.trace/RcFrameStats?, kotlin/Function0<#A2>): #A2 // ee.schimke.composeai.rcplayer.trace/RcFrameStats.Companion.counting|counting(ee.schimke.composeai.rcplayer.trace.RcFrameStats?;kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample { // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Long, kotlin/Long) // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+
+    final val category // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.category|{}category[0]
+        final fun <get-category>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.category.<get-category>|<get-category>(){}[0]
+    final val name // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.name.<get-name>|<get-name>(){}[0]
+    final val timeNanos // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.timeNanos|{}timeNanos[0]
+        final fun <get-timeNanos>(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.timeNanos.<get-timeNanos>|<get-timeNanos>(){}[0]
+    final val value // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.value|{}value[0]
+        final fun <get-value>(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.value.<get-value>|<get-value>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.component1|component1(){}[0]
+    final fun component2(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ...): ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.copy|copy(kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample.toString|toString(){}[0]
+}
+
 final class ee.schimke.composeai.rcplayer.trace/RcTraceEvent { // ee.schimke.composeai.rcplayer.trace/RcTraceEvent|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/Long, kotlin/Long) // ee.schimke.composeai.rcplayer.trace/RcTraceEvent.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;kotlin.Long){}[0]
 
@@ -28,15 +111,40 @@ final class ee.schimke.composeai.rcplayer.trace/RcTraceEvent { // ee.schimke.com
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceEvent.toString|toString(){}[0]
 }
 
+final class ee.schimke.composeai.rcplayer.trace/RcTraceFrame { // ee.schimke.composeai.rcplayer.trace/RcTraceFrame|null[0]
+    constructor <init>(kotlin/Long, kotlin/String, kotlin/Long, kotlin/Long) // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.<init>|<init>(kotlin.Long;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+
+    final val epochMillis // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.epochMillis|{}epochMillis[0]
+        final fun <get-epochMillis>(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.epochMillis.<get-epochMillis>|<get-epochMillis>(){}[0]
+    final val frameId // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.frameId|{}frameId[0]
+        final fun <get-frameId>(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.frameId.<get-frameId>|<get-frameId>(){}[0]
+    final val reason // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.reason.<get-reason>|<get-reason>(){}[0]
+    final val timeNanos // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.timeNanos|{}timeNanos[0]
+        final fun <get-timeNanos>(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.timeNanos.<get-timeNanos>|<get-timeNanos>(){}[0]
+
+    final fun component1(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.component1|component1(){}[0]
+    final fun component2(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.component4|component4(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ...): ee.schimke.composeai.rcplayer.trace/RcTraceFrame // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.copy|copy(kotlin.Long;kotlin.String;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceFrame.toString|toString(){}[0]
+}
+
 final class ee.schimke.composeai.rcplayer.trace/RcTraceRecorder { // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder|null[0]
-    constructor <init>(kotlin/Int = ...) // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.<init>|<init>(kotlin.Int){}[0]
+    constructor <init>(kotlin/Int = ..., ee.schimke.composeai.rcplayer.trace/RcTraceClock? = ...) // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcplayer.trace.RcTraceClock?){}[0]
 
     final var droppedEvents // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.droppedEvents|{}droppedEvents[0]
         final fun <get-droppedEvents>(): kotlin/Int // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.droppedEvents.<get-droppedEvents>|<get-droppedEvents>(){}[0]
 
+    final fun counterSamples(): kotlin.collections/List<ee.schimke.composeai.rcplayer.trace/RcTraceCounterSample> // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.counterSamples|counterSamples(){}[0]
     final fun counters(): kotlin.collections/Map<kotlin/String, kotlin/Long> // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.counters|counters(){}[0]
     final fun elapsedNanos(): kotlin/Long // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.elapsedNanos|elapsedNanos(){}[0]
     final fun events(): kotlin.collections/List<ee.schimke.composeai.rcplayer.trace/RcTraceEvent> // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.events|events(){}[0]
+    final fun frames(): kotlin.collections/List<ee.schimke.composeai.rcplayer.trace/RcTraceFrame> // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.frames|frames(){}[0]
+    final fun instants(): kotlin.collections/List<ee.schimke.composeai.rcplayer.trace/RcTraceEvent> // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.instants|instants(){}[0]
     final fun reset() // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.reset|reset(){}[0]
     final fun summary(): kotlin.collections/List<ee.schimke.composeai.rcplayer.trace/RcTraceSectionStats> // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.summary|summary(){}[0]
     final fun toChromeTraceJson(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTraceRecorder.toChromeTraceJson|toChromeTraceJson(kotlin.String){}[0]
@@ -78,7 +186,35 @@ final class ee.schimke.composeai.rcplayer.trace/RcTraceSectionStats { // ee.schi
 
 final class ee.schimke.composeai.rcplayer.trace/RcTraceSpan // ee.schimke.composeai.rcplayer.trace/RcTraceSpan|null[0]
 
+final object ee.schimke.composeai.rcplayer.trace/RcFrameReason { // ee.schimke.composeai.rcplayer.trace/RcFrameReason|null[0]
+    final const val CONTINUOUS // ee.schimke.composeai.rcplayer.trace/RcFrameReason.CONTINUOUS|{}CONTINUOUS[0]
+        final fun <get-CONTINUOUS>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.CONTINUOUS.<get-CONTINUOUS>|<get-CONTINUOUS>(){}[0]
+    final const val EXTERNAL // ee.schimke.composeai.rcplayer.trace/RcFrameReason.EXTERNAL|{}EXTERNAL[0]
+        final fun <get-EXTERNAL>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.EXTERNAL.<get-EXTERNAL>|<get-EXTERNAL>(){}[0]
+    final const val FIRST // ee.schimke.composeai.rcplayer.trace/RcFrameReason.FIRST|{}FIRST[0]
+        final fun <get-FIRST>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.FIRST.<get-FIRST>|<get-FIRST>(){}[0]
+    final const val FLOAT_ANIMATION // ee.schimke.composeai.rcplayer.trace/RcFrameReason.FLOAT_ANIMATION|{}FLOAT_ANIMATION[0]
+        final fun <get-FLOAT_ANIMATION>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.FLOAT_ANIMATION.<get-FLOAT_ANIMATION>|<get-FLOAT_ANIMATION>(){}[0]
+    final const val MINUTE_TICK // ee.schimke.composeai.rcplayer.trace/RcFrameReason.MINUTE_TICK|{}MINUTE_TICK[0]
+        final fun <get-MINUTE_TICK>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.MINUTE_TICK.<get-MINUTE_TICK>|<get-MINUTE_TICK>(){}[0]
+    final const val NAMED_VALUE // ee.schimke.composeai.rcplayer.trace/RcFrameReason.NAMED_VALUE|{}NAMED_VALUE[0]
+        final fun <get-NAMED_VALUE>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.NAMED_VALUE.<get-NAMED_VALUE>|<get-NAMED_VALUE>(){}[0]
+    final const val NEXT_FRAME // ee.schimke.composeai.rcplayer.trace/RcFrameReason.NEXT_FRAME|{}NEXT_FRAME[0]
+        final fun <get-NEXT_FRAME>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.NEXT_FRAME.<get-NEXT_FRAME>|<get-NEXT_FRAME>(){}[0]
+    final const val REPAINT // ee.schimke.composeai.rcplayer.trace/RcFrameReason.REPAINT|{}REPAINT[0]
+        final fun <get-REPAINT>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.REPAINT.<get-REPAINT>|<get-REPAINT>(){}[0]
+    final const val SECOND_TICK // ee.schimke.composeai.rcplayer.trace/RcFrameReason.SECOND_TICK|{}SECOND_TICK[0]
+        final fun <get-SECOND_TICK>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.SECOND_TICK.<get-SECOND_TICK>|<get-SECOND_TICK>(){}[0]
+    final const val WAKE_INTERVAL // ee.schimke.composeai.rcplayer.trace/RcFrameReason.WAKE_INTERVAL|{}WAKE_INTERVAL[0]
+        final fun <get-WAKE_INTERVAL>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.WAKE_INTERVAL.<get-WAKE_INTERVAL>|<get-WAKE_INTERVAL>(){}[0]
+
+    final fun wakeName(kotlin/String): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcFrameReason.wakeName|wakeName(kotlin.String){}[0]
+}
+
 final object ee.schimke.composeai.rcplayer.trace/RcTrace { // ee.schimke.composeai.rcplayer.trace/RcTrace|null[0]
+    final const val FRAME_NAME // ee.schimke.composeai.rcplayer.trace/RcTrace.FRAME_NAME|{}FRAME_NAME[0]
+        final fun <get-FRAME_NAME>(): kotlin/String // ee.schimke.composeai.rcplayer.trace/RcTrace.FRAME_NAME.<get-FRAME_NAME>|<get-FRAME_NAME>(){}[0]
+
     final var recorder // ee.schimke.composeai.rcplayer.trace/RcTrace.recorder|{}recorder[0]
         final fun <get-recorder>(): ee.schimke.composeai.rcplayer.trace/RcTraceRecorder? // ee.schimke.composeai.rcplayer.trace/RcTrace.recorder.<get-recorder>|<get-recorder>(){}[0]
         final fun <set-recorder>(ee.schimke.composeai.rcplayer.trace/RcTraceRecorder?) // ee.schimke.composeai.rcplayer.trace/RcTrace.recorder.<set-recorder>|<set-recorder>(ee.schimke.composeai.rcplayer.trace.RcTraceRecorder?){}[0]
@@ -86,6 +222,7 @@ final object ee.schimke.composeai.rcplayer.trace/RcTrace { // ee.schimke.compose
     final fun begin(kotlin/String, kotlin/String): ee.schimke.composeai.rcplayer.trace/RcTraceSpan? // ee.schimke.composeai.rcplayer.trace/RcTrace.begin|begin(kotlin.String;kotlin.String){}[0]
     final fun counter(kotlin/String, kotlin/String, kotlin/Long) // ee.schimke.composeai.rcplayer.trace/RcTrace.counter|counter(kotlin.String;kotlin.String;kotlin.Long){}[0]
     final fun end(ee.schimke.composeai.rcplayer.trace/RcTraceSpan?) // ee.schimke.composeai.rcplayer.trace/RcTrace.end|end(ee.schimke.composeai.rcplayer.trace.RcTraceSpan?){}[0]
+    final fun frame(kotlin/String, kotlin/Long, kotlin/Long) // ee.schimke.composeai.rcplayer.trace/RcTrace.frame|frame(kotlin.String;kotlin.Long;kotlin.Long){}[0]
     final fun instant(kotlin/String, kotlin/String) // ee.schimke.composeai.rcplayer.trace/RcTrace.instant|instant(kotlin.String;kotlin.String){}[0]
     final fun isEnabled(kotlin/String): kotlin/Boolean // ee.schimke.composeai.rcplayer.trace/RcTrace.isEnabled|isEnabled(kotlin.String){}[0]
 }

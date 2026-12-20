@@ -306,6 +306,17 @@ include(":rc-player-baselineprofile")
 
 project(":rc-player-baselineprofile").projectDir = file("rc-player/baselineprofile/generator")
 
+// On-device comparison of the runtime player and both ahead-of-time modes: an app that plays the
+// same documents each way, and the macrobenchmarks (and baseline profile generator) that drive it.
+// Neither is published. See rc-player/aot-benchmark/README.md.
+include(":rc-player-aot-benchmark-app")
+
+project(":rc-player-aot-benchmark-app").projectDir = file("rc-player/aot-benchmark/app")
+
+include(":rc-player-aot-benchmark")
+
+project(":rc-player-aot-benchmark").projectDir = file("rc-player/aot-benchmark/macrobenchmark")
+
 // The conformance lane: scores a player against the AndroidX RemoteCompose conformance corpus and
 // writes the scorecard. Root-level rather than under `rc-player/` because it measures every lane in
 // the repository, the vendored comparison players included, and belongs to none of them.
@@ -396,6 +407,22 @@ include(":rc-codegen")
 
 project(":rc-codegen").projectDir = file("rc-codegen")
 
+// Ahead-of-time `.rc` documents: the build-time compiler that turns a document into a Kotlin player
+// function, the Gradle plugin that runs it in another project's build (both published), and the
+// sample that compiles corpus documents with it and measures the options (not published). See
+// docs/design/RC_AOT_PLAYER.md.
+include(":rc-player-aot")
+
+project(":rc-player-aot").projectDir = file("rc-player/aot")
+
+include(":rc-player-aot-gradle-plugin")
+
+project(":rc-player-aot-gradle-plugin").projectDir = file("rc-player/aot-gradle-plugin")
+
+include(":rc-player-aot-sample")
+
+project(":rc-player-aot-sample").projectDir = file("rc-player/aot-sample")
+
 // Snapshot the project paths that carry ktfmt (every project except the root, which applies no
 // convention plugin) for the root build's `ktfmtCheckAll` / `ktfmtFormatAll` aggregate tasks. We
 // gather the paths here in settings — where every project is already known — and hand them to the
@@ -415,3 +442,4 @@ val ktfmtProjectPaths = buildList {
 }
 
 System.setProperty("composeai.ktfmtProjectPaths", ktfmtProjectPaths.joinToString(","))
+

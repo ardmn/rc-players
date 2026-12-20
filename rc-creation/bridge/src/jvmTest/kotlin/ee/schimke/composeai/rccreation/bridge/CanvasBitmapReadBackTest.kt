@@ -5,6 +5,7 @@ import androidx.compose.remote.core.operations.FloatExpression
 import androidx.compose.remote.core.operations.TextData
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
+import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,7 +21,7 @@ class CanvasBitmapReadBackTest {
   fun aBitmapDrawnOnACanvasHasNoContentDescription() {
     val bytes = captureCanvasBytes {
       val bitmap = RemoteImageBitmap.createOffscreenRemoteBitmap(8, 8)
-      drawImage(bitmap, RemoteOffset(20f.rf, 10f.rf), null)
+      drawImage(bitmap, RemoteOffset(20f.rf, 10f.rf), RemotePaint())
       remoteCanvas.drawBitmap(bitmap, 1f.rf, 2f.rf, 30f.rf, 40f.rf, null)
     }
     val operations = androidxOperations(bytes)
@@ -33,7 +34,7 @@ class CanvasBitmapReadBackTest {
   fun aBitmapDrawnAtAPointHasARectangleOfItsSize() {
     val bytes = captureCanvasBytes {
       val bitmap = RemoteImageBitmap.createOffscreenRemoteBitmap(8, 8)
-      drawImage(bitmap, RemoteOffset(20f.rf, 10f.rf), null)
+      drawImage(bitmap, RemoteOffset(20f.rf, 10f.rf), RemotePaint())
     }
     val operations = androidxOperations(bytes)
     val draw = operations.only<DrawBitmap>()

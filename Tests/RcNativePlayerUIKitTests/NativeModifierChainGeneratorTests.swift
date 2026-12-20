@@ -4,7 +4,6 @@ import Foundation
 import ImageIO
 import RcNativePlayerTestDocuments
 import Testing
-import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
 @testable import RcNativePlayerUIKit
@@ -133,6 +132,9 @@ import UniformTypeIdentifiers
   /// The revision of a made-up manifest: `entry(for:)` does not read it.
   private static let anyRevision = "any revision"
 
+  /// The PNG uniform type identifier; `UTType.png` needs iOS 14 and the package supports iOS 13.
+  private static let pngTypeIdentifier = "public.png"
+
   /// A PNG of a `width`×`height` image, transparent or, when `opaque`, black.
   private static func blankPNG(width: Int, height: Int, opaque: Bool) throws -> Data {
     let colorSpace = try #require(CGColorSpace(name: CGColorSpace.sRGB))
@@ -146,7 +148,7 @@ import UniformTypeIdentifiers
     }
     let png = NSMutableData()
     let destination = try #require(
-      CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
+      CGImageDestinationCreateWithData(png, Self.pngTypeIdentifier as CFString, 1, nil))
     CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
     try #require(CGImageDestinationFinalize(destination))
     return png as Data

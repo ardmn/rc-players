@@ -19,10 +19,9 @@ removed on 2026-09-25; the CMP player (`rc-player/compose`) is this repository's
 - Paths:
   - `compose/remote/remote-player-compose/src/main/java/androidx/compose/remote/player/compose/embedded`
   - `compose/remote/remote-player-compose/src/main/java/androidx/compose/remote/player/compose/utils`
-- Commit: `cb8e6388acf70f4bc3af425c928a3f0761fb6478` (`androidx-main`, 2026-11-12). 1.0.0-alpha24
-  was cut one merge later, at `a9dc564e55c` (2026-11-12), the androidx-main merge alpha24 was cut from: its `remote-core`
-  and `remote-player-compose` `-sources.jar`s match that tree file for file (306/306, 104/104). The only change between the two, `fcdee239693`, is in
-  `remote-core` and `remote-creation`, so the copied sources are alpha24's either way.
+  - `compose/remote/remote-player-compose/src/main/java/androidx/compose/remote/player/compose/textinput/TextInputCompose.kt` (internal `RcTextInputField` called by `RcPlayerTextLayout` in `1.0.0-alpha26`)
+- Release: `androidx.compose.remote:remote-player-compose:1.0.0-alpha26` (`-sources.jar`, refreshed
+  from `1.0.0-alpha24` / `cb8e6388acf`).
 - License: Apache-2.0
 
 ## How the copy is made

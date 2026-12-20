@@ -16,9 +16,10 @@ on its own package, and normal builds only package the checked-in file
 ## Generating
 
 For now the profile comes from an emulator. `.github/workflows/baseline-profiles.yml` boots one
-(API 34), runs the generator and uploads the four profiles as the `baseline-profiles` artifact;
-commit its files over each library's `src/androidMain/generated/baselineProfiles/`. The workflow
-does not commit: a push made with its token would land without CI.
+(API 34), runs the generator and uploads the four profiles as the `baseline-profiles` artifact (and
+prints them as a base64 tarball in its log). It runs weekly on Sundays and on manual
+`workflow_dispatch`: when any profile differs from `main`, a follow-up job opens or refreshes the
+`agent/refresh-baseline-profiles` pull request and dispatches the required CI workflows on it.
 
 Locally, with an emulator or device on API 33+ (or rooted) connected:
 

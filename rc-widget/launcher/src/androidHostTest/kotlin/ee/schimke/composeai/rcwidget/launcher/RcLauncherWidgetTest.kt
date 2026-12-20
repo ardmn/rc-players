@@ -10,6 +10,7 @@ import androidx.compose.remote.creation.RemoteComposeWriter
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensity
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
+import androidx.compose.remote.creation.compose.capture.toRemoteProfile
 import androidx.compose.remote.creation.compose.layout.RemoteArrangement
 import androidx.compose.remote.creation.compose.layout.RemoteBox
 import androidx.compose.remote.creation.compose.layout.RemoteColumn
@@ -216,8 +217,8 @@ class RcLauncherWidgetTest {
       captureSingleRemoteDocument(
           context = context,
           creationDisplayInfo = RemoteCreationDisplayInfo(200, 100, 160),
-          remoteDensity = RemoteDensity.Host,
-          profile = widgetsProfile,
+          density = RemoteDensity.Host,
+          profile = widgetsProfile.toRemoteProfile(),
         ) {
           RemoteColumn(verticalArrangement = RemoteArrangement.spacedBy(10.rdp)) {
             RemoteText("one".rs)

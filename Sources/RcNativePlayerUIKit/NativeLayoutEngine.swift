@@ -85,6 +85,15 @@ struct NativeLayoutNode: Equatable {
   /// reference's `mHasCanvasLayoutContent`, which makes `CanvasLayout` fill every child to its
   /// content size instead of laying them out as a `BoxLayout`.
   var hasCanvasContent: Bool = false
+  /// The document's measure version; a node built by hand lays out as version 4 did.
+  var measureVersion: Int = NativeSwiftMeasureVersion.enforceConstraints
+  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates.
+  var layoutModifiers: [NativeSwiftLayoutModifier] = []
+  /// Whether a press handler answers on this component, so its layout keeps where each element of
+  /// its modifier chain sits (`NativeSwiftChainFrames`).
+  var hasPressRegions: Bool = false
+  /// The line an align-by modifier lines this component up by in a row or column.
+  var alignBy: CGFloat? = nil
 }
 
 extension NativeLayoutNode {
@@ -127,6 +136,10 @@ extension NativeLayoutNode {
     let isEnabled = snapshot.accessibility?.isEnabled ?? true
     acceptsPointerAction = hasSemantics && isEnabled && !snapshot.supportedGestures.isEmpty
     layoutComputes = snapshot.layoutComputes
+    measureVersion = snapshot.measureVersion
+    layoutModifiers = snapshot.layoutModifiers
+    hasPressRegions = !snapshot.pressRegions.isEmpty
+    alignBy = snapshot.alignBy.map { CGFloat($0) }
     hasCanvasContent =
       snapshot.kind == .canvas
       && snapshot.children.contains { child in
@@ -149,6 +162,10 @@ struct NativeLayoutContext: Equatable {
   /// `widthIn` / `heightIn` bounds — see `NativeDensityPolicy.dimensionConstraintScale`.
   var dimensionConstraintScale: CGFloat = 1
   var layoutDirection: NativeLayoutDirection = .leftToRight
+  /// Whether a document's measure version picks its layout. Off, every document lays out as
+  /// measure version 4 did; on, a version 5 document (the default) measures its modifier chains
+  /// compositionally — see `NativeCompositionalLayout.swift`.
+  var honoursMeasureVersion: Bool = false
 }
 
 /// Measurements a component has already answered, keyed on the exact constraint.
@@ -164,6 +181,11 @@ final class NativeLayoutSizeCache {
   }
 
   private var sizes: [Key: CGSize] = [:]
+  /// Measure version 5's measurements, keyed on their constraints and viewport.
+  var compositional: [NativeCompositionalKey: NativeCompositionalMeasurement] = [:]
+  /// The constraints this component's parent last measured it with, which its own arrangement
+  /// reuses under measure version 5.
+  var committed: NativeCompositionalKey?
 
   init() {}
 
@@ -177,6 +199,8 @@ final class NativeLayoutSizeCache {
 
   func removeAll() {
     sizes.removeAll(keepingCapacity: true)
+    compositional.removeAll(keepingCapacity: true)
+    committed = nil
   }
 }
 
@@ -209,6 +233,11 @@ struct NativeLayoutArrangement<Item: AnyObject> {
     let resetsAlpha: Bool
     /// A FitBox chose this component, ignoring its own visibility modifier.
     let isFitBoxAlternative: Bool
+    /// A compositional (measure version 5) container decided this: the renderer records it for
+    /// `NativeSwiftLayoutExitTracker`. The legacy engine leaves it false.
+    var isCompositional = false
+    /// The container hid the component (`OVERRIDE_GONE`), rather than its own visibility.
+    var isOverriddenGone = false
   }
 
   /// Applied in order; later changes to the same item win.
@@ -220,6 +249,13 @@ struct NativeLayoutArrangement<Item: AnyObject> {
   var scrollExtent: CGFloat? = nil
   /// What the layout measured of a scroll; nil when the container does not scroll.
   var scrollMeasurement: NativeSwiftScrollMeasurement? = nil
+  /// The container's content box in its own coordinate space, under measure version 5: where the
+  /// modifier chain left its content (padding, and the centring of a coerced size). Nil leaves it
+  /// at the padded bounds.
+  var contentFrame: CGRect? = nil
+  /// Where each element of the container's modifier chain sits, for its press regions, under
+  /// measure version 5 when it has any.
+  var chainFrames: NativeSwiftChainFrames? = nil
 }
 
 struct NativeLayoutEngine {
@@ -382,6 +418,9 @@ struct NativeLayoutEngine {
 
   /// The size `item` asks for within `available`, cached on the item.
   func preferredSize<Item: NativeLayoutItem>(of item: Item, in available: CGSize) -> CGSize {
+    if usesCompositionalMeasure(item.layoutNode) {
+      return compositionalMeasurement(of: item, .upTo(available)).size
+    }
     if Self.hasMutableContent(item) { return measure(item, in: available) }
     if let cached = item.layoutCache.size(for: available) { return cached }
     let size = measure(item, in: available)
@@ -699,6 +738,7 @@ struct NativeLayoutEngine {
   func arrange<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)
     -> NativeLayoutArrangement<Item>
   {
+    if usesCompositionalMeasure(item.layoutNode) { return arrangeCompositional(item, in: bounds) }
     var result = arrangeChildren(item, in: bounds)
     if let direction = item.layoutNode.scrollDirection {
       let lastChildVisibility = Self.lastLayoutChild(of: item)?.layoutNode.visibility
@@ -1142,6 +1182,7 @@ extension NativeLayoutEngine {
       let bounds = CGRect(origin: .zero, size: frame.size)
       prepareStructuralChildren(of: item, in: bounds)
       var extent: CGFloat?
+      var contentFrame = contentRect(of: node, in: bounds)
       if !Self.isStructural(node) {
         let arrangement = arrange(item, in: bounds)
         for change in arrangement.visibilityChanges {
@@ -1152,13 +1193,14 @@ extension NativeLayoutEngine {
           frames[ObjectIdentifier(placement.item)] = placement.frame
         }
         extent = arrangement.scrollExtent
+        if let frame = arrangement.contentFrame { contentFrame = frame }
       }
       let isHidden =
         ancestorIsHidden || (hidden[id] ?? (node.visibility == NativeSwiftVisibility.gone))
       output.append(
         NativeLayoutFrame(
           componentID: node.componentID, depth: depth, frame: frame,
-          contentFrame: contentRect(of: node, in: bounds), isHidden: isHidden,
+          contentFrame: contentFrame, isHidden: isHidden,
           scrollExtent: extent))
       for child in item.layoutChildren {
         visit(child, depth: depth + 1, ancestorIsHidden: isHidden)

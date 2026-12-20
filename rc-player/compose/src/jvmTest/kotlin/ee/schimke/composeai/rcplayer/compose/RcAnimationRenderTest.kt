@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -223,6 +224,7 @@ class RcAnimationRenderTest {
             enter = RcLayoutAnimation.FadeIn,
             exit = RcLayoutAnimation.SlideLeft,
             redWidth = 20f,
+            clickOnParent = true,
           ),
           Modifier.fillMaxSize(),
         )
@@ -288,44 +290,58 @@ class RcAnimationRenderTest {
     enter: RcLayoutAnimation,
     exit: RcLayoutAnimation,
     redWidth: Float,
+    clickOnParent: Boolean = false,
   ): RcDocument {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val hide = listOf(RcClickModifier, RcValueIntegerChangeAction(10, 0), end)
+    // An INVISIBLE component takes no press, so a test that hides one from there taps its parent.
+    val parent =
+      if (clickOnParent) {
+        listOf(
+          RcBoxLayout(5, -1, 1, 4),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        ) + hide + RcLayoutContent(6)
+      } else emptyList()
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
       listOf(
         RcIntegerConstant(10, initialVisibility),
         RcRootLayout(1),
         RcLayoutContent(2),
-        RcCanvasLayout(3, 30),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        RcAnimationSpec(
-          animationId = 1,
-          motionDurationMillis = RcFloatWord.literal(300f),
-          motionEasingType = 4,
-          visibilityDurationMillis = RcFloatWord.literal(300f),
-          visibilityEasingType = 4,
-          enterAnimation = enter,
-          exitAnimation = exit,
-        ),
-        RcVisibilityModifier(10),
-        RcClickModifier,
-        RcValueIntegerChangeAction(10, 0),
-        end,
-        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-        RcPaintData(listOf(4, 0xffff0000.toInt())),
-        RcDraw4(
-          RcOpcodes.DRAW_RECT,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(redWidth),
-          RcFloatWord.literal(20f),
-        ),
-        end,
-        end,
-        end,
-        end,
-      ),
+      ) +
+        parent +
+        listOf(
+          RcCanvasLayout(3, 30),
+          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+          RcAnimationSpec(
+            animationId = 1,
+            motionDurationMillis = RcFloatWord.literal(300f),
+            motionEasingType = 4,
+            visibilityDurationMillis = RcFloatWord.literal(300f),
+            visibilityEasingType = 4,
+            enterAnimation = enter,
+            exitAnimation = exit,
+          ),
+          RcVisibilityModifier(10),
+        ) +
+        (if (clickOnParent) emptyList() else hide) +
+        listOf(
+          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+          RcPaintData(listOf(4, 0xffff0000.toInt())),
+          RcDraw4(
+            RcOpcodes.DRAW_RECT,
+            RcFloatWord.literal(0f),
+            RcFloatWord.literal(0f),
+            RcFloatWord.literal(redWidth),
+            RcFloatWord.literal(20f),
+          ),
+          end,
+          end,
+        ) +
+        (if (clickOnParent) listOf(end, end) else emptyList()) +
+        listOf(end, end),
     )
   }
 }

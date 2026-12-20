@@ -56,8 +56,8 @@ internal class RemoteBoxNode : RemoteLayoutNode() {
  * Example of centering overlapping children inside a `RemoteBox`:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.RemoteBoxSample
- * @param modifier modifier to be applied to this box
- * @param contentAlignment default alignment inside the box
+ * @param modifier modifier to be applied to this box. Defaults to [RemoteModifier].
+ * @param contentAlignment The [RemoteAlignment] inside the box.
  * @param content content of the box, which has access to [RemoteBoxScope]
  */
 @RemoteComposable
@@ -85,7 +85,7 @@ public fun RemoteBox(
 /**
  * A version of `RemoteBox` with no content, often used as a spacer or a background placeholder.
  *
- * @param modifier modifier to be applied to this box
+ * @param modifier modifier to be applied to this box. Defaults to [RemoteModifier].
  */
 @RemoteComposable
 @Composable

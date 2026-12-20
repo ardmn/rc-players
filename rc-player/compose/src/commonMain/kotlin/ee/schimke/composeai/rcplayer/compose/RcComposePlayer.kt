@@ -58,8 +58,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -67,12 +69,14 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -147,15 +151,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -304,6 +312,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcPathExpression
 import ee.schimke.composeai.rcplayer.protocol.RcPathTween
 import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleLookup
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
@@ -347,6 +356,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcTouchActionType
 import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
 import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
+import ee.schimke.composeai.rcplayer.trace.RcFrameReason
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import kotlin.coroutines.EmptyCoroutineContext
@@ -359,9 +370,12 @@ import kotlin.math.min
 import kotlin.math.sign
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -605,6 +619,9 @@ internal fun RcComposePlayerResolved(
   val latestSystemColors by rememberUpdatedState(systemColors)
   val latestOnStateChanged by rememberUpdatedState(onStateChanged)
   val latestTimeSource by rememberUpdatedState(LocalRcTimeSource.current)
+  // Why the player wakes and draws, for a trace (RC_IDLE_BENCHMARKS.md §2). Free when nothing
+  // listens.
+  val scheduleTrace = remember(prepared.lineage) { RcFrameScheduleTrace() }
   val latestHapticFeedback by rememberUpdatedState(LocalHapticFeedback.current)
   val soundHost = LocalRcSoundHost.current
   val soundDispatcher = remember(base) { RcSoundHostDispatcher(soundHost) }
@@ -615,8 +632,11 @@ internal fun RcComposePlayerResolved(
   // player, as before.
   val perValueInvalidation = RcValueVersions.enabled && prepared.layout != null
   val valueVersions = remember(base) { RcValueVersions() }
-  var wakeIntervalSeconds by remember(base) { mutableStateOf<Float?>(null) }
-  var nextFrameRequestVersion by remember(base) { mutableIntStateOf(0) }
+  // A draw's requests for a later frame, read only by the loops that schedule it, never by
+  // composition: held in snapshot state, a request made while drawing recomposed the player and
+  // drew the frame a second time.
+  val wakeRequests = remember(base) { MutableStateFlow<RcWakeRequest?>(null) }
+  val nextFrameRequests = remember(base) { Channel<Unit>(Channel.CONFLATED) }
   // Keyed on the document alone. `namedValues` is deliberately *not* in the key: a host rebuilding
   // an equal map in a parent recomposition would otherwise construct a fresh `RcPlayerState` and
   // discard running animation timelines, mid-drag touch state and every variable a document action
@@ -648,12 +668,12 @@ internal fun RcComposePlayerResolved(
               is RcPlayerEffect.HapticFeedback ->
                 latestHapticFeedback.performAndroidXHaptic(effect.type)
               is RcPlayerEffect.WakeIn -> {
-                val current = wakeIntervalSeconds
+                val current = wakeRequests.value?.seconds
                 if (!effect.seconds.isNaN() && (current == null || effect.seconds < current)) {
-                  wakeIntervalSeconds = effect.seconds
+                  wakeRequests.value = RcWakeRequest(effect.seconds)
                 }
               }
-              RcPlayerEffect.NextFrame -> nextFrameRequestVersion += 1
+              RcPlayerEffect.NextFrame -> nextFrameRequests.trySend(Unit)
             }
           },
           // Read through `latestTimeSource` for the reason `systemColorLookup` is below: a host
@@ -782,7 +802,10 @@ internal fun RcComposePlayerResolved(
   val applyHostValues: (Map<String, RcNamedValue>) -> Unit =
     remember(state) {
       { current ->
-        state.applyHostValueChanges(applied = appliedNamedValues, current = current)
+        scheduleTrace.namedValueApplied()
+        RcFrameStats.counting(scheduleTrace.workStats()) {
+          state.applyHostValueChanges(applied = appliedNamedValues, current = current)
+        }
         appliedNamedValues.clear()
         appliedNamedValues.putAll(current)
       }
@@ -795,6 +818,7 @@ internal fun RcComposePlayerResolved(
       snapshotFlow { namedValues.toMap() }
         .collect { current ->
           if (current == appliedNamedValues) return@collect
+          scheduleTrace.namedValueObserved()
           if (!lookahead && animatesBounds) {
             // Lay the tree out under the lookahead pass at the old values first, so the change has
             // bounds to animate from.
@@ -806,7 +830,11 @@ internal fun RcComposePlayerResolved(
             } finally {
               switchingOnLookahead[0] = false
             }
-            if (namedValues.toMap() == appliedNamedValues) return@collect
+            if (namedValues.toMap() == appliedNamedValues) {
+              // Reverted while the pass settled: nothing to apply, and nothing still in flight.
+              scheduleTrace.namedValueAbandoned()
+              return@collect
+            }
           }
           applyHostValues(current)
           // `setNamedValue` writes into the state's maps without going through the action path, so
@@ -830,6 +858,7 @@ internal fun RcComposePlayerResolved(
     val current = namedValues.toMap()
     if (current != appliedNamedValues) {
       if (!lookahead && animatesBounds) {
+        scheduleTrace.namedValueObserved()
         if (pendingDeferredNamedValues != current) pendingDeferredNamedValues = current
       } else {
         applyHostValues(current)
@@ -871,6 +900,8 @@ internal fun RcComposePlayerResolved(
         applyHostValues(latest)
         if (perValueInvalidation) hostValueVersion += 1 else invalidationVersion += 1
         hostChanges += 1
+      } else {
+        scheduleTrace.namedValueAbandoned()
       }
       pendingDeferredNamedValues = null
     }
@@ -901,30 +932,53 @@ internal fun RcComposePlayerResolved(
     }
   }
   val documentDeclaresFloatAnimation = prepared.declaresFloatAnimation
-  // What the document's reads of the clock ask of the player: nothing, a frame each second, or a
-  // frame on every vsync for as long as it is shown (as opposed to a float tween or spring, which
-  // needs frames only while it is moving). The state records every clock read as the player
-  // evaluates the document, so this is what the document does rather than what it might: a
-  // `remote-m3` indeterminate progress sweeps over `CONTINUOUS_SEC` with no animation attached
-  // (#4264), and a digital watch face reads only whole seconds, which AndroidX sleeps to the next
-  // second and so does this.
+  // What the document's reads of the clock ask of the player: nothing, a frame each minute, a frame
+  // each second, or a frame on every vsync for as long as it is shown (as opposed to a float tween
+  // or spring, which needs frames only while it is moving). The state records every clock read as
+  // the player evaluates the document, so this is what the document does rather than what it
+  // might: a `remote-m3` indeterminate progress sweeps over `CONTINUOUS_SEC` with no animation
+  // attached (#4264), a digital watch face reads only whole seconds, which AndroidX sleeps to the
+  // next second and so does this, and an HH:MM face reads only minutes and hours, which change on
+  // the minute.
   //
   // It rises with any read, and falls once the document stops reading: the loops below lower it
-  // after [QUIET_FRAMES_BEFORE_IDLE] frames, or [QUIET_TICKS_BEFORE_IDLE] seconds, in which nothing
-  // drawn read the clock. An animation that has ended (a "live" badge that is gone) then stops
+  // after [QUIET_FRAMES_BEFORE_IDLE] frames, or [QUIET_TICKS_BEFORE_IDLE] ticks, in which nothing
+  // drawn read the clock at that rate. An animation that has ended (a "live" badge that is gone)
+  // then stops
   // asking for frames, and a branch that shows again reads the clock again and raises it.
   var clockReads by remember(prepared.lineage) { mutableIntStateOf(CLOCK_READS_NONE) }
-  val noteClockReads: () -> Unit = {
-    val reads =
-      when {
-        state.readContinuousClockRecently -> CLOCK_READS_CONTINUOUS
-        state.readClockRecently -> CLOCK_READS_EVERY_SECOND
-        else -> CLOCK_READS_NONE
-      }
-    if (reads > clockReads) clockReads = reads
+  // What the reads since the state last forgot them ask for.
+  val recentClockReads: () -> Int = {
+    when {
+      state.readContinuousClockRecently -> CLOCK_READS_CONTINUOUS
+      state.readSecondsClockRecently -> CLOCK_READS_EVERY_SECOND
+      state.readClockRecently -> CLOCK_READS_EVERY_MINUTE
+      else -> CLOCK_READS_NONE
+    }
   }
-  val documentReadsContinuousClock = clockReads == CLOCK_READS_CONTINUOUS
-  val ticksEverySecond = clockReads == CLOCK_READS_EVERY_SECOND
+  // Called from the root draw too, so it reads the level unobserved: a draw that read it would
+  // be drawn again by the write that raises it, at the same frame time.
+  val noteClockReads: () -> Unit = {
+    val reads = recentClockReads()
+    if (reads > Snapshot.withoutReadObservation { clockReads }) clockReads = reads
+  }
+  // The loops below follow `clockReads` through `snapshotFlow`; composition never reads it. The
+  // first draw raises it from none, and a composition that read it would then recompose the player
+  // and draw the same frame again before the first tick. A new document lineage remembers a new
+  // `clockReads`, so each loop is keyed on the lineage too: a collector started for the previous
+  // document would follow the old holder and never see the new document's reads.
+  val documentReadsContinuousClock: () -> Boolean = { clockReads == CLOCK_READS_CONTINUOUS }
+  LaunchedEffect(prepared.lineage) {
+    snapshotFlow { clockReads }.collect(scheduleTrace::clockReads)
+  }
+  // The period of the clock tick the reads ask for, or 0 for none.
+  val tickMillisNow: () -> Long = {
+    when (clockReads) {
+      CLOCK_READS_EVERY_SECOND -> MILLIS_PER_SECOND
+      CLOCK_READS_EVERY_MINUTE -> MILLIS_PER_MINUTE
+      else -> 0L
+    }
+  }
   // An implicit graphics-layer tween needs no document frames: it runs on Compose's own frame clock
   // and updates only its layer (see `applyGraphicsLayer`).
   //
@@ -933,13 +987,19 @@ internal fun RcComposePlayerResolved(
   // that declares any animation keeps redrawing for it as before: the player cannot tell from its
   // own state when such a host will next move the clock.
   val animationClock = LocalRcAnimationClock.current
-  val needsContinuousFrames =
-    documentReadsContinuousClock || (animationClock != null && documentDeclaresFloatAnimation)
+  val needsContinuousFrames: () -> Boolean = {
+    documentReadsContinuousClock() || (animationClock != null && documentDeclaresFloatAnimation)
+  }
   var frameNanos by remember { mutableLongStateOf(0L) }
   val frameTime = remember { mutableFloatStateOf(0f) }
   val paintVersion =
     remember(state) {
-      mutableIntStateOf(0).also { version -> state.onRepaint = { version.intValue += 1 } }
+      mutableIntStateOf(0).also { version ->
+        state.onRepaint = {
+          scheduleTrace.wake(RcFrameReason.REPAINT)
+          version.intValue += 1
+        }
+      }
     }
   // The clock's holders are kept for as long as a stream plays (`prepared.lineage`): its next
   // version carries on at the time the last one reached, as its state does (`carryFrom`).
@@ -969,26 +1029,37 @@ internal fun RcComposePlayerResolved(
   // at a fixed time pauses these loops, and idles on its first frame.
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
   val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
-  LaunchedEffect(needsContinuousFrames, infiniteAnimationPolicy) {
-    if (needsContinuousFrames) {
-      withContext(infiniteAnimationContext) {
-        state.forgetRecentClockReads()
-        var quietFrames = 0
-        while (true) {
-          withInfiniteFrameNanos(recordFrame)
-          // A host that drives the clock keeps every frame; see `needsContinuousFrames`.
-          if (animationClock != null || !documentReadsContinuousClock) continue
-          // Between two frame callbacks the player composed, laid out and drew a whole frame.
-          if (state.readContinuousClockRecently) {
-            quietFrames = 0
-            state.forgetRecentClockReads()
-          } else if (++quietFrames >= QUIET_FRAMES_BEFORE_IDLE) {
-            clockReads = if (state.readClockRecently) CLOCK_READS_EVERY_SECOND else CLOCK_READS_NONE
-            state.forgetRecentClockReads()
+  LaunchedEffect(
+    prepared.lineage,
+    infiniteAnimationPolicy,
+    animationClock,
+    documentDeclaresFloatAnimation,
+  ) {
+    snapshotFlow { needsContinuousFrames() }
+      .collectLatest { needs ->
+        if (!needs) return@collectLatest
+        withContext(infiniteAnimationContext) {
+          state.forgetRecentClockReads()
+          var quietFrames = 0
+          val onFrame: (Long) -> Unit = { nanos ->
+            scheduleTrace.wake(RcFrameReason.CONTINUOUS)
+            recordFrame(nanos)
+          }
+          while (true) {
+            withInfiniteFrameNanos(onFrame)
+            // A host that drives the clock keeps every frame; see `needsContinuousFrames`.
+            if (animationClock != null || !documentReadsContinuousClock()) continue
+            // Between two frame callbacks the player composed, laid out and drew a whole frame.
+            if (state.readContinuousClockRecently) {
+              quietFrames = 0
+              state.forgetRecentClockReads()
+            } else if (++quietFrames >= QUIET_FRAMES_BEFORE_IDLE) {
+              clockReads = recentClockReads()
+              state.forgetRecentClockReads()
+            }
           }
         }
       }
-    }
   }
   // Float tweens and springs get frames only while one is moving, as AndroidX's `FloatExpression`
   // requests a repaint only until its animation settles. Looping for as long as the document merely
@@ -1004,78 +1075,144 @@ internal fun RcComposePlayerResolved(
   val wakeFloatAnimations: () -> Unit = {
     if (
       documentDeclaresFloatAnimation &&
-        !needsContinuousFrames &&
+        !Snapshot.withoutReadObservation { needsContinuousFrames() } &&
         !floatAnimationLoop.running &&
         state.hasActiveFloatAnimations
     ) {
       floatAnimationLoop.wake += 1
     }
   }
-  LaunchedEffect(floatAnimationLoop.wake, needsContinuousFrames) {
-    if (!documentDeclaresFloatAnimation || needsContinuousFrames) return@LaunchedEffect
-    floatAnimationLoop.running = true
-    try {
-      var first = true
-      while (true) {
-        withFrameNanos { nanos ->
-          // The target moved while the loop was asleep, so it was stamped with the last frame
-          // time the player had — possibly seconds ago. Resume the animation clock from there
-          // instead of jumping it across the idle gap, or a tween would start already finished.
-          // Nothing else reads this clock while the document is idle: a document that reads it
-          // directly is `needsContinuousFrames` and never sleeps.
-          if (first && floatAnimationLoop.wake > 0 && lastFrameNanos[0] != Long.MIN_VALUE) {
-            frameOriginNanos += nanos - lastFrameNanos[0]
+  LaunchedEffect(
+    prepared.lineage,
+    floatAnimationLoop.wake,
+    animationClock,
+    documentDeclaresFloatAnimation,
+  ) {
+    if (!documentDeclaresFloatAnimation) return@LaunchedEffect
+    // Restarted when continuous frames stop, as a key change did, and stopped when they start.
+    snapshotFlow { needsContinuousFrames() }
+      .collectLatest { continuous ->
+        if (continuous) return@collectLatest
+        floatAnimationLoop.running = true
+        try {
+          var first = true
+          while (true) {
+            withFrameNanos { nanos ->
+              scheduleTrace.wake(RcFrameReason.FLOAT_ANIMATION)
+              // The target moved while the loop was asleep, so it was stamped with the last frame
+              // time the player had — possibly seconds ago. Resume the animation clock from there
+              // instead of jumping it across the idle gap, or a tween would start already finished.
+              // Nothing else reads this clock while the document is idle: a document that reads it
+              // directly is `needsContinuousFrames` and never sleeps.
+              if (first && floatAnimationLoop.wake > 0 && lastFrameNanos[0] != Long.MIN_VALUE) {
+                frameOriginNanos += nanos - lastFrameNanos[0]
+              }
+              recordFrame(nanos)
+            }
+            first = false
+            if (!state.hasActiveFloatAnimations) break
           }
-          recordFrame(nanos)
+        } finally {
+          floatAnimationLoop.running = false
         }
-        first = false
-        if (!state.hasActiveFloatAnimations) break
       }
-    } finally {
-      floatAnimationLoop.running = false
-    }
   }
   SideEffect {
     noteClockReads()
     wakeFloatAnimations()
   }
-  LaunchedEffect(ticksEverySecond, needsContinuousFrames, infiniteAnimationPolicy) {
-    if (ticksEverySecond && !needsContinuousFrames) {
-      withContext(infiniteAnimationContext) {
-        state.forgetRecentClockReads()
-        var quietTicks = 0
-        while (true) {
-          delay(MILLIS_PER_SECOND - latestTimeSource.currentTimeMillis().mod(MILLIS_PER_SECOND))
-          // What the last tick drew: a clock nothing shown reads any more needs no more ticks.
-          if (state.readClockRecently) {
-            quietTicks = 0
+  LaunchedEffect(
+    prepared.lineage,
+    infiniteAnimationPolicy,
+    animationClock,
+    documentDeclaresFloatAnimation,
+  ) {
+    snapshotFlow { if (needsContinuousFrames()) 0L else tickMillisNow() }
+      .collectLatest { tickMillis ->
+        if (tickMillis > 0L) {
+          // The tick's own level of reads, and what it reports: a second or a minute.
+          val tickReads =
+            if (tickMillis == MILLIS_PER_SECOND) CLOCK_READS_EVERY_SECOND
+            else CLOCK_READS_EVERY_MINUTE
+          val reason =
+            if (tickMillis == MILLIS_PER_SECOND) RcFrameReason.SECOND_TICK
+            else RcFrameReason.MINUTE_TICK
+          withContext(infiniteAnimationContext) {
             state.forgetRecentClockReads()
-          } else if (++quietTicks >= QUIET_TICKS_BEFORE_IDLE) {
-            clockReads = CLOCK_READS_NONE
-            break
+            var quietTicks = 0
+            try {
+              while (true) {
+                val now = latestTimeSource.currentTimeMillis()
+                val untilNextTick = tickMillis - now.mod(tickMillis)
+                scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, now + untilNextTick)
+                delay(untilNextTick)
+                // Before the early exit below: a tick that stops the loop still woke the CPU.
+                scheduleTrace.wake(reason)
+                // What the last ticks drew: a clock nothing shown reads at this rate any more needs
+                // slower ticks (a face that stopped showing seconds), or none.
+                val reads = recentClockReads()
+                if (reads >= tickReads) {
+                  quietTicks = 0
+                  state.forgetRecentClockReads()
+                } else if (++quietTicks >= QUIET_TICKS_BEFORE_IDLE) {
+                  clockReads = reads
+                  break
+                }
+                // A tick a second or a minute, forever: infinite too. The invalidation is written
+                // inside the frame's own callback, so this frame's composition and draw apply it:
+                // written after the frame returned, it asked for a second frame that drew the same
+                // tick again.
+                withInfiniteFrameNanos { nanos ->
+                  recordFrame(nanos)
+                  invalidationVersion += 1
+                }
+              }
+            } finally {
+              // Stopped or cancelled: this loop no longer means to wake.
+              scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, Long.MAX_VALUE)
+            }
           }
-          // A tick a second, forever: infinite too.
-          withInfiniteFrameNanos(recordFrame)
-          invalidationVersion += 1
         }
+      }
+  }
+  LaunchedEffect(nextFrameRequests) {
+    for (request in nextFrameRequests) {
+      // Invalidated inside the frame's callback, as the seconds tick is: this frame draws it.
+      withFrameNanos { nanos ->
+        scheduleTrace.wake(RcFrameReason.NEXT_FRAME)
+        recordFrame(nanos)
+        invalidationVersion += 1
       }
     }
   }
-  LaunchedEffect(nextFrameRequestVersion) {
-    if (nextFrameRequestVersion > 0) {
-      withFrameNanos(recordFrame)
-      invalidationVersion += 1
+  // The latest request wins: a sooner one replaces the wait (see the effect sink above).
+  LaunchedEffect(wakeRequests) {
+    wakeRequests.collectLatest { request ->
+      val seconds = request?.seconds ?: return@collectLatest
+      val delayMillis =
+        if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
+        else (seconds * 1_000f).toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong())
+      if (delayMillis > 0L) {
+        scheduleTrace.nextWake(
+          RcFrameScheduleTrace.WAKE_INTERVAL,
+          latestTimeSource.currentTimeMillis() + delayMillis,
+        )
+        try {
+          delay(delayMillis)
+        } finally {
+          scheduleTrace.nextWake(RcFrameScheduleTrace.WAKE_INTERVAL, Long.MAX_VALUE)
+        }
+      }
+      scheduleTrace.wake(RcFrameReason.WAKE_INTERVAL)
+      // Invalidated inside the frame's callback, as the seconds tick is: this frame draws the wake,
+      // and that draw's [RcWakeIn] arms the next one. Written after the frame returned, the
+      // invalidation asked for a second frame at the same time.
+      withFrameNanos { nanos ->
+        recordFrame(nanos)
+        wakeRequests.value = null
+        invalidationVersion += 1
+      }
     }
-  }
-  LaunchedEffect(wakeIntervalSeconds) {
-    val seconds = wakeIntervalSeconds ?: return@LaunchedEffect
-    val delayMillis =
-      if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
-      else (seconds * 1_000f).toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong())
-    if (delayMillis > 0L) delay(delayMillis)
-    withFrameNanos(recordFrame)
-    wakeIntervalSeconds = null
-    invalidationVersion += 1
   }
   val linkedDocument = prepared.linked
   val layout = prepared.layout
@@ -1094,10 +1231,12 @@ internal fun RcComposePlayerResolved(
   // [RcPlayerStateSeed.continuesInPlace] compares), so it keeps the base's: the same map, which
   // every component is composed with.
   val inlineImages = remember(base) { base.inlineImagesForPlayer() }
-  val images =
+  val loadedImages =
     rememberRcImages(base.document, base.linked, inlineImages, base.externalBitmaps) {
       invalidationVersion += 1
     }
+  // A bitmap a host set by name draws in place of the document's.
+  val images = remember(loadedImages, state) { RcHostImages(loadedImages, state) }
   val touchExpressions = prepared.touchExpressions
   val offscreenTargets =
     remember(base, drawOperationLimit) {
@@ -1175,10 +1314,15 @@ internal fun RcComposePlayerResolved(
       .drawWithContent {
         invalidationVersion // Subscribe the draw layer to action and WakeIn invalidations.
         drawObserver?.onFrame()
-        drawContent()
-        // A canvas document evaluates its expressions here rather than in composition.
-        noteClockReads()
-        wakeFloatAnimations()
+        // Counted as this player's work, and whatever was counting before resumes after it.
+        RcFrameStats.counting(scheduleTrace.workStats()) {
+          drawContent()
+          // A canvas document evaluates its expressions here rather than in composition.
+          noteClockReads()
+          wakeFloatAnimations()
+        }
+        // The frame's work is done: composition, layout and every component's draw.
+        scheduleTrace.endFrame()
       }
       // The root components' `ROOT_X` / `ROOT_Y` are measured from (see [RcPlayerRoot]).
       .onPlaced { playerRoot.coordinates = it }
@@ -1193,6 +1337,7 @@ internal fun RcComposePlayerResolved(
     // branch as well as the draw layer.
     invalidationVersion
     val frameSeconds = animationClock?.seconds() ?: (frameNanos / 1_000_000_000f)
+    scheduleTrace.frame(frameEpochMillis[0])
     state.beginFrame(frameSeconds, frameEpochMillis[0])
     // Written, never read, here — after `beginFrame`, so a draw or layer block reading it redraws
     // with this frame's values. See [LocalRcFrameTime].
@@ -1361,6 +1506,7 @@ internal fun RcComposePlayerResolved(
         translate(rootTransform.translateX, rootTransform.translateY)
         scale(rootTransform.scaleX, rootTransform.scaleY, Offset.Zero)
       }) {
+        scheduleTrace.frame(frameEpochMillis[0])
         state.beginFrame(
           animationClock?.seconds() ?: (frameNanos / 1_000_000_000f),
           frameEpochMillis[0],
@@ -1440,7 +1586,7 @@ private fun RenderLayoutNode(
       else -> null
     }
   val hasChildLayerModifier =
-    node.modifiers.scroll != null ||
+    node.modifiers.scrolls.isNotEmpty() ||
       node.modifiers.ordered.any { it is RcClipRectModifier || it is RcRoundedClipRectModifier }
   val childDrawnInto = if (hasChildLayerModifier) null else nodeDrawnInto
   val content: @Composable () -> Unit = {
@@ -1567,14 +1713,16 @@ private fun RenderLayoutNodeContent(
   forceGone: Boolean = false,
   /**
    * Ignore the node's own visibility modifier, for the branch of a layout that owns its children's
-   * visibility — a `FitBox` or a `StateLayout`.
+   * visibility — a `StateLayout`, or a measure version 4 `FitBox`.
    *
-   * AndroidX does the same: its inspector resolves a `FitBox`/`StateLayout` child's visibility from
-   * the component itself rather than from the modifier, because the layout is what marks a branch
-   * GONE when it declines to show it. Honouring the modifier there instead made
-   * `fitbox_child_visibility` and `state_layout_child_visibility` report a `visibility: "visible"`
-   * child as gone — the modifier's id names a *text* slot, which resolves to no integer, and the
-   * fallback for an unresolvable id is GONE.
+   * AndroidX does the same: its inspector resolves a `StateLayout` child's visibility from the
+   * component itself rather than from the modifier, because the layout is what marks a branch GONE
+   * when it declines to show it. Honouring the modifier there instead made
+   * `state_layout_child_visibility` report a `visibility: "visible"` child as gone — the modifier's
+   * id names a *text* slot, which resolves to no integer, and the fallback for an unresolvable id
+   * is GONE. A measure version 5 `FitBox` is the exception: remote-core's
+   * `measureInnerCompositional` keeps its alternatives' own visibility, so that same child is GONE
+   * there, and so is the FitBox with nothing else to show (`fitbox_child_visibility`).
    */
   ignoreOwnVisibility: Boolean = false,
   state: RcPlayerState,
@@ -1599,6 +1747,8 @@ private fun RenderLayoutNodeContent(
   val offscreenTargets = LocalRcOffscreenTargets.current
   val captures = LocalRcComponentCaptures.current
   val density = androidx.compose.ui.platform.LocalDensity.current
+  // Measure version 5 or later: declared by the document, or the host's default when it is not.
+  val compositionalMeasure = state.compositionalMeasure()
   val visibility =
     if (forceGone) {
       0
@@ -1660,6 +1810,14 @@ private fun RenderLayoutNodeContent(
     }
   val geometryIds = node.geometryComponentIds()
   val inspecting = LocalRcInspection.current
+  // Under inspection, whether an enclosing component is INVISIBLE: see [LocalRcInvisibleAncestor].
+  val invisibleAncestor = inspecting && LocalRcInvisibleAncestor.current
+  val clicksDeclinedAbove = LocalRcClicksDeclined.current
+  // The values the enclosing component provides, which this one's body replaces only where it
+  // differs from them (see `body`).
+  val invisibleAncestorAbove = LocalRcInvisibleAncestor.current
+  val insetProbeAbove = LocalRcContentInsetProbe.current
+  val pressProbeAbove = LocalRcPressProbe.current
   val componentCoordinates = LocalRcComponentCoordinates.current
   // The modifiers a `StateLayout` actually applies — it drops its own fill and padding, see its
   // branch below. Derived here rather than in the branch so the reported content inset describes
@@ -1677,12 +1835,19 @@ private fun RenderLayoutNodeContent(
   // keeps the padding sum, its translation being reported apart (see `rcScrollOffset`).
   val parentViewport = LocalRcViewport.current
   val ownViewport =
-    if (state.document.header.compositionalMeasure && node.modifiers.scroll != null)
+    if (compositionalMeasure && node.modifiers.scrolls.isNotEmpty())
       remember(node.modifiers, parentViewport) { RcViewport(node.modifiers, parentViewport) }
     else null
   val insetProbe =
-    if (inspecting && state.document.header.compositionalMeasure && layoutModifiers.scroll == null)
+    if (inspecting && compositionalMeasure && layoutModifiers.scrolls.isEmpty())
       remember(layoutModifiers) { RcContentInsetProbe(layoutModifiers) }
+    else null
+  val pressProbe =
+    if (
+      inspecting &&
+        (layoutModifiers.clicks.isNotEmpty() || layoutModifiers.touchActions.isNotEmpty())
+    )
+      remember(layoutModifiers) { RcPressProbe(layoutModifiers) }
     else null
   val goneReport: @Composable () -> Unit = {
     if (inspecting) {
@@ -1700,7 +1865,7 @@ private fun RenderLayoutNodeContent(
               playerRoot,
               publishSizeOnMeasure,
             )
-            .inspectComponent(node, visibility, inspecting, contentInset, insetProbe),
+            .inspectComponent(node, visibility, inspecting, contentInset, insetProbe, pressProbe),
         content = { RcGoneDescendantsReport(node) },
       ) { measurables, _ ->
         val placeables = measurables.map { it.measure(Constraints.fixed(0, 0)) }
@@ -1720,11 +1885,16 @@ private fun RenderLayoutNodeContent(
       }
     }
   }
-  val bodyContent: @Composable (Modifier) -> Unit = { visibleModifier ->
+  val bodyContent: @Composable (Modifier, Int) -> Unit = { visibleModifier, shownVisibility ->
     // A collapsible layout that keeps none of its children is GONE itself (AndroidX
-    // `computeVisibleChildren`), which only its measure pass can know.
+    // `computeVisibleChildren`), and so is a `FitBox` none of whose alternatives fits (remote-core
+    // `FitBoxLayout`): only their measure pass can know.
     val collapse =
-      if (node is RcLayoutNode.CollapsibleRow || node is RcLayoutNode.CollapsibleColumn) {
+      if (
+        node is RcLayoutNode.CollapsibleRow ||
+          node is RcLayoutNode.CollapsibleColumn ||
+          node is RcLayoutNode.FitBox
+      ) {
         remember(node) { RcCollapse() }
       } else null
     val effectiveModifier =
@@ -1748,10 +1918,15 @@ private fun RenderLayoutNodeContent(
         )
         .inspectComponent(
           node,
-          if (collapse?.collapsed == true) 0 else visibility,
+          when {
+            collapse?.collapsed == true -> 0
+            invisibleAncestor && shownVisibility == 1 -> 2
+            else -> shownVisibility
+          },
           inspecting,
           contentInset,
           insetProbe,
+          pressProbe,
         )
         .reportComponentCoordinates(node.componentId, componentCoordinates)
         .then(reportClickAction(node, state, componentCoordinates, collapse))
@@ -1853,7 +2028,7 @@ private fun RenderLayoutNodeContent(
               }
             }
           }
-          if (visibility == 2) Box(effectiveModifier) { content() } else content()
+          if (shownVisibility == 2) Box(effectiveModifier) { content() } else content()
         }
         is RcLayoutNode.Canvas ->
           Box(
@@ -2015,7 +2190,7 @@ private fun RenderLayoutNodeContent(
             }
           }
         is RcLayoutNode.Row ->
-          if (state.document.header.compositionalMeasure) {
+          if (compositionalMeasure) {
             RcCompositionalLinearLayout(
               node.content.children,
               horizontal = true,
@@ -2105,7 +2280,7 @@ private fun RenderLayoutNodeContent(
             }
           }
         is RcLayoutNode.Column ->
-          if (state.document.header.compositionalMeasure) {
+          if (compositionalMeasure) {
             RcCompositionalLinearLayout(
               node.content.children,
               horizontal = false,
@@ -2166,7 +2341,7 @@ private fun RenderLayoutNodeContent(
             }
           }
         is RcLayoutNode.Flow ->
-          if (state.document.header.compositionalMeasure) {
+          if (compositionalMeasure) {
             RcCompositionalFlowLayout(
               node,
               modifier =
@@ -2267,14 +2442,24 @@ private fun RenderLayoutNodeContent(
           ) {
             val children = node.content.children
             val target = selected.coerceIn(0, (children.size - 1).coerceAtLeast(0))
+            // The branches the switcher is composing right now: the target, and while a switch
+            // runs, the outgoing branch as it fades out. Each registers itself for as long as it is
+            // composed there.
+            val switcherBranches = remember { mutableStateMapOf<Int, Int>() }
             val renderChildren: @Composable () -> Unit = {
               // Every branch the switch is not showing still publishes its (zero) geometry: a
               // component-value expression reads those ids whether or not its branch is on screen,
-              // and
-              // that was true before the switch animated too.
+              // and that was true before the switch animated too.
+              //
+              // A branch the switcher is still drawing gets no placeholder. At the instant of a
+              // switch the outgoing branch is on screen at full opacity, laid out where it was, as
+              // AndroidX's outgoing pane stays VISIBLE at its box. A second, gone copy of the same
+              // components published zeros under the same ids, so a reader of either the tree or a
+              // component value saw the branch vanish on the frame it was still drawn.
               children.forEachIndexed { index, child ->
                 key(rcStableKey(child.componentId)) {
-                  if (index != target || contentVisibility == 0) {
+                  val drawnBySwitcher = contentVisibility != 0 && index in switcherBranches
+                  if ((index != target || contentVisibility == 0) && !drawnBySwitcher) {
                     RenderLayoutNode(
                       child,
                       forceGone = true,
@@ -2302,6 +2487,14 @@ private fun RenderLayoutNodeContent(
                       children.any { it.sharedElementComponents().isNotEmpty() }
                     },
                 ) { index ->
+                  DisposableEffect(index) {
+                    switcherBranches[index] = (switcherBranches[index] ?: 0) + 1
+                    onDispose {
+                      val remaining = (switcherBranches[index] ?: 1) - 1
+                      if (remaining <= 0) switcherBranches.remove(index)
+                      else switcherBranches[index] = remaining
+                    }
+                  }
                   val child = children[index]
                   key(rcStableKey(child.componentId)) {
                     RenderLayoutNode(
@@ -2729,6 +2922,18 @@ private fun RenderLayoutNodeContent(
             node.content.modifiers.visibility?.let {
               androidXVisibility(state.integer(it.visibilityId) ?: 0)
             } ?: 1
+          // Measure version 5 leaves an alternative its own visibility: one its modifier makes GONE
+          // is no candidate, and an INVISIBLE one keeps its space but draws nothing
+          // (remote-core's `FitBoxLayout.measureInnerCompositional`). Measure version 4 overrides
+          // it:
+          // the alternative chosen is VISIBLE, the rest GONE (`computeSizePriorityFix`).
+          val ownVisibility = compositionalMeasure
+          val candidates = children.map { child ->
+            !ownVisibility ||
+              child.modifiers.visibility?.let {
+                androidXVisibility(state.integer(it.visibilityId) ?: 0) != 0
+              } ?: true
+          }
           // The switcher, hoisted out of the measure pass so it reads as ordinary composition: it
           // is
           // called from `subcompose` with the alternative the probe chose.
@@ -2741,12 +2946,13 @@ private fun RenderLayoutNodeContent(
               sharedElements = { index -> children[index].sharedElementComponents() },
               sharesElements =
                 remember(children) { children.any { it.sharedElementComponents().isNotEmpty() } },
+              alternativeSpec = { index -> children[index].modifiers.animationSpec },
             ) { index ->
               val child = children[index]
               key(rcStableKey(child.componentId)) {
                 RenderLayoutNode(
                   child,
-                  ignoreOwnVisibility = true,
+                  ignoreOwnVisibility = !ownVisibility,
                   state = state,
                   textMeasurer = textMeasurer,
                   images = images,
@@ -2796,20 +3002,19 @@ private fun RenderLayoutNodeContent(
               }
             val fits =
               probes.indices.firstOrNull { index ->
-                probes[index].maxIntrinsicWidth(maxHeight) <= maxWidth &&
+                candidates[index] &&
+                  probes[index].maxIntrinsicWidth(maxHeight) <= maxWidth &&
                   probes[index].maxIntrinsicHeight(maxWidth) <= maxHeight
               }
-            // Nothing fits: remote-core hides the box entirely, and showing the smallest
-            // alternative
-            // is
-            // upstream's answer — a clipped component says more than a blank one. `fitbox_fit`
-            // asserts
-            // the other behaviour (box and child both GONE, geometry retained), which is a separate
-            // change: the box's own gone state is a composition-time value while the fit decision
-            // is
-            // made here, and forcing only the child leaves the box drawing its background.
-            val chosen =
-              fits ?: probes.indices.minByOrNull { probes[it].maxIntrinsicWidth(maxHeight) }
+            // Nothing fits: the box is GONE, and so is every alternative, as remote-core's
+            // `FitBoxLayout` and the `fitbox_fit` gold have it. (AndroidX's embedded Compose player
+            // shows the smallest alternative clipped instead; this player no longer follows it
+            // there.) The verdict is the measure pass's, so it goes through the same [RcCollapse]
+            // a collapsible that kept nothing uses: [goneWhenCollapsed], outside the whole
+            // modifier chain, then declines to place the box, so neither its background nor any
+            // alternative is drawn, and the tree reports it and its children GONE.
+            requireNotNull(collapse).collapse(this, fits == null)
+            val chosen = fits
             // Loose, and the FitBox places the result itself: the switcher wraps the winner, and
             // the
             // box aligns that against its own size the way it always has. Letting the switcher fill
@@ -2845,12 +3050,32 @@ private fun RenderLayoutNodeContent(
         }
       }
   }
-  val body: @Composable (Modifier) -> Unit = { visibleModifier ->
+  // `shownVisibility` is what the component is shown as, which an exit animation holds at VISIBLE
+  // until it has played (see [RcVisibilityTransition]); `visibility` is where it is going.
+  //
+  // The body provides only the locals whose value differs from the one it would replace: providing
+  // an equal value changes nothing a reader sees, but each provided value costs every component a
+  // composition-local map of its own. Outside inspection, and for a component that is shown and has
+  // no scroll of its own, that is none of them. The provider itself stays, so the content's group
+  // does not move when a value starts or stops differing: a component turning INVISIBLE keeps its
+  // subtree's state, as it did when all five were provided.
+  val body: @Composable (Modifier, Int) -> Unit = { visibleModifier, shownVisibility ->
     CompositionLocalProvider(
-      LocalRcContentInsetProbe provides insetProbe,
-      LocalRcViewport provides (ownViewport ?: LocalRcViewport.current),
+      values =
+        rcChangedLocals(
+          insetProbe = insetProbe,
+          insetProbeAbove = insetProbeAbove,
+          pressProbe = pressProbe,
+          pressProbeAbove = pressProbeAbove,
+          viewport = ownViewport,
+          viewportAbove = parentViewport,
+          invisibleAncestor = inspecting && (invisibleAncestor || shownVisibility == 2),
+          invisibleAncestorAbove = invisibleAncestorAbove,
+          clicksDeclined = clicksDeclinedAbove || shownVisibility == 2,
+          clicksDeclinedAbove = clicksDeclinedAbove,
+        ),
     ) {
-      bodyContent(visibleModifier)
+      bodyContent(visibleModifier, shownVisibility)
     }
   }
   // A component's visibility can only change when it carries a visibility modifier, which reads a
@@ -2868,13 +3093,13 @@ private fun RenderLayoutNodeContent(
     forceGone || ignoreOwnVisibility || node.modifiers.visibility == null || lookaheadScope == null
   if (node is RcLayoutNode.Content) {
     if (visibility == 0) goneReport()
-    else body(if (visibility == 2) modifier.alpha(0f) else modifier)
+    else body(if (visibility == 2) modifier.alpha(0f) else modifier, visibility)
   } else {
     if (visibilityFixed) {
       // No wrapper: the component itself is the child its parent orders, and it already carries
       // its own `zIndex` from its modifier chain. Adding it here as well would sum the two.
       if (visibility == 0) goneReport()
-      else body(if (visibility == 2) boundsModifier.alpha(0f) else boundsModifier)
+      else body(if (visibility == 2) boundsModifier.alpha(0f) else boundsModifier, visibility)
     } else {
       RcVisibilityTransition(
         visibility = visibility,
@@ -3125,18 +3350,63 @@ private fun RcCompositionalLinearLayout(
       }
     },
     modifier = modifier,
-  ) { measurables, constraints ->
-    rcCompositionalLinear(
-      measurables,
-      constraints,
-      horizontal,
-      mainPositioning,
-      crossPositioning,
-      spacing.roundHalfUpToInt(),
-      specs,
-      alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
-    )
-  }
+    measurePolicy =
+      object : MeasurePolicy {
+        override fun MeasureScope.measure(
+          measurables: List<Measurable>,
+          constraints: Constraints,
+        ): MeasureResult =
+          rcCompositionalLinear(
+            measurables,
+            constraints,
+            horizontal,
+            mainPositioning,
+            crossPositioning,
+            spacing.roundHalfUpToInt(),
+            specs,
+            alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
+          )
+
+        // Compose's default intrinsics measure every child at its own intrinsic size, which adds
+        // weighted children up rather than sizing them by their shares.
+        private fun intrinsic(
+          measurables: List<IntrinsicMeasurable>,
+          queryHorizontal: Boolean,
+          max: Boolean,
+          cross: Int,
+        ): Int =
+          rcCompositionalLinearIntrinsic(
+            measurables,
+            specs,
+            horizontal,
+            mainPositioning,
+            spacing.roundHalfUpToInt(),
+            queryHorizontal,
+            max,
+            cross,
+          )
+
+        override fun IntrinsicMeasureScope.minIntrinsicWidth(
+          measurables: List<IntrinsicMeasurable>,
+          height: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = true, max = false, cross = height)
+
+        override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+          measurables: List<IntrinsicMeasurable>,
+          height: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = true, max = true, cross = height)
+
+        override fun IntrinsicMeasureScope.minIntrinsicHeight(
+          measurables: List<IntrinsicMeasurable>,
+          width: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = false, max = false, cross = width)
+
+        override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+          measurables: List<IntrinsicMeasurable>,
+          width: Int,
+        ): Int = intrinsic(measurables, queryHorizontal = false, max = true, cross = width)
+      },
+  )
 }
 
 /**
@@ -3189,7 +3459,7 @@ private fun RcCompositionalFlowLayout(
       maxLines = node.operation.maxLines,
       children = specs,
       alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
-      overflowed = { index, overflowed -> gates.getOrNull(index)?.dropped = overflowed },
+      overflowed = { index, overflowed -> gates.getOrNull(index)?.drop(this, overflowed) },
     )
   }
 }
@@ -3335,7 +3605,7 @@ private fun RcCollapsibleLayout(
   val gates =
     remember(children.size, parentGate) { List(children.size) { RcPlacementGate(parentGate) } }
   // Measure version 5: `CompositionalLinearMeasure.measureCollapsible`.
-  val compositional = state.document.header.compositionalMeasure
+  val compositional = state.compositionalMeasure()
   val density = androidx.compose.ui.platform.LocalDensity.current
   val specs =
     if (compositional) {
@@ -3379,8 +3649,8 @@ private fun RcCollapsibleLayout(
         spacing,
         specs,
         alignLine = { alignBy, placeable -> rcAlignByLine(alignBy, state) { placeable[it] } },
-        dropped = { index, dropped -> gates.getOrNull(index)?.dropped = dropped },
-        collapsed = { collapse.collapsed = it },
+        dropped = { index, dropped -> gates.getOrNull(index)?.drop(this, dropped) },
+        collapsed = { collapse.collapse(this, it) },
       )
     }
     val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
@@ -3436,14 +3706,17 @@ private fun RcCollapsibleLayout(
       if (orientation == RcCollapseOrientation.Horizontal) constraints.maxWidth
       else constraints.maxHeight
     val retained = selectCollapsibleChildren(mainSizes, priorities, maximumMain)
-    gates.forEachIndexed { index, gate -> gate.dropped = !retained[index] }
+    gates.forEachIndexed { index, gate -> gate.drop(this, !retained[index]) }
     val retainedIndices = retained.indices.filter { retained[it] }
     // A GONE child measures zero on the main axis, so it always "fits" and is always retained; it
     // still shows nothing. The container collapses when nothing it kept is visible.
-    collapse.collapsed = retainedIndices.none { index ->
-      val visibility = children[index].modifiers.visibility
-      visibility == null || androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 0
-    }
+    collapse.collapse(
+      this,
+      retainedIndices.none { index ->
+        val visibility = children[index].modifiers.visibility
+        visibility == null || androidXVisibility(state.integer(visibility.visibilityId) ?: 0) != 0
+      },
+    )
     // Distribute the main-axis space the retained unweighted children left, in proportion to each
     // retained weighted child's weight, and measure those children at their share.
     val totalWeight =
@@ -3551,7 +3824,29 @@ private fun RcCollapsibleLayout(
 
 /** Whether a collapsible layout kept none of its children on its last measure. */
 private class RcCollapse {
+  /** The verdict of the last measure pass that was not a lookahead: what composition reads. */
   var collapsed by mutableStateOf(false)
+    private set
+
+  /**
+   * The verdict of the last lookahead measure. A plain field: only the lookahead pass of
+   * [goneWhenCollapsed] reads it, straight after the measure that writes it.
+   */
+  var lookaheadCollapsed = false
+    private set
+
+  /**
+   * Records the verdict of a measure in [scope]'s pass. The lookahead and the approach pass measure
+   * at different sizes while the bounds animate, and can disagree: writing both into one state
+   * invalidated each pass from the other, and the two re-measured each other without end.
+   */
+  fun collapse(scope: androidx.compose.ui.layout.IntrinsicMeasureScope, collapsed: Boolean) {
+    if (scope.isLookingAhead) lookaheadCollapsed = collapsed else this.collapsed = collapsed
+  }
+
+  /** The verdict for a measure in [scope]'s pass. */
+  fun collapsedIn(scope: androidx.compose.ui.layout.IntrinsicMeasureScope): Boolean =
+    if (scope.isLookingAhead) lookaheadCollapsed else collapsed
 }
 
 /**
@@ -3560,6 +3855,15 @@ private class RcCollapse {
  */
 private class RcPlacementGate(private val parent: RcPlacementGate?) {
   var dropped by mutableStateOf(false)
+    private set
+
+  /**
+   * Records whether a measure in [scope]'s pass dropped the child. Only a pass that is not a
+   * lookahead counts: it is what is placed, and so what can be tapped (see [RcCollapse.collapse]).
+   */
+  fun drop(scope: androidx.compose.ui.layout.IntrinsicMeasureScope, dropped: Boolean) {
+    if (!scope.isLookingAhead) this.dropped = dropped
+  }
 
   /** Dropped here or by an enclosing collapsible layout. */
   val hidden: Boolean
@@ -3582,7 +3886,7 @@ private val LocalRcPlacementGate = compositionLocalOf<RcPlacementGate?> { null }
 private fun Modifier.goneWhenCollapsed(collapse: RcCollapse): Modifier =
   layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
-    if (collapse.collapsed) layout(0, 0) {}
+    if (collapse.collapsedIn(this)) layout(0, 0) {}
     else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
   }
 
@@ -3992,26 +4296,53 @@ private fun Modifier.applyComponentModifiers(
   // `widthIn` after a `width` narrows nothing the width has already fixed, and a second `width`
   // intersects with the first. Earlier versions apply the constraints first and the first
   // dimension of each axis only.
-  val compositional = state.document.header.compositionalMeasure
+  val compositional = state.compositionalMeasure()
   // The viewport a `fillParentMax*` reads (measure version 5): the one the nearest scroll above
-  // set, less the paddings applied since, or this component's own once its scroll is applied.
+  // set, less the paddings applied since. Kept per chain position, as AndroidX's
+  // `CompositionalMeasurePolicy` passes `vpW` and `vpH` down the chain: each scroll has a viewport
+  // of
+  // its own, which sets its axis to the incoming maximum when that is bounded and otherwise keeps
+  // the one before it, and keeps the one before it on the other axis. A scroll's viewport is
+  // written only in its own measure, before anything that reads it, so no two writers alternate and
+  // no reader measures what it depends on: `verticalScroll -> fillParentMaxWidth ->
+  // horizontalScroll` reads the width above, and `height(40) -> verticalScroll -> height(20) ->
+  // verticalScroll` gives what is inside the 20px. The component's last scroll's viewport is the
+  // one its children read.
   val viewportLocal = if (compositional) LocalRcViewport.current else null
   val ownViewport = viewportLocal?.takeIf { it.modifiers === modifiers }
+  val scrollViewports =
+    if (ownViewport == null) emptyList()
+    else
+      remember(ownViewport, modifiers.scrolls.size) {
+        List(modifiers.scrolls.size) { index ->
+          if (index == modifiers.scrolls.lastIndex) ownViewport
+          else RcViewport(modifiers, ownViewport.parent)
+        }
+      }
   var chainViewport = if (ownViewport != null) ownViewport.parent else viewportLocal
   var viewportPaddingWidth = 0f
   var viewportPaddingHeight = 0f
-  fun Modifier.applyViewport(scroll: RcScrollBlock): Modifier {
-    val own = ownViewport ?: return this
-    val vertical = scroll.operation.direction == RcScrollModifier.VERTICAL
+  fun Modifier.applyViewport(index: Int): Modifier {
+    val own = scrollViewports.getOrNull(index) ?: return this
+    val vertical = modifiers.scrolls[index].operation.direction == RcScrollModifier.VERTICAL
     val before = chainViewport
+    val paddingWidth = viewportPaddingWidth
+    val paddingHeight = viewportPaddingHeight
     chainViewport = own
-    if (vertical) viewportPaddingHeight = 0f else viewportPaddingWidth = 0f
+    viewportPaddingWidth = 0f
+    viewportPaddingHeight = 0f
+    fun kept(value: Int?, padding: Float): Int =
+      if (value == null || value < 0) -1 else (value - padding).roundHalfUpToInt().coerceAtLeast(0)
     return layout { measurable, constraints ->
-      own.width =
-        if (!vertical && constraints.hasBoundedWidth) constraints.maxWidth else before?.width ?: -1
-      own.height =
-        if (vertical && constraints.hasBoundedHeight) constraints.maxHeight
-        else before?.height ?: -1
+      own.set(
+        this,
+        width =
+          if (!vertical && constraints.hasBoundedWidth) constraints.maxWidth
+          else kept(before?.width(this), paddingWidth),
+        height =
+          if (vertical && constraints.hasBoundedHeight) constraints.maxHeight
+          else kept(before?.height(this), paddingHeight),
+      )
       val placeable = measurable.measure(constraints)
       layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
@@ -4129,35 +4460,41 @@ private fun Modifier.applyComponentModifiers(
   }
 
   var pressHandlersApplied = false
+  val pressProbe = LocalRcPressProbe.current?.takeIf { it.modifiers === modifiers }
+  val clicksDeclined = LocalRcClicksDeclined.current
 
   /**
-   * Appends the component's click and touch-action handlers, once: before its first padding, or
-   * after its last modifier when it has none.
+   * Appends the component's click and touch-action handlers, once, where the first of them is
+   * written ([RcLayoutModifiers.pressHandlerPosition]), as Compose applies a `clickable` or
+   * `pointerInput`: its hit area is the box of the chain at that point. A padding written before
+   * the handler is outside it and takes no presses, one written after it is inside it and does; an
+   * offset written before it moves where it is pressed and one written after it does not; a clip
+   * written before it cuts it.
    *
-   * `remote-core` hit-tests a gesture against the component's whole box and hands it to every
-   * handler in `ComponentModifiers`, in coordinates that leave out only the padding *preceding* the
-   * handler (androidx-main `412c1b7bb` made long press, double click and touch cancel follow click,
-   * touch down, up and drag in that). A Compose pointer node only sees what lands inside the
-   * modifiers before it, so appended after the padding, as these used to be, the handlers missed
-   * every press in the padding and reported the rest in the padded content's space: a ripple
-   * written before the padding started its wave short of the finger by the padding's width.
+   * `remote-core` differs on padding: it hit-tests the component's whole box whatever the order
+   * (`Component.onClick` / `onTouchDown` test `contains(x, y)` against the layout box), and hands
+   * the handler coordinates that leave out only the padding preceding it. This player does what
+   * Compose UI does instead (`RC_CONFORMANCE_PUSHBACK.md` §27).
    *
-   * The caller puts the graphics layer on first, and wraps the handlers so that they move with
-   * exactly the offsets written before the first handler in wire order ([pressShift]): an `offset
-   * -> onClick` component is pressed where it is drawn, an `onClick -> offset` one where it was
-   * laid out, as the conformance corpus has asked since Gerrit 4302372 patch set 9
-   * (`interactivity_click_before_and_after_offset`, `interactivity_hit_testing_bounds`).
+   * The caller puts the graphics layer on first, so a press is transformed as the component is
+   * drawn.
    */
   @Composable
   fun applyPressHandlers(modifier: Modifier): Modifier {
     if (pressHandlersApplied) return modifier
     pressHandlersApplied = true
-    var handled = modifier
+    var handled =
+      pressProbe?.let { probe -> modifier.onGloballyPositioned { probe.press = it } } ?: modifier
     // No indication on the clickable itself: AndroidX draws no press feedback unless the document
     // asks for a ripple, and Compose's default indication would wash the component on press, hover
     // and focus. When it does ask, the clickable's presses reach the ripple's `Indication` through
     // `pressInteractions`.
-    if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
+    if (clicksDeclined) {
+      // Not visible, itself or through an ancestor: AndroidX's click modifiers decline the press
+      // (`ClickModifierOperation.onClick` returns false unless `component.isVisible()`), and it
+      // falls through to whatever is below. No handler at all, so Compose's hit test passes the
+      // press on to the next sibling down rather than stopping at a disabled one.
+    } else if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
     } else if (modifiers.clicks.isNotEmpty()) {
       handled =
@@ -4177,67 +4514,47 @@ private fun Modifier.applyComponentModifiers(
     else
       modulateAlphaLayer.drawnIntoOffset(modifiers.graphicsLayer, afterLayer = graphicsLayerApplied)
 
-  /**
-   * What the handlers, appended where the chain has applied the first [at] operations, have to be
-   * moved by to sit inside exactly the offsets written before the first handler. Null when that is
-   * nothing: no offset lies between the two places.
-   */
-  fun pressShift(at: Int): (Density.() -> IntOffset)? {
-    val handler = modifiers.pressHandlerPosition ?: return null
-    val between = modifiers.ordered.subList(min(at, handler), max(at, handler))
-    if (between.none { it is RcOffsetModifier }) return null
-    return { rcOffsetPixelsBetween(modifiers.ordered, at, handler, state, density) }
-  }
+  // Every scroll at its place in the chain, as AndroidX's compositional measure applies each:
+  // `verticalScroll -> horizontalScroll` scrolls both axes. Under inspection each reports the
+  // offset it draws its content under, and the component publishes their sum.
+  val scrollOffsets = if (LocalRcInspection.current) mutableListOf<State<Offset>>() else null
+  var scrollsApplied = 0
+  fun scrollsAt(position: Int): Boolean =
+    scrollsApplied < modifiers.scrolls.size &&
+      modifiers.scrollPositions.getOrElse(scrollsApplied) { position } <= position
 
-  /** [applyPressHandlers], moved by [pressShift] for the handlers applied after [at] operations. */
   @Composable
-  fun applyShiftedPressHandlers(modifier: Modifier, at: Int): Modifier {
-    if (pressHandlersApplied) return modifier
-    val shift = pressShift(at) ?: return applyPressHandlers(modifier)
-    val drawnInto = offsetDrawnInto()
-    return applyPressHandlers(modifier.rcOffset(drawnInto, shift)).rcOffset(drawnInto) { -shift() }
-  }
-
-  /**
-   * Installs the handlers now, before a clip at [at], when an offset lies between the handler and
-   * that clip. Installed inside the clip, the handlers would be moved back out of the offset only
-   * to be cut by a clip that moved with it: `onClick -> offset -> clipRect` would answer only where
-   * the laid-out and the drawn frames overlap, and nowhere once the offset exceeds the size.
-   */
-  @Composable
-  fun applyPressHandlersBeforeClip(at: Int) {
-    if (pressHandlersApplied) return
-    val handler = modifiers.pressHandlerPosition ?: return
-    if (handler > at || modifiers.ordered.subList(handler, at).none { it is RcOffsetModifier }) {
-      return
-    }
-    result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), at)
-  }
-
-  var scrollApplied = false
-  var operationIndex = 0
-  while (operationIndex < modifiers.ordered.size) {
-    val clips =
-      modifiers.scrollPosition == operationIndex && modifiers.scroll != null ||
-        modifiers.ordered[operationIndex].let {
-          it is RcClipRectModifier || it is RcRoundedClipRectModifier
+  fun applyScrollsAt(position: Int) {
+    while (scrollsAt(position)) {
+      val index = scrollsApplied++
+      val scroll = modifiers.scrolls[index]
+      result =
+        result
+          .applyViewport(index)
+          .applyAndroidXScroll(scroll, state, geometryComponentIds, scrollOffsets)
+      clipLayerApplied = true
+      // Published once, where the first scroll sits; read when the semantics are, by which time
+      // every later scroll has added its own offset.
+      if (scrollsApplied == 1 && scrollOffsets != null) {
+        result = result.semantics {
+          rcScrollOffset = scrollOffsets.map { it.value }.reduce { sum, offset -> sum + offset }
         }
-    if (clips) applyPressHandlersBeforeClip(operationIndex)
-    if (modifiers.scrollPosition == operationIndex) {
-      modifiers.scroll?.let {
-        result = result.applyViewport(it).applyAndroidXScroll(it, state, geometryComponentIds)
-        scrollApplied = true
-        clipLayerApplied = true
       }
     }
+  }
+  var operationIndex = 0
+  while (operationIndex < modifiers.ordered.size) {
+    if (scrollsAt(operationIndex)) applyScrollsAt(operationIndex)
+    // The handlers at their wire position (see `applyPressHandlers`). Written at the same place as
+    // a scroll, they go inside it, where the chain has always put them.
+    if (modifiers.pressHandlerPosition == operationIndex) {
+      result = applyPressHandlers(applyPendingGraphicsLayer(result))
+    }
     val operation = modifiers.ordered[operationIndex]
-    if (operation is RcPaddingModifier && !pressHandlersApplied) {
-      // An offset written after this padding but before the handler moves what the component
-      // draws, and the handlers have to move with it while still covering the padding. So they go
-      // on inside the sum of those offsets (less any written after the handler but before this
-      // padding), which is then undone for the rest of the chain; each offset still applies at its
-      // own place, and none of this changes a measured size.
-      result = applyShiftedPressHandlers(applyPendingGraphicsLayer(result), operationIndex)
+    if (operation is RcPaddingModifier && modifiers.pressHandlerPosition != null) {
+      // The layer goes on outside the component's first padding when it has handlers, where it
+      // went while the handlers did: a padding written before them must not move it inside.
+      result = applyPendingGraphicsLayer(result)
     }
     result =
       when (operation) {
@@ -4288,7 +4605,7 @@ private fun Modifier.applyComponentModifiers(
           var bottom = 0f
           var next = operationIndex
           while (next < modifiers.ordered.size) {
-            if (next > operationIndex && modifiers.scrollPosition == next) break
+            if (next > operationIndex && modifiers.breaksPaddingRunAt(next)) break
             val padding = modifiers.ordered[next] as? RcPaddingModifier ?: break
             left += state.dpTypedPixels(state.resolve(padding.left), density)
             top += state.dpTypedPixels(state.resolve(padding.top), density)
@@ -4331,12 +4648,7 @@ private fun Modifier.applyComponentModifiers(
       }
     operationIndex++
   }
-  if (!scrollApplied) {
-    if (modifiers.scroll != null) applyPressHandlersBeforeClip(modifiers.ordered.size)
-    modifiers.scroll?.let {
-      result = result.applyViewport(it).applyAndroidXScroll(it, state, geometryComponentIds)
-    }
-  }
+  if (scrollsAt(modifiers.ordered.size)) applyScrollsAt(modifiers.ordered.size)
   if (!appliedCanvasOperations) {
     // The layer goes on first so the canvas stream is drawn *inside* it: a component whose paint
     // arrives as canvas operations — `modifier_graphics_layer`'s scaled rect, the translation
@@ -4344,8 +4656,12 @@ private fun Modifier.applyComponentModifiers(
     // stream leaves the drawing untransformed.
     result = applyCanvasOperations(applyPendingGraphicsLayer(result))
   }
-  // After the whole chain: an offset written after the handler is undone around it.
-  result = applyShiftedPressHandlers(result, modifiers.ordered.size)
+  // Handlers written after every modifier: around the content, inside the whole chain.
+  if (
+    !pressHandlersApplied && (modifiers.clicks.isNotEmpty() || modifiers.touchActions.isNotEmpty())
+  ) {
+    result = applyPressHandlers(applyPendingGraphicsLayer(result))
+  }
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
@@ -4424,26 +4740,6 @@ private class RcOffsetNode(
   }
 }
 
-/**
- * The whole pixels the offsets in [ordered] between index [from] and [to] move a component by:
- * those in `from until to`, or, when [to] comes first, those in `to until from` taken away.
- */
-private fun rcOffsetPixelsBetween(
-  ordered: List<RcOperation>,
-  from: Int,
-  to: Int,
-  state: RcPlayerState,
-  density: Density,
-): IntOffset {
-  val between =
-    rcOffsetPixels(
-      ordered.subList(min(from, to), max(from, to)).filterIsInstance<RcOffsetModifier>(),
-      state,
-      density,
-    )
-  return if (to >= from) between else -between
-}
-
 /** The whole pixels [offsets] move a component by, each rounded as its own modifier rounds it. */
 private fun rcOffsetPixels(
   offsets: List<RcOffsetModifier>,
@@ -4463,17 +4759,10 @@ private fun rcOffsetPixels(
  * How far the component's ripple sits from its press handlers, which is what a press has to be
  * moved by to land in the ripple's own space.
  *
- * The handlers are outside every padding and inside the offsets written before the first of them
- * ([applyComponentModifiers]'s `applyPressHandlers`); the ripple is at its wire position. So the
- * ripple is in by the padding written before it, out by the offsets between it and the handler, and
- * in by those between the handler and it. Sums each run of padding modifiers and each offset as the
- * chain applies them, so the two cannot disagree by a rounding.
- *
- * A press is physical and the chain is not: it applies the wire's left and right padding as start
- * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
- * padding on the ripple's left is each run's *end*, and a later offset moved the handlers the other
- * way. (The offsets the handlers are wrapped in mirror with the ones they stand for, so the
- * handlers stay on the drawn box in either direction.)
+ * Both sit at their wire positions in the chain ([applyComponentModifiers]'s `applyPressHandlers`),
+ * so this is where the chain puts the ripple less where it puts the handlers ([rcChainOrigin]): in
+ * by the padding between them and moved by the offsets between them, either way round. Zero when
+ * the component has no handler, and the ripple takes its own presses.
  */
 private fun rcRippleInset(
   modifiers: RcLayoutModifiers,
@@ -4481,46 +4770,72 @@ private fun rcRippleInset(
   density: Density,
   layoutDirection: LayoutDirection,
 ): Offset {
-  val rtl = layoutDirection == LayoutDirection.Rtl
   val ripple = modifiers.ordered.indexOfFirst { it is RcRippleModifier }
-  if (ripple < 0) return Offset.Zero
+  val handler = modifiers.pressHandlerPosition
+  if (ripple < 0 || handler == null) return Offset.Zero
+  val rippleAt = rcChainOrigin(modifiers, ripple, state, density, layoutDirection)
+  val handlerAt = rcChainOrigin(modifiers, handler, state, density, layoutDirection)
+  return Offset((rippleAt.x - handlerAt.x).toFloat(), (rippleAt.y - handlerAt.y).toFloat())
+}
+
+/**
+ * Where the chain of [modifiers] puts what it applies after its first [end] operations, from the
+ * component's top left corner, in physical whole pixels: the start and top of each run of padding
+ * before it and each offset before it, summed and rounded as the chain applies them.
+ *
+ * A press is physical and the chain is not: it applies the wire's left and right padding as start
+ * and end, and `Modifier.offset` runs its x from the start edge. So under [LayoutDirection.Rtl] the
+ * padding on the left is each run's *end*, and an offset moves the other way. [end] is a place a
+ * run of padding ends at: an operation that is not padding, or where the chain breaks the run
+ * ([breaksPaddingRunAt]).
+ */
+private fun rcChainOrigin(
+  modifiers: RcLayoutModifiers,
+  end: Int,
+  state: RcPlayerState,
+  density: Density,
+  layoutDirection: LayoutDirection,
+): IntOffset {
+  val rtl = layoutDirection == LayoutDirection.Rtl
   var x = 0
   var y = 0
   var index = 0
-  while (index < ripple) {
-    var left = 0f
-    var top = 0f
-    var right = 0f
-    var run = false
-    while (index < ripple) {
-      if (run && modifiers.scrollPosition == index) break
-      val padding = modifiers.ordered[index] as? RcPaddingModifier ?: break
-      left += state.dpTypedPixels(state.resolve(padding.left), density)
-      top += state.dpTypedPixels(state.resolve(padding.top), density)
-      right += state.dpTypedPixels(state.resolve(padding.right), density)
-      run = true
-      index++
-    }
-    if (run) {
+  while (index < end) {
+    val operation = modifiers.ordered[index]
+    if (operation is RcPaddingModifier) {
+      var left = 0f
+      var top = 0f
+      var right = 0f
+      var next = index
+      while (next < end) {
+        if (next > index && modifiers.breaksPaddingRunAt(next)) break
+        val padding = modifiers.ordered[next] as? RcPaddingModifier ?: break
+        left += state.dpTypedPixels(state.resolve(padding.left), density)
+        top += state.dpTypedPixels(state.resolve(padding.top), density)
+        right += state.dpTypedPixels(state.resolve(padding.right), density)
+        next++
+      }
       x += if (rtl) rcPaddingEndPixels(left, right) else rcPaddingStartPixels(left)
       y += rcPaddingStartPixels(top)
-    } else {
-      index++
+      index = next
+      continue
     }
+    if (operation is RcOffsetModifier) {
+      val shift = rcOffsetPixels(listOf(operation), state, density)
+      x += if (rtl) -shift.x else shift.x
+      y += shift.y
+    }
+    index++
   }
-  // The offsets the handlers move with and the ripple does not: those between the ripple and the
-  // first handler, or those between the handler and the ripple taken away. Every offset after the
-  // ripple when there is no handler (the ripple's own presses then).
-  val after =
-    rcOffsetPixelsBetween(
-      modifiers.ordered,
-      ripple,
-      modifiers.pressHandlerPosition ?: modifiers.ordered.size,
-      state,
-      density,
-    )
-  return Offset((if (rtl) x + after.x else x - after.x).toFloat(), (y - after.y).toFloat())
+  return IntOffset(x, y)
 }
+
+/**
+ * Whether the chain ends a run of padding before operation [index]: where the scroll or the press
+ * handlers go on, which sit between the paddings on either side of them.
+ */
+internal fun RcLayoutModifiers.breaksPaddingRunAt(index: Int): Boolean =
+  index in scrollPositions || pressHandlerPosition == index
 
 /**
  * An interaction source whose presses reach [target] moved by [inset]: the presses of a handler in
@@ -5180,6 +5495,7 @@ private fun Modifier.applyAndroidXScroll(
   block: RcScrollBlock,
   state: RcPlayerState,
   geometryComponentIds: List<Int> = emptyList(),
+  scrollOffsets: MutableList<State<Offset>>? = null,
 ): Modifier {
   val operation = block.operation
   val touch =
@@ -5307,12 +5623,12 @@ private fun Modifier.applyAndroidXScroll(
     } else {
       boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior)
     }
-  if (!LocalRcInspection.current) return scrolled
+  if (scrollOffsets == null) return scrolled
   // The offset the children are drawn under, published so the tree reader can take it back out of
   // their positions and report it as `scroll_x`/`scroll_y` instead. Derived rather than read at
   // composition: a scroll does not recompose, so a plain read here would report the offset the
   // container had when it was last composed.
-  val scrollOffset by
+  val scrollOffset =
     remember(scrollState, operation.direction) {
       derivedStateOf {
         if (operation.direction == RcScrollModifier.VERTICAL) {
@@ -5322,7 +5638,8 @@ private fun Modifier.applyAndroidXScroll(
         }
       }
     }
-  return scrolled.semantics { rcScrollOffset = scrollOffset }
+  scrollOffsets += scrollOffset
+  return scrolled
 }
 
 /**
@@ -5517,22 +5834,24 @@ internal fun RcLayoutModifiers.withoutDimensions(): RcLayoutModifiers {
 
 /**
  * Drops the operations [predicate] selects from `ordered`, moving
- * [RcLayoutModifiers.scrollPosition] with them.
+ * [RcLayoutModifiers.scrollPositions] with them.
  *
- * `scrollPosition` counts the operations that precede the scroll in wire order, so it is an index
- * into `ordered` — filtering an operation out from in front of it leaves the index pointing at the
- * wrong place. `padding -> scroll -> offset` became `[offset]` with the position still at 1, and
- * `applyComponentModifiers` then never matched it and appended scrolling *after* the offset,
- * reversing the two.
+ * Each of `scrollPositions` counts the operations that precede the scroll in wire order, so it is
+ * an index into `ordered` — filtering an operation out from in front of it leaves the index
+ * pointing at the wrong place. `padding -> scroll -> offset` became `[offset]` with the position
+ * still at 1, and `applyComponentModifiers` then never matched it and appended scrolling *after*
+ * the offset, reversing the two.
  */
 internal fun RcLayoutModifiers.removingOrdered(
   predicate: (RcOperation) -> Boolean,
 ): RcLayoutModifiers {
-  val position = scrollPosition
+  fun moved(position: Int) = position - ordered.take(position).count(predicate)
   val handler = pressHandlerPosition
+  // The deprecated `scrollPosition` is the last of `scrollPositions`, so it moves with them.
   return copy(
     ordered = ordered.filterNot(predicate),
-    scrollPosition = position?.minus(ordered.take(position).count(predicate)),
+    scrolls = scrolls,
+    scrollPositions = scrollPositions.map(::moved),
     pressHandlerPosition = handler?.minus(ordered.take(handler).count(predicate)),
   )
 }
@@ -5600,8 +5919,9 @@ private const val LINE_EXTENT_EPSILON = 0.01f
 
 /** What a document's reads of the clock ask for, in rising order: see `clockReads`. */
 private const val CLOCK_READS_NONE = 0
-private const val CLOCK_READS_EVERY_SECOND = 1
-private const val CLOCK_READS_CONTINUOUS = 2
+private const val CLOCK_READS_EVERY_MINUTE = 1
+private const val CLOCK_READS_EVERY_SECOND = 2
+private const val CLOCK_READS_CONTINUOUS = 3
 
 internal fun rcAhemWrap(text: String, availableWidthPx: Float, fontSizePx: Float): List<String> {
   if (fontSizePx <= 0f || availableWidthPx <= 0f) return listOf(text)
@@ -5769,8 +6089,13 @@ private fun reportClickAction(
   val haptics = LocalHapticFeedback.current
   var placed by remember { mutableStateOf(false) }
   // Placed once is not placed now: a collapsible layout that kept this component can drop it on a
-  // later measure, and a collapsible that kept nothing is not placed itself.
-  val hidden = LocalRcPlacementGate.current?.hidden == true || collapse?.collapsed == true
+  // later measure, and a collapsible that kept nothing is not placed itself. An INVISIBLE one is
+  // placed, but AndroidX runs no click of a component that is not visible, a programmatic one
+  // included.
+  val hidden =
+    LocalRcPlacementGate.current?.hidden == true ||
+      collapse?.collapsed == true ||
+      LocalRcClicksDeclined.current
   if (placed && !hidden) {
     DisposableEffect(listener, componentId, clicks, state, haptics) {
       // What a tap runs, feedback included: a single-click block taps the keyboard haptic.
@@ -5819,6 +6144,63 @@ private fun RcGoneDescendantsReport(node: RcLayoutNode) {
   }
 }
 
+/**
+ * Under inspection, whether a component encloses this one that is INVISIBLE. AndroidX reports every
+ * component inside an INVISIBLE one as INVISIBLE, whatever its own visibility short of GONE, as it
+ * reports those inside a GONE one GONE ([RcGoneDescendantsReport]). This player draws nothing of
+ * them either way, through the INVISIBLE component's own alpha; only what the tree reports changes.
+ * Always false outside inspection.
+ */
+private val LocalRcInvisibleAncestor = compositionLocalOf { false }
+
+/**
+ * Whether this component, or one enclosing it, is INVISIBLE, so its click handlers take no press.
+ * AndroidX's click modifiers run only for a visible component (`Component.isVisible()`, which reads
+ * the component's own visibility and its ancestors'), and a press they decline goes on to the
+ * component below, as View's `INVISIBLE` does. A component fading out keeps taking presses until it
+ * has gone: AndroidX holds it VISIBLE for its exit. Unlike [LocalRcInvisibleAncestor] this is not
+ * an inspection seam: it changes what a press does.
+ */
+private val LocalRcClicksDeclined = compositionLocalOf { false }
+
+/**
+ * The composition locals a component's body provides: each of the five only when it differs from
+ * the value the enclosing component left (`...Above`), since an equal one changes nothing a reader
+ * sees. The probes compare by identity, as their readers match them by their modifiers; [viewport]
+ * is the component's own scroll viewport, null to keep the enclosing one.
+ */
+private fun rcChangedLocals(
+  insetProbe: RcContentInsetProbe?,
+  insetProbeAbove: RcContentInsetProbe?,
+  pressProbe: RcPressProbe?,
+  pressProbeAbove: RcPressProbe?,
+  viewport: RcViewport?,
+  viewportAbove: RcViewport?,
+  invisibleAncestor: Boolean,
+  invisibleAncestorAbove: Boolean,
+  clicksDeclined: Boolean,
+  clicksDeclinedAbove: Boolean,
+): Array<ProvidedValue<*>> {
+  var count = 0
+  if (insetProbe !== insetProbeAbove) count++
+  if (pressProbe !== pressProbeAbove) count++
+  if (viewport != null && viewport !== viewportAbove) count++
+  if (invisibleAncestor != invisibleAncestorAbove) count++
+  if (clicksDeclined != clicksDeclinedAbove) count++
+  if (count == 0) return NoRcChangedLocals
+  val values = ArrayList<ProvidedValue<*>>(count)
+  if (insetProbe !== insetProbeAbove) values += LocalRcContentInsetProbe provides insetProbe
+  if (pressProbe !== pressProbeAbove) values += LocalRcPressProbe provides pressProbe
+  if (viewport != null && viewport !== viewportAbove) values += LocalRcViewport provides viewport
+  if (invisibleAncestor != invisibleAncestorAbove) {
+    values += LocalRcInvisibleAncestor provides invisibleAncestor
+  }
+  if (clicksDeclined != clicksDeclinedAbove) values += LocalRcClicksDeclined provides clicksDeclined
+  return values.toTypedArray()
+}
+
+private val NoRcChangedLocals: Array<ProvidedValue<*>> = emptyArray()
+
 /** The children a GONE component's subtree holds, its content nodes included. */
 private fun RcLayoutNode.goneSubtreeChildren(): List<RcLayoutNode> =
   when (this) {
@@ -5833,19 +6215,73 @@ private fun Modifier.inspectComponent(
   inspecting: Boolean,
   contentInset: Offset,
   insetProbe: RcContentInsetProbe? = null,
+  pressProbe: RcPressProbe? = null,
 ): Modifier {
   if (!inspecting) return this
   val id = node.componentId ?: return this
   val kind = node.androidXComponentKind() ?: return this
-  val probed = insetProbe?.let { probe -> onPlaced { probe.outer = it }.then(this) } ?: this
-  return probed.semantics {
+  val insetProbed = insetProbe?.let { probe -> onPlaced { probe.outer = it }.then(this) } ?: this
+  val probed =
+    pressProbe?.let { probe -> onGloballyPositioned { probe.outer = it }.then(insetProbed) }
+      ?: insetProbed
+  // A clickable merges what it holds, and a node that merges takes its bounds from its outermost
+  // merging modifier: the clickable's, which is inside any padding written before it. Merging here
+  // too keeps the component's reported box its outer one; the clickable merged the node already.
+  return probed.semantics(mergeDescendants = node.modifiers.clicks.isNotEmpty()) {
     rcComponentId = id
     rcComponentKind = kind
     rcComponentVisibility = visibility
     val inset = insetProbe?.inset ?: contentInset
     if (inset != Offset.Zero) rcContentInset = inset
+    pressProbe?.bounds?.let { rcPressBounds = it }
   }
 }
+
+/**
+ * Where a component's press handlers take presses, measured under inspection: the outermost
+ * modifier's coordinates and those the handlers were applied at, each time either moves on screen
+ * (an ancestor's scroll or transform included, hence `onGloballyPositioned`). See
+ * [RcPressBoundsKey].
+ */
+private class RcPressProbe(val modifiers: RcLayoutModifiers) {
+  var outer: LayoutCoordinates? = null
+    set(value) {
+      field = value
+      update()
+    }
+
+  var press: LayoutCoordinates? = null
+    set(value) {
+      field = value
+      update()
+    }
+
+  /** Null until both ends are placed, or when the handlers cover the whole component. */
+  var bounds: androidx.compose.ui.geometry.Rect? by mutableStateOf(null)
+    private set
+
+  private fun update() {
+    val outer = outer ?: return
+    val press = press ?: return
+    if (!outer.isAttached || !press.isAttached) return
+    val rect = outer.localBoundingBoxOf(press, clipBounds = false)
+    val whole =
+      androidx.compose.ui.geometry.Rect(
+        0f,
+        0f,
+        outer.size.width.toFloat(),
+        outer.size.height.toFloat(),
+      )
+    // Compared in the component's own space; published in the root's, mapped as Compose's own hit
+    // test maps a press: through every transform between the handlers and the root, and cut by
+    // every clipping layer on the way (an ancestor's clip or scroll viewport).
+    bounds =
+      if (rect == whole) null
+      else press.findRootCoordinates().localBoundingBoxOf(press, clipBounds = true)
+  }
+}
+
+private val LocalRcPressProbe = compositionLocalOf<RcPressProbe?> { null }
 
 /**
  * Where a component's content starts inside it, measured under inspection: the outermost and the
@@ -5885,8 +6321,28 @@ private class RcContentInsetProbe(val modifiers: RcLayoutModifiers) {
 private class RcViewport(val modifiers: RcLayoutModifiers, val parent: RcViewport?) {
   // Snapshot state: a `fillParentMax*` below reads it in its measure, and its own constraints do
   // not change when the viewport does (the scrolled axis stays unbounded), so it has to be told.
-  var width: Int by mutableIntStateOf(-1)
-  var height: Int by mutableIntStateOf(-1)
+  // One value per layout pass: under a layout animation the lookahead and the approach pass measure
+  // at different sizes, and a value both wrote would invalidate the other pass's readers forever.
+  private val approachWidth = mutableIntStateOf(-1)
+  private val approachHeight = mutableIntStateOf(-1)
+  private val lookaheadWidth = mutableIntStateOf(-1)
+  private val lookaheadHeight = mutableIntStateOf(-1)
+
+  fun width(scope: IntrinsicMeasureScope): Int =
+    (if (scope.isLookingAhead) lookaheadWidth else approachWidth).intValue
+
+  fun height(scope: IntrinsicMeasureScope): Int =
+    (if (scope.isLookingAhead) lookaheadHeight else approachHeight).intValue
+
+  fun set(scope: IntrinsicMeasureScope, width: Int, height: Int) {
+    if (scope.isLookingAhead) {
+      lookaheadWidth.intValue = width
+      lookaheadHeight.intValue = height
+    } else {
+      approachWidth.intValue = width
+      approachHeight.intValue = height
+    }
+  }
 }
 
 private val LocalRcViewport = compositionLocalOf<RcViewport?> { null }
@@ -5945,7 +6401,7 @@ private fun Modifier.rcFillParentMax(
   padding: Float,
 ): Modifier = layout { measurable, constraints ->
   val f = if (fraction < 1f) (if (fraction > 0f) fraction else 0f) else 1f
-  val raw = viewport?.let { if (horizontal) it.width else it.height } ?: -1
+  val raw = viewport?.let { if (horizontal) it.width(this) else it.height(this) } ?: -1
   val maximum = if (horizontal) constraints.maxWidth else constraints.maxHeight
   val basis =
     when {
@@ -7348,6 +7804,19 @@ private fun DrawScope.drawOperations(
       activeTargets,
     )
     completed = true
+  } catch (limit: RcDrawOperationLimitExceeded) {
+    // Unwind to the canvas that started this frame: it stops here, undrawn past the budget, and
+    // the host is told; an enclosing canvas (DrawContent) runs out on its next operation in turn.
+    if (targets != null) throw limit
+    state.reportPlaybackFailure(DRAW_OPERATION_LIMIT_MESSAGE, limit)
+  } catch (invalid: RuntimeException) {
+    // Data the document carries that this player cannot draw (an unknown paint command, a font or
+    // shader it never declared) stops this frame the same way, instead of failing the host's draw.
+    if (targets != null || invalid is CancellationException) throw invalid
+    state.reportPlaybackFailure(
+      invalid.message ?: invalid::class.simpleName ?: "Invalid document",
+      invalid,
+    )
   } finally {
     state.endPaint()
     if (targets == null) {
@@ -7771,9 +8240,11 @@ private fun DrawScope.drawOperationsRouted(
   targets: RcDrawTargetState,
 ) {
   var currentTheme = RcTheme.UNSPECIFIED
+  val stats = RcFrameStats.current
   for (operationIndex in operations.indices) {
     val node = operations[operationIndex]
     targets.countOperation()
+    if (stats != null) stats.opsExecuted++
     if (node is RcLinkedNode.Container) {
       val functionDefinition = node.operation as? RcFloatFunctionDefine
       if (functionDefinition != null) {
@@ -7828,6 +8299,7 @@ private fun DrawScope.drawOperationsRouted(
             val loop = node.operation as RcLoopOperation
             state.forEachLoopValue(loop) {
               targets.countOperation()
+              if (stats != null) stats.opsExecuted++
               drawOperations(
                 node.children,
                 state,
@@ -7969,6 +8441,7 @@ private fun DrawScope.drawOperationsRouted(
       continue
     }
     if (filterTheme && !isThemeVisible(requestedTheme, currentTheme)) continue
+    if (stats != null && operation.opcode in DRAW_COMMAND_OPCODES) stats.drawCommands++
     when (operation) {
       is RcPaintData -> applyPaint(operation, paint, state, images, functions.shaders)
       is RcDraw4 -> draw4(operation, paint, state)
@@ -8040,6 +8513,7 @@ private fun DrawScope.drawOperationsRouted(
       is RcTextLookupInt -> state.applyTextOperation(operation)
       is RcDataMapLookup -> state.applyDataOperation(operation)
       is RcIdLookup -> state.applyDataOperation(operation)
+      is RcPropertyBundleLookup -> state.applyDataOperation(operation)
       is RcDynamicFloatList -> state.applyDataOperation(operation)
       is RcUpdateDynamicFloatList -> state.applyDataOperation(operation)
       is RcFloatFunctionCall -> {
@@ -8594,11 +9068,13 @@ private fun DrawScope.drawTextOperation(
   val style = textStyle(paint)
   val layout =
     rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
-      textMeasurer.measure(
-        text,
-        style,
-        layoutDirection = if (operation.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-      )
+      textMeasurer
+        .measure(
+          text,
+          style,
+          layoutDirection = if (operation.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        )
+        .counted()
     }
   drawRcTextLayout(
     layout,
@@ -8673,11 +9149,13 @@ private fun DrawScope.drawTextAnchored(
   val rtl = operation.flags and RcDrawTextAnchored.TEXT_RTL != 0
   val layout =
     rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
-      textMeasurer.measure(
-        text,
-        style,
-        layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-      )
+      textMeasurer
+        .measure(
+          text,
+          style,
+          layoutDirection = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+        )
+        .counted()
     }
   val boxes = text.indices.map(layout::getBoundingBox)
   val left = boxes.minOfOrNull { it.left } ?: 0f
@@ -8685,12 +9163,13 @@ private fun DrawScope.drawTextAnchored(
   val top = (boxes.minOfOrNull { it.top } ?: 0f) - layout.firstBaseline
   val bottom =
     (boxes.maxOfOrNull { it.bottom } ?: layout.size.height.toFloat()) - layout.firstBaseline
+  val panY = if (operation.panY.referencedId == 0) Float.NaN else state.resolve(operation.panY)
   val position =
     computeAnchoredTextPosition(
       state.resolve(operation.x),
       state.resolve(operation.y),
       state.resolve(operation.panX),
-      state.resolve(operation.panY),
+      panY,
       left,
       top,
       right,
@@ -8875,7 +9354,7 @@ private fun measureTextSegments(
 ): List<RcTextSegment> =
   rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
     unicodeScalars(text).map { scalar ->
-      val layout = textMeasurer.measure(scalar, style)
+      val layout = textMeasurer.measure(scalar, style).counted()
       RcTextSegment(scalar, layout.size.width.toFloat(), layout.firstBaseline, layout)
     }
   }
@@ -9000,7 +9479,7 @@ private fun DrawScope.measureTextOperation(
   val text = state.text(textId).orEmpty()
   val layout =
     rcTrace(RcTraceCategory.FRAME, "rc:measureText") {
-      textMeasurer.measure(text, textStyle(paint))
+      textMeasurer.measure(text, textStyle(paint)).counted()
     }
   val baseline = layout.firstBaseline
   // Ink: the pixels the glyphs cover, as `Paint.getTextBounds` measures them. Empty for blank text.
@@ -10033,11 +10512,15 @@ private fun blendMode(value: Int): BlendMode =
   }
 
 private const val MILLIS_PER_SECOND = 1_000L
+private const val MILLIS_PER_MINUTE = 60_000L
 
 /** Frames without a continuous clock read before a document stops asking for every frame. */
 private const val QUIET_FRAMES_BEFORE_IDLE = 3
 
-/** Ticks without a clock read before a document stops asking for one a second. */
+/**
+ * Ticks without a clock read at the tick's rate before a document stops asking for one a second (it
+ * drops to a minute) or a minute (to none).
+ */
 private const val QUIET_TICKS_BEFORE_IDLE = 2
 
 /**
@@ -10372,6 +10855,7 @@ private fun RcFlatContainer(
   val typefaces = LocalRcTypefaces.current
   val frameTime = LocalRcFrameTime.current
   val paintVersion = LocalRcPaintVersion.current
+  val compositional = state.compositionalMeasure()
   val children = container.flatContainerChildren().orEmpty()
   val flat =
     rcFlatChildren(children, plain) { rcFlatTextSpec(it, state, density, fontFamilies, typefaces) }
@@ -10386,13 +10870,16 @@ private fun RcFlatContainer(
   // clickable merges the semantics below it, so its texts are its own rather than the container's.
   val clickables = ArrayList<Pair<RcLayoutNode, ArrayList<RcFlat.Text>>>()
   val ownedTexts = HashMap<Int, ArrayList<RcFlat.Text>>()
-  fun collect(items: List<RcFlat>, owner: ArrayList<RcFlat.Text>?) {
+  fun collect(items: List<RcFlat>, owner: ArrayList<RcFlat.Text>?, declined: Boolean) {
     items.forEach {
       // A gone component has no node on the per-component path, so nothing to say or to tap; an
-      // invisible one is drawn at alpha 0 there, and keeps its semantics and its clicks.
-      if (it !is RcFlat.Hole && it.node.flatVisibility(state) == 0) return@forEach
+      // invisible one is drawn at alpha 0 there, and keeps its semantics, but takes no tap
+      // ([LocalRcClicksDeclined]), nor does anything inside it.
+      val visibility = if (it is RcFlat.Hole) 1 else it.node.flatVisibility(state)
+      if (visibility == 0) return@forEach
+      val hidden = declined || visibility == 2
       val own =
-        if (it !is RcFlat.Hole && it.node.modifiers.clicks.isNotEmpty()) {
+        if (it !is RcFlat.Hole && !hidden && it.node.modifiers.clicks.isNotEmpty()) {
           ArrayList<RcFlat.Text>().also { list ->
             clickables += it.node to ArrayList()
             ownedTexts[it.node.componentId] = list
@@ -10410,11 +10897,11 @@ private fun RcFlatContainer(
             ((sequence.lastOrNull { entry -> entry !is RcFlatTarget } as? RcFlatRun)
                 ?: RcFlatRun().also(sequence::add))
               .texts += it
-        is RcFlat.Group -> collect(it.children, own)
+        is RcFlat.Group -> collect(it.children, own, hidden)
       }
     }
   }
-  collect(flat, null)
+  collect(flat, null, LocalRcClicksDeclined.current)
   clickables.forEach { (node, texts) ->
     ownedTexts[node.componentId]?.let(texts::addAll)
   }
@@ -10531,7 +11018,7 @@ private fun RcFlatContainer(
         is RcFlatTextNode -> textNodes[id.componentId] = measurable
       }
     }
-    val engine = RcFlatEngine(this, state, textMeasurer, byId)
+    val engine = RcFlatEngine(this, state, textMeasurer, byId, compositional)
     val measured = engine.arrange(container, flat, constraints)
     val out = RcFlatOut()
     measured.place(0, 0, out)
@@ -10599,11 +11086,10 @@ private class RcFlatEngine(
   private val state: RcPlayerState,
   private val textMeasurer: TextMeasurer,
   private val holes: Map<Int, androidx.compose.ui.layout.Measurable>,
+  /** Measure version 5: every dimension applies in order, and gaps are reserved before weights. */
+  private val compositional: Boolean,
 ) {
   private fun px(value: Float): Float = state.dpTypedPixels(value, scope)
-
-  /** Measure version 5: every dimension applies in order, and gaps are reserved before weights. */
-  private val compositional = state.document.header.compositionalMeasure
 
   /** A child, or null when it is gone. */
   fun measure(item: RcFlat, constraints: Constraints): RcFlatMeasured? {
@@ -10622,16 +11108,6 @@ private class RcFlatEngine(
           }
         }
       else -> measureShown(item, constraints)
-    }?.let { measured ->
-      if (item.node.modifiers.clicks.isEmpty()) measured
-      else
-        RcFlatMeasured(measured.width, measured.height) { x, y, out ->
-          // The component's whole box: its press handler goes on before its first padding, and
-          // nothing but padding moves what a plain component lays out.
-          out.targets +=
-            RcFlatTargetBounds(item.node.componentId, x, y, measured.width, measured.height)
-          measured.place(x, y, out)
-        }
     }
   }
 
@@ -10664,8 +11140,31 @@ private class RcFlatEngine(
         }
     }
 
-  /** [node]'s modifiers from [index] on, outermost first, around [inner]. */
+  /**
+   * [node]'s modifiers from [index] on, outermost first, around [inner]; with the component's tap
+   * target at the box the chain has at its click's wire position, as the component's own clickable
+   * is (see `applyComponentModifiers`): inside the padding written before the click, around the
+   * padding written after it.
+   */
   private fun chain(
+    node: RcLayoutNode,
+    index: Int,
+    constraints: Constraints,
+    widthSet: Boolean,
+    heightSet: Boolean,
+    inner: (Constraints) -> RcFlatMeasured,
+  ): RcFlatMeasured {
+    val measured = chainFrom(node, index, constraints, widthSet, heightSet, inner)
+    val modifiers = node.modifiers
+    val handler = modifiers.pressHandlerPosition ?: return measured
+    if (modifiers.clicks.isEmpty() || index != min(handler, modifiers.ordered.size)) return measured
+    return RcFlatMeasured(measured.width, measured.height) { x, y, out ->
+      out.targets += RcFlatTargetBounds(node.componentId, x, y, measured.width, measured.height)
+      measured.place(x, y, out)
+    }
+  }
+
+  private fun chainFrom(
     node: RcLayoutNode,
     index: Int,
     constraints: Constraints,
@@ -10689,6 +11188,7 @@ private class RcFlatEngine(
         var bottom = 0f
         var next = index
         while (next < ordered.size) {
+          if (next > index && node.modifiers.breaksPaddingRunAt(next)) break
           val padding = ordered[next] as? RcPaddingModifier ?: break
           left += px(state.resolve(padding.left))
           top += px(state.resolve(padding.top))
@@ -10828,25 +11328,27 @@ private class RcFlatEngine(
   /** A plain text, sized to its lines as `fitToLines` sizes the component. */
   private fun text(spec: RcFlatTextSpec, constraints: Constraints): RcFlatMeasured {
     val result =
-      textMeasurer.measure(
-        spec.text,
-        spec.style,
-        spec.overflow,
-        softWrap = true,
-        maxLines = spec.maxLines,
-        constraints =
-          // The component's height limits too: a text clipped or ellipsised by a fixed height
-          // is laid out within it, as `BasicText` lays it out.
-          Constraints(
-            minWidth = constraints.minWidth,
-            maxWidth =
-              if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity,
-            minHeight = constraints.minHeight,
-            maxHeight = constraints.maxHeight,
-          ),
-        layoutDirection = scope.layoutDirection,
-        density = scope,
-      )
+      textMeasurer
+        .measure(
+          spec.text,
+          spec.style,
+          spec.overflow,
+          softWrap = true,
+          maxLines = spec.maxLines,
+          constraints =
+            // The component's height limits too: a text clipped or ellipsised by a fixed height
+            // is laid out within it, as `BasicText` lays it out.
+            Constraints(
+              minWidth = constraints.minWidth,
+              maxWidth =
+                if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity,
+              minHeight = constraints.minHeight,
+              maxHeight = constraints.maxHeight,
+            ),
+          layoutDirection = scope.layoutDirection,
+          density = scope,
+        )
+        .counted()
     var width = constraints.constrainWidth(result.size.width)
     var shift = 0
     if (result.lineCount > 0 && !result.hasVisualOverflow) {
@@ -11171,10 +11673,10 @@ private fun rcFlattensDecided(
   asGroup: Boolean,
   decided: RcFlatDecisions,
 ): Boolean {
-  // A clickable's tap target is a rectangle at its whole box, where the component's press handler
-  // sits before its first padding, inside any clip before that: a rounded clip there makes the
-  // component a real layer clip, which clips its taps, so the clickable stays a component.
-  if (asGroup && container.modifiers.clicks.isNotEmpty() && container.clipsBeforePadding()) {
+  // A clickable's tap target is a rectangle at the box its click is written at, inside any clip
+  // before that: a rounded clip there makes the component a real layer clip, which clips its taps,
+  // so the clickable stays a component.
+  if (asGroup && container.modifiers.clicks.isNotEmpty() && container.clipsBeforeClick()) {
     return false
   }
   val children = container.flatContainerChildren() ?: return true
@@ -11228,13 +11730,10 @@ private fun rcFlattensDecided(
   return true
 }
 
-/** Whether a rounded clip comes before this component's first padding. */
-private fun RcLayoutNode.clipsBeforePadding(): Boolean {
-  for (operation in modifiers.ordered) {
-    if (operation is RcPaddingModifier) return false
-    if (operation is RcRoundedClipRectModifier) return true
-  }
-  return false
+/** Whether a rounded clip comes before this component's click. */
+private fun RcLayoutNode.clipsBeforeClick(): Boolean {
+  val handler = modifiers.pressHandlerPosition ?: return false
+  return modifiers.ordered.take(handler).any { it is RcRoundedClipRectModifier }
 }
 
 /** Whether any of [children], or anything below them, has a click. */
@@ -11278,3 +11777,45 @@ internal val LocalRcStableKeys = staticCompositionLocalOf<(Int) -> Long> { { it.
 @Composable
 @ReadOnlyComposable
 private fun rcStableKey(componentId: Int): Long = LocalRcStableKeys.current(componentId)
+
+/**
+ * Counts this text layout into the frame's [RcFrameStats], when something listens. A cache hit in
+ * `TextMeasurer` is a copy of the cached result around the same paragraph, so the paragraph is what
+ * tells a hit from a fresh layout.
+ */
+private fun TextLayoutResult.counted(): TextLayoutResult {
+  val stats = RcFrameStats.current
+  if (stats != null) stats.textMeasured(multiParagraph)
+  return this
+}
+
+/** The operations [RcFrameStats.drawCommands] counts: each issues canvas drawing calls. */
+private val DRAW_COMMAND_OPCODES: Set<Int> =
+  setOf(
+    RcOpcodes.DRAW_RECT,
+    RcOpcodes.DRAW_TEXT_RUN,
+    RcOpcodes.DRAW_BITMAP,
+    RcOpcodes.DRAW_BITMAP_FONT_TEXT_RUN,
+    RcOpcodes.DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH,
+    RcOpcodes.DRAW_CIRCLE,
+    RcOpcodes.DRAW_BITMAP_INT,
+    RcOpcodes.DRAW_LINE,
+    RcOpcodes.DRAW_ROUND_RECT,
+    RcOpcodes.DRAW_SECTOR,
+    RcOpcodes.DRAW_TEXT_ON_PATH,
+    RcOpcodes.DRAW_OVAL,
+    RcOpcodes.DRAW_TEXT_ON_CIRCLE,
+    RcOpcodes.DRAW_MESH_2D,
+    RcOpcodes.DRAW_PATH,
+    RcOpcodes.DRAW_TWEEN_PATH,
+    RcOpcodes.DRAW_TEXT_ANCHOR,
+    RcOpcodes.DRAW_BITMAP_SCALED,
+    RcOpcodes.DRAW_BITMAP_TEXT_ANCHORED,
+    RcOpcodes.DRAW_ARC,
+  )
+
+/**
+ * One [RcPlayerEffect.WakeIn] the player will honour. Compared by identity, so a draw that asks
+ * again for the same interval is a new request even if the loop never saw the one before end.
+ */
+private class RcWakeRequest(val seconds: Float)

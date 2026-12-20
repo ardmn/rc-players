@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -181,6 +182,40 @@ class RcNamedValueLifecycleTest {
     }
     // Clearing is a no-op rather than a throw: nothing was ever captured to restore.
     state.clearNamedValue("USER:avatar")
+  }
+
+  /**
+   * A named image is set as encoded bytes, read back as them, and cleared back to the document's
+   * own; the bytes a host hands over are copied, so changing its array afterwards changes nothing.
+   */
+  @Test
+  fun aNamedImageIsSetAsEncodedBytesAndClearedBackToTheDocuments() {
+    val documentPng = byteArrayOf(9, 8, 7)
+    val document =
+      RcDocument(
+        RcHeader(RcVersion(0, 1, 0)),
+        listOf(
+          RcBitmapData(12, 1, 1, RcBitmapData.TYPE_PNG, RcBitmapData.ENCODING_INLINE, documentPng),
+          RcNamedVariable(12, RcNamedVariable.IMAGE_TYPE, "USER:avatar"),
+        ),
+      )
+    val state = RcPlayerState(document)
+    assertEquals(RcNamedValue.Image(documentPng), state.namedValue("USER:avatar"))
+    assertEquals(null, state.imageOverride(12))
+
+    val hostPng = byteArrayOf(1, 2, 3)
+    state.setNamedValue("USER:avatar", RcNamedValue.Image(hostPng))
+    hostPng[0] = 0
+    assertEquals(RcNamedValue.Image(byteArrayOf(1, 2, 3)), state.namedValue("USER:avatar"))
+    assertEquals(listOf<Byte>(1, 2, 3), state.imageOverride(12)?.toList())
+
+    state.clearNamedValue("USER:avatar")
+    assertEquals(null, state.imageOverride(12))
+    assertEquals(RcNamedValue.Image(documentPng), state.namedValue("USER:avatar"))
+    // An image is not a float: the wire type still decides.
+    assertFailsWith<IllegalArgumentException> {
+      state.setNamedValue("USER:avatar", RcNamedValue.FloatValue(1f))
+    }
   }
 
   /** A host override supplied at construction for an unrepresentable type is still rejected. */

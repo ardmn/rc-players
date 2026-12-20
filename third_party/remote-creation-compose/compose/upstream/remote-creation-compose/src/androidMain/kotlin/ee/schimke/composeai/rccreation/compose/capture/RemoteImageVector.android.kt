@@ -19,6 +19,8 @@
 
 package ee.schimke.composeai.rccreation.compose.capture
 
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
@@ -28,7 +30,6 @@ import ee.schimke.composeai.rccreation.compose.layout.toRemotePathFillType
 import ee.schimke.composeai.rccreation.compose.layout.toRemoteStrokeCap
 import ee.schimke.composeai.rccreation.compose.layout.toRemoteStrokeJoin
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
-import ee.schimke.composeai.rccreation.compose.state.asRdp
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.vector.toRemoteBrush
@@ -40,11 +41,15 @@ import ee.schimke.composeai.rccreation.compose.vector.toRemotePathNodes
 /**
  * Converts a Compose UI [ImageVector] to a [RemoteImageVector].
  *
+ * Note: [androidx.compose.ui.graphics.ShaderBrush] fills and strokes are not currently supported
+ * and are omitted (`null`).
+ *
  * @return a [RemoteImageVector] with the paths and groups of this [ImageVector]
  */
+@Stable
 public fun ImageVector.toRemoteImageVector(): RemoteImageVector {
-    val defWidth = if (defaultWidth.isSpecified) defaultWidth.asRdp() else DefaultIconSize.rdp
-    val defHeight = if (defaultHeight.isSpecified) defaultHeight.asRdp() else DefaultIconSize.rdp
+    val defWidth = if (defaultWidth.isSpecified) defaultWidth.rdp else DefaultIconSize.rdp
+    val defHeight = if (defaultHeight.isSpecified) defaultHeight.rdp else DefaultIconSize.rdp
     val vWidth = if (viewportWidth.isNaN()) defWidth.value else viewportWidth.rf
     val vHeight = if (viewportHeight.isNaN()) defHeight.value else viewportHeight.rf
 
@@ -54,7 +59,7 @@ public fun ImageVector.toRemoteImageVector(): RemoteImageVector {
             defaultHeight = defHeight,
             viewportWidth = vWidth,
             viewportHeight = vHeight,
-            tintColor = RemoteColor(tintColor),
+            tintColor = if (tintColor == Color.Unspecified) null else RemoteColor(tintColor),
             name = name,
             tintBlendMode = tintBlendMode.toRemoteBlendMode(),
             autoMirror = autoMirror,

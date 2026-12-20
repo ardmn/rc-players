@@ -25,6 +25,7 @@ enum ParsedResolutionStep {
   case imageSize(id: Int, value: Float)
   case idLookup(ParsedIdLookup)
   case dataMapLookup(ParsedDataMapLookup)
+  case propertyBundleLookup(ParsedPropertyBundleLookup)
   case text(ParsedTextOperation)
   /// `TextLength`, and `TextAttribute`'s length selector.
   case textLength(ParsedTextLength)
@@ -39,6 +40,7 @@ enum ParsedResolutionStep {
     case .colorAttribute(let attribute): body(attribute.outputID)
     case .idLookup(let lookup): body(lookup.outputID)
     case .dataMapLookup(let lookup): body(lookup.outputID)
+    case .propertyBundleLookup(let lookup): body(lookup.outputID)
     case .textLength(let length): body(length.outputID)
     case .timeAttribute(let attribute): body(attribute.outputID)
     case .matrixVectorMath(let operation): operation.outputIDs.forEach(body)
@@ -75,6 +77,10 @@ struct ParsedDocument {
   let height: Int
   let density: Float
   let densityBehavior: Int
+  /// The header's `FEATURE_MEASURE_VERSION` (17), or nil when the document does not declare one:
+  /// a session then lays out with its host's `defaultMeasureVersion`, AndroidX's
+  /// `COMPOSITIONAL_MEASURE` (5) unless the host says otherwise.
+  var declaredMeasureVersion: Int? = nil
   let root: ParsedNode
   let nodes: [Int: ParsedNode]
   let texts: [Int: String]
@@ -109,6 +115,10 @@ struct ParsedDocument {
   let floatListUpdates: [Int: [(index: UInt32, value: UInt32)]]
   let dynamicFloatLists: [Int: ParsedDynamicFloatList]
   let dataMaps: [Int: [String: (type: Int, valueID: Int)]]
+  /// Initial property bundles declared via `MODIFIER_PROPERTY_BUNDLE` (95), keyed by component id.
+  let propertyBundles: [Int: [Int: Int]]
+  /// Maps `LayoutContent`/`CanvasContent` wrapper component ids to their owning layout component id.
+  let contentParentComponentIDs: [Int: Int]
   let matrixConstants: [Int: NativeSwiftMatrixSnapshot]
   let matrixExpressions: [Int: ParsedMatrixExpression]
   let animationSpecs: [Int: NativeSwiftAnimationSpec]
@@ -270,6 +280,13 @@ struct ParsedDataMapLookup {
   let keyTextID: Int
   /// The `DATA_MAP_LOOKUP` operation's byte offset, for resolution failures.
   let offset: Int
+}
+
+struct ParsedPropertyBundleLookup {
+  let outputID: Int
+  let componentID: Int
+  let propertyID: Int
+  let defaultValue: Int
 }
 
 struct ParsedNamedAction {
@@ -535,7 +552,7 @@ struct ParsedDrawCommand {
       blendMode: paint.blendMode,
       path: isPathMatrix ? [] : resolvedPath,
       pathWinding: path?.winding(integers: integers) ?? NativeSwiftPathWinding.nonZero,
-      image: image?.resolve(values: values, texts: texts),
+      image: image?.resolve(values: values, integers: integers, texts: texts),
       textureImageID: paint.textureImageID,
       textureTileModeX: paint.textureTileModeX,
       textureTileModeY: paint.textureTileModeY,
@@ -627,12 +644,19 @@ struct ParsedImageDraw {
   /// Set for a `DrawBitmap` of a component offscreen buffer: the source is the whole buffer at the
   /// size it was last drawn at, not the placeholder size it was declared with.
   var sourceIsWholeBitmap = false
+  /// Set when the bitmap id word carried `NativeSwiftPaintOperationID.pointerDereference`: the
+  /// integer variable whose value names the bitmap each time the operation paints, as AndroidX
+  /// `PaintOperation.getId` reads it. `imageID` is then unused.
+  var imageIDVariable: Int? = nil
 
-  func resolve(values: [Int: Float], texts: [Int: String]) -> NativeSwiftImageDrawSnapshot {
+  func resolve(
+    values: [Int: Float], integers: [Int: Int], texts: [Int: String]
+  ) -> NativeSwiftImageDrawSnapshot {
     let source = source.map { NativeSwiftFloatExpression.resolve($0, values: values) }
     let destination = destination.map { NativeSwiftFloatExpression.resolve($0, values: values) }
     return NativeSwiftImageDrawSnapshot(
-      imageID: imageID,
+      // An unset variable reads 0, as the reference's integer state does: no bitmap.
+      imageID: imageIDVariable.map { integers[$0] ?? 0 } ?? imageID,
       sourceLeft: source[0], sourceTop: source[1], sourceRight: source[2],
       sourceBottom: source[3], destinationLeft: destination[0], destinationTop: destination[1],
       destinationRight: destination[2], destinationBottom: destination[3], scaleType: scaleType,
@@ -665,9 +689,31 @@ extension ParsedNode {
   /// each draw command's own words, path, gradient and image fields. Without
   /// `countingScrollExtents` it skips a scroll's maximum and content length, which layout writes;
   /// `includingReadsWhenRun` adds what the node's actions read when a tap runs them.
+  ///
+  /// The subtree is walked with a worklist rather than by recursion: one level per call would put
+  /// this node's whole frame, several KB in a debug build, on the stack for every level of a deep
+  /// tree, on top of the decoder that calls it, and a secondary thread on Apple platforms has
+  /// 512 KB (`NativeSwiftDeepTreeSnapshotTests`).
   func references(
     where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool = false,
     countingScrollExtents: Bool = true
+  ) -> Bool {
+    var pending: [ParsedNode] = [self]
+    while let node = pending.popLast() {
+      if node.ownReferences(
+        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
+        countingScrollExtents: countingScrollExtents)
+      {
+        return true
+      }
+      pending.append(contentsOf: node.children)
+    }
+    return false
+  }
+
+  /// Whether this node's own words, not its children's, read a variable `isTarget` accepts.
+  private func ownReferences(
+    where isTarget: (Int) -> Bool, includingReadsWhenRun: Bool, countingScrollExtents: Bool
   ) -> Bool {
     func matches(_ word: UInt32) -> Bool {
       NativeSwiftFloatExpression.referenceID(word).map(isTarget) ?? false
@@ -688,8 +734,7 @@ extension ParsedNode {
       return true
     }
     if cornerRadiusWords.contains(where: matches) { return true }
-    if let offsetXWord, matches(offsetXWord) { return true }
-    if let offsetYWord, matches(offsetYWord) { return true }
+    if offsetWords.contains(where: { matches($0.x) || matches($0.y) }) { return true }
     if let zIndexWord, matches(zIndexWord) { return true }
     if let visibilityID, isTarget(visibilityID) { return true }
     if let stateIndexID, isTarget(stateIndexID) { return true }
@@ -756,11 +801,7 @@ extension ParsedNode {
       if matches(command.paint.textSize) { return true }
       if let alphaWord = command.alphaWord, matches(alphaWord) { return true }
     }
-    return children.contains {
-      $0.references(
-        where: isTarget, includingReadsWhenRun: includingReadsWhenRun,
-        countingScrollExtents: countingScrollExtents)
-    }
+    return false
   }
 }
 

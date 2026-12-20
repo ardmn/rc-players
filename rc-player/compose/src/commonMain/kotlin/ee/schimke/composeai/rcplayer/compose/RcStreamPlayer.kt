@@ -179,6 +179,7 @@ private fun RcPlayerEvent.toStreamEvent(): RcStreamEvent? =
     is RcPlayerEvent.HostActionMetadata -> RcStreamEvent.HostActionMetadata(actionId, metadata)
     is RcPlayerEvent.HostNamedAction -> RcStreamEvent.HostNamedAction(name, value.toStreamValue())
     is RcPlayerEvent.DebugMessage -> null
+    is RcPlayerEvent.PlaybackFailure -> null
   }
 
 private fun RcHostActionValue.toStreamValue(): RcStreamValue =

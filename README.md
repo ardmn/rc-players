@@ -118,6 +118,10 @@ declares none of AndroidX's classes or capabilities, so an app can use it beside
 | `rc-player/xr-sample` | (not published) | An Android XR app that plays a 3D document and hands its rigid meshes to SceneCore as entities in the room, keeping deforming ones and the 2D card on the panel. See [`RC_3D_EXTENSION.md` → XR](docs/design/RC_3D_EXTENSION.md#xr). |
 | `rc-player/stream-sample` | (not published) | An Android app that plays an RC stream across a process boundary: its creator, a `Service` in a process of its own, composes a task list with `rcDocumentHost` and serves it over the binder (`RcStreamBinderServer`); its player follows it (`rcStreamBinderChannel`, `RcStreamPlayer`), and each tap goes back as an event and comes back as a changeset. [`simulator_e2e.py`](rc-player/stream-sample/simulator_e2e.py) drives it in [android-simulator](https://github.com/yschimke/android-simulator). |
 | `rc-player/embedded` | `rc-player-embedded` | `RcEmbeddedPlayer`: remote content composed live in-process and played by `RcComposePlayer`, re-rendered per edit instead of re-captured. |
+| `rc-player/aot` | `rc-player-aot` | Ahead-of-time `.rc` compilation: turns each document known at build time into a Kotlin file with one `@Composable` player function per document and an index of them, so a baseline profile journey can cover them. `bytes` mode (the default) plays through `RcComposePlayer`; `direct` mode generates Compose UI with no player library at all. See [`RC_AOT_PLAYER.md`](docs/design/RC_AOT_PLAYER.md). |
+| `rc-player/aot-gradle-plugin` | `rc-player-aot-gradle-plugin` | The `ee.schimke.composeai.rc-player-aot` Gradle plugin: compiles a project's `.rc` documents in named sets, each in `player` mode (use it when the app plays other documents too) or `compose` mode (for one or two documents, no player at runtime), and adds the players to its Kotlin sources so a library can publish them. See [`RC_AOT_PLAYER.md` → The Gradle plugin](docs/design/RC_AOT_PLAYER.md#the-gradle-plugin). |
+| `rc-player/aot-sample` | (not published) | Compiles sample documents in every `rc-player/aot` mode, checks them against the player (round trip, pixel fidelity) and measures them (`rcAotBenchmark`, `rcAotCompare`). |
+| `rc-player/aot-benchmark` | (not published) | On-device macrobenchmarks of the runtime player against both ahead-of-time modes (startup and scroll frames, with and without a baseline profile), and the app they drive. See [`rc-player/aot-benchmark/README.md`](rc-player/aot-benchmark/README.md). |
 
 The layer's API is `@ExperimentalRcCreationApi`; opt in to use it.
 
@@ -258,8 +262,8 @@ back as a correct component tree with their drawing marked rather than written.
 The `RcCreation` SwiftPM product writes documents from Swift in SwiftUI's shape: `RemoteView` structs
 with a `body`, modifiers on any view, stacks, string interpolation, typed variables the host writes
 later, adaptive colours and text styles. Every operation goes through the generated `RcWireOperations`
-bindings, and encoding throws a typed `RemoteEncodingError`. Pure Swift with no player dependency, so
-it builds on Linux too. Its tests read every document back through the native player core. Design and
+bindings, and encoding throws a typed `RemoteEncodingError`. Swift with a small C runtime shim and
+no player dependency, so it builds on Linux too. Its tests read every document back through the native player core. Design and
 coverage: [`docs/design/RC_SWIFT_CREATION.md`](docs/design/RC_SWIFT_CREATION.md).
 
 ```swift
@@ -364,9 +368,8 @@ XCFramework is uploaded. The copy on `main` is a permanent placeholder: a manife
 checksum of an asset that does not exist yet, so `main` and the `v`-prefixed tag both fail the
 checksum check by design. Editing the two values by hand is never right. Usage is documented, and
 type-checked in CI, in [`docs/design/RC_PLAYER_SWIFT.md`](docs/design/RC_PLAYER_SWIFT.md).
-The manifest is `swift-tools-version: 6.0` and builds every target in the Swift 6 language mode
-(complete strict concurrency), so it needs a Swift 6 toolchain — Xcode 16 or newer; the deployment
-floor stays iOS 13, macOS 12 and visionOS 1.
+The manifest requires Swift 6.1 or Xcode 16.3 and builds in the Swift 6 language mode with complete
+strict concurrency. The deployment floor stays iOS 13, macOS 12 and visionOS 1.
 Application targets normally select the `RcComposePlayerSwiftUI` product for direct `Data`, typed
 events/errors, and SwiftUI/UIKit entry points; the `RcComposePlayer` product remains the raw binary
 interop surface.
@@ -382,8 +385,31 @@ The package's tests are three SwiftPM test targets written with swift-testing:
 platform layer and `RcComposePlayerSwiftUITests` for the SwiftUI overlay's controller backend for
 the native fallback. Run them on the Mac with `RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test` —
 native-only mode keeps the Kotlin binary target out of the package graph — and on an iOS simulator
-with `scripts/check-native-swift-ios-tests.sh`. On Linux the manifest declares only the core and its
-tests, so `swift test --filter RcNativePlayerCoreTests` runs there too.
+with `scripts/check-native-swift-ios-tests.sh`. The document core and authoring tests also run on
+Linux.
+
+#### The RemoteState package trait
+
+`RcCreation` includes `@RemoteState` by default with the usual `import RcCreation`.
+It uses the `RcSwiftRuntime` C target to find state fields in Swift type metadata. The same trait
+is available in the source-only [rc-swift mirror](https://github.com/yschimke/rc-swift).
+
+For pure Swift authoring without that C dependency, set `rcSwiftVersion` to a release that includes
+the trait and pass `traits: []` to your SwiftPM dependency:
+
+```swift
+.package(url: "https://github.com/yschimke/rc-swift.git", from: rcSwiftVersion, traits: [])
+```
+
+The dependency graph enables the union of all requested traits. Every dependency on the package
+must omit `RemoteState` to build `RcCreation` without it. In that configuration, `@RemoteState`
+is unavailable at compile time and the diagnostic names the trait to enable. `RemoteVariable`,
+`RemoteBinding` and the controls that use them remain available. With the trait enabled, types
+that declare state need reflection metadata. See the
+[authoring design](docs/design/RC_SWIFT_CREATION.md#decisions) for the runtime requirements.
+
+Use SwiftPM 6.2 or later when opting out for a pure Swift build. SwiftPM 6.1 can still link
+[trait-conditional targets](https://github.com/swiftlang/swift-package-manager/issues/8626).
 
 [`samples/apple-player`](samples/apple-player/) is the full application check: a SwiftUI document
 player linked against the current release XCFramework build, built in CI for the arm64 iOS

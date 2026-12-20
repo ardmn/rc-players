@@ -43,7 +43,8 @@ export CLANG_MODULE_CACHE_PATH="$work/module-cache"
 export SWIFT_MODULECACHE_PATH="$work/module-cache"
 
 test -f "$package/Package.swift"
-test -f "$package/Sources/RcNativePlayerCore/NativeSwiftCore.swift"
+test -f "$package/Sources/RcNativePlayerCore/NativeSwiftSnapshots.swift"
+test -f "$package/Sources/RcNumerics/RcNumberFormatter.swift"
 test -f "$package/Sources/RcNativePlayerUIKit/RemoteComposeNativePlayer.swift"
 test ! -e "$package/Artifacts"
 # The package must not link the Kotlin/CMP framework: no such target in the manifest, no import in
