@@ -43,8 +43,10 @@ internal data class BorderModifier(
         with(this as InternalRemoteStateScope) {
             var shapeType = 0
             var roundedCorner = 0f
-            if (shape === RemoteCircleShape) {
+            if (shape == RemoteCircleShape) {
                 shapeType = 1
+            } else if (shape == RemoteRectangleShape) {
+                shapeType = 0
             } else if (shape is RemoteRoundedCornerShape) {
                 val component = remoteComponent()
                 shapeType = 2
@@ -73,17 +75,19 @@ internal data class BorderModifier(
 }
 
 /**
- * Draws a border around the element.
+ * Draws a border inset inside the element's bounds without affecting layout size.
  *
  * Example of drawing a rounded border around a composable:
  *
  * @sample ee.schimke.composeai.rccreation.compose.samples.ModifierBorderSample
- * @param width The width of the border.
- * @param color The color of the border.
- * @param shape The shape of the border. When [RemoteRoundedCornerShape] is used, only the
+ * @param width The width of the border in [RemoteDp]. Must be non-negative; a width of `0.rdp`
+ *   draws no border.
+ * @param color The [RemoteColor] of the border.
+ * @param shape The [RemoteShape] of the border. When [RemoteRoundedCornerShape] is used, only the
  *   [RemoteRoundedCornerShape.topStart] corner size is currently taken into consideration for all
- *   corners.
+ *   corners. Defaults to [RemoteRectangleShape].
  * @return a [RemoteModifier] that draws a border around the element
+ * @throws IllegalArgumentException if [width] is a negative constant.
  */
 @Stable
 public fun RemoteModifier.border(
@@ -91,5 +95,8 @@ public fun RemoteModifier.border(
     color: RemoteColor,
     shape: RemoteShape = RemoteRectangleShape,
 ): RemoteModifier {
+    width.constantValueOrNull?.let {
+        require(it >= 0f) { "Border width must be non-negative, was $it" }
+    }
     return then(BorderModifier(width, color, shape))
 }

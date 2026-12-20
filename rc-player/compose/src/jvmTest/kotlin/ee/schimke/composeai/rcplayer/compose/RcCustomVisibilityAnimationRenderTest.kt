@@ -133,6 +133,37 @@ class RcCustomVisibilityAnimationRenderTest {
       assertTrue((10 until 40).all { done.isRed(it) }, "fully entered: ${done.row()}")
     }
 
+  /**
+   * Turned back half way through a custom exit, the enter function starts its own progress from 0
+   * and runs it over the whole visibility duration, as AndroidX's presence track restarts
+   * (`ComponentAnimation.onLayoutChanged`): `lean_custom_visibility_reversal`. Compose turns its
+   * own animations round from where they are on its interruption spring, which handed the enter
+   * function the exit's half-way progress and then, once the spring had settled, dropped it.
+   */
+  @Test
+  fun aCustomExitTurnedBackStartsTheEnterFunctionFromNothing() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      start(
+        exitDocument(
+          enter = RcLayoutAnimation.Custom,
+          exit = RcLayoutAnimation.Custom,
+          enterFunctionId = WIPE_IN,
+          exitFunctionId = WIPE,
+          showButton = true,
+        ),
+      )
+      val halfway = sample(150)
+      assertTrue(halfway.firstGreen() in 20..30, "half way out: ${halfway.row()}")
+
+      onAllNodes(hasClickAction())[1].performTouchInput { click() }
+      val turned = sample(16)
+      assertTrue(turned.firstGreen() in 6..14, "the enter starts from nothing: ${turned.row()}")
+      val entering = sample(150)
+      assertTrue(entering.firstGreen() in 18..32, "half way in: ${entering.row()}")
+      val entered = sample(200)
+      assertTrue((10 until 40).all { entered.isRed(it) }, "entered: ${entered.row()}")
+    }
+
   @Test
   fun aFunctionTheDocumentDoesNotDefinePaintsTheComponentUntilTheExitEnds() =
     runSkikoComposeUiTest(size = Size(40f, 20f), density = Density(1f)) {
@@ -254,6 +285,34 @@ class RcCustomVisibilityAnimationRenderTest {
     }
   }
 
+  /**
+   * Evidence for `renders/cmp-custom-visibility-reversal/`: a custom exit turned back half way,
+   * then the enter at 0, 50, 100, 150, 200 and 300 ms after the turn, zoomed 4×. Run on the
+   * previous player and on this one, the same test writes the "before" and "after" strips.
+   */
+  @Test
+  fun writeReversedCustomVisibilityEvidence() {
+    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return
+    directory.mkdirs()
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      start(
+        exitDocument(
+          exit = RcLayoutAnimation.Custom,
+          enter = RcLayoutAnimation.Custom,
+          enterFunctionId = WIPE_IN,
+          exitFunctionId = WIPE,
+          showButton = true,
+        ),
+      )
+      val halfway = frame(150)
+      onAllNodes(hasClickAction())[1].performTouchInput { click() }
+      mainClock.advanceTimeByFrame()
+      waitForIdle()
+      val frames = listOf(halfway, capture()) + listOf(50L, 50L, 50L, 50L, 100L).map { frame(it) }
+      directory.resolve("custom-reversal.png").writeBytes(strip(frames, zoom = 4))
+    }
+  }
+
   private fun ComposeUiTest.start(document: RcDocument) {
     mainClock.autoAdvance = false
     setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
@@ -261,7 +320,8 @@ class RcCustomVisibilityAnimationRenderTest {
     waitForIdle()
     mainClock.advanceTimeBy(400)
     waitForIdle()
-    onNode(hasClickAction()).performTouchInput { click() }
+    // The spacer: the first of the row's buttons.
+    onAllNodes(hasClickAction())[0].performTouchInput { click() }
     mainClock.advanceTimeByFrame()
     waitForIdle()
   }
@@ -281,14 +341,24 @@ class RcCustomVisibilityAnimationRenderTest {
     return capture()
   }
 
-  private fun strip(frames: List<ImageBitmap>): ByteArray {
-    val width = frames.sumOf { it.width } + EVIDENCE_GAP * (frames.size - 1)
-    val surface = org.jetbrains.skia.Surface.makeRasterN32Premul(width, frames.first().height)
+  /** The frames side by side, each scaled [zoom] times with no smoothing. */
+  private fun strip(frames: List<ImageBitmap>, zoom: Int = 1): ByteArray {
+    val width = (frames.sumOf { it.width } + EVIDENCE_GAP * (frames.size - 1)) * zoom
+    val surface =
+      org.jetbrains.skia.Surface.makeRasterN32Premul(width, frames.first().height * zoom)
     surface.canvas.clear(0xffffffff.toInt())
     var x = 0f
     for (frame in frames) {
-      surface.canvas.drawImage(Image.makeFromBitmap(frame.asSkiaBitmap()), x, 0f)
-      x += frame.width + EVIDENCE_GAP
+      val image = Image.makeFromBitmap(frame.asSkiaBitmap())
+      val target =
+        org.jetbrains.skia.Rect.makeXYWH(
+          x,
+          0f,
+          (frame.width * zoom).toFloat(),
+          (frame.height * zoom).toFloat(),
+        )
+      surface.canvas.drawImageRect(image, target)
+      x += (frame.width + EVIDENCE_GAP) * zoom
     }
     return surface.makeImageSnapshot().encodeToData()!!.bytes
   }
@@ -296,7 +366,8 @@ class RcCustomVisibilityAnimationRenderTest {
   /**
    * A row: a 10 px spacer, the 30 px red component (id [COMPONENT]) whose visibility the click
    * changes, and with [sibling] a 20 px blue component after it. The click is on the spacer, which
-   * never moves.
+   * never moves. With [showButton], a clear 20 px button after the component makes it visible
+   * again.
    */
   private fun exitDocument(
     initiallyVisible: Boolean = true,
@@ -305,6 +376,7 @@ class RcCustomVisibilityAnimationRenderTest {
     enterFunctionId: Int = -1,
     exitFunctionId: Int = -1,
     sibling: Boolean = false,
+    showButton: Boolean = false,
     prelude: List<RcOperation> = emptyList(),
   ): RcDocument {
     val operations = mutableListOf<RcOperation>()
@@ -338,6 +410,16 @@ class RcCustomVisibilityAnimationRenderTest {
         ),
       )
     if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(spec(duration = 300f)))
+    if (showButton) {
+      operations +=
+        canvas(
+          SHOW,
+          20f,
+          // Clear: the button slides over the exiting component as its space closes.
+          0,
+          listOf(RcClickModifier, RcValueIntegerChangeAction(VISIBILITY, 1), END),
+        )
+    }
     repeat(4) { operations += END }
     return RcDocument(
       RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
@@ -595,6 +677,7 @@ class RcCustomVisibilityAnimationRenderTest {
     const val SPACER = 14
     const val COMPONENT = 15
     const val SIBLING = 16
+    const val SHOW = 17
     const val WIPE = 500
     const val WIPE_IN = 600
     const val FONT_EXIT = 700

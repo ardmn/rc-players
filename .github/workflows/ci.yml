@@ -35,27 +35,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether the macOS lane runs at all, and what in it is worth its minutes. Two outputs:
+  # Whether the macOS lane runs at all, and what in it is worth its minutes. Three outputs:
   #
   # `lane` decides whether the macOS jobs (`apple-tests` and the packaging/validation jobs) run. On
-  # a push to main they always do. On a pull request they run only when the change touches the Apple
-  # projects themselves: the Swift package and its tests, the Apple samples, the Apple scripts, the
-  # Kotlin `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow. Everything else,
-  # including a Gradle dependency bump or a common-code change, waits for main's push run to
-  # exercise the XCFramework link and the Swift side: a macOS runner queues for 30-80 minutes, and
-  # every such PR paid that. What used to make the lane mandatory on every PR (#77) now runs on
-  # Linux in `jvm`: the wasm browser tests, and the ABI gate including the Apple klibs, which
-  # Kotlin/Native cross-compiles off macOS.
+  # a pull request they run only when the change touches the Apple projects themselves: the Swift
+  # package and its tests, the Apple samples, the Apple scripts, the Kotlin
+  # `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow. On a push to main, `lane`
+  # follows `required` so non-Apple merges (docs, release metadata, Android/JVM/Wasm-only source
+  # sets, unrelated workflows) skip macOS runners altogether; nightly `schedule` and
+  # `workflow_dispatch` runs have no `BASE_SHA` and still exercise the full Apple suite.
   #
   # `required` gates the packaging and validation jobs once the Apple lane runs: the parallel
-  # framework links, XCFramework assembly, native Swift tests/fuzz/packaging, the Swift type check,
-  # and the Xcode/simulator checks. It is the wider list, so a push to main still skips packaging
-  # when nothing it builds from changed. On a pull request `lane` almost always implies `required`:
-  # every `lane` path lies inside a `required` one except eight scripts the `scripts/*` globs catch
-  # that no step of this lane runs — the Apple font, benchmark-interaction and custom-component
-  # checks, and three run elsewhere (`check-apple-player-sources.sh` in this job,
-  # `build-remote-apple-comparison.sh` and `run-swift-tests-isolated.py` in their own workflows). A
-  # change to only those runs `apple-tests` (tests and the ABI gate), and no packaging jobs.
+  # framework links, XCFramework assembly, the Swift type check, and the Xcode/simulator checks. It
+  # is the wider list covering shared Kotlin/Gradle inputs while excluding Android-, JVM-, desktop-
+  # and Wasm-only source sets so changes confined to those targets do not queue macOS runners.
+  #
+  # `native-swift` gates `apple-native-swift` (pure-Swift native player tests, fuzzing, packaging
+  # and `rc-swift` mirror validation, which do not depend on `RcComposePlayer.xcframework`) so a
+  # Kotlin-only change to `rc-player/*` does not pay for a 60-minute native Swift runner.
   #
   # Keep the list here (rather than a third-party path-filter action) so the exact trust boundary is
   # visible and changes to this workflow always exercise the lane once before changing its own gate.
@@ -81,6 +78,7 @@ jobs:
     outputs:
       required: ${{ steps.filter.outputs.required }}
       lane: ${{ steps.filter.outputs.lane }}
+      native-swift: ${{ steps.filter.outputs.native-swift }}
       kotlin-version: ${{ steps.filter.outputs.kotlin-version }}
       jvm: ${{ steps.jvm-filter.outputs.jvm }}
       three-d: ${{ steps.three-d-filter.outputs.three-d }}
@@ -106,7 +104,6 @@ jobs:
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
               .github/workflows/ci.yml \
-              .github/workflows/release.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -115,6 +112,7 @@ jobs:
               distribution/native-uikit \
               distribution/rc-swift \
               scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
               scripts/publish-rc-swift.sh \
               build.gradle.kts \
               settings.gradle.kts \
@@ -127,6 +125,15 @@ jobs:
               rc-player/protocol \
               rc-player/runtime \
               rc-player/compose \
+              ':(glob,exclude)rc-player/*/src/androidMain/**' \
+              ':(glob,exclude)rc-player/*/src/androidUnitTest/**' \
+              ':(glob,exclude)rc-player/*/src/androidInstrumentedTest/**' \
+              ':(glob,exclude)rc-player/*/src/jvmMain/**' \
+              ':(glob,exclude)rc-player/*/src/jvmTest/**' \
+              ':(glob,exclude)rc-player/*/src/desktopMain/**' \
+              ':(glob,exclude)rc-player/*/src/desktopTest/**' \
+              ':(glob,exclude)rc-player/*/src/wasmJsMain/**' \
+              ':(glob,exclude)rc-player/*/src/wasmJsTest/**' \
               samples/apple-player \
               samples/macos-player \
               scripts/build-apple-player.sh \
@@ -165,18 +172,18 @@ jobs:
           fi
           echo "required=$required" | tee -a "$GITHUB_OUTPUT"
 
-          lane=true
+          lane="$required"
           if [ "$EVENT_NAME" = pull_request ] && \
             git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
               .github/workflows/ci.yml \
-              .github/workflows/release.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
               Tests \
               ':(exclude)Tests/RcPlayerAppleFontsTests' \
               distribution/native-uikit \
+              distribution/rc-swift \
               ':(glob)rc-player/*/src/apple*/**' \
               ':(glob)rc-player/*/src/ios*/**' \
               ':(glob)rc-player/*/src/macos*/**' \
@@ -195,6 +202,35 @@ jobs:
             lane=false
           fi
           echo "lane=$lane" | tee -a "$GITHUB_OUTPUT"
+
+          native_swift=true
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
+              .github/workflows/ci.yml \
+              .github/actions/select-xcode-26 \
+              Package.swift \
+              Sources \
+              Tests \
+              ':(exclude)Tests/RcPlayerAppleFontsTests' \
+              distribution/native-uikit \
+              distribution/rc-swift \
+              rc-player/compose/build.gradle.kts \
+              scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
+              scripts/publish-rc-swift.sh \
+              scripts/update-package-swift.sh \
+              scripts/check-native-uikit-package.sh \
+              scripts/check-native-uikit-profile.sh \
+              scripts/check-native-swift-fuzz.sh \
+              scripts/check-native-swift-ios-tests.sh \
+              scripts/measure-native-swift-core.sh \
+              scripts/package-swift-render.sh \
+              scripts/check-swift-render.sh \
+              docs/design/RC_PLAYER_SWIFT.md
+          then
+            native_swift=false
+          fi
+          echo "native-swift=$native_swift" | tee -a "$GITHUB_OUTPUT"
 
           kotlin_version="$(sed -n 's/^kotlin = "\([^"]*\)"/\1/p' gradle/libs.versions.toml | head -n 1)"
           if [ -z "$kotlin_version" ]; then
@@ -276,8 +312,9 @@ jobs:
   # The pure-Swift document core on Linux. It imports Foundation alone, so the one part of the native
   # player that every Apple host sits on can be tested on the cheap lane, in minutes, instead of
   # only behind the macOS job's packaging gate. Off Apple platforms `Package.swift` declares only
-  # the pure-Swift targets — `RcNativePlayerCore`, the `RcCreation` authoring API and their tests —
-  # so nothing here resolves the XCFramework or compiles a UIKit/AppKit/CoreGraphics target.
+  # the portable targets — `RcNativePlayerCore`, the `RcCreation` authoring API with its C shim,
+  # and their tests — so nothing here resolves the XCFramework or compiles a UIKit/AppKit/CoreGraphics
+  # target.
   # `RcCreationTests` reads every document it writes back through the core, and
   # `RcWireOperationsTests` round-trips the catalog corpus through upstream's generated Swift
   # bindings (`RcWireOperations`, Foundation-free), so both run here too. The fuzz suite is skipped for the same reason the
@@ -289,7 +326,7 @@ jobs:
     name: Native Swift core (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: swift:6.4-noble
+    container: public.ecr.aws/docker/library/swift:6.4-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -308,8 +345,10 @@ jobs:
               .github/workflows/ci.yml \
               Package.swift \
               Sources/RcNativePlayerCore \
+              Sources/RcNumerics \
               Tests/RcNativePlayerCoreTests \
               Sources/RcCreation \
+              Sources/RcSwiftRuntime \
               Tests/RcCreationTests \
               Sources/RcCreationFoundation \
               Sources/RcCreationAppleUI \
@@ -320,6 +359,7 @@ jobs:
               Tests/RcWireOperationsTests \
               distribution/rc-swift \
               scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
               scripts/rc-catalog-corpus/corpus
           then
             required=false
@@ -331,6 +371,14 @@ jobs:
           swift test
           --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationHostTests|RcWireOperationsTests'
           --skip NativeSwiftFuzzTests
+      - name: Test Swift authoring with RemoteState disabled
+        if: steps.filter.outputs.required == 'true'
+        run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
+      - name: Install Python for the SwiftPM consumer check
+        if: steps.filter.outputs.required == 'true'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3
       - name: Build the staged rc-swift mirror package on Linux
         if: steps.filter.outputs.required == 'true'
         run: |
@@ -339,6 +387,7 @@ jobs:
           trap 'rm -rf "$work"' EXIT
           scripts/stage-rc-swift-repo.sh "$work/rc-swift"
           swift build --package-path "$work/rc-swift"
+          python3 scripts/check-rc-swift-traits.py "$work/rc-swift"
 
   # The Linux lane: everything that does not need a Mac. The JVM cuts of the whole player stack,
   # both vendored players, and the build-only fixture generators.
@@ -407,6 +456,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: ./.github/actions/buildfetch-cache
         with:
@@ -415,7 +469,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
       - name: Run the vendored JS player conformance test
         working-directory: third_party/remote-compose-player
         run: |
@@ -441,7 +495,7 @@ jobs:
       # test runs anywhere. It is here rather than beside the lane because the lane is scheduled and
       # non-gating, while a generator that renders the wrong number would be believed.
       - name: Test the conformance report generator
-        run: node --test scripts/conformance-report/render-report.test.mjs
+        run: node --test scripts/conformance-report/render-report.test.mjs scripts/conformance-report/pushback.test.mjs
 
       # The release's other half: which Central uploads `publishPlayers` schedules for each shape of
       # plan. An empty plan must upload nothing — not even the BOM (compose-ai-tools#5532) — and a
@@ -454,6 +508,9 @@ jobs:
       # it from ANDROID_HOME. The published stack's `commonTest` also runs on the Android host JVM
       # (`testAndroidHostTest`); compose's run under Robolectric's native graphics, which is where
       # its `androidMain` drawing — and a sample of the remote-m3 catalog — renders.
+      # `:rc-player-aot-gradle-plugin:functionalTest` publishes the player stack, the compiler and the
+      # plugin to `build/local-build-repo`, then runs a library and a consumer as nested builds.
+      # The ahead-of-time on-device benchmark is only assembled: it needs a device to run.
       - name: Run the JVM and Android player suites
         run: |
           ./gradlew \
@@ -490,6 +547,12 @@ jobs:
             :rc-player-profile:test \
             :rc-player-desktop:test \
             :rc-codegen:check \
+            :rc-player-aot:test \
+            :rc-player-aot:checkKotlinAbi \
+            :rc-player-aot-sample:test \
+            :rc-player-aot-gradle-plugin:functionalTest \
+            :rc-player-aot-benchmark-app:assembleBenchmarkRelease \
+            :rc-player-aot-benchmark:assembleBenchmarkRelease \
             :rc-widget-core:jvmTest \
             :rc-widget-core:testAndroidHostTest \
             :rc-widget-creation:compileAndroidMain \
@@ -675,6 +738,11 @@ jobs:
           distribution: zulu
           java-version: "17"
           check-latest: false
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: ./.github/actions/buildfetch-cache
         with:
@@ -776,7 +844,7 @@ jobs:
   apple-native-swift:
     name: Native Swift tests, fuzz, package and rc-swift-render
     needs: apple-changes
-    if: ${{ needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.required == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    if: ${{ needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.native-swift == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -788,6 +856,11 @@ jobs:
           distribution: zulu
           java-version: "17"
           check-latest: false
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: ./.github/actions/buildfetch-cache
         with:
@@ -829,6 +902,51 @@ jobs:
         env:
           RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
         run: swift test --skip NativeSwiftFuzzTests
+      - name: Test Swift authoring with RemoteState disabled
+        env:
+          RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
+        run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
+      - name: Test RemoteState traits from a SwiftPM consumer
+        env:
+          RC_COMPOSE_PLAYER_NATIVE_ONLY: 1
+        run: python3 scripts/check-rc-swift-traits.py "$PWD"
+
+      # A test process that dies on a signal takes Swift Testing's report of the running test with
+      # it, so the crash report macOS writes is the only record of where it died: its exception and
+      # the crashed thread's frames.
+      - name: Print the macOS crash report of a crashed test run
+        if: failure()
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # ReportCrash writes the report a few seconds after the process dies; the helper that
+          # loads the test bundle is the process that crashed.
+          for _ in $(seq 1 30); do
+            reports=(~/Library/Logs/DiagnosticReports/{swiftpm-testing-helper,RcComposePlayerPackageTests}*.ips)
+            [ ${#reports[@]} -gt 0 ] && break
+            sleep 1
+          done
+          if [ ${#reports[@]} -eq 0 ]; then echo "No crash report was written."; exit 0; fi
+          for report in "${reports[@]}"; do
+            echo "== $report"
+            python3 - "$report" <<'PY'
+          import json, sys
+          text = open(sys.argv[1]).read()
+          body = json.loads(text[text.index("\n") + 1:])
+          print("exception:", json.dumps(body.get("exception")), body.get("termination", {}).get("indicator"))
+          images = body.get("usedImages", [])
+          for thread in body.get("threads", []):
+              if not thread.get("triggered"):
+                  continue
+              print("crashed thread:", thread.get("name") or thread.get("queue") or thread.get("id"))
+              frames = thread.get("frames", [])
+              for index, frame in enumerate(frames[:80]):
+                  image = images[frame["imageIndex"]].get("name", "?") if frame.get("imageIndex") is not None and frame["imageIndex"] < len(images) else "?"
+                  print(f"{index:3} {image:40} {frame.get('symbol', hex(frame.get('imageOffset', 0)))} {frame.get('sourceFile', '')}:{frame.get('sourceLine', '')}")
+              if len(frames) > 80:
+                  print(f"... {len(frames) - 80} more frames; last:", frames[-1].get("symbol"))
+          PY
+          done
 
       # The same test targets built for, and run on, an iOS simulator: the only place the UIKit
       # renderer behind `#if canImport(UIKit)` is compiled as a package rather than through the
@@ -939,6 +1057,11 @@ jobs:
           distribution: zulu
           java-version: "17"
           check-latest: false
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: ./.github/actions/buildfetch-cache
         with:
@@ -994,6 +1117,11 @@ jobs:
           distribution: zulu
           java-version: "17"
           check-latest: false
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: ./.github/actions/buildfetch-cache
         with:
@@ -1210,6 +1338,12 @@ jobs:
           distribution: zulu
           java-version: "17"
           check-latest: false
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        if: github.event_name != 'push'
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: github.event_name != 'push'
       - uses: ./.github/actions/buildfetch-cache
@@ -1303,7 +1437,7 @@ jobs:
   apple-native-evidence:
     name: Bundle native performance evidence
     needs: [apple-changes, apple-native-swift, apple-simulator-validation, apple-simulator-benchmarks]
-    if: ${{ always() && !cancelled() && needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.required == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') && (needs.apple-native-swift.result != 'skipped' || needs.apple-simulator-validation.result != 'skipped' || needs.apple-simulator-benchmarks.result != 'skipped') }}
+    if: ${{ always() && !cancelled() && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') && (needs.apple-native-swift.result != 'skipped' || needs.apple-simulator-validation.result != 'skipped' || needs.apple-simulator-benchmarks.result != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

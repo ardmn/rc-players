@@ -45,7 +45,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/ios" "$work/macos"
 overlay_sources=(Sources/RcComposePlayerSwiftUI/*.swift)
 font_sources=(Sources/RcPlayerAppleFonts/*.swift)
-native_core_sources=(Sources/RcNativePlayerCore/*.swift)
+native_core_sources=(Sources/RcNumerics/*.swift Sources/RcNativePlayerCore/*.swift)
 native_uikit_sources=(Sources/RcNativePlayerUIKit/*.swift)
 extract_sample() {
   local platform="$1"

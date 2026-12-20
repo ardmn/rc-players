@@ -52,7 +52,7 @@ public object RcProfiles {
             setOf(0, 2, 14, 16, 38, 39, 40, 42, 43, 44, 46, 47, 48, 51, 52, 53, 54, 55, 56, 58, 59, 63, 64, 66, 67, 80, 81, 101, 102, 103, 107, 108, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 163, 164, 165, 166, 167, 168, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 185, 186, 187, 188, 200, 201, 202, 203, 204, 205, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 250)
 
     private val ALL_KNOWN_OPCODES: Set<Int> =
-            setOf(0, 2, 14, 16, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 64, 65, 66, 67, 80, 81, 83, 93, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250)
+            setOf(0, 2, 14, 16, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 63, 64, 65, 66, 67, 80, 81, 83, 93, 95, 96, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250)
 
     /**
      * Returns true if [opcode] is supported at [apiLevel] under the given [profiles] bitmask.
@@ -83,7 +83,7 @@ public object RcProfiles {
             41, 83, 104, 105, 106, 109, 121, 122, 141, 142, 169, 206, 238, 240, 243, 244, 245, 246, 247, 248, 249 -> hasExperimental
             45, 189 -> !hasWidgets
             49, 181, 182, 183, 184, 190, 191, 192, 193, 194, 196, 197, 198, 199, 237, 239, 241, 242 -> true
-            60, 93, 100 -> !hasWidgets && hasExperimental
+            60, 93, 95, 96, 100 -> !hasWidgets && hasExperimental
             65 -> hasDeprecated
             else -> false
         }
@@ -118,6 +118,10 @@ public object FloatRpn {
     public const val MAX_ID: Int = 79
 
     private const val NAN_PREFIX: Int = -0x800000
+
+    private const val NAN_EXPONENT: Int = 0x7F800000
+
+    private const val NO_ID: Int = -1
 
     private const val PAYLOAD_MASK: Int = 0x3FFFFF
 
@@ -231,7 +235,7 @@ public object FloatRpn {
 
     public const val ID_NOP: Int = 55
 
-    public const val ID_STORE_RO: Int = 56
+    public const val ID_STORE_R0: Int = 56
 
     public const val ID_STORE_R1: Int = 57
 
@@ -278,8 +282,6 @@ public object FloatRpn {
     public const val ID_DEG: Int = ID_DEG_TO_RAD
 
     public const val ID_RAD: Int = ID_RAD_TO_DEG
-
-    public const val ID_STORE_R0: Int = ID_STORE_RO
 
     public val ADD: Float = Float.fromBits((OFFSET + 1) or NAN_PREFIX)
 
@@ -391,7 +393,7 @@ public object FloatRpn {
 
     public val NOP: Float = Float.fromBits((OFFSET + 55) or NAN_PREFIX)
 
-    public val STORE_RO: Float = Float.fromBits((OFFSET + 56) or NAN_PREFIX)
+    public val STORE_R0: Float = Float.fromBits((OFFSET + 56) or NAN_PREFIX)
 
     public val STORE_R1: Float = Float.fromBits((OFFSET + 57) or NAN_PREFIX)
 
@@ -439,8 +441,6 @@ public object FloatRpn {
 
     public val RAD: Float = RAD_TO_DEG
 
-    public val STORE_R0: Float = STORE_RO
-
     /**
      * Encodes a float RPN operator [id] (`1..MAX_ID`) as a NaN [Float] token.
      */
@@ -456,7 +456,7 @@ public object FloatRpn {
      */
     public fun isOperator(token: Float): Boolean {
         val bits = token.toRawBits()
-        if ((bits and NAN_PREFIX) != NAN_PREFIX) return false
+        if ((bits and NAN_EXPONENT) != NAN_EXPONENT) return false
         val id = (bits and PAYLOAD_MASK) - OFFSET
         return id in 1..MAX_ID && id != 68 && id != 69
     }
@@ -465,7 +465,7 @@ public object FloatRpn {
      * Extracts the operator ID (`1..MAX_ID`) from [token], or `-1` if not an operator.
      */
     public fun operatorId(token: Float): Int {
-        if (!isOperator(token)) return -1
+        if (!isOperator(token)) return NO_ID
         return (token.toRawBits() and PAYLOAD_MASK) - OFFSET
     }
 
@@ -474,7 +474,7 @@ public object FloatRpn {
      */
     public fun isSupportedAtApiLevel(token: Float, apiLevel: Int): Boolean {
         val id = operatorId(token)
-        if (id == -1) return true
+        if (id == NO_ID) return true
         return if (apiLevel <= 6) id <= API_LEVEL_6_MAX_ID else id <= MAX_ID
     }
 }
@@ -1003,7 +1003,11 @@ public object RemoteContextIds {
 public object IdEncoding {
     public const val NAN_PREFIX: Int = -8_388_608
 
+    public const val NAN_EXPONENT: Int = 2_139_095_040
+
     public const val PAYLOAD_MASK: Int = 4_194_303
+
+    public const val NO_ID: Int = -1
 
     public const val START_ID: Int = 42
 

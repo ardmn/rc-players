@@ -29,16 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.util.fastFirstOrNull
 import ee.schimke.composeai.rcembedded.player.LocalCoreDocument
-import ee.schimke.composeai.rcembedded.player.LocalGraphContext
-import ee.schimke.composeai.rcembedded.player.LocalRemoteContext
 import ee.schimke.composeai.rcembedded.player.components.RcPlayerChildren
 import ee.schimke.composeai.rcembedded.player.state.MaybeVariableFloat
 import ee.schimke.composeai.rcembedded.player.state.rememberRemoteFloatAsState
 
 @Composable
 internal fun RcPlayerRow(layout: RowLayout, modifier: Modifier) {
-    val remoteContext = LocalRemoteContext.current
-    val graph = LocalGraphContext.current
     val behavior = LocalCoreDocument.current.densityBehavior
     val density = LocalDensity.current.density
     // Resolve spacedBy (may be a NaN-encoded variable/expression) before scaling.
@@ -91,8 +87,6 @@ internal fun RcPlayerRow(layout: RowLayout, modifier: Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RcPlayerFlowRow(layout: FlowLayout, modifier: Modifier) {
-    val remoteContext = LocalRemoteContext.current
-    val graph = LocalGraphContext.current
     val behavior = LocalCoreDocument.current.densityBehavior
     val density = LocalDensity.current.density
     val spacedBy = rememberRemoteFloatAsState(layout.spacedBy).value

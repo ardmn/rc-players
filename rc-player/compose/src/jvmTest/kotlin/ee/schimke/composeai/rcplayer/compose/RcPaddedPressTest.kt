@@ -1,12 +1,22 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
@@ -14,15 +24,18 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickType
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -34,6 +47,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import ee.schimke.composeai.rcplayer.trace.RcTrace
+import ee.schimke.composeai.rcplayer.trace.RcTraceRecorder
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
@@ -44,39 +59,141 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 
 /**
- * A gesture is tested against the component's whole box, and reaches each handler in coordinates
- * that leave out only the padding before that handler.
+ * A gesture reaches a component's handlers where Compose UI would: within the box the modifier
+ * chain has at the handlers' wire position. A padding written after the handlers is inside that box
+ * and takes presses; one written before them is outside it and does not
+ * (`RC_CONFORMANCE_PUSHBACK.md` §27; `remote-core` tests the whole box either way).
  *
- * That is `remote-core`'s `ComponentModifiers` dispatch; androidx-main `412c1b7bb` finished it by
- * making long press, double click and touch cancel subtract the preceding padding as click and
- * touch down, up and drag already did. This player appended its click and touch handlers after
- * every padding of the component, where a Compose pointer node sees only what lands inside that
- * padding. So a press in the padding did nothing, and a press on the content reached the ripple in
- * the padded content's space: with `ripple, click, padding(40)` the wave started 40px up and left
- * of the finger.
+ * Whichever side of the handlers the padding is, a press on the content reaches the ripple in the
+ * ripple's own space: this player once appended its handlers after every padding, and with `ripple,
+ * click, padding(40)` the wave started 40px up and left of the finger.
  */
 @OptIn(ExperimentalTestApi::class)
 class RcPaddedPressTest {
 
   @Test
-  fun aPressInThePaddingReachesTheClickHandlers() {
+  fun aPressInThePaddingReachesTheHandlersOnlyWhenThePaddingIsWrittenAfterThem() {
     for (multiClick in listOf(false, true)) for (paddingFirst in listOf(false, true)) {
-      runSkikoComposeUiTest(size = Size(SIZE, SIZE), density = Density(1f)) {
+      // In the padding, then on the content.
+      for ((press, fires) in
+        listOf(Offset(10f, 10f) to !paddingFirst, Offset(PRESS, PRESS) to true)) {
+        runSkikoComposeUiTest(size = Size(SIZE, SIZE), density = Density(1f)) {
+          val events = mutableListOf<RcPlayerEvent>()
+          setContent {
+            RcComposePlayer(
+              document(multiClick, paddingFirst, ripple = false),
+              onEvent = events::add,
+            )
+          }
+          waitForIdle()
+          onRoot().performTouchInput {
+            down(press)
+            up()
+          }
+          mainClock.advanceTimeBy(1_500)
+          assertEquals(
+            if (fires) listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)) else emptyList(),
+            events,
+            "multiClick=$multiClick paddingFirst=$paddingFirst press=$press",
+          )
+        }
+      }
+    }
+  }
+
+  /**
+   * The flat layout draws a plain clickable itself and gives it a tap target of its own: at the
+   * same box as the component's clickable, inside the padding written before the click.
+   */
+  @OptIn(ExperimentalRcPlayerApi::class)
+  @Test
+  fun aFlattenedClickablesTapTargetLeavesOutThePaddingBeforeIt() {
+    for (paddingFirst in listOf(false, true)) {
+      for ((press, fires) in
+        listOf(Offset(10f, 10f) to !paddingFirst, Offset(PRESS, PRESS) to true)) {
+        runSkikoComposeUiTest(size = Size(SIZE, SIZE), density = Density(1f)) {
+          val events = mutableListOf<RcPlayerEvent>()
+          val recorder = RcTraceRecorder()
+          RcTrace.recorder = recorder
+          try {
+            setContent {
+              CompositionLocalProvider(
+                LocalRcDeferLayoutAnimations provides true,
+                LocalRcFlattenLayout provides true,
+              ) {
+                RcComposePlayer(
+                  RcPreparedDocument(
+                    inColumn(document(multiClick = false, paddingFirst, ripple = false)),
+                  ),
+                  onEvent = events::add,
+                )
+              }
+            }
+            waitForIdle()
+          } finally {
+            RcTrace.recorder = null
+          }
+          assertTrue(recorder.summary().any { it.name == "rc:drawFlat" }, "not flattened")
+          onRoot().performTouchInput {
+            down(press)
+            up()
+          }
+          mainClock.advanceTimeBy(1_500)
+          assertEquals(
+            if (fires) listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)) else emptyList(),
+            events,
+            "paddingFirst=$paddingFirst press=$press",
+          )
+        }
+      }
+    }
+  }
+
+  /**
+   * Under inspection the press box is published where a press lands on screen: mapped through an
+   * ancestor's scale and cut by an ancestor's clip, as Compose's own hit test maps a press. The
+   * content (40..80 inside the 120px box, padding written first) is 80..160 under a 2x scale, and
+   * 40..60 high under a clip to the top 60px (the box itself still laid out 120px high).
+   */
+  @Test
+  fun thePublishedPressBoxFollowsAnAncestorsScaleAndClip() {
+    val cases =
+      listOf(
+        Modifier.graphicsLayer(
+          scaleX = 2f,
+          scaleY = 2f,
+          transformOrigin = TransformOrigin(0f, 0f),
+        ) to ComposeRect(80f, 80f, 160f, 160f),
+        Modifier.size(SIZE.dp, (SIZE / 2).dp)
+          .clipToBounds()
+          .wrapContentHeight(Alignment.Top, unbounded = true) to ComposeRect(40f, 40f, 80f, 60f),
+      )
+    for ((ancestor, expected) in cases) {
+      runSkikoComposeUiTest(size = Size(2 * SIZE, 2 * SIZE), density = Density(1f)) {
         val events = mutableListOf<RcPlayerEvent>()
         setContent {
-          RcComposePlayer(document(multiClick, paddingFirst, ripple = false), onEvent = events::add)
+          CompositionLocalProvider(LocalRcInspection provides true) {
+            Box(ancestor) {
+              RcComposePlayer(
+                document(multiClick = false, paddingFirst = true, ripple = false),
+                onEvent = events::add,
+              )
+            }
+          }
         }
         waitForIdle()
+        val published =
+          onAllNodes(SemanticsMatcher.keyIsDefined(RcPressBoundsKey), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .map { it.config[RcPressBoundsKey] }
+        assertEquals(listOf(expected), published)
+        // Compose's own hit test agrees: a press just inside the published box fires.
         onRoot().performTouchInput {
-          down(Offset(10f, 10f))
+          down(Offset(expected.right - 2f, expected.bottom - 2f))
           up()
         }
         mainClock.advanceTimeBy(1_500)
-        assertEquals(
-          listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)),
-          events,
-          "multiClick=$multiClick paddingFirst=$paddingFirst",
-        )
+        assertEquals(listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)), events)
       }
     }
   }
@@ -132,19 +249,19 @@ class RcPaddedPressTest {
   }
 
   /**
-   * An offset written after the padding moves what the component draws, and the handlers with it:
-   * this player hit-tests where it draws (`RC_CONFORMANCE_PUSHBACK.md` §9; `remote-core` tests the
-   * layout box and leaves offsets out). Widening the handlers to the padding must not leave them
-   * behind at the un-offset box.
+   * An offset written before the handlers moves where they are pressed, as it moves what the
+   * component draws after it; the padding written before both is outside them.
    */
   @Test
-  fun anOffsetWrittenAfterThePaddingMovesTheHandlersWithTheContent() {
-    // The 100px box is laid out at 0..100 and drawn, padding and all, at 40..140.
+  fun anOffsetWrittenBeforeTheHandlersMovesThem() {
+    // The 100px box is laid out at 0..100; its content, inside 20px of padding, is moved to
+    // 60..120.
     val presses =
       listOf(
         Offset(110f, 110f) to true, // the shifted content, past the un-offset box
-        Offset(130f, 130f) to true, // the shifted padding
-        Offset(10f, 10f) to false, // the un-offset box, where nothing is drawn any more
+        Offset(130f, 130f) to false, // past the shifted content
+        Offset(30f, 30f) to false, // the un-offset content, where nothing is drawn any more
+        Offset(10f, 10f) to false, // the un-offset padding
       )
     for (multiClick in listOf(false, true)) for ((press, fires) in presses) {
       runSkikoComposeUiTest(size = Size(OFFSET_SCENE, OFFSET_SCENE), density = Density(1f)) {
@@ -224,15 +341,15 @@ class RcPaddedPressTest {
 
   /**
    * The offset is (-40, 40) on the wire, which under RTL moves the box 40 to the right: laid out at
-   * 0..100 and drawn at 40..140, content at 60..120, as in the LTR tests above.
+   * 0..100, content at 60..120, as in the LTR test above.
    */
   @Test
   fun underRtlAnOffsetStillMovesTheHandlersWithTheContent() {
     val presses =
       listOf(
         Offset(110f, 110f) to true, // the shifted content, past the un-offset box
-        Offset(130f, 130f) to true, // the shifted padding
-        Offset(10f, 10f) to false, // the un-offset box, where nothing is drawn any more
+        Offset(130f, 130f) to false, // past the shifted content
+        Offset(30f, 30f) to false, // the un-offset content, where nothing is drawn any more
       )
     for (multiClick in listOf(false, true)) for ((press, fires) in presses) {
       runSkikoComposeUiTest(size = Size(OFFSET_SCENE, OFFSET_SCENE), density = Density(1f)) {
@@ -389,6 +506,18 @@ class RcPaddedPressTest {
   }
 
   private companion object {
+    /** [document]'s component inside a column, whose content the flat layout can draw. */
+    fun inColumn(document: RcDocument): RcDocument {
+      val operations = document.operations
+      return document.copy(
+        operations =
+          listOf(operations.first(), RcColumnLayout(5, -1, 1, 1, RcFloatWord.literal(0f))) +
+            RcLayoutContent(6) +
+            operations.drop(1).dropLast(1) +
+            listOf(END, END, END),
+      )
+    }
+
     const val EVIDENCE_SCALE = 3
     const val EVIDENCE_GAP = 12
     const val EVIDENCE_GAIN = 6f
@@ -454,8 +583,8 @@ class RcPaddedPressTest {
     /**
      * A 100 x 100 box on a 160px scene: 20px of padding, then an offset of ([shiftX], 40), then a
      * black [background] if asked for, then the click handlers. [ripple] puts a ripple before the
-     * offset (true), after it (false) or nowhere (null). The offset is after the padding, so the
-     * handlers are installed outside it.
+     * offset (true), after it (false) or nowhere (null). The handlers come after the padding and
+     * the offset, so they answer at the padded content, moved.
      */
     fun offsetDocument(
       multiClick: Boolean,

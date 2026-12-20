@@ -1604,8 +1604,26 @@
         $0.bounds.isEmpty && $0.node.visibilityTransition.map { !$0.isEntering } == true
       }
       guard !exits.isEmpty else { return }
+      // Under measure version 5 the engine keeps this container's measurement, and what it
+      // commits to each child, across passes: the visible pass must neither reuse the real one nor
+      // be kept in its place.
+      let compositional = layoutEngine.usesCompositionalMeasure(node.layout)
+      let items = [self] + flattenedLayoutItems + exits
+      let committed = items.map(\.layoutCache.committed)
+      func forgetCompositionalMeasurements() {
+        guard compositional else { return }
+        layoutCache.removeAll()
+        for exit in exits { exit.layoutCache.removeAll() }
+      }
+      forgetCompositionalMeasurements()
       for child in exits { child.arrangesAsVisible = true }
-      defer { for child in exits { child.arrangesAsVisible = false } }
+      defer {
+        for child in exits { child.arrangesAsVisible = false }
+        forgetCompositionalMeasurements()
+        if compositional {
+          for (item, key) in zip(items, committed) { item.layoutCache.committed = key }
+        }
+      }
       let visible = layoutEngine.arrange(self, in: bounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
@@ -1805,15 +1823,19 @@
       }
     }
 
-    /// The shared layout engine, at this view's scales and direction.
-    private var layoutEngine: NativeLayoutEngine {
+    /// The shared layout engine, at this view's scales and direction. It honours the document's
+    /// measure version as the AppKit player does: a version 5 document (the default, or a host's
+    /// `defaultMeasureVersion`) measures its modifier chains compositionally, and one that declares
+    /// version 4 or earlier keeps the layout it had.
+    var layoutEngine: NativeLayoutEngine {
       NativeLayoutEngine(
         context: NativeLayoutContext(
           documentScale: documentScale,
           layoutDensityScale: layoutDensityScale,
           layoutUnitScale: layoutUnitScale,
           dimensionConstraintScale: dimensionConstraintScale,
-          layoutDirection: layoutDirection))
+          layoutDirection: layoutDirection,
+          honoursMeasureVersion: true))
     }
 
     /// Writes an arrangement the engine produced for this container onto its children.

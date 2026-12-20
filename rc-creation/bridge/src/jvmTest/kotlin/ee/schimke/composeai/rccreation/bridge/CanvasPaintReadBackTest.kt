@@ -29,7 +29,7 @@ class CanvasPaintReadBackTest {
   fun usePaintWritesThePaint() {
     val bytes = captureCanvasBytes {
       drawRect(paint(Color.Blue))
-      usePaint(paint(Color.Green)) { drawCircle(null, 10f.rf) }
+      usePaint(paint(Color.Green)) { remoteCanvas.drawCircle(center.x, center.y, 10f.rf) }
     }
     val order =
       androidxOperations(bytes).flattened().mapNotNull {
@@ -40,7 +40,7 @@ class CanvasPaintReadBackTest {
           else -> null
         }
       }
-    assertEquals(listOf("paint", "rect", "paint", "circle"), order)
+    assertEquals(listOf("paint", "rect", "paint", "circle", "paint"), order)
     val painted =
       androidxPaints(bytes, 200, 100).filter { it.name == "rect" || it.name == "circle" }
     assertEquals(listOf("rect", "circle"), painted.map { it.name })

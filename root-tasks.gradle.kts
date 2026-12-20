@@ -56,6 +56,8 @@ val publishedProjects =
     ":rc-player-edit-stream-js-dist" to "rc-player-edit-stream-js-dist",
     ":rc-player-edit-stream-grpc" to "rc-player-edit-stream-grpc",
     ":rc-player-embedded" to "rc-player-embedded",
+    ":rc-player-aot" to "rc-player-aot",
+    ":rc-player-aot-gradle-plugin" to "rc-player-aot-gradle-plugin",
     ":rc-creation-bridge" to "rc-creation-bridge",
     ":rc-creation-writer" to "rc-creation-writer",
     ":rc-creation-expression" to "rc-creation-expression",

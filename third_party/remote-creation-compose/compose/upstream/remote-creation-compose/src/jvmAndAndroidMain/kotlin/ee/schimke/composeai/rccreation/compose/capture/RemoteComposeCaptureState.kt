@@ -81,6 +81,12 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     // `RemoteCanvas.flush`.
     internal var onPaintWrittenOutsideCanvas: (() -> Unit)? = null
 
+    private var nextFocusRequesterId: Int = 1000
+
+    // TODO(b/590744731): Improve ID allocation to avoid collisions with component IDs set directly
+    // via the componentId modifier.
+    internal fun allocateFocusRequesterId(): Int = nextFocusRequesterId++
+
     // KMP (rc-players): the image encoder is a parameter of each constructor, where upstream's
     // profile carries the platform's services.
     public constructor(

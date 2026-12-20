@@ -60,6 +60,8 @@ public object RcDocumentCodec {
         ClickAreaCodec,
         ClickModifierCodec,
         MultiClickModifierCodec,
+        PropertyBundleModifierCodec,
+        PropertyBundleLookupCodec,
         HapticFeedbackCodec,
         AnimationSpecCodec,
         TouchDownModifierCodec,
@@ -1195,6 +1197,71 @@ private object ClickModifierCodec : RcOperationCodec<RcClickModifier> {
   override fun decode(input: RcWireReader): RcClickModifier = RcClickModifier
 
   override fun encode(output: RcWireWriter, value: RcClickModifier): Unit = Unit
+}
+
+private object PropertyBundleModifierCodec : RcOperationCodec<RcPropertyBundleModifier> {
+  override val spec =
+    RcOperationSpec(RcOpcodes.MODIFIER_PROPERTY_BUNDLE, "PropertyBundleModifierOperation")
+
+  override fun decode(input: RcWireReader): RcPropertyBundleModifier {
+    val version = input.readInt("version")
+    require(version == RcPropertyBundleModifier.VERSION) {
+      "Unsupported PropertyBundleModifierOperation version: $version"
+    }
+    val bundleId = input.readInt("bundleId")
+    val parentBundleId = input.readInt("parentBundleId")
+    val count = input.readInt("count")
+    require(count in 0..RcPropertyBundleModifier.MAX_ENTRIES) {
+      "Invalid PropertyBundle entry count: $count"
+    }
+    val properties = LinkedHashMap<Int, Int>(count)
+    repeat(count) {
+      val propertyId = input.readInt("propertyId")
+      val value = input.readInt("value")
+      properties[propertyId] = value
+    }
+    return RcPropertyBundleModifier(bundleId, parentBundleId, properties)
+  }
+
+  override fun encode(output: RcWireWriter, value: RcPropertyBundleModifier) {
+    require(value.properties.size <= RcPropertyBundleModifier.MAX_ENTRIES) {
+      "Too many PropertyBundle entries: ${value.properties.size} > ${RcPropertyBundleModifier.MAX_ENTRIES}"
+    }
+    output.writeInt(RcPropertyBundleModifier.VERSION)
+    output.writeInt(value.bundleId)
+    output.writeInt(value.parentBundleId)
+    output.writeInt(value.properties.size)
+    for ((propertyId, propValue) in value.properties) {
+      output.writeInt(propertyId)
+      output.writeInt(propValue)
+    }
+  }
+}
+
+private object PropertyBundleLookupCodec : RcOperationCodec<RcPropertyBundleLookup> {
+  override val spec =
+    RcOperationSpec(RcOpcodes.PROPERTY_BUNDLE_LOOKUP, "PropertyBundleLookupOperation")
+
+  override fun decode(input: RcWireReader): RcPropertyBundleLookup {
+    val version = input.readInt("version")
+    require(version == RcPropertyBundleLookup.VERSION) {
+      "Unsupported PropertyBundleLookupOperation version: $version"
+    }
+    return RcPropertyBundleLookup(
+      valueId = input.readDeclaredId("valueId"),
+      componentId = input.readId("componentId"),
+      propertyId = input.readInt("propertyId"),
+      defaultValue = input.readInt("defaultValue"),
+    )
+  }
+
+  override fun encode(output: RcWireWriter, value: RcPropertyBundleLookup) {
+    output.writeInt(RcPropertyBundleLookup.VERSION)
+    output.writeInt(value.valueId)
+    output.writeInt(value.componentId)
+    output.writeInt(value.propertyId)
+    output.writeInt(value.defaultValue)
+  }
 }
 
 private object ClickAreaCodec : RcOperationCodec<RcClickArea> {

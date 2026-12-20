@@ -171,6 +171,12 @@ private constructor(
       usedFeatures += "mesh2D"
     }
 
+  private var particleCompareUsed: Boolean
+    get() = "particleCompare" in usedFeatures
+    set(_) {
+      usedFeatures += "particleCompare"
+    }
+
   private var patternUsed: Boolean
     get() = "pattern" in usedFeatures
     set(_) {
@@ -296,6 +302,14 @@ private constructor(
    * that question having been answered for it.
    */
   private val bodyScopes = mutableListOf<MutableSet<Int>>()
+
+  /**
+   * LOCAL PATCH (rc-players): what each open impulse pass ([impulse], [impulseProcess]) has
+   * declared in place, innermost last. A pass runs only on some frames (the first of the window, or
+   * the rest of it), so what it declares is retired when it ends: a later pass or anything after
+   * the impulse declares it again where it is evaluated every time it is read.
+   */
+  private val impulsePasses = mutableListOf<MutableSet<Int>>()
 
   /** The ids of every body that has ended: nothing declared from here on may read one. */
   private val retiredIds = RcJournaledSet<Int>(RcRenderJournal.WRITER_RETIRED_IDS, ::recording)
@@ -1079,6 +1093,179 @@ private constructor(
     paintResetPending = true
   }
 
+  // LOCAL PATCH (rc-players): impulses and particle systems, as `RemoteComposeWriter` writes them
+  // (`impulse`, `impulseProcess`, `impulseEnd`, `createParticles`, `particlesLoop`,
+  // `particlesComparison`), through `RemoteComposeBuffer` (`addImpulse`, `addImpulseProcess`,
+  // `addParticles`, `addParticlesLoop`, `addParticlesComparison`, `addParticleLoopEnd`) and the
+  // operations' own `apply`. The vector forms (`dims`) are not carried: rc-players' players read
+  // scalar equations only.
+
+  /**
+   * As `RemoteComposeWriter.impulse(duration, start)`. What the impulse holds runs on one frame,
+   * and its process only within the window, so the paint before it is not the player's after it:
+   * the first paint in it, and the first after it, are written in full.
+   */
+  override fun impulse(duration: Float, start: Float) {
+    operation(ImpulseStart)
+    wire.writeFloat(duration)
+    wire.writeFloat(start)
+    paintResetPending = true
+    impulsePasses += mutableSetOf<Int>()
+  }
+
+  override fun impulseProcess() {
+    // The initial pass ends here; the process is a container of its own, which [impulseEnd]
+    // closes before the impulse's.
+    impulsePasses.lastOrNull()?.let { retireImpulsePass(it) }
+    operation(ImpulseProcess)
+    paintResetPending = true
+    impulsePasses += mutableSetOf<Int>()
+  }
+
+  override fun impulseEnd() {
+    endImpulsePass()
+    containerEnd()
+    paintResetPending = true
+  }
+
+  /**
+   * Retires what the impulse pass that ends declared, as a body's end does: the initial pass runs
+   * on the window's first frame only and the process on the frames of the window, so a value either
+   * declared is stale on the frames it does not run.
+   */
+  private fun endImpulsePass() {
+    check(impulsePasses.isNotEmpty()) { "No impulse or impulse process is open" }
+    retireImpulsePass(impulsePasses.removeAt(impulsePasses.lastIndex))
+  }
+
+  private fun retireImpulsePass(declared: MutableSet<Int>) {
+    retiredIds += declared
+    dedupCaches().forEach { cache -> cache.values.removeAll { it in declared } }
+    declared.clear()
+  }
+
+  override fun createParticles(
+    variables: FloatArray,
+    initialExpressions: Array<FloatArray>,
+    particleCount: Int,
+  ): Float {
+    val id = reservedId()
+    val variableIds = IntArray(variables.size) { reservedId() }
+    variableIds.forEachIndexed { index, variableId -> variables[index] = Utils.asNan(variableId) }
+    addParticles(id, variableIds, initialExpressions, particleCount)
+    return Utils.asNan(id)
+  }
+
+  override fun addParticles(
+    id: Int,
+    variableIds: IntArray,
+    initialExpressions: Array<FloatArray>,
+    particleCount: Int,
+  ) {
+    require(particleCount in 0..MaxParticles) {
+      "$particleCount particles; ParticlesCreate allows at most $MaxParticles"
+    }
+    require(variableIds.size == initialExpressions.size) {
+      "${variableIds.size} particle variables with ${initialExpressions.size} initial expressions"
+    }
+    initialExpressions.forEach { checkParticleEquation(it, "An initial expression") }
+    operation(ParticlesCreate)
+    wire.writeInt(id)
+    wire.writeInt(particleCount)
+    wire.writeInt(variableIds.size)
+    variableIds.forEachIndexed { index, variableId ->
+      wire.writeInt(variableId)
+      writeEquation(initialExpressions[index])
+    }
+    // Its loops read what it defines; a part that copied it without them would bind nothing.
+    recording()?.uncacheable("a particle system")
+    particleSystems[id] = variableIds.toSet()
+  }
+
+  /**
+   * As `RemoteComposeWriter.particlesLoop`. The loop's body is run once per particle with the
+   * particle's variables bound, so what it computes from them is the body's, as a loop body's is
+   * from its index; the variables themselves stay the system's, for its next loop or comparison.
+   * The first paint in the body, and the first after it, are written in full, as around a loop.
+   */
+  override fun startParticlesLoop(id: Float, restart: FloatArray?, expressions: Array<FloatArray>) {
+    restart?.let { checkParticleEquation(it, "A restart expression") }
+    expressions.forEach { checkParticleEquation(it, "An update expression") }
+    val systemId = Utils.idFromNan(id)
+    operation(ParticlesLoop)
+    wire.writeInt(systemId)
+    writeEquation(restart ?: FloatArray(0))
+    wire.writeInt(expressions.size)
+    expressions.forEach(::writeEquation)
+    openParticleBody(systemId)
+  }
+
+  override fun startParticlesComparison(
+    id: Float,
+    flags: Short,
+    min: Float,
+    max: Float,
+    condition: FloatArray?,
+    then1: Array<FloatArray>?,
+    then2: Array<FloatArray>?,
+  ) {
+    condition?.let { checkParticleEquation(it, "A comparison's condition", MaxCompareEquation) }
+    listOfNotNull(then1, then2).forEach { equations ->
+      require(equations.size <= MaxCompareEquation) {
+        "${equations.size} comparison results; ParticlesCompare allows at most $MaxCompareEquation"
+      }
+      equations.forEach { checkParticleEquation(it, "A comparison's result", MaxCompareEquation) }
+    }
+    particleCompareUsed = true
+    val systemId = Utils.idFromNan(id)
+    operation(ParticlesCompare)
+    wire.writeInt(systemId)
+    wire.writeShort(flags.toInt())
+    wire.writeFloat(min)
+    wire.writeFloat(max)
+    writeEquation(condition ?: FloatArray(0))
+    for (equations in listOf(then1, then2)) {
+      wire.writeInt(equations?.size ?: 0)
+      equations?.forEach(::writeEquation)
+    }
+    openParticleBody(systemId)
+  }
+
+  override fun particlesLoopEnd() {
+    val variables = particleBodies.removeAt(particleBodies.lastIndex)
+    endBodyScope(keep = variables)
+    containerEnd()
+    paintResetPending = true
+  }
+
+  /** The particle systems defined so far: each one's variable ids. */
+  private val particleSystems = mutableMapOf<Int, Set<Int>>()
+
+  /** The variables of each open particle loop or comparison, innermost last. */
+  private val particleBodies = mutableListOf<Set<Int>>()
+
+  private fun openParticleBody(systemId: Int) {
+    val variables = particleSystems[systemId].orEmpty()
+    particleBodies += variables
+    // A system's variables are read by each of its loops and comparisons in turn, and by nothing
+    // else: an earlier body's reads of them are not reads before this body.
+    openBody(variables.toMutableSet(), earlyReadsAllowed = variables)
+    paintResetPending = true
+  }
+
+  private fun checkParticleEquation(
+    equation: FloatArray,
+    what: String,
+    maximum: Int = MaxParticleEquation,
+  ) {
+    require(equation.size <= maximum) { "$what has ${equation.size} words; at most $maximum" }
+  }
+
+  private fun writeEquation(equation: FloatArray) {
+    wire.writeInt(equation.size)
+    equation.forEach(wire::writeFloat)
+  }
+
   public fun column(
     horizontal: Int = HorizontalStart,
     vertical: Int = VerticalTop,
@@ -1279,6 +1466,12 @@ private constructor(
         profiles = profiles or ProfileAndroidx
       }
       profiles = profiles or ProfileExperimental
+    }
+    // LOCAL PATCH (rc-players): and `ParticlesCompare`, read under the AndroidX or widgets profile
+    // (`PROFILE_ANDROIDX_OPS` / `PROFILE_WIDGETS_OPS`); the rest of the particle and impulse
+    // operations are in every level 7 map.
+    if (upgrade && particleCompareUsed && (profiles and (ProfileAndroidx or ProfileWidgets)) == 0) {
+      profiles = profiles or ProfileAndroidx
     }
     // LOCAL PATCH (rc-players): and a bitmap-font text run on a path, read under the AndroidX or
     // widgets profile (`createMapV7_Androidx` / `_Widgets`), as `DrawToBitmap` is.
@@ -2510,6 +2703,8 @@ private constructor(
         else -> target()
       }
     if (wire === globalBuffer || !rootOpen) documentIds += id
+    // LOCAL PATCH (rc-players): an impulse pass's; see [impulsePasses].
+    if (wire !== globalBuffer) impulsePasses.forEach { it += id }
     readsComponentId = false
     wire.writeByte(opcode)
   }
@@ -2542,9 +2737,9 @@ private constructor(
    * the pattern was being recorded, say): it is ahead of the layout, or in the wrong body, and
    * cannot be moved. Better to fail here than to write a body that reads an id nothing binds.
    */
-  private fun openBody(ids: MutableSet<Int>) {
+  private fun openBody(ids: MutableSet<Int>, earlyReadsAllowed: Set<Int> = emptySet()) {
     recording()?.uncacheable("a loop, pattern or for-each body")
-    val early = ids.filter { it in readIds }
+    val early = ids.filter { it in readIds && it !in earlyReadsAllowed }
     check(early.isEmpty()) {
       "Something that reads $early was declared before its body was opened. What a pattern, " +
         "for-each or loop body computes from its parameter, item or index has to be asked for " +
@@ -2553,9 +2748,12 @@ private constructor(
     bodyScopes += ids
   }
 
-  /** Forgets what the innermost body declared, so nothing after it reads an id it owned. */
-  private fun endBodyScope() {
-    val owned = bodyScopes.removeAt(bodyScopes.lastIndex)
+  /**
+   * Forgets what the innermost body declared, so nothing after it reads an id it owned, but for
+   * [keep]: a particle system's variables, which its next loop or comparison binds again.
+   */
+  private fun endBodyScope(keep: Set<Int> = emptySet()) {
+    val owned = bodyScopes.removeAt(bodyScopes.lastIndex) - keep
     retiredIds += owned
     dedupCaches().forEach { cache -> cache.values.removeAll { it in owned } }
   }
@@ -2690,6 +2888,12 @@ private constructor(
      * As `RemoteComposeWriter.filterAndValidateTags`, and its constructor's `DOC_PROFILES`: no
      * `COMPRESS` (this writer does not compress); before API level 8 no density behavior, which has
      * to be the legacy one; and the profile's bits unless a tag gives them.
+     *
+     * LOCAL PATCH (rc-players): and the measure version, [MeasureVersionCompositional], unless a
+     * tag gives one (`hTag(Header.FEATURE_MEASURE_VERSION, …)` keeps an earlier measure). A
+     * document that declares none is read under its player's default, which AndroidX moved from
+     * `ENFORCE_CONSTRAINTS` (4) to `COMPOSITIONAL_MEASURE` (5); declaring it lays the document out
+     * the same way on either side of that change. A player that predates version 5 reads it as 4.
      */
     private fun filterAndValidateTags(
       apiLevel: Int,
@@ -2697,6 +2901,9 @@ private constructor(
       tags: Array<out HTag>,
     ): List<HTag> {
       var result = tags.filter { it.tag != HeaderTags.COMPRESS }
+      if (result.none { it.tag == HeaderTags.FEATURE_MEASURE_VERSION }) {
+        result = result + HTag(HeaderTags.FEATURE_MEASURE_VERSION, MeasureVersionCompositional)
+      }
       if (profile == null) return result
       require(apiLevel >= 6) { "Unsupported API level $apiLevel" }
       require(
@@ -2722,6 +2929,12 @@ private constructor(
     private fun List<HTag>.intValue(tag: Short): Int? = firstOrNull { it.tag == tag }?.value as? Int
 
     public const val DensityBehaviorDp: Int = 2
+
+    /**
+     * The `Header.FEATURE_MEASURE_VERSION` a writer declares unless told otherwise:
+     * `LayoutManager.COMPOSITIONAL_MEASURE`, modifiers applied as one ordered chain.
+     */
+    public const val MeasureVersionCompositional: Int = 5
     public const val HorizontalStart: Int = 1
     public const val VerticalTop: Int = 4
 
@@ -2799,6 +3012,17 @@ private constructor(
     private const val FunctionCall = 166
     private const val FunctionDefine = 168
     private const val LoopStart = 215
+    private const val ParticlesCreate = 161
+    private const val ParticlesLoop = 163
+    private const val ImpulseStart = 164
+    private const val ImpulseProcess = 165
+    private const val ParticlesCompare = 194
+    /** `ParticlesCreate.MAX_EQU_LENGTH`, and what rc-players' players read of each equation. */
+    private const val MaxParticleEquation = 32
+    /** `ParticlesCreate`'s limit (`Limits.MAX_PARTICLE_COUNT`) as rc-players' players read it. */
+    private const val MaxParticles = 8_000
+    /** `ParticlesCompare.MAX_EQU_LENGTH`. */
+    private const val MaxCompareEquation = 46
     private const val ContainerEnd = 214
     private const val CoreText = 239
     private const val LayoutText = 208

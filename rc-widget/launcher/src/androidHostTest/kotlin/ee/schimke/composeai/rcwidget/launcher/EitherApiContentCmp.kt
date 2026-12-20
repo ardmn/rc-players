@@ -24,8 +24,8 @@ import ee.schimke.composeai.rccreation.compose.modifier.height
 import ee.schimke.composeai.rccreation.compose.modifier.size
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
-import ee.schimke.composeai.rccreation.compose.state.rb
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
@@ -91,7 +91,7 @@ internal fun CmpContent() {
 @Composable
 internal fun CmpImageContent(image: ImageBitmap) {
   RemoteImage(
-    remember { image.rb },
+    remember { RemoteImageBitmap(image) },
     contentDescription = null,
     modifier = RemoteModifier.fillMaxSize(),
     contentScale = RemoteContentScale.FillBounds,
