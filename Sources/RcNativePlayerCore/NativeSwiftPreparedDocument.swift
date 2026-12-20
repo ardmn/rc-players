@@ -25,6 +25,10 @@ public struct NativeSwiftPreparedDocument: @unchecked Sendable {
   /// The document's declared height in wire units.
   public var height: Int { parsed.height }
 
+  /// The header's `FEATURE_MEASURE_VERSION` (17), or nil when the document does not declare one
+  /// and so lays out with its host's default (`NativeSwiftDocumentSession.setDefaultMeasureVersion`).
+  public var declaredMeasureVersion: Int? { parsed.declaredMeasureVersion }
+
   /// The document's named variable declarations.
   @_spi(RemoteComposeController)
   public var namedVariableDeclarations: NativeSwiftNamedVariableDeclarations {

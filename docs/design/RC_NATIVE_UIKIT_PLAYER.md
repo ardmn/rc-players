@@ -155,7 +155,7 @@ selectable CMP branch links the XCFramework.
 7. Swift maps the immutable frame to private UIKit values on the main actor.
 8. `NativeDocumentView` builds recursive `NativeComponentView`s for the first frame.
 9. Compatible later frames reconcile those views in place; structural changes atomically replace
-   the tree.
+   the tree, and so does another document's first frame.
 10. Each `NativeCanvasView` replays immutable commands in `draw(_:)` using Core Graphics.
 
 Frames are `Sendable` Swift value types with no platform objects. Mutable retained state remains
@@ -725,8 +725,9 @@ Current checks are:
 - `scripts/check-native-uikit-accessibility-ui.sh` queries the simulator accessibility server
   through XCUITest, verifies the native Title Card button owns its descendant labels, and runs
   Apple's element, trait, description, and hit-region audits;
-- `scripts/check-native-uikit-animation-simulator.sh` captures two native Progress frames and
-  requires both visible ink and changing pixels within the document surface;
+- `scripts/check-native-uikit-animation-simulator.sh` captures native Progress frames, up to
+  seven, and requires visible ink and changing pixels within the document surface between two
+  consecutive frames;
 - `scripts/check-native-uikit-comparison.sh` renders Title Card, indeterminate and determinate
   progress, arc progress, and a texture-backed button through CMP JVM and the packaged UIKit player,
   validates the shared manifest contract, and records pairwise pixel scores;

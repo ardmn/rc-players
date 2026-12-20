@@ -62,6 +62,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -77,7 +78,8 @@
     ) {
       self.init(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
-        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        androidCompatibility: androidCompatibility, defaultMeasureVersion: defaultMeasureVersion,
+        contentSizing: contentSizing,
         fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
         executionLimits: executionLimits, customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
@@ -91,6 +93,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -109,6 +112,7 @@
       playerView = RemoteComposeNativePlayerView(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
         androidCompatibility: androidCompatibility,
+        defaultMeasureVersion: defaultMeasureVersion,
         contentSizing: contentSizing,
         fontCompatibility: fontCompatibility,
         resourceLimits: resourceLimits, executionLimits: executionLimits,
@@ -157,6 +161,12 @@
     /// Tell a deferred-density document what density this host plays at.
     public func configureHostDensity(_ density: Float, fontScale: Float = 1) {
       playerView.configureHostDensity(density, fontScale: fontScale)
+    }
+
+    /// Select the measure version a document that declares none lays out with, and retry the
+    /// retained document when it changes; see ``RemoteComposeNativePlayerView/defaultMeasureVersion``.
+    public func configureDefaultMeasureVersion(_ version: Int) {
+      playerView.defaultMeasureVersion = version
     }
 
     public func configureDownloadableFonts(
@@ -322,16 +332,19 @@
 
     var isBusy: Bool { activity != .idle || !inputs.isEmpty || pendingFrame != nil }
 
-    /// Drop everything pending. Queued input is answered `.deferred`, since the session that would
-    /// have applied it is being replaced; whatever the pump is awaiting is discarded by the view's
-    /// generation check when it returns.
+    /// Drop everything pending. Queued input is answered `.deferred` on the next main-actor turn,
+    /// since the session that would have applied it is being replaced; whatever the pump is
+    /// awaiting is discarded by the view's generation check when it returns.
     func abandon() {
       pump?.cancel()
       pump = nil
       activity = .idle
       pendingFrame = nil
       deferredFrameTime = nil
-      for pending in inputs.removeAll() { pending.reply?(.deferred) }
+      let replies = inputs.removeAll().compactMap(\.reply)
+      // Once the load or the move to the background is done, so a reply cannot re-enter it, as
+      // AndroidX's setDocument runs no host code (RemoteComposeView.java:282 @4cd983e99fe1).
+      Task { @MainActor in for reply in replies { reply(.deferred) } }
     }
   }
 
@@ -394,6 +407,23 @@
       }
     }
 
+    /// The measure version a document that does not declare header key 17
+    /// (`FEATURE_MEASURE_VERSION`) lays out with: `NativeSwiftMeasureVersion.compositional` (5)
+    /// by default, as AndroidX's `CoreDocument` and the AppKit player do. A document that declares
+    /// a version always keeps it. A host whose documents were tuned against the version 4 layout
+    /// passes `NativeSwiftMeasureVersion.enforceConstraints`; a value that names no measure version
+    /// is ignored. Changing it reloads the retained bytes.
+    public var defaultMeasureVersion: Int {
+      didSet {
+        guard NativeSwiftMeasureVersion.isKnown(defaultMeasureVersion) else {
+          defaultMeasureVersion = oldValue
+          return
+        }
+        guard defaultMeasureVersion != oldValue, let documentData else { return }
+        render(documentData)
+      }
+    }
+
     /// How the rendered document fits inside this view's bounds.
     public var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
@@ -429,6 +459,13 @@
     public private(set) var downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)?
     private var documentView: NativeDocumentView?
     private var documentData: Data?
+    /// Which document `documentData` holds: bumped when `load(_:)` takes other bytes. Another
+    /// document gets new views, as AndroidX builds a new component tree for it; a reopen of the
+    /// same bytes keeps them.
+    private var documentNumber: UInt64 = 0
+    /// The ``documentNumber`` the document view's tree was built for; its callbacks are dropped
+    /// once the player holds another document.
+    private var documentViewNumber: UInt64 = 0
     /// The resources behind the frame on screen, whose fonts stay registered until replaced.
     private var installedResources: NativeResourceStore?
     private var state = State.idle
@@ -524,6 +561,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -539,7 +577,8 @@
     ) {
       self.init(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
-        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        androidCompatibility: androidCompatibility, defaultMeasureVersion: defaultMeasureVersion,
+        contentSizing: contentSizing,
         fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
         executionLimits: executionLimits, customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
@@ -553,6 +592,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -570,6 +610,9 @@
       playerBackground = background
       self.compatibilityPolicy = compatibilityPolicy
       self.androidCompatibility = androidCompatibility
+      self.defaultMeasureVersion =
+        NativeSwiftMeasureVersion.isKnown(defaultMeasureVersion)
+        ? defaultMeasureVersion : NativeSwiftMeasureVersion.compositional
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
       self.resourceLimits = resourceLimits
@@ -635,6 +678,7 @@
           active: isSceneActive && window != nil && !UIAccessibility.isReduceMotionEnabled)
       }
       documentData = data
+      if !isSameDocument { documentNumber &+= 1 }
       render(data, carryingNamedValues: isSameDocument)
     }
 
@@ -887,6 +931,7 @@
       let androidCompatibility = androidCompatibility
       let hostDensity = hostDensity
       let hostFontScale = hostFontScale
+      let defaultMeasureVersion = defaultMeasureVersion
       let availableCustomComponents = customComponents.names
       let resourceLimits = resourceLimits
       let resourceResolver = resourceResolver
@@ -959,6 +1004,7 @@
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
               wallClock: wallClock, visibilityAnimations: visibilityAnimations,
+              defaultMeasureVersion: defaultMeasureVersion,
               startingValues: namedValues)
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()
@@ -1131,8 +1177,10 @@
       }
       do {
         if let firstFrameError { throw firstFrameError }
+        // Read before the host view callbacks the install runs, which may load another document.
+        let presentingGeneration = generation
         try install(model, for: presentation)
-        dispatch(effects, generation: generation)
+        dispatch(effects, generation: presentingGeneration)
       } catch {
         // The session is open even though its first frame could not be installed, so it keeps
         // accepting input, exactly as after any later failure.
@@ -1665,10 +1713,15 @@
       state = .presenting(presentation)
       // The session renders again with every value it holds, so none of them still fails it.
       presentation.failedWrites = [:]
-      if documentView?.update(
-        document: model, resources: presentation.resources, customComponents: customComponents,
-        sessionChanged: sessionChanged) != true
-      {
+      // Read before the update, whose host view callbacks may load another document.
+      let installing = documentNumber
+      let installingGeneration = generation
+      let updatedInPlace =
+        documentViewNumber == installing
+        && documentView?.update(
+          document: model, resources: presentation.resources, customComponents: customComponents,
+          sessionChanged: sessionChanged) == true
+      if !updatedInPlace {
         let nextView = NativeDocumentView(
           document: model,
           resources: presentation.resources,
@@ -1676,13 +1729,15 @@
           contentSizing: contentSizing,
           fontCompatibility: fontCompatibility,
           onGesture: { [weak self] componentID, gesture, sample in
-            self?.performGesture(gesture, componentID: componentID, sample: sample)
+            guard let self, self.documentNumber == installing else { return }
+            self.performGesture(gesture, componentID: componentID, sample: sample)
           },
           onClickArea: { [weak self] x, y in
-            self?.enqueue(.clickAreas(x: x, y: y), reply: nil)
+            guard let self, self.documentNumber == installing else { return }
+            self.enqueue(.clickAreas(x: x, y: y), reply: nil)
           },
           onCustomReturn: { [weak self] componentID, propertyID, value in
-            guard let self else {
+            guard let self, self.documentNumber == installing else {
               if case .acknowledgedText(_, let completion) = value { completion(false) }
               return
             }
@@ -1690,7 +1745,8 @@
               componentID: componentID, propertyID: propertyID, value: value)
           },
           onScrollLayout: { [weak self] handOff in
-            self?.enqueue(.scrollLayout(handOff), reply: nil) ?? false
+            guard let self, self.documentNumber == installing else { return false }
+            return self.enqueue(.scrollLayout(handOff), reply: nil)
           },
           onAccessibilityElementsChange: Self.announceLayoutChange,
           clock: { [clock] in clock.now() },
@@ -1698,6 +1754,9 @@
         nextView.layoutAnimationsEnabled = !UIAccessibility.isReduceMotionEnabled
         replaceDocumentView(with: nextView)
       }
+      documentViewNumber = installing
+      // A host view callback above that loaded or reopened has superseded this frame.
+      guard generation == installingGeneration else { return }
       invalidateIntrinsicContentSize()
       frameSchedule = model.frameSchedule
       wakeCountdown.reset(after: frameSchedule.wakeAfter)

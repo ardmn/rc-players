@@ -15,6 +15,7 @@ struct CliArgs {
     bare: bool,
     show_inspector: bool,
     enable_3d: bool,
+    default_measure_version: Option<i32>,
     wireframe: bool,
     theme: RcThemeMode,
 }
@@ -26,6 +27,7 @@ fn parse_args() -> Result<CliArgs, String> {
     let mut bare = false;
     let mut show_inspector = true;
     let mut enable_3d = true;
+    let mut default_measure_version = None;
     let mut wireframe = false;
     let mut theme = RcThemeMode::Light;
 
@@ -40,6 +42,15 @@ fn parse_args() -> Result<CliArgs, String> {
             "--no-inspector" => show_inspector = false,
             "--no-3d" => enable_3d = false,
             "--wireframe" => wireframe = true,
+            "--default-measure-version" => {
+                let v = args
+                    .next()
+                    .ok_or_else(|| "--default-measure-version requires a version".to_string())?;
+                default_measure_version = Some(
+                    v.parse::<i32>()
+                        .map_err(|_| format!("invalid measure version '{v}'"))?,
+                );
+            }
             "--theme" => {
                 let v = args
                     .next()
@@ -63,6 +74,7 @@ fn parse_args() -> Result<CliArgs, String> {
         bare,
         show_inspector,
         enable_3d,
+        default_measure_version,
         wireframe,
         theme,
     })
@@ -79,6 +91,8 @@ fn print_usage() {
            --no-inspector     Start with the inspector sidebar collapsed\n\
            --no-3d            Disable the draft 3D extension (reject opcodes 110–118, 120)\n\
            --wireframe        Override 3D meshes to hidden-line wireframe mode\n\
+           --default-measure-version <N>\n\
+                              Measure version for documents that declare none (default 5)\n\
            --theme <MODE>     Initial theme: light (default) or dark\n\
            -h, --help         Show this help message\n\n\
          KEYBINDINGS (workbench mode):\n\
@@ -152,9 +166,14 @@ fn main() -> ExitCode {
         }
     };
 
-    let decode_opts = DecodeOptions {
-        enable_3d: cli.enable_3d,
+    let mut decode_opts = if cli.enable_3d {
+        DecodeOptions::with_3d()
+    } else {
+        DecodeOptions::core_only()
     };
+    if let Some(version) = cli.default_measure_version {
+        decode_opts = decode_opts.with_default_measure_version(version);
+    }
     let mut loaded: Vec<LoadedRcDoc> = Vec::new();
     for path in rc_files {
         let bytes = match std::fs::read(&path) {
@@ -204,15 +223,19 @@ fn main() -> ExitCode {
             });
             let (w, h) = state.read(cx).logical_size();
             let bounds = Bounds::centered(None, size(px(w), px(h)), cx);
-            cx.open_window(
+            let opened = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     titlebar: None,
                     ..Default::default()
                 },
                 move |_, cx| cx.new(|cx| RcPlayerView::new(state, cx)),
-            )
-            .expect("open bare GPUI window");
+            );
+            // gpui-pre 0.3.16 opens windows asynchronously: await the result to keep the panic.
+            cx.spawn(async move |_| {
+                opened.await.expect("open bare GPUI window");
+            })
+            .detach();
         } else {
             let first_state = RcDocumentState::new(loaded[0].doc.clone());
             let (doc_w, doc_h) = first_state.logical_size();
@@ -220,7 +243,7 @@ fn main() -> ExitCode {
             let win_h = (doc_h + 140.0).max(540.0);
             let bounds = Bounds::centered(None, size(px(win_w), px(win_h)), cx);
             let docs = loaded;
-            cx.open_window(
+            let opened = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
@@ -237,8 +260,12 @@ fn main() -> ExitCode {
                     window.focus(&focus_handle, cx);
                     view
                 },
-            )
-            .expect("open GPUI workbench window");
+            );
+            // gpui-pre 0.3.16 opens windows asynchronously: await the result to keep the panic.
+            cx.spawn(async move |_| {
+                opened.await.expect("open GPUI workbench window");
+            })
+            .detach();
         }
 
         cx.activate(true);

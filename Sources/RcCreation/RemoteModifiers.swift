@@ -73,8 +73,15 @@ public struct RemoteAction: Hashable, Sendable {
     case setBool(RemoteVariable<Bool>, Bool)
     case toggle(RemoteVariable<Bool>)
     case setDoubleTo(RemoteVariable<Double>, RemoteFloat)
-    /// Writes an integer variable (an `Int`, a `Bool` or a state enum's case) from an expression.
+    /// Writes an integer variable or ``RemoteState`` (an `Int`, a `Bool` or a state enum's case)
+    /// from an expression.
     case setIntTo(RemoteInt.Node, RemoteInt)
+    /// Writes a float ``RemoteState`` from an expression.
+    case setFloatState(RemoteFloat.Node, RemoteFloat)
+    /// Writes a string ``RemoteState``.
+    case setStringState(RemoteString.Node, String)
+    /// A write to a ``RemoteState`` SwiftUI would not install, which SwiftUI drops.
+    case droppedStateWrite
   }
 
   enum HostValue: Hashable, Sendable {
@@ -85,6 +92,9 @@ public struct RemoteAction: Hashable, Sendable {
   }
 
   let kind: Kind
+
+  /// A write to a ``RemoteState`` SwiftUI would not install: the tap writes nothing.
+  static let droppedStateWrite = RemoteAction(kind: .droppedStateWrite)
 
   /// Tells the host action `id` happened (`HostAction`). An id outside 32 bits fails to encode
   /// with ``RemoteEncodingError/integerOutOfRange(_:)``.
@@ -406,11 +416,16 @@ extension RemoteView {
   // MARK: State and input
 
   /// Shows, hides or removes the view.
+  ///
+  /// With other visibility modifiers on the view, it is gone while any removes it, else hidden
+  /// while any hides it.
   public func visibility(_ visibility: RemoteVisibility) -> RemoteModifiedContent<Self> {
     modifier(.visibility(visibility))
   }
 
   /// Shows, hides or removes the view as the host writes `variable`.
+  ///
+  /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func visibility(_ variable: RemoteVariable<RemoteVisibility>) -> RemoteModifiedContent<
     Self
   > {
@@ -418,9 +433,13 @@ extension RemoteView {
   }
 
   /// Hides the view, keeping its space, as SwiftUI's `hidden()`.
+  ///
+  /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func hidden() -> RemoteModifiedContent<Self> { visibility(.invisible) }
 
   /// Shows the view while `condition` holds and removes it, taking no space, while it does not.
+  ///
+  /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func visible(if condition: RemoteBool) -> RemoteModifiedContent<Self> {
     modifier(.visibleIf(condition))
   }

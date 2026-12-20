@@ -47,6 +47,16 @@ internal actual object RcTracePlatform {
     performanceMark("$category/$name=$value")
   }
 
+  actual fun frame(
+    category: String,
+    name: String,
+    reason: String,
+    epochMillis: Long,
+    frameId: Long,
+  ) {
+    performanceMark("$category/$name#$frameId reason=$reason epochMillis=$epochMillis")
+  }
+
   private class WasmSpan(val category: String, val name: String, val startMark: String)
 }
 

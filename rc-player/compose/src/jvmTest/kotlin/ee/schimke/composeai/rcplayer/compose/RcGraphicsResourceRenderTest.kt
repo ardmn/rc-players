@@ -16,6 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -245,12 +246,19 @@ class RcGraphicsResourceRenderTest {
         RcPaintData(listOf(9, 11)),
         rect(0f, 0f, 8f, 8f),
       )
+    val failures = mutableListOf<String>()
     val scene =
-      ImageComposeScene(width = 8, height = 8, density = Density(1f)) { RcComposePlayer(document) }
+      ImageComposeScene(width = 8, height = 8, density = Density(1f)) {
+        RcComposePlayer(
+          document,
+          onEvent = { if (it is RcPlayerEvent.PlaybackFailure) failures += it.reason },
+        )
+      }
 
     try {
-      val failure = runCatching { scene.render(0L) }.exceptionOrNull()
-      assertTrue(failure?.message.orEmpty().contains("unsupported by the platform runtime"))
+      // The frame stops and the host is told, instead of the host's draw failing.
+      scene.render(0L).close()
+      assertTrue(failures.any { it.contains("unsupported by the platform runtime") }, "$failures")
     } finally {
       scene.close()
     }
@@ -286,6 +294,36 @@ class RcGraphicsResourceRenderTest {
       )
 
     assertEquals(0xff00ff00.toInt(), render(document, 8, 8).getColor(4, 4))
+  }
+
+  /**
+   * A `DrawToBitmap` whose id the document never defined has no pixels to back a canvas. The
+   * AndroidX player redirects only when the id resolves to a bitmap, so the stream keeps drawing on
+   * the main canvas — and a blit of the same undefined id draws nothing — rather than the player
+   * refusing the document.
+   */
+  @Test
+  fun redirectingToAnUndefinedBitmapKeepsDrawingOnTheCurrentCanvas() {
+    val document =
+      document(
+        RcDrawToBitmap(1, 64, 64),
+        RcPaintData(listOf(4, RED)),
+        rect(1f, 1f, 3f, 3f),
+        RcDrawToBitmap(0, 0, 0),
+        RcDrawBitmap(
+          1,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(8f),
+          RcFloatWord.literal(8f),
+          0,
+        ),
+      )
+
+    val bitmap = render(document, 8, 8)
+
+    assertEquals(RED, bitmap.getColor(2, 2))
+    assertEquals(0, bitmap.getColor(6, 6))
   }
 
   @Test

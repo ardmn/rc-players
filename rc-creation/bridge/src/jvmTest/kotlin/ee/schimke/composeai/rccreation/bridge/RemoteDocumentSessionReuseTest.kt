@@ -83,7 +83,9 @@ class RemoteDocumentSessionReuseTest {
       RemoteBox(RemoteModifier.padding(2.rf).background(RemoteColor(item.tint.value))) {
         RemoteText("#${item.id}".rs)
       }
-      RemoteCanvas { drawRect(RemotePaint { color = RemoteColor(item.tint.value) }) }
+      RemoteCanvas(modifier = RemoteModifier) {
+        drawRect(RemotePaint { color = RemoteColor(item.tint.value) })
+      }
     }
   }
 
@@ -106,7 +108,9 @@ class RemoteDocumentSessionReuseTest {
           RemoteColumn {
             RemoteText(header.value.rs)
             for (item in items) key(item.id) { ItemRow(item, shared.value, title, gap) }
-            RemoteCanvas { drawRect(RemotePaint { color = RemoteColor(Color.Gray) }) }
+            RemoteCanvas(modifier = RemoteModifier) {
+              drawRect(RemotePaint { color = RemoteColor(Color.Gray) })
+            }
           }
         },
       ) { renderWith ->
@@ -267,7 +271,9 @@ class RemoteDocumentSessionReuseTest {
             for (i in 0 until 4) {
               key(i) {
                 RemoteText("Row $i".rs)
-                RemoteCanvas { drawRect(RemotePaint { color = RemoteColor(Color.Gray) }) }
+                RemoteCanvas(modifier = RemoteModifier) {
+                  drawRect(RemotePaint { color = RemoteColor(Color.Gray) })
+                }
               }
             }
           }

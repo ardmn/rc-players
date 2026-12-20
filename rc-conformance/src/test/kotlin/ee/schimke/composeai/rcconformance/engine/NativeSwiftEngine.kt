@@ -13,6 +13,7 @@ import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -140,6 +141,21 @@ private class NativeSwiftSession(
   private var batch: JsonObject? = null
 
   /**
+   * Every frame the player has already rendered, in request order.
+   *
+   * Each frame opens a fresh document and replays its own input, so a frame's result cannot change
+   * once rendered. A check bound to each step of a long timeline (200 clicks in the lean hit-test
+   * oracle) would otherwise re-render every earlier frame per probe, which is quadratic in the
+   * timeline and ran the lane past its job timeout.
+   */
+  private val renderedFrames = mutableListOf<JsonElement>()
+  private val renderedIds = mutableSetOf<String>()
+
+  private val retainsStateAcrossFrames: Boolean by lazy {
+    gold.checks.any { it.key == "particles" }
+  }
+
+  /**
    * Each frame's laid-out tree, as the player reported it.
    *
    * The corpus's `tree` probe reads this: one node per named component with its laid-out geometry,
@@ -166,13 +182,18 @@ private class NativeSwiftSession(
      * The input driven before this frame, replayed by the player: it opens a document per frame.
      */
     val steps: List<JsonObject>,
+    /**
+     * How many times the reference paints this frame at its instant: a `paint` step's `frames`.
+     * AndroidX runs a `RunActionOperation`'s actions on every paint, so the count is observable.
+     */
+    val paints: Int = 1,
   )
 
   override fun execute(step: Step, onCapture: (String) -> Unit) {
     when (step.kind) {
       "paint" -> {
         step.float("animation_time_seconds")?.let { clock = it.toDouble() }
-        request(step.id)
+        request(step.id, paints = step.frames.coerceAtLeast(1))
       }
       "resize" -> {
         width = step.int("width", width)
@@ -298,8 +319,8 @@ private class NativeSwiftSession(
     request(step.id)
   }
 
-  private fun request(id: String) {
-    requested += Frame(id, width, height, clock, wallClock, theme, driven.toList())
+  private fun request(id: String, paints: Int = 1) {
+    requested += Frame(id, width, height, clock, wallClock, theme, driven.toList(), paints)
     // The captures are taken lazily, in one subprocess, the first time a probe asks for one. A
     // check bound to an earlier step still reads that step's own frame, because each is captured at
     // the viewport recorded when the step ran.
@@ -439,7 +460,8 @@ private class NativeSwiftSession(
   }
 
   /**
-   * Runs the batch once, on the first probe that asks for a frame.
+   * Runs the batch on the first probe that asks for a frame, rendering only the frames requested
+   * since the last run.
    *
    * Both channels come out of the same subprocess: the PNGs land on disk and the trees come back in
    * its JSON, so a gold whose checks are all `tree` or all `raster` pays for one player start.
@@ -448,14 +470,30 @@ private class NativeSwiftSession(
     batch?.let {
       return it
     }
+    // Particle state is the exception: the player carries one particle session across the frames
+    // of a batch, so a gold that probes it renders its whole timeline every run.
+    if (retainsStateAcrossFrames) {
+      renderedFrames.clear()
+      renderedIds.clear()
+    }
+    val pending = requested.filterNot { it.id in renderedIds }
+    if (pending.isNotEmpty()) render(pending)
+    return buildJsonObject { put("frames", JsonArray(renderedFrames.toList())) }.also { batch = it }
+  }
+
+  private fun render(pending: List<Frame>) {
     val job = buildJsonObject {
       put("document", gold.documentBase64)
       put("output", workingDirectory.absolutePath)
-      put("fontPath", File(specDir, "fonts/Ahem.ttf").absolutePath)
+      put("fontPath", corpusFont(specDir).absolutePath)
+      // The density the reference generated the gold at: a DP document's geometry scales with it.
+      (gold.parameters["density"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.let {
+        put("density", it)
+      }
       put(
         "frames",
         buildJsonArray {
-          requested.forEach { frame ->
+          pending.forEach { frame ->
             add(
               buildJsonObject {
                 put("id", frame.id)
@@ -463,6 +501,7 @@ private class NativeSwiftSession(
                 put("height", frame.height)
                 put("time", frame.time)
                 firstPaintTime?.let { put("first_paint_time", it) }
+                if (frame.paints > 1) put("paints", frame.paints)
                 frame.wallClock?.let { put("wall_clock", it) }
                 frame.theme?.let { put("theme", it) }
                 if (frame.steps.isNotEmpty()) {
@@ -506,8 +545,7 @@ private class NativeSwiftSession(
     // fails. Saying so on stderr matters: without it a refused document is indistinguishable in the
     // scorecard from a probe this lane never implemented, and those are opposite findings -- one is
     // the player's gap, the other is the lane's.
-    val refused =
-      requested.filterNot { File(workingDirectory, "${it.id}.png").isFile }.map(Frame::id)
+    val refused = pending.filterNot { File(workingDirectory, "${it.id}.png").isFile }.map(Frame::id)
     if (refused.isNotEmpty()) {
       System.err.println(
         "native-appkit: ${gold.name} produced no frame for ${refused.joinToString(", ")}" +
@@ -518,8 +556,8 @@ private class NativeSwiftSession(
     parseErrors(stdout)
       .takeIf { it.isNotEmpty() }
       ?.let { System.err.println("native-appkit: ${gold.name} frame error -- $it") }
-    batch = parsed
-    return parsed
+    parsed["frames"]?.jsonArray?.let(renderedFrames::addAll)
+    pending.forEach { renderedIds += it.id }
   }
 
   /** The frame the player rendered, keyed by step id. */

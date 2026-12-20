@@ -84,12 +84,11 @@ public object RcProfileOperations {
  */
 private const val MODIFIER_EVENT_HANDLER: Int = 100
 
-// 1.0.0-alpha25's additions to the experimental profiles. This library has no codec for the first
-// four (`rc-operations.manifest` lists them `unavailable`), and `:rc-player-3d` decodes the 3D ones
-// as an extension, so `RcOpcodes` names none of them; the numbers are AndroidX's.
+// 1.0.0-alpha25's additions to the experimental profiles. This library has no codec for
+// LAYOUT_TEXT_INPUT or MODIFIER_CLIP_PATH (`rc-operations.manifest` lists them `unavailable`),
+// and `:rc-player-3d` decodes the 3D ones as an extension, so `RcOpcodes` names none of them; the
+// numbers are AndroidX's.
 private const val LAYOUT_TEXT_INPUT: Int = 60
-private const val MODIFIER_PROPERTY_BUNDLE: Int = 95
-private const val PROPERTY_BUNDLE_LOOKUP: Int = 96
 private const val MODIFIER_CLIP_PATH: Int = 109
 private const val DEFINE_MESH_3D: Int = 110
 private const val SET_CAMERA_3D: Int = 111
@@ -307,8 +306,8 @@ internal val V7_ANDROIDX_EXPERIMENTAL_OPERATIONS: Set<Int> =
     RcOpcodes.DATA_SOUND,
     RcOpcodes.SOUND_EXPRESSION,
     RcOpcodes.PLAY_SOUND,
-    MODIFIER_PROPERTY_BUNDLE,
-    PROPERTY_BUNDLE_LOOKUP,
+    RcOpcodes.MODIFIER_PROPERTY_BUNDLE,
+    RcOpcodes.PROPERTY_BUNDLE_LOOKUP,
     MODIFIER_EVENT_HANDLER,
     RcOpcodes.ADD_MESH_2D,
     RcOpcodes.DRAW_MESH_2D,

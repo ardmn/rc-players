@@ -143,6 +143,23 @@ internal constructor(
         profiles and RcProfiles.WEAR_WIDGETS != 0 ||
         RcPlayerFeature.VARIABLE_LAYOUT_SPACING in missingFeatures
 
+  /**
+   * The newest `FEATURE_MEASURE_VERSION` (header key 17) the player lays a document out with:
+   * [RcHeader.MEASURE_VERSION_COMPOSITIONAL] (5) for AndroidX's own players, which have it from
+   * `remote-core` 1.0.0-alpha26 (androidx-main also made it their default for a document that
+   * declares none; alpha26 still reads one as 4); [RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS]
+   * (4) for every other player — launcher widgets (the Android 16 platform player), Wear widgets,
+   * and any profile not naming AndroidX's — which predate version 5 or are not known to have it.
+   *
+   * [adaptTo] declares it in a header that declares none, so the document is laid out the same on
+   * every player that has it whatever that player's default, and reports a document declaring a
+   * newer one in [RcProfileAdaptation.notices].
+   */
+  public val measureVersion: Int
+    get() =
+      if (profiles and RcProfiles.ANDROIDX != 0) RcHeader.MEASURE_VERSION_COMPOSITIONAL
+      else RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS
+
   public companion object {
     /**
      * The profile a player built from AndroidX's own tables would apply to a document declaring

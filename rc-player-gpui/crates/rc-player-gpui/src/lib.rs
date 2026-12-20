@@ -8,6 +8,7 @@ pub use rc_player_core;
 pub use rc_player_core::{decoder, dump, expr, model, runtime, three_d, wire};
 
 pub mod canvas;
+pub mod outline_fonts;
 pub mod state;
 pub mod view;
 #[cfg(feature = "workbench")]

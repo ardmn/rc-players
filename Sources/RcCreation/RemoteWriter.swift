@@ -13,7 +13,7 @@ package final class RemoteWriter {
   private(set) var declarations: [WireOperation] = []
   private(set) var body: [WireOperation] = []
 
-  private var nextDataID = IdEncoding.startId
+  private(set) var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
   private var textIDs: [String: Int32] = [:]
@@ -24,13 +24,22 @@ package final class RemoteWriter {
   /// Each scroll position's ids, and the positions a scroll view has been written with.
   private var scrollPositions: [RemoteScrollPosition: ScrollIDs] = [:]
   private var scrolledPositions: Set<RemoteScrollPosition> = []
-  /// Each variable's declared id, by name, and the type and value it was declared with.
-  private var variables: [String: (id: Int32, declaration: VariableDeclaration)] = [:]
+  /// Each variable's declared id, by name.
+  private var variableIDs: [String: Int32] = [:]
+  /// The type and value each variable name is used with, declared or only folded into a state's
+  /// initial value.
+  var variableDeclarations: [String: VariableDeclaration] = [:]
+  /// This writer's identity in the ``RemoteState`` storage it declares, which other writers refuse.
+  let stateOwner = RemoteStateOwner()
+  #if RemoteState
+    /// Where each type written so far keeps its ``RemoteState`` properties.
+    let stateFieldCache = RemoteStateFieldCache()
+  #endif
 
   /// What a variable was declared as: its kind and its default. Two uses of one name must agree on
   /// both, so an `Int` 1 and a `Double` 1 are different declarations.
   enum VariableDeclaration: Hashable {
-    case float(Float)
+    case float(FloatDefault)
     case string(String)
     case int(Int)
     case visibility(RemoteVisibility)
@@ -74,12 +83,12 @@ package final class RemoteWriter {
     return nextComponentID
   }
 
-  private func newDataID() -> Int32 {
+  func newDataID() -> Int32 {
     defer { nextDataID += 1 }
     return nextDataID
   }
 
-  private func declare(_ operation: WireOperation) { declarations.append(operation) }
+  func declare(_ operation: WireOperation) { declarations.append(operation) }
 
   private func emit(_ operation: WireOperation) { body.append(operation) }
 
@@ -131,22 +140,17 @@ package final class RemoteWriter {
     return id
   }
 
-  /// The id of `name`, declared by `declaration` the first time. A name is one variable: a second
-  /// use must declare it the same way, or a host write could reach only one of them.
+  /// The id of `name`, declared by `declaration` the first time.
   private func variableID(
     _ name: String, _ declaration: VariableDeclaration, type: Int32,
-    declare declareValue: (Int32) -> Void
+    declare declareValue: (Int32) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) -> Int32 {
-    if let existing = variables[name] {
-      guard existing.declaration == declaration else {
-        throw RemoteEncodingError.conflictingVariable(name: name)
-      }
-      return existing.id
-    }
+    try checkVariable(name, declaration)
+    if let declaredID = variableIDs[name] { return declaredID }
     let id = newDataID()
-    declareValue(id)
+    try declareValue(id)
     declare(.namedVariable(NamedVariable(varId: id, varType: type, name: name)))
-    variables[name] = (id, declaration)
+    variableIDs[name] = id
     return id
   }
 
@@ -172,6 +176,8 @@ package final class RemoteWriter {
     switch node {
     case .declared(let declared), .system(let declared):
       return declared
+    case .state(let slot):
+      return try stateID(slot)
     case .canvasSize, .canvasPixels:
       throw RemoteEncodingError.canvasSizeOutsideCanvas
     case .scroll(let position, let value):
@@ -191,8 +197,11 @@ package final class RemoteWriter {
       id = newDataID()
       declare(.floatConstant(FloatConstant(id: id, value: literal)))
     case .variable(let name, let defaultValue):
-      id = try variableID(name, .float(defaultValue), type: NamedVariable.float) { id in
-        declare(.floatConstant(FloatConstant(id: id, value: defaultValue)))
+      let firstDefault = try floatDefault(name, defaultValue)
+      // The format has no non-finite constant: a NaN reads as an id, infinity is rejected.
+      id = try variableID(name, .float(FloatDefault(firstDefault)), type: NamedVariable.float) {
+        (id) throws(RemoteEncodingError) in
+        declare(.floatConstant(FloatConstant(id: id, value: try Self.finite(firstDefault))))
       }
     case .unary, .binary:
       var words: [Float] = []
@@ -214,7 +223,7 @@ package final class RemoteWriter {
   {
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal))
-    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView:
+    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
@@ -239,7 +248,7 @@ package final class RemoteWriter {
     case .canvasPixels(let axis): return .declared(try axisID(axis))
     case .canvasSize(let axis):
       return .binary(.divide, .declared(try axisID(axis)), .constant(displayScale))
-    case .constant, .variable, .system, .declared, .scroll: return node
+    case .constant, .variable, .system, .declared, .scroll, .state: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -252,7 +261,7 @@ package final class RemoteWriter {
     -> RemoteInt.Node
   {
     switch node {
-    case .constant, .variable: return node
+    case .constant, .variable, .state: return node
     case .floatView(let float): return .floatView(try resolvingCanvasSize(float))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -273,28 +282,25 @@ package final class RemoteWriter {
     switch value.node {
     case .constant(let literal):
       return textID(literal)
+    case .state(let slot):
+      return try stateID(slot)
     case .variable(let name, let defaultValue):
       // A variable's text needs a definition of its own: a constant shared with another view
       // would change both when the host writes the name.
-      id = try variableID(name, .string(defaultValue), type: NamedVariable.string) { id in
-        declare(.textData(TextData(textId: id, text: defaultValue)))
+      let firstDefault = try textDefault(name, defaultValue)
+      id = try variableID(name, .string(firstDefault), type: NamedVariable.string) { id in
+        declare(.textData(TextData(textId: id, text: firstDefault)))
       }
     case .number(let number, let integerDigits, let decimals, let zeroPadded):
-      guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
-        throw RemoteEncodingError.invalidNumberFormat(
-          integerDigits: integerDigits, decimals: decimals)
-      }
+      let format = try RemoteNumberFormat(
+        integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)
       let word = try floatWord(RemoteFloat(node: number))
       id = newDataID()
-      // Zeros after the point, so the fraction always has `decimals` digits, as
-      // `String(format: "%.2f")` prints it; before it, only when asked (a clock's `07`).
       declare(
         .textFromFloat(
           TextFromFloat(
-            textId: id, value: word, digitsBefore: Int16(integerDigits),
-            digitsAfter: Int16(decimals),
-            flags: (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
-              | TextFromFloat.padAfterZero)))
+            textId: id, value: word, digitsBefore: format.digitsBefore,
+            digitsAfter: format.digitsAfter, flags: format.flags)))
     case .concatenation(let lhs, let rhs):
       let first = try stringID(RemoteString(node: lhs))
       let second = try stringID(RemoteString(node: rhs))
@@ -327,18 +333,12 @@ package final class RemoteWriter {
     case .constant(let value):
       return intID(try Self.int32(value))
     case .variable(let name, let declaration):
-      let (value, declared): (Int32, VariableDeclaration)
-      switch declaration {
-      case .int(let int): (value, declared) = (try Self.int32(int), .int(int))
-      case .bool(let bool): (value, declared) = (bool ? 1 : 0, .bool(bool))
-      case .state(let type, let ordinal):
-        (value, declared) = (try Self.int32(ordinal), .state(type: type, ordinal: ordinal))
-      case .visibility(let visibility):
-        (value, declared) = (visibility.wire, .visibility(visibility))
+      let defaultWord = try declaration.wireValue()
+      id = try variableID(name, declaration.variableDeclaration, type: NamedVariable.int) { id in
+        declare(.integerConstant(IntegerConstant(id: id, value: defaultWord)))
       }
-      id = try variableID(name, declared, type: NamedVariable.int) { id in
-        declare(.integerConstant(IntegerConstant(id: id, value: value)))
-      }
+    case .state(let slot):
+      return try stateID(slot)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)
@@ -389,7 +389,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView: words.append((try intID(node), true))
+    case .variable, .floatView, .state: words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)
       words.append((operation.code, true))
@@ -405,26 +405,11 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
+    try intID(RemoteComponentVisibility.value(of: variable).node)
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
-
-  /// The visibility a condition gives: `visible` while it holds, `gone` while it does not.
-  private func visibilityID(_ condition: RemoteBool) throws(RemoteEncodingError) -> Int32 {
-    let visible = ComponentVisibility.visible
-    let gone = ComponentVisibility.gone
-    // The condition is 1 or 0; scaled onto the two visibility values. With today's values (1 and
-    // 0) that is the condition itself.
-    var visibility = condition.int
-    if visible - gone != 1 {
-      var scaled = RemoteInt(0)
-      for _ in 0..<(visible - gone) { scaled = scaled + condition.int }
-      visibility = scaled
-    }
-    return try intID((visibility + RemoteInt(Int(gone))).node)
-  }
 
   enum ResolvedColor {
     case literal(Int32)
@@ -504,10 +489,6 @@ package final class RemoteWriter {
     } else {
       throw RemoteEncodingError.unsupportedContent(String(describing: type(of: content)))
     }
-  }
-
-  private func writeBody(of view: some RemoteView) throws(RemoteEncodingError) {
-    try write(view.body)
   }
 
   /// Runs `body` with `modifier` applied to the next built-in view it writes.
@@ -1064,11 +1045,25 @@ package final class RemoteWriter {
   // MARK: - Modifiers
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
+    // One operation for all of them: AndroidX applies each ComponentVisibility's value when its
+    // variable changes (ComponentVisibilityOperation.java:131-145 at AndroidX eea249910d72), so
+    // the latest would win.
+    let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
+    var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
     var semantics = Semantics()
-    for modifier in modifiers {
+    for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
-      try write(modifier)
+      guard modifierVisibility != nil else {
+        try write(modifier)
+        continue
+      }
+      if let combined = unwrittenVisibility {
+        emit(
+          .componentVisibilityOperation(
+            ComponentVisibilityOperation(visibilityId: try intID(combined.node))))
+      }
+      unwrittenVisibility = nil
     }
     if let operation = try semantics.operation(self) { emit(operation) }
   }
@@ -1208,26 +1203,16 @@ package final class RemoteWriter {
           OffsetModifierOperation(x: try pixelWord(x), y: try pixelWord(y))))
     case .zIndex(let value):
       emit(.zIndexModifierOperation(ZIndexModifierOperation(value: try Self.finite(Float(value)))))
-    case .visibility(let visibility):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: intID(visibility.wire))))
-    case .visibilityVariable(let variable):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try intID(variable))))
-    case .visibleIf(let condition):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try visibilityID(condition))))
+    case .visibility, .visibilityVariable, .visibleIf:
+      preconditionFailure("visibility modifiers merge into one ComponentVisibility")
     case .tap(let actions):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.
-      let resolved = try actions.map { action throws(RemoteEncodingError) in
+      let resolved = try actions.map { (action) throws(RemoteEncodingError) -> WireOperation? in
         try self.operation(action)
       }
       emit(.clickModifier(ClickModifier()))
-      for operation in resolved { emit(operation) }
+      for case let operation? in resolved { emit(operation) }
       emit(.containerEnd(ContainerEnd()))
     case .scroll(let scroll):
       try writeScroll(scroll)
@@ -1258,7 +1243,8 @@ package final class RemoteWriter {
     }
   }
 
-  private func operation(_ action: RemoteAction) throws(RemoteEncodingError) -> WireOperation {
+  /// The operation `action` writes, or `nil` for a write SwiftUI drops.
+  private func operation(_ action: RemoteAction) throws(RemoteEncodingError) -> WireOperation? {
     switch action.kind {
     case .host(let id):
       return .hostAction(HostAction(actionId: try Self.int32(id)))
@@ -1297,14 +1283,9 @@ package final class RemoteWriter {
           targetValueId: Self.longID(try intID(current.int.node)),
           valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setDoubleTo(let variable, let value):
-      let target = try floatID(RemoteFloat(variable).node)
-      if let constant = value.constant {
-        return .valueFloatChangeActionOperation(
-          ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
-      }
-      return .valueFloatExpressionChangeActionOperation(
-        ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
+      return try floatChange(of: RemoteFloat(variable).node, to: value)
+    case .setFloatState(let target, let newValue):
+      return try floatChange(of: target, to: newValue)
     case .setIntTo(let variable, let value):
       let target = try intID(variable)
       if case .constant(let constant) = value.node {
@@ -1317,15 +1298,17 @@ package final class RemoteWriter {
           valueExpressionId: Self.longID(try intExpressionID(value.node)))
       )
     case .setString(let variable, let value):
-      let target = try stringID(RemoteString(variable))
-      return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
+      return try stringChange(of: RemoteString(variable).node, to: value)
+    case .setStringState(let target, let newText):
+      return try stringChange(of: target, to: newText)
+    case .droppedStateWrite:
+      return nil
     }
   }
 
   /// The id of a `FloatExpression` for `node`, as an action's source must be: a bare reference
   /// (a variable, a system value) is wrapped in a one-word expression that reads it.
-  private func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
+  func floatExpressionID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     switch node {
     case .unary, .binary: return try floatID(node)
     default:

@@ -627,6 +627,12 @@
     private let onClickArea: (Float, Float) -> Void
     /// Called when an in-place update changes the elements the components list to VoiceOver.
     private let onAccessibilityElementsChange: () -> Void
+    /// Every click area's element by area id, in wire order, collapsed areas included: the k-th
+    /// area with an id keeps the k-th element with that id while it moves, is relabelled or
+    /// collapses, so VoiceOver's focus stays on it.
+    private var clickAreaElements: [Int: [NativeClickAreaElement]] = [:]
+    /// The click-area elements listed to VoiceOver, in order.
+    private var listedClickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -739,8 +745,8 @@
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      publishAccessibilityElements()
-      if outcome == .updatedElements { onAccessibilityElementsChange() }
+      let listedClickAreasChanged = publishAccessibilityElements()
+      if outcome == .updatedElements || listedClickAreasChanged { onAccessibilityElementsChange() }
       setNeedsLayout()
       return true
     }
@@ -759,34 +765,72 @@
     ///
     /// Layout republishes it too, through the component views' refresh, because a container that
     /// hides or restores a child at layout changes which elements are listed.
-    func publishAccessibilityElements() {
-      var elements = componentView.accessibilityOrder
+    /// - Returns: Whether a click-area element was listed or unlisted.
+    @discardableResult
+    func publishAccessibilityElements() -> Bool {
+      let elements = componentView.accessibilityOrder
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
-        let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
-          guard let self else { return }
-          self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+      let areas = document.clickAreas
+      let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
+        let element = NativeClickAreaElement(owner: componentView, area: area) {
+          [weak self] area in
+          self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
-        elements.append(element)
+        return element
       }
-      accessibilityElements = elements
+      for (element, area) in zip(paired, areas) { element.area = area }
+      clickAreaElements = Dictionary(grouping: paired, by: \.area.id)
+      let listed = zip(areas, paired).filter { area, _ in
+        area.right > area.left && area.bottom > area.top
+      }.map(\.1)
+      let listedChanged = !listed.elementsEqual(listedClickAreaElements, by: ===)
+      listedClickAreaElements = listed
+      accessibilityElements = elements + listed
+      return listedChanged
+    }
+
+    /// Pairs each area with the element the same occurrence of its id had in `previous`, or with a
+    /// new one from `make`. Reads each previous element at most once, never moving one, so the
+    /// cost is linear in the areas however many share an id.
+    private static func pairedElements<Elements: RandomAccessCollection>(
+      for areas: [NativeSwiftClickAreaSnapshot], previous: [Int: Elements],
+      make: (NativeSwiftClickAreaSnapshot) -> Elements.Element
+    ) -> [Elements.Element] {
+      var occurrences: [Int: Int] = [:]
+      return areas.map { area in
+        let occurrence = occurrences[area.id, default: 0]
+        occurrences[area.id] = occurrence + 1
+        guard let elements = previous[area.id], occurrence < elements.count else {
+          return make(area)
+        }
+        return elements[elements.index(elements.startIndex, offsetBy: occurrence)]
+      }
     }
 
     private final class NativeClickAreaElement: UIAccessibilityElement {
       private weak var owner: UIView?
-      private let area: NativeSwiftClickAreaSnapshot
-      private let activate: () -> Void
+      var area: NativeSwiftClickAreaSnapshot {
+        didSet { accessibilityLabel = Self.label(of: area) }
+      }
+      private let activate: (NativeSwiftClickAreaSnapshot) -> Void
 
-      init(owner: UIView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
+      init(
+        owner: UIView, area: NativeSwiftClickAreaSnapshot,
+        activate: @escaping (NativeSwiftClickAreaSnapshot) -> Void
+      ) {
         self.owner = owner
         self.area = area
         self.activate = activate
         super.init(accessibilityContainer: owner)
-        accessibilityLabel = area.contentDescription ?? area.metadata ?? "Action"
+        accessibilityLabel = Self.label(of: area)
         accessibilityTraits = .button
+      }
+
+      private static func label(of area: NativeSwiftClickAreaSnapshot) -> String {
+        area.contentDescription ?? area.metadata ?? "Action"
       }
 
       override var accessibilityFrame: CGRect {
@@ -801,7 +845,7 @@
       }
 
       override func accessibilityActivate() -> Bool {
-        activate()
+        activate(area)
         return true
       }
     }
@@ -952,7 +996,7 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      // Republishing rebuilds the click-area elements, so only a changed list is published here.
+      // Republished, and VoiceOver told, only when an element was created or dropped.
       if componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
         == .updatedElements
@@ -1089,7 +1133,8 @@
       clipsToBounds =
         node.cornerRadius > 0 || node.clipsToBounds || node.scrollDirection != nil
         || node.layout.marquee
-      accessibilityIdentifier = "rc-native-component-\(node.componentID)"
+      accessibilityIdentifier = nativeComponentAccessibilityIdentifier(
+        componentID: node.componentID)
       componentChildren.forEach(addSubview)
       componentChildren.forEach { $0.layer.zPosition = $0.node.zIndex }
       installGestureRecognizers()
@@ -1219,6 +1264,10 @@
       node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
     ) -> Bool {
       let customConfigChanged = node.custom?.config != next.custom?.config
+      // Layout sets a transform only while a graphics layer turns, scales or moves the view.
+      if Self.transforms(node.graphicsLayer), !Self.transforms(next.graphicsLayer) {
+        layer.transform = CATransform3DIdentity
+      }
       node = next
       self.images = images
       self.fontNames = fontNames
@@ -1451,6 +1500,11 @@
         y: CGFloat(graphicsLayer.transformOriginY) * size.height)
     }
 
+    /// Whether `graphicsLayer` gives the view a transform at layout.
+    private static func transforms(_ graphicsLayer: NativeSwiftGraphicsLayerSnapshot?) -> Bool {
+      graphicsLayer.map { !$0.isIdentity } ?? false
+    }
+
     private func applyGraphicsLayer() {
       guard let graphicsLayer = node.graphicsLayer, !graphicsLayer.isIdentity else {
         layer.allowsGroupOpacity = true
@@ -1595,8 +1649,26 @@
         $0.bounds.isEmpty && $0.node.visibilityTransition.map { !$0.isEntering } == true
       }
       guard !exits.isEmpty else { return }
+      // Under measure version 5 the engine keeps this container's measurement, and what it
+      // commits to each child, across passes: the visible pass must neither reuse the real one nor
+      // be kept in its place.
+      let compositional = layoutEngine.usesCompositionalMeasure(node.layout)
+      let items = [self] + flattenedLayoutItems + exits
+      let committed = items.map(\.layoutCache.committed)
+      func forgetCompositionalMeasurements() {
+        guard compositional else { return }
+        layoutCache.removeAll()
+        for exit in exits { exit.layoutCache.removeAll() }
+      }
+      forgetCompositionalMeasurements()
       for child in exits { child.arrangesAsVisible = true }
-      defer { for child in exits { child.arrangesAsVisible = false } }
+      defer {
+        for child in exits { child.arrangesAsVisible = false }
+        forgetCompositionalMeasurements()
+        if compositional {
+          for (item, key) in zip(items, committed) { item.layoutCache.committed = key }
+        }
+      }
       let visible = layoutEngine.arrange(self, in: arrangementBounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
         placement.item.frame = placement.frame
@@ -1796,15 +1868,19 @@
       }
     }
 
-    /// The shared layout engine, at this view's scales and direction.
-    private var layoutEngine: NativeLayoutEngine {
+    /// The shared layout engine, at this view's scales and direction. It honours the document's
+    /// measure version as the AppKit player does: a version 5 document (the default, or a host's
+    /// `defaultMeasureVersion`) measures its modifier chains compositionally, and one that declares
+    /// version 4 or earlier keeps the layout it had.
+    var layoutEngine: NativeLayoutEngine {
       NativeLayoutEngine(
         context: NativeLayoutContext(
           documentScale: documentScale,
           layoutDensityScale: layoutDensityScale,
           layoutUnitScale: layoutUnitScale,
           dimensionConstraintScale: dimensionConstraintScale,
-          layoutDirection: layoutDirection))
+          layoutDirection: layoutDirection,
+          honoursMeasureVersion: true))
     }
 
     /// Writes an arrangement the engine produced for this container onto its children.

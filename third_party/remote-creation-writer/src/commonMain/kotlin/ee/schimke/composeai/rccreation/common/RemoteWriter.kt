@@ -200,6 +200,146 @@ public interface RemoteWriter {
     endLoop()
   }
 
+  /**
+   * LOCAL PATCH (rc-players): opens an `ImpulseOperation` (opcode 164), as
+   * `RemoteComposeWriter.impulse(duration, start)`. Close it with [impulseEnd].
+   *
+   * A player runs what the impulse holds once, the first frame the animation time is in `[start,
+   * start + duration]`, and from then on, until the window ends, only the [impulseProcess] that has
+   * to be the last thing in it. [duration] and [start] may be float ids: a press that sets a float
+   * to the animation time restarts the impulse.
+   */
+  public fun impulse(duration: Float, start: Float)
+
+  /** As `RemoteComposeWriter.impulse(duration, start, run)`: [impulse], [content], [impulseEnd]. */
+  public fun impulse(duration: Float, start: Float, content: () -> Unit) {
+    impulse(duration, start)
+    content()
+    impulseEnd()
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): opens an `ImpulseProcess` (opcode 165), as
+   * `RemoteComposeWriter.impulseProcess()`: what a player runs every frame of the enclosing
+   * [impulse]'s window after its first. Close it with [impulseEnd].
+   */
+  public fun impulseProcess()
+
+  /** As `RemoteComposeWriter.impulseProcess(run)`: [impulseProcess], [content], [impulseEnd]. */
+  public fun impulseProcess(content: () -> Unit) {
+    impulseProcess()
+    content()
+    impulseEnd()
+  }
+
+  /** Closes an [impulse] or an [impulseProcess], as `RemoteComposeWriter.impulseEnd`. */
+  public fun impulseEnd()
+
+  /**
+   * LOCAL PATCH (rc-players): defines a particle system, as `RemoteComposeWriter.createParticles`:
+   * [variables] is filled with the NaN ids of each particle's variables, and the system's NaN id is
+   * returned, for [particlesLoop] and [particlesComparison]. Each of [initialExpressions] (RPN, at
+   * most 32 words) sets one variable of each of the [particleCount] particles; in them
+   * `AnimatedFloatExpression.VAR1` is the particle's index.
+   *
+   * A player seeds the particles each time it paints the definition (`ParticlesCreate.paint`). A
+   * simulation that accumulates from frame to frame defines its particles in an [impulse], whose
+   * contents run once, and steps them in the impulse's [impulseProcess].
+   */
+  public fun createParticles(
+    variables: FloatArray,
+    initialExpressions: Array<FloatArray>,
+    particleCount: Int,
+  ): Float
+
+  /**
+   * LOCAL PATCH (rc-players): writes `ParticlesCreate` (opcode 161) for ids the caller has reserved
+   * ([nextId]), as `RemoteComposeBuffer.addParticles`. See [createParticles].
+   */
+  public fun addParticles(
+    id: Int,
+    variableIds: IntArray,
+    initialExpressions: Array<FloatArray>,
+    particleCount: Int,
+  )
+
+  /**
+   * LOCAL PATCH (rc-players): opens a `ParticlesLoop` (opcode 163) over the system [id] (its NaN
+   * id), as `RemoteComposeWriter.particlesLoop`, and closes it with [particlesLoopEnd]. Every frame
+   * a player sets each particle's variables to [expressions] (one RPN per variable, which read the
+   * particle's variables by id), recycles it with its initial expressions when [restart] is above
+   * zero, and runs what the loop holds with the particle's variables bound.
+   */
+  public fun startParticlesLoop(id: Float, restart: FloatArray?, expressions: Array<FloatArray>)
+
+  /** Closes what [startParticlesLoop] or [startParticlesComparison] opened. */
+  public fun particlesLoopEnd()
+
+  /** As `RemoteComposeWriter.particlesLoop(id, restart, expressions, r)`. */
+  public fun particlesLoop(
+    id: Float,
+    restart: FloatArray?,
+    expressions: Array<FloatArray>,
+    content: () -> Unit,
+  ) {
+    startParticlesLoop(id, restart, expressions)
+    content()
+    particlesLoopEnd()
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): opens a `ParticlesCompare` (opcode 194) over the system [id], as
+   * `RemoteComposeWriter.particlesComparison`, and closes it with [particlesLoopEnd]. For each
+   * particle with an index in `[min, max)` (a negative bound is the system's own) whose [condition]
+   * is above zero, its variables are set to [then1] and what the comparison holds runs. With
+   * [then2] too, the comparison is of each pair of particles: [then1] updates the first of a pair
+   * whose [condition] holds and [then2] the second; `AnimatedFloatExpression.CMD1` and `CMD2` after
+   * a variable select the first or the second particle's.
+   *
+   * remote-core reads `ParticlesCompare` only under the AndroidX or widgets profile; a document
+   * with one, written by a writer made from a size alone, names the AndroidX profile.
+   */
+  public fun startParticlesComparison(
+    id: Float,
+    flags: Short,
+    min: Float,
+    max: Float,
+    condition: FloatArray?,
+    then1: Array<FloatArray>?,
+    then2: Array<FloatArray>?,
+  )
+
+  /**
+   * As `RemoteComposeWriter.particlesComparison(id, flags, min, max, condition, then1, then2, r)`.
+   */
+  public fun particlesComparison(
+    id: Float,
+    flags: Short,
+    min: Float,
+    max: Float,
+    condition: FloatArray?,
+    then1: Array<FloatArray>?,
+    then2: Array<FloatArray>?,
+    content: (() -> Unit)?,
+  ) {
+    startParticlesComparison(id, flags, min, max, condition, then1, then2)
+    content?.invoke()
+    particlesLoopEnd()
+  }
+
+  /** As `RemoteComposeWriter.particlesComparison(id, flags, min, max, condition, then, r)`. */
+  public fun particlesComparison(
+    id: Float,
+    flags: Short,
+    min: Float,
+    max: Float,
+    condition: FloatArray?,
+    then: Array<FloatArray>?,
+    content: (() -> Unit)?,
+  ) {
+    particlesComparison(id, flags, min, max, condition, then, null, content)
+  }
+
   public fun setNamedVariable(id: Int, name: String, type: Int)
 
   /** [setNamedVariable] for a colour, under `RemoteComposeWriter`'s name. */

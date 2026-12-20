@@ -6,7 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asImageBitmap
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteImage
-import ee.schimke.composeai.rccreation.compose.state.rb
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
@@ -103,7 +103,7 @@ class RcLauncherCmpCaptureTest {
       RcDocumentCodec.decode(
           runBlocking {
               captureLauncherWidget(RcWidgetCaptureSize(100, 100), densityDpi = 160, encodePng = encodePng) {
-                RemoteImage(remember { image.rb }, contentDescription = null)
+                RemoteImage(remember { RemoteImageBitmap(image) }, contentDescription = null)
               }
             }
             .bytes,

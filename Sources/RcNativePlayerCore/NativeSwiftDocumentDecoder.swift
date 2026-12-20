@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 let nativeSwiftMaximumStringBytes = 4_000
 
@@ -15,6 +18,9 @@ enum NativeSwiftDocumentDecoder {
   static let maximumFloatListValues = 2_000
   private static let maximumNodes = 20_000
   private static let maximumNestingDepth = 256
+  /// The component id of a root the decoder makes itself (implicit canvas, rootless or empty root).
+  /// Such roots stay out of the id registry, so no document id collides with one on any `Int` width.
+  private static let decoderMadeRootID = Int.min
   /// AndroidX's own bound on one loop's passes.
   private static let maximumLoopPasses = 10_000
   /// Why a loop of more than `maximumLoopPasses` passes is refused.
@@ -66,6 +72,56 @@ enum NativeSwiftDocumentDecoder {
   static func decode(
     _ data: Data, spans: inout [NativeSwiftOperationSpan], toleratingRootlessData: Bool = false
   ) throws -> ParsedDocument {
+    // A `MacroDefine` whose body is written as a length and bytes comes in two forms. AndroidX's
+    // writer closes it with a ContainerEnd the length leaves out (`endPatternDefine`); a document
+    // built in memory and encoded op by op (`MacroDefineCodec`) does not, so the end after it may
+    // be the enclosing container's. As the Kotlin linker's `dropMacroBodyTerminators` does, the
+    // ends are taken as the definitions' own only when that leaves the document balanced.
+    //
+    // Every pass returns straight into this function's caller, so no decoded document is held in
+    // this frame while another pass runs: `decodePass` alone needs over 160 KB of stack in a debug
+    // build, and a test thread or a cooperative-pool thread has 512 KB.
+    var definitionEnds = MacroDefinitionEnds(consumes: true, requiresBalance: true)
+    spans = []
+    do {
+      return try decodePass(
+        data, spans: &spans, toleratingRootlessData: toleratingRootlessData,
+        definitionEnds: &definitionEnds)
+    } catch {
+      // Nothing was taken as a definition's own end, so there is no other reading to try.
+      guard definitionEnds.consumed > 0 else { throw error }
+    }
+    do {
+      var asEncoded = MacroDefinitionEnds(consumes: false, requiresBalance: false)
+      spans = []
+      return try decodePass(
+        data, spans: &spans, toleratingRootlessData: toleratingRootlessData,
+        definitionEnds: &asEncoded)
+    } catch {}
+    // Neither reading balanced the document: the first one's answer, document or error, stands.
+    var firstReading = MacroDefinitionEnds(consumes: true, requiresBalance: false)
+    spans = []
+    return try decodePass(
+      data, spans: &spans, toleratingRootlessData: toleratingRootlessData,
+      definitionEnds: &firstReading)
+  }
+
+  /// Whether a decoding pass takes the ContainerEnd after a length-prefixed `MacroDefine` as the
+  /// definition's own, how many it took, and whether the document balanced with them taken.
+  private struct MacroDefinitionEnds {
+    let consumes: Bool
+    /// Whether a pass that took any of those ends throws when the document did not balance with
+    /// them taken, so that the other reading is tried.
+    let requiresBalance: Bool
+    var consumed = 0
+    /// Every container closed by its own end, with no end left over.
+    var balanced = true
+  }
+
+  private static func decodePass(
+    _ data: Data, spans: inout [NativeSwiftOperationSpan], toleratingRootlessData: Bool,
+    definitionEnds: inout MacroDefinitionEnds
+  ) throws -> ParsedDocument {
     var input = WireReader(data)
     guard try input.u8("header opcode") == NativeSwiftWireOpcode.header else {
       throw input.malformed("Document must begin with a header")
@@ -78,6 +134,7 @@ enum NativeSwiftDocumentDecoder {
     let height: Int
     var density: Float = 1
     var densityBehavior = NativeSwiftDensityBehavior.legacy
+    var measureVersion: Int?
     if encodedMajor < 0x10000 {
       major = encodedMajor
       width = try input.int(NativeSwiftWireField.width)
@@ -104,6 +161,7 @@ enum NativeSwiftDocumentDecoder {
           if key == NativeSwiftHeaderKey.documentWidth { modernWidth = value }
           if key == NativeSwiftHeaderKey.documentHeight { modernHeight = value }
           if key == NativeSwiftHeaderKey.densityBehavior { densityBehavior = value }
+          if key == NativeSwiftHeaderKey.featureMeasureVersion { measureVersion = value }
         case NativeSwiftHeaderValueType.float:
           guard length == 4 else { throw input.malformed("Invalid float header property length") }
           let value = Float(bitPattern: try input.word(NativeSwiftWireField.headerProperty(index)))
@@ -159,6 +217,8 @@ enum NativeSwiftDocumentDecoder {
     var timeAttributes: [ParsedTimeAttribute] = []
     var documentAccessibility: ParsedAccessibility?
     var idLookups: [ParsedIdLookup] = []
+    var propertyBundles: [Int: [Int: Int]] = [:]
+    var contentParentComponentIDs: [Int: Int] = [:]
     /// Declared text styles by id, for `CoreText` to inherit from.
     var textStyles: [Int: ParsedTextProperties] = [:]
     var colorExpressions: [ParsedColorExpression] = []
@@ -217,12 +277,15 @@ enum NativeSwiftDocumentDecoder {
     }
     var functionScope: FunctionScope?
     var nodes: [Int: ParsedNode] = [:]
+    /// Every component begun, a repeated id included: what `maximumNodes` bounds.
+    var nodeCount = 0
     var stack: [ParsedNode] = []
     var root: ParsedNode?
     var implicitCanvasRoot: ParsedNode?
     var operationCount = 0
     var linkedTopLevelOperationCount = 0
-    var syntheticRootWasAdded = false
+    /// The root a tolerated rootless document's top-level layouts hang under.
+    var syntheticRoot: ParsedNode?
     /// Whether any layout component has been read yet: what a `RUN_ACTION` needs before it runs.
     var componentSeen = false
     var expressionWordCount = 0
@@ -257,6 +320,9 @@ enum NativeSwiftDocumentDecoder {
     struct MacroExpansionFrame {
       let input: WireReader
       let blocks: [Int: Data]
+      /// Whether AndroidX's `materialize` replaces the operation by this body (pattern call,
+      /// for-each, argument, include) instead of keeping a container that holds it.
+      let splicesIntoEnclosingList: Bool
     }
     var macroDefinitions: [Int: MacroDefinition] = [:]
     var referencedOperations: [Int: Data] = [:]
@@ -283,16 +349,32 @@ enum NativeSwiftDocumentDecoder {
     /// Bytes unrolled by loop and for-each expansions so far; see `maximumExpandedBytes`.
     var expandedBytes = 0
 
+    /// Whether `opcode` is one operation of AndroidX's top-level list after `expandMacros`
+    /// (eea249910d72 CoreDocument.java:1348); splicing opcodes, Skip and ContainerEnd are not.
+    func isTopLevelOperation(_ opcode: Int) -> Bool {
+      guard stack.isEmpty, modifierContainers.isEmpty,
+        suspendedInputs.allSatisfy(\.splicesIntoEnclosingList)
+      else { return false }
+
+      switch opcode {
+      case NativeSwiftWireOpcode.macroDefine, NativeSwiftWireOpcode.macroCall,
+        NativeSwiftWireOpcode.macroBlock, NativeSwiftWireOpcode.macroForEach,
+        NativeSwiftWireOpcode.macroArgument, NativeSwiftWireOpcode.includeReferencedOperations,
+        NativeSwiftWireOpcode.skip, NativeSwiftWireOpcode.containerEnd:
+        return false
+      default:
+        return true
+      }
+    }
+
     func begin(_ node: ParsedNode) throws {
-      guard nodes.count < maximumNodes else {
+      guard nodeCount < maximumNodes else {
         throw input.malformed("Node count exceeds \(maximumNodes)")
       }
       guard stack.count < maximumNestingDepth else {
         throw input.malformed("Nesting depth exceeds \(maximumNestingDepth)")
       }
-      guard nodes[node.componentID] == nil else {
-        throw input.malformed("Duplicate component id \(node.componentID)")
-      }
+      nodeCount += 1
       componentOpenDepths[ObjectIdentifier(node)] = (
         suspendedInputs.count, modifierContainers.count
       )
@@ -300,29 +382,43 @@ enum NativeSwiftDocumentDecoder {
       if let parent = stack.last {
         node.parent = parent
         parent.children.append(node)
+        if node.kind == .content {
+          contentParentComponentIDs[node.componentID] =
+            contentParentComponentIDs[parent.componentID] ?? parent.componentID
+        }
       } else if let implicitCanvasRoot {
         node.parent = implicitCanvasRoot
         implicitCanvasRoot.children.append(node)
-      } else if root == nil {
+      } else if root == nil, node.kind == .root || !toleratingRootlessData {
         root = node
-      } else if toleratingRootlessData, let existingRoot = root {
-        // Conformance-only data/LOOM documents may materialise several top-level layout nodes
-        // without a RootLayoutComponent. Preserve their tree under a synthetic root rather than
-        // treating that valid structural probe as a malformed render document.
-        let syntheticRoot = ParsedNode(kind: .root, componentID: 0)
-        syntheticRoot.componentKind = "RootLayoutComponent"
-        existingRoot.parent = syntheticRoot
-        syntheticRoot.children.append(existingRoot)
-        node.parent = syntheticRoot
-        syntheticRoot.children.append(node)
-        root = syntheticRoot
-        nodes[syntheticRoot.componentID] = syntheticRoot
-        syntheticRootWasAdded = true
+      } else if toleratingRootlessData {
+        // Conformance-only data/LOOM documents may hold top-level layouts without a
+        // RootLayoutComponent, even one. Keep their tree under a synthetic root for the probes.
+        let parent = syntheticRoot ?? installSyntheticRoot()
+        node.parent = parent
+        parent.children.append(node)
       } else {
         throw input.malformed("Document has more than one root component")
       }
+      // A repeated id replaces the earlier component in the lookup, as AndroidX's
+      // `CoreDocument.mComponentMap.put` does; both stay in the tree. AndroidX's writer gives every
+      // `LayoutContent` id -1, so a document with two content slots repeats it.
       nodes[node.componentID] = node
       stack.append(node)
+    }
+
+    /// Installs the synthetic root as `root`, moving the RootLayout read so far under it if there
+    /// is one, and returns it.
+    func installSyntheticRoot() -> ParsedNode {
+      let adopter = ParsedNode(kind: .root, componentID: decoderMadeRootID)
+      adopter.componentKind = NativeSwiftComponentKind.root
+      if let existingRoot = root {
+        existingRoot.parent = adopter
+        adopter.children.append(existingRoot)
+      }
+      root = adopter
+      syntheticRoot = adopter
+      return adopter
     }
 
     // AndroidX permits a document to begin with canvas commands.  LOOM fixtures use this form to
@@ -462,13 +558,12 @@ enum NativeSwiftDocumentDecoder {
       if let functionScope { return functionScope.body }
       if stack.isEmpty {
         if let implicitCanvasRoot { return implicitCanvasRoot }
-        guard root == nil, nodes.count < maximumNodes else {
+        guard root == nil, nodeCount < maximumNodes else {
           throw input.malformed("Drawing operation has no active canvas")
         }
-        let canvas = ParsedNode(kind: .root, componentID: 0)
+        let canvas = ParsedNode(kind: .root, componentID: decoderMadeRootID)
         canvas.componentKind = "Canvas"
         root = canvas
-        nodes[canvas.componentID] = canvas
         implicitCanvasRoot = canvas
         return canvas
       }
@@ -590,7 +685,7 @@ enum NativeSwiftDocumentDecoder {
             }
             if !imageSizeIDs.contains(id) {
               floats[id] = value
-              constantIntegerViewByID[id] = nativeSwiftIntegerView(value)
+              constantIntegerViewByID[id] = RcFloatConversion.integerView(value)
             }
             numericConstants.append(.float(id: id, value: value))
           }
@@ -693,6 +788,27 @@ enum NativeSwiftDocumentDecoder {
         _ = try input.int(NativeSwiftWireField.macroDrawToBitmapID)
         _ = try input.int(NativeSwiftWireField.macroDrawToBitmapMode)
         _ = try input.int(NativeSwiftWireField.macroDrawToBitmapColor)
+      case NativeSwiftWireOpcode.modifierPropertyBundle:
+        let version = try input.int("property bundle version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleModifierOperation version: \(version)")
+        }
+        _ = try input.int("property bundle id")
+        _ = try input.int("property bundle parent id")
+        let count = try input.int("property bundle count")
+        guard count >= 0, count <= NativeSwiftPropertyKey.maxEntries else {
+          throw input.malformed("Invalid PropertyBundle entry count: \(count)")
+        }
+        for _ in 0..<count {
+          _ = try input.int("property bundle key")
+          _ = try input.int("property bundle value")
+        }
+      case NativeSwiftWireOpcode.propertyBundleLookup:
+        let version = try input.int("property bundle lookup version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleLookupOperation version: \(version)")
+        }
+        for _ in 0..<4 { _ = try input.int("property bundle lookup field") }
       case NativeSwiftWireOpcode.conditionalOperations:
         _ = try input.u8(NativeSwiftWireField.conditionalType)
         _ = try input.word(NativeSwiftWireField.conditionalLeft)
@@ -933,6 +1049,39 @@ enum NativeSwiftDocumentDecoder {
           }
         case NativeSwiftWireOpcode.canvasOperations:
           break
+        case NativeSwiftWireOpcode.modifierPropertyBundle:
+          let version = try reader.int("macro property bundle version")
+          guard version == NativeSwiftPropertyKey.wireVersion else {
+            throw input.malformed(
+              "Unsupported PropertyBundleModifierOperation version: \(version)")
+          }
+          _ = try reader.int("macro property bundle id")
+          _ = try reader.int("macro property bundle parent id")
+          let count = try reader.int("macro property bundle count")
+          guard count >= 0, count <= NativeSwiftPropertyKey.maxEntries else {
+            throw input.malformed("Invalid PropertyBundle entry count: \(count)")
+          }
+          for _ in 0..<count {
+            _ = try reader.int("macro property bundle key")
+            _ = try reader.int("macro property bundle value")
+          }
+        case NativeSwiftWireOpcode.propertyBundleLookup:
+          let version = try reader.int("macro property bundle lookup version")
+          guard version == NativeSwiftPropertyKey.wireVersion else {
+            throw input.malformed(
+              "Unsupported PropertyBundleLookupOperation version: \(version)")
+          }
+          let outputOffset = reader.offset
+          try declaredID(at: outputOffset, name: "macro property bundle lookup output id")
+          let componentOffset = reader.offset
+          let componentID = try reader.int("macro property bundle lookup component id")
+          if componentID != NativeSwiftPropertyKey.selfComponentID,
+            let replacement = mappings[componentID]
+          {
+            replaceID(at: componentOffset, with: replacement)
+          }
+          _ = try reader.int("macro property bundle lookup property id")
+          _ = try reader.int("macro property bundle lookup default value")
         case NativeSwiftWireOpcode.containerEnd:
           // Container ends carry no IDs. Component containers inside a macro body retain their
           // own terminator after capture, so the expanded stream must preserve it verbatim.
@@ -1000,26 +1149,7 @@ enum NativeSwiftDocumentDecoder {
           opcode: opcode, offset: opcodeOffset,
           reason: "operation inside a FloatFunctionDefine body is not migrated")
       }
-      // `ops:count` is a census of the linked top-level tree, not decoder iterations. Containers
-      // own their children; macro definitions and calls expand into those children; neither is an
-      // independent top-level operation. Template bytes execute through `suspendedInputs` and are
-      // likewise excluded from the source document's top-level census.
-      if stack.isEmpty, modifierContainers.isEmpty, suspendedInputs.isEmpty {
-        switch opcode {
-        case NativeSwiftWireOpcode.layoutRoot:
-          linkedTopLevelOperationCount += 1
-        case NativeSwiftWireOpcode.layoutContent...NativeSwiftWireOpcode.layoutCanvas,
-          NativeSwiftWireOpcode.layoutCanvasContent, NativeSwiftWireOpcode.layoutText,
-          NativeSwiftWireOpcode.layoutState, NativeSwiftWireOpcode.layoutCollapsibleColumn,
-          NativeSwiftWireOpcode.layoutFlow, NativeSwiftWireOpcode.layoutTextInput,
-          NativeSwiftWireOpcode.macroDefine,
-          NativeSwiftWireOpcode.macroCall, NativeSwiftWireOpcode.macroBlock,
-          NativeSwiftWireOpcode.containerEnd:
-          break
-        default:
-          linkedTopLevelOperationCount += 1
-        }
-      }
+      if isTopLevelOperation(opcode) { linkedTopLevelOperationCount += 1 }
       switch opcode {
       case NativeSwiftWireOpcode.conditionalOperations:
         let type = Int(try input.u8(NativeSwiftWireField.conditionalType))
@@ -1061,7 +1191,8 @@ enum NativeSwiftDocumentDecoder {
           guard suspendedInputs.count < maximumNestingDepth else {
             throw input.malformed("Conditional nesting exceeds \(maximumNestingDepth)")
           }
-          suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+          suspendedInputs.append(
+            MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: false))
           input = WireReader(body)
           conditionalScopes.append(
             ConditionalScope(path: path, next: 0, depth: suspendedInputs.count))
@@ -1107,7 +1238,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("Structural expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(body)
       case NativeSwiftWireOpcode.macroForEach:
         // Expand a template body once for each ID in a DataListIds collection.
@@ -1129,7 +1261,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(expanded)
       case NativeSwiftWireOpcode.loopStart:
         // AndroidX's ascending loop: `index < until`, stepping by `step`, with the index variable
@@ -1194,7 +1327,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: false))
         input = WireReader(expanded)
       case NativeSwiftWireOpcode.macroArgument:
         // Insert the block supplied to the enclosing MacroCall.
@@ -1205,7 +1339,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(block)
       case NativeSwiftWireOpcode.macroDefine:
         // Macro definition. Definitions are structural and do not execute their body.
@@ -1213,10 +1348,20 @@ enum NativeSwiftDocumentDecoder {
         let parameterCount = try input.count("macro parameter count", maximum: maximumProperties)
         let parameterIDs = try (0..<parameterCount).map { _ in try input.int("macro parameter id") }
         let bodySize = try input.count("macro body size", maximum: maximumStringBytes)
-        let body =
-          bodySize == 0
-          ? try captureMacroBody()
-          : try input.rawData("macro body", length: bodySize)
+        let body: Data
+        if bodySize == 0 {
+          body = try captureMacroBody()
+        } else {
+          body = try input.rawData("macro body", length: bodySize)
+          // `PatternDefine` is a container: AndroidX's `endPatternDefine` writes the body's length
+          // into the header and then a ContainerEnd after the body, which the length leaves out.
+          if definitionEnds.consumes,
+            input.consumeByte(ifEqualTo: NativeSwiftWireOpcode.containerEnd)
+          {
+            definitionEnds.consumed += 1
+            census(NativeSwiftWireOpcode.containerEnd)
+          }
+        }
         guard macroDefinitions[macroID] == nil else {
           throw input.malformed("Duplicate macro definition \(macroID)")
         }
@@ -1232,7 +1377,8 @@ enum NativeSwiftDocumentDecoder {
         guard suspendedInputs.count < maximumNestingDepth else {
           throw input.malformed("LOOM expansion nesting exceeds \(maximumNestingDepth)")
         }
-        suspendedInputs.append(MacroExpansionFrame(input: input, blocks: macroBlocks))
+        suspendedInputs.append(
+          MacroExpansionFrame(input: input, blocks: macroBlocks, splicesIntoEnclosingList: true))
         input = WireReader(try remappedMacroBody(definition, arguments: arguments))
         macroBlocks = callBlocks
       case NativeSwiftWireOpcode.paintValues:  // Paint data
@@ -1293,11 +1439,14 @@ enum NativeSwiftDocumentDecoder {
         let x = try input.word("draw text x")
         let y = try input.word("draw text y")
         let rtl = Int(try input.u8("draw text rtl"))
+        // Drawn as anchored text with no pan: x at the start of the text, and the id-0 NaN
+        // `panY` that keeps y as the baseline (`NativeSwiftAnchoredText.baseline`).
         try drawingNode().commands.append(
           ParsedDrawCommand(
             kind: NativeSwiftDrawKind.text,
-            words: [x, y, Float(-1).bitPattern, Float(-1).bitPattern],
-            paint: paint, textID: textID, textStart: start, textEnd: end, textFlags: rtl))
+            words: [x, y, Float(-1).bitPattern, Float.nan.bitPattern],
+            paint: paint, textID: textID, textStart: start, textEnd: end, textFlags: rtl,
+            nanSentinelIndices: [3]))
       case NativeSwiftWireOpcode.drawTextAnchored:
         let textID = try input.int("draw anchored text id")
         let words = try (0..<4).map { _ in try input.word("draw anchored text value") }
@@ -1373,6 +1522,9 @@ enum NativeSwiftDocumentDecoder {
             image: ParsedImageDraw(
               imageID: imageID, source: source, destination: destination, scaleType: scaleType,
               scaleFactor: scaleFactor, contentDescriptionID: descriptionID)))
+      case NativeSwiftWireOpcode.drawBitmapInt:
+        try drawingNode().commands.append(
+          intBitmapDraw(input: &input, images: images, paint: paint))
       case NativeSwiftWireOpcode.drawToBitmap:
         // AndroidX `DrawToBitmap(bitmapId, mode, color)`: later drawing goes to the declared
         // bitmap, or back to the canvas for id 0. The id word is read as `PaintOperation.getId`
@@ -1456,7 +1608,9 @@ enum NativeSwiftDocumentDecoder {
         // No payload. The reference clips to the component's laid-out width and height at paint
         // time, taking them from layout rather than the wire, so all this has to record is that the
         // component clips at all.
-        try currentNode(stack, input: input).clipsToBounds = true
+        let node = try currentNode(stack, input: input)
+        node.clipsToBounds = true
+        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
         // INT length, then that many [INT tag, value] pairs. The tag's low 10 bits are the
         // attribute id and bits 10-11 its data type: 1 is a float, anything else an int.
@@ -1478,9 +1632,11 @@ enum NativeSwiftDocumentDecoder {
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
+        node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
         let node = try currentNode(stack, input: input)
         node.isClickable = true
+        node.pressSteps.append(.handler(.tap, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: .tap))
       case NativeSwiftWireOpcode.modifierMultiClick:  // Multi-click modifier.
         let node = try currentNode(stack, input: input)
@@ -1493,6 +1649,7 @@ enum NativeSwiftDocumentDecoder {
         default: throw input.malformed("Unknown multi-click type \(raw)")
         }
         node.isClickable = true
+        node.pressSteps.append(.handler(gesture, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: gesture))
       case NativeSwiftWireOpcode.modifierTouchDown, NativeSwiftWireOpcode.modifierTouchUp,
         NativeSwiftWireOpcode.modifierTouchCancel:
@@ -1503,6 +1660,7 @@ enum NativeSwiftDocumentDecoder {
           ? .touchDown
           : (opcode == NativeSwiftWireOpcode.modifierTouchUp ? .touchUp : .touchCancel)
         node.isClickable = true
+        node.pressSteps.append(.handler(gesture, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: gesture))
       case NativeSwiftWireOpcode.matrixSave:  // Matrix save
         try drawingNode().commands.append(
@@ -1565,6 +1723,8 @@ enum NativeSwiftDocumentDecoder {
           node.widthType = widthType
           node.widthWord = widthWord
         }
+        node.layoutModifiers.append(
+          .dimension(horizontal: true, type: widthType, word: widthWord))
       case NativeSwiftWireOpcode.modifierBackground:  // Background
         let node = try currentNode(stack, input: input)
         let flags = try input.int("background flags")
@@ -1595,6 +1755,8 @@ enum NativeSwiftDocumentDecoder {
           top: try input.word(NativeSwiftWireField.paddingTop),
           right: try input.word(NativeSwiftWireField.paddingRight),
           bottom: try input.word(NativeSwiftWireField.paddingBottom))
+        node.layoutModifiers.append(.padding(node.paddingWords))
+        node.pressSteps.append(.padding(node.paddingWords))
       case NativeSwiftWireOpcode.modifierHeight:  // Height
         let node = try currentNode(stack, input: input)
         let heightType = try input.dimensionType("height type")
@@ -1604,6 +1766,8 @@ enum NativeSwiftDocumentDecoder {
           node.heightType = heightType
           node.heightWord = heightWord
         }
+        node.layoutModifiers.append(
+          .dimension(horizontal: false, type: heightType, word: heightWord))
       case NativeSwiftWireOpcode.dataFloat:  // Float constant
         let floatID = try input.int(NativeSwiftWireField.floatID)
         let constantWord = try input.word(NativeSwiftWireField.floatValue)
@@ -1632,7 +1796,7 @@ enum NativeSwiftDocumentDecoder {
           }
           if !imageSizeIDs.contains(floatID) {
             floats[floatID] = value
-            constantIntegerViewByID[floatID] = nativeSwiftIntegerView(value)
+            constantIntegerViewByID[floatID] = RcFloatConversion.integerView(value)
           }
           numericConstants.append(.float(id: floatID, value: value))
         }
@@ -1851,6 +2015,48 @@ enum NativeSwiftDocumentDecoder {
         let lookup = ParsedDataMapLookup(
           outputID: outputID, mapID: mapID, keyTextID: keyTextID, offset: opcodeOffset)
         resolutionSteps.append(.dataMapLookup(lookup))
+      case NativeSwiftWireOpcode.modifierPropertyBundle:
+        let version = try input.int("property bundle version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleModifierOperation version: \(version)")
+        }
+        _ = try input.int("property bundle id")
+        _ = try input.int("property bundle parent id")
+        let count = try input.int("property bundle count")
+        guard count >= 0, count <= NativeSwiftPropertyKey.maxEntries else {
+          throw input.malformed("Invalid PropertyBundle entry count: \(count)")
+        }
+        var properties: [Int: Int] = [:]
+        properties.reserveCapacity(count)
+        for index in 0..<count {
+          let propertyID = try input.int("property bundle key \(index)")
+          let value = try input.int("property bundle value \(index)")
+          properties[propertyID] = value
+        }
+        if let owner = stack.last {
+          let resolvedOwnerID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
+          propertyBundles[resolvedOwnerID] = properties
+        }
+      case NativeSwiftWireOpcode.propertyBundleLookup:
+        let version = try input.int("property bundle lookup version")
+        guard version == NativeSwiftPropertyKey.wireVersion else {
+          throw input.malformed("Unsupported PropertyBundleLookupOperation version: \(version)")
+        }
+        let outputID = try input.int("property bundle lookup output id")
+        let rawComponentID = try input.int("property bundle lookup component id")
+        let propertyID = try input.int("property bundle lookup property id")
+        let defaultValue = try input.int("property bundle lookup default value")
+        let targetComponentID: Int
+        if rawComponentID == NativeSwiftPropertyKey.selfComponentID, let owner = stack.last {
+          targetComponentID = contentParentComponentIDs[owner.componentID] ?? owner.componentID
+        } else {
+          targetComponentID = contentParentComponentIDs[rawComponentID] ?? rawComponentID
+        }
+        resolutionSteps.append(
+          .propertyBundleLookup(
+            ParsedPropertyBundleLookup(
+              outputID: outputID, componentID: targetComponentID, propertyID: propertyID,
+              defaultValue: defaultValue)))
       case NativeSwiftWireOpcode.colorExpressions:  // Dynamic color expression
         let expression = ParsedColorExpression(
           outputID: try input.int("color expression output id"),
@@ -2055,8 +2261,8 @@ enum NativeSwiftDocumentDecoder {
         let componentID = try input.int("component value component id")
         let valueID = try input.int("component value id")
         guard
-          type == NativeSwiftComponentValueType.width
-            || type == NativeSwiftComponentValueType.height
+          (NativeSwiftComponentValueType.width...NativeSwiftComponentValueType.contentHeight)
+            .contains(type)
         else {
           throw NativeSwiftCoreError.unsupported(
             opcode: opcode, offset: opcodeOffset, reason: "component value type \(type)")
@@ -2143,12 +2349,12 @@ enum NativeSwiftDocumentDecoder {
         let size = Float(
           type == NativeSwiftImageAttributeType.width ? image.width : image.height)
         floats[outputID] = size
-        constantIntegerViewByID[outputID] = nativeSwiftIntegerView(size)
+        constantIntegerViewByID[outputID] = RcFloatConversion.integerView(size)
         imageSizeIDs.insert(outputID)
         resolutionSteps.append(.imageSize(id: outputID, value: size))
       case NativeSwiftWireOpcode.layoutRoot:  // Root
         let root = ParsedNode(kind: .root, componentID: try input.int("root component id"))
-        root.componentKind = "RootLayoutComponent"
+        root.componentKind = NativeSwiftComponentKind.root
         try begin(root)
       case NativeSwiftWireOpcode.layoutContent:  // Content
         try begin(ParsedNode(kind: .content, componentID: try input.int("content component id")))
@@ -2429,8 +2635,8 @@ enum NativeSwiftDocumentDecoder {
         // FLOAT line, INT flags. It aligns a Row child by a text baseline; a child with no text has
         // no baseline, and the reference then leaves it at the row's own vertical positioning. That
         // is all this player does with it: baseline alignment of text children is not modelled yet.
-        _ = try currentNode(stack, input: input)
-        _ = try input.word("align by line")
+        let node = try currentNode(stack, input: input)
+        node.alignByWord = try input.word("align by line")
         _ = try input.int("align by flags")
       case NativeSwiftWireOpcode.clickArea:  // Legacy click area
         let id = try input.int("click area id")
@@ -2448,8 +2654,10 @@ enum NativeSwiftDocumentDecoder {
         try currentNode(stack, input: input).zIndexWord = try input.word("z-index")
       case NativeSwiftWireOpcode.modifierOffset:  // Offset modifier
         let node = try currentNode(stack, input: input)
-        node.offsetXWord = try input.word("offset x")
-        node.offsetYWord = try input.word("offset y")
+        let x = try input.word("offset x")
+        let y = try input.word("offset y")
+        node.offsetWords.append((x: x, y: y))
+        node.pressSteps.append(.offset(x: x, y: y))
       case NativeSwiftWireOpcode.modifierVisibility:  // Visibility modifier
         // An id, not a value: the modifier names an integer the document updates, so visibility
         // follows that integer rather than being fixed when the document is written.
@@ -2469,6 +2677,7 @@ enum NativeSwiftDocumentDecoder {
             offset: opcodeOffset, reason: "Unknown scroll direction \(rawDirection)")
         }
         node.scrollDirection = direction
+        node.layoutModifiers.append(.scroll(direction))
         node.scrollPositionWord = try input.word("scroll position")
         node.scrollMaximumWord = try input.word("scroll maximum")
         node.scrollMaxID = node.scrollMaximumWord.flatMap(
@@ -2603,10 +2812,10 @@ enum NativeSwiftDocumentDecoder {
         let maximumLines = try input.int("text maximum lines")
         // `size` is no longer checked here: it may be a reference, and `resolvedFloat` applies the
         // same `> 0` rule once there is a number to apply it to.
-        guard (0...3).contains(style),
-          let alignment = NativeSwiftTextAlignment(
-            rawValue: alignmentAndFlags & NativeSwiftTextAlignment.wireMask),
-          maximumLines > 0
+        // An alignment outside 1...6 lays out as `start`, as `CoreText` resolves it: AndroidX's
+        // `TextLayout` leaves `textAlign` at 0 when the document never set one.
+        let alignment = NativeSwiftTextAlignment(wireValue: alignmentAndFlags)
+        guard (0...3).contains(style), maximumLines > 0
         else { throw input.malformed("Invalid text layout values") }
         let colorID = usesColorID ? Int(Int32(bitPattern: color)) : nil
         node.text = ParsedText(
@@ -2702,7 +2911,10 @@ enum NativeSwiftDocumentDecoder {
           modifierContainers.removeLast()
         } else {
           // Modern AndroidX documents carry a final document-level terminator after the root.
-          if stack.isEmpty, input.isAtEnd { break }
+          if stack.isEmpty, input.isAtEnd {
+            definitionEnds.balanced = false
+            break
+          }
           guard !stack.isEmpty else { throw input.malformed("Unmatched container end") }
           stack.removeLast()
         }
@@ -2710,10 +2922,48 @@ enum NativeSwiftDocumentDecoder {
         let node = try currentNode(stack, input: input)
         node.minimumWidthWord = try input.word(NativeSwiftWireField.minimumWidth)
         node.maximumWidthWord = try input.word(NativeSwiftWireField.maximumWidth)
+        node.layoutModifiers.append(
+          .constraint(
+            horizontal: true, required: false, minimumWord: node.minimumWidthWord,
+            maximumWord: node.maximumWidthWord))
       case NativeSwiftWireOpcode.modifierHeightIn:  // Minimum/maximum height
         let node = try currentNode(stack, input: input)
         node.minimumHeightWord = try input.word(NativeSwiftWireField.minimumHeight)
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
+        node.layoutModifiers.append(
+          .constraint(
+            horizontal: false, required: false, minimumWord: node.minimumHeightWord,
+            maximumWord: node.maximumHeightWord))
+      case NativeSwiftWireOpcode.modifierDimensionConstraints:  // Dimension constraints
+        // A BYTE type, then the minimum and maximum, each -1 when not applied. Only the *required*
+        // types constrain a component outside the compositional measure: AndroidX's
+        // `applyWidthConstraint` and `applyHeightConstraint` clamp for those alone, and the plain
+        // horizontal and vertical ones only take part in measure version 5's modifier chain.
+        let node = try currentNode(stack, input: input)
+        let type = try input.u8("dimension constraints type")
+        typealias ConstraintType = NativeSwiftDimensionConstraintType
+        guard (ConstraintType.horizontal...ConstraintType.requiredVertical).contains(type) else {
+          throw input.malformed("Unknown dimension constraints type \(type)")
+        }
+        let minimumWord = try input.word("dimension constraints minimum")
+        let maximumWord = try input.word("dimension constraints maximum")
+        node.layoutModifiers.append(
+          .constraint(
+            horizontal: type == ConstraintType.horizontal
+              || type == ConstraintType.requiredHorizontal,
+            required: type == ConstraintType.requiredHorizontal
+              || type == ConstraintType.requiredVertical,
+            minimumWord: minimumWord, maximumWord: maximumWord))
+        switch type {
+        case ConstraintType.requiredHorizontal:
+          if minimumWord != nativeSwiftNegativeOneWord { node.minimumWidthWord = minimumWord }
+          if maximumWord != nativeSwiftNegativeOneWord { node.maximumWidthWord = maximumWord }
+        case ConstraintType.requiredVertical:
+          if minimumWord != nativeSwiftNegativeOneWord { node.minimumHeightWord = minimumWord }
+          if maximumWord != nativeSwiftNegativeOneWord { node.maximumHeightWord = maximumWord }
+        default:
+          break
+        }
       case NativeSwiftWireOpcode.coreText:  // CoreText
         let textID = try input.int("core text id")
         let own = try textProperties("CoreText")
@@ -3087,6 +3337,10 @@ enum NativeSwiftDocumentDecoder {
     guard impulseScopes.isEmpty else { throw input.malformed("Unclosed impulse") }
     guard functionScope == nil else { throw input.malformed("Unclosed FloatFunctionDefine") }
     guard stack.isEmpty else { throw input.malformed("Unclosed layout container") }
+    if !modifierContainers.isEmpty { definitionEnds.balanced = false }
+    if definitionEnds.requiresBalance, definitionEnds.consumed > 0, !definitionEnds.balanced {
+      throw input.malformed("Definition ends leave the document unbalanced")
+    }
     // A *data-only* document declares expressions, colours and text with nothing to draw, so it
     // carries no root component at all. A renderer handed one has been given something it cannot
     // paint and refusing it is right — but a conformance run still has to answer the scalar probes
@@ -3096,7 +3350,8 @@ enum NativeSwiftDocumentDecoder {
     if let root {
       decodedRoot = root
     } else if toleratingRootlessData {
-      decodedRoot = ParsedNode(kind: NativeSwiftNodeSnapshot.Kind.root, componentID: 0)
+      decodedRoot = ParsedNode(
+        kind: NativeSwiftNodeSnapshot.Kind.root, componentID: decoderMadeRootID)
     } else {
       decodedRoot = nil
     }
@@ -3245,13 +3500,19 @@ enum NativeSwiftDocumentDecoder {
         }
     }
     let scrolls = NativeSwiftScrollExtents.scrolls(in: root)
+    // A named variable is read from outside: a host asks for it by name, as the conformance
+    // corpus's value probes do. AndroidX's `ScrollModifierOperation.layout` loads the extents
+    // whether or not anything reads them, so a named one has to be there when asked.
+    let namedIDs = Set(namedVariables.values.map(\.id))
     let measuredScrolls = NativeSwiftScrollExtents.measured(scrolls) { isTarget in
-      references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
+      namedIDs.contains(where: isTarget)
+        || references(where: isTarget, includingReadsWhenRun: true, countingScrollExtents: false)
         || readByParticlesOrImpulses(where: isTarget)
     }
     return ParsedDocument(
       width: width, height: height, density: density, densityBehavior: densityBehavior,
-      root: root, nodes: nodes, texts: texts, floats: floats,
+      declaredMeasureVersion: measureVersion, root: root, nodes: nodes, texts: texts,
+      floats: floats,
       colors: colors, integers: integers, numericConstants: numericConstants,
       resolutionSteps: resolutionSteps, integerExpressions: integerExpressions,
       namedVariables: namedVariables, expressions: expressions,
@@ -3264,7 +3525,9 @@ enum NativeSwiftDocumentDecoder {
         of: textOperations, idLists: idLists, excluding: scopedTextOutputs),
       idLists: idLists, floatLists: floatLists,
       floatListUpdates: floatListUpdates, dynamicFloatLists: dynamicFloatLists,
-      dataMaps: dataMaps, matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
+      dataMaps: dataMaps, propertyBundles: propertyBundles,
+      contentParentComponentIDs: contentParentComponentIDs,
+      matrixConstants: matrixConstants, matrixExpressions: matrixExpressions,
       animationSpecs: animationSpecs,
       animationSpecOrder: animationSpecOrder,
       pathIDs: pathIDs, pathTweenIDs: pathTweenIDs,
@@ -3276,7 +3539,7 @@ enum NativeSwiftDocumentDecoder {
       needsContinuousFrames: needsContinuousFrames,
       hasMarquee: hasMarquee,
       needsWallClockRefresh: needsWallClockRefresh,
-      linkedOperationCount: 1 + linkedTopLevelOperationCount + (syntheticRootWasAdded ? 1 : 0),
+      linkedOperationCount: 1 + linkedTopLevelOperationCount,
       operationCensus: operationCensus,
       // A component offscreen buffer is not an image a host loads; it is drawn into.
       imageSnapshots: images.values.filter { !$0.isComponentOffscreenBuffer }
@@ -3289,6 +3552,44 @@ enum NativeSwiftDocumentDecoder {
       floatExpressionsReadForward: floatExpressionsReadForward,
       layoutReadsComponentValues: !componentValueIDs.isEmpty
         && root.references(where: componentValueIDs.contains))
+  }
+
+  /// AndroidX `DrawBitmapInt`: an integer source rectangle of the bitmap drawn into an integer
+  /// destination rectangle (`PaintContext.drawBitmap(int, int...)`), stretched to fill it.
+  ///
+  /// The id word is read as `PaintOperation.getId` reads it when the operation paints: with the
+  /// dereference bit set, its low sixteen bits are an integer variable naming the bitmap, followed
+  /// each frame; otherwise a literal id, looked up whole first as a path id is. A function of its
+  /// own rather than a case of `decodePass`, whose frame every local of every case adds to.
+  private static func intBitmapDraw(
+    input: inout WireReader, images: [Int: ParsedImageResource], paint: ParsedPaint
+  ) throws -> ParsedDrawCommand {
+    let imageWord = try input.int("int bitmap image id")
+    let source = try (0..<4).map { _ in Float(try input.int("int bitmap source")).bitPattern }
+    let destination = try (0..<4).map { _ in
+      Float(try input.int("int bitmap destination")).bitPattern
+    }
+    let descriptionID = try input.int("int bitmap content description id")
+    var imageID = 0
+    var imageIDVariable: Int?
+    if imageWord & NativeSwiftPaintOperationID.pointerDereference != 0 {
+      imageIDVariable = imageWord & NativeSwiftPaintOperationID.valueMask
+    } else {
+      imageID =
+        images[imageWord] != nil ? imageWord : imageWord & NativeSwiftPaintOperationID.valueMask
+      guard let bitmap = images[imageID] else {
+        throw input.malformed("Missing bitmap \(imageID)")
+      }
+      guard bitmap.width > 0, bitmap.height > 0 else {
+        throw input.malformed("Invalid bitmap dimensions")
+      }
+    }
+    return ParsedDrawCommand(
+      kind: NativeSwiftDrawKind.bitmap, words: [], paint: paint,
+      image: ParsedImageDraw(
+        imageID: imageID, source: source, destination: destination,
+        scaleType: NativeSwiftImageScaleType.fillBounds, scaleFactor: Float(1).bitPattern,
+        contentDescriptionID: descriptionID, imageIDVariable: imageIDVariable))
   }
 
   private static func applyPaint(_ words: [Int], to paint: inout ParsedPaint, input: WireReader)
@@ -3448,6 +3749,27 @@ enum NativeSwiftDocumentDecoder {
   }
 }
 
+/// A modifier that measure version 5 (`CompositionalMeasurePolicy`) evaluates, as declared.
+enum ParsedLayoutModifier {
+  /// `WidthModifierOperation` or `HeightModifierOperation`.
+  case dimension(horizontal: Bool, type: Int, word: UInt32)
+  /// `WidthInModifierOperation`, `HeightInModifierOperation` or
+  /// `DimensionConstraintsModifierOperation`; -1 marks a bound that is not applied.
+  case constraint(horizontal: Bool, required: Bool, minimumWord: UInt32, maximumWord: UInt32)
+  case padding(ParsedInsetWords)
+  case scroll(NativeSwiftScrollDirection)
+}
+
+/// A modifier that moves or cuts where a press handler answers, or a handler itself, in wire
+/// order: what `NativeSwiftPressRegion` is built from.
+enum ParsedPressStep {
+  case padding(ParsedInsetWords)
+  case offset(x: UInt32, y: UInt32)
+  /// `chainPosition` counts the layout modifiers written before it (`NativeSwiftChainFrames`).
+  case clip(chainPosition: Int)
+  case handler(NativeSwiftGestureKind, chainPosition: Int)
+}
+
 /// One component of a decoded document.
 ///
 /// Ownership: a node is built and mutated only while `NativeSwiftDocumentDecoder.decode` runs --
@@ -3473,6 +3795,11 @@ final class ParsedNode {
   fileprivate(set) var heightType = NativeSwiftDimensionType.wrap
   fileprivate(set) var heightWord: UInt32 = 0
   fileprivate(set) var paddingWords = ParsedInsetWords()
+  /// The size-affecting modifiers in declaration order, which measure version 5 evaluates as a
+  /// chain; the collapsed fields above are what earlier versions read.
+  fileprivate(set) var layoutModifiers: [ParsedLayoutModifier] = []
+  /// The align-by modifier's line, as a wire float word.
+  fileprivate(set) var alignByWord: UInt32?
   fileprivate(set) var minimumWidthWord: UInt32 = 0
   fileprivate(set) var maximumWidthWord: UInt32 = nativeSwiftNegativeOneWord
   fileprivate(set) var minimumHeightWord: UInt32 = 0
@@ -3485,8 +3812,9 @@ final class ParsedNode {
   /// rounded clip: the rounded modifier states radii, this one states nothing at all.
   fileprivate(set) var clipsToBounds = false
   fileprivate(set) var graphicsLayer: [Int: Float] = [:]
-  fileprivate(set) var offsetXWord: UInt32?
-  fileprivate(set) var offsetYWord: UInt32?
+  /// Every offset modifier's x and y, in chain order. AndroidX places the component by their sum
+  /// (`ComponentModifiers.getOffsetBeforeDrawContent`), as its press regions read them.
+  fileprivate(set) var offsetWords: [(x: UInt32, y: UInt32)] = []
   fileprivate(set) var zIndexWord: UInt32?
   fileprivate(set) var visibilityID: Int?
   fileprivate(set) var backgroundARGB: UInt32?
@@ -3546,6 +3874,8 @@ final class ParsedNode {
   fileprivate(set) var custom: ParsedCustom?
   /// The component's `LayoutComputeOperation` modifiers, in wire order.
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
+  /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
+  fileprivate(set) var pressSteps: [ParsedPressStep] = []
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind

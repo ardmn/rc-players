@@ -17,11 +17,11 @@
 package ee.schimke.composeai.rccreation.wear.material3
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
+import ee.schimke.composeai.rccreation.compose.capture.LocalRemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxWidth
@@ -86,7 +86,7 @@ public fun RemoteLinearProgressIndicator(
     strokeWidth: RemoteDp = RemoteLinearProgressIndicatorDefaults.StrokeWidthLarge,
     enabled: RemoteBoolean = true.rb,
 ) {
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = LocalRemoteLayoutDirection.current == RemoteLayoutDirection.Rtl
     val coercedStrokeWidth = max(0.rdp, strokeWidth)
     // Coerce before animating, as Wear Material3 does, so an out of range value animates from the
     // end of the track instead of pausing there.
@@ -160,13 +160,12 @@ private fun RemoteDrawScope.drawLinearIndicator(
     val trackEnd = width - strokeCapOffset - horizontalMargin
 
     // Track Background
-    val trackPaint = RemotePaint {
-        style = RemotePaintingStyle.Stroke
-        this.strokeWidth = strokePx
-        strokeCap = RemoteStrokeCap.Round
-        with(colors.trackBrush(enabled)) { applyTo(this@RemotePaint, size) }
-        this.color = isZeroStroke.select(RemoteColor.Transparent, this.color)
-    }
+    val trackPaint = RemotePaint()
+    trackPaint.style = RemotePaintingStyle.Stroke
+    trackPaint.strokeWidth = strokePx
+    trackPaint.strokeCap = RemoteStrokeCap.Round
+    colors.trackBrush(enabled).applyTo(trackPaint, size)
+    trackPaint.color = isZeroStroke.select(RemoteColor.Transparent, trackPaint.color)
     drawLine(
         paint = trackPaint,
         start = RemoteOffset(trackStart, yOffset),
@@ -175,13 +174,12 @@ private fun RemoteDrawScope.drawLinearIndicator(
 
     // Indicator Foreground
     val isZero = isZeroStroke.select(true.rb, clampedProgress.isLessThan(0.001f.rf))
-    val indicatorPaint = RemotePaint {
-        style = RemotePaintingStyle.Stroke
-        this.strokeWidth = strokePx
-        strokeCap = RemoteStrokeCap.Round
-        with(colors.indicatorBrush(enabled)) { applyTo(this@RemotePaint, size) }
-        this.color = isZero.select(RemoteColor.Transparent, this.color)
-    }
+    val indicatorPaint = RemotePaint()
+    indicatorPaint.style = RemotePaintingStyle.Stroke
+    indicatorPaint.strokeWidth = strokePx
+    indicatorPaint.strokeCap = RemoteStrokeCap.Round
+    colors.indicatorBrush(enabled).applyTo(indicatorPaint, size)
+    indicatorPaint.color = isZero.select(RemoteColor.Transparent, indicatorPaint.color)
     drawLine(
         paint = indicatorPaint,
         start = RemoteOffset(trackStart, yOffset),
@@ -200,11 +198,10 @@ private fun RemoteDrawScope.drawLinearIndicator(
     val scaledDotRadius = dotRadius * scaleFraction
     val isDotHidden = isZeroStroke.select(true.rb, scaleFraction.isLessThan(0.01f.rf))
 
-    val dotPaint = RemotePaint {
-        style = RemotePaintingStyle.Fill
-        with(colors.indicatorBrush(enabled)) { applyTo(this@RemotePaint, size) }
-        this.color = isDotHidden.select(RemoteColor.Transparent, this.color)
-    }
+    val dotPaint = RemotePaint()
+    dotPaint.style = RemotePaintingStyle.Fill
+    colors.indicatorBrush(enabled).applyTo(dotPaint, size)
+    dotPaint.color = isDotHidden.select(RemoteColor.Transparent, dotPaint.color)
     drawCircle(
         paint = dotPaint,
         radius = scaledDotRadius,
