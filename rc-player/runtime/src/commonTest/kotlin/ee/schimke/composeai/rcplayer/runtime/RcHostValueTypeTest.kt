@@ -78,11 +78,9 @@ class RcHostValueTypeTest {
   }
 
   @Test
-  fun onlyImageCannotBeSuppliedByAHost() {
-    assertEquals(
-      listOf(RcHostValueType.IMAGE),
-      RcHostValueType.entries.filterNot { it.hostSuppliable },
-    )
+  fun everyTypeCanBeSuppliedByAHost() {
+    // An image as encoded bytes (RcNamedValue.Image).
+    assertEquals(emptyList(), RcHostValueType.entries.filterNot { it.hostSuppliable })
     assertEquals("string", RcHostValueType.STRING.canonicalName)
     assertEquals("float[]", RcHostValueType.FLOAT_ARRAY.canonicalName)
   }

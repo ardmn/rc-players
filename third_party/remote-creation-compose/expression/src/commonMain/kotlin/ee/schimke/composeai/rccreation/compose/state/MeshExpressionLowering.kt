@@ -38,9 +38,22 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationStat
  *
  * Restricted, not internal: the creation state that consults it is this module's, and the mesh
  * operation that sets it (`Mesh2DWriterOp`) is `rc-creation-compose`'s.
+ *
+ * A particle system's equations are lowered the same way, with [keepsInline] saying what has to
+ * stay in them: whatever reads the particle's index or variables, which only exist while the player
+ * evaluates the equation for one particle, and whatever draws a random number, which a float of its
+ * own would draw once for every particle (`RemoteParticles.kt`).
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public class MeshExpressionLowering(public val base: RemoteComposeCreationState) {
+public class MeshExpressionLowering(
+    public val base: RemoteComposeCreationState,
+    private val keepsInline: (FloatArray) -> Boolean,
+) {
+    /** A mesh channel's lowering: what reads `u` / `v` stays inline. */
+    public constructor(
+        base: RemoteComposeCreationState,
+    ) : this(base, { array -> array.readsMeshVariables() })
+
     /** Runs [block] with this as the creation state's mesh lowering, or with none for null. */
     private inline fun <T> RemoteComposeCreationState.lowering(
         lowering: MeshExpressionLowering?,
@@ -60,7 +73,7 @@ public class MeshExpressionLowering(public val base: RemoteComposeCreationState)
             return floatArrayOf(it)
         }
         val array = base.lowering(this) { value.arrayForCreationState(base) }
-        if (array.size == 1 || array.readsMeshVariables()) return array
+        if (array.size == 1 || keepsInline(array)) return array
         return floatArrayOf(base.lowering(null) { base.getFloatId(value) })
     }
 

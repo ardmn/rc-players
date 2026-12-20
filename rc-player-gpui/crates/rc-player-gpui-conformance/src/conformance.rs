@@ -136,6 +136,8 @@ pub struct HeadlessConformanceRunner {
     window: WindowHandle<ConformanceHostView>,
     loaded_fonts: HashSet<PathBuf>,
     ahem_family: Option<String>,
+    /// The window's current scale factor: the density of the last job.
+    scale_factor: f32,
 }
 
 impl HeadlessConformanceRunner {
@@ -159,6 +161,7 @@ impl HeadlessConformanceRunner {
             window,
             loaded_fonts: HashSet::new(),
             ahem_family: None,
+            scale_factor: 1.0,
         })
     }
 
@@ -170,12 +173,15 @@ impl HeadlessConformanceRunner {
         if self.loaded_fonts.contains(&path) {
             return;
         }
-        if let Ok(bytes) = fs::read(&path)
-            && self
-                .cx
-                .text_system()
-                .add_fonts(vec![Cow::Owned(bytes)])
-                .is_ok()
+        let Ok(bytes) = fs::read(&path) else {
+            return;
+        };
+        let outlines: Arc<[u8]> = Arc::from(bytes.as_slice());
+        if self
+            .cx
+            .text_system()
+            .add_fonts(vec![Cow::Owned(bytes)])
+            .is_ok()
         {
             // The corpus font was renamed Ahem -> RcTestBlock upstream; the family name follows the
             // file, so an older corpus still resolves.
@@ -185,6 +191,8 @@ impl HeadlessConformanceRunner {
                 .filter(|s| *s == "RcTestBlock")
                 .unwrap_or("Ahem")
                 .to_string();
+            // Glyphs `DrawTextOnPath` turns off the horizontal are drawn from these outlines.
+            rc_player_gpui::outline_fonts::register_font_outlines(family.clone(), outlines);
             self.loaded_fonts.insert(path);
             self.ahem_family = Some(family);
         }
@@ -220,10 +228,37 @@ impl HeadlessConformanceRunner {
             }
         };
 
+        // Frames are sized in device pixels. Like `rc-gpui-render`, mount at `px / density` logical
+        // points on a window whose scale factor is the density, so the PNG keeps the requested
+        // pixel size and a DP document lays out in device pixels as AndroidX does.
+        let density = if job.density.is_finite() && job.density > 0.0 {
+            job.density
+        } else {
+            1.0
+        };
         let use_ahem_metrics = job.text_metrics.as_deref() == Some("ahem");
         let forced_font = self.ahem_family.clone();
-        let initial_w = job.frames.first().map(|f| f.width).unwrap_or(400).max(1) as f32;
-        let initial_h = job.frames.first().map(|f| f.height).unwrap_or(400).max(1) as f32;
+        let initial_w = job.frames.first().map(|f| f.width).unwrap_or(400).max(1) as f32 / density;
+        let initial_h = job.frames.first().map(|f| f.height).unwrap_or(400).max(1) as f32 / density;
+
+        if self.scale_factor != density {
+            // A scale change re-reads the window's bounds into GPUI's viewport. `Window::resize`
+            // only updates the test window's bounds, so set them first: the job's own size at a
+            // non-unit density, and the 400x400 the runner opened with when returning to 1.0.
+            let (vw, vh) = if density == 1.0 {
+                (400.0, 400.0)
+            } else {
+                (initial_w, initial_h)
+            };
+            let _ = self
+                .cx
+                .update_window(self.window.into(), |_view, window, _cx| {
+                    window.resize(size(px(vw), px(vh)));
+                });
+            self.cx
+                .simulate_window_scale_factor_change(self.window.into(), density);
+            self.scale_factor = density;
+        }
         let initial_wall_millis = job
             .frames
             .first()
@@ -235,7 +270,7 @@ impl HeadlessConformanceRunner {
             doc.clone(),
             initial_w,
             initial_h,
-            job.density,
+            density,
             use_ahem_metrics,
             forced_font.clone(),
             job.animations_enabled,
@@ -248,8 +283,8 @@ impl HeadlessConformanceRunner {
         let mut frame_results = Vec::with_capacity(job.frames.len());
 
         for frame in &job.frames {
-            let fw = frame.width.max(1) as f32;
-            let fh = frame.height.max(1) as f32;
+            let fw = frame.width.max(1) as f32 / density;
+            let fh = frame.height.max(1) as f32 / density;
             let wall_millis = frame
                 .wall_clock
                 .as_ref()
@@ -261,7 +296,7 @@ impl HeadlessConformanceRunner {
                     doc.clone(),
                     fw,
                     fh,
-                    job.density,
+                    density,
                     use_ahem_metrics,
                     forced_font.clone(),
                     frame.animations_enabled.unwrap_or(job.animations_enabled),
@@ -729,7 +764,11 @@ fn build_values_json(state: &RcDocumentState, req: &ValueRequests) -> Value {
                 if let Some(&c) = rt.colors.get(&id) {
                     bucket.insert(target.clone(), json!(c as u64));
                 } else if is_numeric {
-                    bucket.insert(target.clone(), Value::Null);
+                    // A color slot nothing has written reads as 0, as AndroidX
+                    // `RemoteContext.getColor` (and the CMP player's `color(id)`) report it: a
+                    // ColorExpression is evaluated in the paint pass, so in a document that never
+                    // paints it its slot stays unset.
+                    bucket.insert(target.clone(), json!(0u64));
                 }
             }
         }

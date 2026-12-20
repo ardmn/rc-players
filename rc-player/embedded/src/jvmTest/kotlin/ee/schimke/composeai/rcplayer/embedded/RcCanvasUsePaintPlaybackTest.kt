@@ -6,12 +6,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
-import ee.schimke.composeai.rccreation.compose.painter.painterRemoteImageBitmap
+import ee.schimke.composeai.rccreation.compose.painter.RemoteImageBitmapPainter
 import ee.schimke.composeai.rccreation.compose.state.RemoteBlendMode
 import ee.schimke.composeai.rccreation.compose.state.RemoteBlendModeColorFilter
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
-import ee.schimke.composeai.rccreation.compose.state.rb
 import ee.schimke.composeai.rccreation.compose.state.rf
 import kotlin.test.Test
 
@@ -30,7 +30,7 @@ class RcCanvasUsePaintPlaybackTest {
 
   private val painterAtHalfAlpha: RemoteDrawScope.() -> Unit = {
     drawRect(paint(Color.Blue))
-    with(painterRemoteImageBitmap(red.rb)) { draw(alpha = 0.5f.rf) }
+    with(RemoteImageBitmapPainter(RemoteImageBitmap(red))) { draw(alpha = 0.5f.rf) }
   }
 
   private val tintedBitmap: RemoteDrawScope.() -> Unit = {
@@ -40,13 +40,13 @@ class RcCanvasUsePaintPlaybackTest {
         colorFilter = RemoteBlendModeColorFilter(RemoteColor(Color.Green), RemoteBlendMode.SrcIn)
       },
     ) {
-      drawScaledBitmap(red.rb)
+      drawScaledBitmap(RemoteImageBitmap(red))
     }
   }
 
   private val colourForADrawWithoutAPaint: RemoteDrawScope.() -> Unit = {
     drawRect(paint(Color.Blue))
-    usePaint(paint(Color.Green)) { drawCircle(null, 10f.rf) }
+    usePaint(paint(Color.Green)) { remoteCanvas.drawCircle(center.x, center.y, 10f.rf) }
   }
 
   /** A painter drawn at half alpha over blue is half red, half blue. */

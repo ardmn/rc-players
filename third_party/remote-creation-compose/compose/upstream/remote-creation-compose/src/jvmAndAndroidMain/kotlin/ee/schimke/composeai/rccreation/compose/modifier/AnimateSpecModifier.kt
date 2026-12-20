@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.annotation.IntRange
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -63,6 +64,7 @@ internal constructor(internal val animation: ANIMATION, internal val functionId:
         /**
          * Applies a custom float function animation during entry.
          *
+         * @param functionId The identifier of the custom float animation function.
          * @return a [RemoteEnterTransition] for [functionId]
          */
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -112,6 +114,7 @@ internal constructor(internal val animation: ANIMATION, internal val functionId:
         /**
          * Applies a custom float function animation during exit.
          *
+         * @param functionId The identifier of the custom float animation function.
          * @return a [RemoteExitTransition] for [functionId]
          */
         @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -161,23 +164,29 @@ internal data class AnimateSpecModifier(
 }
 
 /**
- * Marks this component as a shared element that smoothly transitions its bounds, position, and
- * styling between states in a state layout.
+ * Marks this component as a shared element that smoothly interpolates its layout bounds and
+ * position between states in a
+ * [ee.schimke.composeai.rccreation.compose.layout.RemoteAllStatesLayout].
  *
- * @param key unique non-zero integer identifier matching this element across states
- * @param spec animation specification for bounds and transforms (e.g. [remoteTween])
- * @param enter transition effect when component enters the layout
- * @param exit transition effect when component exits the layout
- * @return a [RemoteModifier] that marks this component as a shared element
+ * @sample ee.schimke.composeai.rccreation.compose.samples.SharedElementSample
+ * @param key Unique positive integer identifier matching this element across states.
+ * @param spec Animation specification for bounds and position (e.g. [remoteTween]). Defaults to
+ *   `remoteTween()`.
+ * @param enter The [RemoteEnterTransition] effect when the component enters the layout. Defaults to
+ *   [RemoteEnterTransition.FadeIn].
+ * @param exit The [RemoteExitTransition] effect when the component exits the layout. Defaults to
+ *   [RemoteExitTransition.FadeOut].
+ * @return A [RemoteModifier] that marks this component as a shared element.
+ * @throws IllegalArgumentException if [key] is not positive (`<= 0`).
  */
 @Stable
 public fun RemoteModifier.sharedElement(
-    key: Int,
+    @IntRange(from = 1) key: Int,
     spec: RemoteTweenSpec = remoteTween(),
     enter: RemoteEnterTransition = RemoteEnterTransition.FadeIn,
     exit: RemoteExitTransition = RemoteExitTransition.FadeOut,
 ): RemoteModifier {
-    require(key != 0) { "Shared element key cannot be 0 (reserved for disabled animations)" }
+    require(key > 0) { "Shared element key must be positive (0 and -1 are reserved)" }
     val duration = spec.durationMillis.toFloat()
     val easing = spec.easing.type
     return then(
@@ -199,15 +208,19 @@ public fun RemoteModifier.sharedElement(
  * Marks this component as a shared bounds container that smoothly transitions its bounds, position,
  * and styling between states in a state layout.
  *
- * @param key unique non-zero integer identifier matching this container across states
- * @param spec animation specification for bounds and transforms (e.g. [remoteTween])
- * @param enter transition effect when component enters the layout
- * @param exit transition effect when component exits the layout
+ * @param key unique positive integer identifier matching this container across states
+ * @param spec animation specification for bounds and transforms (e.g. [remoteTween]). Defaults to
+ *   `remoteTween()`.
+ * @param enter The [RemoteEnterTransition] effect when the component enters the layout. Defaults to
+ *   [RemoteEnterTransition.FadeIn].
+ * @param exit The [RemoteExitTransition] effect when the component exits the layout. Defaults to
+ *   [RemoteExitTransition.FadeOut].
  * @return a [RemoteModifier] that marks this component as a shared bounds container
+ * @throws IllegalArgumentException if [key] is not positive (`<= 0`).
  */
 @Stable
 public fun RemoteModifier.sharedBounds(
-    key: Int,
+    @IntRange(from = 1) key: Int,
     spec: RemoteTweenSpec = remoteTween(),
     enter: RemoteEnterTransition = RemoteEnterTransition.FadeIn,
     exit: RemoteExitTransition = RemoteExitTransition.FadeOut,
@@ -216,9 +229,12 @@ public fun RemoteModifier.sharedBounds(
 /**
  * Applies enter and exit visibility transitions to a component in a state layout.
  *
- * @param enter transition effect when component enters the layout
- * @param exit transition effect when component exits the layout
- * @param spec animation specification for visibility transitions (e.g. [remoteTween])
+ * @param enter The [RemoteEnterTransition] effect when the component enters the layout. Defaults to
+ *   [RemoteEnterTransition.FadeIn].
+ * @param exit The [RemoteExitTransition] effect when the component exits the layout. Defaults to
+ *   [RemoteExitTransition.FadeOut].
+ * @param spec animation specification for visibility transitions (e.g. [remoteTween]). Defaults to
+ *   `remoteTween()`.
  * @param animationId non-zero identifier for the animation (-1 for default non-shared transition)
  * @return a [RemoteModifier] that applies [enter] and [exit] transitions
  */
@@ -250,12 +266,17 @@ public fun RemoteModifier.animateEnterExit(
 /**
  * Applies an animation specification for shared bounds and visibility transitions to a component.
  *
- * @param animationId identifier used to match elements for shared transitions (-1 for auto)
- * @param motionSpec animation specification for motion/bounds transitions (e.g. [remoteTween])
- * @param visibilitySpec animation specification for enter/exit visibility transitions
- * @param enter transition effect when component enters the layout
- * @param exit transition effect when component exits the layout
- * @param enabled whether animation transitions are enabled for this component
+ * @param animationId identifier used to match elements for shared transitions (-1 for auto).
+ *   Defaults to `-1`.
+ * @param motionSpec animation specification for motion/bounds transitions (e.g. [remoteTween]).
+ *   Defaults to `remoteTween()`.
+ * @param visibilitySpec animation specification for enter/exit visibility transitions. Defaults to
+ *   `motionSpec`.
+ * @param enter The [RemoteEnterTransition] effect when the component enters the layout. Defaults to
+ *   [RemoteEnterTransition.FadeIn].
+ * @param exit The [RemoteExitTransition] effect when the component exits the layout. Defaults to
+ *   [RemoteExitTransition.FadeOut].
+ * @param enabled whether animation transitions are enabled for this component. Defaults to `true`.
  * @return a [RemoteModifier] that applies the animation specification
  */
 @Stable

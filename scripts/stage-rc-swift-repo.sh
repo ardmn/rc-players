@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage the pure-Swift SwiftPM mirror repository (`yschimke/rc-swift`) into a directory.
+# Stage the source-only SwiftPM mirror repository (`yschimke/rc-swift`) into a directory.
 #
 # Usage:
 #   scripts/stage-rc-swift-repo.sh <output-dir> [profile-json]
@@ -28,10 +28,12 @@ if [ -n "$profile_json" ]; then
 fi
 
 targets=(
+  RcNumerics
   RcNativePlayerCore
   RcNativePlayerUIKit
   RcPlayerAppleFonts
   RcWireOperations
+  RcSwiftRuntime
   RcCreation
   RcCreationFoundation
   RcCreationAppleUI

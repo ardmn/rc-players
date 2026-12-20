@@ -24,6 +24,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedDocument
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
+import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.launch
 
@@ -202,6 +204,31 @@ internal fun rememberRcImages(
       }
   }
   return images
+}
+
+/**
+ * [loaded], with the bitmaps a host set by name ([RcNamedValue.Image]) in place of the document's.
+ * Every draw reads an image id through [get], so whatever draws a bitmap draws the host's. Each
+ * override is decoded once, again only when the host hands over new bytes; bytes that do not decode
+ * leave the document's bitmap drawn.
+ */
+internal class RcHostImages(
+  private val loaded: MutableMap<Int, ImageBitmap>,
+  private val state: RcPlayerState,
+) : MutableMap<Int, ImageBitmap> by loaded {
+  private val decoded = HashMap<Int, Pair<ByteArray, ImageBitmap?>>()
+
+  override fun get(key: Int): ImageBitmap? = hostImage(key) ?: loaded[key]
+
+  override fun containsKey(key: Int): Boolean = hostImage(key) != null || loaded.containsKey(key)
+
+  private fun hostImage(id: Int): ImageBitmap? {
+    val bytes = state.imageOverride(id) ?: return null
+    decoded[id]?.let { (from, image) -> if (from === bytes) return image }
+    val image = runCatching { decodeRcEncodedImage(bytes) }.getOrNull()
+    decoded[id] = bytes to image
+    return image
+  }
 }
 
 /** A document's first images, and the ids among them [RcImageLoader.cached] supplied. */

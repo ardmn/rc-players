@@ -10,6 +10,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.animationSpec
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
+import ee.schimke.composeai.rccreation.compose.state.min
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
 
@@ -174,7 +175,7 @@ public fun RcMinSizeGate(
   val ratio = minWidthDp.toFloat() / minHeightDp.toFloat()
   RemoteBox(modifier = modifier) {
     val size = rememberComponentSize()
-    val gate = size.width.min(size.height * ratio.rf)
+    val gate = min(size.width, size.height * ratio.rf)
     val roomy = gate.isGreaterThanOrEqualTo(minWidthDp.rdp.toPx())
     RemoteAllStatesLayout(roomy) { isRoomy -> content(isRoomy) }
   }

@@ -2,11 +2,15 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.edit.RcTargetProfiles
+import ee.schimke.composeai.rcplayer.edit.adaptTo
+import ee.schimke.composeai.rcplayer.edit.textOnCircleAsGlyphs
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcDraw3
+import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextOnCircle
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -136,6 +140,172 @@ class RcTextOnCircleRenderTest {
     assertEquals(0, inkAnywhere(render(document(center = variable(CENTER_ID)))))
   }
 
+  /**
+   * `rc-player-edit`'s lowering for players with no reader for op 57 lays every glyph where the
+   * operation does: for each alignment and placement, and with every geometry field a variable, the
+   * ink of one is within two pixels of the ink of the other almost everywhere. Kerning between
+   * neighbours is all a glyph at a time cannot carry.
+   */
+  @Test
+  fun glyphsLoweredForAPlayerWithoutTheOperationLandWhereItPutsThem() {
+    val alignments =
+      listOf(
+        RcDrawTextOnCircle.ALIGN_START,
+        RcDrawTextOnCircle.ALIGN_CENTER,
+        RcDrawTextOnCircle.ALIGN_END,
+      )
+    val placements =
+      listOf(RcDrawTextOnCircle.PLACEMENT_OUTSIDE, RcDrawTextOnCircle.PLACEMENT_INSIDE)
+    for (alignment in alignments) {
+      for (placement in placements) {
+        val original = document(alignment = alignment, placement = placement)
+        val lowered = original.textOnCircleAsGlyphs()
+        assertTrue(lowered.operations.none { it is RcDrawTextOnCircle })
+        assertInkMatches(
+          render(original),
+          render(lowered),
+          "alignment $alignment, placement $placement",
+        )
+      }
+    }
+    val variable =
+      document(
+        definitions =
+          listOf(
+            RcFloatConstant(CENTER_ID, RcFloatWord.literal(CENTER)),
+            RcFloatConstant(RADIUS_ID, RcFloatWord.literal(RADIUS - WARP)),
+            RcFloatConstant(ANGLE_ID, RcFloatWord.literal(-90f)),
+            RcFloatConstant(WARP_ID, RcFloatWord.literal(WARP)),
+          ),
+        center = variable(CENTER_ID),
+        radiusWord = variable(RADIUS_ID),
+        startAngle = variable(ANGLE_ID),
+        warpWord = variable(WARP_ID),
+      )
+    assertInkMatches(render(variable), render(variable.textOnCircleAsGlyphs()), "variable geometry")
+  }
+
+  /** The released AndroidX player's profile has no op 57, so [adaptTo] lowers it and it plays. */
+  @Test
+  fun adaptingForTheAndroidXPlayerLowersTheOperation() {
+    val adapted = document().adaptTo(RcTargetProfiles.ANDROIDX)
+    assertTrue(adapted.document.operations.none { it is RcDrawTextOnCircle })
+    assertTrue(adapted.violations.none { "57" in it.toString() || "TextOnCircle" in it.toString() })
+    assertTrue(inkOnRing(render(adapted.document)) > 0)
+  }
+
+  /**
+   * The operation draws nothing at a radius that is not positive, and neither do its glyphs: a
+   * literal one drops the draw, and a variable one, which can cross zero, scales the glyphs away.
+   */
+  @Test
+  fun loweredGlyphsDrawNothingWhereTheRadiusIsNotPositive() {
+    val literal = document(radius = -RADIUS - WARP).textOnCircleAsGlyphs()
+    assertTrue(literal.operations.none { it is RcDrawTextOnCircle || it is RcDrawTextAnchored })
+    assertEquals(0, inkAnywhere(render(literal)))
+    val variable =
+      document(
+        definitions =
+          listOf(
+            RcFloatConstant(RADIUS_ID, RcFloatWord.literal(-RADIUS - WARP)),
+            RcFloatConstant(WARP_ID, RcFloatWord.literal(WARP)),
+          ),
+        radiusWord = variable(RADIUS_ID),
+        warpWord = variable(WARP_ID),
+      )
+    assertEquals(0, inkAnywhere(render(variable)))
+    val lowered = variable.textOnCircleAsGlyphs()
+    assertTrue(lowered.operations.none { it is RcDrawTextOnCircle })
+    assertEquals(0, inkAnywhere(render(lowered)))
+  }
+
+  /** An empty constant string is a draw of nothing: dropped, not left for a player without it. */
+  @Test
+  fun anEmptyStringOnACircleIsDropped() {
+    val lowered = document(text = "").textOnCircleAsGlyphs()
+    assertTrue(lowered.operations.none { it is RcDrawTextOnCircle || it is RcDrawTextAnchored })
+    val adapted = document(text = "").adaptTo(RcTargetProfiles.ANDROIDX)
+    assertTrue(adapted.violations.none { "57" in it.toString() || "TextOnCircle" in it.toString() })
+  }
+
+  /** A string the document computes has no glyphs to split ahead of time: left as it was. */
+  @Test
+  fun aComputedStringIsLeftForTheOperation() {
+    val computed =
+      document().let { doc ->
+        doc.copy(
+          operations =
+            doc.operations.flatMap { op ->
+              // A second definition makes id 7 a variable rather than a constant.
+              if (op is RcTextData) listOf(op, RcTextData(7, "COMPOSE REMOTE")) else listOf(op)
+            },
+        )
+      }
+    assertEquals(computed, computed.textOnCircleAsGlyphs())
+  }
+
+  private fun assertInkMatches(expected: Bitmap, actual: Bitmap, label: String) {
+    val expectedInk = inkAnywhere(expected)
+    assertTrue(expectedInk > 0, "$label: the operation drew nothing")
+    val stray = strayInk(actual, expected)
+    val missing = strayInk(expected, actual)
+    assertTrue(
+      stray <= expectedInk / 10 && missing <= expectedInk / 10,
+      "$label: $stray of the lowered ink is off the operation's, and $missing of its ink is not " +
+        "covered, of $expectedInk",
+    )
+  }
+
+  /** Ink in [bitmap] with no ink in [reference] within two pixels of it. */
+  private fun strayInk(bitmap: Bitmap, reference: Bitmap): Int {
+    var count = 0
+    for (y in 0 until SIZE) {
+      for (x in 0 until SIZE) {
+        if (!isInk(bitmap, x, y)) continue
+        var near = false
+        for (dy in -2..2) {
+          for (dx in -2..2) {
+            val nx = x + dx
+            val ny = y + dy
+            if (nx in 0 until SIZE && ny in 0 until SIZE && isInk(reference, nx, ny)) near = true
+          }
+        }
+        if (!near) count++
+      }
+    }
+    return count
+  }
+
+  @Test
+  fun writesTheGlyphLoweringEvidenceStrip() {
+    // Opt-in like the strip below: -Drc.textOnCircle.out=<abs dir>.
+    val out = System.getProperty("rc.textOnCircle.out") ?: return
+    val directory = java.io.File(out).also { it.mkdirs() }
+    val panels =
+      listOf(
+          document(placement = RcDrawTextOnCircle.PLACEMENT_OUTSIDE),
+          document(
+            placement = RcDrawTextOnCircle.PLACEMENT_INSIDE,
+            startAngle = RcFloatWord.literal(90f),
+          ),
+        )
+        .flatMap { listOf(render(it), render(it.textOnCircleAsGlyphs())) }
+    val strip =
+      Bitmap().apply { allocN32Pixels(SIZE * panels.size + GAP * (panels.size - 1), SIZE) }
+    org.jetbrains.skia.Canvas(strip).apply {
+      clear(0xfff5f5f5.toInt())
+      panels.forEachIndexed { index, panel ->
+        drawImage(
+          org.jetbrains.skia.Image.makeFromBitmap(panel),
+          (index * (SIZE + GAP)).toFloat(),
+          0f,
+        )
+      }
+    }
+    val encoded = checkNotNull(org.jetbrains.skia.Image.makeFromBitmap(strip).encodeToData())
+    java.io.File(directory, "text-on-circle-as-glyphs.png").writeBytes(encoded.bytes)
+  }
+
   @Test
   fun writesTheBeforeAfterEvidenceStrip() {
     // Opt-in, on the `rc.embedded.input` pattern this repo already uses: skipped (as a pass) unless
@@ -216,10 +386,11 @@ class RcTextOnCircleRenderTest {
     radiusWord: RcFloatWord = RcFloatWord.literal(radius),
     startAngle: RcFloatWord = RcFloatWord.literal(-90f),
     warpWord: RcFloatWord = RcFloatWord.literal(warpRadiusOffset),
+    text: String = "REMOTE COMPOSE",
   ): RcDocument {
     val operations = mutableListOf<RcOperation>()
     operations += definitions
-    operations += RcTextData(7, "REMOTE COMPOSE")
+    operations += RcTextData(7, text)
     operations += RcRootLayout(1)
     operations += RcLayoutContent(2)
     operations += RcCanvasLayout(3, 30)

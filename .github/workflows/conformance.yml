@@ -77,6 +77,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"
@@ -98,11 +103,15 @@ jobs:
           echo "golds=$golds" >> "$GITHUB_OUTPUT"
 
       - name: Score
+        env:
+          RC_PLAYER: ${{ matrix.player }}
+          RC_SPEC_DIR: ${{ steps.corpus.outputs.spec }}
+          RC_FILTER: ${{ github.event.inputs.filter }}
         run: |
           ./gradlew --no-daemon :rc-conformance:conformance \
-            -Prc.player=${{ matrix.player }} \
-            -Prc.specDir='${{ steps.corpus.outputs.spec }}' \
-            -Prc.filter='${{ github.event.inputs.filter }}'
+            "-Prc.player=${RC_PLAYER}" \
+            "-Prc.specDir=${RC_SPEC_DIR}" \
+            "-Prc.filter=${RC_FILTER}"
 
       - name: Summarise
         if: always()
@@ -135,7 +144,9 @@ jobs:
     # same native Swift core, and booting, installing and launching a simulator per gold would cost
     # more than the whole rest of this workflow.
     runs-on: macos-26
-    timeout-minutes: 60
+    # The release XCFramework alone takes about half an hour on this runner, before a single gold
+    # is scored, so the scoring budget is what is left of this limit.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,6 +162,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: "true"
@@ -182,11 +198,14 @@ jobs:
         run: scripts/package-macos-player.sh
 
       - name: Score
+        env:
+          RC_SPEC_DIR: ${{ steps.corpus.outputs.spec }}
+          RC_FILTER: ${{ github.event.inputs.filter }}
         run: |
           ./gradlew --no-daemon :rc-conformance:conformance \
             -Prc.player=native-appkit \
-            -Prc.specDir='${{ steps.corpus.outputs.spec }}' \
-            -Prc.filter='${{ github.event.inputs.filter }}'
+            "-Prc.specDir=${RC_SPEC_DIR}" \
+            "-Prc.filter=${RC_FILTER}"
 
       - name: Summarise
         if: always()
@@ -209,9 +228,95 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+  score-gpui:
+    name: Score gpui
+    # The Rust GPUI player, driven as a `--conformance-daemon` subprocess. It runs on Linux with no
+    # GPU: lavapipe (`mesa-vulkan-drivers`) is the software Vulkan adapter its headless wgpu renderer
+    # needs, the same package `rust-gpui.yml` installs for its render check. Without it the daemon
+    # exits with "No usable headless GPU adapter found" and every gold scores zero.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.inputs.spec_ref || 'vendor/androidx-rc-conformance' }}
+          path: conformance-spec
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: "true"
+
+      - name: Install Linux GPUI system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            mesa-vulkan-drivers
+
+      - name: Confirm the corpus is really there
+        id: corpus
+        run: |
+          set -euo pipefail
+          spec="$GITHUB_WORKSPACE/conformance-spec/third_party/rc-conformance-spec/compose/remote/specification/conformance"
+          if [ ! -d "$spec/gold" ]; then
+            echo "::error::no gold corpus at $spec/gold — is vendor/androidx-rc-conformance still carrying it?"
+            exit 1
+          fi
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+
+      # Release, because `:rc-conformance:conformance` prefers `target/release/` when it exists and a
+      # debug renderer is several times slower across 400-odd golds.
+      - name: Build the GPUI conformance worker
+        working-directory: rc-player-gpui
+        run: cargo build --release --locked -p rc-player-gpui-conformance --bin rc-player-gpui-conformance
+
+      - name: Score
+        env:
+          RC_SPEC_DIR: ${{ steps.corpus.outputs.spec }}
+          RC_FILTER: ${{ github.event.inputs.filter }}
+        run: |
+          ./gradlew --no-daemon :rc-conformance:conformance \
+            -Prc.player=gpui \
+            "-Prc.specDir=${RC_SPEC_DIR}" \
+            "-Prc.filter=${RC_FILTER}"
+
+      - name: Summarise
+        if: always()
+        run: |
+          set -euo pipefail
+          card=rc-conformance/build/conformance/scorecard.md
+          if [ -f "$card" ]; then
+            tee -a "$GITHUB_STEP_SUMMARY" < "$card"
+          else
+            echo "The run produced no scorecard — see the job log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: conformance-gpui
+          path: rc-conformance/build/conformance/
+          retention-days: 30
+          if-no-files-found: warn
+
   publish:
     name: Publish the report
-    needs: [score, score-apple]
+    needs: [score, score-apple, score-gpui]
     # `!cancelled()` so a red lane still gets a report — a missing lane is rendered as *not
     # measured*, which is a different statement from a zero and the one the reader needs. A
     # *cancelled* run publishes nothing: it stopped because someone chose to stop it (often for a
@@ -261,9 +366,11 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
 
       - name: Render
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           # The subject lane comes first, and that ordering is what the cross-lane split is computed
@@ -279,9 +386,10 @@ jobs:
             --reference typescript \
             --run-id "$(date -u +%Y-%m-%d)" \
             --commit "${{ github.sha }}" \
-            --ref "${{ github.ref_name }}" \
+            --ref "${REF_NAME}" \
             cmp=artifacts/conformance-cmp/conformance-results.json \
             native-appkit=artifacts/conformance-native-appkit/conformance-results.json \
+            gpui=artifacts/conformance-gpui/conformance-results.json \
             typescript="$spec/results/typescript/conformance-results.json"
           cat report/README.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -319,6 +427,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17.0.21+100000002"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       # The Wasm player (`cmp/`), the vendored TypeScript bundle (`js/`) and the page, in one
       # directory: the page drives both players from the same origin.
@@ -337,7 +450,7 @@ jobs:
     name: Publish the site
     # `compare-site` is listed so its page can be folded in, not because the reports depend on it:
     # `!cancelled()` below still deploys when it failed, and the index then leaves its link out.
-    needs: [score, score-apple, compare-site]
+    needs: [score, score-apple, score-gpui, compare-site]
     # A red lane must not cost the site: the index renders a lane with no results as *not measured*,
     # which is the statement a reader needs, and the other lanes' reports are still worth having.
     # A cancelled run deploys nothing, and branch dispatches stop at the scored artifacts, both as
@@ -383,7 +496,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
 
       - name: Render a report per player
         run: |
@@ -391,7 +504,7 @@ jobs:
           spec="$GITHUB_WORKSPACE/conformance-spec/third_party/rc-conformance-spec/compose/remote/specification/conformance"
           mkdir -p site
           lanes=()
-          for player in cmp native-appkit; do
+          for player in cmp native-appkit gpui; do
             results="artifacts/conformance-$player/conformance-results.json"
             lanes+=("$player=$results")
             # A lane whose job failed has no results file. Skipping the generator here is what makes
@@ -432,17 +545,31 @@ jobs:
           if ! node "$spec/generate-gold-overview.mjs" --out site; then
             echo "::warning::the gold overview failed to render; the index will link a missing page"
           fi
+          # `--pushback` adds the toggles that set aside the failures we push back on and the
+          # accepted platform differences, and the page that explains them; `--golds` is where it
+          # learns which checks are advisory.
           node scripts/conformance-report/render-site-index.mjs \
             --out site \
             --run-id "$(date -u +%Y-%m-%d)" \
             --commit "${{ github.sha }}" \
+            --pushback docs/design/conformance-pushback.json \
+            --golds "$spec" \
             "${lanes[@]}"
+          # The same toggles on the corpus's own pages. Not fatal: they read fine without them.
+          annotate=()
+          for player in cmp native-appkit gpui; do
+            [ -d "site/$player" ] && annotate+=("$player")
+          done
+          if [ "${#annotate[@]}" -gt 0 ] && ! node scripts/conformance-report/annotate-audit-pages.mjs \
+            --site site --pushback docs/design/conformance-pushback.json "${annotate[@]}"; then
+            echo "::warning::the audit pages could not be annotated; they show raw scores only"
+          fi
           # The index is the one page that must exist: without it Pages serves a directory listing.
           test -f site/index.html
           du -sh site
 
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
       - id: deploy

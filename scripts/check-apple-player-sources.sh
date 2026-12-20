@@ -24,7 +24,10 @@ text = project.read_text()
 
 # The SwiftPM targets the app compiles from source. `RcComposePlayer` is the Kotlin framework and
 # the CLI / test targets are not part of the app.
-targets = ["RcComposePlayerSwiftUI", "RcNativePlayerCore", "RcNativePlayerUIKit", "RcPlayerAppleFonts"]
+targets = [
+    "RcComposePlayerSwiftUI", "RcNativePlayerCore", "RcNativePlayerUIKit", "RcNumerics",
+    "RcPlayerAppleFonts",
+]
 
 # A file whose first line is one of these guards is empty on iOS, so the app need not list it.
 macos_only = (

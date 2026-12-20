@@ -19,9 +19,14 @@ package ee.schimke.composeai.rccreation.compose.action
 import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteActionData
 import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteBoolean
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteEnum
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteInt
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteString
 import ee.schimke.composeai.rccreation.compose.state.MutableRemoteValue
+import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
+import ee.schimke.composeai.rccreation.compose.state.RemoteEnum
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
@@ -90,18 +95,70 @@ internal data class ValueFloatChangeAction(
 }
 
 /**
- * Creates an [RemoteAction] that updates the value of a [MutableRemoteValue] to a new
- * [RemoteValue].
+ * Creates a [RemoteAction] that updates the value of a [MutableRemoteInt] to [updatedValue].
  *
- * Example of toggling a [MutableRemoteValue] boolean value on click:
- *
- * @sample ee.schimke.composeai.rccreation.compose.samples.ClickableValueChangeSample
- * @param remoteValue The mutable remote value to be updated.
- * @param updatedValue The new remote value to apply.
- * @return An [RemoteAction] representing the value change.
+ * @param remoteValue The mutable remote integer to be updated.
+ * @param updatedValue The new remote integer value to apply.
+ * @return A [RemoteAction] representing the value change.
  */
 @Stable
-public fun <T> valueChangeAction(
-    remoteValue: MutableRemoteValue<T>,
-    updatedValue: RemoteValue<T>,
+public fun valueChangeAction(
+    remoteValue: MutableRemoteInt,
+    updatedValue: RemoteInt,
+): RemoteAction = ValueChangeAction(remoteValue, updatedValue)
+
+/**
+ * Creates a [RemoteAction] that updates the value of a [MutableRemoteFloat] to [updatedValue].
+ *
+ * @param remoteValue The mutable remote float to be updated.
+ * @param updatedValue The new remote float value to apply.
+ * @return A [RemoteAction] representing the value change.
+ */
+@Stable
+public fun valueChangeAction(
+    remoteValue: MutableRemoteFloat,
+    updatedValue: RemoteFloat,
+): RemoteAction = ValueChangeAction(remoteValue, updatedValue)
+
+/**
+ * Creates a [RemoteAction] that updates the value of a [MutableRemoteString] to [updatedValue].
+ *
+ * @param remoteValue The mutable remote string to be updated.
+ * @param updatedValue The new remote string value to apply.
+ * @return A [RemoteAction] representing the value change.
+ */
+@Stable
+public fun valueChangeAction(
+    remoteValue: MutableRemoteString,
+    updatedValue: RemoteString,
+): RemoteAction = ValueChangeAction(remoteValue, updatedValue)
+
+/**
+ * Creates a [RemoteAction] that updates the value of a [MutableRemoteBoolean] to [updatedValue].
+ *
+ * Example of toggling a [MutableRemoteBoolean] value on click:
+ *
+ * @sample ee.schimke.composeai.rccreation.compose.samples.ClickableValueChangeSample
+ * @param remoteValue The mutable remote boolean to be updated.
+ * @param updatedValue The new remote boolean value to apply.
+ * @return A [RemoteAction] representing the value change.
+ */
+@Stable
+public fun valueChangeAction(
+    remoteValue: MutableRemoteBoolean,
+    updatedValue: RemoteBoolean,
+): RemoteAction = ValueChangeAction(remoteValue, updatedValue)
+
+/**
+ * Creates a [RemoteAction] that updates the value of a [MutableRemoteEnum] to [updatedValue].
+ *
+ * @param T The enum type.
+ * @param remoteValue The mutable remote enum to be updated.
+ * @param updatedValue The new remote enum value to apply.
+ * @return A [RemoteAction] representing the value change.
+ */
+@Stable
+public fun <T : Enum<T>> valueChangeAction(
+    remoteValue: MutableRemoteEnum<T>,
+    updatedValue: RemoteEnum<T>,
 ): RemoteAction = ValueChangeAction(remoteValue, updatedValue)

@@ -473,6 +473,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     timeSeconds: TimeInterval = 0,
     wallClock: NativeSwiftWallClock = .capture,
     downloadedFonts: [String: RemoteComposeDownloadedFont] = [:],
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     executionLimits: RemoteComposeNativeExecutionLimits = .init()
   ) throws -> Data {
     guard pixelWidth > 0, pixelHeight > 0 else {
@@ -482,6 +483,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let scale = density.isFinite && density > 0 ? density : 1
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    session.setDefaultMeasureVersion(defaultMeasureVersion)
     session.setRequestedTheme(theme)
     // Density stays at the player's own 1.0 (points are dp); only the text multiplier moves.
     session.setHostDensity(1, fontScale: fontScale)
@@ -556,6 +558,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     compatibility: NativeMacCompatibility = .compatible,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
     clock: any RemoteComposeNativePlayerClock = RemoteComposeNativeSystemClock(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
     hapticHandler: ((Int) -> Void)? = nil,
     inputs: NativeSwiftInputConfiguration? = nil,
@@ -565,6 +568,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    session.setDefaultMeasureVersion(defaultMeasureVersion)
     let wallClock = clock.wallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
     let report = try NativeMacPolicy.evaluate(
@@ -596,7 +600,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     steps: [NativeMacInputStep] = [],
     conformanceFontName: String? = nil,
     particleSession: NativeSwiftDocumentSession? = nil,
-    firstPaintTime: TimeInterval? = nil
+    firstPaintTime: TimeInterval? = nil,
+    density: CGFloat = 1,
+    paints: Int = 1
   ) throws -> NativeMacRenderedFrame {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     // A conformance capture has to answer the probes of documents with no RootLayout, data-only or
@@ -604,6 +610,10 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let session = try NativeSwiftDocumentSession.open(
       data: data, toleratingRootlessData: true)
     session.setRequestedTheme(theme)
+    // A capture at an Android density: the document's `ID_DENSITY` reads it, and a
+    // `DENSITY_BEHAVIOR_DP` document's dp-typed geometry is laid out with it (`layoutDensity`).
+    let layoutDensity = density.isFinite && density > 0 ? density : 1
+    session.setHostDensity(Float(layoutDensity))
     // Each frame opens a fresh session, which would take this frame as the first paint and hold a
     // marquee still; the batch names the instant its warm-up paints ran at instead.
     if let firstPaintTime { session.setFirstPaintTime(firstPaintTime) }
@@ -624,6 +634,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       fonts: fonts,
       conformanceFontName: conformanceFontName,
       onEvent: { hostActionSummaries.append(nativeEventSummary($0)) }, onDiagnostics: { _ in }, onError: { _ in })
+    player.layoutDensity = layoutDensity
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
     let frame = NSRect(origin: .zero, size: initialSize)
@@ -658,6 +669,15 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     if !steps.isEmpty {
       // Re-resolve after the gestures and lay out again: a gesture changes the document's state, and
       // the frame a check is bound to has to show the result rather than the state it started in.
+      try player.refresh(timeSeconds: timeSeconds, wallClock: wallClock)
+      player.layoutSubtreeIfNeeded()
+    }
+    // The reference harness paints a `paint` step's frames at one instant, and AndroidX's
+    // `RunActionOperation` runs its actions on each of those paints. The view has painted the
+    // instant once by here: at the first snapshot when nothing was driven, else at the refresh
+    // after the gestures. Each further paint runs them again.
+    if paints > 1 {
+      for _ in 1..<paints { try session.repaint(timeSeconds: timeSeconds) }
       try player.refresh(timeSeconds: timeSeconds, wallClock: wallClock)
       player.layoutSubtreeIfNeeded()
     }
@@ -799,6 +819,12 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     NativeSwiftWireOpcode.animatedFloat: ["FloatExpression", "AnimatedFloat"],
     NativeSwiftWireOpcode.modifierMultiClick: ["MultiClickModifier", "ModifierMultiClick"],
     NativeSwiftWireOpcode.layoutCustom: ["Custom", "LayoutCustom"],
+    NativeSwiftWireOpcode.modifierPropertyBundle: [
+      "PropertyBundleModifierOperation", "ModifierPropertyBundle",
+    ],
+    NativeSwiftWireOpcode.propertyBundleLookup: [
+      "PropertyBundleLookupOperation", "PropertyBundleLookup",
+    ],
     NativeSwiftWireOpcode.dataBitmap: ["BitmapData", "DataBitmap"],
     NativeSwiftWireOpcode.dataText: ["TextData", "DataText"],
     NativeSwiftWireOpcode.rootContentDescription: ["RootContentDescription"],
@@ -1365,6 +1391,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     title: String,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     downloadableFontResolver: (any RemoteComposeDownloadableFontResolving)? = nil,
     resourceResolver: (any RemoteComposeNativeResourceResolving)? = RemoteComposeNativeURLSessionResourceResolver.shared,
     onFontFallback: @escaping (String) -> Void = { _ in },
@@ -1375,6 +1402,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     try await openNative(
       data: data, title: title, compatibility: compatibility,
       executionLimits: executionLimits,
+      defaultMeasureVersion: defaultMeasureVersion,
       downloadableFontResolver: downloadableFontResolver,
       resourceResolver: resourceResolver,
       onFontFallback: onFontFallback,
@@ -1415,6 +1443,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     title: String,
     compatibility: NativeMacCompatibility,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     width: CGFloat? = nil,
     height: CGFloat? = nil,
     opaque: Bool = true,
@@ -1430,6 +1459,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) async throws {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
+    session.setDefaultMeasureVersion(defaultMeasureVersion)
     let clock = RemoteComposeNativeSystemClock()
     let wallClock = clock.wallClock()
     let snapshot = try session.snapshot(timeSeconds: 0, wallClock: wallClock)
@@ -1447,7 +1477,9 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     }
     var resolvedImages: [Int: Data] = [:]
     var resourceBytes = 0
-    for image in snapshot.images {
+    // A blank bitmap (`ENCODING_EMPTY`) has nothing to resolve: the canvas creates it when a
+    // `DrawToBitmap` first draws into it.
+    for image in snapshot.images where image.encoding != NativeSwiftBitmapEncoding.empty {
       try Task.checkCancellation()
       let bytes: Data
       if image.encoding == NativeSwiftBitmapEncoding.inline {
@@ -1679,6 +1711,27 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// core's resource budget counts it.
   private let offscreenTargets = NativeOffscreenTargets()
   private var component: NativeMacComponentView!
+  /// The Android density dp-typed geometry lays out at; 1 (points are dp) unless a host replaying
+  /// Android-authored content, such as the conformance capture, says otherwise.
+  var layoutDensity: CGFloat = 1 {
+    didSet {
+      guard layoutDensity != oldValue else { return }
+      component?.layoutContext = layoutContext
+    }
+  }
+
+  /// `NativeDensityPolicy`'s scales (a UIKit-only type) at `layoutDensity`: a `DENSITY_BEHAVIOR_DP`
+  /// document's dimensions, padding, spacing and offsets multiply by the density, a `widthIn` bound
+  /// does unless the document is PIXELS, and at the default density every document lays out as
+  /// before.
+  private var layoutContext: NativeLayoutContext {
+    let behavior = snapshot.densityBehavior
+    return NativeLayoutContext(
+      layoutDensityScale: layoutDensity,
+      layoutUnitScale: behavior == NativeSwiftDensityBehavior.dp ? layoutDensity : 1,
+      dimensionConstraintScale: behavior == NativeSwiftDensityBehavior.pixels ? 1 : layoutDensity,
+      honoursMeasureVersion: true)
+  }
   /// The outgoing StateLayout branch during a native transition. AppKit owns the interpolation here
   /// — this is intentionally a view transition, not a second implementation of Android's layout
   /// animator.
@@ -1692,6 +1745,21 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// clock, with whatever the process clock says.
   private var snapshotTimeSeconds: TimeInterval
   private var snapshotWallClock: NativeSwiftWallClock?
+  /// The exits a compositional container's layout starts on a child it hides, which the `tree`
+  /// probe reports as the reference does; see `NativeSwiftLayoutExitTracker`.
+  private var layoutExits = NativeSwiftLayoutExitTracker()
+
+  /// Records how a compositional container's layout left component `componentID` — displayed, or
+  /// hidden by the container (`isOverriddenGone`) or by its own visibility — at the instant the
+  /// installed snapshot was resolved.
+  func recordLayoutVisibility(
+    componentID: Int, isDisplayed: Bool, isOverriddenGone: Bool,
+    spec: NativeSwiftAnimationSpec?, specID: Int?
+  ) {
+    layoutExits.observe(
+      id: componentID, isDisplayed: isDisplayed, isOverriddenGone: isOverriddenGone, spec: spec,
+      specID: specID, timeSeconds: snapshotTimeSeconds)
+  }
 
   /// The active document component tree, for the conformance corpus's `tree` probe.
   ///
@@ -1709,36 +1777,48 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   func layoutTree() -> [[String: Any]] {
     var nodes: [[String: Any]] = []
     func walk(
-      _ view: NativeMacComponentView, depth: Int, parentPadding: MacInsets, parentShift: CGFloat
+      _ view: NativeMacComponentView, depth: Int, parentPadding: MacInsets, parentShift: CGFloat,
+      ancestorIsGone: Bool, ancestorIsInvisible: Bool
     ) {
       let kind = view.node.componentKind
       let named = !kind.isEmpty
       var childDepth = depth
+      // The effective visibility, not the document's: a container that collapsed this child away
+      // — or a state layout that is showing another branch — has hidden it, and the corpus reads
+      // that as GONE. Taking the document's own field reported a dropped child as VISIBLE while
+      // its pixels were absent, which is exactly the disagreement the tree channel exists to
+      // catch. An ancestor's counts too, as `Component.isGone` / `isInvisible` combine
+      // `mAncestorVisibility`: a box inside an invisible one is INVISIBLE, inside a gone one GONE.
+      // The visibility is the one the reference reports (`mVisibility`), which an exit keeps
+      // VISIBLE until it is over, rather than the one this view lays out and draws with.
+      // A child its container's layout has just hidden — a FitBox alternative given up — is
+      // still playing its exit in the reference, VISIBLE at the frame it was last laid out at,
+      // which a hidden view keeps.
+      let isPlayingLayoutExit =
+        view.isHidden
+        && layoutExits.isExiting(id: view.node.componentID, atSeconds: snapshotTimeSeconds)
+      let gone =
+        ancestorIsGone || (view.isHidden && !isPlayingLayoutExit)
+        || (view.node.presentedVisibility == NativeSwiftVisibility.gone
+          && !view.ignoresOwnVisibility)
+      let invisible =
+        !gone
+        && (ancestorIsInvisible
+          || (view.node.presentedVisibility == NativeSwiftVisibility.invisible
+            && !view.ignoresOwnVisibility))
       if named {
         let frame = view.frame
-        // The effective visibility, not the document's: a container that collapsed this child away
-        // — or a state layout that is showing another branch — has hidden it, and the corpus reads
-        // that as GONE. Taking the document's own field reported a dropped child as VISIBLE while
-        // its pixels were absent, which is exactly the disagreement the tree channel exists to
-        // catch.
-        let gone =
-           view.isHidden
-             || (view.node.visibility == NativeSwiftVisibility.gone && !view.ignoresOwnVisibility)
         var entry: [String: Any] = [
           "id": view.node.componentID,
           "kind": kind,
           "x": Double(
-            frame.origin.x - parentPadding.left - CGFloat(view.node.offsetX) - parentShift),
-          "y": Double(frame.origin.y - parentPadding.top - CGFloat(view.node.offsetY)),
+            frame.origin.x - parentPadding.left - view.placedOffset.x - parentShift),
+          "y": Double(frame.origin.y - parentPadding.top - view.placedOffset.y),
           "width": Double(frame.size.width),
           "height": Double(frame.size.height),
           "depth": depth,
           "isGone": gone,
-          "visibility": gone
-             ? "GONE"
-              : (view.node.visibility == NativeSwiftVisibility.invisible
-                && !view.ignoresOwnVisibility
-                ? "INVISIBLE" : "VISIBLE"),
+          "visibility": gone ? "GONE" : (invisible ? "INVISIBLE" : "VISIBLE"),
         ]
         // §4.3 reports the paint translation on the scrolled component, while its children keep
         // their layout positions. Zero is omitted rather than serialized as a meaningless field.
@@ -1766,10 +1846,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       // already carry the slide, so only the direct children take it back out.
       let shift = view.node.marquee != nil && view.node.kind != .text ? view.marqueeOffset : 0
       for child in view.componentChildren {
-        walk(child, depth: childDepth, parentPadding: padding, parentShift: shift)
+        walk(
+          child, depth: childDepth, parentPadding: padding, parentShift: shift,
+          ancestorIsGone: gone, ancestorIsInvisible: invisible)
       }
     }
-    walk(component, depth: 0, parentPadding: MacInsets.zero, parentShift: 0)
+    walk(
+      component, depth: 0, parentPadding: MacInsets.zero, parentShift: 0, ancestorIsGone: false,
+      ancestorIsInvisible: false)
     // §4.3: nodes are sorted by component id ascending, which puts a node after all its descendants.
     return nodes.sorted { ($0["id"] as? Int ?? 0) < ($1["id"] as? Int ?? 0) }
   }
@@ -1809,7 +1893,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     self.fonts = fonts
     self.conformanceFontName = conformanceFontName
     images = try Dictionary(
-      uniqueKeysWithValues: snapshot.images.map { resource in
+      uniqueKeysWithValues: snapshot.images.filter {
+        $0.encoding != NativeSwiftBitmapEncoding.empty
+      }.map { resource in
         let bytes = resolvedImages[resource.id]
           ?? (resource.encoding == NativeSwiftBitmapEncoding.inline ? resource.data : nil)
         guard let bytes, let image = NSImage(data: bytes)
@@ -1955,23 +2041,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
 
   /// The component a point lands on, for the conformance lane's input steps.
   ///
-  /// Walks outwards from the deepest view under the point: the first component that *accepts* this
-  /// gesture is the one the reference would have delivered to, and one that merely contains the point
-  /// is not.
+  /// The topmost component whose handler for this gesture answers at the point, children before
+  /// their parent: one that merely contains the point, or answers another gesture there, is not the
+  /// one the reference would have delivered to.
   func gestureTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    // `point` is in this view's (document) coordinates; `hitTest` wants its superview's, and the
-    // flip between them is the difference between a click landing and missing by a mirrored y.
-    let hitPoint = superview.map { convert(point, to: $0) } ?? point
-    var view: NSView? = hitTest(hitPoint)
-    while let current = view {
-      if let component = current as? NativeMacComponentView,
-        component.node.supportedGestures.contains(kind)
-      {
-        return component.node.componentID
-      }
-      view = current.superview
-    }
-    return nil
+    // The root component's superview is this view, so the point is already in its terms.
+    component?.pressTarget(at: point, for: kind)
   }
 
   /// The innermost scrolled component under a document-space point. Scroll handling belongs to the
@@ -2027,6 +2102,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
+    component.layoutContext = layoutContext
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2155,8 +2231,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   override func layout() {
     super.layout()
     component.frame = bounds
-    // A scroll's extents exist only once its children are arranged in this pass.
-    if !snapshot.measuredScrolls.isEmpty { component.layoutSubtreeIfNeeded() }
+    // A bound component's size and position, and a scroll's extents, exist only once the tree is
+    // arranged in this pass; measured before it, a first frame publishes every position as 0.
+    if !snapshot.boundComponents.isEmpty { component.layoutSubtreeIfNeeded() }
     refineBoundGeometry()
   }
 
@@ -2612,6 +2689,35 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Whether the marquee can sweep and its content overflows, so it moves and needs frames.
   private var marqueeMoves = false
   private(set) var componentChildren: [NativeMacComponentView]
+  /// The scales this component lays out with, handed down the tree by the document view: document
+  /// units, left to right, at the document view's `layoutDensity`.
+  var layoutContext = NativeLayoutContext(honoursMeasureVersion: true) {
+    didSet {
+      guard layoutContext != oldValue else { return }
+      componentChildren.forEach { $0.layoutContext = layoutContext }
+      layoutCache.removeAll()
+      autosizedTexts.removeAll(keepingCapacity: true)
+      // A dp-typed literal font size scales with the density as padding does; the labels were
+      // configured before this view knew its context.
+      for (label, text) in zip(labels, Self.labelTexts(for: node)) where text.autosize == nil {
+        let size = Self.fontSize(of: text, densityScale: layoutContext.layoutUnitScale)
+        if let font = label.font, font.pointSize != size {
+          label.font = Self.resized(font, to: size)
+        }
+      }
+      needsLayout = true
+    }
+  }
+
+  /// The offset modifier as the parent's arrangement applied it to this view's frame: at the
+  /// density under version 5 (`OffsetModifierOperation` multiplies by it in a DP document), in
+  /// document units before that. Published positions take it back out.
+  var placedOffset: CGPoint {
+    let scale =
+      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
+      ? layoutContext.layoutUnitScale : layoutContext.documentScale
+    return CGPoint(x: CGFloat(node.offsetX) * scale, y: CGFloat(node.offsetY) * scale)
+  }
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
@@ -2739,7 +2845,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     canvas?.update(commands: Self.canvasCommands(for: next))
     for (label, text) in zip(labels, Self.labelTexts(for: next)) {
       Self.configure(
-        label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName)
+        label, text: text, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        densityScale: layoutContext.layoutUnitScale)
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
       Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
@@ -2779,11 +2886,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           continue
         }
       }
-      next.append(
-        NativeMacComponentView(
-          node: childNode, images: images, fontNames: fontNames,
-          conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
-          onGesture: onGesture))
+      let child = NativeMacComponentView(
+        node: childNode, images: images, fontNames: fontNames,
+        conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
+        onGesture: onGesture)
+      child.layoutContext = layoutContext
+      next.append(child)
     }
     componentChildren = next
     if next.count == previous.count, zip(next, previous).allSatisfy({ $0 === $1 }) { return }
@@ -2885,8 +2993,60 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     NSFont(descriptor: font.fontDescriptor, size: size) ?? font
   }
 
+  /// The block an autosize candidate takes: TextKit breaks the lines, and the block is measured
+  /// from them the way the reference's text layout reports one.
+  ///
+  /// Each line is as wide as its glyphs without the whitespace it ends at, as a wrapped Android
+  /// line's width leaves out the space it broke after; TextKit's used rect keeps that space and,
+  /// once a line is that wide, reports the whole container (`core_text_autosize_multiline`'s four
+  /// lines are 198 wide in a 200 box, not 200). The height is the font's own line height per line,
+  /// unrounded: TextKit rounds each line fragment up to a whole point, which turned down every
+  /// half-point candidate (`core_text_autosize_min_clamped`'s two 14.5-point lines are 29, which
+  /// fits 30, where TextKit's 15-point fragments made 30, which does not).
+  private static func autosizeBlockSize(
+    _ text: NativeSwiftTextSnapshot, font: NSFont, maxWidth: CGFloat, maximumLines: Int
+  ) -> CGSize {
+    guard maxWidth > 0 else { return .zero }
+    let storage = NSTextStorage(string: text.value, attributes: [.font: font])
+    let manager = NSLayoutManager()
+    let container = NSTextContainer(
+      size: CGSize(width: maxWidth, height: .greatestFiniteMagnitude))
+    container.lineFragmentPadding = 0
+    container.maximumNumberOfLines = maximumLines
+    container.lineBreakMode = lineBreakMode(overflow: text.overflow, maximumLines: 1)
+    if maximumLines != 1, NativeTextPolicy.lineBreak(overflow: text.overflow) == .clip {
+      container.lineBreakMode = .byWordWrapping
+    }
+    manager.addTextContainer(container)
+    storage.addLayoutManager(manager)
+    manager.ensureLayout(for: container)
+    let characters = storage.string as NSString
+    var lines = 0
+    var width: CGFloat = 0
+    manager.enumerateLineFragments(
+      forGlyphRange: manager.glyphRange(for: container)
+    ) { _, _, _, glyphRange, _ in
+      lines += 1
+      var characterRange = manager.characterRange(
+        forGlyphRange: glyphRange, actualGlyphRange: nil)
+      while characterRange.length > 0,
+        let scalar = UnicodeScalar(
+          characters.character(at: characterRange.location + characterRange.length - 1)),
+        CharacterSet.whitespacesAndNewlines.contains(scalar)
+      {
+        characterRange.length -= 1
+      }
+      guard characterRange.length > 0 else { return }
+      let visibleGlyphs = manager.glyphRange(
+        forCharacterRange: characterRange, actualCharacterRange: nil)
+      width = max(width, manager.boundingRect(forGlyphRange: visibleGlyphs, in: container).width)
+    }
+    let lineHeight = font.ascender - font.descender + font.leading
+    return CGSize(width: min(width, maxWidth), height: CGFloat(lines) * lineHeight)
+  }
+
   /// `CoreText` autosize within `available`: the font size `NativeSwiftTextAutosize.fontSize`
-  /// chooses, testing each candidate with TextKit's own layout, and the block it takes.
+  /// chooses, testing each candidate with TextKit's own line breaking, and the block it takes.
   ///
   /// The candidate block is the declared `maxLines` of text, whatever the overflow, as the
   /// reference measures it; it fits when it is strictly shorter than the space. The size is not
@@ -2899,7 +3059,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let font = label.font else { return nil }
     let lineCap = text.maximumLines == Int.max ? 0 : text.maximumLines
     func block(_ size: Float) -> CGSize {
-      textLayoutSize(
+      autosizeBlockSize(
         text, font: resized(font, to: CGFloat(size)), maxWidth: available.width,
         maximumLines: lineCap)
     }
@@ -2978,18 +3138,38 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return nil
   }
 
+  /// - Parameters:
+  ///   - parentPadding: the inset the parent placed this component against, which its reported
+  ///     position takes back out, as `layoutTree` does: `POS_X`/`POS_Y` publish what the layout
+  ///     manager assigned, and padding and offset are modifier translation.
+  ///   - root: the view whose coordinates `POS_ROOT_X`/`POS_ROOT_Y` are in; the top component.
+  ///   - parentShift: a moving container marquee's slide, which it adds to its children's frames
+  ///     but the reference applies at paint time, so `POS_X` takes it back out as `layoutTree` does.
   func collectMeasuredSizes(
     of wanted: Set<Int>, into result: inout [Int: NativeSwiftMeasuredSize],
-    inherited: CGSize? = nil
+    inherited: CGSize? = nil, parentPadding: MacInsets = .zero, root: NSView? = nil,
+    parentShift: CGFloat = 0
   ) {
+    let root = root ?? self
     let measurable = bounds.size == .zero ? inherited : bounds.size
     if wanted.contains(node.componentID), let measurable {
+      let rootOrigin = convert(CGPoint.zero, to: root)
       result[node.componentID] = NativeSwiftMeasuredSize(
         width: Float(measurable.width), height: Float(measurable.height),
-        scroll: scrollMeasurement)
+        scroll: scrollMeasurement,
+        position: NativeSwiftPoint(
+          x: Float(frame.origin.x - parentPadding.left - placedOffset.x - parentShift),
+          y: Float(frame.origin.y - parentPadding.top - placedOffset.y)),
+        rootPosition: NativeSwiftPoint(x: Float(rootOrigin.x), y: Float(rootOrigin.y)))
     }
+    // A structural wrapper carries no padding of its own; its children sit against the nearest
+    // named ancestor's, as the tree dump reads them.
+    let padding = node.componentKind.isEmpty ? parentPadding : insets
+    let shift = node.marquee != nil && node.kind != .text ? marqueeOffset : 0
     for child in componentChildren {
-      child.collectMeasuredSizes(of: wanted, into: &result, inherited: measurable)
+      child.collectMeasuredSizes(
+        of: wanted, into: &result, inherited: measurable, parentPadding: padding, root: root,
+        parentShift: shift)
     }
   }
 
@@ -3176,11 +3356,57 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) else { return nil }
-    for child in componentChildren.reversed() {
+    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    else { return nil }
+    for child in childrenInHitOrder.reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
-    return node.supportedGestures.isEmpty ? nil : self
+    return answersPress(nil, at: local) ? self : nil
+  }
+
+  /// The component whose `kind` handler a press at `point`, in the superview's coordinates, goes
+  /// to: the topmost child that takes it, else this component when one of its own `kind` handlers
+  /// answers there (`NativeSwiftPressRegion`). A component is entered where its box or any of its
+  /// handlers' regions is, since an offset before a handler can carry it outside the box.
+  func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
+    let local = superview.map { convert(point, from: $0) } ?? point
+    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    else { return nil }
+    for child in childrenInHitOrder.reversed() {
+      if let target = child.pressTarget(at: local, for: kind) { return target }
+    }
+    return answersPress(kind, at: local) ? node.componentID : nil
+  }
+
+  /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
+  /// breaking ties (`LayoutComponent.stableSortByZIndex`).
+  private var childrenInHitOrder: [NativeMacComponentView] {
+    guard componentChildren.contains(where: { $0.node.zIndex != 0 }) else {
+      return componentChildren
+    }
+    return componentChildren.enumerated().sorted {
+      ($0.element.node.zIndex, $0.offset) < ($1.element.node.zIndex, $1.offset)
+    }.map(\.element)
+  }
+
+  /// Whether a handler of `kind` this component has, or any of its handlers when `kind` is nil,
+  /// answers at `local`, a point in this view's coordinates. The regions are relative to the layout
+  /// box, which this view's frame has moved by the placed offset.
+  private func answersPress(_ kind: NativeSwiftGestureKind?, at local: CGPoint) -> Bool {
+    let supported = node.supportedGestures
+    guard !supported.isEmpty else { return false }
+    let offset = placedOffset
+    let scale =
+      NativeLayoutEngine(context: layoutContext).usesCompositionalMeasure(layoutNode)
+      ? layoutContext.layoutUnitScale : layoutContext.documentScale
+    let x = Float(local.x + offset.x)
+    let y = Float(local.y + offset.y)
+    return node.pressRegions.contains { region in
+      (kind.map { region.gesture == $0 } ?? true) && supported.contains(region.gesture)
+        && region.contains(
+          x: x, y: y, width: Float(bounds.width), height: Float(bounds.height),
+          scale: Float(scale), chain: layoutChainFrames)
+    }
   }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -3227,6 +3453,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   override func layout() {
     super.layout()
     if node.cornerRadius > 0 { applyCornerRadius() }
+    // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
+    // units and left to right, and this view only writes the result onto its children. Arranged
+    // first, because under measure version 5 it also says where this component's content box is.
+    let arrangement =
+      isStructural
+      ? nil
+      : NativeLayoutEngine(context: layoutContext).arrange(self, in: bounds)
+    layoutContentFrame = arrangement?.contentFrame
+    layoutChainFrames = arrangement?.chainFrames
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
@@ -3258,10 +3493,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         // The field draws its text inset by its cell's padding, so it is widened by that much
         // either side and the glyphs start where the measured box does.
         let inset = Self.labelInset
-        let height = min(
+        let measured =
           node.text.map { Self.measuredText(label, text: $0, maxWidth: content.width).height }
-            ?? label.intrinsicContentSize.height,
-          content.height)
+          ?? label.intrinsicContentSize.height
+        // An autosized block is sized with unrounded line heights (`autosizeBlockSize`) and TextKit
+        // rounds each line up, so clamping a block of several lines to the box would drop its last
+        // line. One line is never dropped, and growing its field would move it down.
+        // TextKit's rounded single line can stand a few points taller than the font's own line,
+        // so a block counts as several lines only past one and a half of them.
+        let lineHeight = label.font.map { $0.ascender - $0.descender + $0.leading } ?? 0
+        let keepsEveryLine =
+          node.text?.autosize != nil && lineHeight > 0 && measured > lineHeight * 1.5
+        // The field grows only by TextKit's rounding of the lines that fit the box, never to lines
+        // past them: a block clipped to `maxLines` would otherwise paint its overflow below the box.
+        let fittingLines = keepsEveryLine ? max(floor(content.height / lineHeight + 0.001), 1) : 0
+        let height =
+          keepsEveryLine
+          ? min(measured, max(content.height, fittingLines * ceil(lineHeight)))
+          : min(measured, content.height)
         if let marquee = node.marquee {
           // A marquee measures its content unbounded along x and slides it under the component's
           // clip, by the distance the content and its spacing overrun the box
@@ -3285,9 +3534,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         }
       }
     }
-    // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, in document
-    // units and left to right, and this view only writes the result onto its children.
-    apply(NativeLayoutEngine().arrange(self, in: bounds))
+    if let arrangement { apply(arrangement) }
     applyContainerMarquee()
   }
 
@@ -3366,7 +3613,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Writes an arrangement the engine produced for this container onto its children.
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
     scrollMeasurement = arrangement.scrollMeasurement
+    let document = documentView
     for change in arrangement.visibilityChanges {
+      if change.isCompositional, let document {
+        let node = change.item.node
+        document.recordLayoutVisibility(
+          componentID: node.componentID, isDisplayed: !change.isHidden,
+          isOverriddenGone: change.isOverriddenGone, spec: node.animationSpec,
+          specID: node.animationSpecID)
+      }
       change.item.isHidden = change.isHidden
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
@@ -3408,10 +3663,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// This component's padding, which the tree dump takes back out of its children's positions
   /// (§2.7: padding is modifier translation, not the layout manager's assignment).
   var insets: MacInsets {
-    MacInsets(
+    if let content = layoutContentFrame {
+      return MacInsets(
+        top: content.minY, left: content.minX, bottom: bounds.height - content.maxY,
+        right: bounds.width - content.maxX)
+    }
+    return MacInsets(
       top: CGFloat(node.paddingTop), left: CGFloat(node.paddingLeft),
       bottom: CGFloat(node.paddingBottom), right: CGFloat(node.paddingRight))
   }
+  /// Where measure version 5's modifier chain put this component's content, from its last layout;
+  /// nil under an earlier version, where the content box is the bounds less the padding.
+  private var layoutContentFrame: CGRect?
+  /// Where each element of measure version 5's modifier chain sat at the last layout, for the press
+  /// regions; nil under an earlier version, where the padding insets place them.
+  private var layoutChainFrames: NativeSwiftChainFrames?
   private var contentRect: CGRect {
     CGRect(
       x: insets.left, y: insets.top, width: max(bounds.width - insets.left - insets.right, 0),
@@ -3428,18 +3694,24 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return label
   }
 
+  /// A label's point size. A dp-typed literal (`sizeIsDensityTyped`) resolves at `densityScale`,
+  /// the scale the host lays dp-typed padding out at: 1 normally, since AppKit points are this
+  /// player's dp, and the capture density for a conformance capture of a DP document.
+  private static func fontSize(of text: NativeSwiftTextSnapshot, densityScale: CGFloat) -> CGFloat
+  {
+    max(CGFloat(text.size) * (text.sizeIsDensityTyped ? densityScale : 1), 1)
+  }
+
   /// Everything a label takes from its text snapshot, for a new label and an updated one alike.
   /// Each property is written only when it differs, so an unchanged label is not redisplayed.
   private static func configure(
     _ label: NSTextField, text: NativeSwiftTextSnapshot, fontNames: [Int: String],
-    conformanceFontName: String?
+    conformanceFontName: String?, densityScale: CGFloat = 1
   ) {
     if !NativeRedrawEquality.same(label.stringValue, text.value) {
       label.stringValue = text.value
     }
-    // A dp-typed size (`sizeIsDensityTyped`) needs no scaling here: AppKit points are this
-    // player's dp, so dp-typed values resolve at density 1, as its padding does.
-    let size = max(CGFloat(text.size), 1)
+    let size = fontSize(of: text, densityScale: densityScale)
     let weight = NSFont.Weight(rawValue: min(max(CGFloat(text.weight - 400) / 500, -1), 1))
     var font = NSFont.systemFont(ofSize: size, weight: weight)
     if let name = conformanceFontName ?? fontNames[text.familyID],

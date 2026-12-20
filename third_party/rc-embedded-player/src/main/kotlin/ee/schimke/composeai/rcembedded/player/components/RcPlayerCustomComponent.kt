@@ -24,9 +24,11 @@ import androidx.compose.remote.core.operations.layout.MultiClickModifier
 import androidx.compose.remote.core.operations.layout.managers.Custom
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.util.fastFilter
 import ee.schimke.composeai.rcembedded.player.CustomComposablePlugin
 import ee.schimke.composeai.rcembedded.player.LocalRcCustomPlugins
+import ee.schimke.composeai.rcembedded.player.LocalRcIsMeasureProbe
 import ee.schimke.composeai.rcembedded.player.LocalRemoteContext
 import ee.schimke.composeai.rcembedded.player.RcCustomComponent
 import ee.schimke.composeai.rcembedded.player.modifier.ClickActionHandlers
@@ -51,6 +53,7 @@ private fun rememberCustomConfig(layout: Custom): String {
  */
 @Composable
 internal fun rememberCustomClickHandlers(layout: Custom): ClickActionHandlers? {
+    if (LocalRcIsMeasureProbe.current) return null
     val customPlugins = LocalRcCustomPlugins.current ?: return null
     val config = rememberCustomConfig(layout)
     if (!customPlugins.handlesClick(config)) return null
@@ -73,6 +76,10 @@ internal fun RcPlayerCustom(
 
     val config = rememberCustomConfig(layout)
 
+    val isMeasureProbe = LocalRcIsMeasureProbe.current
+    val contentFocusModifier =
+        if (isMeasureProbe) Modifier.focusProperties { canFocus = false } else Modifier
+
     Box(modifier = modifier) {
         val component =
             RcCustomComponent(
@@ -85,6 +92,10 @@ internal fun RcPlayerCustom(
                 onDoubleClick = clickHandlers?.onDoubleClick,
                 onLongClick = clickHandlers?.onLongClick,
             )
-        customPlugins?.Render(component, modifier = Modifier)
+        // Sit below any intermediate ScrollModifier on `modifier` so FocusTargetNode lookup cannot
+        // stop at ScrollableNode and still see canFocus = true during FitBoxSlot.Probe.
+        Box(modifier = contentFocusModifier) {
+            customPlugins?.Render(component, modifier = Modifier)
+        }
     }
 }
