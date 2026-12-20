@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 extension NativeSwiftDocumentSession {
   // MARK: - Resolution (`RcPlayerState.beginFrame` + `applyLayoutContentStateOperations`)
@@ -151,10 +154,15 @@ extension NativeSwiftDocumentSession {
     case .idLookup(let lookup):
       guard let listedIDs = document.idLists[lookup.listID] else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
-      let index = nativeSwiftClampedInt(position)
+      let index = RcFloatConversion.clampedInt(position)
       if listedIDs.indices.contains(index) { setInteger(lookup.outputID, listedIDs[index]) }
     case .dataMapLookup(let lookup):
       try applyDataMapLookup(lookup)
+    case .propertyBundleLookup(let lookup):
+      let value = componentPropertyUnlocked(
+        componentID: lookup.componentID, propertyID: lookup.propertyID,
+        defaultValue: lookup.defaultValue)
+      setInteger(lookup.outputID, value)
     case .text(let operation):
       applyTextOperation(operation)
     case .textLength(let length):
@@ -261,24 +269,52 @@ extension NativeSwiftDocumentSession {
     var estimates: [NativeSwiftEstimateKey: Float] = [:]
     for binding in document.componentValues {
       guard !overriddenFloats.contains(binding.valueID) else { continue }
-      // The decoder accepts only width and height.
-      let isWidth = binding.type == NativeSwiftComponentValueType.width
-      let documentSize = Float(isWidth ? document.width : document.height)
+      let measured = measuredComponents[binding.componentID]
       let componentSize: Float
-      let measuredSize = measuredComponents[binding.componentID].map {
-        isWidth ? $0.width : $0.height
-      }
-      if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
-        // A non-finite or negative measurement would stick in the live store, so it is ignored.
-        componentSize = measuredSize
-      } else if let node = document.nodes[binding.componentID] {
-        if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
-        componentSize = estimatedDimension(
-          of: node.parent ?? node, type: binding.type, available: documentSize, values: floats,
-          estimates: &estimates)
-      } else {
-        // As in Kotlin: an unknown component resolves to the document's size, not unset.
-        componentSize = documentSize
+      switch binding.type {
+      case NativeSwiftComponentValueType.localX, NativeSwiftComponentValueType.localY,
+        NativeSwiftComponentValueType.rootX, NativeSwiftComponentValueType.rootY:
+        // A position only the host's layout knows; an unplaced component reads at the origin, as
+        // `mX`/`mY` and `getLocationInWindow` do before the reference's first layout.
+        let isRoot =
+          binding.type == NativeSwiftComponentValueType.rootX
+          || binding.type == NativeSwiftComponentValueType.rootY
+        let isX =
+          binding.type == NativeSwiftComponentValueType.localX
+          || binding.type == NativeSwiftComponentValueType.rootX
+        let point = isRoot ? measured?.rootPosition : measured?.position
+        let value = point.map { isX ? $0.x : $0.y } ?? 0
+        componentSize = value.isFinite ? value : 0
+      default:
+        let isWidth =
+          binding.type == NativeSwiftComponentValueType.width
+          || binding.type == NativeSwiftComponentValueType.contentWidth
+        let dimensionType =
+          isWidth ? NativeSwiftComponentValueType.width : NativeSwiftComponentValueType.height
+        let documentSize = Float(isWidth ? document.width : document.height)
+        var measuredSize = measured.map { isWidth ? $0.width : $0.height }
+        // `CONTENT_WIDTH`/`CONTENT_HEIGHT` read a scroll's content along its axis, and the
+        // component's own size otherwise.
+        if binding.type == NativeSwiftComponentValueType.contentWidth
+          || binding.type == NativeSwiftComponentValueType.contentHeight,
+          let scroll = measured?.scroll,
+          let direction = document.nodes[binding.componentID]?.scrollDirection,
+          (direction == .horizontal) == isWidth
+        {
+          measuredSize = scroll.contentDimension
+        }
+        if let measuredSize, measuredSize.isFinite, measuredSize >= 0 {
+          // A non-finite or negative measurement would stick in the live store, so it is ignored.
+          componentSize = measuredSize
+        } else if let node = document.nodes[binding.componentID] {
+          if document.layoutReadsComponentValues { estimates.removeAll(keepingCapacity: true) }
+          componentSize = estimatedDimension(
+            of: node.parent ?? node, type: dimensionType, available: documentSize, values: floats,
+            estimates: &estimates)
+        } else {
+          // As in Kotlin: an unknown component resolves to the document's size, not unset.
+          componentSize = documentSize
+        }
       }
       guard floats[binding.valueID]?.bitPattern != componentSize.bitPattern else { continue }
       endSettleOnFloatOverride(of: binding.valueID, value: componentSize)
@@ -292,8 +328,12 @@ extension NativeSwiftDocumentSession {
     if let constant = document.matrixConstants[id] {
       if constant.values.count == 16 { return constant.values }
       guard constant.values.count == 9 else { return nil }
+      // AndroidX's `Matrix.copyFrom(float[])` (Matrix.java:408-424) onto the identity
+      // `MatrixVectorMath` holds: slots 0, 1, 3 / 4, 5, 6 / 8, 9, 10. The second row's last value
+      // lands in the z column rather than the translation, so a 3x3 constant loses its vertical
+      // translation there. The corpus records that as a known divergence and expects it.
       let v = constant.values
-      return [v[0], v[1], 0, v[2], v[3], v[4], 0, v[5], v[6], v[7], v[8], 0, 0, 0, 0, 1]
+      return [v[0], v[1], 0, v[2], v[3], v[4], v[5], 0, v[6], v[7], v[8], 0, 0, 0, 0, 1]
     }
     return document.matrixExpressions[id].flatMap {
       NativeSwiftMatrixExpression.evaluate4x4($0, values: values)
@@ -375,7 +415,7 @@ extension NativeSwiftDocumentSession {
     case .lookup(let lookup):
       guard let textIDs = document.idLists[lookup.listID], !textIDs.isEmpty else { return }
       let position = NativeSwiftFloatExpression.resolve(lookup.index, values: floats)
-      let index = nativeSwiftClampedInt(position).clamped(to: textIDs.indices)
+      let index = RcFloatConversion.clampedInt(position).clamped(to: textIDs.indices)
       writeText(textID: lookup.outputID, text: texts[textIDs[index]] ?? "")
     case .transform(let transform):
       resolveTextTransform(transform, values: floats)
@@ -383,9 +423,9 @@ extension NativeSwiftDocumentSession {
       // O(text length) per resolution.
       let units = Array((texts[subtext.textID] ?? "").utf16)
       let startPosition = NativeSwiftFloatExpression.resolve(subtext.start, values: floats)
-      let start = nativeSwiftClampedInt(startPosition).clamped(to: 0...units.count)
+      let start = RcFloatConversion.clampedInt(startPosition).clamped(to: 0...units.count)
       let lengthValue = NativeSwiftFloatExpression.resolve(subtext.length, values: floats)
-      let length = nativeSwiftClampedInt(lengthValue)
+      let length = RcFloatConversion.clampedInt(lengthValue)
       // Clamp against the remaining units before adding, so a saturated length cannot overflow.
       let end =
         length == Self.subtextToEnd
@@ -402,8 +442,8 @@ extension NativeSwiftDocumentSession {
     let source = texts[transform.textID] ?? ""
     let units = Array(source.utf16)
     let start = max(
-      0, nativeSwiftClampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
-    let requestedLength = nativeSwiftClampedInt(
+      0, RcFloatConversion.clampedInt(NativeSwiftFloatExpression.resolve(transform.start, values: values)))
+    let requestedLength = RcFloatConversion.clampedInt(
       NativeSwiftFloatExpression.resolve(transform.length, values: values))
     let startOffset = min(start, units.count)
     let remaining = units.count - startOffset

@@ -262,11 +262,18 @@ public fun ln(a: RemoteFloat): RemoteFloat = unaryOp(a, RemoteFloatOperationKey.
  * @return A [RemoteFloat] representing [a] rounded to the nearest integer.
  */
 public fun round(a: RemoteFloat): RemoteFloat =
-    // Uses floor(a + 0.5f) to match AnimatedFloatExpression OP_ROUND (Java Math.round /
-    // round-half-up)
-    // rather than kotlin.math.round (round-half-to-even), keeping constant folding in sync with
-    // wire evaluation while remaining platform-agnostic for KMP.
-    unaryOp(a, RemoteFloatOperationKey.Round) { a -> floor(a + 0.5f) }
+    // Matches AnimatedFloatExpression OP_ROUND (`(float) Math.round(x)`): maps NaN -> 0f,
+    // saturates outside 32-bit Int range, and uses Double arithmetic for `floor(x + 0.5)` to
+    // avoid float32 rounding drift at `nextDown(0.5f)` and odd integers in `[2^23, 2^24]`,
+    // while remaining platform-agnostic for KMP.
+    unaryOp(a, RemoteFloatOperationKey.Round) { v ->
+        when {
+            v.isNaN() -> 0f
+            v >= Int.MAX_VALUE.toFloat() -> Int.MAX_VALUE.toFloat()
+            v <= Int.MIN_VALUE.toFloat() -> Int.MIN_VALUE.toFloat()
+            else -> floor(v.toDouble() + 0.5).toFloat()
+        }
+    }
 
 /**
  * Returns a [RemoteFloat] that evaluates to the sine of [a].
@@ -377,21 +384,19 @@ public fun toRad(a: RemoteFloat): RemoteFloat =
  * @param tween The interpolation fraction between [from] and [to].
  * @return A [RemoteFloat] representing the interpolated value.
  */
-public fun lerp(from: RemoteFloat, to: RemoteFloat, tween: RemoteFloat): RemoteFloat {
-    val constFrom = from.constantValueOrNull
-    val constTo = to.constantValueOrNull
-    val constTween = tween.constantValueOrNull
-    if (constFrom != null && constTo != null && constTween != null) {
-        return RemoteFloat(constFrom + (constTo - constFrom) * constTween)
-    }
-
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Lerp, from, to, tween),
-    ) { creationState ->
-        combineToFloatArray(creationState, arrayOf(from, to, tween), AnimatedFloatExpression.LERP)
-    }
-}
+public fun lerp(from: RemoteFloat, to: RemoteFloat, tween: RemoteFloat): RemoteFloat =
+    FloatMathPeepholes.trySimplifyLerp(from, to, tween)
+        ?: RemoteFloat(
+            constantValueOrNull = null,
+            cacheKey =
+                RemoteOperationCacheKey.create(RemoteFloatOperationKey.Lerp, from, to, tween),
+        ) { creationState ->
+            combineToFloatArray(
+                creationState,
+                arrayOf(from, to, tween),
+                AnimatedFloatExpression.LERP,
+            )
+        }
 
 /**
  * Computes [from] + ([to] - [from]) * [tween].
@@ -402,24 +407,8 @@ public fun lerp(from: RemoteFloat, to: RemoteFloat, tween: RemoteFloat): RemoteF
  * @param tween The ratio between [from] and [to] that controls the result.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun lerp(from: Float, to: Float, tween: RemoteFloat): RemoteFloat {
-    tween.constantValueOrNull?.let {
-        return RemoteFloat(from + (to - from) * it)
-    }
-
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Lerp, from, to, tween),
-        arrayProvider = { creationState ->
-            floatArrayOf(
-                from,
-                to,
-                *tween.arrayProvider(creationState),
-                AnimatedFloatExpression.LERP,
-            )
-        },
-    )
-}
+public fun lerp(from: Float, to: Float, tween: RemoteFloat): RemoteFloat =
+    lerp(RemoteFloat(from), RemoteFloat(to), tween)
 
 /**
  * Returns a [RemoteFloat] that evaluates the fused multiply-add operation `[a] * [b] + [c]`.
@@ -429,27 +418,14 @@ public fun lerp(from: Float, to: Float, tween: RemoteFloat): RemoteFloat {
  * @param c The value added to `[a] * [b]`.
  * @return A [RemoteFloat] representing `a * b + c`.
  */
-public fun mad(a: RemoteFloat, b: RemoteFloat, c: RemoteFloat): RemoteFloat {
-    val constA = a.constantValueOrNull
-    val constB = b.constantValueOrNull
-    val constC = c.constantValueOrNull
-    if (constA != null && constB != null && constC != null) {
-        return RemoteFloat(constA * constB + constC)
-    }
-
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Mad, a, b, c),
-        arrayProvider = { creationState ->
-            floatArrayOf(
-                *(toArray(a, creationState)),
-                *(toArray(b, creationState)),
-                *(toArray(c, creationState)),
-                AnimatedFloatExpression.MAD,
-            )
-        },
-    )
-}
+public fun mad(a: RemoteFloat, b: RemoteFloat, c: RemoteFloat): RemoteFloat =
+    FloatMathPeepholes.trySimplifyMad(a, b, c)
+        ?: RemoteFloat(
+            constantValueOrNull = null,
+            cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Mad, a, b, c),
+        ) { creationState ->
+            combineToFloatArray(creationState, arrayOf(a, b, c), AnimatedFloatExpression.MAD)
+        }
 
 /**
  * Returns a [RemoteFloat] that restricts [value] to the inclusive range `[min, max]`.
@@ -459,52 +435,23 @@ public fun mad(a: RemoteFloat, b: RemoteFloat, c: RemoteFloat): RemoteFloat {
  * @param max The upper bound of the range.
  * @return A [RemoteFloat] representing [value] clamped between [min] and [max].
  */
-public fun clamp(value: RemoteFloat, min: RemoteFloat, max: RemoteFloat): RemoteFloat {
-    val constMin = min.constantValueOrNull
-    val constMax = max.constantValueOrNull
-    val constValue = value.constantValueOrNull
-    if (constMin != null && constMax != null && constValue != null) {
-        return if (constValue < constMin) {
-            min
-        } else if (constValue > constMax) {
-            max
-        } else {
-            value
-        }
-    }
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Clamp, min, max, value),
-    ) { creationState ->
-        combineToFloatArray(creationState, arrayOf(min, max, value), AnimatedFloatExpression.CLAMP)
-    }
-}
-
-@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun clamp(value: RemoteFloat, min: Float, max: Float): RemoteFloat {
-    value.constantValueOrNull?.let {
-        return if (it < min) {
-            RemoteFloat(min)
-        } else if (it > max) {
-            RemoteFloat(max)
-        } else {
-            value
-        }
-    }
-
-    return RemoteFloat(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.Clamp, min, max, value),
-        arrayProvider = { creationState ->
-            floatArrayOf(
-                min,
-                max,
-                *value.arrayProvider(creationState),
+public fun clamp(value: RemoteFloat, min: RemoteFloat, max: RemoteFloat): RemoteFloat =
+    FloatMathPeepholes.trySimplifyClamp(value, min, max)
+        ?: RemoteFloat(
+            constantValueOrNull = null,
+            cacheKey =
+                RemoteOperationCacheKey.create(RemoteFloatOperationKey.Clamp, min, max, value),
+        ) { creationState ->
+            combineToFloatArray(
+                creationState,
+                arrayOf(min, max, value),
                 AnimatedFloatExpression.CLAMP,
             )
-        },
-    )
-}
+        }
+
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+public fun clamp(value: RemoteFloat, min: Float, max: Float): RemoteFloat =
+    clamp(value, RemoteFloat(min), RemoteFloat(max))
 
 /**
  * Cubic easing function similar to CSS cubic-bezier, given two control point x1,y1 and x2,y2 the
@@ -526,16 +473,29 @@ public fun cubicEasing(
     y2: RemoteFloat,
     progress: RemoteFloat,
 ): RemoteFloat {
+    // CubicEasing.get clamps progress <= 0f to 0f and progress >= 1f to 1f regardless of control
+    // points.
+    val constProgress = progress.constantValueOrNull
+    val controlPointsDeterministic =
+        x1.cacheKey.isDeterministic() &&
+            y1.cacheKey.isDeterministic() &&
+            x2.cacheKey.isDeterministic() &&
+            y2.cacheKey.isDeterministic()
+    if (constProgress != null && controlPointsDeterministic) {
+        if (constProgress <= 0f) return RemoteFloat(0f)
+        if (constProgress >= 1f) return RemoteFloat(1f)
+    }
     if (
         x1.hasConstantValue &&
             y1.hasConstantValue &&
             x2.hasConstantValue &&
             y2.hasConstantValue &&
-            progress.hasConstantValue
+            constProgress != null
     ) {
         val easing = CubicEasing()
         easing.setup(x1.constantValue, y1.constantValue, x2.constantValue, y2.constantValue)
-        return RemoteFloat(easing.get(progress.constantValue))
+        val result = easing.get(constProgress)
+        if (!result.isNaN()) return RemoteFloat(result)
     }
 
     return RemoteFloat(
@@ -621,6 +581,32 @@ public fun interpolateRemoteFloat(
     spec: RemoteFloatArray? = null,
     wrap: RemoteFloat? = null,
 ): RemoteFloat {
+    if (type == CUBIC_CUSTOM && (spec == null || (spec.constantValueOrNull?.size ?: 0) < 4)) {
+        throw IllegalArgumentException("spec is either null or its size isn't 4")
+    }
+    val wrapSafe =
+        wrap == null ||
+            (wrap.constantValueOrNull?.let { w ->
+                val halfW = w / 2f
+                w.isFinite() && w != 0f && halfW.isFinite() && ((halfW % w + w) % w - halfW) == 0f
+            } == true)
+    // Skip custom curves (`CUBIC_CUSTOM` / non-null `SPLINE_CUSTOM`), whose control points or
+    // extrapolation can throw or overflow to `NaN` even when endpoints match.
+    val specSafe = type != CUBIC_CUSTOM && (type != SPLINE_CUSTOM || spec == null)
+    if (
+        initialValue.cacheKey == targetValue.cacheKey &&
+            FloatAlgebra.isSafeToCancel(initialValue) &&
+            FloatAlgebra.isSafeToCancel(progress) &&
+            wrapSafe &&
+            specSafe
+    ) {
+        return if (initialValue is MutableRemoteValue<*> && targetValue !is MutableRemoteValue<*>) {
+            targetValue
+        } else {
+            initialValue
+        }
+    }
+
     val easedProgress =
         when (type) {
             CUBIC_STANDARD -> cubicEasing(0.4f.rf, 0.0f.rf, 0.2f.rf, 1f.rf, progress)
@@ -629,13 +615,7 @@ public fun interpolateRemoteFloat(
             CUBIC_LINEAR -> progress
             CUBIC_ANTICIPATE -> cubicEasing(0.36f.rf, 0f.rf, 0.66f.rf, -0.56f.rf, progress)
             CUBIC_OVERSHOOT -> cubicEasing(0.34f.rf, 1.56f.rf, 0.64f.rf, 1f.rf, progress)
-            CUBIC_CUSTOM -> {
-                if (spec != null && (spec.constantValueOrNull?.size ?: 0) >= 4) {
-                    cubicEasing(spec[0], spec[1], spec[2], spec[3], progress)
-                } else {
-                    throw IllegalArgumentException("spec is either null or its size isn't 4")
-                }
-            }
+            CUBIC_CUSTOM -> cubicEasing(spec!![0], spec[1], spec[2], spec[3], progress)
             SPLINE_CUSTOM -> {
                 if (spec != null) {
                     evalSpline(spec, loop = false, progress)
@@ -680,6 +660,19 @@ public fun animateRemoteFloat(
     initialValue: Float = Float.NaN,
     wrap: Float = Float.NaN,
 ): RemoteFloat {
+    val constTarget = rf.constantValueOrNull
+    if (
+        constTarget != null &&
+            constTarget.isFinite() &&
+            duration.isFinite() &&
+            duration > 0f &&
+            type != CUBIC_CUSTOM &&
+            type != SPLINE_CUSTOM &&
+            wrap.isNaN() &&
+            (initialValue.isNaN() || initialValue.toRawBits() == constTarget.toRawBits())
+    ) {
+        return rf
+    }
     var anim = FloatAnimation.packToFloatArray(duration, type, spec, initialValue, wrap)
     if (anim.isEmpty()) {
         anim = floatArrayOf(duration)
@@ -716,9 +709,9 @@ public fun randRange(from: RemoteFloat, to: RemoteFloat): RemoteFloat {
         constantValueOrNull = null,
         cacheKey = RemoteOperationCacheKey.create(RemoteFloatOperationKey.RandInRange, from, to),
         arrayProvider = { creationState ->
-            floatArrayOf(
-                *(toArray(from, creationState)),
-                *(toArray(to, creationState)),
+            combineToFloatArray(
+                creationState,
+                arrayOf(from, to),
                 AnimatedFloatExpression.RAND_IN_RANGE,
             )
         },

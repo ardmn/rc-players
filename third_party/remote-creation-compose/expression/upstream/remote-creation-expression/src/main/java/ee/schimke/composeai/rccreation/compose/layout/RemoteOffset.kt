@@ -18,6 +18,7 @@ package ee.schimke.composeai.rccreation.compose.layout
 
 import androidx.compose.runtime.Immutable
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
+import ee.schimke.composeai.rccreation.compose.state.min
 import ee.schimke.composeai.rccreation.compose.state.rf
 
 /**
@@ -37,12 +38,27 @@ public class RemoteOffset(
 ) {
     /** The magnitude of the smaller of the two components, [x] and [y]. */
     public val minDimension: RemoteFloat
-        get() = x.min(y)
+        get() = min(x, y)
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is RemoteOffset) return false
+        return x == other.x && y == other.y
+    }
+
+    override fun hashCode(): Int {
+        var result = x.hashCode()
+        result = 31 * result + y.hashCode()
+        return result
+    }
+
+    override fun toString(): String = "RemoteOffset(x=$x, y=$y)"
 
     public companion object {
         /** A [RemoteOffset] with both [x] and [y] set to zero. */
         public val Zero: RemoteOffset = RemoteOffset(0.rf, 0.rf)
 
+        /** A [RemoteOffset] with both [x] and [y] set to positive infinity. */
         public val Infinite: RemoteOffset =
             RemoteOffset(Float.POSITIVE_INFINITY.rf, Float.POSITIVE_INFINITY.rf)
     }

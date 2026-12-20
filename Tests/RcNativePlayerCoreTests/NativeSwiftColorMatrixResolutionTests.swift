@@ -155,11 +155,27 @@ import Testing
     ]
     let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
       document.matrixConstant(matrixID, translate)
-      document.multiply(matrixID, by: input, into: outputIDs)
+      document.matrixMultiply(matrixID, by: input, into: outputIDs)
     }.probeValues(timeSeconds: 0)
 
     let output = outputIDs.map { values.floats[$0] ?? .nan }
     #expect(output == zip(input, translation).map { $0 + $1 }, "\(output)")
+  }
+
+  /// A 3x3 constant goes into the 4x4 `MatrixVectorMath` multiplies by as AndroidX's
+  /// `Matrix.copyFrom(float[])` (Matrix.java:408-424) puts it: slots 0, 1, 3 / 4, 5, 6 / 8, 9, 10.
+  /// Row 0's last value is its translation; row 1's lands in the z column, so (1, 1, 0) through
+  /// `[2, 0, 5, 0, 3, 7, 0, 0, 1]` is (7, 3, 0), not (7, 10, 0). `matrix_constant_3x3_and_4x4`
+  /// records this as a known divergence and expects it.
+  @Test func aThreeByThreeConstantExpandsAsAndroidXCopiesIt() throws {
+    let (matrixID, outputIDs) = (20, [30, 31, 32])
+    let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
+      document.matrixConstant(matrixID, [2, 0, 5, 0, 3, 7, 0, 0, 1])
+      document.matrixMultiply(matrixID, by: [1, 1, 0], into: outputIDs)
+    }.probeValues(timeSeconds: 0)
+
+    let output = outputIDs.map { values.floats[$0] ?? .nan }
+    #expect(output == [7, 3, 0], "\(output)")
   }
 
   /// `RcPlayerStateTest.matrixExpressionResolvesVariablesBeforeVectorMath`: a translate by
@@ -170,7 +186,7 @@ import Testing
     let values = try ResolutionTestDocument.sessionWithEmptyRoot { document in
       document.floatConstant(translateXID, translation[0])
       document.matrixTranslate(matrixID, x: .variable(translateXID), y: .literal(translation[1]))
-      document.multiply(matrixID, by: input, into: outputIDs)
+      document.matrixMultiply(matrixID, by: input, into: outputIDs)
     }.probeValues(timeSeconds: 0)
 
     let output = outputIDs.map { values.floats[$0] ?? .nan }
@@ -197,25 +213,5 @@ extension Writer {
     let matrixType = 0
     u8(NativeSwiftWireOpcode.matrixConstant).int(matrixID).int(matrixType).int(entries.count)
     for entry in entries { float(entry) }
-  }
-
-  /// A `MatrixExpression` translating by (`x`, `y`).
-  fileprivate func matrixTranslate(_ matrixID: Int, x: FloatWord, y: FloatWord) {
-    let matrixType = 0
-    let words = [
-      x.wireWord, y.wireWord, Writer.matrixOperator(NativeSwiftMatrixOperator.translate2),
-    ]
-    u8(NativeSwiftWireOpcode.matrixExpression).int(matrixID).int(matrixType).int(words.count)
-    for channelWord in words { int(channelWord) }
-  }
-
-  /// `MatrixVectorMath` multiply: type, matrix, the outputs, then the inputs, each counted
-  /// (AndroidX `MatrixVectorMath.java:156-173`).
-  fileprivate func multiply(_ matrixID: Int, by input: [Float], into outputIDs: [Int]) {
-    u8(NativeSwiftWireOpcode.matrixVectorMath).u16(NativeSwiftMatrixVectorMathType.multiply)
-      .int(matrixID).int(outputIDs.count)
-    for outputID in outputIDs { int(outputID) }
-    int(input.count)
-    for component in input { float(component) }
   }
 }

@@ -39,7 +39,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RcTargetProfileTest {
-  /** A level 8 AndroidX header, as `RcPlatformProfiles.ANDROIDX` writes one. */
+  /**
+   * A level 8 AndroidX header, as `RcPlatformProfiles.ANDROIDX` writes one, with the measure
+   * version this repository's writer declares (which [adaptTo] would otherwise add).
+   */
   private fun androidxDocument(vararg operations: RcOperation) =
     RcDocument(
       RcHeader(
@@ -49,6 +52,10 @@ class RcTargetProfileTest {
             RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
             RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
             RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(RcProfiles.ANDROIDX)),
+            RcHeaderProperty(
+              RcHeader.FEATURE_MEASURE_VERSION,
+              RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_COMPOSITIONAL),
+            ),
           ),
       ),
       operations.toList(),

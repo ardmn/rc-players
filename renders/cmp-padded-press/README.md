@@ -12,8 +12,12 @@ Compose pointer node only sees what lands inside that padding. Two things follow
 - a press on the content reached a ripple written before the padding in the padded content's
   space, so its wave started short of the finger by the padding.
 
-The handlers now go on before the component's first padding, and their presses reach the ripple
-moved by the padding that precedes it. `RcPaddedPressTest` pins both.
+The handlers went on before the component's first padding, and their presses reached the ripple
+moved by the padding that precedes it. They have since moved to their wire position, as Compose UI
+places a `clickable` (`RC_CONFORMANCE_PUSHBACK.md` §27): a press in padding written before the
+handlers no longer reaches them, and one in padding written after them does. The ripple still
+starts under the finger either way, which is what the images below show. `RcPaddedPressTest` pins
+both.
 
 A 120×120 black box with 40px of padding all round, 120ms into a press at (70, 70), at 3× with the
 ripple's wave brightened. Left: `ripple, click, padding`. Right: `padding, ripple, click`, where the

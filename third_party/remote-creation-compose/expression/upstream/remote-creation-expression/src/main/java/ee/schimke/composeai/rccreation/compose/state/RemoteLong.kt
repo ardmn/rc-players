@@ -143,8 +143,6 @@ private abstract class BaseRemoteLong(cacheKey: RemoteStateCacheKey) :
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.LONG
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteLong.createForId(id)
-
     abstract val low: RemoteInt
     abstract val high: RemoteInt
     override val constantValueOrNull: Long?
@@ -155,6 +153,12 @@ private abstract class BaseRemoteLong(cacheKey: RemoteStateCacheKey) :
         }
 
     override fun plus(other: RemoteLong): RemoteLong {
+        val thisConst = foldableConstantOrNull()
+        val otherConst = other.foldableConstantOrNull()
+        if (thisConst != null && otherConst != null) return RemoteLong(thisConst + otherConst)
+        if (thisConst == 0L) return other
+        if (otherConst == 0L) return this
+
         // Emulates 64-bit addition using 32-bit integer arithmetic (Multiple-precision arithmetic).
         //
         // The algorithm computes the lower 32-bit sum and manually detects carry-out by checking if
@@ -171,6 +175,12 @@ private abstract class BaseRemoteLong(cacheKey: RemoteStateCacheKey) :
     }
 
     override fun minus(other: RemoteLong): RemoteLong {
+        val thisConst = foldableConstantOrNull()
+        val otherConst = other.foldableConstantOrNull()
+        if (thisConst != null && otherConst != null) return RemoteLong(thisConst - otherConst)
+        if (otherConst == 0L) return this
+        if (cacheKey == other.cacheKey && cacheKey.isDeterministic()) return RemoteLong(0L)
+
         // Emulates 64-bit subtraction using 32-bit integer arithmetic (Multiple-precision
         // arithmetic).
         //
@@ -189,6 +199,14 @@ private abstract class BaseRemoteLong(cacheKey: RemoteStateCacheKey) :
     }
 
     override fun times(other: RemoteLong): RemoteLong {
+        val thisConst = foldableConstantOrNull()
+        val otherConst = other.foldableConstantOrNull()
+        if (thisConst != null && otherConst != null) return RemoteLong(thisConst * otherConst)
+        if (thisConst == 0L && other.cacheKey.isDeterministic()) return RemoteLong(0L)
+        if (otherConst == 0L && cacheKey.isDeterministic()) return RemoteLong(0L)
+        if (thisConst == 1L) return other
+        if (otherConst == 1L) return this
+
         // Emulates 64-bit multiplication using 32-bit integer arithmetic.
         //
         // To prevent 32-bit signed overflow during intermediate calculations, the 32-bit `low`
@@ -232,6 +250,9 @@ private abstract class BaseRemoteLong(cacheKey: RemoteStateCacheKey) :
 
     override fun toString(): String = constantValueOrNull?.toString() ?: cacheKey.toDebugString()
 }
+
+private fun RemoteLong.foldableConstantOrNull(): Long? =
+    if (this is MutableRemoteLong || !cacheKey.canConstantFold()) null else constantValueOrNull
 
 private class RemoteLongImpl(
     override val low: RemoteInt,
@@ -307,7 +328,7 @@ public fun RemoteLong(value: Long): RemoteLong =
     RemoteLongImpl(
         low = RemoteInt(value.toInt()),
         high = RemoteInt((value shr 32).toInt()),
-        cacheKey = RemoteConstantCacheKey(value),
+        cacheKey = RemoteConstantCacheKey(value, retainState = false),
         idProvider = { creationState -> creationState.document.addLongConstant(value).id },
     )
 

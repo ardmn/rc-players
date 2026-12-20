@@ -23,6 +23,19 @@ import Testing
     #expect(nothingReads.measuredScrolls.isEmpty)
   }
 
+  /// A host may ask for a named variable at any time, as the corpus's `lean_scroll` value probes
+  /// ask for each scroll's maximum and content length, so a scroll whose extent is named is
+  /// measured though the document itself never reads it. AndroidX loads them regardless.
+  @Test func aScrollWhoseExtentIsNamedIsMeasured() throws {
+    let namedContent = try NativeSwiftDocumentSession.open(
+      data: Self.scrolledRowDocument(tapCopies: []) { document in
+        document.namedVariable(
+          id: Self.onlyRow.notchMaxID, type: NativeSwiftNamedVariableType.float, name: "content")
+      }
+    ).snapshot()
+    #expect(namedContent.measuredScrolls == [Self.onlyRow.componentID])
+  }
+
   /// Each scroll is measured on its own: of three scrolled rows, only the two whose extents a tap
   /// reads are measured, whichever extent it reads.
   @Test func onlyTheScrollsWhoseExtentsAreReadAreMeasured() throws {

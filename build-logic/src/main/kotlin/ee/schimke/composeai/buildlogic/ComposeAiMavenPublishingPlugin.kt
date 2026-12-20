@@ -10,6 +10,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Property
+import org.gradle.api.publish.PublishingExtension
 import org.gradle.kotlin.dsl.configure
 
 abstract class ComposeAiMavenPublishingExtension
@@ -45,6 +46,7 @@ class ComposeAiMavenPublishingPlugin : Plugin<Project> {
     project.version = project.publishedVersion()
 
     project.configureAndroidLibraryPublication()
+    project.configureLocalBuildRepository()
 
     project.afterEvaluate {
       project.configureComposeAiPublication(
@@ -106,6 +108,26 @@ internal fun Project.configureComposeAiPublication(
         connection.set("scm:git:https://github.com/yschimke/rc-players.git")
         developerConnection.set("scm:git:ssh://git@github.com/yschimke/rc-players.git")
       }
+    }
+  }
+}
+
+/**
+ * A Maven repository inside the root build directory, `build/local-build-repo`, that every
+ * published module can publish to with `publish<Publication>PublicationToLocalBuildRepository`.
+ *
+ * For tests that have to consume this build's artifacts the way a user would — by coordinates,
+ * from a repository, in a separate Gradle build. `:rc-player-aot-gradle-plugin`'s functional test
+ * is the first: it publishes the player stack here, applies the plugin to a throwaway library,
+ * publishes that, and compiles a consumer against it. Nothing uploads from here; the release path
+ * is `publishToMavenCentral` alone.
+ */
+private fun Project.configureLocalBuildRepository() {
+  val repository = rootProject.layout.buildDirectory.dir("local-build-repo")
+  extensions.configure<PublishingExtension> {
+    repositories.maven {
+      name = "localBuild"
+      url = uri(repository.get().asFile)
     }
   }
 }

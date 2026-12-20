@@ -530,3 +530,85 @@ fn moving_system_vars_detected_in_direct_draw_operands() {
         "direct FloatWord reference to ANIMATION_TIME in DRAW_CIRCLE must set uses_moving_system_vars"
     );
 }
+
+#[test]
+fn dp_documents_use_device_pixel_units_and_scale_dp_fields_by_the_density() {
+    use rc_player_core::model::RcHeader;
+    use rc_player_core::wire::density_behavior;
+    use rc_player_core::{dp_unit_scale, logical_doc_size, logical_unit_scale};
+
+    let dp = RcHeader {
+        width: 200,
+        height: 100,
+        density_behavior: density_behavior::DP,
+        ..RcHeader::default()
+    };
+    // One document unit is a device pixel; a dp-typed field is one logical point per dp.
+    assert_eq!(logical_unit_scale(&dp, 2.0), 0.5);
+    assert_eq!(dp_unit_scale(&dp, 2.0), 1.0);
+    assert_eq!(logical_doc_size(&dp, 2.0), (200.0, 100.0));
+    assert_eq!(logical_unit_scale(&dp, 1.0), 1.0);
+
+    // LEGACY keeps every field in units captured at the generation density.
+    let legacy = RcHeader {
+        width: 200,
+        height: 100,
+        density_at_generation: 2.0,
+        density_behavior: density_behavior::LEGACY,
+        ..RcHeader::default()
+    };
+    assert_eq!(logical_unit_scale(&legacy, 3.0), 0.5);
+    assert_eq!(dp_unit_scale(&legacy, 3.0), 0.5);
+    assert_eq!(logical_doc_size(&legacy, 3.0), (100.0, 50.0));
+}
+
+/// `Component.mAnimationId`: the layout operation's `animationId`, overridden by an
+/// `AnimationSpec`'s. `StateLayout` pairs shared elements across its states by it.
+#[test]
+fn layout_animation_ids_are_decoded_and_animation_specs_override_them() {
+    use rc_player_core::model::RcAnimationSpec;
+    use rc_player_core::wire::opcode;
+
+    let mut buf = Vec::new();
+    buf.push(opcode::HEADER);
+    buf.extend_from_slice(&1i32.to_be_bytes());
+    buf.extend_from_slice(&0i32.to_be_bytes());
+    buf.extend_from_slice(&0i32.to_be_bytes());
+    buf.extend_from_slice(&200i32.to_be_bytes());
+    buf.extend_from_slice(&200i32.to_be_bytes());
+    buf.extend_from_slice(&0i64.to_be_bytes());
+    buf.push(opcode::LAYOUT_ROOT);
+    buf.extend_from_slice(&(-2i32).to_be_bytes());
+    for (id, anim) in [(-3i32, 900i32), (-4, -1)] {
+        buf.push(opcode::LAYOUT_BOX);
+        buf.extend_from_slice(&id.to_be_bytes());
+        buf.extend_from_slice(&anim.to_be_bytes());
+        buf.extend_from_slice(&1i32.to_be_bytes());
+        buf.extend_from_slice(&4i32.to_be_bytes());
+        buf.push(opcode::CONTAINER_END);
+    }
+    buf.push(opcode::CONTAINER_END);
+
+    let doc = decode_document(&buf).expect("decode doc with layout animation ids");
+    let ids: Vec<(i32, i32)> = doc
+        .root
+        .children
+        .iter()
+        .map(|n| (n.component_id, n.animation_id()))
+        .collect();
+    assert_eq!(ids, vec![(-3, 900), (-4, -1)]);
+
+    let mut node = doc.root.children[1].clone();
+    node.animation_spec = Some(RcAnimationSpec {
+        animation_id: 100,
+        motion_duration: FloatWord::literal(300.0),
+        motion_easing_type: 1,
+        visibility_duration: FloatWord::literal(300.0),
+        visibility_easing_type: 1,
+        enter_animation: 0,
+        exit_animation: 1,
+        enter_function_id: -1,
+        exit_function_id: -1,
+    });
+    assert_eq!(node.animation_id(), 100);
+}

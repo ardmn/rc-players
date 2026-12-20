@@ -25,7 +25,6 @@ import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
-import ee.schimke.composeai.rccreation.compose.state.RemoteStateScope
 import ee.schimke.composeai.rccreation.document.RemotePaintWriter
 
 /**
@@ -59,7 +58,7 @@ public data class RemoteRuntimeShaderBrush(
     private val intUniforms: Map<String, List<Int>>,
     private val sizeUniform: String?,
 ) : RemoteShaderBrush() {
-    override fun RemoteStateScope.createShader(size: RemoteSize): RemoteShader =
+    override fun createShader(size: RemoteSize): RemoteShader =
         RemoteRuntimeShader(
             source = source,
             floatUniforms =
