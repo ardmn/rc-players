@@ -550,7 +550,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   ) throws -> NSView {
     try makeView(
       data: data, compatibility: compatibility, executionLimits: executionLimits,
-      frameDriver: nil, soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs,
+      defaultMeasureVersion: defaultMeasureVersion, frameDriver: nil, soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs,
       onEvent: onEvent, onDiagnostics: onDiagnostics, onError: onError)
   }
 
@@ -559,6 +559,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     data: Data,
     compatibility: NativeMacCompatibility = .compatible,
     executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
     frameDriver: NativeMacFrameDriver?,
     soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
     hapticHandler: ((Int) -> Void)? = nil,
