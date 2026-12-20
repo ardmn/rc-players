@@ -43,13 +43,11 @@ import ee.schimke.composeai.rccreation.compose.modifier.width
 import ee.schimke.composeai.rccreation.compose.modifier.wrapContentHeight
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRoundedCornerShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
-import ee.schimke.composeai.rccreation.compose.state.asRemoteDp
-import ee.schimke.composeai.rccreation.compose.state.asRemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.state.createNamedRemoteImageBitmap
-import ee.schimke.composeai.rccreation.compose.state.rb
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteColor
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteInt
@@ -57,6 +55,7 @@ import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.ri
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
+import ee.schimke.composeai.rccreation.compose.state.toRemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontFamily
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontStyle
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontVariation
@@ -136,8 +135,8 @@ fun TextSample() {
       overflow = RemoteTextOverflow.Clip,
       style =
         RemoteTextStyle(
-          letterSpacing = 0.5.sp.asRemoteTextUnit(),
-          lineHeight = 24.sp.asRemoteTextUnit(),
+          letterSpacing = 0.5.sp.toRemoteTextUnit(),
+          lineHeight = 24.sp.toRemoteTextUnit(),
           textDecoration = RemoteTextDecoration.Underline,
         ),
       fontVariationSettings =
@@ -189,7 +188,7 @@ fun InteractionSample() {
     )
     val side = remember { RemoteFloat.createNamedRemoteFloat("panel.side", 24f) }
     RemoteRow(RemoteModifier.width(RemoteIntrinsicSize.Max)) {
-      RemoteBox(RemoteModifier.width(side.asRemoteDp()).height(8.rdp))
+      RemoteBox(RemoteModifier.width(RemoteDp(side)).height(8.rdp))
     }
     RemoteFitBox(RemoteModifier.size(64.rdp)) {
       RemoteBox(RemoteModifier.size(128.rdp).background(RemoteColor(Color.DarkGray)))
@@ -209,7 +208,7 @@ private val sampleBitmap: ImageBitmap by lazy {
 fun ImageSample() {
   RemoteBox(RemoteModifier.fillMaxSize(), contentAlignment = RemoteAlignment.Center) {
     RemoteImage(
-      remember { sampleBitmap.rb },
+      remember { RemoteImageBitmap(sampleBitmap) },
       contentDescription = null,
       modifier = RemoteModifier.size(48.rdp),
       contentScale = RemoteContentScale.Crop,
@@ -235,10 +234,10 @@ fun ImageSample() {
 fun VariableLengthsSample() {
   val gap = remember { RemoteFloat.createNamedRemoteFloat("layout.gap", 6f) }
   RemoteColumn(
-    RemoteModifier.fillMaxSize().padding(gap.asRemoteDp(), 4.rdp, 4.rdp, 4.rdp),
-    verticalArrangement = RemoteArrangement.spacedBy(gap.asRemoteDp()),
+    RemoteModifier.fillMaxSize().padding(RemoteDp(gap), 4.rdp, 4.rdp, 4.rdp),
+    verticalArrangement = RemoteArrangement.spacedBy(RemoteDp(gap)),
   ) {
-    RemoteBox(RemoteModifier.size(16.rdp).border(gap.asRemoteDp(), RemoteColor(Color.Black)))
-    RemoteBox(RemoteModifier.size(16.rdp).padding(gap.asRemoteDp()))
+    RemoteBox(RemoteModifier.size(16.rdp).border(RemoteDp(gap), RemoteColor(Color.Black)))
+    RemoteBox(RemoteModifier.size(16.rdp).padding(RemoteDp(gap)))
   }
 }

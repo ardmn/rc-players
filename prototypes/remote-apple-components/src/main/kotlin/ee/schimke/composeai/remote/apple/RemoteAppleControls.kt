@@ -23,6 +23,7 @@ import androidx.compose.remote.creation.compose.state.MutableRemoteInt
 import androidx.compose.remote.creation.compose.state.RemoteBoolean
 import androidx.compose.remote.creation.compose.state.RemoteString
 import androidx.compose.remote.creation.compose.state.clamp
+import androidx.compose.remote.creation.compose.state.rb
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.remote.creation.compose.state.rf
 import androidx.compose.remote.creation.compose.state.ri
@@ -56,7 +57,7 @@ public fun RemoteAppleSegmentedPicker(
             .height(32.rdp)
             .clip(RemoteRoundedCornerShape(7.rdp))
             .background(selected.select(colors.secondaryBackground, colors.toggleOff))
-            .clickable(valueChangeAction(selection, index.ri), true, RemoteRole.Tab)
+            .clickable(valueChangeAction(selection, index.ri), true.rb, RemoteRole.Tab)
             .semantics {
               contentDescription = label
               appleRole = RemoteRole.Tab
@@ -128,7 +129,7 @@ private fun StepperButton(symbol: RemoteString, action: RemoteAction, enabled: R
       RemoteModifier.size(32.rdp)
         .clip(RemoteCircleShape)
         .background(colors.toggleOff)
-        .clickable(action, true, RemoteRole.Button)
+        .clickable(action, true.rb, RemoteRole.Button)
         .semantics {
           contentDescription = symbol
           appleRole = RemoteRole.Button
@@ -201,10 +202,14 @@ public fun RemoteAppleDisclosureRow(
   val typography = RemoteAppleTheme.typography
   RemoteRow(
     modifier =
-      modifier.fillMaxWidth().height(48.rdp).clickable(action, true, RemoteRole.Button).semantics {
-        contentDescription = title
-        appleRole = RemoteRole.Button
-      },
+      modifier
+        .fillMaxWidth()
+        .height(48.rdp)
+        .clickable(action, true.rb, RemoteRole.Button)
+        .semantics {
+          contentDescription = title
+          appleRole = RemoteRole.Button
+        },
     verticalAlignment = RemoteAlignment.CenterVertically,
   ) {
     RemoteText(

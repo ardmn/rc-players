@@ -590,10 +590,10 @@ private class RcKotlinWriter(
         return
       }
       import(
-        "ee.schimke.composeai.rccreation.compose.state.asRemoteTextUnit",
+        "ee.schimke.composeai.rccreation.compose.state.toRemoteTextUnit",
         "androidx.compose.ui.unit.sp",
       )
-      fields += "$field = ${float(word.value * sizeSp)}.sp.asRemoteTextUnit()"
+      fields += "$field = ${float(word.value * sizeSp)}.sp.toRemoteTextUnit()"
     }
     ratio(TEXT_LETTER_SPACING, 0f, "letterSpacing")
     ratio(TEXT_LINE_HEIGHT_MULTIPLIER, 1f, "lineHeight")
@@ -669,10 +669,10 @@ private class RcKotlinWriter(
       "${sp.toInt()}.rsp"
     } else {
       import(
-        "ee.schimke.composeai.rccreation.compose.state.asRemoteTextUnit",
+        "ee.schimke.composeai.rccreation.compose.state.toRemoteTextUnit",
         "androidx.compose.ui.unit.sp",
       )
-      "${float(sp)}.sp.asRemoteTextUnit()"
+      "${float(sp)}.sp.toRemoteTextUnit()"
     }
   }
 
@@ -834,9 +834,9 @@ private class RcKotlinWriter(
         } else {
           import(
             "androidx.compose.runtime.remember",
-            "ee.schimke.composeai.rccreation.compose.state.rb",
+            "ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap",
           )
-          hoist("image$id", "remember { $decode.rb }")
+          hoist("image$id", "remember { RemoteImageBitmap($decode) }")
         }
       }
       else -> {
@@ -1010,8 +1010,8 @@ private class RcKotlinWriter(
         import("ee.schimke.composeai.rccreation.compose.modifier.$lower")
         // A RemoteFloat would write EXACT, in pixels; keep the dp type.
         if (value.isNaNEncoded) {
-          import("ee.schimke.composeai.rccreation.compose.state.asRemoteDp")
-          "$lower(${floatValue(value)}.asRemoteDp())"
+          import("ee.schimke.composeai.rccreation.compose.state.RemoteDp")
+          "$lower(RemoteDp(${floatValue(value)}))"
         } else {
           import("ee.schimke.composeai.rccreation.compose.state.rdp")
           "$lower(${dp(value.value)})"
@@ -1099,8 +1099,8 @@ private class RcKotlinWriter(
                 "as dp, which the creation API scales by the density again",
             )
           }
-          import("ee.schimke.composeai.rccreation.compose.state.asRemoteDp")
-          "${floatValue(word)}.asRemoteDp()"
+          import("ee.schimke.composeai.rccreation.compose.state.RemoteDp")
+          "RemoteDp(${floatValue(word)})"
         }
         densityBehavior == RcHeader.DENSITY_BEHAVIOR_PIXELS -> dp(word.value / density)
         else -> dp(word.value)
@@ -1462,8 +1462,8 @@ private class RcKotlinWriter(
             "which the creation API scales by the density again",
         )
       }
-      import("ee.schimke.composeai.rccreation.compose.state.asRemoteDp")
-      return "${floatValue(word)}.asRemoteDp()"
+      import("ee.schimke.composeai.rccreation.compose.state.RemoteDp")
+      return "RemoteDp(${floatValue(word)})"
     }
     import("ee.schimke.composeai.rccreation.compose.state.rdp")
     val dp =

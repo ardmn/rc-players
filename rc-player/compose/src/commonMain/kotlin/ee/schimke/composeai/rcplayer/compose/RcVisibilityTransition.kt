@@ -9,6 +9,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,6 +22,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,31 +77,60 @@ internal fun RcVisibilityTransition(
   enabled: Boolean,
   modifier: Modifier,
   gone: @Composable () -> Unit,
-  content: @Composable (Modifier) -> Unit,
+  content: @Composable (Modifier, Int) -> Unit,
 ) {
-  val visibleState = remember { MutableTransitionState(visibility != 0) }
-  visibleState.targetState = visibility != 0
-  RegisterLayoutAnimation(visibleState) { !visibleState.isIdle }
-  // What the component was last shown as: an invisible component that turns GONE exits unpainted,
-  // rather than being painted for the length of its exit.
-  val shown = remember { RcShownVisibility(visibility) }
-  if (visibility != 0) shown.value = visibility
-  if (!visibleState.currentState && !visibleState.targetState) {
-    gone()
-    return
-  }
+  val states = remember { RcVisibilityStates(visibility) }
   val resolved = spec ?: DefaultRcAnimationSpec
   val durationMillis = resolved.rcVisibilityDurationMillis()
   val animate = enabled && resolved.isEnabled && durationMillis > 0
+  // What the component was last shown as: one that was INVISIBLE, and not still fading out to it,
+  // turns GONE silently, as AndroidX's hidden-to-hidden change does (`ComponentAnimation`: no
+  // presence track when the presented alpha does not change). So does every change when the
+  // component does not animate: it is gone, subtree and all, on the frame the change lands.
+  if (visibility == 0 && (!animate || (states.shown == 2 && states.presence.isIdle))) {
+    states.goneSilently()
+    gone()
+    return
+  }
+  if (visibility != 0) states.shown = visibility
+  val visibleState = states.visible
+  visibleState.targetState = visibility != 0
+  RegisterLayoutAnimation(visibleState) { !visibleState.isIdle }
+  if (!visibleState.currentState && !visibleState.targetState) {
+    states.wasGone = true
+    gone()
+    return
+  }
+  // Back from GONE, the component is shown at once as what it now is: INVISIBLE appears silently,
+  // VISIBLE enters through the AnimatedVisibility below.
+  if (states.wasGone) {
+    states.wasGone = false
+    states.presence = MutableTransitionState(rcPresenceState(visibility))
+  }
+  // VISIBLE <-> INVISIBLE: the component keeps its space and plays its enter or exit in place,
+  // as AndroidX's presence track does. A change to GONE leaves this where it was.
+  val presenceState = states.presence
+  if (visibility != 0) {
+    val target = rcPresenceState(visibility)
+    if (!animate && presenceState.currentState != target) {
+      states.presence = MutableTransitionState(target)
+    } else {
+      presenceState.targetState = target
+    }
+  }
+  val presence = rememberTransition(states.presence, label = "rcPresence")
+  RegisterLayoutAnimation(states.presence) { !states.presence.isIdle }
   val easing = remember(resolved) { resolved.rcVisibilityEasing() }
   val enterDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = true) else 0
   val exitDelay = if (animate) resolved.rcVisibilityDelayMillis(entering = false) else 0
+  // GONE -> INVISIBLE is as silent as the other way: nothing to enter, and no space to wait for.
+  val animateEnter = animate && visibility != 2
   val layout = remember { RcVisibilityLayout() }
   AnimatedVisibility(
     visibleState = visibleState,
     modifier = if (animate) modifier.then(layout.modifier) else modifier,
     enter =
-      if (animate) resolved.rcEnterTransition(durationMillis, easing, enterDelay)
+      if (animateEnter) resolved.rcEnterTransition(durationMillis, easing, enterDelay)
       else EnterTransition.None,
     exit =
       if (animate) resolved.rcExitTransition(durationMillis, easing, exitDelay)
@@ -107,8 +138,9 @@ internal fun RcVisibilityTransition(
   ) {
     val drawn =
       if (animate) {
-        layout.follow(transition, resolved)
+        layout.follow(transition, resolved, holdsEnter = animateEnter)
         rcVisibilityDraw(
+          transition,
           resolved,
           durationMillis,
           easing,
@@ -122,9 +154,64 @@ internal fun RcVisibilityTransition(
       if (animate && resolved.enterAnimation.androidXValue == RcLayoutAnimation.Rotate.wireValue) {
         rcEnterRotation(durationMillis, easing, enterDelay)
       } else Modifier
+    val shownPresence =
+      if (animate) {
+        rcPresenceDraw(
+          presence,
+          resolved,
+          durationMillis,
+          easing,
+          enterDelay,
+          exitDelay,
+          componentId,
+          layout::position,
+        )
+      } else Modifier
     val inner = drawn.then(rotation)
+    // What the component reports, and whether it takes presses: AndroidX holds a component VISIBLE
+    // for the whole of an exit, to GONE or to INVISIBLE, and makes it VISIBLE as an enter starts.
+    val exiting =
+      transition.targetState == EnterExitState.PostExit ||
+        presence.targetState != EnterExitState.Visible &&
+          presence.currentState == EnterExitState.Visible
+    val presented =
+      when {
+        exiting -> 1
+        visibility == 0 -> states.shown
+        else -> visibility
+      }
+    val hidden =
+      presence.currentState != EnterExitState.Visible &&
+        presence.targetState != EnterExitState.Visible
     // Outside the custom draw, so an invisible component's function paints nothing either.
-    content(if (shown.value == 2) Modifier.alpha(0f).then(inner) else inner)
+    content(
+      if (hidden) Modifier.alpha(0f).then(inner) else shownPresence.then(inner),
+      presented,
+    )
+  }
+}
+
+/** The presence a shown visibility settles at: VISIBLE in, INVISIBLE out. */
+private fun rcPresenceState(visibility: Int): EnterExitState =
+  if (visibility == 1) EnterExitState.Visible else EnterExitState.PostExit
+
+/**
+ * A component's visibility transitions, kept across recompositions: [visible] drives the
+ * `AnimatedVisibility` around it (shown or GONE), [presence] the fade between VISIBLE and INVISIBLE
+ * in place.
+ */
+private class RcVisibilityStates(visibility: Int) {
+  var visible = MutableTransitionState(visibility != 0)
+  var presence = MutableTransitionState(rcPresenceState(visibility))
+  /** The last visibility the component was shown with, VISIBLE or INVISIBLE. */
+  var shown = if (visibility == 0) 1 else visibility
+  /** Whether it has been gone since it was last shown. */
+  var wasGone = visibility == 0
+
+  /** Gone at once: whatever shows it next starts from nothing, as if it had never been shown. */
+  fun goneSilently() {
+    if (visible.currentState || visible.targetState) visible = MutableTransitionState(false)
+    wasGone = true
   }
 }
 
@@ -185,12 +272,13 @@ private class RcVisibilityLayout {
 
   /** Reads which phase the component's own enter/exit transition is in. */
   @Composable
-  fun follow(transition: Transition<EnterExitState>, spec: RcAnimationSpec) {
+  fun follow(transition: Transition<EnterExitState>, spec: RcAnimationSpec, holdsEnter: Boolean) {
     val next =
       when {
         transition.targetState == EnterExitState.PostExit ->
           if (spec.exitAnimation.sequence == RcAnimationSequence.Before) HOLD_SHOWN else EXITING
-        transition.currentState != EnterExitState.Visible &&
+        holdsEnter &&
+          transition.currentState != EnterExitState.Visible &&
           spec.enterAnimation.sequence == RcAnimationSequence.Before -> HOLD_GONE
         else -> STEADY
       }
@@ -230,35 +318,71 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
   exitDelay: Int,
   componentId: Int,
   position: () -> Offset,
+): Modifier =
+  rcVisibilityDraw(
+    transition,
+    spec,
+    durationMillis,
+    easing,
+    enterDelay,
+    exitDelay,
+    componentId,
+    position,
+  )
+
+/** [rcVisibilityDraw] on any enter/exit [transition]: an `AnimatedVisibility`'s, or a presence. */
+@Composable
+internal fun rcVisibilityDraw(
+  transition: Transition<EnterExitState>,
+  spec: RcAnimationSpec,
+  durationMillis: Int,
+  easing: Easing,
+  enterDelay: Int,
+  exitDelay: Int,
+  componentId: Int,
+  position: () -> Offset,
 ): Modifier {
   val enterCustom = spec.enterAnimation.androidXValue == RcLayoutAnimation.Custom.wireValue
   val exitCustom = spec.exitAnimation.androidXValue == RcLayoutAnimation.Custom.wireValue
   if (enterDelay <= 0 && exitDelay <= 0 && !enterCustom && !exitCustom) return Modifier
   val functions = LocalRcVisibilityFunctions.current
-  val transition = transition
-  // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering component's
-  // animation has begun once it reads 1, an exiting one's once it reads 0.
-  val started =
-    transition.animateFloat(
-      transitionSpec = {
-        snap(if (targetState == EnterExitState.Visible) enterDelay else exitDelay)
-      },
-      label = "rcVisibilityDelay",
-    ) {
-      if (it == EnterExitState.Visible) 1f else 0f
+  // A custom function's progress is the presence track's own, as AndroidX's `ComponentAnimation`
+  // runs it: each turn of the transition starts a fresh track, 0 to 1 over the whole visibility
+  // duration (and an `AFTER` side's full delay), whatever the interrupted one had reached.
+  // Compose's own animations turn round from where they are instead, on its interruption spring,
+  // which left a reversed custom enter at nearly 1 within a frame or two and its function dropped
+  // once the spring had settled. So the two animations below are made afresh, keyed on the
+  // segment, whenever the transition turns: a new animation is not interrupted, and runs its own
+  // spec from that turn's play time, as Compose starts any animation added to a running
+  // transition. A fade keeps Compose's turn-round from where it is (see `rcPresenceDraw`).
+  val turn: Any? = if (enterCustom || exitCustom) transition.segment else null
+  val (started, shown) =
+    key(turn) {
+      // 1 while shown, 0 once gone, flipping when the side's delay is over: an entering
+      // component's animation has begun once it reads 1, an exiting one's once it reads 0.
+      val started =
+        transition.animateFloat(
+          transitionSpec = {
+            snap(if (targetState == EnterExitState.Visible) enterDelay else exitDelay)
+          },
+          label = "rcVisibilityDelay",
+        ) {
+          if (it == EnterExitState.Visible) 1f else 0f
+        }
+      val shown =
+        if (enterCustom || exitCustom) {
+          transition.animateFloat(
+            transitionSpec = {
+              val delay = if (targetState == EnterExitState.Visible) enterDelay else exitDelay
+              tween(durationMillis, delayMillis = delay, easing = easing)
+            },
+            label = "rcVisibilityProgress",
+          ) {
+            if (it == EnterExitState.Visible) 1f else 0f
+          }
+        } else null
+      started to shown
     }
-  val shown =
-    if (enterCustom || exitCustom) {
-      transition.animateFloat(
-        transitionSpec = {
-          val delay = if (targetState == EnterExitState.Visible) enterDelay else exitDelay
-          tween(durationMillis, delayMillis = delay, easing = easing)
-        },
-        label = "rcVisibilityProgress",
-      ) {
-        if (it == EnterExitState.Visible) 1f else 0f
-      }
-    } else null
   return Modifier.drawWithContent {
     val entering = transition.targetState == EnterExitState.Visible
     val animating = transition.currentState != transition.targetState
@@ -281,6 +405,66 @@ internal fun AnimatedVisibilityScope.rcVisibilityDraw(
     }
     drawContent()
   }
+}
+
+/**
+ * A component's change between VISIBLE and INVISIBLE, played in place on [presence]: it keeps its
+ * space throughout, as AndroidX's presence track keeps the component's layout box. A `CUSTOM` side
+ * runs its function, as [rcVisibilityDraw] does for GONE; every other side fades, as AndroidX's
+ * `paintAlphaLayer` does for every preset, a slide moving the component its own size as it fades.
+ * An `AFTER` side waits the motion duration first, painting what it was meanwhile.
+ */
+@Composable
+internal fun rcPresenceDraw(
+  presence: Transition<EnterExitState>,
+  spec: RcAnimationSpec,
+  durationMillis: Int,
+  easing: Easing,
+  enterDelay: Int,
+  exitDelay: Int,
+  componentId: Int,
+  position: () -> Offset,
+): Modifier {
+  val custom =
+    rcVisibilityDraw(
+      presence,
+      spec,
+      durationMillis,
+      easing,
+      enterDelay,
+      exitDelay,
+      componentId,
+      position,
+    )
+  val shown by
+    presence.animateFloat(
+      transitionSpec = {
+        val delay = if (targetState == EnterExitState.Visible) enterDelay else exitDelay
+        tween(durationMillis, delayMillis = delay, easing = easing)
+      },
+      label = "rcPresenceProgress",
+    ) {
+      if (it == EnterExitState.Visible) 1f else 0f
+    }
+  return Modifier.graphicsLayer {
+      val entering = presence.targetState == EnterExitState.Visible
+      if (presence.currentState == presence.targetState) return@graphicsLayer
+      val side = if (entering) spec.enterAnimation else spec.exitAnimation
+      if (side.androidXValue == RcLayoutAnimation.Custom.wireValue) return@graphicsLayer
+      alpha = shown
+      val travel = 1f - shown
+      when (side.androidXValue) {
+        RcLayoutAnimation.SlideLeft.wireValue ->
+          translationX = if (entering) travel * size.width else -travel * size.width
+        RcLayoutAnimation.SlideRight.wireValue ->
+          translationX = if (entering) -travel * size.width else travel * size.width
+        RcLayoutAnimation.SlideTop.wireValue ->
+          translationY = if (entering) travel * size.height else -travel * size.height
+        RcLayoutAnimation.SlideBottom.wireValue ->
+          translationY = if (entering) -travel * size.height else travel * size.height
+      }
+    }
+    .then(custom)
 }
 
 /** The custom visibility functions of the document being played; null outside a player. */

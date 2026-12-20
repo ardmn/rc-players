@@ -66,7 +66,9 @@ internal class RcParticleRuntime(
     systems[id]?.particles?.map { it.toList() } ?: emptyList()
 
   fun forEach(loop: RcParticleLoop, block: () -> Unit) {
-    val system = requireSystem(loop.id)
+    // AndroidX's `ParticlesLoop.paint` resolves its `ParticlesCreate` by id and returns when the
+    // document never defined one: the loop and its children draw nothing.
+    val system = systems[loop.id] ?: return
     require(loop.updateEquations.size == system.variableIds.size) {
       "ParticleLoop ${loop.id} has ${loop.updateEquations.size} equations for " +
         "${system.variableIds.size} variables"
@@ -107,7 +109,8 @@ internal class RcParticleRuntime(
   }
 
   fun compare(compare: RcParticleCompare, block: () -> Unit) {
-    val system = requireSystem(compare.id)
+    // As `ParticlesCompare.paint`: no `ParticlesCreate` under this id, nothing to compare or draw.
+    val system = systems[compare.id] ?: return
     val start = resolvedIndex(compare.minimumIndex, 0, system.particles.size)
     val end = resolvedIndex(compare.maximumIndex, system.particles.size, system.particles.size)
     require(compare.firstEquations.size == system.variableIds.size) {

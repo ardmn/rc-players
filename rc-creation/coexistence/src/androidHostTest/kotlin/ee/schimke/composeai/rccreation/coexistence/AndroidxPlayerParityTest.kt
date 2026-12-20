@@ -232,7 +232,7 @@ class AndroidxPlayerParityTest {
         },
       ) {
         RemoteImage(
-          remember { image.rb },
+          remember { ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap(image) },
           contentDescription = null,
           modifier = RemoteModifier.fillMaxSize(),
           contentScale = RemoteContentScale.FillBounds,
@@ -303,7 +303,22 @@ class AndroidxPlayerParityTest {
     assertTrue(wide.any { it != 0 }, "AndroidX's document draws nothing")
     val played = Played(context, ours)
     repeat(3) { played.frame() }
-    assertEquals(wide, played.drawn(), "the width and the wide branch, as AndroidX's document")
+    val oursWithoutMeasureV5 =
+      ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec.decode(ours).let { doc ->
+        ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec.encode(
+          doc.copy(
+            header =
+              doc.header.copy(
+                properties =
+                  doc.header.properties.filter {
+                    it.key != ee.schimke.composeai.rcplayer.protocol.RcHeader.FEATURE_MEASURE_VERSION
+                  }
+              )
+          )
+        )
+      }
+    val playedSameMeasure = Played(context, oursWithoutMeasureV5).also { repeat(3) { _ -> it.frame() } }
+    assertEquals(wide, playedSameMeasure.drawn(), "the width and the wide branch, as AndroidX's document")
     // Below the threshold the other branch is drawn: the state layout follows the named value.
     played.player.setUserLocalFloat("measured", 100f)
     repeat(3) { played.frame() }

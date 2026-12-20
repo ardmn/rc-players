@@ -182,6 +182,7 @@ final class NativeMacCanvasView: NSView {
       paint(path, command, context)
     case NativeSwiftDrawKind.text: drawText(command, context)
     case NativeSwiftDrawKind.textOnCircle: drawTextOnCircle(command, context)
+    case NativeSwiftDrawKind.textOnPath: drawTextOnPath(command, context)
     case NativeSwiftDrawKind.path, NativeSwiftDrawKind.tweenPath:
       paint(path(command.path), command, context)
     case NativeSwiftDrawKind.bitmap: drawImage(command, context)
@@ -327,15 +328,13 @@ final class NativeMacCanvasView: NSView {
     var leading: CGFloat = 0
     let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
     let x = CGFloat(command.first) - width * ((CGFloat(command.third) + 1) / 2)
-    let baseline: CGFloat
-    // A NaN panY is the reference's "no vertical pan": the y given is the baseline, whatever the
-    // flags say (`DrawTextAnchored.paint`).
-    if command.fourth.isNaN {
-      baseline = CGFloat(command.second)
-    } else {
-      baseline = CGFloat(command.second) - (ascent + descent + leading)
-        * ((CGFloat(command.fourth) + 1) / 2)
-    }
+    // The vertical pan places the text's ink, as `DrawTextAnchored.getVerticalOffset` does; a
+    // NaN panY (a plain `DrawText` too) keeps y as the baseline. Core Text's bounds are y-up.
+    let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+    let baseline = CGFloat(
+      NativeSwiftAnchoredText.baseline(
+        anchorY: command.second, panY: command.fourth,
+        inkTop: Float(-ink.maxY), inkBottom: Float(-ink.minY), flags: command.textFlags))
     context.saveGState()
     context.textMatrix = .identity
     context.translateBy(x: 0, y: baseline * 2)
@@ -351,6 +350,29 @@ final class NativeMacCanvasView: NSView {
       let string = textString(command, outlinesStroke: true)
     else { return }
     NativeTextOnCircle.draw(typesetCircleStrings.typeset(string), along: circle, in: context)
+  }
+
+  /// Draws a `DrawTextOnPath`: the string typeset as `drawText` does, each glyph moved onto the
+  /// path where `NativeSwiftTextOnPath` places it.
+  private func drawTextOnPath(_ command: NativeMacDrawCommand, _ context: CGContext) {
+    guard let layout = NativeSwiftTextOnPath(drawing: command),
+      let string = textString(command, outlinesStroke: true)
+    else { return }
+    let typeset = typesetCircleStrings.typeset(string)
+    let placements = layout.glyphs(
+      lineOffsets: typeset.glyphs.map { Float($0.lineX) }, advances: typeset.advances)
+    for (glyph, placement) in zip(typeset.glyphs, placements) {
+      context.saveGState()
+      context.translateBy(x: CGFloat(placement.x), y: CGFloat(placement.y))
+      context.rotate(by: CGFloat(placement.rotationRadians))
+      // CoreText draws y-up: flip so the glyph stands on its baseline.
+      context.scaleBy(x: 1, y: -1)
+      context.textMatrix = .identity
+      // The run draws at its line x: shift so the glyph's origin is on the placement.
+      context.textPosition = CGPoint(x: -glyph.lineX, y: 0)
+      CTRunDraw(glyph.run, context, CFRange(location: glyph.index, length: 1))
+      context.restoreGState()
+    }
   }
 
   /// The command's string typeset in its font and colour; nil when it has no text.

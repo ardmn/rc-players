@@ -1093,18 +1093,15 @@ class RcComposeSupportTest {
     )
   }
 
+  /**
+   * AndroidX lays out only a `RootLayoutComponent`; a component outside one is never measured and
+   * paints at zero size, so the document plays with no layout tree (`text_style_and_layout_text`).
+   */
   @Test
-  fun rejectsLayoutComponentsOutsideARoot() {
+  fun acceptsLayoutComponentsOutsideARoot() {
     val document = RcDocument(header, listOf(RcCanvasContent(3), RcNoArg(RcOpcodes.CONTAINER_END)))
 
-    val support = document.composeSupportReport()
-
-    assertFalse(support.fullyRenderable)
-    assertEquals("LayoutStructure", support.issues.single().operation)
-    assertEquals(
-      "Layout component appears outside a RootLayoutComponent",
-      support.issues.single().detail,
-    )
+    assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
   @Test

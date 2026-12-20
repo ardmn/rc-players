@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.Paint
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
-import ee.schimke.composeai.rccreation.compose.state.rb
 import ee.schimke.composeai.rccreation.compose.state.rf
 import kotlin.test.Test
 
@@ -29,10 +29,10 @@ class RcCanvasBitmapSizePlaybackTest {
     val pixels =
       playCanvas(40, 40) {
         drawRect(RemotePaint { color = RemoteColor(Color.Blue) })
-        drawImage(red.rb)
+        drawImage(RemoteImageBitmap(red))
         // The whole bitmap (its source rectangle is its width and height) into a 10 x 10 square.
         drawScaledBitmap(
-          red.rb,
+          RemoteImageBitmap(red),
           dstOffset = RemoteOffset(20f.rf, 20f.rf),
           dstSize = RemoteSize(10f.rf, 10f.rf),
         )
@@ -49,7 +49,7 @@ class RcCanvasBitmapSizePlaybackTest {
     val pixels =
       playCanvas(40, 40) {
         drawRect(RemotePaint { color = RemoteColor(Color.Blue) })
-        drawImage(red.rb, RemoteOffset(20f.rf, 10f.rf))
+        drawImage(RemoteImageBitmap(red), RemoteOffset(20f.rf, 10f.rf))
       }
     assertColor(Color.Red, pixels[21, 11], "the bitmap's first pixel")
     assertColor(Color.Red, pixels[27, 17], "the bitmap's last pixel")

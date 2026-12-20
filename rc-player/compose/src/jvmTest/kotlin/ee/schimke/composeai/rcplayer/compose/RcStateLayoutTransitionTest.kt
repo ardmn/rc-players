@@ -1,10 +1,14 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -104,6 +109,53 @@ class RcStateLayoutTransitionTest {
       // branch.
       assertEquals(BLUE, onRoot().captureToImage().toPixelMap()[30, 30].toArgb())
     }
+
+  /**
+   * At the instant of a switch the outgoing branch is still drawn at full opacity, laid out where
+   * it was, as AndroidX keeps the outgoing pane VISIBLE at its box. It used to be published twice:
+   * by the cross-fade that draws it, and by a gone, zero-sized placeholder every hidden branch gets
+   * so component-value expressions can read its ids. A reader of the tree, or of a component value,
+   * then saw the branch vanish on the frame it was still on screen. The placeholder now waits until
+   * the switcher has let the branch go.
+   */
+  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+  @Test
+  fun theOutgoingBranchIsPublishedOnceAtItsBoxWhileItFadesOut() =
+    runSkikoComposeUiTest(size = Size(60f, 60f), density = Density(1f)) {
+      mainClock.autoAdvance = false
+      val document =
+        stateLayoutDocument(
+          canvas(componentId = 5, animationId = 0, size = 60f, color = RED),
+          canvas(componentId = 6, animationId = 0, size = 60f, color = BLUE),
+        )
+      setContent {
+        CompositionLocalProvider(LocalRcInspection provides true) { RcComposePlayer(document) }
+      }
+      mainClock.advanceTimeByFrame()
+      waitForIdle()
+
+      onNode(hasClickAction()).performTouchInput { click() }
+      mainClock.advanceTimeByFrame()
+      waitForIdle()
+      val fading = componentNodes(5)
+      assertEquals(1, fading.size, "the outgoing branch is published once, was ${fading.size}")
+      val node = fading.single()
+      assertTrue(node.layoutInfo.isPlaced, "and it is placed")
+      assertEquals(IntSize(60, 60), node.size, "at the box it is drawn in")
+      assertEquals(1, node.config.getOrElseNullable(RcComponentVisibilityKey) { 1 })
+
+      mainClock.advanceTimeBy(1000)
+      waitForIdle()
+      // Once it has faded out, the branch is hidden like any other: one gone placeholder.
+      val gone = componentNodes(5).single()
+      assertEquals(IntSize.Zero, gone.size)
+      assertEquals(0, gone.config.getOrElseNullable(RcComponentVisibilityKey) { 1 })
+    }
+
+  @OptIn(ExperimentalTestApi::class)
+  private fun ComposeUiTest.componentNodes(componentId: Int): List<SemanticsNode> =
+    onAllNodes(SemanticsMatcher.expectValue(RcComponentIdKey, componentId), useUnmergedTree = true)
+      .fetchSemanticsNodes()
 
   /**
    * A disabled spec (`animationId == 0`, `RemoteModifier.animationSpec(enabled = false)`) swaps the

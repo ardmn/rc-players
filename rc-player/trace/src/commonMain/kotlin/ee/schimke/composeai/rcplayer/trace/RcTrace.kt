@@ -71,7 +71,15 @@ public object RcTrace {
    */
   public var recorder: RcTraceRecorder? = null
 
-  /** `true` when at least one listener would record a span in [category]. */
+  /**
+   * `true` when at least one listener would record a span in [category].
+   *
+   * **The single gate.** Every emission entry point — [begin], [instant], [counter], [frame] and
+   * the inline [rcTrace] — checks this first and does nothing else when it is `false`. That is what
+   * lets a release build remove the player's tracing entirely: an R8 rule that assumes this returns
+   * `false` (`rc-player/trace/rc-player-no-trace.pro`) turns every emission into dead code, because
+   * there is no other path to a listener.
+   */
   public fun isEnabled(category: String): Boolean =
     recorder != null || RcTracePlatform.isEnabled(category)
 
@@ -80,9 +88,9 @@ public object RcTrace {
    * to [end]; prefer [rcTrace], which does that for you.
    */
   public fun begin(category: String, name: String): RcTraceSpan? {
+    if (!isEnabled(category)) return null
     val recorder = recorder
     val platformEnabled = RcTracePlatform.isEnabled(category)
-    if (recorder == null && !platformEnabled) return null
     return RcTraceSpan(
       category = category,
       name = name,
@@ -113,31 +121,109 @@ public object RcTrace {
    * frame, an action firing.
    */
   public fun instant(category: String, name: String) {
+    if (!isEnabled(category)) return
     recorder?.recordInstant(category = category, name = name)
     if (RcTracePlatform.isEnabled(category)) RcTracePlatform.instant(category, name)
   }
 
   /**
-   * Emit a counter sample. Perfetto renders these as a track graph; the recorder keeps the last
-   * value per name so a summary can report it.
+   * Emit a counter sample. Perfetto renders these as a track graph; the recorder keeps every sample
+   * ([RcTraceRecorder.counterSamples]) and the last value per name ([RcTraceRecorder.counters]).
    */
   public fun counter(category: String, name: String, value: Long) {
-    recorder?.recordCounter(name = name, value = value)
+    if (!isEnabled(category)) return
+    recorder?.recordCounter(category = category, name = name, value = value)
     if (RcTracePlatform.isEnabled(category)) RcTracePlatform.counter(category, name, value)
   }
+
+  /**
+   * Mark the start of one document frame: the player is about to evaluate and draw the document for
+   * the wall-clock time [epochMillis], because of [reason] (one of [RcFrameReason]'s names).
+   *
+   * Emitted as an `rc:frame` instant under [RcTraceCategory.FRAME], carrying `reason`,
+   * `epochMillis` and `frameId` as arguments where the platform tracer takes them (Perfetto debug
+   * annotations on the JVM). The per-phase spans the frame opens nest after it on the same thread.
+   * [frameId] increases by one per frame, so a frame can be joined to the wake that caused it
+   * without matching on time.
+   */
+  public fun frame(reason: String, epochMillis: Long, frameId: Long) {
+    if (!isEnabled(RcTraceCategory.FRAME)) return
+    recorder?.recordFrame(reason = reason, epochMillis = epochMillis, frameId = frameId)
+    if (RcTracePlatform.isEnabled(RcTraceCategory.FRAME)) {
+      RcTracePlatform.frame(RcTraceCategory.FRAME, FRAME_NAME, reason, epochMillis, frameId)
+    }
+  }
+
+  /** The name [frame] is emitted under. */
+  public const val FRAME_NAME: String = "rc:frame"
+}
+
+/**
+ * Why the player drew a frame, or woke at all: the reasons its scheduling loops report, as
+ * `rc:wake/<name>` instants and as the `reason` of [RcTrace.frame].
+ *
+ * Constants, so emitting one never builds a string.
+ */
+public object RcFrameReason {
+  /** The document's first frame. */
+  public const val FIRST: String = "first"
+
+  /** A frame no player loop asked for: a parent recomposition, a resize, a host redraw. */
+  public const val EXTERNAL: String = "external"
+
+  /** The document reads a continuous clock, so it is asking for every frame. */
+  public const val CONTINUOUS: String = "continuous"
+
+  /** A float tween or spring is moving. */
+  public const val FLOAT_ANIMATION: String = "floatAnimation"
+
+  /** The once-a-second tick for a document that reads the clock at second granularity. */
+  public const val SECOND_TICK: String = "secondTick"
+
+  /** The once-a-minute tick for a document that reads only minutes, hours or the calendar. */
+  public const val MINUTE_TICK: String = "minuteTick"
+
+  /** A document-requested wake after a delay. */
+  public const val WAKE_INTERVAL: String = "wakeInterval"
+
+  /** A document-requested single next frame. */
+  public const val NEXT_FRAME: String = "nextFrame"
+
+  /** A host named value changed. */
+  public const val NAMED_VALUE: String = "namedValue"
+
+  /** Published geometry changed values only drawing reads. */
+  public const val REPAINT: String = "repaint"
+
+  /** The `rc:wake/<reason>` instant name for each reason, precomputed. */
+  public fun wakeName(reason: String): String =
+    when (reason) {
+      FIRST -> "rc:wake/first"
+      CONTINUOUS -> "rc:wake/continuous"
+      FLOAT_ANIMATION -> "rc:wake/floatAnimation"
+      SECOND_TICK -> "rc:wake/secondTick"
+      MINUTE_TICK -> "rc:wake/minuteTick"
+      WAKE_INTERVAL -> "rc:wake/wakeInterval"
+      NEXT_FRAME -> "rc:wake/nextFrame"
+      NAMED_VALUE -> "rc:wake/namedValue"
+      REPAINT -> "rc:wake/repaint"
+      else -> "rc:wake/external"
+    }
 }
 
 /**
  * Run [block] inside a trace span named [name] under [category].
  *
- * Inline so a disabled category costs a predicate call and nothing else — no lambda object, no span
- * object, no `try`/`finally` frame beyond what the caller already had.
+ * Inline so a disabled category costs one [RcTrace.isEnabled] call and nothing else — no lambda
+ * object, no span object, no `try`/`finally` frame — and so an R8 rule folding that call to `false`
+ * leaves only `block()` behind.
  *
  * Not usable around `@Composable` calls (the `try`/`finally` and the non-composable lambda type
  * both rule that out). Trace the work a composable *does* — decode, link, measure, draw — rather
  * than the composition itself.
  */
 public inline fun <T> rcTrace(category: String, name: String, block: () -> T): T {
+  if (!RcTrace.isEnabled(category)) return block()
   val span = RcTrace.begin(category, name)
   return try {
     block()

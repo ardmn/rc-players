@@ -669,6 +669,70 @@ import Testing
     #expect(try visibility() == NativeSwiftVisibility.gone)
   }
 
+  /// A variable's default is written as a float constant, and the format has no non-finite one:
+  /// AndroidX reads a NaN's low 22 bits as an id (`Utils.idFromNan`, androidx 4cd983e9,
+  /// Utils.java:44-47) and the player rejects an infinite constant. Such a default is refused.
+  @Test(arguments: [
+    FloatDefaults(
+      "a NaN boxing id 42, read twice", FloatDefaults.boxedID42, FloatDefaults.boxedID42),
+    FloatDefaults("NaN, read once", .nan, nil),
+    FloatDefaults("infinity, read once", .infinity, nil),
+    FloatDefaults("NaN, then 1", .nan, 1),
+  ])
+  func nonFiniteFloatVariableDefaultIsRefused(_ defaults: FloatDefaults) {
+    #expect(throws: RemoteEncodingError.nonFiniteValue) {
+      try FloatDefaults.document(reading: defaults).encode()
+    }
+  }
+
+  /// A NaN default never matches a finite one; read after a finite default, the conflict is found
+  /// before anything is written.
+  @Test func finiteThenNaNDefaultConflict() {
+    #expect(throws: RemoteEncodingError.conflictingVariable(name: "x")) {
+      try FloatDefaults.document(reading: FloatDefaults("1, then NaN", 1, .nan)).encode()
+    }
+  }
+
+  /// Float defaults of one name match as `Float ==` matches them: the reads are one variable,
+  /// declared with the first read's default.
+  @Test(arguments: [
+    FloatDefaults("0 then -0", 0, -0.0),
+    FloatDefaults("-0 then 0", -0.0, 0),
+  ])
+  func floatVariableWithMatchingDefaultsIsOneVariable(_ defaults: FloatDefaults) throws {
+    let document = FloatDefaults.document(reading: defaults)
+
+    let operations = try WireDocument.load(from: document.encode()).operations
+    let variables = operations.compactMap { operation -> NamedVariable? in
+      if case .namedVariable(let variable) = operation { variable } else { nil }
+    }
+    let variable = try #require(variables.first)
+    let defaultWritten = operations.compactMap { operation -> Float? in
+      if case .floatConstant(let constant) = operation, constant.id == variable.varId {
+        constant.value
+      } else {
+        nil
+      }
+    }
+
+    #expect(variables.map(\.name) == ["x"])
+    #expect(defaultWritten.map(\.bitPattern) == [Float(defaults.first).bitPattern])
+  }
+
+  /// Matching float defaults hash alike, as `Hashable` requires of equal values.
+  @Test(arguments: [
+    FloatDefaults(
+      "NaN of two payloads", .nan, Double(Float(nan: FloatDefaults.otherPayload, signaling: false))),
+    FloatDefaults("0 and -0", 0, -0.0),
+  ])
+  func matchingFloatDefaultsHashAlike(_ defaults: FloatDefaults) throws {
+    let first = RemoteWriter.FloatDefault(Float(defaults.first))
+    let second = RemoteWriter.FloatDefault(Float(try #require(defaults.second)))
+
+    #expect(first == second)
+    #expect(first.hashValue == second.hashValue)
+  }
+
   @Test func boolAndIntVariablesWithOneNameConflict() {
     let document = RemoteDocument(width: 100, height: 100) {
       RemoteVStack {
@@ -678,5 +742,45 @@ import Testing
       }
     }
     #expect(throws: RemoteEncodingError.conflictingVariable(name: "x")) { try document.encode() }
+  }
+
+  /// Joined text lengths saturate rather than trap: past `Int.max`, reachable on 32-bit
+  /// platforms, the refusal reports `Int.max`; below it, the exact sum.
+  @Test(arguments: [
+    (left: Int.max, right: 1, joined: Int.max),
+    (left: Int.max, right: Int.max, joined: Int.max),
+    (left: Int.max - 1, right: 1, joined: Int.max),
+    (left: WireLimits.maxStringSize, right: 1, joined: WireLimits.maxStringSize + 1),
+  ])
+  func joinedTextLengthSaturates(left: Int, right: Int, joined: Int) {
+    #expect(RemoteWriter.joinedTextByteCount(left, right) == joined)
+  }
+}
+
+/// One or two defaults read under one variable name.
+struct FloatDefaults: Sendable, CustomTestStringConvertible {
+  /// A quiet NaN payload other than `Float.nan`'s, which a `Double` keeps.
+  static let otherPayload: UInt32 = 0x200
+  /// A NaN whose payload AndroidX reads as id 42, the first data id (u9's repro).
+  static let boxedID42 = Double(Float(nan: 42, signaling: false))
+
+  let testDescription: String
+  let first: Double
+  let second: Double?
+
+  init(_ testDescription: String, _ first: Double, _ second: Double?) {
+    (self.testDescription, self.first, self.second) = (testDescription, first, second)
+  }
+
+  /// Views sizing themselves by variable "x", read with each default in turn.
+  static func document(reading defaults: FloatDefaults) -> RemoteDocument {
+    RemoteDocument(width: 100, height: 100) {
+      RemoteVStack {
+        RemoteColor.red.frame(width: RemoteFloat(RemoteVariable("x", default: defaults.first)))
+        if let second = defaults.second {
+          RemoteColor.red.frame(width: RemoteFloat(RemoteVariable("x", default: second)))
+        }
+      }
+    }
   }
 }

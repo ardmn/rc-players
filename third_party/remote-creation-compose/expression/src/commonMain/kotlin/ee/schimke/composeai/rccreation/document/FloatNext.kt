@@ -16,10 +16,18 @@
 
 package ee.schimke.composeai.rccreation.document
 
-// KMP (rc-players): `kotlin.math`'s `Float.nextUp` and `Float.nextDown` are JVM-only (common Kotlin
-// has them for `Double` alone); the intervals use these instead. Same results as `Math.nextUp` and
-// `Math.nextDown`: NaN and the infinity in the direction of travel are returned as they are, and
-// zero of either sign steps to the smallest subnormal.
+import kotlin.math.abs
+import kotlin.math.nextDown as stdNextDown
+import kotlin.math.nextUp as stdNextUp
+import kotlin.math.ulp as stdUlp
+
+// KMP (rc-players): `kotlin.math`'s `Float.nextUp`, `Float.nextDown`, and `Float.ulp` are JVM-only
+// (common Kotlin has them for `Double` alone, while Kotlin/Native has both), and
+// `java.lang.Float.MIN_NORMAL` is JVM-only. Providing both `Float` and `Double` overloads here lets
+// upstream files drop `kotlin.math.{nextUp,nextDown,ulp}` without ambiguity on Native or JVM.
+
+/** Smallest positive normal IEEE-754 single-precision float (`java.lang.Float.MIN_NORMAL`). */
+internal const val FLOAT_MIN_NORMAL: Float = 1.17549435E-38f
 
 /** The adjacent float towards positive infinity. */
 internal fun Float.nextUp(): Float =
@@ -36,3 +44,22 @@ internal fun Float.nextDown(): Float =
         this == 0f -> -Float.MIN_VALUE
         else -> Float.fromBits(toRawBits() + if (this > 0f) -1 else 1)
     }
+
+/** The size of an ulp of this float (matching `java.lang.Math.ulp(float)`). */
+internal val Float.ulp: Float
+    get() =
+        when {
+            isNaN() -> Float.NaN
+            isInfinite() -> Float.POSITIVE_INFINITY
+            else -> {
+                val a = abs(this)
+                if (a == Float.MAX_VALUE) Float.fromBits(231 shl 23) else a.nextUp() - a
+            }
+        }
+
+internal fun Double.nextUp(): Double = stdNextUp()
+
+internal fun Double.nextDown(): Double = stdNextDown()
+
+internal val Double.ulp: Double
+    get() = stdUlp

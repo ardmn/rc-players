@@ -27,12 +27,12 @@ import ee.schimke.composeai.rccreation.compose.modifier.width
 import ee.schimke.composeai.rccreation.compose.modifier.widthIn
 import ee.schimke.composeai.rccreation.compose.shapes.RemoteRoundedCornerShape
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
-import ee.schimke.composeai.rccreation.compose.state.asRemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteColor
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
+import ee.schimke.composeai.rccreation.compose.state.toRemoteTextUnit
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontFamily
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontVariation
 import ee.schimke.composeai.rccreation.compose.text.RemoteFontWeight
@@ -69,8 +69,8 @@ fun CorpusButtonFilled() {
         overflow = RemoteTextOverflow.Clip,
         style =
           RemoteTextStyle(
-            letterSpacing = 0.8f.sp.asRemoteTextUnit(),
-            lineHeight = 36f.sp.asRemoteTextUnit(),
+            letterSpacing = 0.8f.sp.toRemoteTextUnit(),
+            lineHeight = 36f.sp.toRemoteTextUnit(),
           ),
         fontVariationSettings =
           RemoteFontVariation.Settings(RemoteFontVariation.Setting("pnum", 1f.rf)),

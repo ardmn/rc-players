@@ -26,6 +26,18 @@ import ee.schimke.composeai.rccreation.compose.state.densityBehavior
 
 internal data class WidthInModifier(val min: RemoteDp? = null, val max: RemoteDp? = null) :
     RemoteModifier.Element {
+    init {
+        val minConst = min?.constantValueOrNull
+        val maxConst = max?.constantValueOrNull
+        require(minConst == null || minConst >= 0f) { "min width must be non-negative" }
+        if (maxConst != null) {
+            val effectiveMin = minConst ?: 0f
+            require(maxConst >= effectiveMin) {
+                "min width ($effectiveMin) must be <= max width ($maxConst)"
+            }
+        }
+    }
+
     // KMP (rc-players): `RemoteWriter` takes a `RemoteModifierOperation`, where upstream builds
     // `remote-creation-core`'s `RecordingModifier.Element`.
     override fun RemoteStateScope.toRemoteModifierOperation(): RemoteModifierOperation =
@@ -40,11 +52,13 @@ internal data class WidthInModifier(val min: RemoteDp? = null, val max: RemoteDp
 }
 
 /**
- * Sets the minimum and maximum width of the content.
+ * Constrains the width of the content to be between [min] and [max].
  *
- * @param min The minimum width.
- * @param max The maximum width.
+ * @param min The minimum width, or `null` for no lower bound.
+ * @param max The maximum width, or `null` for no upper bound.
  * @return a [RemoteModifier] that constrains the width between [min] and [max]
+ * @throws IllegalArgumentException if [min] or [max] is a negative constant, or if both are
+ *   constant and [min] is greater than [max].
  */
 @Stable
 public fun RemoteModifier.widthIn(min: RemoteDp? = null, max: RemoteDp? = null): RemoteModifier {
