@@ -300,17 +300,6 @@ package final class RemoteWriter {
       let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
-    case .lookup(let index, let texts):
-      let choiceTextIDs = try texts.map { (text) throws(RemoteEncodingError) in
-        try stringID(RemoteString(node: text))
-      }
-      let listID = newDataID()
-      declare(.idListData(IdListData(id: listID, ids: choiceTextIDs)))
-      id = newDataID()
-      // AndroidX's select writes TextLookupInt (RemoteBoolean.kt:350), which ignores entry changes;
-      // TextLookup also listens to the entries (TextLookup.java:84-95), both at eea249910d72.
-      let indexWord = try floatWord(RemoteFloat(RemoteInt(node: index)))
-      declare(.textLookup(TextLookup(textId: id, dataSetId: listID, index: indexWord)))
     }
     stringIDs[value.node] = id
     return id
@@ -416,26 +405,11 @@ package final class RemoteWriter {
   }
 
   func intID(_ variable: RemoteVariable<RemoteVisibility>) throws(RemoteEncodingError) -> Int32 {
-    try intID(.visibilityVariable(variable))
+    try intID(RemoteComponentVisibility.value(of: variable).node)
   }
 
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
-
-  /// The visibility a condition gives: `visible` while it holds, `gone` while it does not.
-  private func visibilityID(_ condition: RemoteBool) throws(RemoteEncodingError) -> Int32 {
-    let visible = ComponentVisibility.visible
-    let gone = ComponentVisibility.gone
-    // The condition is 1 or 0; scaled onto the two visibility values. With today's values (1 and
-    // 0) that is the condition itself.
-    var visibility = condition.int
-    if visible - gone != 1 {
-      var scaled = RemoteInt(0)
-      for _ in 0..<(visible - gone) { scaled = scaled + condition.int }
-      visibility = scaled
-    }
-    return try intID((visibility + RemoteInt(Int(gone))).node)
-  }
 
   enum ResolvedColor {
     case literal(Int32)
@@ -1075,17 +1049,25 @@ package final class RemoteWriter {
   // MARK: - Modifiers
 
   private func writeModifiers(_ modifiers: [RemoteModifierElement]) throws(RemoteEncodingError) {
-    // One tap runs every click modifier, innermost first (ComponentModifiers.java:270 at
-    // eea249910d72), so the check reads all their actions in that order.
-    let tapActions = modifiers.reversed().flatMap { modifier -> [RemoteAction] in
-      if case .tap(let actions) = modifier { actions } else { [] }
-    }
-    try RemoteAction.validateTap(tapActions)
+    // One operation for all of them: AndroidX applies each ComponentVisibility's value when its
+    // variable changes (ComponentVisibilityOperation.java:131-145 at AndroidX eea249910d72), so
+    // the latest would win.
+    let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
+    var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
     var semantics = Semantics()
-    for modifier in modifiers {
+    for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
       if case .tap = modifier { semantics.isClickable = true }
-      try write(modifier)
+      guard modifierVisibility != nil else {
+        try write(modifier)
+        continue
+      }
+      if let combined = unwrittenVisibility {
+        emit(
+          .componentVisibilityOperation(
+            ComponentVisibilityOperation(visibilityId: try intID(combined.node))))
+      }
+      unwrittenVisibility = nil
     }
     if let operation = try semantics.operation(self) { emit(operation) }
   }
@@ -1225,18 +1207,8 @@ package final class RemoteWriter {
           OffsetModifierOperation(x: try pixelWord(x), y: try pixelWord(y))))
     case .zIndex(let value):
       emit(.zIndexModifierOperation(ZIndexModifierOperation(value: try Self.finite(Float(value)))))
-    case .visibility(let visibility):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: intID(visibility.wire))))
-    case .visibilityVariable(let variable):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try intID(variable))))
-    case .visibleIf(let condition):
-      emit(
-        .componentVisibilityOperation(
-          ComponentVisibilityOperation(visibilityId: try visibilityID(condition))))
+    case .visibility, .visibilityVariable, .visibleIf:
+      preconditionFailure("visibility modifiers merge into one ComponentVisibility")
     case .tap(let actions):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.
@@ -1291,30 +1263,52 @@ package final class RemoteWriter {
         (type, valueID) = (HostNamedAction.stringType, try stringID(string))
       }
       return .hostNamedAction(HostNamedAction(textId: nameID, type: type, valueId: valueID))
-    case .setFloatTo(let targetNode, let newFloat):
-      let target = try floatID(targetNode)
-      if let constant = newFloat.constant {
+    case .setDouble(let variable, let value):
+      return .valueFloatChangeActionOperation(
+        ValueFloatChangeActionOperation(
+          targetValueId: try floatID(RemoteFloat(variable).node),
+          value: try Self.finite(Float(value))))
+    case .setInt(let variable, let value):
+      return .valueIntegerChangeActionOperation(
+        ValueIntegerChangeActionOperation(
+          targetValueId: try intID(variable), value: try Self.int32(value)))
+    case .setVisibility(let variable, let value):
+      return .valueIntegerChangeActionOperation(
+        ValueIntegerChangeActionOperation(targetValueId: try intID(variable), value: value.wire))
+    case .setBool(let variable, let value):
+      return .valueIntegerChangeActionOperation(
+        ValueIntegerChangeActionOperation(
+          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
+    case .toggle(let variable):
+      let current = RemoteBool(variable)
+      return .valueIntegerExpressionChangeActionOperation(
+        ValueIntegerExpressionChangeActionOperation(
+          targetValueId: Self.longID(try intID(current.int.node)),
+          valueExpressionId: Self.longID(try intID((!current).int.node))))
+    case .setDoubleTo(let variable, let value):
+      let target = try floatID(RemoteFloat(variable).node)
+      if let constant = value.constant {
         return .valueFloatChangeActionOperation(
           ValueFloatChangeActionOperation(targetValueId: target, value: try Self.finite(constant)))
       }
       return .valueFloatExpressionChangeActionOperation(
         ValueFloatExpressionChangeActionOperation(
-          targetValueId: target, valueExpressionId: try floatExpressionID(newFloat.node)))
-    case .setIntTo(let targetNode, let newInt):
-      let target = try intID(targetNode)
-      if case .constant(let constant) = newInt.node {
+          targetValueId: target, valueExpressionId: try floatExpressionID(value.node)))
+    case .setIntTo(let variable, let value):
+      let target = try intID(variable)
+      if case .constant(let constant) = value.node {
         return .valueIntegerChangeActionOperation(
           ValueIntegerChangeActionOperation(targetValueId: target, value: try Self.int32(constant)))
       }
       return .valueIntegerExpressionChangeActionOperation(
         ValueIntegerExpressionChangeActionOperation(
           targetValueId: Self.longID(target),
-          valueExpressionId: Self.longID(try intExpressionID(newInt.node)))
+          valueExpressionId: Self.longID(try intExpressionID(value.node)))
       )
-    case .setString(let targetNode, let newText):
-      let target = try stringID(RemoteString(node: targetNode))
+    case .setString(let variable, let value):
+      let target = try stringID(RemoteString(variable))
       return .valueStringChangeActionOperation(
-        ValueStringChangeActionOperation(targetValueId: target, valueId: try stringID(newText)))
+        ValueStringChangeActionOperation(targetValueId: target, valueId: textID(value)))
     }
   }
 

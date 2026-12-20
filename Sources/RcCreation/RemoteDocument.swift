@@ -41,10 +41,6 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   case unsupportedContent(String)
   /// A canvas's size was used outside that canvas's own drawing.
   case canvasSizeOutsideCanvas
-  /// A computed text setter reads a value that an earlier action of the same tap writes. The
-  /// player would copy the text from before that write; write the value in a separate tap, or
-  /// show the computed text directly.
-  case textSetterReadsEarlierWrite
   /// The bindings refused an operation.
   case wire(WireError)
 }

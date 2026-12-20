@@ -259,9 +259,6 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
-    /// The text at the index's value, counting from 0: ``RemoteBool/select(ifTrue:ifFalse:)`` is
-    /// `[ifFalse, ifTrue]` indexed by the condition.
-    case lookup(RemoteInt.Node, in: [Node])
   }
 
   let node: Node
@@ -351,23 +348,13 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
       appendInterpolation(RemoteInt(variable))
     }
 
-    /// A condition as Swift prints a `Bool`, `true` or `false`, read while the document plays.
-    public mutating func appendInterpolation(_ condition: RemoteBool) {
-      parts.append(
-        condition.select(ifTrue: RemoteString(String(true)), ifFalse: RemoteString(String(false))))
-    }
+    /// A Swift string, as a constant.
+    public mutating func appendInterpolation(_ text: String) { parts.append(RemoteString(text)) }
 
-    /// A `Bool` variable's live value, as `true` or `false`.
-    public mutating func appendInterpolation(_ variable: RemoteVariable<Bool>) {
-      appendInterpolation(RemoteBool(variable))
-    }
-
-    /// A Swift value, typed, generic or a literal, as the constant text Swift's own `"\(value)"`
-    /// makes. Not disfavoured: Swift then gives `\(1.5)` its default type, `Double`, rather than
-    /// ``RemoteFloat``.
-    public mutating func appendInterpolation(_ value: some CustomStringConvertible) {
-      let swiftText: String = "\(value)"
-      parts.append(RemoteString(swiftText))
+    /// A Swift integer, as a constant.
+    @_disfavoredOverload
+    public mutating func appendInterpolation(_ value: some BinaryInteger) {
+      parts.append(RemoteString(String(value)))
     }
   }
 }
@@ -395,11 +382,4 @@ public enum RemoteVisibility: Hashable, Sendable, RemoteVariableValue {
 /// An axis of a canvas's size.
 enum RemoteCanvasAxis: Hashable, Sendable {
   case width, height
-}
-
-extension RemoteInt.Node {
-  /// The integer a visibility variable is stored as, which its modifier reads and actions write.
-  static func visibilityVariable(_ variable: RemoteVariable<RemoteVisibility>) -> Self {
-    .variable(name: variable.name, declaration: .visibility(variable.defaultValue))
-  }
 }

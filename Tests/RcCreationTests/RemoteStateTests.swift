@@ -20,361 +20,6 @@ import Testing
     try WireDocument.load(from: document.encode()).operations
   }
 
-  /// A tap writes the visibility its action names.
-  @Test func setVisibilityShowsAGoneView() throws {
-    let shown = RemoteVariable("shown", default: RemoteVisibility.gone)
-    let document = RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
-      RemoteVStack {
-        RemoteColor.green.frame(width: Self.setterWidth, height: Self.setterHeight).visibility(
-          shown)
-        RemoteColor.blue.frame(width: Self.setterWidth, height: Self.setterHeight)
-          .onTapGesture(.set(shown, to: .visible))
-      }
-    }
-    let session = try open(document)
-    let stack = try #require(components(try session.snapshot().root).first)
-    let button = try #require(components(stack).last)
-
-    _ = try session.click(componentID: button.componentID, timeSeconds: 0)
-
-    let shownStack = try #require(components(try session.snapshot().root).first)
-    #expect(components(shownStack).first?.visibility == NativeSwiftVisibility.visible)
-  }
-
-  /// A tap writes a Swift `String` the author holds to a text variable, as main's API did.
-  @Test func setWritesATypedStringToATextVariable() throws {
-    let status = RemoteVariable("status", default: "Idle")
-    let running: String = "Running"
-    let session = try open(
-      Self.textSetterDocument(showing: RemoteString(status), actions: [.set(status, to: running)]))
-
-    try tapSetter(in: session)
-
-    #expect(try setterText(in: session) == running)
-  }
-
-  /// An interpolated remote value is read when the action runs, not printed as Swift text.
-  @Test func setWritesInterpolatedRemoteValuesAtPlayTime() throws {
-    let status = RemoteVariable("status", default: "Idle")
-    let count = RemoteVariable("count", default: 3)
-    let session = try open(
-      Self.textSetterDocument(
-        showing: RemoteString(status), actions: [.set(status, to: "Count \(count)")]))
-
-    try tapSetter(in: session)
-
-    #expect(try setterText(in: session) == "Count 3")
-  }
-
-  /// A Swift value in an interpolation is written as Swift prints it, and a remote `Bool` as
-  /// `true` or `false` when the tap runs, instead of Swift's description of the whole text.
-  @Test func setWritesSwiftValuesAndRemoteBoolsInAnInterpolation() throws {
-    let status = RemoteVariable("status", default: "Idle")
-    let count = RemoteVariable("count", default: 3)
-    let isOn = RemoteVariable("isOn", default: false)
-    let ratio = 1.5
-    let session = try open(
-      Self.textSetterDocument(
-        showing: RemoteString(status),
-        actions: [.set(status, to: "\(count) of \(ratio), \(isOn) \(!RemoteBool(isOn))")]))
-    #expect(session.setInteger(1, for: isOn.name))
-
-    try tapSetter(in: session)
-
-    #expect(try setterText(in: session) == "\(count.defaultValue) of \(ratio), \(true) \(false)")
-  }
-
-  @Test(arguments: StaleTextSetterCase.all)
-  func computedTextCannotReadAnEarlierWriteInTheSameTap(_ stale: StaleTextSetterCase) {
-    let document = Self.textSetterDocument(
-      showing: RemoteString(Tapped.status),
-      actions: [stale.write, .set(Tapped.status, to: stale.text)])
-
-    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
-  }
-
-  /// AndroidX runs every click modifier of a component on one tap, the first one chained first
-  /// (`ComponentModifiers.java:270` at eea249910d72), so a write in one stales text in the next.
-  @Test(arguments: StaleTextSetterCase.all)
-  func computedTextCannotReadAWriteFromAnEarlierTapModifier(_ stale: StaleTextSetterCase) {
-    let document = Self.textSetterDocument { square in
-      square.onTapGesture(stale.write).onTapGesture(.set(Tapped.status, to: stale.text))
-    }
-
-    #expect(throws: RemoteEncodingError.textSetterReadsEarlierWrite) { _ = try document.encode() }
-  }
-
-  /// AndroidX runs this text before the write, so the writer accepts it. Encoding only: the native
-  /// player runs stacked tap modifiers in the other order, tracked separately.
-  @Test(arguments: StaleTextSetterCase.all)
-  func computedTextBeforeAWriteInALaterTapModifierEncodes(_ stale: StaleTextSetterCase) throws {
-    let document = Self.textSetterDocument { square in
-      square.onTapGesture(.set(Tapped.status, to: stale.text)).onTapGesture(stale.write)
-    }
-
-    _ = try document.encode()
-  }
-
-  /// A Swift value in an interpolation is the text Swift prints for the same interpolation,
-  /// whether it is an untyped literal, a typed value or a generic one.
-  @Test(arguments: [
-    // Untyped on purpose: 16_777_217 is `SwiftValues.firstIntegerAFloatRounds`.
-    SwiftValueCase(
-      "untyped literals", text: "Value \(1.5) \(16_777_217)",
-      swiftText: "Value \(1.5) \(16_777_217)"),
-    SwiftValueCase(
-      "an untyped Bool literal", text: "\(true)", swiftText: "\(true)"),
-    SwiftValueCase(
-      "an untyped String literal", text: "\("quoted")", swiftText: "\("quoted")"),
-    SwiftValueCase(
-      "typed values", text: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)",
-      swiftText: "\(SwiftValues.double) \(SwiftValues.float) \(SwiftValues.int)"),
-    SwiftValueCase(
-      "a typed Bool and String", text: "\(SwiftValues.bool) \(SwiftValues.string)",
-      swiftText: "\(SwiftValues.bool) \(SwiftValues.string)"),
-    SwiftValueCase(
-      "a generic BinaryInteger", text: interpolated(SwiftValues.largeInt64),
-      swiftText: "\(SwiftValues.largeInt64)"),
-    SwiftValueCase(
-      "a generic unsigned BinaryInteger", text: interpolated(SwiftValues.byte),
-      swiftText: "\(SwiftValues.byte)"),
-  ])
-  func setWritesSwiftValuesAsSwiftPrintsThem(_ value: SwiftValueCase) throws {
-    let session = try open(
-      Self.textSetterDocument(
-        showing: RemoteString(Tapped.status), actions: [.set(Tapped.status, to: value.text)]))
-
-    try tapSetter(in: session)
-
-    #expect(try setterText(in: session) == value.swiftText)
-  }
-
-  @Test(arguments: [
-    TapCase(
-      "a direct copy of a written variable",
-      actions: [
-        .set(Tapped.source, to: Tapped.writtenSource),
-        .set(Tapped.status, to: RemoteString(Tapped.source)),
-      ],
-      expectedText: Tapped.writtenSource),
-    TapCase(
-      "a text that reads an unchanged variable",
-      actions: [
-        .set(Tapped.count, to: Tapped.writtenCount),
-        .set(Tapped.status, to: "Value \(Tapped.source)"),
-      ],
-      expectedText: "Value \(Tapped.source.defaultValue)"),
-    TapCase(
-      "a text that reads a variable before it is written",
-      actions: [
-        .set(Tapped.status, to: "Count \(Tapped.count)"),
-        .set(Tapped.count, to: Tapped.writtenCount),
-      ],
-      expectedText: "Count \(Tapped.count.defaultValue)"),
-  ])
-  func orderedTextSettersCanCopyVariablesAndReadUnchangedInputs(_ tap: TapCase) throws {
-    let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
-
-    try tapSetter(in: session)
-
-    #expect(try setterText(in: session) == tap.expectedText)
-  }
-
-  /// Every way to write a variable, by value type: a constant through the variable, an
-  /// expression through a ``RemoteBinding``.
-  @Test(arguments: [
-    TapCase(
-      "a constant Double", actions: [.set(Tapped.level, to: Tapped.writtenLevel)],
-      shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.writtenLevel)"),
-    TapCase(
-      "a constant Int", actions: [.set(Tapped.count, to: Tapped.writtenCount)],
-      shown: "\(Tapped.count)", expectedText: "\(Tapped.writtenCount)"),
-    TapCase(
-      "a constant Bool", actions: [.set(Tapped.selected, to: true)],
-      shown: "\(Tapped.selected)", expectedText: "\(true)"),
-    TapCase(
-      "a Bool binding",
-      actions: [.set(RemoteBinding(Tapped.selected), to: !RemoteBool(Tapped.selected))],
-      shown: "\(Tapped.selected)", expectedText: "\(!Tapped.selected.defaultValue)"),
-    TapCase(
-      "an Int binding",
-      actions: [.set(RemoteBinding(Tapped.count), to: RemoteInt(Tapped.count) + 1)],
-      shown: "\(Tapped.count)", expectedText: "\(Tapped.count.defaultValue + 1)"),
-    TapCase(
-      "a Float binding",
-      actions: [.set(RemoteBinding(Tapped.level), to: RemoteFloat(Tapped.level) * 2)],
-      shown: "\(Tapped.level, decimals: 1)", expectedText: "\(Tapped.level.defaultValue * 2)"),
-    TapCase(
-      "a String binding",
-      actions: [.set(RemoteBinding(Tapped.status), to: "Count \(Tapped.count)")],
-      expectedText: "Count \(Tapped.count.defaultValue)"),
-  ])
-  func setWritesEachValueType(_ tap: TapCase) throws {
-    let session = try open(Self.textSetterDocument(showing: tap.shown, actions: tap.actions))
-
-    try tapSetter(in: session)
-
-    #expect(try setterText(in: session) == tap.expectedText)
-  }
-
-  /// Variables the parameterized taps write and show, with the values they write.
-  private enum Tapped {
-    static let status = RemoteVariable("status", default: "Idle")
-    static let source = RemoteVariable("source", default: "before")
-    static let count = RemoteVariable("count", default: 3)
-    static let level = RemoteVariable("level", default: 0.5)
-    static let selected = RemoteVariable("selected", default: false)
-    static let writtenSource = "after"
-    static let writtenCount = 7
-    static let writtenLevel = 1.5
-  }
-
-  /// Swift values of each kind, with digits a Float would round.
-  private enum SwiftValues {
-    /// 2^24 + 1, the first integer a Float cannot hold.
-    static let firstIntegerAFloatRounds = 16_777_217
-    static let double = 0.1
-    static let float = Float(firstIntegerAFloatRounds)
-    static let int = firstIntegerAFloatRounds
-    static let bool = true
-    static let string = "text"
-    static let largeInt64 = Int64.max
-    static let byte = UInt8.max
-  }
-
-  /// `value` interpolated by a function that knows only that it is a `BinaryInteger`.
-  private static func interpolated<Integer: BinaryInteger>(_ value: Integer) -> RemoteString {
-    "\(value)"
-  }
-
-  /// An interpolation of Swift values, and the text Swift's own `String` makes of it.
-  struct SwiftValueCase: Sendable, CustomTestStringConvertible {
-    let testDescription: String
-    let text: RemoteString
-    let swiftText: String
-
-    init(_ testDescription: String, text: RemoteString, swiftText: String) {
-      (self.testDescription, self.text, self.swiftText) = (testDescription, text, swiftText)
-    }
-  }
-
-  /// A write, then a text setter that computes `text` in the same tap.
-  struct StaleTextSetterCase: Sendable, CustomTestStringConvertible {
-    let testDescription: String
-    let write: RemoteAction
-    let text: RemoteString
-
-    init(_ testDescription: String, write: RemoteAction, text: RemoteString) {
-      (self.testDescription, self.write, self.text) = (testDescription, write, text)
-    }
-
-    /// Each way a text can read a value: through text, a select, a float and a concatenation.
-    static let all = [
-      StaleTextSetterCase(
-        "an integer through text", write: .set(Tapped.count, to: Tapped.writtenCount),
-        text: "Count \(RemoteInt(Tapped.count) + 1)"),
-      StaleTextSetterCase(
-        "a toggle through select", write: .toggle(Tapped.selected),
-        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: "Off")),
-      StaleTextSetterCase(
-        "a selected branch", write: .set(Tapped.source, to: Tapped.writtenSource),
-        text: RemoteBool(Tapped.selected).select(ifTrue: "On", ifFalse: RemoteString(Tapped.source))
-      ),
-      StaleTextSetterCase(
-        "a truncated float", write: .set(Tapped.level, to: Tapped.writtenLevel),
-        text: "\(RemoteInt(truncating: RemoteFloat(Tapped.level)))"),
-      StaleTextSetterCase(
-        "a concatenation", write: .set(Tapped.source, to: Tapped.writtenSource),
-        text: "Value \(Tapped.source)"),
-    ]
-  }
-
-  /// A tap's actions, the text the document shows and that text after the tap.
-  struct TapCase: Sendable, CustomTestStringConvertible {
-    let testDescription: String
-    let actions: [RemoteAction]
-    let shown: RemoteString
-    let expectedText: String
-
-    init(
-      _ testDescription: String, actions: [RemoteAction],
-      shown: RemoteString = RemoteString(Tapped.status), expectedText: String
-    ) {
-      (self.testDescription, self.actions) = (testDescription, actions)
-      (self.shown, self.expectedText) = (shown, expectedText)
-    }
-  }
-
-  /// A child view given a host variable's binding writes it through `$isOn` and reads it back,
-  /// as a SwiftUI view does with a `Binding`.
-  @Test func bindingPropertyWritesAndReadsTheVariableItWasGiven() throws {
-    let wifi = RemoteVariable("wifi", default: false)
-    let session = try open(
-      RemoteDocument(width: Self.setterDocumentSide, height: Self.setterDocumentSide) {
-        BoundSwitch(isOn: RemoteBinding(wifi))
-      })
-
-    try tapSetter(in: session)
-    #expect(try setterText(in: session) == "On")
-    #expect(session.setInteger(0, for: wifi.name))
-    #expect(try setterText(in: session) == "Off")
-  }
-
-  /// Shows its binding as "On" or "Off" above a square that flips it.
-  private struct BoundSwitch: RemoteView {
-    @RemoteBinding var isOn: RemoteBool
-
-    var body: some RemoteView {
-      RemoteVStack {
-        RemoteText(isOn.select(ifTrue: "On", ifFalse: "Off"))
-        RemoteColor.blue.frame(width: setterWidth, height: setterHeight)
-          .onTapGesture(.toggle($isOn))
-      }
-    }
-  }
-
-  /// A text showing `shown` above a square that runs `actions` when tapped.
-  private static func textSetterDocument(showing shown: RemoteString, actions: [RemoteAction])
-    -> RemoteDocument
-  {
-    textSetterDocument(showing: shown) { square in square.onTapGesture(actions) }
-  }
-
-  /// A text showing `shown` above a square given its tap modifiers by `tapping`.
-  private static func textSetterDocument(
-    showing shown: RemoteString = RemoteString(Tapped.status),
-    tapping: (RemoteModifiedContent<RemoteColor>) -> some RemoteView
-  ) -> RemoteDocument {
-    let square = tapping(RemoteColor.blue.frame(width: setterWidth, height: setterHeight))
-    return RemoteDocument(width: setterDocumentSide, height: setterDocumentSide) {
-      RemoteVStack {
-        RemoteText(shown)
-        square
-      }
-    }
-  }
-
-  /// Any size that fits the text and the square; the tests tap the square by its id.
-  private static let setterDocumentSide = 100.0
-  private static let setterWidth: RemoteFloat = 40
-  private static let setterHeight: RemoteFloat = 20
-
-  /// The text and the square of a ``textSetterDocument(showing:actions:)``.
-  private func setterRows(_ session: NativeSwiftDocumentSession) throws
-    -> [NativeSwiftNodeSnapshot]
-  {
-    components(try #require(components(try session.snapshot().root).first))
-  }
-
-  private func tapSetter(in session: NativeSwiftDocumentSession) throws {
-    let square = try #require(try setterRows(session).last)
-    _ = try session.click(componentID: square.componentID, timeSeconds: 0)
-  }
-
-  private func setterText(in session: NativeSwiftDocumentSession) throws -> String? {
-    try setterRows(session).first?.text?.value
-  }
-
   @Test func toggleFlipsABoolAndConditionsFollow() throws {
     let isOn = RemoteVariable("wifi", default: false)
     let document = RemoteDocument(width: 100, height: 100) {
@@ -396,6 +41,185 @@ import Testing
     #expect(try visibilities() == [NativeSwiftVisibility.visible, NativeSwiftVisibility.gone])
     _ = try session.click(componentID: button.componentID, timeSeconds: 1)
     #expect(try visibilities() == [NativeSwiftVisibility.gone, NativeSwiftVisibility.visible])
+  }
+
+  /// The visibility the player gives the one view inside the document's root stack.
+  private func visibilityOfTheOnlyView(in session: NativeSwiftDocumentSession) throws -> Int? {
+    let stack = try #require(components(try session.snapshot().root).first)
+    return try #require(components(stack).first).visibility
+  }
+
+  /// Writes `value` as the host would, through its integer host value.
+  private func write(
+    _ value: some RemoteVariableValue, to name: String, in session: NativeSwiftDocumentSession
+  ) -> Bool {
+    guard case .integer(let integer) = value.remoteHostValue else { return false }
+    return session.setInteger(integer, for: name)
+  }
+
+  /// Each `visible(if:)` removes the view while its condition does not hold, as nested `if`s do
+  /// in SwiftUI, so stacked ones all apply.
+  @Test(arguments: [true, false], [true, false])
+  func everyVisibleIfOnAViewApplies(innerHolds: Bool, outerHolds: Bool) throws {
+    let inner = RemoteVariable("inner", default: true)
+    let outer = RemoteVariable("outer", default: true)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10)
+            .visible(if: RemoteBool(inner)).visible(if: RemoteBool(outer))
+        }
+      })
+
+    #expect(write(innerHolds, to: inner.name, in: session))
+    #expect(write(outerHolds, to: outer.name, in: session))
+
+    let expected =
+      innerHolds && outerHolds ? NativeSwiftVisibility.visible : NativeSwiftVisibility.gone
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// Two visibility modifiers combine as SwiftUI's `if` and `hidden()` do: gone while either is
+  /// gone, else invisible while either is invisible.
+  @Test(arguments: [
+    (RemoteVisibility.visible, RemoteVisibility.visible, NativeSwiftVisibility.visible),
+    (.visible, .invisible, NativeSwiftVisibility.invisible),
+    (.visible, .gone, NativeSwiftVisibility.gone),
+    (.invisible, .visible, NativeSwiftVisibility.invisible),
+    (.invisible, .invisible, NativeSwiftVisibility.invisible),
+    (.invisible, .gone, NativeSwiftVisibility.gone),
+    (.gone, .visible, NativeSwiftVisibility.gone),
+    (.gone, .invisible, NativeSwiftVisibility.gone),
+    (.gone, .gone, NativeSwiftVisibility.gone),
+  ])
+  func stackedVisibilityVariablesCombine(
+    inner: RemoteVisibility, outer: RemoteVisibility, expected: Int
+  ) throws {
+    let innerVariable = RemoteVariable("inner", default: RemoteVisibility.visible)
+    let outerVariable = RemoteVariable("outer", default: RemoteVisibility.visible)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10)
+            .visibility(innerVariable).visibility(outerVariable)
+        }
+      })
+
+    #expect(write(inner, to: innerVariable.name, in: session))
+    #expect(write(outer, to: outerVariable.name, in: session))
+
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// A hidden view under `visible(if:)`, in either order, keeps its space while the condition
+  /// holds and takes none while it does not, as `if condition { view.hidden() }` in SwiftUI.
+  @Test(arguments: [true, false], [true, false])
+  func aHiddenViewIsInvisibleWhileItsConditionHoldsElseGone(
+    hiddenInside: Bool, conditionHolds: Bool
+  ) throws {
+    let condition = RemoteVariable("condition", default: true)
+    let view = RemoteColor.green.frame(width: 10, height: 10)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          if hiddenInside {
+            view.hidden().visible(if: RemoteBool(condition))
+          } else {
+            view.visible(if: RemoteBool(condition)).hidden()
+          }
+        }
+      })
+
+    #expect(write(conditionHolds, to: condition.name, in: session))
+
+    let expected = conditionHolds ? NativeSwiftVisibility.invisible : NativeSwiftVisibility.gone
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// `hidden()`, a visibility variable and `visible(if:)` on one view combine as the two-modifier
+  /// rule does: gone while any is gone, else invisible.
+  @Test(arguments: [
+    (RemoteVisibility.visible, true, NativeSwiftVisibility.invisible),
+    (.invisible, true, NativeSwiftVisibility.invisible),
+    (.gone, true, NativeSwiftVisibility.gone),
+    (.visible, false, NativeSwiftVisibility.gone),
+    (.invisible, false, NativeSwiftVisibility.gone),
+    (.gone, false, NativeSwiftVisibility.gone),
+  ])
+  func threeKindsOfVisibilityModifierCombine(
+    shown: RemoteVisibility, conditionHolds: Bool, expected: Int
+  ) throws {
+    let shownVariable = RemoteVariable("shown", default: RemoteVisibility.visible)
+    let condition = RemoteVariable("condition", default: true)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10)
+            .hidden().visibility(shownVariable).visible(if: RemoteBool(condition))
+        }
+      })
+
+    #expect(write(shown, to: shownVariable.name, in: session))
+    #expect(write(conditionHolds, to: condition.name, in: session))
+
+    #expect(try visibilityOfTheOnlyView(in: session) == expected)
+  }
+
+  /// Stacked constant visibilities combine by the same rule into one constant, with no expression.
+  @Test(arguments: [
+    (RemoteVisibility.visible, NativeSwiftVisibility.invisible),
+    (.invisible, NativeSwiftVisibility.invisible),
+    (.gone, NativeSwiftVisibility.gone),
+  ])
+  func constantVisibilitiesCombineIntoAConstant(other: RemoteVisibility, expected: Int) throws {
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteZStack { RemoteColor.green.frame(width: 10, height: 10).hidden().visibility(other) }
+    }
+
+    let expressions = try operations(document).filter { operation in
+      if case .integerExpression = operation { true } else { false }
+    }
+    #expect(expressions.isEmpty)
+    #expect(try visibilityOfTheOnlyView(in: try open(document)) == expected)
+  }
+
+  /// AndroidX plays a value that is no visibility as gone
+  /// (`ComponentVisibilityOperation.java:140-141` at eea249910d72), stacked or not.
+  @Test(arguments: [
+    (unknown: -1, other: -1),
+    (unknown: -1, other: NativeSwiftVisibility.visible),
+    (unknown: 5, other: NativeSwiftVisibility.invisible),
+  ])
+  func anUnknownVisibilityPlaysAsGoneWhenStacked(unknown: Int, other: Int) throws {
+    let inner = RemoteVariable("inner", default: RemoteVisibility.visible)
+    let outer = RemoteVariable("outer", default: RemoteVisibility.visible)
+    let session = try open(
+      RemoteDocument(width: 100, height: 100) {
+        RemoteZStack {
+          RemoteColor.green.frame(width: 10, height: 10).visibility(inner).visibility(outer)
+        }
+      })
+
+    #expect(session.setInteger(unknown, for: inner.name))
+    #expect(session.setInteger(other, for: outer.name))
+
+    #expect(try visibilityOfTheOnlyView(in: session) == NativeSwiftVisibility.gone)
+  }
+
+  /// A component has one visibility (AndroidX `ComponentVisibilityOperation.java:131-145` at
+  /// eea249910d72), so a view writes one visibility operation however many modifiers set it.
+  @Test func aViewWritesOneVisibilityOperation() throws {
+    let shown = RemoteVariable("shown", default: RemoteVisibility.visible)
+    let condition = RemoteVariable("condition", default: true)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteColor.green.frame(width: 10, height: 10)
+        .hidden().visibility(shown).visible(if: RemoteBool(condition))
+    }
+
+    let visibilityOperations = try operations(document).filter { operation in
+      if case .componentVisibilityOperation = operation { true } else { false }
+    }
+    #expect(visibilityOperations.count == 1)
   }
 
   @Test func equalityPicksOneOfSeveral() throws {
