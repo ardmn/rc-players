@@ -6,9 +6,8 @@ import UniformTypeIdentifiers
 
 @testable import RcNativePlayerCore
 
-/// Our own frame of every chain cell, recorded per platform by
-/// `scripts/modifier-chain-androidx-goldens/record_frames.py`: the AndroidX comparison tolerates
-/// antialiasing, so this exact match is what catches any repaint, and a re-record shows in the diff.
+/// Our own frame of every `ChainCheck`, recorded per platform by `record_frames.py`: the AndroidX
+/// comparison tolerates antialiasing, so this exact match is what catches any repaint.
 enum ChainRecordedFrames {
   #if canImport(UIKit)
     static let platform = "uikit"
@@ -55,7 +54,7 @@ enum ChainRecordedFrames {
   }
 }
 
-/// Writes every cell's frame to the directory named by `recordFramesVariable`; only
+/// Writes every check's frame to the directory named by `recordFramesVariable`; only
 /// `record_frames.py` runs it.
 @MainActor @Suite struct ChainFrameRecorder {
   nonisolated static let directory = (try? ChainGoldenNames.shared.get()).flatMap {
@@ -67,10 +66,9 @@ enum ChainRecordedFrames {
     let base = URL(fileURLWithPath: try #require(Self.directory))
     let suffix = try ChainGoldenNames.shared.get().pngSuffix
     try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-    for cell in ChainCell.onThisPlatform {
+    for check in ChainCheck.onThisPlatform {
       try ChainRecordedFrames.writePNG(
-        ModifierChainPixels.frame(cell.document),
-        to: base.appendingPathComponent("\(cell.name)\(suffix)"))
+        ModifierChainPixels.frame(check), to: base.appendingPathComponent("\(check.name)\(suffix)"))
     }
   }
 }

@@ -39,8 +39,8 @@ UNDECODED_HEADERS = {
 }
 OTHER_SET_FILE = "another process's golden.png"
 DISK_FULL = OSError(errno.ENOSPC, "No space left on device")
-KEPT_FILE = "known-issue-areas-uikit.json"
-KEPT_BYTES = b"areas a later part of the stack measured"
+KEPT_FILE = "notes.txt"
+KEPT_BYTES = b"a file the generator does not write"
 STALE_GOLDEN = f"seed-999{generator.PNG_SUFFIX}"
 
 

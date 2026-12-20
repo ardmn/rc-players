@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Re-record our own frame of every chain cell on one platform, in
+"""Re-record our own frame of every chain check on one platform, in
 Tests/RcNativePlayerUIKitTests/Fixtures/chain-frames/<platform>.
 
-The Swift suite ChainFrameRecorder paints every cell and writes `<cell>.png` to a temporary
+The Swift suite ChainFrameRecorder paints every check (each cell, and on UIKit its right-to-left
+checks as `<cell>-rtl`) and writes `<check>.png` to a temporary
 directory; only when it exits 0 and every PNG is whole is the set swapped into the fixtures with
 generate_goldens' atomic replacement, which drops frames of cells that no longer exist. The tests
-then require each cell to paint its recorded frame byte for byte, so a repaint shows in the diff.
+then require each check to paint its recorded frame byte for byte, so a repaint shows in the diff.
 
 Usage, from anywhere:
     scripts/modifier-chain-androidx-goldens/record_frames.py appkit
