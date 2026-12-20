@@ -95,34 +95,8 @@
       return nil
     }
 
-    /// Geometry whose passes repeat with a period, never reaching a fixed width.
-    enum RepeatingGeometry: CaseIterable {
-      case everyTwoPasses, everyThreePasses
-
-      var geometry: BoundGeometryDocument.Geometry {
-        self == .everyTwoPasses ? .alternation : .threePassCycle
-      }
-    }
-
-    /// Layouts each test here drives: more than any of its documents needs to settle, at one pass
-    /// per layout.
+    /// Layouts each test here drives: more than any of its documents needs to settle.
     private static let layoutCount = 12
-
-    /// Geometry that never settles refines once per layout, without stopping at a repeat, as
-    /// AndroidX repaints once per frame while values change (CoreDocument.java:2276-2281,
-    /// 2445-2462; RemoteComposeView.java:1362-1372 @eea249910d72).
-    @Test(arguments: RepeatingGeometry.allCases)
-    func geometryThatRepeatsRefinesOncePerLayout(repeating: RepeatingGeometry) throws {
-      let geometry = repeating.geometry
-      let host = try LaidOutPlayer(BoundGeometryDocument.data(geometry))
-
-      let widths = try host.boxWidths(afterLayouts: Self.layoutCount)
-
-      for (previous, next) in zip(widths, widths.dropFirst()) {
-        #expect(next == geometry.nextWidth(measuring: previous))
-      }
-      #expect(host.errors.isEmpty)
-    }
 
     /// A measurement that comes back after another while the document's values still change is no
     /// cycle: the layouts refine until the values settle, as AndroidX repaints until nothing changes.
@@ -201,7 +175,7 @@
     }
   }
 
-  /// A player laid out by hand, without a window: one refinement pass at most per layout.
+  /// A player laid out by hand, without a window.
   @MainActor final class LaidOutPlayer {
     let player: NSView
     private let log = ErrorLog()

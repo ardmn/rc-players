@@ -76,4 +76,9 @@
       onRefresh(targetTime)
     }
   }
+
+  extension NSView {
+    /// Whether the view is drawn: its window is ordered in and neither it nor an ancestor is hidden.
+    var isShown: Bool { window?.isVisible == true && !isHiddenOrHasHiddenAncestor }
+  }
 #endif

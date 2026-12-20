@@ -24,6 +24,8 @@
     static let boxID = 10
     /// The step a growing box adds per pass.
     static let step: Float = 20
+    /// The width the settling boxes stop at.
+    static let limit: Float = 100
     /// The two widths of the alternating box add up to this.
     static let alternationTotal: Float = 150
     /// Passes in a `threePassCycle` before its width repeats.
@@ -40,8 +42,14 @@
     /// The row's scroll position, maximum and notch maximum.
     private static let scrollFloatIDs = [50, 51, 52]
     private static let scrollNotchMaximumID = scrollFloatIDs[2]
+    private static let wallClockTextID = 60
+    private static let continuousClockTextID = 61
+    private static let wakeSecondsID = 70
 
     enum Geometry: Equatable {
+      /// width = min(m + settlingStep(passes), limit): from the document's first frame, `passes`
+      /// changing passes reach `limit`.
+      case settles(inPasses: Int)
       /// width = alternationTotal − m.
       case alternation
       /// width = (m mod threePassPeriod × step) + step.
@@ -56,18 +64,51 @@
         let measured = Float(measured)
         let cycleLength = Float(threePassPeriod) * step
         return switch self {
+        case .settles(let passes): CGFloat(min(measured + settlingStep(passes), limit))
         case .alternation: CGFloat(alternationTotal - measured)
         case .threePassCycle: CGFloat(measured.truncatingRemainder(dividingBy: cycleLength) + step)
         case .growthWithoutLimit: CGFloat(measured + step)
         case .twiceThePlayerWidth: CGFloat(measured * 2)
         }
       }
+
+      /// The width after `passes` passes from the document's first frame.
+      func width(afterPasses passes: Int) -> Double {
+        Double((0..<passes).reduce(firstFrameWidth) { width, _ in nextWidth(measuring: width) })
+      }
+
+      /// The box's width before the host measures it: the measured width reads 0 until published,
+      /// and the first frame's settle pass (Kotlin `RcSettledLayout`) publishes the box's own
+      /// resolved width once.
+      private var firstFrameWidth: CGFloat { nextWidth(measuring: nextWidth(measuring: 0)) }
     }
 
-    /// The document for `geometry`.
-    static func data(_ geometry: Geometry) -> Data {
+    /// The step of a box that settles in `passes` passes: the first frame takes two steps from 0
+    /// and the passes the rest, rounded up so the last pass reaches `limit`.
+    private static func settlingStep(_ passes: Int) -> Float {
+      (limit / Float(passes + 2)).rounded(.up)
+    }
+
+    /// The `WAKE_IN` a document asks its host for.
+    enum Wake {
+      /// A fixed number of seconds, in every frame.
+      case after(seconds: Float)
+      /// `seconds` only in a frame that measured the box at `width`; before that a negative
+      /// number, which asks for no wake.
+      case onceTheBoxIsAt(width: Float, seconds: Float)
+    }
+
+    /// The document for `geometry`; one that `readsTheWallClock` also formats the wall clock's
+    /// seconds, so it asks its host for a wake once a second, and one that `animates` formats the
+    /// continuous clock, so it asks for a new frame on every display refresh.
+    static func data(
+      _ geometry: Geometry, readsTheWallClock: Bool = false, animates: Bool = false,
+      wake: Wake? = nil
+    ) -> Data {
       let measuredID = geometry == .twiceThePlayerWidth ? NativeTestWire.rootComponentID : boxID
-      return document(measuring: measuredID, widthWords: expression(geometry))
+      return document(
+        measuring: measuredID, widthWords: expression(geometry),
+        readsTheWallClock: readsTheWallClock, animates: animates, wake: wake)
     }
 
     /// Widths the box takes before it settles on the last, coming back to an earlier width on the
@@ -105,15 +146,26 @@
     private static let firstChainFloatID = 101
 
     /// The box document whose width is `widthWords` and whose measured float reads the width of
-    /// `measuredID`, with the floats `beforeWidth` and `afterWidth` write around the width's.
+    /// `measuredID`, with the floats `beforeWidth` and `afterWidth` write around the width's; one
+    /// that `readsTheWallClock` also formats the wall clock's seconds, one that `animates` the
+    /// continuous clock's, and `wake` its `WAKE_IN`.
     private static func document(
       measuring measuredID: Int, widthWords: [Int],
+      readsTheWallClock: Bool = false, animates: Bool = false, wake: Wake? = nil,
       beforeWidth: (NativeTestWire) -> Void = { _ in },
       afterWidth: (NativeTestWire) -> Void = { _ in }
     ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       wire.header(width: documentSize.width, height: documentSize.height)
+      if readsTheWallClock {
+        wire.u8(Op.textFromFloat).int(wallClockTextID)
+          .int(NativeTestWire.reference(NativeSwiftSystemVariables.timeInSeconds)).int(0).int(0)
+      }
+      if animates {
+        wire.u8(Op.textFromFloat).int(continuousClockTextID)
+          .int(NativeTestWire.reference(NativeSwiftSystemVariables.continuousSeconds)).int(0).int(0)
+      }
       for floatID in scrollFloatIDs { wire.u8(Op.dataFloat).int(floatID).float(0) }
       wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
         .int(measuredWidthID)
@@ -121,6 +173,18 @@
       wire.u8(Op.animatedFloat).int(widthID).int(widthWords.count)
       for expressionWord in widthWords { wire.int(expressionWord) }
       afterWidth(wire)
+      switch wake {
+      case .after(let seconds): wire.u8(Op.wakeIn).float(seconds)
+      case .onceTheBoxIsAt(let width, let seconds):
+        let wakeWords = [
+          NativeTestWire.reference(measuredWidthID), literal(width - seconds),
+          math(NativeSwiftFloatOperator.sub),
+        ]
+        wire.u8(Op.animatedFloat).int(wakeSecondsID).int(wakeWords.count)
+        for wakeWord in wakeWords { wire.int(wakeWord) }
+        wire.u8(Op.wakeIn).int(NativeTestWire.reference(wakeSecondsID))
+      case nil: break
+      }
       wire.beginRoot()
       wire.u8(Op.layoutRow).int(rowID).int(0)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
@@ -156,6 +220,10 @@
       typealias Math = NativeSwiftFloatOperator
       let measured = NativeTestWire.reference(measuredWidthID)
       return switch geometry {
+      case .settles(let passes):
+        [
+          measured, literal(settlingStep(passes)), math(Math.add), literal(limit), math(Math.min),
+        ]
       case .alternation: [literal(alternationTotal), measured, math(Math.sub)]
       case .threePassCycle:
         [
