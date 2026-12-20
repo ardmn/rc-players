@@ -48,6 +48,7 @@ xcrun swiftc \
   -framework RcComposePlayer \
   "$repo_root/Sources/RcPlayerAppleFonts/RemoteComposeDownloadableFonts.swift" \
   "$repo_root/Sources/RcPlayerAppleFonts/RemoteComposeFontSettings.swift" \
+  "$repo_root"/Sources/RcNumerics/*.swift \
   "$repo_root"/Sources/RcNativePlayerCore/*.swift \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeCompatibility.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeExecutionLimits.swift" \
@@ -64,6 +65,7 @@ xcrun swiftc \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeLayout.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeLayoutEngine.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeScrollLayout.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeCompositionalLayout.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeFrameTiming.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAccessibilityPolicy.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeAppleEffects.swift" \

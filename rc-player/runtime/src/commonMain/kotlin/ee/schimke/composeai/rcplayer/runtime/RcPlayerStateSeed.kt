@@ -4,32 +4,54 @@ import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBooleanConstant
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
+import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcCollapsibleRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
+import ee.schimke.composeai.rcplayer.protocol.RcCoreText
+import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcFitBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
+import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
+import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
+import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcMatrixConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcParticleDefine
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleLookup
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentDescription
+import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
+import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSoundData
 import ee.schimke.composeai.rcplayer.protocol.RcSoundExpression
+import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
+import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
@@ -61,6 +83,7 @@ public class RcPlayerStateSeed(public val document: RcDocument) {
   internal val binaryData: Map<Int, RcBinaryData> = rcBinaryDataOf(document)
   internal val docVariableMappings: Map<Int, List<RcMapRcDocVariables>> =
     rcDocVariableMappingsOf(document)
+  internal val propertyBundleIndex: RcPropertyBundleIndex = rcPropertyBundleIndexOf(document)
 
   internal val values = RcSeedValues().also { it.load(document) }
 
@@ -84,6 +107,13 @@ public class RcPlayerStateSeed(public val document: RcDocument) {
     if (next === this) return true
     if (document.header != next.document.header) return false
     if (claimedSystemIds != next.claimedSystemIds) return false
+    if (
+      (propertyBundleIndex.hasPropertyBundlesOrLookups ||
+        next.propertyBundleIndex.hasPropertyBundlesOrLookups) &&
+        propertyBundleIndex != next.propertyBundleIndex
+    ) {
+      return false
+    }
     if (structure != next.structure) return false
     val named = values.variableNames.values.mapTo(HashSet()) { it.id }
     fun ownId(id: Int): Boolean =
@@ -216,8 +246,158 @@ internal fun rcIndexedByState(operation: RcOperation): Boolean =
     is RcTextTransform,
     is RcTextFromFloat,
     is RcTextLookup,
-    is RcTextLookupInt -> true
+    is RcTextLookupInt,
+    is RcPropertyBundleModifier,
+    is RcPropertyBundleLookup -> true
     else -> false
+  }
+
+internal data class RcPropertyBundleIndex(
+  val bundles: Map<Int, Map<Int, Int>>,
+  val contentParentComponentIds: Map<Int, Int>,
+  val selfLookupTargets: Map<RcPropertyBundleLookup, Int>,
+  val hasLookups: Boolean = selfLookupTargets.isNotEmpty(),
+) {
+  val hasPropertyBundlesOrLookups: Boolean
+    get() = bundles.isNotEmpty() || hasLookups
+}
+
+/**
+ * Indexes component-attached [RcPropertyBundleModifier] declarations and resolves enclosing
+ * component targets for [RcPropertyBundleLookup] operations.
+ */
+internal fun rcPropertyBundleIndexOf(document: RcDocument): RcPropertyBundleIndex {
+  val bundles = mutableMapOf<Int, Map<Int, Int>>()
+  val contentParentComponentIds = mutableMapOf<Int, Int>()
+  val selfLookupTargets = mutableMapOf<RcPropertyBundleLookup, Int>()
+  var hasLookups = false
+
+  val linked = runCatching { RcDocumentLinker.link(document) }.getOrNull()
+  if (linked != null) {
+    fun visit(nodes: List<RcLinkedNode>, enclosingComponentId: Int?) {
+      for (node in nodes) {
+        when (node) {
+          is RcLinkedNode.Operation ->
+            when (val op = node.operation) {
+              is RcPropertyBundleModifier -> {
+                if (enclosingComponentId != null) {
+                  bundles[enclosingComponentId] = op.properties
+                }
+              }
+              is RcPropertyBundleLookup -> {
+                hasLookups = true
+                if (
+                  op.componentId == RcPropertyBundleLookup.SELF_COMPONENT_ID &&
+                    enclosingComponentId != null
+                ) {
+                  selfLookupTargets[op] = enclosingComponentId
+                }
+              }
+              else -> Unit
+            }
+          is RcLinkedNode.Container -> {
+            val op = node.operation
+            val nextEnclosing =
+              when (op) {
+                is RcLayoutContent -> {
+                  if (enclosingComponentId != null) {
+                    contentParentComponentIds[op.componentId] = enclosingComponentId
+                  }
+                  enclosingComponentId
+                }
+                is RcCanvasContent -> {
+                  if (enclosingComponentId != null) {
+                    contentParentComponentIds[op.componentId] = enclosingComponentId
+                  }
+                  enclosingComponentId
+                }
+                else -> op.layoutComponentIdOrNull() ?: enclosingComponentId
+              }
+            visit(node.children, nextEnclosing)
+          }
+        }
+      }
+    }
+    visit(linked.operations, enclosingComponentId = null)
+    return RcPropertyBundleIndex(bundles, contentParentComponentIds, selfLookupTargets, hasLookups)
+  }
+
+  val componentStack = ArrayDeque<Int?>()
+
+  fun enclosingComponentId(): Int? {
+    for (i in componentStack.lastIndex downTo 0) {
+      val id = componentStack[i]
+      if (id != null) return id
+    }
+    return null
+  }
+
+  for (operation in document.operations) {
+    if (operation.opcode == RcOpcodes.CONTAINER_END) {
+      if (componentStack.isNotEmpty()) componentStack.removeLast()
+      continue
+    }
+    when (operation) {
+      is RcLayoutContent -> {
+        val parentId = enclosingComponentId()
+        if (parentId != null) contentParentComponentIds[operation.componentId] = parentId
+        componentStack.addLast(parentId)
+      }
+      is RcCanvasContent -> {
+        val parentId = enclosingComponentId()
+        if (parentId != null) contentParentComponentIds[operation.componentId] = parentId
+        componentStack.addLast(parentId)
+      }
+      is RcPropertyBundleModifier -> {
+        val targetId = enclosingComponentId()
+        if (targetId != null) {
+          bundles[targetId] = operation.properties
+        }
+      }
+      is RcPropertyBundleLookup -> {
+        hasLookups = true
+        if (operation.componentId == RcPropertyBundleLookup.SELF_COMPONENT_ID) {
+          val targetId = enclosingComponentId()
+          if (targetId != null) {
+            selfLookupTargets[operation] = targetId
+          }
+        }
+      }
+      else -> {
+        val componentId = operation.layoutComponentIdOrNull()
+        if (componentId != null) {
+          componentStack.addLast(componentId)
+        } else if (
+          operation.opcode in RcOpcodes.CONTAINER_STARTS ||
+            (operation is RcMacroDefine && operation.body.isEmpty())
+        ) {
+          componentStack.addLast(null)
+        }
+      }
+    }
+  }
+  return RcPropertyBundleIndex(bundles, contentParentComponentIds, selfLookupTargets, hasLookups)
+}
+
+internal fun RcOperation.layoutComponentIdOrNull(): Int? =
+  when (this) {
+    is RcRootLayout -> componentId
+    is RcBoxLayout -> componentId
+    is RcRowLayout -> componentId
+    is RcColumnLayout -> componentId
+    is RcCollapsibleRowLayout -> componentId
+    is RcCollapsibleColumnLayout -> componentId
+    is RcFlowLayout -> componentId
+    is RcFitBoxLayout -> componentId
+    is RcStateLayout -> componentId
+    is RcCanvasLayout -> componentId
+    is RcTextLayout -> componentId
+    is RcCoreText -> componentId
+    is RcImageLayout -> componentId
+    is RcCustomLayout -> componentId
+    is RcDocLayout -> componentId
+    is RcComponentStart -> componentId
+    else -> null
   }
 
 /** [document]'s `ComponentValue`s by the component they read. */
@@ -240,6 +420,7 @@ internal fun rcClaimedSystemIdsOf(document: RcDocument): Set<Int> = buildSet {
       is RcIntegerConstant -> add(operation.id)
       is RcTouchExpression -> add(operation.id)
       is RcComponentValue -> add(operation.valueId)
+      is RcPropertyBundleLookup -> add(operation.valueId)
       else -> Unit
     }
   }

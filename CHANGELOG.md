@@ -1,5 +1,167 @@
 # Changelog
 
+## [4.18.1](https://github.com/yschimke/rc-players/compare/v4.18.0...v4.18.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **player:** draw each wake-in and next-frame request in one frame ([#1297](https://github.com/yschimke/rc-players/issues/1297)) ([b5e1bf2](https://github.com/yschimke/rc-players/commit/b5e1bf23de9887383a2fc376ee443ddea8f1c98a))
+* **player:** report a host image's own size from ImageAttribute ([#1302](https://github.com/yschimke/rc-players/issues/1302)) ([0f99b1e](https://github.com/yschimke/rc-players/commit/0f99b1e428286d50a896eb8da57e036ec07f5360))
+* **player:** tick a face that reads only minutes once a minute ([#1299](https://github.com/yschimke/rc-players/issues/1299)) ([54c3cd0](https://github.com/yschimke/rc-players/commit/54c3cd074d16494de5a75ec8fdccf52f5c640e9c))
+
+## [4.18.0](https://github.com/yschimke/rc-players/compare/v4.17.0...v4.18.0) (2026-12-19)
+
+
+### Features
+
+* **edit:** lower DrawTextOnCircle a glyph at a time for players without it ([#1289](https://github.com/yschimke/rc-players/issues/1289)) ([b62a520](https://github.com/yschimke/rc-players/commit/b62a520de1c26238fcda2139b84b8e5c3a4054a5))
+* hosts set a named bitmap as encoded bytes ([#1295](https://github.com/yschimke/rc-players/issues/1295)) ([7a8cbbf](https://github.com/yschimke/rc-players/commit/7a8cbbfb2766e6df4bf19f4a002b52606af09f5d))
+* **trace:** frame and wake instrumentation with a virtual-time idle harness ([#1288](https://github.com/yschimke/rc-players/issues/1288)) ([7301d48](https://github.com/yschimke/rc-players/commit/7301d48a04432bd6446b7496c38e0004142155ec))
+* **trace:** per-frame work counters ([#1293](https://github.com/yschimke/rc-players/issues/1293)) ([c21f2ac](https://github.com/yschimke/rc-players/commit/c21f2ac9549a48eef45333a9d9d05ea0fb18a53c))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.8 ([#1292](https://github.com/yschimke/rc-players/issues/1292)) ([d769b55](https://github.com/yschimke/rc-players/commit/d769b554e4233b272ac9b01c3e52057cc444905c))
+* **edit:** keep text-on-circle lowering a no-op where the operation draws nothing ([#1290](https://github.com/yschimke/rc-players/issues/1290)) ([f5a5b6b](https://github.com/yschimke/rc-players/commit/f5a5b6b4952b0e4d84c10804beab6c40cf97ce84))
+* **player:** draw each seconds tick in one frame ([#1296](https://github.com/yschimke/rc-players/issues/1296)) ([8683584](https://github.com/yschimke/rc-players/commit/8683584a9cd2df078a9a62b61defc7467dd860a8))
+* **trace:** count work per player and keep reused text layouts in the hit history ([#1294](https://github.com/yschimke/rc-players/issues/1294)) ([f0fca09](https://github.com/yschimke/rc-players/commit/f0fca09ede11091a9a2d9418647433132d82af8d))
+
+## [4.17.0](https://github.com/yschimke/rc-players/compare/v4.16.0...v4.17.0) (2026-12-19)
+
+
+### Features
+
+* **conformance-site:** show the pushback doc and toggles that set its failures aside ([#1283](https://github.com/yschimke/rc-players/issues/1283)) ([0729b5c](https://github.com/yschimke/rc-players/commit/0729b5c0bb9a45ae130e146de294262c76646910))
+
+
+### Bug Fixes
+
+* **conformance-site:** count state_layout_expandable_card's first switch as CMP's cross-fade ([#1286](https://github.com/yschimke/rc-players/issues/1286)) ([52dcfc4](https://github.com/yschimke/rc-players/commit/52dcfc418b386e2745d90a93f289fbc4cefb5aa9))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-contracts-bom to v3.52.0 ([#1281](https://github.com/yschimke/rc-players/issues/1281)) ([0510316](https://github.com/yschimke/rc-players/commit/051031623afc020d8c92c380b82a08699d8c7cb4))
+* **deps:** update rust crate smallvec to v1.16.7 ([#1280](https://github.com/yschimke/rc-players/issues/1280)) ([cb249b3](https://github.com/yschimke/rc-players/commit/cb249b3ae72d02597c63ba85a90a4ac5c83b9b5a))
+* **native-appkit:** play the golds AndroidX's own writer rebuilt ([#1269](https://github.com/yschimke/rc-players/issues/1269)) ([b5a79c4](https://github.com/yschimke/rc-players/commit/b5a79c4d57dc542cf85b1738b4ff76f76d15b857))
+* **player:** stop the frame and report instead of throwing on bad document data ([#1285](https://github.com/yschimke/rc-players/issues/1285)) ([0c02b01](https://github.com/yschimke/rc-players/commit/0c02b016f1d8135664ace2c290fc5129fc218620))
+
+## [4.16.0](https://github.com/yschimke/rc-players/compare/v4.15.0...v4.16.0) (2026-12-19)
+
+
+### Features
+
+* **creation:** write particle systems and impulses ([#1272](https://github.com/yschimke/rc-players/issues/1272)) ([f9df969](https://github.com/yschimke/rc-players/commit/f9df96904bd1f20f6e7018d89cbf78878d3c1b4e))
+* **rc-creation:** @RemoteState, view-owned state as SwiftUI's @State ([#1248](https://github.com/yschimke/rc-players/issues/1248)) ([4cdb45c](https://github.com/yschimke/rc-players/commit/4cdb45cfddc252721bff9d014906ca5bf4821f98))
+* **runtime:** shorten a reversed tween to the share it retraces ([#1271](https://github.com/yschimke/rc-players/issues/1271)) ([f7f6456](https://github.com/yschimke/rc-players/commit/f7f6456848ca348f8e72ac3bf106f7f0cbd10fb2))
+* **swift:** measure version 5 on the UIKit player and a defaultMeasureVersion host option ([#1266](https://github.com/yschimke/rc-players/issues/1266)) ([084ef63](https://github.com/yschimke/rc-players/commit/084ef638c2b255f6d5519af090cc070df906d87e))
+
+
+### Bug Fixes
+
+* **appkit:** report a FitBox alternative given up as VISIBLE while its exit plays ([#1260](https://github.com/yschimke/rc-players/issues/1260)) ([854f69c](https://github.com/yschimke/rc-players/commit/854f69c8d81506eec00e07a957da20459e4b1147))
+* **deps:** update dependency androidx.activity:activity-compose to v1.13.1 ([#1275](https://github.com/yschimke/rc-players/issues/1275)) ([60e92a7](https://github.com/yschimke/rc-players/commit/60e92a77193209c5e02555975cc665554beb9288))
+* **deps:** update dependency com.squareup:kotlinpoet to v2.5.0 ([#1277](https://github.com/yschimke/rc-players/issues/1277)) ([49d82db](https://github.com/yschimke/rc-players/commit/49d82db20226bebc4db918319f4baca51bf49f82))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.6 ([#1276](https://github.com/yschimke/rc-players/issues/1276)) ([40b1055](https://github.com/yschimke/rc-players/commit/40b10555251ccd8976fd1bfbccc27bb39e7bdcf1))
+* **native-appkit:** draw DrawTextOnPath along its path ([#1262](https://github.com/yschimke/rc-players/issues/1262)) ([5a615e8](https://github.com/yschimke/rc-players/commit/5a615e82cfd647d10fefa3f832015f2e67162c2b))
+* **native-appkit:** measure autosized CoreText blocks as the reference does ([#1270](https://github.com/yschimke/rc-players/issues/1270)) ([09b78ac](https://github.com/yschimke/rc-players/commit/09b78ac92847c67dc6e83c4c2833d8442affd000))
+* **native-appkit:** pan anchored text vertically by its ink, as AndroidX does ([#1263](https://github.com/yschimke/rc-players/issues/1263)) ([f58c5e6](https://github.com/yschimke/rc-players/commit/f58c5e605442473a0c6d9a219835aca2940c1f92))
+* **swift:** keep the static path while a visibility change only reports ([#1265](https://github.com/yschimke/rc-players/issues/1265)) ([fe7beff](https://github.com/yschimke/rc-players/commit/fe7beff1118d51d4b17afecc6f1ff1a0c526d84f))
+
+## [4.15.0](https://github.com/yschimke/rc-players/compare/v4.14.0...v4.15.0) (2026-12-18)
+
+
+### Features
+
+* add AndroidX 1.0.0-alpha26 property bundle and easing parity across players ([#1264](https://github.com/yschimke/rc-players/issues/1264)) ([fb61654](https://github.com/yschimke/rc-players/commit/fb61654a97ced26d24058f492cca65cf8207ab13))
+* **creation:** sync vendored CMP creation, Wear Material3, and embedded player to AndroidX alpha26 ([#1259](https://github.com/yschimke/rc-players/issues/1259)) ([371b361](https://github.com/yschimke/rc-players/commit/371b36191d378b6e8900488ea92b3cb98afa8451))
+* **players:** let hosts choose the measure version of an undeclared document ([#1267](https://github.com/yschimke/rc-players/issues/1267)) ([7cd67bf](https://github.com/yschimke/rc-players/commit/7cd67bf9c7f41b5fa40272119f995cb17d4a15f5))
+* **rc-creation-apple-ui:** RemoteToggle with a title and a binding ([#1241](https://github.com/yschimke/rc-players/issues/1241)) ([4bce8bd](https://github.com/yschimke/rc-players/commit/4bce8bde424eacb388c0fc167f63f57548c2533b))
+
+
+### Bug Fixes
+
+* **compose:** a measure version 5 FitBox keeps its alternatives' own visibility ([#1254](https://github.com/yschimke/rc-players/issues/1254)) ([f1516a8](https://github.com/yschimke/rc-players/commit/f1516a827f4d3b8510fc66e232b0024172adbdc3))
+* **conformance:** keep the cmp lane's frame clock on the reference time across advance_time ([#1253](https://github.com/yschimke/rc-players/issues/1253)) ([9b92cab](https://github.com/yschimke/rc-players/commit/9b92cab5ccb8915488923b45c49640518fdd1189))
+* **deps:** update dependency playwright to v1.66.1 ([#1256](https://github.com/yschimke/rc-players/issues/1256)) ([7b742ae](https://github.com/yschimke/rc-players/commit/7b742aec5333cecedc26959383cfe8a9e68547a0))
+* restart reversed custom visibility tracks and paint the cmp lane at reference time ([#1261](https://github.com/yschimke/rc-players/issues/1261)) ([ae7654a](https://github.com/yschimke/rc-players/commit/ae7654ac342135a544a50aee67a97b68b86d901d))
+
+
+### Performance Improvements
+
+* **compose:** provide only the composition locals a component changes ([#1268](https://github.com/yschimke/rc-players/issues/1268)) ([dee7d65](https://github.com/yschimke/rc-players/commit/dee7d652632dea688cea0fd3fff11035dc6a9795))
+
+## [4.14.0](https://github.com/yschimke/rc-players/compare/v4.13.3...v4.14.0) (2026-12-17)
+
+
+### Features
+
+* **appkit:** refine bound geometry as AndroidX and keep the last good frame on a refused pass ([#1176](https://github.com/yschimke/rc-players/issues/1176)) ([a8b404a](https://github.com/yschimke/rc-players/commit/a8b404a23c3bf9ff1d723b5d75a305acea541384))
+* **core:** play a plain single-line TextInputLayout as the box it extends ([#1170](https://github.com/yschimke/rc-players/issues/1170)) ([14b1442](https://github.com/yschimke/rc-players/commit/14b1442545551118be990ea659dbe91721d523d7))
+* **creation:** declare measure version 5 in written documents ([#1195](https://github.com/yschimke/rc-players/issues/1195)) ([ebf1fed](https://github.com/yschimke/rc-players/commit/ebf1fedf8a8e36305f51f9b9a150f1195c606a5b))
+* **gpui:** lay out with measure version 5 by default ([#1190](https://github.com/yschimke/rc-players/issues/1190)) ([b564695](https://github.com/yschimke/rc-players/commit/b564695b2d0967e63a1f086ccaefffe4ef5e5593))
+* **player:** apply every scroll modifier on a component, in chain order ([#1215](https://github.com/yschimke/rc-players/issues/1215)) ([a91eb12](https://github.com/yschimke/rc-players/commit/a91eb127ce3668605d9013d859cc843a75ec2dfc))
+* **player:** lay out with measure version 5 by default ([#1191](https://github.com/yschimke/rc-players/issues/1191)) ([aba64fd](https://github.com/yschimke/rc-players/commit/aba64fd014a6889fe58996da3bd474b634383ba0))
+* **rc-creation:** add RemoteBinding for host variables ([#1173](https://github.com/yschimke/rc-players/issues/1173)) ([d43556a](https://github.com/yschimke/rc-players/commit/d43556a2d08a71011955ea0aa7b7a844f1630550))
+* **rc-player-aot:** Android libraries, custom components, Lottie and an on-device benchmark ([#1240](https://github.com/yschimke/rc-players/issues/1240)) ([1fd855d](https://github.com/yschimke/rc-players/commit/1fd855d86c376b101e3ad5c830538a1515851ebf))
+* **rc-player-aot:** compile .rc documents ahead of time, with a direct-Compose POC ([#1232](https://github.com/yschimke/rc-players/issues/1232)) ([8424397](https://github.com/yschimke/rc-players/commit/84243973832f76ef42d4e3f1f1c81cf3a179bd70))
+* **rc-player-aot:** ship player and compose modes through a published Gradle plugin ([#1238](https://github.com/yschimke/rc-players/issues/1238)) ([25cc0ec](https://github.com/yschimke/rc-players/commit/25cc0ec1465b7a623cf59c79caeb3e221f49f243))
+* **swift:** give RemoteSpacer SwiftUI's minimum length ([#1169](https://github.com/yschimke/rc-players/issues/1169)) ([cebbc66](https://github.com/yschimke/rc-players/commit/cebbc6648d9d2bc51d2a9ec924ed5f29e87857ac))
+* **swift:** measure version 5 by default on the AppKit player ([#1210](https://github.com/yschimke/rc-players/issues/1210)) ([156b0c3](https://github.com/yschimke/rc-players/commit/156b0c38a2389e90b1974fce335a2b767c5dc1d2))
+
+
+### Bug Fixes
+
+* **cmp:** size weighted children by their shares in row and column intrinsics ([#1242](https://github.com/yschimke/rc-players/issues/1242)) ([525eea4](https://github.com/yschimke/rc-players/commit/525eea40db5ed19cb15b2f3e56616390a35eb823))
+* **compose:** hide a FitBox nothing fits in, and let alternatives and exiting components play their own exits ([#1246](https://github.com/yschimke/rc-players/issues/1246)) ([e1bbcda](https://github.com/yschimke/rc-players/commit/e1bbcdaabcab96cc04d00c7cc1e8338e5a27b5ff))
+* **compose:** report a StateLayout's outgoing branch where it is drawn ([#1243](https://github.com/yschimke/rc-players/issues/1243)) ([3b6de17](https://github.com/yschimke/rc-players/commit/3b6de1761964014a7d7f93db16622531e1148361))
+* **conformance:** count an absent class as 0 in the cmp ops:counts probe ([#1184](https://github.com/yschimke/rc-players/issues/1184)) ([bf223ac](https://github.com/yschimke/rc-players/commit/bf223ac28763c19f6bd3294858c3e1b3979e4f87))
+* **conformance:** load the corpus font as RcTestBlock, falling back to Ahem ([#1178](https://github.com/yschimke/rc-players/issues/1178)) ([65c8459](https://github.com/yschimke/rc-players/commit/65c8459cfd40b9bf9716b06e019e2251638a0f1a))
+* **core:** count a rootless document's top-level operations as AndroidX does ([#1172](https://github.com/yschimke/rc-players/issues/1172)) ([bc03ef1](https://github.com/yschimke/rc-players/commit/bc03ef15d59b01644bd1c6598f9f7eeb0a48bbe4))
+* **creation:** apply every visibility modifier on a view ([#1168](https://github.com/yschimke/rc-players/issues/1168)) ([c462128](https://github.com/yschimke/rc-players/commit/c462128de0dba42cf0c2edf15243e4eddb4cf654))
+* **creation:** write nothing for a RemoteSwitch with no states ([#1167](https://github.com/yschimke/rc-players/issues/1167)) ([684782d](https://github.com/yschimke/rc-players/commit/684782d4e1f6997e0af951bf5daf9928f08f185f))
+* **deps:** update androidx ([#1216](https://github.com/yschimke/rc-players/issues/1216)) ([5554174](https://github.com/yschimke/rc-players/commit/55541743bdc070d9f8d81a5ca176055e60cdcc70))
+* **deps:** update androidx ([#1231](https://github.com/yschimke/rc-players/issues/1231)) ([62f783b](https://github.com/yschimke/rc-players/commit/62f783bb143cc69cee9e17dc5283ed9bdba6b2b5))
+* **deps:** update AndroidX Remote Compose to 1.0.0-alpha26 and Glance Wear to 1.0.0-alpha25 ([#1251](https://github.com/yschimke/rc-players/issues/1251)) ([203b2bc](https://github.com/yschimke/rc-players/commit/203b2bcc81f13f3ba1da7a6140145e5c036be7b7))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-contracts-bom to v3.50.0 ([#1202](https://github.com/yschimke/rc-players/issues/1202)) ([a289e22](https://github.com/yschimke/rc-players/commit/a289e22b8f0ae493847f7088fcea6e1de011a11c))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-contracts-bom to v3.51.0 ([#1245](https://github.com/yschimke/rc-players/issues/1245)) ([f1a6f41](https://github.com/yschimke/rc-players/commit/f1a6f41f701f0b9132883a873f3498098d275a59))
+* **deps:** update ktor to v3.6.3 ([#1244](https://github.com/yschimke/rc-players/issues/1244)) ([c7397b6](https://github.com/yschimke/rc-players/commit/c7397b6a2242a95a32019bb367932cc503fba704))
+* **gpui:** align linear children by alignBy lines under measure v5 ([#1192](https://github.com/yschimke/rc-players/issues/1192)) ([8697b94](https://github.com/yschimke/rc-players/commit/8697b949867f6874a2d222d76af5d53f90722e6a))
+* **gpui:** animate measure v5 geometry like ComponentAnimation ([#1196](https://github.com/yschimke/rc-players/issues/1196)) ([0f0d938](https://github.com/yschimke/rc-players/commit/0f0d938b03b1cb1196985f528b7139bad8c6cb2a))
+* **gpui:** hit-test clicks through modifier frames and z-order under measure v5 ([#1193](https://github.com/yschimke/rc-players/issues/1193)) ([fc81477](https://github.com/yschimke/rc-players/commit/fc81477063ca7a5311830a122b65f271a20d1cd3))
+* **gpui:** lay DP documents out in device pixels like AndroidX ([#1198](https://github.com/yschimke/rc-players/issues/1198)) ([db504cd](https://github.com/yschimke/rc-players/commit/db504cd3a67e392a4fb92d0e3e8f59ab2aef75fd))
+* **gpui:** lay out every shared-element slot during a StateLayout transition ([#1217](https://github.com/yschimke/rc-players/issues/1217)) ([e5d1855](https://github.com/yschimke/rc-players/commit/e5d1855e480b7e064c0cabfe0c9ade6f05a4f32a))
+* **gpui:** match AndroidX on SKIP level, flow maxLines, canvas text baseline ([#1186](https://github.com/yschimke/rc-players/issues/1186)) ([db502d9](https://github.com/yschimke/rc-players/commit/db502d9c66e13607ba94865518b19887eaacce6d))
+* **gpui:** port StateLayout shared-element transitions ([#1206](https://github.com/yschimke/rc-players/issues/1206)) ([18a19c7](https://github.com/yschimke/rc-players/commit/18a19c7bbd55be872a00f135a6a793506efd9810))
+* **gpui:** port the ComponentAnimation presence track ([#1203](https://github.com/yschimke/rc-players/issues/1203)) ([8aa3728](https://github.com/yschimke/rc-players/commit/8aa3728a5ebb4f833bb7ce08733d66392d39f5da))
+* **gpui:** publish scroll range and content dimension variables ([#1208](https://github.com/yschimke/rc-players/issues/1208)) ([4e02698](https://github.com/yschimke/rc-players/commit/4e026980dea37702a069aa7ffac9c8fe8262e0b6))
+* **gpui:** record text drawn on a circle in the trace ([#1250](https://github.com/yschimke/rc-players/issues/1250)) ([19718e2](https://github.com/yschimke/rc-players/commit/19718e2cd0fe319a7fd40ab5edfe18a29ad460c6))
+* **gpui:** report unsnapped root positions under measure v5 ([#1194](https://github.com/yschimke/rc-players/issues/1194)) ([8b572de](https://github.com/yschimke/rc-players/commit/8b572de113f67cf112f11c72240e7227344fed4f))
+* **gpui:** seed shared-element visibility and nest their roots ([#1209](https://github.com/yschimke/rc-players/issues/1209)) ([3b7e011](https://github.com/yschimke/rc-players/commit/3b7e0118f594355529aa44eb660fb4fc6ef5b849))
+* **gpui:** snap disabled ComponentAnimations and walk held subtrees ([#1204](https://github.com/yschimke/rc-players/issues/1204)) ([c91f277](https://github.com/yschimke/rc-players/commit/c91f27752274d99e8dd4c9d7c35573182c279d84))
+* **gpui:** stroke with the paint's cap, join and miter limit ([#1218](https://github.com/yschimke/rc-players/issues/1218)) ([d39805c](https://github.com/yschimke/rc-players/commit/d39805c558368351159c408b233187764b667232))
+* **gpui:** turn text-on-path glyphs to the path's tangent ([#1219](https://github.com/yschimke/rc-players/issues/1219)) ([9c30117](https://github.com/yschimke/rc-players/commit/9c301170a8fdf1480048faf5840e836ab427d501))
+* invisible components take no press and change presence as AndroidX does ([#1247](https://github.com/yschimke/rc-players/issues/1247)) ([75c7a7c](https://github.com/yschimke/rc-players/commit/75c7a7c1eedd71836c783f7831fe1f8312d7aeb6))
+* **player:** fill a pinning host with the root, as AndroidX does ([#1187](https://github.com/yschimke/rc-players/issues/1187)) ([c76252f](https://github.com/yschimke/rc-players/commit/c76252fd7e3da5054385580459225b57137fb893))
+* **player:** hit-test a click before an offset at the un-offset frame ([#1188](https://github.com/yschimke/rc-players/issues/1188)) ([0762297](https://github.com/yschimke/rc-players/commit/0762297a79e4dc4535ca339c9a9b4cc3d669547c))
+* **player:** hit-test press handlers at their wire position, as Compose UI does ([#1213](https://github.com/yschimke/rc-players/issues/1213)) ([235afb8](https://github.com/yschimke/rc-players/commit/235afb841b6bb6d1f527050c85a5f070fa78523d))
+* **player:** lay out flows as measure version 5 does ([#1199](https://github.com/yschimke/rc-players/issues/1199)) ([843a751](https://github.com/yschimke/rc-players/commit/843a751f38b5ae27094113f2a738803bfa116ffa))
+* **player:** paint unrooted components as AndroidX's paintingComponent does ([#1189](https://github.com/yschimke/rc-players/issues/1189)) ([6ad2a46](https://github.com/yschimke/rc-players/commit/6ad2a463df1a0e75e4a21a99c507ca282b8faa7f))
+* **player:** play documents that reference resources they never define ([#1181](https://github.com/yschimke/rc-players/issues/1181)) ([2220c0b](https://github.com/yschimke/rc-players/commit/2220c0be6bb0e852d31e0eabee5b369f38e8715e))
+* **player:** play invalid or undefined paths the way AndroidPaintContext does ([#1182](https://github.com/yschimke/rc-players/issues/1182)) ([8fc0eba](https://github.com/yschimke/rc-players/commit/8fc0ebab4487452e3642f1dc85310c8b3658b4e3))
+* **player:** play layouts AndroidX accepts instead of refusing them ([#1179](https://github.com/yschimke/rc-players/issues/1179)) ([24c95e2](https://github.com/yschimke/rc-players/commit/24c95e2b59e1dcd6f8d1b5718c8e2d484cd6a6c6))
+* **player:** play structures AndroidX tolerates instead of crashing ([#1183](https://github.com/yschimke/rc-players/issues/1183)) ([cc4937b](https://github.com/yschimke/rc-players/commit/cc4937bc3398d36b7627f540dd97642d918620ed))
+* **player:** report the components inside a GONE one under inspection ([#1197](https://github.com/yschimke/rc-players/issues/1197)) ([3a14507](https://github.com/yschimke/rc-players/commit/3a14507bf150b9db6f9e94c49e2a48aab1582776))
+* **player:** report the components inside an INVISIBLE one as INVISIBLE under inspection ([#1214](https://github.com/yschimke/rc-players/issues/1214)) ([3400b94](https://github.com/yschimke/rc-players/commit/3400b9431e20eb63aca336141a0a0bd5862ec858))
+* **swift:** centre AppKit press regions on a coerced required size ([#1239](https://github.com/yschimke/rc-players/issues/1239)) ([6a7899b](https://github.com/yschimke/rc-players/commit/6a7899ba06988dfca886dad394f1e0af5f3e7e42))
+* **swift:** decode paths, repeated ids, SKIP and 3x3 matrices as AndroidX does ([#1221](https://github.com/yschimke/rc-players/issues/1221)) ([b92e814](https://github.com/yschimke/rc-players/commit/b92e81449d71ea309c4602f7525c4b3e512e9cce))
+* **swift:** hit-test AppKit press handlers at their wire position ([#1222](https://github.com/yschimke/rc-players/issues/1222)) ([35f770e](https://github.com/yschimke/rc-players/commit/35f770eb74b1ef7379172d1d9ef4519e769bd67d))
+* **swift:** keep snapshot resolution off a deep stack ([#1233](https://github.com/yschimke/rc-players/issues/1233)) ([5b79d33](https://github.com/yschimke/rc-players/commit/5b79d33c7bbb99982b1ac3170545ed82dda0f38f))
+* **swift:** lean-oracle density, bound positions and ancestor visibility on AppKit ([#1211](https://github.com/yschimke/rc-players/issues/1211)) ([a696afd](https://github.com/yschimke/rc-players/commit/a696afd5143a85802b795631069906e56a4fe0c8))
+* **swift:** measure scrolls whose extents are named variables ([#1223](https://github.com/yschimke/rc-players/issues/1223)) ([9b06a24](https://github.com/yschimke/rc-players/commit/9b06a241d4687bcac02996ca185d9c2ce92bc343))
+* **swift:** open the lean-oracle documents and publish component positions ([#1201](https://github.com/yschimke/rc-players/issues/1201)) ([ec3c581](https://github.com/yschimke/rc-players/commit/ec3c58158582740e31e161406da54e44170804c8))
+* **swift:** place a component by the sum of its offsets ([#1226](https://github.com/yschimke/rc-players/issues/1226)) ([d47c758](https://github.com/yschimke/rc-players/commit/d47c758e8970c4ef6ee6a54eaffb5fda13b131e6))
+* **swift:** report an exiting component visible and leave custom visibility progress in its arguments ([#1228](https://github.com/yschimke/rc-players/issues/1228)) ([d5df152](https://github.com/yschimke/rc-players/commit/d5df1522621d574e25e6ce60f83972dbe2eedc8c))
+* **swift:** scale AppKit dp-typed text and published offsets with the capture density ([#1212](https://github.com/yschimke/rc-players/issues/1212)) ([79d651f](https://github.com/yschimke/rc-players/commit/79d651f7ad162b758c6e7d07de8b37a587346b0f))
+* **swift:** scan unboxed path commands for variable dependencies ([#1224](https://github.com/yschimke/rc-players/issues/1224)) ([c18f241](https://github.com/yschimke/rc-players/commit/c18f24148c6741eb0304f012339e50ac51ffaf2b))
+
 ## [4.13.3](https://github.com/yschimke/rc-players/compare/v4.13.2...v4.13.3) (2026-12-14)
 
 

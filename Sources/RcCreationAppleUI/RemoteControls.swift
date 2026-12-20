@@ -126,14 +126,26 @@ struct HIGButton: RemoteView {
 /// ```swift
 /// let wifi = RemoteVariable("wifi", default: true)
 /// RemoteToggle("Wi-Fi", isOn: wifi)
+/// // In a view with `@RemoteState var isOn = false` or `@RemoteBinding var isOn: RemoteBool`:
+/// RemoteToggle("Wi-Fi", isOn: $isOn)
 /// ```
 public struct RemoteToggle: RemoteView {
   let title: RemoteString
-  let isOn: RemoteVariable<Bool>
+  let isOn: RemoteBinding<RemoteBool>
 
   public init(_ title: RemoteString, isOn: RemoteVariable<Bool>) {
     self.title = title
-    self.isOn = isOn
+    self.isOn = RemoteBinding(isOn)
+  }
+
+  /// A switch that reads and flips a value its owner passes. Disfavoured so a reference to
+  /// `init(_:isOn:)` without a type still names the variable init; generic so a client protocol
+  /// still infers its `isOn` type from the variable init.
+  @_disfavoredOverload
+  public init<Value>(_ title: RemoteString, isOn: RemoteBinding<Value>)
+  where Value.RemoteBindingHostValue == Bool {
+    self.title = title
+    self.isOn = isOn.boolBinding
   }
 
   /// The switch's size: iOS's 51 by 31 points, with a 27-point knob.
@@ -147,7 +159,7 @@ public struct RemoteToggle: RemoteView {
     return ThemedView { theme, _ in
       // One row per state, which the player switches between as `isOn` changes: the knob's
       // position, the track's colour and the value VoiceOver reads change together.
-      RemoteSwitch(isOn) { on in
+      RemoteSwitch(isOn.wrappedValue) { on in
         RemoteHStack(alignment: .center, spacing: 12) {
           RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
           Self.track(
@@ -156,7 +168,7 @@ public struct RemoteToggle: RemoteView {
           )
           .frame(width: Self.trackWidth, height: Self.trackHeight)
         }
-        .onTapGestureIfEnabled(.toggle(isOn))
+        .onTapGestureIfEnabled(isOn.toggle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(on ? "On" : "Off")

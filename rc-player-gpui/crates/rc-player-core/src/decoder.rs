@@ -14,7 +14,9 @@ use std::collections::{HashMap, HashSet};
 use crate::model::*;
 use crate::wire::*;
 
-const LIBRARY_API_LEVEL: i32 = 7;
+/// The API level SKIP (op 241) gates against: AndroidX `CoreDocument.DOCUMENT_API_LEVEL`, the
+/// same level the Kotlin codec decodes at.
+const LIBRARY_API_LEVEL: i32 = 8;
 const PROFILE_BITS: i32 = 0x201;
 const MAX_NESTING_DEPTH: usize = 256;
 const MAX_EXPANSION_DEPTH: usize = 64;
@@ -25,22 +27,46 @@ const MAX_PARTICLE_EXPR_WORDS: usize = 32;
 const MAX_COMPARE_EXPR_WORDS: usize = 46;
 const MAX_SOUND_BYTES: usize = 256 * 1024;
 
-/// Options controlling which optional wire extensions are accepted when decoding `.rc` streams.
+/// Options controlling which optional wire extensions are accepted when decoding `.rc` streams,
+/// and how a document that leaves a header property out is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodeOptions {
     /// Enable the draft 3D extension (`androidx.remote.draft-3d`, opcodes 110–118 and 120).
     pub enable_3d: bool,
+    /// The measure version a document that declares no `FEATURE_MEASURE_VERSION` (header key 17)
+    /// is laid out with. A document's declared version always wins.
+    ///
+    /// Defaults to [`crate::layout::DEFAULT_MEASURE_VERSION`] (5, `COMPOSITIONAL_MEASURE`), as
+    /// androidx-main reads an undeclared document. Every released AndroidX player to date
+    /// (`remote-core` 1.0.0-alpha26 included) and the Android 16 platform player read one as 4
+    /// (`ENFORCE_CONSTRAINTS`), and their writers declare no version: a host playing documents
+    /// written for them can set 4 to lay them out as their author saw them.
+    pub default_measure_version: i32,
 }
 
 impl DecodeOptions {
     /// Decode only core AndroidX operations; draft 3D opcodes fail with `WireError::Unsupported`.
     pub const fn core_only() -> Self {
-        Self { enable_3d: false }
+        Self {
+            enable_3d: false,
+            default_measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
+        }
     }
 
     /// Decode core operations plus the draft 3D extension.
     pub const fn with_3d() -> Self {
-        Self { enable_3d: true }
+        Self {
+            enable_3d: true,
+            default_measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
+        }
+    }
+
+    /// These options, laying out a document that declares no measure version with `version`.
+    pub const fn with_default_measure_version(self, version: i32) -> Self {
+        Self {
+            default_measure_version: version,
+            ..self
+        }
     }
 }
 
@@ -63,6 +89,8 @@ struct WireOp {
     opcode: u8,
     raw_bytes: Vec<u8>,
     payload: RawOp,
+    /// A layout component's `animationId` (the shared-element key `StateLayout` matches on).
+    layout_animation_id: Option<i32>,
 }
 
 #[derive(Debug, Clone)]
@@ -143,6 +171,17 @@ enum RawOp {
         out_id: i32,
         list_id: i32,
         index: FloatWord,
+    },
+    ModifierPropertyBundle {
+        _bundle_id: i32,
+        _parent_bundle_id: i32,
+        properties: Vec<(i32, i32)>,
+    },
+    PropertyBundleLookup {
+        value_id: i32,
+        component_id: i32,
+        property_id: i32,
+        default_value: i32,
     },
     DataBitmap(RcBitmap),
     DataFont {
@@ -611,7 +650,7 @@ pub fn decode_document_with_options(
             "document must start with Header (0), got opcode {first_op}"
         )));
     }
-    let header = decode_header(&mut r)?;
+    let header = decode_header(&mut r, options.default_measure_version)?;
     let ops_start = r.offset();
 
     let mut op_budget = MAX_OPERATIONS.saturating_sub(1);
@@ -697,6 +736,7 @@ fn decode_flat_ops(
         *budget -= 1;
         let op_start = r.offset();
         let op = r.read_u8("opcode")?;
+        r.layout_animation_id = None;
         let payload = decode_one_op(op, r, options, op_start)?;
         let op_end = r.offset();
         if matches!(payload, RawOp::Skip) {
@@ -707,6 +747,7 @@ fn decode_flat_ops(
             opcode: op,
             raw_bytes,
             payload,
+            layout_animation_id: r.layout_animation_id.take(),
         });
     }
     Ok(out)
@@ -1001,6 +1042,47 @@ fn decode_one_op(
             list_id: r.read_id("id_lookup.list")?,
             index: r.read_float_word("id_lookup.idx")?,
         }),
+
+        opcode::MODIFIER_PROPERTY_BUNDLE => {
+            let version = r.read_i32("prop_bundle.version")?;
+            if version != 0 {
+                return Err(r.malformed(format!(
+                    "Unsupported PropertyBundleModifierOperation version: {version}"
+                )));
+            }
+            let bundle_id = r.read_i32("prop_bundle.bundle_id")?;
+            let parent_bundle_id = r.read_i32("prop_bundle.parent_bundle_id")?;
+            let count = r.read_i32("prop_bundle.count")?;
+            if count < 0 || (count as usize) > crate::wire::property_key::MAX_ENTRIES {
+                return Err(r.malformed(format!("Invalid PropertyBundle entry count: {count}")));
+            }
+            let mut properties = Vec::with_capacity(count as usize);
+            for _ in 0..count {
+                let prop_id = r.read_i32("prop_bundle.prop_id")?;
+                let value = r.read_i32("prop_bundle.value")?;
+                properties.push((prop_id, value));
+            }
+            Ok(RawOp::ModifierPropertyBundle {
+                _bundle_id: bundle_id,
+                _parent_bundle_id: parent_bundle_id,
+                properties,
+            })
+        }
+
+        opcode::PROPERTY_BUNDLE_LOOKUP => {
+            let version = r.read_i32("prop_lookup.version")?;
+            if version != 0 {
+                return Err(r.malformed(format!(
+                    "Unsupported PropertyBundleLookupOperation version: {version}"
+                )));
+            }
+            Ok(RawOp::PropertyBundleLookup {
+                value_id: r.read_declared_id("prop_lookup.value_id")?,
+                component_id: r.read_id("prop_lookup.component_id")?,
+                property_id: r.read_i32("prop_lookup.property_id")?,
+                default_value: r.read_i32("prop_lookup.default_value")?,
+            })
+        }
 
         opcode::DATA_BITMAP => {
             let id = r.read_declared_id("bitmap.id")?;
@@ -1551,7 +1633,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_BOX => {
             let id = r.read_declared_id("box.id")?;
-            let _anim = r.read_id("box.anim")?;
+            r.layout_animation_id = Some(r.read_id("box.anim")?);
             let h_pos = r.read_i32("box.h_pos")?;
             let v_pos = r.read_i32("box.v_pos")?;
             Ok(RawOp::LayoutBox { id, h_pos, v_pos })
@@ -1559,7 +1641,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_ROW | opcode::LAYOUT_COLLAPSIBLE_ROW => {
             let id = r.read_declared_id("row.id")?;
-            let _anim = r.read_id("row.anim")?;
+            r.layout_animation_id = Some(r.read_id("row.anim")?);
             let h_pos = r.read_i32("row.h_pos")?;
             let v_pos = r.read_i32("row.v_pos")?;
             let spaced_by = r.read_float_word("row.spaced_by")?;
@@ -1574,7 +1656,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_COLUMN | opcode::LAYOUT_COLLAPSIBLE_COLUMN => {
             let id = r.read_declared_id("col.id")?;
-            let _anim = r.read_id("col.anim")?;
+            r.layout_animation_id = Some(r.read_id("col.anim")?);
             let h_pos = r.read_i32("col.h_pos")?;
             let v_pos = r.read_i32("col.v_pos")?;
             let spaced_by = r.read_float_word("col.spaced_by")?;
@@ -1589,7 +1671,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_FLOW => {
             let id = r.read_declared_id("flow.id")?;
-            let _anim = r.read_id("flow.anim")?;
+            r.layout_animation_id = Some(r.read_id("flow.anim")?);
             let h_pos = r.read_i32("flow.h_pos")?;
             let v_pos = r.read_i32("flow.v_pos")?;
             let spaced_by = r.read_float_word("flow.spaced_by")?;
@@ -1607,7 +1689,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_STATE => {
             let id = r.read_declared_id("state.id")?;
-            let _anim = r.read_id("state.anim")?;
+            r.layout_animation_id = Some(r.read_id("state.anim")?);
             let h_pos = r.read_i32("state.h_pos")?;
             let v_pos = r.read_i32("state.v_pos")?;
             let index_id = r.read_id("state.index_id")?;
@@ -1621,7 +1703,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_FIT_BOX => {
             let id = r.read_declared_id("fitbox.id")?;
-            let _anim = r.read_id("fitbox.anim")?;
+            r.layout_animation_id = Some(r.read_id("fitbox.anim")?);
             let h_pos = r.read_i32("fitbox.h_pos")?;
             let v_pos = r.read_i32("fitbox.v_pos")?;
             Ok(RawOp::LayoutFitBox { id, h_pos, v_pos })
@@ -1629,7 +1711,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_CANVAS => {
             let id = r.read_declared_id("canvas.id")?;
-            let _anim = r.read_id("canvas.anim")?;
+            r.layout_animation_id = Some(r.read_id("canvas.anim")?);
             Ok(RawOp::LayoutCanvas { id })
         }
 
@@ -1639,7 +1721,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_TEXT => {
             let id = r.read_declared_id("text_layout.id")?;
-            let _anim = r.read_id("text_layout.anim")?;
+            r.layout_animation_id = Some(r.read_id("text_layout.anim")?);
             let text_id = r.read_id("text_layout.text_id")?;
             let color_raw = r.read_u32("text_layout.color")?;
             let font_size = r.read_float_word("text_layout.font_size")?;
@@ -1684,7 +1766,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_IMAGE => {
             let id = r.read_declared_id("image.id")?;
-            let _anim = r.read_id("image.anim")?;
+            r.layout_animation_id = Some(r.read_id("image.anim")?);
             let bitmap_id = r.read_id("image.bitmap_id")?;
             let scale_type = r.read_i32("image.scale_type")?;
             let alpha = r.read_float_word("image.alpha")?;
@@ -1698,7 +1780,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_CUSTOM => {
             let id = r.read_declared_id("custom.id")?;
-            let _anim = r.read_id("custom.anim")?;
+            r.layout_animation_id = Some(r.read_id("custom.anim")?);
             let config_id = r.read_id("custom.config_id")?;
             let prop_count = r.read_count("custom.props", 2000)?;
             for _ in 0..prop_count {
@@ -1711,7 +1793,7 @@ fn decode_one_op(
 
         opcode::LAYOUT_RC_DOC => {
             let id = r.read_declared_id("rc_doc.id")?;
-            let _anim = r.read_id("rc_doc.anim")?;
+            r.layout_animation_id = Some(r.read_id("rc_doc.anim")?);
             let url_id = r.read_id("rc_doc.url_id")?;
             Ok(RawOp::LayoutRcDoc { id, url_id })
         }
@@ -2619,7 +2701,10 @@ fn remap_paint_bundle_words(words: &mut [i32], r: &mut WireReader<'_>) {
             break;
         }
         match ty {
-            paint_cmd::TEXT_SIZE | paint_cmd::STROKE_WIDTH | paint_cmd::ALPHA => {
+            paint_cmd::TEXT_SIZE
+            | paint_cmd::STROKE_WIDTH
+            | paint_cmd::STROKE_MITER
+            | paint_cmd::ALPHA => {
                 words[i] = remap_float_bits(words[i] as u32, r) as i32;
             }
             paint_cmd::COLOR_ID | paint_cmd::SHADER | paint_cmd::COLOR_FILTER_ID => {
@@ -2720,6 +2805,7 @@ fn fold_macro_bodies(raw_ops: Vec<WireOp>) -> Result<Vec<WireOp>, WireError> {
             }
             out.push(WireOp {
                 opcode: ops[i].opcode,
+                layout_animation_id: None,
                 raw_bytes: ops[i].raw_bytes.clone(),
                 payload: RawOp::MacroDefine {
                     id: *id,
@@ -3132,6 +3218,8 @@ fn collect_component_bindings(nodes: &[LinkedNode], out: &mut Vec<RcComponentBin
 // ---------------------------------------------------------------------------
 
 struct DocBuilder {
+    /// The `animationId` of the layout operation being lowered, for its node.
+    pending_layout_animation_id: Option<i32>,
     header: RcHeader,
     texts: HashMap<i32, String>,
     floats: HashMap<i32, f32>,
@@ -3148,6 +3236,9 @@ struct DocBuilder {
     text_ops: Vec<RcTextOp>,
     id_lists: HashMap<i32, Vec<i32>>,
     id_maps: HashMap<i32, RcIdMap>,
+    property_bundles: HashMap<i32, HashMap<i32, i32>>,
+    content_parent_ids: HashMap<i32, i32>,
+    enclosing_component_id: Option<i32>,
     float_lists: HashMap<i32, Vec<FloatWord>>,
     dynamic_float_list_ids: Vec<i32>,
     bitmaps: HashMap<i32, RcBitmap>,
@@ -3203,6 +3294,7 @@ impl DocBuilder {
         uses_moving_system_vars: bool,
     ) -> Self {
         Self {
+            pending_layout_animation_id: None,
             header,
             texts: HashMap::new(),
             floats: HashMap::new(),
@@ -3219,6 +3311,9 @@ impl DocBuilder {
             text_ops: Vec::new(),
             id_lists: HashMap::new(),
             id_maps: HashMap::new(),
+            property_bundles: HashMap::new(),
+            content_parent_ids: HashMap::new(),
+            enclosing_component_id: None,
             float_lists: HashMap::new(),
             dynamic_float_list_ids: Vec::new(),
             bitmaps: HashMap::new(),
@@ -3559,6 +3654,45 @@ impl DocBuilder {
                     out_id: *out_id,
                     list_id: *list_id,
                     index: *index,
+                });
+            }
+            RawOp::ModifierPropertyBundle { properties, .. } => {
+                let target_id = self.enclosing_component_id.or_else(|| {
+                    parent_layout.as_ref().map(|p| {
+                        self.content_parent_ids
+                            .get(&p.component_id)
+                            .copied()
+                            .unwrap_or(p.component_id)
+                    })
+                });
+                if let Some(target_id) = target_id {
+                    let map: HashMap<i32, i32> = properties.iter().copied().collect();
+                    self.property_bundles.insert(target_id, map);
+                }
+            }
+            RawOp::PropertyBundleLookup {
+                value_id,
+                component_id,
+                property_id,
+                default_value,
+            } => {
+                let raw_target = if *component_id == crate::wire::property_key::SELF_COMPONENT_ID {
+                    self.enclosing_component_id
+                        .or_else(|| parent_layout.as_ref().map(|n| n.component_id))
+                        .unwrap_or(crate::wire::property_key::SELF_COMPONENT_ID)
+                } else {
+                    *component_id
+                };
+                let target_id = self
+                    .content_parent_ids
+                    .get(&raw_target)
+                    .copied()
+                    .unwrap_or(raw_target);
+                eval_out.push(RcEvalOp::PropertyBundleLookup {
+                    value_id: *value_id,
+                    component_id: target_id,
+                    property_id: *property_id,
+                    default_value: *default_value,
                 });
             }
             RawOp::DataBitmap(bm) => {
@@ -4224,6 +4358,7 @@ impl DocBuilder {
         eval_out: &mut Vec<RcEvalOp>,
         draw_out: &mut Vec<RcDrawCommand>,
     ) {
+        self.pending_layout_animation_id = op.layout_animation_id;
         match &op.payload {
             // Layout component containers
             RawOp::LayoutRoot { id } => {
@@ -4236,6 +4371,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 if let Some(parent) = parent_layout {
                     parent.children.push(node);
@@ -4246,6 +4382,17 @@ impl DocBuilder {
                 }
             }
             RawOp::LayoutContent { id } => {
+                let resolved_parent = self.enclosing_component_id.or_else(|| {
+                    parent_layout.as_ref().map(|parent| {
+                        self.content_parent_ids
+                            .get(&parent.component_id)
+                            .copied()
+                            .unwrap_or(parent.component_id)
+                    })
+                });
+                if let Some(resolved_parent) = resolved_parent {
+                    self.content_parent_ids.insert(*id, resolved_parent);
+                }
                 let mut node = RcNode::new(*id, RcNodeKind::Content);
                 node.theme_filter = *theme_filter;
                 self.populate_layout_node(
@@ -4255,6 +4402,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4274,6 +4422,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4301,6 +4450,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4328,6 +4478,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4357,6 +4508,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4382,6 +4534,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4401,6 +4554,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4414,10 +4568,22 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
             RawOp::LayoutCanvasContent { id } => {
+                let resolved_parent = self.enclosing_component_id.or_else(|| {
+                    parent_layout.as_ref().map(|parent| {
+                        self.content_parent_ids
+                            .get(&parent.component_id)
+                            .copied()
+                            .unwrap_or(parent.component_id)
+                    })
+                });
+                if let Some(resolved_parent) = resolved_parent {
+                    self.content_parent_ids.insert(*id, resolved_parent);
+                }
                 let mut node = RcNode::new(*id, RcNodeKind::CanvasContent);
                 node.theme_filter = *theme_filter;
                 self.populate_layout_node(
@@ -4427,6 +4593,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4440,6 +4607,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4454,6 +4622,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4479,6 +4648,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4497,6 +4667,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4510,6 +4681,7 @@ impl DocBuilder {
                     cond_prefix,
                     cond_sibling,
                     parent_cond_uid,
+                    eval_out,
                 );
                 self.attach_layout_node(node, parent_layout);
             }
@@ -4916,6 +5088,7 @@ impl DocBuilder {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn populate_layout_node(
         &mut self,
         node: &mut RcNode,
@@ -4924,10 +5097,18 @@ impl DocBuilder {
         cond_prefix: &str,
         cond_sibling: &mut usize,
         parent_cond_uid: Option<usize>,
+        eval_out: &mut Vec<RcEvalOp>,
     ) {
+        if let Some(id) = self.pending_layout_animation_id.take() {
+            node.layout_animation_id = id;
+        }
         let mut local_theme = inherited_theme;
         let mut local_eval = Vec::new();
         let mut local_draws = Vec::new();
+        let prev_enclosing = self.enclosing_component_id;
+        if !matches!(node.kind, RcNodeKind::Content | RcNodeKind::CanvasContent) {
+            self.enclosing_component_id = Some(node.component_id);
+        }
         for c in children {
             let prev_eval = local_eval.len();
             self.lower_node_into(
@@ -4952,14 +5133,25 @@ impl DocBuilder {
                 }
             }
         }
+        self.enclosing_component_id = prev_enclosing;
         node.eval_ops.extend(local_eval.clone());
         // Hoist pure state operations from root/content scopes into document-level eval_ops
-        // (matching RcPlayerState.applyLayoutContentStateOperations!).
+        // (matching RcPlayerState.applyLayoutContentStateOperations!). When inside a conditional,
+        // route into the caller's `eval_out` so the enclosing conditional guards execution.
         if matches!(
             node.kind,
             RcNodeKind::Root | RcNodeKind::Content | RcNodeKind::Canvas | RcNodeKind::CanvasContent
         ) {
-            self.eval_ops.extend(local_eval);
+            if parent_cond_uid.is_some() {
+                eval_out.extend(local_eval);
+            } else {
+                self.eval_ops.extend(local_eval);
+            }
+        } else {
+            eval_out.extend(filter_property_lookup_eval_ops(
+                &local_eval,
+                inherited_theme,
+            ));
         }
         node.draw_commands.extend(local_draws);
     }
@@ -5141,6 +5333,8 @@ impl DocBuilder {
             component_bindings: self.component_bindings,
             conditional_tree: self.conditional_tree,
             operation_count: self.operation_count,
+            property_bundles: self.property_bundles,
+            content_parent_ids: self.content_parent_ids,
             unsupported_ops: Vec::new(),
             uses_moving_system_vars: self.uses_moving_system_vars,
             has_3d: self.has_3d,
@@ -5148,6 +5342,51 @@ impl DocBuilder {
             three_d_mesh_count: self.three_d_mesh_count,
         }
     }
+}
+
+fn filter_property_lookup_eval_ops(ops: &[RcEvalOp], inherited_theme: i32) -> Vec<RcEvalOp> {
+    let mut out = Vec::new();
+    let mut cur_theme = inherited_theme;
+    let mut emitted_theme = inherited_theme;
+    for op in ops {
+        match op {
+            RcEvalOp::Theme(t) => cur_theme = *t,
+            RcEvalOp::PropertyBundleLookup { .. } => {
+                if cur_theme != emitted_theme {
+                    out.push(RcEvalOp::Theme(cur_theme));
+                    emitted_theme = cur_theme;
+                }
+                out.push(op.clone());
+            }
+            RcEvalOp::Conditional {
+                uid,
+                cond_type,
+                left,
+                right,
+                body,
+            } => {
+                let filtered = filter_property_lookup_eval_ops(body, cur_theme);
+                if !filtered.is_empty() {
+                    if cur_theme != emitted_theme {
+                        out.push(RcEvalOp::Theme(cur_theme));
+                        emitted_theme = cur_theme;
+                    }
+                    out.push(RcEvalOp::Conditional {
+                        uid: *uid,
+                        cond_type: *cond_type,
+                        left: *left,
+                        right: *right,
+                        body: filtered,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    if emitted_theme != inherited_theme {
+        out.push(RcEvalOp::Theme(inherited_theme));
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -5374,7 +5613,10 @@ fn decode_3d_command(op: u8, r: &mut WireReader<'_>) -> Result<Rc3DCommand, Wire
     }
 }
 
-fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
+fn decode_header(
+    r: &mut WireReader<'_>,
+    default_measure_version: i32,
+) -> Result<RcHeader, WireError> {
     let encoded_major = r.read_u32("header.major")?;
     let minor = r.read_i32("header.minor")?;
     let patch = r.read_i32("header.patch")?;
@@ -5392,6 +5634,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             density_at_generation: 1.0,
             density_behavior: density_behavior::LEGACY,
             modern: false,
+            measure_version: default_measure_version,
         })
     } else {
         if (encoded_major & 0xffff_0000) != HEADER_MAGIC {
@@ -5406,6 +5649,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
         let mut height: Option<i32> = None;
         let mut density = 1.0f32;
         let mut density_behavior = density_behavior::LEGACY;
+        let mut measure_version = default_measure_version;
 
         for _ in 0..prop_count {
             let tag = r.read_u16("header.prop.tag")?;
@@ -5422,6 +5666,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
                         header_key::DOC_WIDTH => width = Some(v),
                         header_key::DOC_HEIGHT => height = Some(v),
                         header_key::DENSITY_BEHAVIOR => density_behavior = v,
+                        header_key::MEASURE_VERSION => measure_version = v,
                         _ => {}
                     }
                 }
@@ -5459,6 +5704,7 @@ fn decode_header(r: &mut WireReader<'_>) -> Result<RcHeader, WireError> {
             density_at_generation: density,
             density_behavior,
             modern: true,
+            measure_version,
         })
     }
 }
@@ -5614,6 +5860,7 @@ fn apply_paint_bundle(words: &[i32], paint: &mut RcPaint) -> Result<(), WireErro
             paint_cmd::STROKE_WIDTH => paint.stroke_width = FloatWord(words[i] as u32),
             paint_cmd::STROKE_CAP => paint.stroke_cap = hi,
             paint_cmd::STROKE_JOIN => paint.stroke_join = hi,
+            paint_cmd::STROKE_MITER => paint.stroke_miter = FloatWord(words[i] as u32),
             paint_cmd::STYLE => paint.style = hi,
             paint_cmd::ALPHA => paint.alpha = FloatWord(words[i] as u32),
             paint_cmd::TEXTURE => {
@@ -5632,5 +5879,26 @@ fn unpack_long_id(v: i64) -> i32 {
         (u - 0x1_0000_0000) as i32
     } else {
         v as i32
+    }
+}
+
+#[cfg(test)]
+mod paint_bundle_tests {
+    use super::*;
+    use crate::wire::{stroke_cap, stroke_join};
+
+    #[test]
+    fn a_paint_bundle_carries_its_stroke_cap_join_and_miter() {
+        let words = [
+            (paint_cmd::STROKE_CAP | (stroke_cap::ROUND << 16)) as i32,
+            (paint_cmd::STROKE_JOIN | (stroke_join::BEVEL << 16)) as i32,
+            paint_cmd::STROKE_MITER as i32,
+            7.5f32.to_bits() as i32,
+        ];
+        let mut paint = RcPaint::default();
+        apply_paint_bundle(&words, &mut paint).unwrap();
+        assert_eq!(paint.stroke_cap, stroke_cap::ROUND);
+        assert_eq!(paint.stroke_join, stroke_join::BEVEL);
+        assert_eq!(paint.stroke_miter.as_literal_f32(), Some(7.5));
     }
 }

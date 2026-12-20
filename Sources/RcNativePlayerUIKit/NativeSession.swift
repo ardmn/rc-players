@@ -189,12 +189,14 @@
     static func open(
       data: Data, maximumDocumentBytes: Int, hostDensity: Float = 1, hostFontScale: Float = 1,
       wallClock: NativeSwiftWallClock? = nil, visibilityAnimations: Bool = true,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       namedValues: [(name: String, value: NativeSwiftNamedValue)] = []
     ) async throws -> (NativePlayerEngine, Frame) {
       try await open(
         prepared: await prepare(data: data, maximumDocumentBytes: maximumDocumentBytes),
         hostDensity: hostDensity, hostFontScale: hostFontScale, wallClock: wallClock,
         visibilityAnimations: visibilityAnimations,
+        defaultMeasureVersion: defaultMeasureVersion,
         startingValues: namedValues.map { NativeStartingValue(name: $0.name, namedValue: $0.value) }
       )
     }
@@ -207,6 +209,8 @@
     ///   - wallClock: the host's absolute time, for the first frame. See `NativeSwiftWallClock`.
     ///   - visibilityAnimations: whether custom visibility animations play; see
     ///     `NativeSwiftDocumentSession.setVisibilityAnimationsEnabled`.
+    ///   - defaultMeasureVersion: the measure version a document that declares none lays out
+    ///     with; see `NativeSwiftDocumentSession.setDefaultMeasureVersion`.
     ///   - startingValues: named values applied, in order, before the first frame is resolved, so
     ///     that frame already shows them, each to the variable the document declares under exactly
     ///     that name (`restoreNamedValue`). One the document does not declare, or that does not
@@ -215,12 +219,14 @@
     static func open(
       prepared: NativeSwiftPreparedDocument, hostDensity: Float = 1, hostFontScale: Float = 1,
       wallClock: NativeSwiftWallClock? = nil, visibilityAnimations: Bool = true,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       startingValues: [NativeStartingValue] = []
     ) async throws -> (NativePlayerEngine, Frame) {
       do {
         try Task.checkCancellation()
         let session = NativeSwiftDocumentSession.open(prepared: prepared)
         session.setHostDensity(hostDensity, fontScale: hostFontScale)
+        session.setDefaultMeasureVersion(defaultMeasureVersion)
         session.setVisibilityAnimationsEnabled(visibilityAnimations)
         session.restoreNamedValues(startingValues)
         let workCount = NativeSessionWorkCount()

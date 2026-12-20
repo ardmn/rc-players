@@ -40,7 +40,7 @@ public sealed interface RemoteStringArray : RemoteValue<List<RemoteString>> {
     }
 }
 
-private enum class StringArrayOperationKey : RemoteOperation {
+internal enum class StringArrayOperationKey : RemoteOperation {
     Create {
         override val resultKind: RemoteValueKind
             get() = RemoteValueKind.STRING_ARRAY
@@ -78,15 +78,36 @@ private class RemoteStringArrayImpl(
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.STRING_ARRAY
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> = RemoteStringArray.createForId(id)
-
     override fun get(v: Int): RemoteString = constantValueOrNull?.get(v) ?: get(RemoteInt(v))
 
     override fun get(v: RemoteInt): RemoteString {
         val constArray = constantValueOrNull
-        val constIndex = v.constantValueOrNull
-        if (constArray != null && constIndex != null) {
-            return constArray[constIndex]
+        if (constArray != null) {
+            v.constantValueOrNull?.let {
+                return constArray[it]
+            }
+            ArrayIndexPeepholes.trySimplifyIntIndex(
+                    elements = constArray,
+                    index = v,
+                    selectWithBool = { bool, t, f ->
+                        // `RemoteBoolean.select(RemoteString, RemoteString)` indexes a 2-element
+                        // `DataListIds` directly via `textLookup`, so non-canonical booleans would
+                        // throw `ArrayIndexOutOfBoundsException` if lifted out of `I_IFELSE`.
+                        if (BooleanPeepholes.isCanonicalBoolean(bool)) bool.select(t, f) else null
+                    },
+                    selectWithCondition = { cond, t, f ->
+                        when (cond.op) {
+                            IntComparisonOp.LT -> selectIfLt(cond.a, cond.b, t, f)
+                            IntComparisonOp.LE -> selectIfLe(cond.a, cond.b, t, f)
+                            IntComparisonOp.GT -> selectIfGt(cond.a, cond.b, t, f)
+                            IntComparisonOp.GE -> selectIfGe(cond.a, cond.b, t, f)
+                            else -> null
+                        }
+                    },
+                )
+                ?.let {
+                    return it
+                }
         }
         return RemoteString(
             constantValueOrNull = null,

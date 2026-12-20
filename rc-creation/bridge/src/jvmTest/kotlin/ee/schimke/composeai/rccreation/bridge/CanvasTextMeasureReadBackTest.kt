@@ -95,7 +95,7 @@ class CanvasTextMeasureReadBackTest {
   fun aMeasurementDoesNotChangeThePaintADrawInherits() {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
-      usePaint(text(12f)) { drawText("HHH".rs, measured.size.width, 20f.rf, null) }
+      usePaint(text(12f)) { drawText("HHH".rs, measured.size.width, 20f.rf, RemotePaint()) }
     }
     assertEquals(listOf("textBounds@20", "textRun@12"), sizes(bytes))
   }
@@ -168,11 +168,13 @@ class CanvasTextMeasureReadBackTest {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       val sized = RemotePaint { textSize = measured.size.width + 14f }
-      usePaint(sized) { drawText("a".rs, measured.size.height, 20f.rf, null) }
+      usePaint(sized) {
+        remoteCanvas.drawTextRun("a".rs, 0, 1, 0, 1, measured.size.height, 20f.rf, false)
+      }
     }
     assertEquals(listOf("textBounds@20", "textBounds@20", "textRun@14"), sizes(bytes))
     assertEquals(
-      listOf("paint", "measure", "paint", "paint", "measure", "paint", "text"),
+      listOf("paint", "measure", "paint", "paint", "measure", "paint", "text", "paint"),
       order(bytes),
     )
   }
@@ -186,7 +188,7 @@ class CanvasTextMeasureReadBackTest {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       usePaint(text(12f)) {
-        translate(measured.size.width, 0f.rf) { drawText("a".rs, 0f.rf, 20f.rf, null) }
+        translate(measured.size.width, 0f.rf) { drawText("a".rs, 0f.rf, 20f.rf, RemotePaint()) }
       }
       drawText("b".rs, 0f.rf, 40f.rf, text(12f))
     }

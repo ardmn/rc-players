@@ -62,6 +62,7 @@ internal class RemoteCustomComponentNode : RemoteComposeNode() {
  * @param content The remote children of the custom component.
  * @param properties Custom property definitions to pass to the custom component.
  */
+// TODO(b/590744731): Address componentId collision with allocateId() before making this public.
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 @Composable
 @RemoteComposable

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(RcNumerics)
+  import RcNumerics
+#endif
 
 /// Which children a collapsible container keeps.
 ///
@@ -271,7 +274,7 @@ public struct NativeSwiftLayoutComputeSnapshot: Sendable, Equatable {
       case .update(let listID, let indexWord, let valueWord):
         // The reference ignores an update to a list it does not hold as dynamic, or past its end.
         guard dynamicListIDs.contains(listID), var list = arrays[listID] else { continue }
-        let index = nativeSwiftClampedInt(
+        let index = RcFloatConversion.clampedInt(
           NativeSwiftFloatExpression.resolve(indexWord, values: locals))
         guard list.indices.contains(index) else { continue }
         list[index] = NativeSwiftFloatExpression.resolve(valueWord, values: locals)

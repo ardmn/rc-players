@@ -55,10 +55,18 @@ import Testing
 
   /// A root holding one 100×100 box whose visibility follows the integer the host names "shown".
   private static func document(
-    initiallyShown: Bool = true, specs: (Writer) -> Void, functions: (Writer) -> Void = { _ in }
+    initiallyShown: Bool = true, measureVersion: Int? = nil, specs: (Writer) -> Void,
+    functions: (Writer) -> Void = { _ in }
   ) -> Data {
     let writer = Writer()
-    writer.header(width: 400, height: 400)
+    if let measureVersion {
+      writer.u8(Op.header).int(nativeSwiftHeaderMagic | 1).int(0).int(0).int(3)
+      writer.u16(NativeSwiftHeaderKey.documentWidth).u16(4).int(400)
+      writer.u16(NativeSwiftHeaderKey.documentHeight).u16(4).int(400)
+      writer.u16(NativeSwiftHeaderKey.featureMeasureVersion).u16(4).int(measureVersion)
+    } else {
+      writer.header(width: 400, height: 400)
+    }
     functions(writer)
     writer.u8(Op.dataInt).int(visibilityID)
       .int(initiallyShown ? NativeSwiftVisibility.visible : NativeSwiftVisibility.gone)
@@ -441,6 +449,201 @@ import Testing
       to: NativeSwiftVisibility.visible)
     #expect(entering.visibilityTransition?.function?.id == 9)
     #expect(entering.visibilityTransition?.isEntering == true)
+  }
+
+  @Test func anExitToInvisibleReportsVisibleUntilItIsOver() throws {
+    // `lean_vis_invisible_roundtrip`: under the compositional measure the reference keeps
+    // `mVisibility` VISIBLE while any exit plays (`Component.applyCompositionalLayout` sets it only
+    // `if (!mComponentAnimation.isExiting())`), and its `tree` probe reads `isInvisible()`.
+    let invisible = NativeSwiftVisibility.invisible
+    let visible = NativeSwiftVisibility.visible
+    func session(measureVersion: Int? = nil, _ specs: @escaping (Writer) -> Void) throws
+      -> NativeSwiftDocumentSession
+    {
+      let session = try NativeSwiftDocumentSession.open(
+        data: Self.document(measureVersion: measureVersion, specs: specs))
+      #expect(try Self.box(session.snapshot(timeSeconds: 1)).presentedVisibility == visible)
+      #expect(session.setInteger(invisible, for: "shown"))
+      // The change is seen at 1 s, when the transition starts.
+      _ = try session.snapshot(timeSeconds: 1)
+      return session
+    }
+    let fadeOut = NativeSwiftLayoutAnimation.fadeOut
+    let fadeIn = NativeSwiftLayoutAnimation.fadeIn
+    let before = NativeSwiftAnimationSequence.before
+
+    // A built-in fade, concurrent: drawn as before — invisible at once, no transition to paint —
+    // but reported visible for the visibility duration.
+    let fade = try session {
+      Self.spec($0, motion: 200, visibility: 400, enter: fadeIn, exit: fadeOut)
+    }
+    let fading = try fade.snapshot(timeSeconds: 1.1)
+    let box = try Self.box(fading)
+    #expect(box.visibility == invisible && box.visibilityTransition == nil)
+    #expect(box.presentedVisibility == visible, "the exit stopped reporting VISIBLE at once")
+    #expect(!fading.needsContinuousFrames, "a transition nothing draws asked for frames")
+    #expect(try Self.box(fade.snapshot(timeSeconds: 1.3)).presentedVisibility == visible)
+    let faded = try fade.snapshot(timeSeconds: 1.4)
+    #expect(try Self.box(faded).presentedVisibility == invisible)
+    #expect(!faded.needsContinuousFrames)
+    // An enter reports its new visibility at once.
+    #expect(fade.setInteger(visible, for: "shown"))
+    #expect(try Self.box(fade.snapshot(timeSeconds: 2)).presentedVisibility == visible)
+
+    // No spec is `AnimationSpec.DEFAULT`: a 300 ms fade.
+    let unspecified = try session { _ in }
+    #expect(try Self.box(unspecified.snapshot(timeSeconds: 1.2)).presentedVisibility == visible)
+    #expect(try Self.box(unspecified.snapshot(timeSeconds: 1.3)).presentedVisibility == invisible)
+
+    // `AnimationSpec.DISABLED` lands at once.
+    let disabled = try session { Self.spec($0, id: 0, enter: fadeIn, exit: fadeOut) }
+    #expect(try Self.box(disabled.snapshot(timeSeconds: 1.1)).presentedVisibility == invisible)
+
+    // A custom concurrent exit is drawn by its function and reported visible meanwhile.
+    let custom = NativeSwiftLayoutAnimation.custom
+    let drawn = try session {
+      Self.spec($0, enter: custom, exit: custom, enterFunction: 9, exitFunction: 9)
+    }
+    let drawing = try Self.box(drawn.snapshot(timeSeconds: 1.1))
+    #expect(drawing.visibilityTransition != nil && drawing.presentedVisibility == visible)
+
+    // The legacy measure sets the target at once unless the side plays before the layout
+    // (`AnimateMeasure`'s constructor), and once it is done (`AnimateMeasure.apply`).
+    let legacy = try session(measureVersion: NativeSwiftMeasureVersion.enforceConstraints) {
+      Self.spec($0, enter: fadeIn, exit: fadeOut)
+    }
+    #expect(try Self.box(legacy.snapshot(timeSeconds: 1.1)).presentedVisibility == invisible)
+    let legacyBefore = try session(measureVersion: NativeSwiftMeasureVersion.enforceConstraints) {
+      Self.spec($0, enter: fadeIn, exit: Self.packed(fadeOut, before))
+    }
+    #expect(try Self.box(legacyBefore.snapshot(timeSeconds: 1.1)).presentedVisibility == visible)
+    #expect(try Self.box(legacyBefore.snapshot(timeSeconds: 1.3)).presentedVisibility == invisible)
+
+    // An exit to GONE reports what it lays out with: its space closes at once here, where the
+    // reference would keep it at the bounds it had.
+    let gone = try NativeSwiftDocumentSession.open(
+      data: Self.document(specs: { Self.spec($0, enter: fadeIn, exit: fadeOut) }))
+    _ = try gone.snapshot(timeSeconds: 1)
+    #expect(gone.setInteger(NativeSwiftVisibility.gone, for: "shown"))
+    _ = try gone.snapshot(timeSeconds: 1)
+    #expect(
+      try Self.box(gone.snapshot(timeSeconds: 1.1)).presentedVisibility
+        == NativeSwiftVisibility.gone)
+  }
+
+  @Test func onlyADrawnTransitionAsksForFramesAndAReportedOneKeepsTheStaticPath() throws {
+    // A built-in fade is timed only so the box reports the visibility the reference does; nothing
+    // it paints changes as it plays, so it must neither ask a host for continuous frames nor stop
+    // the session reusing its last snapshot. What it reports changes once, when it ends.
+    let invisible = NativeSwiftVisibility.invisible
+    let visible = NativeSwiftVisibility.visible
+    let fadeOut = NativeSwiftLayoutAnimation.fadeOut
+    let fadeIn = NativeSwiftLayoutAnimation.fadeIn
+    let custom = NativeSwiftLayoutAnimation.custom
+    func exiting(_ specs: @escaping (Writer) -> Void) throws -> NativeSwiftDocumentSession {
+      let session = try NativeSwiftDocumentSession.open(data: Self.document(specs: specs))
+      _ = try session.snapshot(timeSeconds: 1)
+      #expect(session.setInteger(invisible, for: "shown"))
+      return session
+    }
+
+    let fade = try exiting {
+      Self.spec($0, motion: 200, visibility: 400, enter: fadeIn, exit: fadeOut)
+    }
+    let started = try fade.snapshot(timeSeconds: 1)
+    #expect(!started.needsContinuousFrames)
+    #expect(fade.visibilityTracker.tracks[Self.boxID]?.timeline != nil, "the fade was not timed")
+    #expect(fade.staticSnapshotCache != nil, "a reported transition left the static path")
+    #expect(fade.canReuseStaticSnapshot(timeSeconds: 1.3, wallClock: nil))
+    let playing = try fade.snapshot(timeSeconds: 1.3)
+    #expect(!playing.needsContinuousFrames)
+    #expect(try Self.box(playing).presentedVisibility == visible)
+    #expect(try Self.box(playing).visibility == invisible)
+    // At its end the reuse stops for one resolution, which retires the transition.
+    #expect(!fade.canReuseStaticSnapshot(timeSeconds: 1.4, wallClock: nil))
+    let over = try fade.snapshot(timeSeconds: 1.4)
+    #expect(try Self.box(over).presentedVisibility == invisible)
+    #expect(!over.needsContinuousFrames)
+    #expect(fade.visibilityTracker.tracks[Self.boxID]?.timeline == nil)
+    #expect(fade.canReuseStaticSnapshot(timeSeconds: 2, wallClock: nil))
+
+    // Reported visibility is the timeline's at the time asked, however many frames came between:
+    // jumping straight to a time reads what stepping to it does.
+    for time in [1.0, 1.1, 1.399, 1.4, 2.0] {
+      let stepped = try exiting {
+        Self.spec($0, motion: 200, visibility: 400, enter: fadeIn, exit: fadeOut)
+      }
+      _ = try stepped.snapshot(timeSeconds: 1)
+      var frame = 1.0
+      while frame < time {
+        _ = try stepped.snapshot(timeSeconds: frame)
+        frame += 1.0 / 60
+      }
+      let jumped = try exiting {
+        Self.spec($0, motion: 200, visibility: 400, enter: fadeIn, exit: fadeOut)
+      }
+      _ = try jumped.snapshot(timeSeconds: 1)
+      let expected = time < 1.4 ? visible : invisible
+      #expect(try Self.box(stepped.snapshot(timeSeconds: time)).presentedVisibility == expected)
+      #expect(try Self.box(jumped.snapshot(timeSeconds: time)).presentedVisibility == expected)
+    }
+
+    // A custom exit is drawn frame by frame: it asks for frames and resolves every one.
+    let drawn = try exiting {
+      Self.spec($0, enter: custom, exit: custom, enterFunction: 9, exitFunction: 9)
+    }
+    let drawing = try drawn.snapshot(timeSeconds: 1.1)
+    #expect(drawing.needsContinuousFrames)
+    #expect(try Self.box(drawing).visibilityTransition != nil)
+    #expect(try Self.box(drawing).presentedVisibility == visible)
+    #expect(drawn.staticSnapshotCache == nil)
+    #expect(!drawn.canReuseStaticSnapshot(timeSeconds: 1.2, wallClock: nil))
+    #expect(!(try drawn.snapshot(timeSeconds: 1.4)).needsContinuousFrames)
+  }
+
+  @Test func aCustomAnimationLeavesItsProgressInItsFunctionArguments() throws {
+    // `ComponentAnimation.executeCustomAnimation` loads the progress and the component id into the
+    // function's arguments and leaves them there: `lean_custom_visibility_seq` and
+    // `lean_vis_invisible_roundtrip` read them back as floats.
+    let custom = NativeSwiftLayoutAnimation.custom
+    let arguments = [500, 501, 502, 503, 504, 505]
+    let data = Self.document(
+      specs: {
+        Self.spec(
+          $0, motion: 200, visibility: 600, enter: custom,
+          exit: Self.packed(custom, NativeSwiftAnimationSequence.after), enterFunction: 100,
+          exitFunction: 101)
+      },
+      functions: {
+        Self.boundsFunction($0, id: 100, arguments: [600])
+        Self.boundsFunction($0, id: 101, arguments: arguments)
+      })
+    let session = try NativeSwiftDocumentSession.open(data: data)
+    _ = try session.snapshot(timeSeconds: 1)
+    #expect(session.currentValues().floats[500] == nil, "a function ran before any transition")
+    #expect(session.setInteger(NativeSwiftVisibility.invisible, for: "shown"))
+    _ = try session.snapshot(timeSeconds: 1)
+
+    // An `after` exit holds while the motion plays: the function does not run.
+    _ = try session.snapshot(timeSeconds: 1.1)
+    #expect(session.currentValues().floats[500] == nil, "the function ran while holding")
+
+    _ = try session.snapshot(timeSeconds: 1.5)
+    let values = session.currentValues()
+    #expect(abs((values.floats[500] ?? -1) - 0.5) < 0.01)
+    #expect(values.integers[505] == Self.boxID && values.floats[505] == Float(Self.boxID))
+    // The bounds are the host's to load.
+    #expect(values.floats[501] == nil && values.floats[504] == nil)
+
+    // Once it is over the arguments keep the last call's values.
+    _ = try session.snapshot(timeSeconds: 2)
+    #expect(abs((session.currentValues().floats[500] ?? -1) - 0.5) < 0.01)
+
+    // The enter's function has arguments of its own.
+    #expect(session.setInteger(NativeSwiftVisibility.visible, for: "shown"))
+    _ = try session.snapshot(timeSeconds: 3)
+    _ = try session.snapshot(timeSeconds: 3.15)
+    #expect(abs((session.currentValues().floats[600] ?? -1) - 0.25) < 0.01)
   }
 
   @Test func aChangeMidFlightRetargetsAndAnimationsCanBeTurnedOff() throws {

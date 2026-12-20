@@ -81,7 +81,7 @@ class AnimatedVectorEvaluationTest {
     drawn(
       captureCanvasBytes(48, 48) {
         val named = RemoteFloat.createNamedRemoteFloat("progress", progress)
-        with(painterRemoteAnimatedVector(vector, named)) { onDraw() }
+        with(painterRemoteAnimatedVector(vector, named)) { draw() }
       },
     )
 

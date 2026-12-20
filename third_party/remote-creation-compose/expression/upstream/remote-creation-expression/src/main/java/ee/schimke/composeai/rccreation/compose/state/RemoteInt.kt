@@ -547,9 +547,6 @@ internal abstract class BaseRemoteInt(cacheKey: RemoteStateCacheKey) :
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.INT
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> =
-        RemoteInt.createForId(0x100000000L + id)
-
     override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
         when (candidate) {
             is RemoteInt -> candidate
@@ -564,26 +561,34 @@ internal abstract class BaseRemoteInt(cacheKey: RemoteStateCacheKey) :
         constantValueOrNull?.let {
             return RemoteFloat(it.toFloat())
         }
+        FloatMathPeepholes.trySimplifyIntToRemoteFloat(this)?.let {
+            return it
+        }
         return RemoteFloat(
             constantValueOrNull = null,
             cacheKey = RemoteOperationCacheKey.create(RemoteIntOperationKey.ToFloat, this),
         ) { creationState ->
-            val key = cacheKey // Needed because smart cast with cacheKey is impossible.
-            if (key is RemoteOperationCacheKey && key.op == RemoteFloatOperationKey.ToInt) {
-                // Force conversion from float to int with a no-op expression so that truncation
-                // occurs as expected for a float->int->float round trip. Directly instantiating
-                // [RemoteInt] skips the peephole optimizer.
-                val temp =
-                    RemoteInt(
-                        constantValueOrNull = null,
-                        cacheKey =
-                            RemoteOperationCacheKey.create(RemoteIntOperationKey.Add, this, 0),
-                    ) { cs ->
-                        combineToLongArray(cs, arrayOf(this), 0L, OP_ADD)
-                    }
-                floatArrayOf(creationState.getFloatId(temp))
+            val literal = arrayForCreationState(creationState).singleLiteralOrNull()
+            if (literal != null) {
+                floatArrayOf(literal.toFloat())
             } else {
-                floatArrayOf(getFloatId(creationState))
+                val key = cacheKey // Needed because smart cast with cacheKey is impossible.
+                if (key is RemoteOperationCacheKey && key.op == RemoteFloatOperationKey.ToInt) {
+                    // Force conversion from float to int with a no-op expression so that truncation
+                    // occurs as expected for a float->int->float round trip. Directly instantiating
+                    // [RemoteInt] skips the peephole optimizer.
+                    val temp =
+                        RemoteInt(
+                            constantValueOrNull = null,
+                            cacheKey =
+                                RemoteOperationCacheKey.create(RemoteIntOperationKey.Add, this, 0),
+                        ) { cs ->
+                            combineToLongArray(cs, arrayOf(this), 0L, OP_ADD)
+                        }
+                    floatArrayOf(creationState.getFloatId(temp))
+                } else {
+                    floatArrayOf(getFloatId(creationState))
+                }
             }
         }
     }
@@ -648,68 +653,32 @@ internal abstract class BaseRemoteInt(cacheKey: RemoteStateCacheKey) :
         get() = unaryOp(this, RemoteIntOperationKey.Abs) { v -> abs(v) }
 
     override fun isEqualTo(other: RemoteInt): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            RemoteIntOperationKey.CompareEQ,
-            { a, b -> longArrayOf(1, 0, *b, *a, OP_SUB, OP_ABS, OP_IFELSE) },
-            IntComparisonOp.EQ,
-        ) { a, b ->
+        comparisonOp(this, other, RemoteIntOperationKey.CompareEQ, IntComparisonOp.EQ) { a, b ->
             if (a == b) 1 else 0
         }
 
     override fun isNotEqualTo(other: RemoteInt): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            RemoteIntOperationKey.CompareNE,
-            { a, b -> longArrayOf(0, 1, *b, *a, OP_SUB, OP_ABS, OP_IFELSE) },
-            IntComparisonOp.NE,
-        ) { a, b ->
+        comparisonOp(this, other, RemoteIntOperationKey.CompareNE, IntComparisonOp.NE) { a, b ->
             if (a != b) 1 else 0
         }
 
     override fun isLessThan(other: RemoteInt): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            RemoteIntOperationKey.CompareLT,
-            { a, b -> longArrayOf(0, 1, *b, *a, OP_SUB, OP_IFELSE) },
-            IntComparisonOp.LT,
-        ) { a, b ->
+        comparisonOp(this, other, RemoteIntOperationKey.CompareLT, IntComparisonOp.LT) { a, b ->
             if (a < b) 1 else 0
         }
 
     override fun isLessThanOrEqualTo(other: RemoteInt): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            RemoteIntOperationKey.CompareLE,
-            { a, b -> longArrayOf(1, 0, *a, *b, OP_SUB, OP_IFELSE) },
-            IntComparisonOp.LE,
-        ) { a, b ->
+        comparisonOp(this, other, RemoteIntOperationKey.CompareLE, IntComparisonOp.LE) { a, b ->
             if (a <= b) 1 else 0
         }
 
     override fun isGreaterThan(other: RemoteInt): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            RemoteIntOperationKey.CompareGT,
-            { a, b -> longArrayOf(0, 1, *a, *b, OP_SUB, OP_IFELSE) },
-            IntComparisonOp.GT,
-        ) { a, b ->
+        comparisonOp(this, other, RemoteIntOperationKey.CompareGT, IntComparisonOp.GT) { a, b ->
             if (a > b) 1 else 0
         }
 
     override fun isGreaterThanOrEqualTo(other: RemoteInt): RemoteBoolean =
-        comparisonOp(
-            this,
-            other,
-            RemoteIntOperationKey.CompareGE,
-            { a, b -> longArrayOf(1, 0, *b, *a, OP_SUB, OP_IFELSE) },
-            IntComparisonOp.GE,
-        ) { a, b ->
+        comparisonOp(this, other, RemoteIntOperationKey.CompareGE, IntComparisonOp.GE) { a, b ->
             if (a >= b) 1 else 0
         }
 
@@ -762,17 +731,15 @@ internal fun binaryOp(
  *
  * @param a The left hand side value of the binary operation
  * @param b The right hand side value of the binary operation
- * @param expressionGenerator Generator for the comparison expression [LongArray] used when both
- *   sources aren\'t a const float.
- * @param directEval When the sources are const float, this lambda will be called to evaluate the
- *   result directly.
+ * @param op Operation cache key identifying the comparison
+ * @param intComparisonOp Structured comparison operator used for lowering and select fusion
+ * @param directEval When both sources are constant ints, evaluates the result directly.
  */
 internal fun comparisonOp(
     a: RemoteInt,
     b: RemoteInt,
     op: RemoteIntOperationKey,
-    expressionGenerator: (LongArray, LongArray) -> LongArray,
-    intComparisonOp: IntComparisonOp? = null,
+    intComparisonOp: IntComparisonOp,
     directEval: (Int, Int) -> Int,
 ): RemoteBoolean {
     val aConst = a.constantValueOrNull
@@ -780,7 +747,11 @@ internal fun comparisonOp(
     if (aConst != null && bConst != null) {
         return RemoteBoolean(directEval(aConst, bConst) != 0)
     }
+    IntMathPeepholes.trySimplifySelfComparison(a, b, op)?.let {
+        return it
+    }
 
+    val comparison = SelectIntCondition.IntComparison(a, b, intComparisonOp)
     val boolKey = RemoteOperationCacheKey.create(op, a, b)
     return RemoteBoolean(
         intValue =
@@ -789,21 +760,14 @@ internal fun comparisonOp(
                 cacheKey =
                     RemoteOperationCacheKey(BooleanOperationKey.ToRemoteInt, listOf(boolKey)),
             ) { creationState ->
-                val aArray = a.arrayForCreationState(creationState)
-                val bArray = b.arrayForCreationState(creationState)
-                // A comparisonOp adds five op codes
-                val combinedSize = aArray.size + bArray.size + 5
-                if (combinedSize > MAX_SAFE_LONG_ARRAY) { // Check if new array would exceed limit
-                    expressionGenerator(
-                        longArrayOf(creationState.getLongId(a)),
-                        longArrayOf(creationState.getLongId(b)),
-                    )
-                } else {
-                    expressionGenerator(aArray, bArray)
-                }
+                comparison.buildLongArray(
+                    creationState,
+                    ifFalse = RemoteInt(0),
+                    ifTrue = RemoteInt(1),
+                )
             },
         cacheKey = boolKey,
-        intComparison = intComparisonOp?.let { SelectIntCondition.IntComparison(a, b, it) },
+        intComparison = comparison,
     )
 }
 
@@ -852,27 +816,14 @@ public fun max(a: RemoteInt, b: RemoteInt): RemoteInt =
  * @return A [RemoteInt] representing the clamped value.
  */
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun clamp(min: RemoteInt, max: RemoteInt, value: RemoteInt): RemoteInt {
-    val minConst = min.constantValueOrNull
-    val maxConst = max.constantValueOrNull
-    val valueConst = value.constantValueOrNull
-    if (minConst != null && maxConst != null && valueConst != null) {
-        return if (valueConst < minConst) {
-            min
-        } else if (valueConst > maxConst) {
-            max
-        } else {
-            value
+public fun clamp(min: RemoteInt, max: RemoteInt, value: RemoteInt): RemoteInt =
+    IntMathPeepholes.trySimplifyClamp(min, max, value)
+        ?: RemoteInt(
+            constantValueOrNull = null,
+            cacheKey = RemoteOperationCacheKey.create(RemoteIntOperationKey.Clamp, min, max, value),
+        ) { creationState ->
+            combineToLongArray(creationState, arrayOf(min, max, value), OP_CLAMP)
         }
-    }
-
-    return RemoteInt(
-        constantValueOrNull = null,
-        cacheKey = RemoteOperationCacheKey.create(RemoteIntOperationKey.Clamp, min, max, value),
-    ) { creationState ->
-        combineToLongArray(creationState, arrayOf(min, max, value), OP_CLAMP)
-    }
-}
 
 /**
  * A mutable implementation of [RemoteInt].
@@ -929,6 +880,16 @@ private class MutableRemoteIntImpl(
         Utils.idFromLong(idProvider(creationState)).toInt()
 }
 
+private val REMOTE_INT_ZERO: RemoteInt = createConstantRemoteInt(0)
+private val REMOTE_INT_ONE: RemoteInt = createConstantRemoteInt(1)
+
+private fun createConstantRemoteInt(value: Int): RemoteInt =
+    RemoteInt(
+        constantValueOrNull = value,
+        cacheKey = RemoteConstantCacheKey(value, retainState = false),
+        arrayProvider = { longArrayOf(value.toLong()) },
+    )
+
 /**
  * Creates a [RemoteInt] from a literal constant [Int] [value].
  *
@@ -936,11 +897,11 @@ private class MutableRemoteIntImpl(
  * @return A [RemoteInt] representing the constant integer.
  */
 public fun RemoteInt(value: Int): RemoteInt =
-    RemoteInt(
-        constantValueOrNull = value,
-        cacheKey = RemoteConstantCacheKey(value),
-        arrayProvider = { longArrayOf(value.toLong()) },
-    )
+    when (value) {
+        0 -> REMOTE_INT_ZERO
+        1 -> REMOTE_INT_ONE
+        else -> createConstantRemoteInt(value)
+    }
 
 /**
  * A [value] declared under an id of its own (`DATA_INT`) and read by reference, where `value.ri` is
