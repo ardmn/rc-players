@@ -36,10 +36,12 @@ public interface RemoteAction {
         )
 
     public companion object {
-        /** A [RemoteAction] that performs no operation when invoked. */
+        /** A `RemoteAction` that performs no operation when invoked. */
         public val None: RemoteAction = combinedAction()
     }
 }
 
 internal fun RemoteStateScope.resolveAction(action: RemoteAction): List<RemoteActionData> =
     with(action) { toRemoteActionData() }
+
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public interface InternalRemoteAction : RemoteAction

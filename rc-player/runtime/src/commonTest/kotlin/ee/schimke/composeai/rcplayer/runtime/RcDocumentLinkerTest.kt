@@ -466,12 +466,72 @@ class RcDocumentLinkerTest {
   }
 
   @Test
-  fun rejectsUnmatchedAndUnclosedContainers() {
+  fun rejectsUnmatchedContainerEnds() {
     assertFailsWith<RcLinkException> {
       RcDocumentLinker.link(RcDocument(header, listOf(RcNoArg(RcOpcodes.CONTAINER_END))))
     }
-    assertFailsWith<RcLinkException> {
-      RcDocumentLinker.link(RcDocument(header, listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS))))
-    }
+  }
+
+  /**
+   * AndroidX's `nestContainers` adds a container to its parent when it opens, so one never closed
+   * still holds everything after it: the end of the document closes it
+   * (`loom_macro_parameter_remapping` ends on a `MacroCall` with no `ContainerEnd`).
+   */
+  @Test
+  fun closesContainersStillOpenAtTheEndOfTheDocument() {
+    val canvas =
+      assertIs<RcLinkedNode.Container>(
+        RcDocumentLinker.link(
+            RcDocument(
+              header,
+              listOf(
+                RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+                RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+                RcIdOperation(RcOpcodes.DRAW_PATH, 8),
+              ),
+            ),
+          )
+          .operations
+          .single(),
+      )
+    val inner = assertIs<RcLinkedNode.Container>(canvas.children.single())
+    assertEquals(
+      8,
+      assertIs<RcIdOperation>(assertIs<RcLinkedNode.Operation>(inner.children.single()).operation)
+        .id,
+    )
+
+    val definition = RcMacroDefine(9, listOf(100), body(RcIdOperation(RcOpcodes.DRAW_PATH, 100)))
+    val expanded =
+      RcDocumentLinker.link(RcDocument(header, listOf(definition, RcMacroCall(9, listOf(200)))))
+        .operations
+    assertEquals(
+      200,
+      assertIs<RcIdOperation>(assertIs<RcLinkedNode.Operation>(expanded.single()).operation).id,
+    )
+  }
+
+  /**
+   * A block outside any call is no argument of anything. AndroidX's `PatternBlock.materialize`
+   * emits nothing, so the block and its body are dropped and the rest of the document plays
+   * (`loom_macro_block_slot_injection`).
+   */
+  @Test
+  fun dropsAMacroBlockOutsideAMacroCall() {
+    val linked =
+      RcDocumentLinker.link(
+          RcDocument(
+            header,
+            listOf(
+              RcFloatConstant(73, RcFloatWord.literal(144f)),
+              RcMacroBlock(1),
+              RcIdOperation(RcOpcodes.DRAW_PATH, 8),
+              RcNoArg(RcOpcodes.CONTAINER_END),
+            ),
+          ),
+        )
+        .operations
+
+    assertIs<RcFloatConstant>(assertIs<RcLinkedNode.Operation>(linked.single()).operation)
   }
 }

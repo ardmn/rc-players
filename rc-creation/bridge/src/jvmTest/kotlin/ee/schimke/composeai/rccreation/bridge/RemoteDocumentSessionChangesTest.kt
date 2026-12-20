@@ -17,6 +17,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rs
@@ -58,7 +59,7 @@ class RemoteDocumentSessionChangesTest {
           CompositionLocalProvider(LocalKeyedComponentIds provides true) {
             RemoteColumn {
               for (row in order) key(row) { Row(labels[row]) }
-              RemoteCanvas {
+              RemoteCanvas(modifier = RemoteModifier) {
                 drawRect(RemotePaint { color = RemoteColor(tint.value) })
               }
             }
@@ -105,7 +106,9 @@ class RemoteDocumentSessionChangesTest {
           CompositionLocalProvider(LocalKeyedComponentIds provides true) {
             RemoteColumn {
               for (row in order) key(row) { Row(labels[row]) }
-              RemoteCanvas { drawRect(RemotePaint { color = RemoteColor(tint.value) }) }
+              RemoteCanvas(modifier = RemoteModifier) {
+                drawRect(RemotePaint { color = RemoteColor(tint.value) })
+              }
             }
           }
         }

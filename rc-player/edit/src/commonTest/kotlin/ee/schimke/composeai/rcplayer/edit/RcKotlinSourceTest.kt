@@ -258,7 +258,7 @@ class RcKotlinSourceTest {
         )
         .toRemoteComposeKotlin(RcKotlinOptions(density = 41f))
     // `offset` has no RemoteFloat overload: a pixel fallback and a variable both become dp.
-    assertContains(source.code, "offset(0.3902439f.rdp, nudge.asRemoteDp())")
+    assertContains(source.code, "offset(0.3902439f.rdp, RemoteDp(nudge))")
     assertEquals(1, source.unsupported.size, source.unsupported.toString())
   }
 
@@ -299,7 +299,7 @@ class RcKotlinSourceTest {
         )
         .toRemoteComposeKotlin()
     assertTrue(source.isComplete, source.unsupported.toString())
-    assertContains(source.code, "width(side.asRemoteDp())")
+    assertContains(source.code, "width(RemoteDp(side))")
     assertContains(source.code, "height(RemoteIntrinsicSize.Min)")
     assertContains(
       source.code,
@@ -341,7 +341,7 @@ class RcKotlinSourceTest {
     // Legacy and dp documents write a heightIn bound in dp, so a variable is exact there.
     assertTrue(source(RcHeader.DENSITY_BEHAVIOR_DP).isComplete)
     val pixels = source(RcHeader.DENSITY_BEHAVIOR_PIXELS)
-    assertContains(pixels.code, "heightIn(min = limit.asRemoteDp())")
+    assertContains(pixels.code, "heightIn(min = RemoteDp(limit))")
     assertEquals(1, pixels.unsupported.size, pixels.unsupported.toString())
   }
 
@@ -386,7 +386,7 @@ class RcKotlinSourceTest {
           ),
         )
         .toRemoteComposeKotlin()
-    assertContains(source.code, "width(computed.asRemoteDp())")
+    assertContains(source.code, "width(RemoteDp(computed))")
     assertEquals(1, source.unsupported.size, source.unsupported.toString())
     assertContains(source.unsupported.single(), "computed by id 50 (FloatExpression)")
   }

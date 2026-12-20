@@ -318,7 +318,7 @@ class CarriedCreationApiTest {
   fun animatedVectorPainter() {
     val progress = RemoteFloat.createNamedRemoteFloat("progress", 0.25f)
     val operations = draw {
-      with(painterRemoteAnimatedVector(fadingTriangle, progress)) { onDraw() }
+      with(painterRemoteAnimatedVector(fadingTriangle, progress)) { draw() }
     }
     assertEquals(1, operations.all<DrawPath>().size)
     assertEquals(operations.only<PathData>().id, operations.only<DrawPath>().pathId)

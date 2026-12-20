@@ -173,7 +173,7 @@ public fun RcWearDecoratedContainer(
   RemoteBox(
     modifier =
       modifier.fillMaxSize().drawWithContent {
-        val corner = RemoteOffset(cornerPx, cornerPx)
+        val corner = rcCornerRadius(cornerPx)
         drawRoundRect(RemotePaint { color = fill }, cornerRadius = corner)
         var band = 0
         for (layer in background?.layers.orEmpty()) {
@@ -350,7 +350,7 @@ private class Outline(
       paint,
       RemoteOffset(left, top),
       RemoteSize(right - left, bottom - top),
-      RemoteOffset(r, r),
+      rcCornerRadius(r),
     )
   }
 
@@ -440,7 +440,7 @@ private fun RemoteDrawScope.drawFill(
 ) {
   val width = size.width
   val height = size.height
-  val radius = RemoteOffset(corner, corner)
+  val radius = rcCornerRadius(corner)
   val solid = RemotePaint { color = look.color.copy(alpha = look.alpha).rc }
   // The container's rounded rect within the straight cut from [from] to [to] along the fill.
   fun cut(paint: RemotePaint, from: RemoteFloat, to: RemoteFloat) {

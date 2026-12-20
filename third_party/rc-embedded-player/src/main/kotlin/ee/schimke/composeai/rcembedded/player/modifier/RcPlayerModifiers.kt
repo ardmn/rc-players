@@ -33,6 +33,7 @@ import androidx.compose.remote.core.operations.layout.modifiers.ComponentModifie
 import androidx.compose.remote.core.operations.layout.modifiers.ComponentVisibilityOperation
 import androidx.compose.remote.core.operations.layout.modifiers.DimensionConstraintsModifierOperation
 import androidx.compose.remote.core.operations.layout.modifiers.DrawContentOperation
+import androidx.compose.remote.core.operations.layout.modifiers.EventHandlerModifierOperation
 import androidx.compose.remote.core.operations.layout.modifiers.GraphicsLayerModifierOperation
 import androidx.compose.remote.core.operations.layout.modifiers.HeightInModifierOperation
 import androidx.compose.remote.core.operations.layout.modifiers.HeightModifierOperation
@@ -50,15 +51,22 @@ import androidx.compose.remote.core.semantics.CoreSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.util.fastForEach
 import ee.schimke.composeai.rcembedded.player.CustomComposablePlugin
+import ee.schimke.composeai.rcembedded.player.LocalCoreDocument
 import ee.schimke.composeai.rcembedded.player.LocalGraphContext
+import ee.schimke.composeai.rcembedded.player.LocalRcIsMeasureProbe
 import ee.schimke.composeai.rcembedded.player.LocalRemoteContext
 import ee.schimke.composeai.rcembedded.player.components.visible
+import ee.schimke.composeai.rcembedded.player.doc.rawDimensionPx
+import ee.schimke.composeai.rcembedded.player.draw.LazyGraphicsLayer
 import ee.schimke.composeai.rcembedded.player.draw.executeOperations
 import ee.schimke.composeai.rcembedded.player.draw.rememberLazyGraphicsLayer
 import ee.schimke.composeai.rcembedded.player.inspectable.rcModifierInspector
+import ee.schimke.composeai.rcembedded.player.state.rememberRemoteFloatAsState
 
 @Composable
 @Suppress("ModifierFactoryExtensionFunction")
@@ -86,18 +94,26 @@ internal fun ComponentModifiers.toModifier(
     // Track whether a DrawContentOperation has already been attached to the modifier chain, so
     // that subsequent clip operations are hoisted before drawWithContent without bypassing
     // preceding padding.
+    val isMeasureProbe = LocalRcIsMeasureProbe.current
     var drawContentProcessed = false
-    var clickProcessed = ignoreClicks
-    var touchProcessed = false
+    var graphicsLayerProcessed = false
+    var clickProcessed = ignoreClicks || isMeasureProbe
+    var touchProcessed = isMeasureProbe
     // Collect the gesture operations in one pass so they can be coalesced into a single click
     // modifier and a single touch action modifier.
+    val graphicsLayerOps = ArrayList<GraphicsLayerModifierOperation>()
+    val precedingPaddingOps = ArrayList<PaddingModifierOperation>()
     val clickOps = ArrayList<ClickModifierOperation>()
     val multiClickOps = ArrayList<MultiClickModifier>()
     val touchDownOps = ArrayList<TouchDownModifierOperation>()
     val touchUpOps = ArrayList<TouchUpModifierOperation>()
     val touchCancelOps = ArrayList<TouchCancelModifierOperation>()
+    var seenDrawContent = false
     list.fastForEach {
         when (it) {
+            is GraphicsLayerModifierOperation -> graphicsLayerOps.add(it)
+            is PaddingModifierOperation -> if (!seenDrawContent) precedingPaddingOps.add(it)
+            is DrawContentOperation -> seenDrawContent = true
             is ClickModifierOperation -> clickOps.add(it)
             is MultiClickModifier -> multiClickOps.add(it)
             is TouchDownModifierOperation -> touchDownOps.add(it)
@@ -105,12 +121,43 @@ internal fun ComponentModifiers.toModifier(
             is TouchCancelModifierOperation -> touchCancelOps.add(it)
         }
     }
-    val hasClickModifier = !ignoreClicks && (clickOps.isNotEmpty() || multiClickOps.isNotEmpty())
+    var precedingPaddingLeftPx = 0f
+    var precedingPaddingTopPx = 0f
+    if (drawOpsList != null && precedingPaddingOps.isNotEmpty()) {
+        val density = LocalDensity.current.density
+        val behavior = LocalCoreDocument.current.densityBehavior
+        precedingPaddingOps.fastForEach { p ->
+            precedingPaddingLeftPx +=
+                rawDimensionPx(rememberRemoteFloatAsState(p.rawLeft).value, behavior, density)
+            precedingPaddingTopPx +=
+                rawDimensionPx(rememberRemoteFloatAsState(p.rawTop).value, behavior, density)
+        }
+    }
+    val hasClickModifier =
+        !ignoreClicks && !isMeasureProbe && (clickOps.isNotEmpty() || multiClickOps.isNotEmpty())
     // A custom plugin that handles clicks itself (ignoreClicks) consumes the release in its own
     // content, which must not turn the component's TouchUp into TouchCancel.
     val hasClickHandler = hasClickModifier || ignoreClicks
     list.fastForEach { op ->
-        modifier = modifier.rcModifierInspector(op)
+        if (
+            drawOpsList == null &&
+                !graphicsLayerProcessed &&
+                graphicsLayerOps.isNotEmpty() &&
+                (op is GraphicsLayerModifierOperation ||
+                    op is BackgroundModifierOperation ||
+                    op is BorderModifierOperation ||
+                    op is ClipRectModifierOperation ||
+                    op is RoundedClipRectModifierOperation ||
+                    op is DrawContentOperation)
+        ) {
+            graphicsLayerProcessed = true
+            graphicsLayerOps.fastForEach { glOp ->
+                modifier = modifier.rcModifierInspector(glOp).graphicsLayer(glOp)
+            }
+        }
+        if (drawOpsList != null || op !is GraphicsLayerModifierOperation) {
+            modifier = modifier.rcModifierInspector(op)
+        }
         modifier =
             when (op) {
                 is PaddingModifierOperation -> modifier.padding(op)
@@ -123,8 +170,10 @@ internal fun ComponentModifiers.toModifier(
                 is RoundedClipRectModifierOperation ->
                     modifier.roundedClipRect(op, drawContentProcessed)
                 is ZIndexModifierOperation -> modifier.zIndex(op)
-                is GraphicsLayerModifierOperation -> modifier.graphicsLayer(op)
-                is RippleModifierOperation -> modifier.ripple(op, hasClickModifier)
+                is GraphicsLayerModifierOperation ->
+                    if (drawOpsList == null) modifier else modifier.graphicsLayer(op)
+                is RippleModifierOperation ->
+                    if (isMeasureProbe) modifier else modifier.ripple(op, hasClickModifier)
                 is ScrollModifierOperation -> modifier.scroll(op)
                 is WidthInModifierOperation -> modifier.widthIn(op)
                 is HeightInModifierOperation -> modifier.heightIn(op)
@@ -176,19 +225,12 @@ internal fun ComponentModifiers.toModifier(
                     if (!drawContentProcessed) {
                         drawContentProcessed = true
                         if (drawOpsList != null) {
-                            val textMeasurer = rememberTextMeasurer()
-                            val remoteContext = LocalRemoteContext.current
-                            val graph = LocalGraphContext.current
-                            modifier.drawWithContent {
-                                executeOperations(
-                                    operations = drawOpsList,
-                                    remoteContext = remoteContext,
-                                    textMeasurer = textMeasurer,
-                                    onDrawContent = { drawContent() },
-                                    graph = graph,
-                                    contentLayer = contentLayer,
-                                )
-                            }
+                            modifier.attachDrawWithContent(
+                                drawOpsList = drawOpsList,
+                                contentLayer = contentLayer,
+                                precedingPaddingLeftPx = precedingPaddingLeftPx,
+                                precedingPaddingTopPx = precedingPaddingTopPx,
+                            )
                         } else {
                             modifier
                         }
@@ -206,6 +248,9 @@ internal fun ComponentModifiers.toModifier(
                 is CollapsiblePriorityModifierOperation -> modifier
                 is LayoutComputeOperation -> modifier
                 is AnimationSpec -> modifier
+                // EventHandlerModifierOperation handlers for key and pointer events are attached
+                // in RcPlayerComponents via keyEventActions / pointerEventActions.
+                is EventHandlerModifierOperation -> modifier
                 else -> {
                     println("Warning: Unsupported modifier $op")
                     modifier
@@ -213,10 +258,48 @@ internal fun ComponentModifiers.toModifier(
             }
     }
     if (drawOpsList != null && !drawContentProcessed) {
-        val textMeasurer = rememberTextMeasurer()
-        val remoteContext = LocalRemoteContext.current
-        val graph = LocalGraphContext.current
-        modifier = modifier.drawWithContent {
+        modifier =
+            modifier.attachDrawWithContent(
+                drawOpsList = drawOpsList,
+                contentLayer = contentLayer,
+                precedingPaddingLeftPx = precedingPaddingLeftPx,
+                precedingPaddingTopPx = precedingPaddingTopPx,
+            )
+    }
+    return modifier
+}
+
+@Composable
+private fun Modifier.attachDrawWithContent(
+    drawOpsList: List<Operation>,
+    contentLayer: LazyGraphicsLayer?,
+    precedingPaddingLeftPx: Float,
+    precedingPaddingTopPx: Float,
+): Modifier {
+    val textMeasurer = rememberTextMeasurer()
+    val remoteContext = LocalRemoteContext.current
+    val graph = LocalGraphContext.current
+    return this.drawWithContent {
+        if (precedingPaddingLeftPx != 0f || precedingPaddingTopPx != 0f) {
+            // RemoteComposeNode pre-translates CanvasOperations by the padding before the
+            // outermost drawWithContent (and reverses it around drawContent()). Cancel Compose
+            // Modifier.padding's translation before running CanvasOperations so padding is not
+            // applied twice.
+            translate(-precedingPaddingLeftPx, -precedingPaddingTopPx) {
+                executeOperations(
+                    operations = drawOpsList,
+                    remoteContext = remoteContext,
+                    textMeasurer = textMeasurer,
+                    onDrawContent = {
+                        translate(precedingPaddingLeftPx, precedingPaddingTopPx) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                    graph = graph,
+                    contentLayer = contentLayer,
+                )
+            }
+        } else {
             executeOperations(
                 operations = drawOpsList,
                 remoteContext = remoteContext,
@@ -227,5 +310,4 @@ internal fun ComponentModifiers.toModifier(
             )
         }
     }
-    return modifier
 }

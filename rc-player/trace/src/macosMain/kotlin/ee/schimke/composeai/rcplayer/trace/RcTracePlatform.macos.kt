@@ -11,6 +11,14 @@ internal actual object RcTracePlatform {
   actual fun instant(category: String, name: String): Unit = Unit
 
   actual fun counter(category: String, name: String, value: Long): Unit = Unit
+
+  actual fun frame(
+    category: String,
+    name: String,
+    reason: String,
+    epochMillis: Long,
+    frameId: Long,
+  ): Unit = Unit
 }
 
 /** No-op: there is no platform tracer on Apple targets to switch. */

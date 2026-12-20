@@ -700,6 +700,8 @@ private fun nativeEvent(event: RcPlayerEvent): RcNativeEvent =
         textValue = event.message,
         floatValue = event.value,
       )
+    is RcPlayerEvent.PlaybackFailure ->
+      RcNativeEvent(kind = RcNativeEvent.DEBUG, textValue = event.reason)
   }
 
 /** Decode `.rc` bytes into the deliberately small immutable POC render model. */

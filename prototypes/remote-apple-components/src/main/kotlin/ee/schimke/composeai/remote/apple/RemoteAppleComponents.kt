@@ -16,9 +16,9 @@ import androidx.compose.remote.creation.compose.modifier.border
 import androidx.compose.remote.creation.compose.modifier.clickable
 import androidx.compose.remote.creation.compose.modifier.clip
 import androidx.compose.remote.creation.compose.modifier.contentDescription
-import androidx.compose.remote.creation.compose.modifier.enabled
 import androidx.compose.remote.creation.compose.modifier.fillMaxWidth
 import androidx.compose.remote.creation.compose.modifier.height
+import androidx.compose.remote.creation.compose.modifier.isEnabled
 import androidx.compose.remote.creation.compose.modifier.offset
 import androidx.compose.remote.creation.compose.modifier.padding
 import androidx.compose.remote.creation.compose.modifier.semantics
@@ -29,6 +29,7 @@ import androidx.compose.remote.creation.compose.shapes.RemoteRoundedCornerShape
 import androidx.compose.remote.creation.compose.state.MutableRemoteBoolean
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemoteString
+import androidx.compose.remote.creation.compose.state.rb
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.remote.creation.compose.state.rf
 import androidx.compose.remote.creation.compose.state.rs
@@ -67,9 +68,9 @@ public fun RemoteAppleButton(
       .semantics {
         contentDescription = title
         appleRole = RemoteRole.Button
-        this.enabled = enabled
+        isEnabled = enabled.rb
       }
-      .clickable(action, enabled, RemoteRole.Button)
+      .clickable(action, enabled.rb, RemoteRole.Button)
 
   buttonModifier =
     when {
@@ -104,12 +105,12 @@ public fun RemoteAppleToggle(
         .fillMaxWidth()
         .height(52.rdp)
         .alpha(if (enabled) 1f.rf else 0.4f.rf)
-        .clickable(action, enabled, RemoteRole.Switch)
+        .clickable(action, enabled.rb, RemoteRole.Switch)
         .semantics {
           contentDescription = title
           appleRole = RemoteRole.Switch
           stateDescription = isOn.select("On".rs, "Off".rs)
-          this.enabled = enabled
+          isEnabled = enabled.rb
         },
     verticalAlignment = RemoteAlignment.CenterVertically,
   ) {

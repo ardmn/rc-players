@@ -12,9 +12,11 @@
 # constants with no reader in any AndroidX profile, so unavailable here. :rc-player-3d decodes them
 # as an extension under the same numbers.
 # 60, 95, 96 and 109 (LAYOUT_TEXT_INPUT, MODIFIER_PROPERTY_BUNDLE, PROPERTY_BUNDLE_LOOKUP,
-# MODIFIER_CLIP_PATH) are new in 1.0.0-alpha25, registered only in its experimental V7 reader set;
-# the player has no codec for them yet, so unavailable here. alpha25 also registers the 3D
-# opcodes in that set, which :rc-player-3d already decodes as an extension.
+# MODIFIER_CLIP_PATH) are new in 1.0.0-alpha25, registered only in its experimental V7 reader set.
+# 95 and 96 (PropertyBundleModifierOperation, PropertyBundleLookupOperation, updated to direct
+# integer property values in 1.0.0-alpha26) are implemented (codec and runtime) and listed in
+# RcOperationProfiles' experimental-only set. 60 and 109 stay unavailable here. alpha25 also
+# registers the 3D opcodes in that set, which :rc-player-3d already decodes as an extension.
 0|HEADER|0|implemented|Header
 2|COMPONENT_START|6|implemented|ComponentStart
 4|LOAD_BITMAP|4|unavailable|-
@@ -51,8 +53,8 @@
 81|ANIMATED_FLOAT|8|implemented|FloatExpression
 83|MODIFIER_MULTI_CLICK|6|implemented|MultiClickModifier
 93|LAYOUT_CUSTOM|6|implemented|Custom
-95|MODIFIER_PROPERTY_BUNDLE|8|unavailable|PropertyBundleModifierOperation
-96|PROPERTY_BUNDLE_LOOKUP|8|unavailable|PropertyBundleLookupOperation
+95|MODIFIER_PROPERTY_BUNDLE|8|implemented|PropertyBundleModifierOperation
+96|PROPERTY_BUNDLE_LOOKUP|8|implemented|PropertyBundleLookupOperation
 100|MODIFIER_EVENT_HANDLER|8|unavailable|EventHandlerModifierOperation
 101|DATA_BITMAP|4|implemented|BitmapData
 102|DATA_TEXT|1|implemented|TextData

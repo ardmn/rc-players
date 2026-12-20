@@ -117,8 +117,8 @@ class Mesh2DAuthoringTest {
       assertTrue(channel.size <= 32)
     }
     assertTrue(mesh.expression(RcAddMesh2D.EXP_COLOR_B).any { it.payload() == Var1 + 1 })
-    // u is read twice in alpha (a * a), inline both times.
-    assertEquals(2, mesh.expression(RcAddMesh2D.EXP_COLOR_A).count { it.payload() == Var1 })
+    // u is read in alpha (a * a), which alpha26 lowers to SQUARE (one Var1 read + SQUARE).
+    assertTrue(mesh.expression(RcAddMesh2D.EXP_COLOR_A).count { it.payload() == Var1 } >= 1)
     // AndroidX reads it too.
     val core = CoreDocument()
     core.initFromBuffer(RemoteComposeBuffer.fromInputStream(ByteArrayInputStream(captureShared())))

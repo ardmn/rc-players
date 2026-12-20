@@ -1,3 +1,4 @@
+import RcNumerics
 import Testing
 
 @testable import RcNativePlayerCore
@@ -15,7 +16,7 @@ struct NativeSwiftRoundingTests {
 
   @Test func roundHalfUpRoundsAsMathRoundFloat() {
     for (value, expected) in Self.mathRoundResults {
-      #expect(nativeSwiftRoundHalfUp(value) == expected, "\(value)")
+      #expect(RcFloatConversion.roundHalfUp(value) == expected, "\(value)")
     }
   }
 

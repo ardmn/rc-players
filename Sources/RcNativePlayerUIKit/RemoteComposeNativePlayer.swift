@@ -62,6 +62,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -77,7 +78,8 @@
     ) {
       self.init(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
-        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        androidCompatibility: androidCompatibility, defaultMeasureVersion: defaultMeasureVersion,
+        contentSizing: contentSizing,
         fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
         executionLimits: executionLimits, customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
@@ -91,6 +93,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -109,6 +112,7 @@
       playerView = RemoteComposeNativePlayerView(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
         androidCompatibility: androidCompatibility,
+        defaultMeasureVersion: defaultMeasureVersion,
         contentSizing: contentSizing,
         fontCompatibility: fontCompatibility,
         resourceLimits: resourceLimits, executionLimits: executionLimits,
@@ -157,6 +161,12 @@
     /// Tell a deferred-density document what density this host plays at.
     public func configureHostDensity(_ density: Float, fontScale: Float = 1) {
       playerView.configureHostDensity(density, fontScale: fontScale)
+    }
+
+    /// Select the measure version a document that declares none lays out with, and retry the
+    /// retained document when it changes; see ``RemoteComposeNativePlayerView/defaultMeasureVersion``.
+    public func configureDefaultMeasureVersion(_ version: Int) {
+      playerView.defaultMeasureVersion = version
     }
 
     public func configureDownloadableFonts(
@@ -397,6 +407,23 @@
       }
     }
 
+    /// The measure version a document that does not declare header key 17
+    /// (`FEATURE_MEASURE_VERSION`) lays out with: `NativeSwiftMeasureVersion.compositional` (5)
+    /// by default, as AndroidX's `CoreDocument` and the AppKit player do. A document that declares
+    /// a version always keeps it. A host whose documents were tuned against the version 4 layout
+    /// passes `NativeSwiftMeasureVersion.enforceConstraints`; a value that names no measure version
+    /// is ignored. Changing it reloads the retained bytes.
+    public var defaultMeasureVersion: Int {
+      didSet {
+        guard NativeSwiftMeasureVersion.isKnown(defaultMeasureVersion) else {
+          defaultMeasureVersion = oldValue
+          return
+        }
+        guard defaultMeasureVersion != oldValue, let documentData else { return }
+        render(documentData)
+      }
+    }
+
     /// How the rendered document fits inside this view's bounds.
     public var contentSizing: RemoteComposeNativePlayerContentSizing {
       didSet {
@@ -529,6 +556,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -544,7 +572,8 @@
     ) {
       self.init(
         data: data, background: background, compatibilityPolicy: compatibilityPolicy,
-        androidCompatibility: androidCompatibility, contentSizing: contentSizing,
+        androidCompatibility: androidCompatibility, defaultMeasureVersion: defaultMeasureVersion,
+        contentSizing: contentSizing,
         fontCompatibility: fontCompatibility, resourceLimits: resourceLimits,
         executionLimits: executionLimits, customComponents: customComponents,
         resourceResolver: resourceResolver, downloadableFontResolver: downloadableFontResolver,
@@ -558,6 +587,7 @@
       background: RemoteComposeNativePlayerBackground = .platformDefault,
       compatibilityPolicy: RemoteComposeNativePlayerCompatibilityPolicy = .compatible,
       androidCompatibility: RemoteComposeNativePlayerAndroidCompatibility = .disabled,
+      defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
       contentSizing: RemoteComposeNativePlayerContentSizing = .fitDocument,
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard,
       resourceLimits: RemoteComposeNativeResourceLimits = .default,
@@ -575,6 +605,9 @@
       playerBackground = background
       self.compatibilityPolicy = compatibilityPolicy
       self.androidCompatibility = androidCompatibility
+      self.defaultMeasureVersion =
+        NativeSwiftMeasureVersion.isKnown(defaultMeasureVersion)
+        ? defaultMeasureVersion : NativeSwiftMeasureVersion.compositional
       self.contentSizing = contentSizing
       self.fontCompatibility = fontCompatibility
       self.resourceLimits = resourceLimits
@@ -893,6 +926,7 @@
       let androidCompatibility = androidCompatibility
       let hostDensity = hostDensity
       let hostFontScale = hostFontScale
+      let defaultMeasureVersion = defaultMeasureVersion
       let availableCustomComponents = customComponents.names
       let resourceLimits = resourceLimits
       let resourceResolver = resourceResolver
@@ -965,6 +999,7 @@
             let (engine, frame) = try await NativePlayerEngine.open(
               prepared: prepared, hostDensity: hostDensity, hostFontScale: hostFontScale,
               wallClock: wallClock, visibilityAnimations: visibilityAnimations,
+              defaultMeasureVersion: defaultMeasureVersion,
               startingValues: namedValues)
             try Task.checkCancellation()
             onFirstFrameModelBuilt?()

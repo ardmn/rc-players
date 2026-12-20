@@ -91,7 +91,14 @@ public enum NativeMacPolicy {
         throw NativeSwiftCoreError.malformed(
           offset: 0, reason: "Image \(image.id) dimensions are unsafe")
       }
-      guard [NativeSwiftBitmapEncoding.inline, NativeSwiftBitmapEncoding.url, NativeSwiftBitmapEncoding.file].contains(image.encoding) else {
+      // `ENCODING_EMPTY` is `createBitmap(width, height)`: a blank bitmap a `DrawToBitmap` draws
+      // into, carrying no bytes to decode or fetch.
+      guard
+        [
+          NativeSwiftBitmapEncoding.inline, NativeSwiftBitmapEncoding.url,
+          NativeSwiftBitmapEncoding.file, NativeSwiftBitmapEncoding.empty,
+        ].contains(image.encoding)
+      else {
         throw NativeSwiftCoreError.unsupported(
           opcode: NativeSwiftWireOpcode.dataBitmap, offset: 0,
           reason: "unsupported AppKit image encoding \(image.encoding)")

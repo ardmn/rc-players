@@ -1579,7 +1579,7 @@ fn eval_easing(anim_type: i32, params: &[f32], x: f32) -> f32 {
         12 if params.len() >= 2 => spline_ease(params, x),
         13 => bounce_ease(x),
         14 => elastic_ease(x),
-        _ => x.clamp(0.0, 1.0),
+        _ => cubic_bezier_ease(0.4, 0.0, 0.2, 1.0, x),
     }
 }
 

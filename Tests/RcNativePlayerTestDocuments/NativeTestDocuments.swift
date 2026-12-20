@@ -454,6 +454,9 @@ public final class NativeTestWire {
   }
 
   public private(set) var data = Data()
+  /// The ids written through `declare(_:)`, in order: the components, wrappers and data items those
+  /// writers declare.
+  public private(set) var declaredIDs: [Int] = []
 
   public init() {}
 
@@ -489,6 +492,13 @@ public final class NativeTestWire {
     return self
   }
 
+  /// Writes the operand that declares `id` and records it in `declaredIDs`.
+  @discardableResult
+  public func declare(_ id: Int) -> Self {
+    declaredIDs.append(id)
+    return int(id)
+  }
+
   /// A float word that reads variable `id`: a NaN whose payload is the id, as
   /// `NativeSwiftFloatExpression` encodes a reference.
   public static func reference(_ id: Int) -> Int {
@@ -508,25 +518,41 @@ public final class NativeTestWire {
   }
 
   /// A text component `id` reading the string variable `textID`, 16 pt, opaque black, then its
-  /// container end. TextLayout: component, animation, text, colour, size, style, weight, family,
-  /// alignment, overflow, maximum lines.
+  /// container end.
   public func text(id: Int, reading textID: Int) {
-    u8(NativeSwiftWireOpcode.layoutText).int(id).int(0).int(textID)
-      .int(NativeTestDocuments.opaqueBlack)
-    float(16).int(0).float(400).int(-1).int(1).int(1).int(1)
+    textLayout(id: id, reading: textID, color: NativeTestDocuments.opaqueBlack)
     u8(NativeSwiftWireOpcode.containerEnd)
   }
 
-  /// A `size`×`size` box with empty content (component `content`, `id + 100` by default), its
-  /// visibility read from the integer `visibility` when given.
+  /// A `TextLayout` `id` reading the string variable `textID` in the ARGB `color`: 16 pt, weight
+  /// 400, left aligned, one line; `animationID` defaults to the existing documents' 0 (AndroidX
+  /// writes -1). Its modifiers and container end follow.
+  public func textLayout(id: Int, reading textID: Int, color: Int, animationID: Int = 0) {
+    u8(NativeSwiftWireOpcode.layoutText).declare(id).int(animationID).int(textID).int(color)
+    float(Self.textSize).int(NativeSwiftFontStyle.normal)
+      .float(NativeSwiftTextSnapshot.normalWeight).int(Self.defaultFamilyID)
+      .int(NativeSwiftTextAlignment.left.rawValue).int(NativeSwiftTextOverflow.clip)
+      .int(Self.oneLine)
+  }
+
+  /// `textLayout`'s size, family (none: the default) and line count.
+  private static let textSize: Float = 16
+  private static let defaultFamilyID = -1
+  private static let oneLine = 1
+
+  /// Added to a component's id to give its content wrapper an id no other component has.
+  public static let contentIDOffset = 100
+
+  /// A `size`×`size` box with empty content (component `content`, `id + contentIDOffset` by
+  /// default), its visibility read from the integer `visibility` when given.
   public func box(id: Int, size: Float, visibility: Int? = nil, content: Int? = nil) {
     typealias Op = NativeSwiftWireOpcode
-    u8(Op.layoutBox).int(id).int(-1).int(1).int(1)
+    u8(Op.layoutBox).declare(id).int(-1).int(1).int(1)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(size)
     }
     if let visibility { u8(Op.modifierVisibility).int(visibility) }
-    u8(Op.layoutContent).int(content ?? id + 100)
+    u8(Op.layoutContent).declare(content ?? id + Self.contentIDOffset)
     u8(Op.containerEnd)
     u8(Op.containerEnd)
   }
