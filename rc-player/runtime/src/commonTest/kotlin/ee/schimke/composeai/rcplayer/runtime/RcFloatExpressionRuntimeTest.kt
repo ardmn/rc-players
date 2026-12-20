@@ -46,9 +46,101 @@ class RcFloatExpressionRuntimeTest {
     assertEquals(50f, middle, 0.01f)
     target = 0f
     assertEquals(middle, at(1.5f), 0.01f)
-    assertEquals(25f, at(2f), 0.01f)
-    assertEquals(0f, at(2.5f))
+    // Reversed halfway, it retraces half the range in half the duration.
+    assertEquals(25f, at(1.75f), 0.01f)
+    assertEquals(0f, at(2f))
   }
+
+  @Test
+  fun aReversedTweenReturnsInTheShareOfTheDurationItRetraces() {
+    var target = 0f
+    val tween = linearTween()
+    fun at(time: Float) = tween.evaluate(time) { target }
+    at(0f)
+    target = 100f
+    at(1f)
+    assertEquals(90f, at(1.9f), 0.01f)
+    target = 0f
+    at(1.9f)
+    // 90 of 100 to retrace: 0.9 s, not the whole second.
+    assertEquals(45f, at(2.35f), 0.01f)
+    assertEquals(0f, at(2.8f))
+    assertFalse(tween.isAnimating(2.8f))
+  }
+
+  @Test
+  fun aTweenReversedJustAfterStartingReturnsAlmostAtOnce() {
+    var target = 0f
+    val tween = linearTween()
+    fun at(time: Float) = tween.evaluate(time) { target }
+    at(0f)
+    target = 100f
+    at(1f)
+    assertEquals(10f, at(1.1f), 0.01f)
+    target = 0f
+    at(1.1f)
+    assertEquals(0f, at(1.2f))
+  }
+
+  @Test
+  fun aRetargetThatKeepsGoingRunsTheWholeDuration() {
+    var target = 0f
+    val tween = linearTween()
+    fun at(time: Float) = tween.evaluate(time) { target }
+    at(0f)
+    target = 100f
+    at(1f)
+    assertEquals(50f, at(1.5f), 0.01f)
+    target = 150f
+    at(1.5f)
+    assertEquals(100f, at(2f), 0.01f)
+    assertEquals(150f, at(2.5f))
+  }
+
+  @Test
+  fun aRetargetAfterTheTweenSettledRunsTheWholeDuration() {
+    var target = 0f
+    val tween = linearTween()
+    fun at(time: Float) = tween.evaluate(time) { target }
+    at(0f)
+    target = 100f
+    at(1f)
+    assertEquals(100f, at(2.5f))
+    target = 0f
+    at(3f)
+    assertEquals(50f, at(3.5f), 0.01f)
+    assertEquals(0f, at(4f))
+  }
+
+  @Test
+  fun aSecondReversalIsMeasuredAgainstTheShortenedLeg() {
+    var target = 0f
+    val tween = linearTween()
+    fun at(time: Float) = tween.evaluate(time) { target }
+    at(0f)
+    target = 100f
+    at(1f)
+    assertEquals(80f, at(1.8f), 0.01f)
+    target = 0f
+    at(1.8f)
+    // The way back runs 0.8 s. Turned again 0.4 s in, at 40, the climb covers 60 of the
+    // interrupted leg's 80, so it runs 0.75 of the duration.
+    assertEquals(40f, at(2.2f), 0.01f)
+    target = 100f
+    at(2.2f)
+    assertEquals(64f, at(2.5f), 0.01f)
+    assertEquals(100f, at(3f))
+  }
+
+  private fun linearTween() =
+    RcFloatExpressionRuntime(
+      RcFloatExpression(
+        ANIMATED_ID,
+        listOf(RcFloatWord(SOURCE_REFERENCE)),
+        listOf(RcFloatWord.literal(1f), RcFloatWord(4)),
+      ),
+      { null },
+    )
 
   @Test
   fun pinningOneTweenLeavesTheOtherTweenRequestingFrames() {

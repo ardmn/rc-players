@@ -1,3 +1,4 @@
+import RcNumerics
 import RcWireOperations
 
 /// A type a ``RemoteVariable`` can hold: `Double`, `Int`, `Bool`, `String`, ``RemoteColorValue``,
@@ -31,8 +32,8 @@ extension String: RemoteVariableValue {
 
 /// A value the host writes by name while the document plays, starting from a default.
 ///
-/// A variable is the only thing an action can write (``RemoteAction``'s `set(_:to:)`), so writing
-/// to a constant or an expression is a type error rather than a document that ignores the write.
+/// An action writes only a variable (``RemoteAction``'s `set(_:to:)`) or a ``RemoteState``, so
+/// writing to a constant or an expression is a type error rather than a document that ignores it.
 ///
 /// ```swift
 /// let progress = RemoteVariable("progress", default: 0.62)
@@ -79,6 +80,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
     /// An integer read through its float view: the players keep each integer as a float as well.
     case integerView(RemoteInt.Node)
+    /// The value an installed ``RemoteState``'s storage holds.
+    case state(RemoteStateSlot)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
   }
@@ -196,7 +199,8 @@ extension RemoteFloat.Node {
   var readsCanvasSize: Bool {
     switch self {
     case .canvasSize, .canvasPixels: true
-    case .constant, .variable, .system, .declared, .scroll: false
+    // A state reads its storage, a constant declared before the body.
+    case .constant, .variable, .system, .declared, .scroll, .state: false
     case .integerView(let integer): integer.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
@@ -208,7 +212,7 @@ extension RemoteInt.Node {
   /// Whether the integer reads the size of the canvas being drawn, through a float it truncates.
   var readsCanvasSize: Bool {
     switch self {
-    case .constant, .variable: false
+    case .constant, .variable, .state: false
     case .floatView(let float): float.readsCanvasSize
     case .unary(_, let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
@@ -259,6 +263,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
+    /// The value an installed ``RemoteState``'s storage holds.
+    case state(RemoteStateSlot)
   }
 
   let node: Node
@@ -382,4 +388,32 @@ public enum RemoteVisibility: Hashable, Sendable, RemoteVariableValue {
 /// An axis of a canvas's size.
 enum RemoteCanvasAxis: Hashable, Sendable {
   case width, height
+}
+
+/// How `TEXT_FROM_FLOAT` formats a ``RemoteString`` number: zeros after the point, so the fraction
+/// always has `decimals` digits as `String(format: "%.2f")` prints it; before it, only when asked
+/// (a clock's `07`).
+struct RemoteNumberFormat {
+  let digitsBefore: Int16
+  let digitsAfter: Int16
+  let flags: Int32
+
+  /// Refuses counts outside 0 to 16.
+  init(integerDigits: Int, decimals: Int, zeroPadded: Bool) throws(RemoteEncodingError) {
+    guard (0...16).contains(integerDigits), (0...16).contains(decimals) else {
+      throw RemoteEncodingError.invalidNumberFormat(
+        integerDigits: integerDigits, decimals: decimals)
+    }
+
+    (digitsBefore, digitsAfter) = (Int16(integerDigits), Int16(decimals))
+    flags =
+      (zeroPadded ? TextFromFloat.padPreZero : TextFromFloat.padPreNone)
+      | TextFromFloat.padAfterZero
+  }
+
+  /// `number` as the players format it.
+  func text(_ number: Float) -> String {
+    RcNumberFormatter.format(
+      number, digitsBefore: Int(digitsBefore), digitsAfter: Int(digitsAfter), flags: Int(flags))
+  }
 }

@@ -14,6 +14,10 @@ pub struct RcHeader {
     pub density_at_generation: f32,
     pub density_behavior: i32,
     pub modern: bool,
+    /// `FEATURE_MEASURE_VERSION` (header key 17): which AndroidX measure policy lays the document
+    /// out. Absent means the host's `DecodeOptions::default_measure_version`, by default
+    /// [`crate::layout::DEFAULT_MEASURE_VERSION`] (5, `COMPOSITIONAL_MEASURE`).
+    pub measure_version: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +82,8 @@ pub struct RcDocument {
     /// All conditionals in linked tree order for `trace:branches` reporting.
     pub conditional_tree: Vec<RcConditionalMeta>,
     pub operation_count: usize,
+    pub property_bundles: HashMap<i32, HashMap<i32, i32>>,
+    pub content_parent_ids: HashMap<i32, i32>,
     pub unsupported_ops: Vec<RcUnsupportedOp>,
     pub uses_moving_system_vars: bool,
     pub has_3d: bool,
@@ -96,6 +102,7 @@ impl Default for RcHeader {
             density_at_generation: 1.0,
             density_behavior: 0,
             modern: true,
+            measure_version: crate::layout::DEFAULT_MEASURE_VERSION,
         }
     }
 }
@@ -152,6 +159,8 @@ impl Default for RcDocument {
             component_bindings: Vec::new(),
             conditional_tree: Vec::new(),
             operation_count: 0,
+            property_bundles: HashMap::new(),
+            content_parent_ids: HashMap::new(),
             unsupported_ops: Vec::new(),
             uses_moving_system_vars: false,
             has_3d: false,
@@ -451,6 +460,12 @@ pub enum RcEvalOp {
         map_id: i32,
         key_text_id: i32,
     },
+    PropertyBundleLookup {
+        value_id: i32,
+        component_id: i32,
+        property_id: i32,
+        default_value: i32,
+    },
     DynamicFloatList {
         id: i32,
         length: FloatWord,
@@ -699,12 +714,23 @@ pub struct RcNode {
     pub layout_computes: Vec<RcLayoutCompute>,
     pub semantics: Option<RcSemantics>,
     pub animation_spec: Option<RcAnimationSpec>,
+    /// The layout operation's `animationId`: components sharing one across `StateLayout`
+    /// states are one shared element. `-1` when unset.
+    pub layout_animation_id: i32,
     pub theme_filter: i32,
     /// Optional runtime conditional guard (when this node sits inside `ConditionalOperations`).
     pub conditional_guard: Option<(usize, u8, FloatWord, FloatWord)>,
 }
 
 impl RcNode {
+    /// `Component.mAnimationId`: an `AnimationSpec`'s id when the component has one
+    /// (`finalizeCreation`), else the layout operation's.
+    pub fn animation_id(&self) -> i32 {
+        self.animation_spec
+            .as_ref()
+            .map_or(self.layout_animation_id, |s| s.animation_id)
+    }
+
     pub fn new(component_id: i32, kind: RcNodeKind) -> Self {
         Self {
             component_id,
@@ -716,6 +742,7 @@ impl RcNode {
             layout_computes: Vec::new(),
             semantics: None,
             animation_spec: None,
+            layout_animation_id: -1,
             theme_filter: -1,
             conditional_guard: None,
         }
@@ -1052,6 +1079,8 @@ pub struct RcPaint {
     pub style: u32, // 0 fill, 1 stroke, 2 fill+stroke
     pub stroke_cap: u32,
     pub stroke_join: u32,
+    /// `Paint.setStrokeMiter`: the longest miter join, as a multiple of the stroke width.
+    pub stroke_miter: FloatWord,
     pub text_size: FloatWord,
     pub gradient: Option<RcGradient>,
     pub shader_id: Option<i32>,
@@ -1067,6 +1096,7 @@ impl Default for RcPaint {
             style: 0,
             stroke_cap: 0,
             stroke_join: 0,
+            stroke_miter: FloatWord::literal(4.0),
             text_size: FloatWord::literal(16.0),
             gradient: None,
             shader_id: None,

@@ -9,6 +9,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
@@ -29,6 +31,9 @@ import org.jetbrains.skia.Bitmap
  * `Modifier.alignBy { }` rather than a hand-rolled layout: AndroidX's RowLayout semantics (every
  * child aligned to the largest anchor, unanchored children at 0, the aligned group offset by the
  * row's vertical positioning) plus the row's arrangement and spacing.
+ *
+ * That is the row of measure version 4 and earlier, which these documents declare; version 5's
+ * `CompositionalLinearMeasure` is pinned in [RcCompositionalMeasureRenderTest].
  */
 class RcAlignByRowRenderTest {
   @Test
@@ -240,7 +245,18 @@ class RcAlignByRowRenderTest {
     val height = rowHeight.toInt()
     val document =
       RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = width, legacyHeight = height, modern = false),
+        RcHeader(
+          RcVersion(1, 0, 0),
+          listOf(
+            RcHeaderProperty(
+              RcHeader.FEATURE_MEASURE_VERSION,
+              RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
+            ),
+          ),
+          legacyWidth = width,
+          legacyHeight = height,
+          modern = false,
+        ),
         listOf(
           RcTextData(TEXT_ID, "x"),
           RcRootLayout(1),

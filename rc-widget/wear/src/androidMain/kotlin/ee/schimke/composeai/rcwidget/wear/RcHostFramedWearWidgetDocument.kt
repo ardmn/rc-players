@@ -5,16 +5,16 @@ package ee.schimke.composeai.rcwidget.wear
 import android.content.Context
 import androidx.compose.remote.creation.compose.layout.RemoteBox
 import androidx.compose.remote.creation.compose.layout.RemoteComposable
-import androidx.compose.remote.creation.compose.layout.RemoteOffset
+import androidx.compose.remote.creation.compose.layout.RemoteCornerRadius
 import androidx.compose.remote.creation.compose.modifier.RemoteModifier
 import androidx.compose.remote.creation.compose.modifier.drawWithContent
 import androidx.compose.remote.creation.compose.modifier.fillMaxSize
 import androidx.compose.remote.creation.compose.modifier.padding
 import androidx.compose.remote.creation.compose.state.RemoteColor
+import androidx.compose.remote.creation.compose.state.RemoteDp
 import androidx.compose.remote.creation.compose.state.RemoteFloat
 import androidx.compose.remote.creation.compose.state.RemotePaint
 import androidx.compose.remote.creation.compose.state.RemoteValue
-import androidx.compose.remote.creation.compose.state.asRemoteDp
 import androidx.compose.remote.creation.compose.state.rc
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -126,16 +126,16 @@ private fun HostFramedWearWidgetContainer(
     RemoteFloat.createNamedRemoteFloat(frame.valueName, frame.of(params), RemoteValue.Domain.User)
   val horizontalPadding = named(RcHostFramedWearWidgetDocument.HostFrame.HorizontalPadding)
   val verticalPadding = named(RcHostFramedWearWidgetDocument.HostFrame.VerticalPadding)
-  val cornerRadius = named(RcHostFramedWearWidgetDocument.HostFrame.CornerRadius).asRemoteDp()
+  val cornerRadius = RemoteDp(named(RcHostFramedWearWidgetDocument.HostFrame.CornerRadius))
   val backgroundWithDefault =
     if (background.isEmpty()) WearWidgetBrush.color(surfaceContainerLowColor) else background
   RemoteBox(
     modifier =
       RemoteModifier.fillMaxSize().drawWithContent {
-        val cornerRadiusOffset = RemoteOffset(cornerRadius.toPx(), cornerRadius.toPx())
+        val cornerRadiusOffset = RemoteCornerRadius(cornerRadius.toPx())
         val paint = RemotePaint()
         backgroundWithDefault.foldIn(Unit) { _, element ->
-          with(element.brush) { applyTo(paint, size) }
+          element.brush.applyTo(paint, size)
           drawRoundRect(paint = paint, cornerRadius = cornerRadiusOffset)
         }
         drawContent()
@@ -145,8 +145,8 @@ private fun HostFramedWearWidgetContainer(
       modifier =
         RemoteModifier.fillMaxSize()
           .padding(
-            horizontal = horizontalPadding.asRemoteDp(),
-            vertical = verticalPadding.asRemoteDp(),
+            horizontal = RemoteDp(horizontalPadding),
+            vertical = RemoteDp(verticalPadding),
           ),
     ) {
       content()

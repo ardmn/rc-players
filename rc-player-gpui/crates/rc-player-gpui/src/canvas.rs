@@ -16,9 +16,10 @@ use std::sync::Arc;
 
 use gpui::{
     App, Background, Bounds, ColorSpace, ContentMask, Corners, Element, ElementId, Font,
-    FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, Path, PathBuilder, Pixels,
-    Point, RenderImage, ShapedLine, SharedString, Style, TextAlign, TextRun, Window, fill,
-    linear_color_stop, linear_gradient, outline, point, px, size,
+    FontWeight, GlobalElementId, Hsla, InspectorElementId, LayoutId, LineCap, LineJoin, Path,
+    PathBuilder, PathStyle, Pixels, Point, RenderImage, ShapedLine, SharedString, StrokeOptions,
+    Style, TextAlign, TextRun, Window, fill, linear_color_stop, linear_gradient, outline, point,
+    px, size,
 };
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
@@ -30,7 +31,7 @@ use crate::runtime::{
 };
 use crate::state::{RcFrameSnapshot, RcTextRunRecord, argb_to_hsla, argb_with_alpha};
 use crate::three_d::{Rc3DBgraComposite, Rc3DEngine, Rc3DMeshData};
-use crate::wire::{FloatWord, bitmap_scale, path_cmd, three_d};
+use crate::wire::{FloatWord, bitmap_scale, path_cmd, stroke_cap, stroke_join, three_d};
 
 /// Tight cropped BGRA GPU image composite produced from a core [`Rc3DBgraComposite`].
 #[derive(Clone)]
@@ -232,6 +233,7 @@ pub struct RcCanvasElement {
     commands: Vec<RcDrawCommand>,
     snapshot: Arc<RcFrameSnapshot>,
     style: Style,
+    clip_to_bounds: bool,
 }
 
 impl RcCanvasElement {
@@ -248,7 +250,15 @@ impl RcCanvasElement {
             commands,
             snapshot,
             style,
+            clip_to_bounds: true,
         }
+    }
+
+    /// Lets draw commands paint outside the element's bounds, as AndroidX does: a component never
+    /// clips what it draws unless a clip modifier asks for it.
+    pub fn unclipped(mut self) -> Self {
+        self.clip_to_bounds = false;
+        self
     }
 }
 
@@ -273,7 +283,10 @@ pub enum PreparedOp {
     },
     Text {
         line: Box<ShapedLine>,
+        /// Top of the line's ascent box: the baseline is `origin.y + line.ascent`.
         origin: Point<Pixels>,
+        /// Always [`unleaded_line_height`]: `ShapedLine::paint` centres the font in the line, so
+        /// any taller line moves the baseline down by half the extra leading.
         line_height: Pixels,
     },
     Image {
@@ -353,6 +366,8 @@ impl Element for RcCanvasElement {
                 layout_tracker: self.snapshot.layout_tracker.clone(),
                 theme: self.snapshot.theme,
                 unit_scale: self.snapshot.unit_scale,
+                dp_scale: self.snapshot.dp_scale,
+                dp_behavior: self.snapshot.dp_behavior,
                 viewport_width: self.snapshot.viewport_width,
                 viewport_height: self.snapshot.viewport_height,
                 font_scale: self.snapshot.font_scale,
@@ -544,7 +559,12 @@ impl Element for RcCanvasElement {
     ) {
         let mut ops = std::mem::take(&mut prepaint.ops);
         let mut cursor = 0usize;
-        paint_ops_range(&mut ops, &mut cursor, bounds, window, cx);
+        let clip = if self.clip_to_bounds {
+            bounds
+        } else {
+            window.content_mask().bounds
+        };
+        paint_ops_range(&mut ops, &mut cursor, clip, window, cx);
     }
 }
 
@@ -667,7 +687,11 @@ fn sync_eval_op_to_snap(op: &crate::model::RcEvalOp, snap: &mut RcFrameSnapshot)
                 snap.integers.insert(out_id, v);
             }
         }
-        RcEvalOp::IdLookup { out_id, .. } | RcEvalOp::DataMapLookup { out_id, .. } => {
+        RcEvalOp::IdLookup { out_id, .. }
+        | RcEvalOp::DataMapLookup { out_id, .. }
+        | RcEvalOp::PropertyBundleLookup {
+            value_id: out_id, ..
+        } => {
             let rt = snap.runtime.borrow();
             if let Some(&v) = rt.floats.get(out_id) {
                 snap.floats.insert(*out_id, v);
@@ -1309,7 +1333,7 @@ fn execute_single_draw_command(
             let p0 = ctx.to_pt(scale, snap.float(*x1), snap.float(*y1));
             let p1 = ctx.to_pt(scale, snap.float(*x2), snap.float(*y2));
             let stroke_w = (snap.coord(paint.stroke_width) * ctx.matrix.avg_scale()).max(1.0);
-            let mut pb = PathBuilder::stroke(px(stroke_w));
+            let mut pb = stroke_builder(paint, stroke_w, snap);
             pb.move_to(p0);
             pb.line_to(p1);
             if let Ok(path) = pb.build() {
@@ -1508,10 +1532,11 @@ fn execute_single_draw_command(
                     pan_y: 0.0,
                     glyphs: Vec::new(),
                 });
+                let line_height = unleaded_line_height(&shaped);
                 ctx.ops.push(PreparedOp::Text {
                     line: Box::new(shaped),
                     origin,
-                    line_height: px(font_size * 1.2),
+                    line_height,
                 });
             }
         }
@@ -1611,10 +1636,11 @@ fn execute_single_draw_command(
                         glyphs: Vec::new(),
                     });
                 }
+                let line_height = unleaded_line_height(&shaped);
                 ctx.ops.push(PreparedOp::Text {
                     line: Box::new(shaped),
                     origin,
-                    line_height: px(font_size * 1.2),
+                    line_height,
                 });
             }
         }
@@ -1642,12 +1668,14 @@ fn execute_single_draw_command(
                 let mut first_pos = (0.0f32, 0.0f32);
                 let mut have_first = false;
                 let mut glyphs = Vec::new();
+                let family = canvas_font_family(snap);
+                let outlines = crate::outline_fonts::has_font_outlines(&family);
                 for ch in text.chars() {
                     let s = ch.to_string();
                     let run = TextRun {
                         len: s.len(),
                         font: Font {
-                            family: canvas_font_family(snap),
+                            family: family.clone(),
                             weight: FontWeight::NORMAL,
                             ..Default::default()
                         },
@@ -1677,11 +1705,43 @@ fn execute_single_draw_command(
                             have_first = true;
                         }
                         let pt = ctx.to_pt(scale, gx, gy);
-                        ctx.ops.push(PreparedOp::Text {
-                            line: Box::new(shaped),
-                            origin: point(pt.x, pt.y - px(font_size * 0.8)),
-                            line_height: px(font_size * 1.2),
-                        });
+                        // GPUI paints glyphs upright; a glyph turned off the horizontal is drawn
+                        // from its outline when the host registered the font's. One the outlines
+                        // cannot draw (missing, or a bitmap or colour glyph) stays upright rather
+                        // than leaving a gap.
+                        let rotation = sample.ty.atan2(sample.tx);
+                        let turned = rotation.sin().abs() > 1e-4 || rotation.cos() < 0.0;
+                        let outline = if turned && outlines {
+                            crate::outline_fonts::glyph_outline(
+                                &family,
+                                ch,
+                                crate::outline_fonts::GlyphPlacement {
+                                    origin: pt,
+                                    rotation,
+                                    font_size,
+                                },
+                            )
+                        } else {
+                            crate::outline_fonts::GlyphOutline::Unsupported
+                        };
+                        match outline {
+                            crate::outline_fonts::GlyphOutline::Path(path) => {
+                                ctx.ops.push(PreparedOp::Path {
+                                    path: Some(path),
+                                    bg: Background::from(color),
+                                });
+                            }
+                            crate::outline_fonts::GlyphOutline::Empty => {}
+                            crate::outline_fonts::GlyphOutline::Unsupported => {
+                                let origin = point(pt.x, pt.y - shaped.ascent);
+                                let line_height = unleaded_line_height(&shaped);
+                                ctx.ops.push(PreparedOp::Text {
+                                    line: Box::new(shaped),
+                                    origin,
+                                    line_height,
+                                });
+                            }
+                        }
                     }
                     dist += adv_doc;
                     total_w += adv_doc;
@@ -1729,6 +1789,8 @@ fn execute_single_draw_command(
                 let font_size = (font_size_doc * scale * ctx.matrix.avg_scale()).max(6.0);
                 let color = resolve_paint_color(paint, snap);
                 let mut angle = start_rad;
+                let mut total_w = 0.0f32;
+                let mut glyphs = Vec::new();
                 for ch in text.chars() {
                     let s = ch.to_string();
                     let run = TextRun {
@@ -1760,13 +1822,41 @@ fn execute_single_draw_command(
                     let cy_g = cy_v + r_v * mid.sin();
                     let gx = cx_g - adv_doc * 0.5;
                     let gy = cy_g;
+                    // GPUI paints these glyphs upright, so the trace reports them at 0°: what is
+                    // drawn, not the tangent a rotating player would turn them to.
+                    glyphs.push((gx, gy, 0.0));
                     let pt = ctx.to_pt(scale, gx, gy);
+                    let origin = point(pt.x, pt.y - shaped.ascent);
+                    let line_height = unleaded_line_height(&shaped);
                     ctx.ops.push(PreparedOp::Text {
                         line: Box::new(shaped),
-                        origin: point(pt.x, pt.y - px(font_size * 0.8)),
-                        line_height: px(font_size * 1.2),
+                        origin,
+                        line_height,
                     });
                     angle += adv_doc / r_v;
+                    total_w += adv_doc;
+                }
+                // Every glyph drawn above is reported, as the other text operations report theirs,
+                // so `total_glyphs` and `glyph_runs` describe the frame rather than under-count it.
+                if !snap.runtime.borrow().freeze_simulation {
+                    let (first_x, first_y, _) = glyphs[0];
+                    snap.runtime.borrow_mut().text_runs.push(RcTextRunRecord {
+                        kind: "circle",
+                        glyph_count: glyphs.len(),
+                        text,
+                        anchor_x: first_x,
+                        anchor_y: first_y,
+                        draw_x: first_x,
+                        draw_y: first_y,
+                        width: total_w,
+                        height: font_size_doc,
+                        ascent: font_size_doc * 0.8,
+                        descent: font_size_doc * 0.2,
+                        font_size: font_size_doc,
+                        pan_x: 0.0,
+                        pan_y: 0.0,
+                        glyphs,
+                    });
                 }
             }
         }
@@ -2296,6 +2386,32 @@ fn bounds_from_corners(p0: Point<Pixels>, p1: Point<Pixels>) -> Bounds<Pixels> {
         origin: point(min_x, min_y),
         size: size(max_x - min_x, max_y - min_y),
     }
+}
+
+/// A stroke `width` pixels wide with the paint's cap, join and miter limit, as Android's `Paint`
+/// strokes it (`Paint.Cap` / `Paint.Join` ordinals, miter limit 4 unless set).
+fn stroke_builder(paint: &RcPaint, width: f32, snap: &RcFrameSnapshot) -> PathBuilder {
+    let line_cap = match paint.stroke_cap {
+        stroke_cap::ROUND => LineCap::Round,
+        stroke_cap::SQUARE => LineCap::Square,
+        _ => LineCap::Butt,
+    };
+    let line_join = match paint.stroke_join {
+        stroke_join::ROUND => LineJoin::Round,
+        stroke_join::BEVEL => LineJoin::Bevel,
+        _ => LineJoin::Miter,
+    };
+    let miter_limit = snap.float(paint.stroke_miter);
+    PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
+        line_width: width,
+        line_cap,
+        line_join,
+        miter_limit: if miter_limit.is_finite() && miter_limit >= 1.0 {
+            miter_limit
+        } else {
+            4.0
+        },
+    }))
 }
 
 fn resolve_paint_color(paint: &RcPaint, snap: &RcFrameSnapshot) -> Hsla {
@@ -3332,7 +3448,7 @@ fn emit_polygon(
     }
     if do_stroke {
         let w = (snap.coord(paint.stroke_width) * matrix.avg_scale()).max(1.0);
-        let mut pb = PathBuilder::stroke(px(w));
+        let mut pb = stroke_builder(paint, w, snap);
         pb.move_to(pts[0]);
         for &p in &pts[1..] {
             pb.line_to(p);
@@ -3455,7 +3571,7 @@ fn emit_rc_path(
     }
     if do_stroke {
         let w = (snap.coord(paint.stroke_width) * matrix.avg_scale()).max(1.0);
-        if let Some(path) = build(PathBuilder::stroke(px(w))) {
+        if let Some(path) = build(stroke_builder(paint, w, snap)) {
             ops.push(PreparedOp::Path {
                 path: Some(path),
                 bg: Background::from(resolve_paint_color(paint, snap)),
@@ -3522,6 +3638,13 @@ where
         pts.extend(sample_ellipse_arc(cx, cy, rx, ry, start, sweep, 8, &to_pt));
     }
     pts
+}
+
+/// The line height that paints `line` with no leading: `ShapedLine::paint` puts the baseline at
+/// `origin.y + (line_height - ascent - descent) / 2 + ascent`, so only this height keeps it at
+/// `origin.y + ascent`. A `1.2x` line dropped every canvas glyph by `0.1x` the font size.
+fn unleaded_line_height(line: &ShapedLine) -> Pixels {
+    line.ascent + line.descent
 }
 
 #[cfg(test)]

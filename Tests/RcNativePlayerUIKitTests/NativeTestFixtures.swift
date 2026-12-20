@@ -5,9 +5,9 @@ import RcNativePlayerTestDocuments
 
 /// The platform tests' fixtures, copied into this test bundle by the manifest's `.copy("Fixtures")`.
 ///
-/// The fonts live here, with the `.rc` documents the platform suites lay out or draw. The other
-/// `.rc` documents belong to `RcNativePlayerCoreTests`, which has its own copy of this helper
-/// reading its own bundle, so the core suite can run without the platform targets.
+/// Fonts, AndroidX chain goldens and the `.rc` documents the platform suites draw. The others
+/// belong to `RcNativePlayerCoreTests`, whose own copy of this helper reads its own bundle, so the
+/// core suite can run without the platform targets.
 enum NativeTestFixtures {
   struct Missing: Error, CustomStringConvertible {
     let name: String
@@ -43,16 +43,16 @@ extension NativeTestWire {
   /// Where a packed wire word's high half starts: `BitmapData`'s type and encoding.
   static let highHalfShift = 16
 
-  func beginRoot() { u8(Op.layoutRoot).int(Self.rootComponentID) }
+  func beginRoot() { u8(Op.layoutRoot).declare(Self.rootComponentID) }
 
   /// A `CanvasLayout` `id` of exactly `side`×`side`, opening its `CanvasContent` `contentID`;
   /// closed by `end(2)`.
   func beginCanvas(id: Int, side: Float, contentID: Int) {
-    u8(Op.layoutCanvas).int(id).int(Self.noAnimationID)
+    u8(Op.layoutCanvas).declare(id).int(Self.noAnimationID)
     for opcode in [Op.modifierWidth, Op.modifierHeight] {
       u8(opcode).int(NativeSwiftDimensionType.exact).float(side)
     }
-    u8(Op.layoutCanvasContent).int(contentID)
+    u8(Op.layoutCanvasContent).declare(contentID)
   }
 
   /// Closes the `count` innermost containers.
@@ -64,7 +64,7 @@ extension NativeTestWire {
   func inlinePNG(id: Int, _ png: Data, width: Int, height: Int) {
     let typeAndWidth = NativeSwiftBitmapType.pngARGB8888 << Self.highHalfShift | width
     let encodingAndHeight = NativeSwiftBitmapEncoding.inline << Self.highHalfShift | height
-    u8(Op.dataBitmap).int(id).int(typeAndWidth).int(encodingAndHeight).int(png.count)
+    u8(Op.dataBitmap).declare(id).int(typeAndWidth).int(encodingAndHeight).int(png.count)
     for byte in png { u8(Int(byte)) }
   }
 

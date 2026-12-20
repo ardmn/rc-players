@@ -347,6 +347,9 @@ final class ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation { // ee.schim
     final val violations // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.violations|{}violations[0]
         final fun <get-violations>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.edit/RcProfileViolation> // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.violations.<get-violations>|<get-violations>(){}[0]
 
+    final var notices // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.notices|{}notices[0]
+        final fun <get-notices>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.edit/RcProfileViolation> // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.notices.<get-notices>|<get-notices>(){}[0]
+
     final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.component1|component1(){}[0]
     final fun component2(): kotlin.collections/List<ee.schimke.composeai.rcplayer.edit/RcProfileViolation> // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.component2|component2(){}[0]
     final fun component3(): kotlin.collections/List<ee.schimke.composeai.rcplayer.edit/RcTextApproximation> // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation.component3|component3(){}[0]
@@ -446,6 +449,8 @@ final class ee.schimke.composeai.rcplayer.edit/RcStructuralDiff { // ee.schimke.
 final class ee.schimke.composeai.rcplayer.edit/RcTargetProfile { // ee.schimke.composeai.rcplayer.edit/RcTargetProfile|null[0]
     final val apiLevel // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.apiLevel|{}apiLevel[0]
         final fun <get-apiLevel>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.apiLevel.<get-apiLevel>|<get-apiLevel>(){}[0]
+    final val measureVersion // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.measureVersion|{}measureVersion[0]
+        final fun <get-measureVersion>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.measureVersion.<get-measureVersion>|<get-measureVersion>(){}[0]
     final val missingFeatures // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.missingFeatures|{}missingFeatures[0]
         final fun <get-missingFeatures>(): kotlin.collections/Set<ee.schimke.composeai.rcplayer.edit/RcPlayerFeature> // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.missingFeatures.<get-missingFeatures>|<get-missingFeatures>(){}[0]
     final val name // ee.schimke.composeai.rcplayer.edit/RcTargetProfile.name|{}name[0]
@@ -639,6 +644,7 @@ final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.compose
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/sizeReport(): ee.schimke.composeai.rcplayer.edit/RcSizeReport // ee.schimke.composeai.rcplayer.edit/sizeReport|sizeReport@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/stripDebugOperations(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/stripDebugOperations|stripDebugOperations@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/structuralDiff(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin/String = ..., kotlin/String = ..., kotlin/Int = ...): ee.schimke.composeai.rcplayer.edit/RcStructuralDiff // ee.schimke.composeai.rcplayer.edit/structuralDiff|structuralDiff@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.String;kotlin.String;kotlin.Int){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/textOnCircleAsGlyphs(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/textOnCircleAsGlyphs|textOnCircleAsGlyphs@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/toRemoteComposeKotlin(ee.schimke.composeai.rcplayer.edit/RcKotlinOptions = ...): ee.schimke.composeai.rcplayer.edit/RcKotlinSource // ee.schimke.composeai.rcplayer.edit/toRemoteComposeKotlin|toRemoteComposeKotlin@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcKotlinOptions){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/toStructuralText(): kotlin/String // ee.schimke.composeai.rcplayer.edit/toStructuralText|toStructuralText@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/toUiBuilderDesign(ee.schimke.composeai.rcplayer.edit/RcUiBuilderOptions = ...): ee.schimke.composeai.rcplayer.edit/RcUiBuilderDesign // ee.schimke.composeai.rcplayer.edit/toUiBuilderDesign|toUiBuilderDesign@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcUiBuilderOptions){}[0]

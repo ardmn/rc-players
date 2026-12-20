@@ -26,14 +26,11 @@ import ee.schimke.composeai.rccreation.compose.modifier.contentDescription
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.modifier.semantics
 import ee.schimke.composeai.rccreation.compose.modifier.size
-import ee.schimke.composeai.rccreation.compose.painter.RemotePainter
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
-import ee.schimke.composeai.rccreation.compose.state.asRemoteDp
 import ee.schimke.composeai.rccreation.compose.state.rc
-import ee.schimke.composeai.rccreation.compose.state.rdp
-import ee.schimke.composeai.rccreation.compose.vector.painterRemoteVector
+import ee.schimke.composeai.rccreation.compose.vector.RemoteVectorPainter
 
 /**
  * Displays a vector icon from a [RemoteImageVector] in a remote layout.
@@ -67,29 +64,17 @@ public fun RemoteBasicIcon(
     modifier: RemoteModifier = RemoteModifier,
     tint: RemoteColor = 0xFFFFFFFF.toInt().rc,
 ) {
-    val painter = painterRemoteVector(imageVector, tint)
+    val painter = RemoteVectorPainter(imageVector, tint)
     RemoteBox(
-        modifier.semantics { this.contentDescription = contentDescription }.defaultSizeFor(painter),
+        modifier
+            .semantics { this.contentDescription = contentDescription }
+            .size(width = imageVector.defaultWidth, height = imageVector.defaultHeight),
     ) {
         RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
-            with(painter) { onDraw() }
+            with(painter) { draw() }
             // TODO(b/474687917): Temporary fix to reset tinted paint
-            usePaint(RemotePaint()) {}
+            // KMP (rc-players): no `android.annotation.SuppressLint` in common Kotlin.
+            @Suppress("RestrictedApiAndroidX") usePaint(RemotePaint()) {}
         }
     }
-}
-
-/** Sets a default icon size if painter doesn't specify a size, else sets to intrinsic size. */
-private fun RemoteModifier.defaultSizeFor(painter: RemotePainter): RemoteModifier {
-    val intrinsicSize = painter.intrinsicSize
-    return this.then(
-        if (intrinsicSize != null) {
-            RemoteModifier.size(
-                width = intrinsicSize.width.asRemoteDp(),
-                height = intrinsicSize.height.asRemoteDp(),
-            )
-        } else {
-            RemoteModifier.size(24.rdp)
-        },
-    )
 }

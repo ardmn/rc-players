@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import kotlin.concurrent.Volatile
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -72,6 +73,8 @@ private fun scanInk(layout: TextLayoutResult): Rect {
   val width = ceil(paddedWidth * scale).toInt().coerceAtLeast(1)
   val height = ceil(paddedHeight * scale).toInt().coerceAtLeast(1)
   val bitmap = ImageBitmap(width, height)
+  val stats = RcFrameStats.current
+  if (stats != null) stats.bitmapUploads++
   CanvasDrawScope().draw(
     Density(1f),
     LayoutDirection.Ltr,

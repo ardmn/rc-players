@@ -21,15 +21,16 @@ package ee.schimke.composeai.rccreation.wear.material3
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
+import ee.schimke.composeai.rccreation.compose.capture.LocalRemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteAlignment
 import ee.schimke.composeai.rccreation.compose.layout.RemoteArrangement
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCornerRadius
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRow
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -110,7 +111,7 @@ public fun RemoteSlider(
     require(steps >= 0) { "steps should be greater than or equal to 0" }
 
     val visibleSegments = if (segmented) steps + 1 else 1
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isRtl = LocalRemoteLayoutDirection.current == RemoteLayoutDirection.Rtl
 
     val valueRangeStart = valueRange.start.rf
     val rangeSpan = (valueRange.endInclusive - valueRange.start).rf
@@ -645,8 +646,7 @@ private fun RemoteDrawScope.drawProgressBar(
         paint = unselectedPaint,
         topLeft = RemoteOffset(unselectedTopLeftX, (height - unselectedBarHeightInPx) / 2f.rf),
         size = RemoteSize(max(width - barWidthInPx, 0f.rf), unselectedBarHeightInPx),
-        cornerRadius =
-            RemoteOffset(unselectedBarHeightInPx / 2f.rf, unselectedBarHeightInPx / 2f.rf),
+        cornerRadius = RemoteCornerRadius(unselectedBarHeightInPx / 2f.rf),
     )
 
     // Selected bar
@@ -658,7 +658,7 @@ private fun RemoteDrawScope.drawProgressBar(
         paint = selectedPaint,
         topLeft = RemoteOffset(selectedTopLeftX, (height - barHeightInPx) / 2f.rf),
         size = RemoteSize(barWidthInPx, barHeightInPx),
-        cornerRadius = RemoteOffset(barHeightInPx / 2f.rf, barHeightInPx / 2f.rf),
+        cornerRadius = RemoteCornerRadius(barHeightInPx / 2f.rf),
     )
 
     // Separators
