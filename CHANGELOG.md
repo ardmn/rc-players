@@ -1,5 +1,19 @@
 # Changelog
 
+## [4.18.2](https://github.com/yschimke/rc-players/compare/v4.18.1...v4.18.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **player:** drop the wasted startup frame; add wasted-frame detection and the idle budget DSL ([#1300](https://github.com/yschimke/rc-players/issues/1300)) ([a71876f](https://github.com/yschimke/rc-players/commit/a71876f3d0385c6f211d40bbde0236c5458ed67b))
+* prevent font-scan crash on undecodable docs and decode TextInputLayout ([#1310](https://github.com/yschimke/rc-players/issues/1310)) ([ff805a6](https://github.com/yschimke/rc-players/commit/ff805a6f98758b16dc5d07a82bf1645797343160))
+
+
+### Performance Improvements
+
+* **baseline-profile:** refresh Android baseline profiles ([#1308](https://github.com/yschimke/rc-players/issues/1308)) ([de488a3](https://github.com/yschimke/rc-players/commit/de488a3406ac6d765c053047d0b192ca2ea672d1))
+* **baseline-profile:** refresh profiles and schedule weekly updates ([#1306](https://github.com/yschimke/rc-players/issues/1306)) ([3a7b638](https://github.com/yschimke/rc-players/commit/3a7b638c375119f96156b9c8eea7e017613d3364))
+
 ## [4.18.1](https://github.com/yschimke/rc-players/compare/v4.18.0...v4.18.1) (2026-12-19)
 
 
