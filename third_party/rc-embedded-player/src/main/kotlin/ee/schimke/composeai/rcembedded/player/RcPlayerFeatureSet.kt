@@ -122,8 +122,13 @@ public class RcPlayerFeatureSet(features: List<RcPlayerFeature>) {
             intSetOf(
                 Operations.LAYOUT_FLOW,
                 Operations.LAYOUT_CUSTOM,
+                Operations.LAYOUT_TEXT_INPUT,
+                Operations.LAYOUT_RC_DOC,
+                Operations.MAP_RC_DOC_VARIABLES,
+                Operations.BINARY_DATA,
                 Operations.MODIFIER_MULTI_CLICK,
                 Operations.MODIFIER_DIMENSION_CONSTRAINTS,
+                Operations.MODIFIER_EVENT_HANDLER,
             )
 
         /**

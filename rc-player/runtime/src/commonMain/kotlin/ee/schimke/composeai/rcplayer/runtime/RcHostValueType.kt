@@ -3,9 +3,8 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 
 /**
- * The type of a named variable's value as host contracts name it (a host can supply most of them;
- * `image` exists in declarations only): the document wire type it is stored as ([RcNamedVariable]'s
- * `*_TYPE`) and every name a host contract uses for it.
+ * The type of a named variable's value as host contracts name it: the document wire type it is
+ * stored as ([RcNamedVariable]'s `*_TYPE`) and every name a host contract uses for it.
  *
  * The one owner of these names in code. Each host keeps its public vocabulary (the Wasm embed's
  * `?namedValues=` kinds, rc-widget's binding names) and resolves it here, so a name means the same
@@ -15,14 +14,17 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
  */
 public enum class RcHostValueType(
   public val wireType: Int,
-  /** Whether a host can supply a value of this type ([IMAGE] exists in declarations only). */
+  /**
+   * Whether a host can supply a value of this type. Every type can now; [IMAGE] as encoded bytes
+   * ([RcNamedValue.Image]), which a host contract written as text (a URL query) cannot carry.
+   */
   public val hostSuppliable: Boolean,
   vararg names: String,
 ) {
   STRING(RcNamedVariable.STRING_TYPE, true, "string", "text"),
   FLOAT(RcNamedVariable.FLOAT_TYPE, true, "float", "dp"),
   COLOR(RcNamedVariable.COLOR_TYPE, true, "color"),
-  IMAGE(RcNamedVariable.IMAGE_TYPE, false, "image"),
+  IMAGE(RcNamedVariable.IMAGE_TYPE, true, "image"),
   INT(RcNamedVariable.INT_TYPE, true, "int"),
   BOOLEAN(RcNamedVariable.INT_TYPE, true, "bool"),
   LONG(RcNamedVariable.LONG_TYPE, true, "long"),
@@ -63,6 +65,7 @@ public val RcNamedValue.hostType: RcHostValueType
       is RcNamedValue.LongValue -> RcHostValueType.LONG
       is RcNamedValue.BooleanValue -> RcHostValueType.BOOLEAN
       is RcNamedValue.FloatArrayValue -> RcHostValueType.FLOAT_ARRAY
+      is RcNamedValue.Image -> RcHostValueType.IMAGE
     }
 
 /**

@@ -16,6 +16,7 @@
 
 package ee.schimke.composeai.rccreation.compose.modifier
 
+import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.common.RemoteModifierOperation
 import ee.schimke.composeai.rccreation.compose.state.InternalRemoteStateScope
@@ -42,5 +43,6 @@ internal data class VisibilityModifier(public val visible: RemoteInt) : RemoteMo
  * @return a [RemoteModifier] that sets visibility to [visible]
  */
 @Stable
+@RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public fun RemoteModifier.visibility(visible: RemoteInt): RemoteModifier =
     then(VisibilityModifier(visible))

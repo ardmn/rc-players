@@ -9,8 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.platform.FrameRecomposer
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.SemanticsActions
@@ -47,6 +50,7 @@ import ee.schimke.composeai.rcplayer.compose.RcContentInsetKey
 import ee.schimke.composeai.rcplayer.compose.RcDocumentStateKey
 import ee.schimke.composeai.rcplayer.compose.RcDrawObserver
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
+import ee.schimke.composeai.rcplayer.compose.RcPressBoundsKey
 import ee.schimke.composeai.rcplayer.compose.RcScrollOffsetKey
 import ee.schimke.composeai.rcplayer.compose.RcTextRun
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
@@ -155,6 +159,7 @@ public class CmpEngine(specDir: File) : ConformanceEngine {
       SkikoComposeUiTest(
         width = surface.width,
         height = surface.height,
+        effectContext = SixtyHertzFrames,
         density = Density(gold.parameters.floatOr("density", 1f)),
       )
     // `runTest` owns the composition for the duration of the block and closes the scene after it,
@@ -331,6 +336,9 @@ private class CmpSession(
    */
   private var animationSeconds by mutableDoubleStateOf(0.0)
 
+  /** The reference time the `advance_time` steps since the last other step have moved. */
+  private val referenceFrames = ReferenceFrames()
+
   init {
     // Deterministic from the first frame: nothing may advance the clock except this engine.
     test.mainClock.autoAdvance = false
@@ -371,6 +379,10 @@ private class CmpSession(
     // The reference turns animation off for a step that declines it and never back on
     // (`setAnimationEnabled(false)` ahead of its resize sweep), so neither does the lane.
     if (!step.bool("animation_enabled", true)) layoutAnimations = false
+    // A step that paints with frames of its own is the reference's "now": the advances that follow
+    // count their frames from it. An advance continues the count, and so does a gesture, which is
+    // painted without moving the clock (see `afterGesture`).
+    if (step.kind != "advance_time" && step.kind !in SAME_TIME_GESTURES) referenceFrames.anchor()
     when (step.kind) {
       "paint" -> paintStep(step)
       "resize" -> resize(step.int("width", width), step.int("height", height), step.frames)
@@ -379,8 +391,10 @@ private class CmpSession(
       "settle" -> Unit
       "theme" -> themeStep(step)
       "advance_time" -> {
-        advanceBy(step.int("advance_millis", 0).toLong())
-        paint(step.frames)
+        val millis = step.int("advance_millis", 0).toLong()
+        advanceFrames(referenceFrames.advance(millis))
+        animationSeconds += millis / MILLIS_PER_SECOND
+        paintAtSameTime(step.frames.coerceAtLeast(1))
       }
       "time" -> paintAt(step.float("seconds"), step.frames, step.bool("measure", true))
       "frame_sequence" -> frameSequence(step, onCapture)
@@ -582,8 +596,14 @@ private class CmpSession(
       action in node.config &&
         !(action == SemanticsActions.OnClick &&
           node.config.getOrElseNullable(RcAccessibilityOnlyClickKey) { false } == true)
+    fun bounds(node: SemanticsNode): Rect =
+      handlerHitBounds(
+        action,
+        node.config.getOrElseNullable(RcPressBoundsKey) { null },
+        node.boundsInRoot,
+      )
     fun hit(node: SemanticsNode): Boolean =
-      (node.layoutInfo.isPlaced && handles(node) && node.boundsInRoot.contains(point)) ||
+      (node.layoutInfo.isPlaced && handles(node) && bounds(node).contains(point)) ||
         node.children.any(::hit)
     return semanticsRoot()?.let(::hit) ?: false
   }
@@ -620,7 +640,52 @@ private class CmpSession(
     test.waitForIdle()
     val advance = step.int("advance_millis", 0)
     if (advance > 0) advanceBy(advance.toLong())
-    if (step.bool("repaint", true)) paint(frames = 1)
+    // The reference repaints at the time of the gesture. A frame of the test clock moved every
+    // animation already running on by a frame the reference does not have — two with the frame the
+    // count used to anchor at — so an exit a click interrupted, or a fade still running through a
+    // later click, came out a frame or two early for each click it lived through
+    // (`lean_vis_invisible_roundtrip`'s `vi8_ep` at 2300). Painted at the same time, the change is
+    // composed and what it starts is handed its first frame at the gesture's own time.
+    if (step.bool("repaint", true)) {
+      paintAtSameTime(GESTURE_PAINT_FRAMES)
+      referenceFrames.paintedAtSameTime()
+    }
+    // A gesture that moved the clock — a long press held past its timeout, a drag given time to
+    // fling — starts the count again, from the time it was painted at.
+    if (advance > 0 || step.kind !in SAME_TIME_GESTURES) {
+      referenceFrames.anchor(painted = step.bool("repaint", true))
+    }
+  }
+
+  /**
+   * Runs [frames] frames at the test clock's current time, as the reference paints: its paints
+   * after an advance or a gesture all draw at the time it has reached.
+   *
+   * `mainClock` cannot do that — every frame it runs moves the clock 16 ms, and with it every
+   * Compose animation the player has running — so the frames are driven on the host's frame
+   * recomposer directly, at the time the clock already reads. An animation reads no time passing on
+   * them; a change they compose starts its animations at that time, on the second.
+   */
+  private fun paintAtSameTime(frames: Int) {
+    val frameTimeNanos = test.mainClock.currentTime * NANOS_PER_MILLI
+    repeat(frames) {
+      test.waitForIdle()
+      frameStamp += 1
+      test.runOnUiThread { frameRecomposer.performFrame(frameTimeNanos) }
+    }
+    test.waitForIdle()
+  }
+
+  /**
+   * The host's frame recomposer: what `SkikoComposeUiTest`'s render loop drives a frame through,
+   * and the only way to run one without moving `mainClock`. Private to the test host, so read
+   * reflectively — like [test]'s `scene`, acceptable in a harness pinned to one Compose version,
+   * and a missing field fails the lane loudly rather than measuring something else.
+   */
+  private val frameRecomposer: FrameRecomposer by lazy {
+    val field = SkikoComposeUiTest::class.java.getDeclaredField("frameRecomposer")
+    field.isAccessible = true
+    field.get(test) as FrameRecomposer
   }
 
   private fun press(point: Offset, release: Boolean) {
@@ -654,7 +719,10 @@ private class CmpSession(
     animationSeconds = 0.0
   }
 
-  /** Paints [frames] frames, advancing the clock by one frame each (§3). */
+  /**
+   * Paints [frames] frames, advancing the clock by one frame each (§3). The paints after an advance
+   * or a gesture do not come here: they draw at the time already reached ([paintAtSameTime]).
+   */
   private fun paint(frames: Int, measure: Boolean = true) {
     if (!measure && frames == 0) return
     repeat(frames.coerceAtLeast(1)) {
@@ -670,6 +738,14 @@ private class CmpSession(
     test.mainClock.advanceTimeByFrame()
     elapsedMillis += test.mainClock.currentTime - before
     animationSeconds += 1.0 / FRAMES_PER_SECOND
+  }
+
+  /** Runs [count] whole frames of the test clock, without painting a step's frames. */
+  private fun advanceFrames(count: Int) {
+    if (count <= 0) return
+    frameStamp += 1
+    test.mainClock.advanceTimeBy(count * FRAME_MILLIS)
+    elapsedMillis += count * FRAME_MILLIS
   }
 
   /** Advances to [targetMillis] since this composition's first frame, if it is still ahead. */
@@ -754,15 +830,19 @@ private class CmpSession(
         )
       "ops:present",
       "ops:absent" -> Observation.Value(classNames().distinct().toJsonArray())
-      "ops:counts" ->
+      // "Exact per-class counts" (CONFORMANCE_FORMAT.md): a class the document does not contain
+      // has a count of 0, as the format's own `"DrawCircle": 0` example says. The census only
+      // names classes that occur, so each class the gold asks about and the census lacks is 0.
+      "ops:counts" -> {
+        val counts = classNames().groupingBy { it }.eachCount()
+        val asked = (check.expect as? JsonObject)?.keys.orEmpty()
         Observation.Value(
           buildJsonObject {
-            classNames()
-              .groupingBy { it }
-              .eachCount()
-              .forEach { (n, c) -> put(n, JsonPrimitive(c)) }
+            counts.forEach { (n, c) -> put(n, JsonPrimitive(c)) }
+            asked.filter { it !in counts }.forEach { put(it, JsonPrimitive(0)) }
           },
         )
+      }
       // The document root is the container, not one of the components in it: the reference counts
       // `loom_id_remapping_tiers`' four macro-expanded boxes and not the `RootLayoutComponent` they
       // sit in, while the tree probe does report the root.
@@ -1395,6 +1475,14 @@ private class CmpSession(
     const val FRAMES_PER_SECOND = 60.0
     /** One frame of the test clock, which advances in whole 16 ms frames. */
     const val FRAME_MILLIS = 16L
+    const val NANOS_PER_MILLI = 1_000_000L
+    /**
+     * The frames a gesture is painted with: one composes the change, the next hands what it starts
+     * its first frame. Both at the gesture's time, so neither moves anything already running.
+     */
+    const val GESTURE_PAINT_FRAMES = 2
+    /** Gestures the reference repaints at its current time, which therefore do not anchor. */
+    val SAME_TIME_GESTURES = setOf("click", "doubleClick", "touch_down", "touch_drag", "touch_up")
     /** The reference harness's wall clock through the warm-up paints: a second before its base. */
     const val WARM_UP_MILLIS = 9_000L
     const val HEADER_CLASS_NAME = "Header"
@@ -1495,3 +1583,37 @@ internal fun corpusFont(specDir: File): File =
     .map { File(specDir, it) }
     .firstOrNull { it.isFile }
     ?: error("no corpus font (fonts/RcTestBlock.ttf or fonts/Ahem.ttf) under $specDir")
+
+/**
+ * Plays the test clock's frames as the reference's sixtieths of a second.
+ *
+ * `SkikoComposeUiTest`'s frame clock ticks in whole 16 ms frames, and the reference harness draws a
+ * frame every 1/60 s (16.67 ms). Compose animations — every layout bounds animation the player runs
+ * on its frame clock — therefore saw 96 ms where the reference saw 100 ms by frame 6, which put a
+ * 300 ms `CUBIC_STANDARD` resize 7 px behind the gold (`animation_measure_transition`). Compose
+ * scales an animation's play time by the [MotionDurationScale] in its context — the hook Android's
+ * animator duration scale uses — so a scale of 16 / (1000 / 60) makes one test frame advance an
+ * animation by exactly one reference frame. The frame clock itself, and with it every timeout the
+ * player reads from it, is unchanged.
+ */
+private object SixtyHertzFrames : MotionDurationScale {
+  override val scaleFactor: Float = (16.0 * 60.0 / 1_000.0).toFloat()
+}
+
+/**
+ * Where a component's handler for [action] takes presses, in root coordinates, for `handlesAt`.
+ *
+ * A click or long click answers in the click handlers' own box where the player publishes one
+ * ([pressBounds], `RcPressBoundsKey`: a padding written before the handlers is outside it, though
+ * inside the component's node). The player maps it to the root itself, through ancestor transforms
+ * and clips, since only it holds the handlers' coordinates. Any other action, a scroll's included,
+ * keeps the node's bounds: `scroll -> padding -> onClick` scrolls from the whole viewport.
+ */
+internal fun handlerHitBounds(
+  action: SemanticsPropertyKey<*>,
+  pressBounds: Rect?,
+  nodeBounds: Rect,
+): Rect {
+  val clickAction = action == SemanticsActions.OnClick || action == SemanticsActions.OnLongClick
+  return if (clickAction && pressBounds != null) pressBounds else nodeBounds
+}

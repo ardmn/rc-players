@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.operations.layout.managers.CoreText
+import androidx.compose.remote.core.operations.layout.managers.TextInputLayout
 import androidx.compose.remote.core.operations.layout.managers.TextLayout
 import androidx.compose.remote.player.compose.ExperimentalRemotePlayerApi
 import androidx.compose.runtime.Composable
@@ -29,6 +30,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -39,6 +41,7 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
@@ -51,12 +54,15 @@ import ee.schimke.composeai.rcembedded.player.LocalRemoteContext
 import ee.schimke.composeai.rcembedded.player.doc.rawDimensionPx
 import ee.schimke.composeai.rcembedded.player.draw.ComposeLocalPaint
 import ee.schimke.composeai.rcembedded.player.draw.updatePaintFromBundle
+import ee.schimke.composeai.rcembedded.player.layout.LocalTextInputLayout
 import ee.schimke.composeai.rcembedded.player.resources.buildFontFeatureSettings
 import ee.schimke.composeai.rcembedded.player.resources.resolveFontFamily
 import ee.schimke.composeai.rcembedded.player.state.MaybeVariableFloat
+import ee.schimke.composeai.rcembedded.player.state.rememberMutableRemoteStringAsState
 import ee.schimke.composeai.rcembedded.player.state.rememberRemoteColorAsState
 import ee.schimke.composeai.rcembedded.player.state.rememberRemoteFloatAsState
 import ee.schimke.composeai.rcembedded.player.state.rememberRemoteStringAsState
+import ee.schimke.composeai.rcembedded.player.textinput.RcTextInputField
 import ee.schimke.composeai.rcembedded.player.tightCoreTextWidth
 
 @Composable
@@ -170,37 +176,67 @@ internal fun RcPlayerText(layout: CoreText, modifier: Modifier) {
             else -> TextOverflow.Clip
         }
 
-    // LOCAL PATCH (rc-players): sized to its lines as `CoreText` sizes itself (#572).
-    val lines = remember { CoreTextLines() }
-    BasicText(
-        text = text,
-        modifier = modifier.tightCoreTextWidth(lines),
-        onTextLayout = { lines.result = it },
-        autoSize = autoSize,
-        style =
-            TextStyle(
-                color = color,
-                fontSize = fontSizeSp,
-                fontWeight = fontWeight,
-                fontFamily = fontFamily,
-                fontStyle = fontStyle,
-                fontFeatureSettings = fontFeatureSettings,
-                textAlign = textAlign,
-                lineBreak = lineBreak,
-                hyphens = hyphens,
-                letterSpacing = letterSpacing.em,
-                lineHeight =
-                    resolveCoreTextLineHeight(
-                        fontSize = fontSize,
-                        lineHeightMultiplier = lineHeightMultiplier,
-                        lineHeightAdd = lineHeightAdd,
-                        autosize = layout.autosize,
-                        density = density,
-                    ),
-                textDecoration = textDecoration,
-            ),
-        overflow = overflow,
-        maxLines = resolveEffectiveMaxLines(layout.maxLines, layout.overflow),
+    val style =
+        TextStyle(
+            color = color,
+            fontSize = fontSizeSp,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            fontStyle = fontStyle,
+            fontFeatureSettings = fontFeatureSettings,
+            textAlign = textAlign,
+            textDirection = TextDirection.ContentOrLtr,
+            lineBreak = lineBreak,
+            hyphens = hyphens,
+            letterSpacing = letterSpacing.em,
+            lineHeight =
+                resolveCoreTextLineHeight(
+                    fontSize = fontSize,
+                    lineHeightMultiplier = lineHeightMultiplier,
+                    lineHeightAdd = lineHeightAdd,
+                    autosize = layout.autosize,
+                    density = density,
+                ),
+            textDecoration = textDecoration,
+        )
+    val textInput = LocalTextInputLayout.current
+    if (textInput?.textId == textId) {
+        RcEditableText(textId, textInput, style, modifier)
+    } else {
+        // LOCAL PATCH (rc-players): sized to its lines as `CoreText` sizes itself (#572).
+        val lines = remember { CoreTextLines() }
+        BasicText(
+            text = text,
+            modifier = modifier.tightCoreTextWidth(lines),
+            onTextLayout = { lines.result = it },
+            autoSize = autoSize,
+            style = style,
+            overflow = overflow,
+            maxLines = resolveEffectiveMaxLines(layout.maxLines, layout.overflow),
+        )
+    }
+}
+
+/**
+ * Renders an editable text component as a text field bound to its string: the embedded player is a
+ * real Compose tree, so no host overlay is needed.
+ */
+@Composable
+private fun RcEditableText(
+    textId: Int,
+    op: TextInputLayout,
+    style: TextStyle,
+    modifier: Modifier,
+) {
+    var value by rememberMutableRemoteStringAsState(textId)
+    val hint = if (op.hintId != 0) rememberRemoteStringAsState(op.hintId).value else null
+    RcTextInputField(
+        text = value,
+        op = op,
+        textStyle = style,
+        modifier = modifier,
+        hint = hint,
+        onValueChange = { value = it },
     )
 }
 
@@ -290,6 +326,7 @@ internal fun RcPlayerText(layout: TextLayout, modifier: Modifier) {
                 fontStyle = fontStyle,
                 fontFeatureSettings = fontFeatureSettings,
                 textAlign = resolveTextAlign(layout.textAlignValue, 0),
+                textDirection = TextDirection.ContentOrLtr,
             ),
         overflow = overflow,
         maxLines = resolveEffectiveMaxLines(layout.maxLines, layout.overflow),
@@ -359,11 +396,12 @@ internal fun resolveTextAlign(textAlignValue: Int, justificationMode: Int = 0): 
             CoreText.TEXT_ALIGN_RIGHT -> TextAlign.Right
             CoreText.TEXT_ALIGN_CENTER -> TextAlign.Center
             // The View player ignores TEXT_ALIGN_JUSTIFY in textAlign unless justificationMode
-            // is explicitly set; map to Start to match View playback.
-            CoreText.TEXT_ALIGN_JUSTIFY -> TextAlign.Start
-            CoreText.TEXT_ALIGN_START -> TextAlign.Start
-            CoreText.TEXT_ALIGN_END -> TextAlign.End
-            else -> TextAlign.Start
+            // is explicitly set, and resolves START/END physically (left/right) since layout
+            // direction is already resolved at document creation time.
+            CoreText.TEXT_ALIGN_JUSTIFY -> TextAlign.Left
+            CoreText.TEXT_ALIGN_START -> TextAlign.Left
+            CoreText.TEXT_ALIGN_END -> TextAlign.Right
+            else -> TextAlign.Left
         }
     }
 

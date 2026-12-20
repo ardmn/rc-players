@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 
 /** Resource ceilings for document-scoped mutable bitmap render targets. */
 internal data class RcOffscreenTargetLimits(
@@ -84,7 +86,7 @@ internal class RcOffscreenTargetPool(
 
   fun countDrawOperation() {
     val remaining = remainingDrawOperations
-    if (remaining == 0) throw IllegalArgumentException("Too many operations executed")
+    if (remaining == 0) throw RcDrawOperationLimitExceeded()
     remainingDrawOperations = remaining - 1
   }
 
@@ -101,6 +103,7 @@ internal class RcOffscreenTargetPool(
     }
     reserve(source.width, source.height)
     val mutableImage = ImageBitmap(source.width, source.height)
+    countAllocation()
     val canvas = GraphicsCanvas(mutableImage)
     canvas.drawImage(source, Offset.Zero, Paint())
     val target = Target(mutableImage, canvas)
@@ -190,6 +193,11 @@ internal class RcOffscreenTargetPool(
     allocatedPixels = 0L
   }
 
+  private fun countAllocation() {
+    val stats = RcFrameStats.current
+    if (stats != null) stats.offscreenAllocs++
+  }
+
   private fun acquire(width: Int, height: Int): Target {
     val index = spare.indexOfFirst { it.matches(width, height) }
     if (index >= 0) return spare.removeAt(index)
@@ -197,6 +205,7 @@ internal class RcOffscreenTargetPool(
     while (spare.isNotEmpty() && !fits(width, height)) drop(spare.removeAt(0))
     reserve(width, height)
     val image = ImageBitmap(width, height)
+    countAllocation()
     componentAllocations++
     allocatedPixels += width.toLong() * height.toLong()
     return Target(image, GraphicsCanvas(image))
@@ -253,3 +262,14 @@ internal class RcOffscreenTargetPool(
     const val MAX_SPARE_BUFFERS = 8
   }
 }
+
+/**
+ * A frame asked for more drawing operations than the player's budget. Thrown from deep in the
+ * operation stream to unwind it, and caught where a canvas starts drawing: the rest of that frame
+ * is left undrawn and the host hears of it as [RcPlayerEvent.PlaybackFailure], rather than the
+ * exception failing the app's draw (AndroidX's player throws "Too many operations executed" out of
+ * the frame).
+ */
+internal class RcDrawOperationLimitExceeded : RuntimeException(DRAW_OPERATION_LIMIT_MESSAGE)
+
+internal const val DRAW_OPERATION_LIMIT_MESSAGE = "Too many operations executed"

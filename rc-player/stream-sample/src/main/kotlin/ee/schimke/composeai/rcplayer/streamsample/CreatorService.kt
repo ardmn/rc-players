@@ -23,7 +23,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.clickable
 import ee.schimke.composeai.rccreation.compose.modifier.padding
-import ee.schimke.composeai.rccreation.compose.state.rf
+import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcplayer.editstream.grpc.RcStreamBinderServer
 import ee.schimke.composeai.rcplayer.editstream.grpc.RcStreamGrpcService
@@ -54,10 +54,10 @@ private fun TasksScreen(model: Tasks, where: String) {
       model.taps++
       Log.i(TAG, "add: ${model.tasks.size} tasks")
     }
-  RemoteColumn(RemoteModifier.padding(16.rf)) {
+  RemoteColumn(RemoteModifier.padding(16.rdp)) {
     RemoteText("Composed in $where".rs)
     RemoteText("Taps handled: ${model.taps}".rs)
-    RemoteBox(RemoteModifier.clickable(add).padding(8.rf)) { RemoteText("[ Add a task ]".rs) }
+    RemoteBox(RemoteModifier.clickable(add).padding(8.rdp)) { RemoteText("[ Add a task ]".rs) }
     for (task in model.tasks) {
       key(task.id) {
         val toggle =
@@ -66,7 +66,7 @@ private fun TasksScreen(model: Tasks, where: String) {
             model.taps++
             Log.i(TAG, "toggle ${task.id}: done=${task.done}")
           }
-        RemoteBox(RemoteModifier.clickable(toggle).padding(8.rf)) {
+        RemoteBox(RemoteModifier.clickable(toggle).padding(8.rdp)) {
           RemoteText(((if (task.done) "[x] " else "[ ] ") + task.name).rs)
         }
       }

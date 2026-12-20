@@ -54,13 +54,15 @@ class AndroidxProfileParityTest {
   }
 
   /**
-   * The header, byte for byte, and the operations, field for field. Until 1.0.0-alpha24 this left
+   * The header, byte for byte, and the operations, field for field. The header leaves out the
+   * measure version this library declares and AndroidX's alpha does not
+   * ([headerBytesWithoutMeasureVersion]). Until 1.0.0-alpha24 this left
    * out two things in which this library followed androidx-main and the AndroidX release did not:
    * a text that names no alignment (`Start` here, `Left` in alpha23) and a paint's `wght` axis
    * under a profile without `CoreText`.
    */
   private fun assertSameDocument(theirs: ByteArray, ours: ByteArray) {
-    assertEquals(headerBytes(theirs), headerBytes(ours), "the header")
+    assertEquals(headerBytes(theirs), headerBytesWithoutMeasureVersion(ours), "the header")
     assertEquals(wireText(theirs), wireText(ours))
   }
 

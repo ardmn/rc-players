@@ -30,10 +30,14 @@ expectations.
 `path_tween_morph_interpolation`, `text_style_and_layout_text`,
 `wire_component_value_and_custom_layout`, `wire_id_lookup_table`.
 
-The rest of the corpus bears the difference out. The TypeScript run passes all twenty. The CMP player
-refuses every document. AndroidX's own JVM player refuses 13 and fails the other 7. The native Swift
-player loads all twenty and still fails 19 of them on the value check. Several documents are not
-valid by AndroidX's wire format:
+The rest of the corpus bears the difference out. The TypeScript run passes all twenty. The CMP
+player refused every document. It now plays `path_draw_tween_path_render`,
+`path_tween_morph_interpolation`, `canvas_clip_path_and_skew` and `matrix_from_path_tangent_frame`
+the way AndroidPaintContext would: their paths are not valid AndroidX path data, and AndroidX tweens
+them word by word, never gets past the first path command it does not know, and draws an undefined
+path id as an empty path. The native Swift player plays `path_draw_tween_path_render` and
+`canvas_clip_path_and_skew` the same way. AndroidX's own JVM player refuses 13 and fails the other 7. Several documents are
+not valid by AndroidX's wire format:
 
 | gold | defect | evidence |
 | --- | --- | --- |
@@ -45,6 +49,69 @@ valid by AndroidX's wire format:
 **Ask:** regenerate these through AndroidX's generator (`ConformanceGoldGeneratorTest`), as with the
 rest of the corpus, or mark them as TypeScript-sourced so that runners can score them separately.
 **Settled by:** a regenerated set, or a statement that these documents are meant to be valid.
+
+### Regenerated here with AndroidX's own code
+
+Branch
+[`agent/regen-androidx-golds`](https://github.com/yschimke/rc-players/tree/agent/regen-androidx-golds)
+(off `vendor/androidx-rc-conformance`, not merged into it) rebuilds all twenty documents with
+`RemoteComposeWriter` from `remote-creation-core` alpha26, and records every expected value by
+playing them through alpha26's `CoreDocument` with the harness of `ConformanceGoldGeneratorTest`.
+Its `REGENERATED.md` lists what changed in each document and why, and `regen-androidx/regen.sh`
+reproduces the files byte for byte. Where an original was invalid, the gold now holds the nearest
+valid document: the 43-word expression is split into two chained ones, the missing text is defined,
+the `IdLookup` reads a list, `PathExpression.count` is a float, the particle compares get the
+`ParticlesCreate` they need, and the 3D gold is written by `RemoteComposeWriter3D`. One part was
+dropped: `wire_component_value_and_custom_layout` loses its `LAYOUT_CUSTOM` component, which needs a
+host `CustomContext`. None of the twenty had raster checks, and none were added.
+
+Each player scored on the original corpus and then on that branch. CMP and GPUI are local runs at
+the branch head, which CI run
+[50239231440](https://github.com/yschimke/rc-players/actions/runs/50239231440) agrees with; native
+AppKit is that CI run, against scheduled run 50224399500 on the original corpus:
+
+| gold | CMP | GPUI | native AppKit |
+| --- | --- | --- | --- |
+| `canvas_draw_text_run_and_content` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `expr_rpn_comprehensive_float_operators` | ERROR → PASS | PASS → PASS | FAIL → FAIL |
+| `interactivity_touch_down_up_cancel` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `interactivity_value_string_and_int_actions` | PASS → **FAIL** | PASS → **FAIL** | FAIL → FAIL |
+| `matrix_3d_pipeline_operations` | ERROR → ERROR | PASS → PASS | FAIL → FAIL |
+| `particle_attractor_radial_field` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `particle_compare_conditional_respawn` | FAIL → PASS | FAIL → PASS | FAIL → PASS |
+| `wire_component_value_and_custom_layout` | FAIL → PASS | FAIL → PASS | FAIL → FAIL |
+| `path_expression_polar_parametric`, `path_expression_wave_oscillator` | PASS → PASS | PASS → PASS | FAIL → PASS |
+| `canvas_draw_bitmap_and_offscreen`, `loom_macro_parameter_remapping` | PASS → PASS | PASS → PASS | FAIL → FAIL |
+| `loom_macro_block_slot_injection` | PASS → PASS | PASS → PASS | PASS → **FAIL** |
+| the other seven | PASS → PASS | PASS → PASS | PASS → PASS |
+
+The eight `semantics_*` golds (§2) pass on all three before and after. No gold outside these
+twenty-eight changed status. Whole-corpus totals (pass / fail / error), original → regenerated:
+CMP 361/50/2 → 366/46/1, GPUI 404/9/0 → 408/5/0, native AppKit 366/47/0 → 371/42/0. The AppKit
+column comes from the workflow run, whose corpus predates one fix on the branch (a layout-compute
+width the headless harness cannot answer was dropped from `wire_component_value_and_custom_layout`);
+it does not change that gold's AppKit result.
+
+What the regenerated golds leave as real gaps in our players:
+
+* **CMP does not run `RunActionOperation` when it paints.** In remote-core it is a paint operation
+  and runs its actions on every paint, so after two frames text 42 is `UpdatedText` and the integer
+  has had `+ 41` applied twice (83). CMP leaves both at their initial values.
+* **GPUI runs those actions more often than AndroidX does over the same two frames**: the integer
+  reads 206, five applications rather than two. How many paint passes a frame makes is not
+  specified, so this gold is sensitive to it; we leave the expectation as AndroidX recorded it.
+  The native AppKit player applies it once (42).
+* **The CMP lane cannot play the 3D gold** (see §3): alpha26 plays it, so it is a gap against
+  AndroidX rather than a TypeScript expectation. Neither can native AppKit.
+* **Native AppKit reports `PROBE_NOT_IMPLEMENTED`** for the valid documents of
+  `canvas_draw_bitmap_and_offscreen` (`DrawToBitmap`), `expr_rpn_comprehensive_float_operators`,
+  both `loom_macro_*` golds (`PatternArgument` / `PatternBlock` as AndroidX writes them), the 3D
+  gold and `wire_component_value_and_custom_layout`. `loom_macro_block_slot_injection` passed only
+  while its document was the TypeScript one.
+
+`generate-expanded-corpus.mjs` wrote 104 golds in all. The other 84 were not regenerated: nothing
+has shown their documents to be invalid on AndroidX's wire, but their expectations have the same
+TypeScript provenance.
 
 ## 2. `ops:*` never says which operation names it asserts, and the corpus uses three sets
 
@@ -76,6 +143,11 @@ failing on purpose.
 is `androidJavaClass` in `operations-registry.json`, and regenerate the seven golds.
 **Settled by:** a stated vocabulary.
 
+On `agent/regen-androidx-golds` every `ops:*` name is now a remote-core alpha26 class name: the
+TypeScript-only names went with the regenerated documents in §1, and the eight `semantics_*` golds
+assert `CoreSemantics` rather than `AccessibilitySemantics`. All eight still pass on CMP and GPUI.
+`records:components` needed no change.
+
 ## 3. `matrix_3d_pipeline_operations` is in the core profile but tests a TypeScript extension
 
 It asserts `DefineMesh3D`, `SetCamera3D`, `Matrix3DOp`, `DrawMesh3D`, `Paint3DState`, `SetLights3D`
@@ -88,6 +160,10 @@ and `VectorExpression`. The corpus's own `operations-registry.json` counts those
 The CMP player can now decode and draw these operations with the opt-in `:rc-player-3d`
 extension ([`RC_3D_EXTENSION.md`](RC_3D_EXTENSION.md)). The conformance lane does not install it,
 so the gold still fails there, which is the right result for the core profile.
+
+Correction: remote-core alpha26 does play these opcodes when the document carries
+`PROFILE_EXPERIMENTAL`. The regenerated gold (written by `RemoteComposeWriter3D`) is recorded that
+way, so the CMP lane's error is a gap against AndroidX, not only a profile question.
 
 ## 4. `expr_integer_bitwise_ops` has no expressions in it
 
@@ -142,16 +218,12 @@ such as the `canvas_*` primitives. Others look like a missed flag within a singl
 
 **Ask:** confirm that the 21 are intended.
 
-## 8. `conditional_skip_api_gate` assumes API level 7, but AndroidX is on level 8
+## 8. Settled: `conditional_skip_api_gate` now gates against API level 8
 
-The gold says it exercises each `Skip` comparison "against the player's API level 7". AndroidX alpha19
-reports `CoreDocument.DOCUMENT_API_LEVEL = 8`, and so does this player's decoder, so the
-`api_equal_to` and `api_not_equal_to` gates resolve the other way. The census failures that follow
-(`DrawLine` present, `DrawArc` absent) come from the gold's API level being stale, not from how the
-player skips.
-
-**Ask:** regenerate against the current level, or have the gold state which level it assumes so a
-runner can decode at that level.
+Patch set 2's gold exercised each `Skip` comparison "against the player's API level 7", while AndroidX
+reports `CoreDocument.DOCUMENT_API_LEVEL = 8`. Patch set 9 regenerated it against level 8. The CMP
+and GPUI decoders already compared against 8; the native Swift decoder compared against 7 until it
+too moved to AndroidX's level (`NativeSwiftSkipCondition.libraryAPILevel`).
 
 ## 9. `interactivity_hit_testing_bounds` hit-tests a box where it is not drawn
 
@@ -247,20 +319,16 @@ switches. The check asserts the constant's own value.
 
 **Ask:** use `THEME_DARK`/`THEME_LIGHT`, and add `theme` steps as `color_theme_mode_switching` does.
 
-## 17. `matrix_constant_3x3_and_4x4` expands a 3×3 matrix inconsistently
+## 17. Settled: `matrix_constant_3x3_and_4x4` expands a 3×3 matrix as AndroidX does
 
 The gold declares the 3×3 matrix `[2, 0, 5, 0, 3, 7, 0, 0, 1]` and applies it to `(1, 1, 0)` with
-`MATRIX_VECTOR_MATH` type 0, which adds each row's translation. It expects `(7, 3, 0)`: row 0 adds
-its translation (2 + 5 = 7) and row 1 does not (3, not 3 + 7). No single reading of a 3×3 affine
-matrix gives that. The standard embedding gives `(7, 10, 0)`. The expected values come from an
-embedding that puts the third column in the translation slot for row 0 and in the z column for
-row 1, and the CMP and TypeScript players both implement that embedding. The native player keeps
-the standard embedding and fails this check.
-
-**Ask:** state how a 3×3 `MATRIX_CONSTANT` maps to the 4×4 that `MATRIX_VECTOR_MATH` multiplies by,
-or use a 4×4 matrix in this gold.
-**Settled by:** a stated layout. If upstream says the asymmetric one is intended, the native player
-adopts it.
+`MATRIX_VECTOR_MATH` type 0, which adds each row's translation. It expects `(7, 3, 0)`, where the
+standard embedding gives `(7, 10, 0)`. Patch set 9 states where that comes from in a
+`known_divergence`: AndroidX's `Matrix.copyFrom(float[])` (Matrix.java:408-424) maps a 3×3 onto
+slots 0, 1, 3 / 4, 5, 6 / 8, 9, 10, so row 1's translation lands in the z column. The corpus asserts
+AndroidX's value and calls the standard embedding the intended one. The CMP, TypeScript and GPUI
+players implement AndroidX's layout, and the native Swift player now does too. If AndroidX fixes
+`copyFrom`, every player follows it.
 
 ## 18. Drags assume no touch slop
 
@@ -290,31 +358,67 @@ generate the drag as timed samples whose tracked velocity is the one asserted.
 
 ## 20. `StateLayout` golds assert AndroidX's bookkeeping for hidden states
 
-In `state_layout_expandable_card`, the children (-10, -11) of the hidden state's container (-8,
-`GONE`) are expected at `initial` as `VISIBLE`, at y = 0. -11's laid-out position is y = 76. After
-one switch there and back (`step_3`), the same children are expected `GONE`, keeping the geometry
-they last had. So whether a hidden state's descendants read visible or gone depends on whether that
-state has ever been shown, not on what is on screen. `state_layout_nested_boxes_control`,
-`state_layout_switch_visibility`, `state_layout_row_to_column`,
-`state_layout_shared_element_across_states`, `state_layout_shared_element_nested_ids` (see also §24) and the
-three `animation_state_*` golds assert the same bookkeeping. Several also bind to the instant of a
-switch, with the outgoing state's container `VISIBLE` at full size and its children `GONE`.
+This entry used to say that the CMP and GPUI players both fail these golds. That is stale. On
+patch set 9 the GPUI player passes `state_layout_expandable_card`,
+`state_layout_nested_boxes_control`, `state_layout_row_to_column`,
+`state_layout_shared_element_across_states`, `state_layout_switch_visibility` and the three
+`animation_state_*` golds. It ported remote-core's presence track and shared-element bookkeeping
+(#1203, #1204, #1206, #1209, #1217). So the golds are what remote-core does. What they assert falls
+into three parts. Only the second is still in dispute.
 
-The CMP player reports what is laid out: the shown state's subtree, and the hidden state's
-container as `GONE` at zero size.
-**Ask:** specify what the tree reports for components inside a state that is not shown. For
-example: absent, or `GONE` with no geometry. Avoid a value that depends on history.
+**1. The outgoing pane at the instant of a switch.** remote-core keeps the outgoing pane `VISIBLE`
+at its box until `checkEndOfTransition` finds nothing in either pane animating. A pane whose
+children play exits stays, with those children `VISIBLE` where they were. This applies to
+`state_layout_nested_boxes_control@step_0`, `state_layout_row_to_column@step_0` and `@step_2`,
+`state_layout_expandable_card@step_2`, `state_layout_switch_visibility@step_0` and `@step_2`,
+`state_layout_shared_element_across_states@step_0` and the `animation_state_*` `frame_0` checks.
+The CMP player draws the outgoing branch there as well: its cross-fade starts at full opacity.
+But its tree reported that branch `GONE` at zero size. Every hidden branch also gets a gone
+placeholder, so that component-value expressions can read its ids, and that placeholder shadowed
+the instance the cross-fade was drawing. That was a CMP bug, and it is fixed. The checks above
+now pass, apart from what parts 2 and 3 cover and one panel outside the `StateLayout`:
+`state_layout_switch_visibility@step_2`'s -15, which remote-core keeps `VISIBLE` while its own
+visibility exit plays.
 
-## 21. `fitbox_fit`: the two AndroidX players disagree when nothing fits
+A pane with nothing to exit, such as a single box, has no animation to wait for. The transition
+ends on the frame it starts, and the pane reports `GONE` at once: `state_layout_state_switch@step_0`,
+`@step_2` and `@step_4`, `state_layout_expandable_card@step_0`, `interaction_click_button@step_0`
+and `modifier_multi_click@step_2` and `@step_4`. The CMP player cross-fades every
+branch, as AndroidX's embedded Compose player does, so that pane is still on screen at the instant
+and now reports `VISIBLE`. These checks bind to the instant of input, like the native players'
+(`RC_CONFORMANCE.md` → "Layout changes at the instant of input"). Their settled steps match.
+`state_layout_state_switch` and `interaction_click_button` used to pass only because the tree
+misreported a pane that was drawn.
+
+**2. Shared-element slots in a hidden pane after the first switch.** Once a `StateLayout` has
+switched, remote-core gives each shared element the `StateLayout`'s visibility
+(`getEffectiveVisibilityParent`), and the measure recopy stamps the active element's box onto every
+slot of its animation id. A slot in a pane that is not shown therefore reports `VISIBLE` at the
+active box, although its pane is `GONE` and nothing of it is drawn. Examples:
+`state_layout_shared_element_across_states@step_1` (-10 at x = 250), the `animation_state_*`
+`frame_20` checks, and `animation_state_3_states`'s third-pane slot (-15) at every frame. Before the
+first switch, the same slot reports `GONE` at its own box. So what the tree says about a component
+that is not shown depends on history, not on what is on screen. The CMP player reports such a slot
+`GONE`, which leaves `state_layout_shared_element_across_states` and the three `animation_state_*`
+golds failing.
+
+**3. Mid-transition geometry.** The `animation_state_*` `frame_6` and `frame_12` positions are
+AndroidX's own frame sampling of the motion. That is §11.
+
+**Ask:** specify what the tree reports for components in a state that is not shown, for example
+absent, or `GONE` with no geometry, and avoid a value that depends on history. Also say whether the
+outgoing pane's presence at the instant of a switch is part of the format, or host behaviour that
+a cross-fading host may differ on.
+**Settled by:** a spec statement on part 2, or golds that leave hidden shared slots out.
+
+## 21. Withdrawn: `fitbox_fit`, a FitBox nothing fits in is hidden
 
 When no alternative fits, remote-core hides the FitBox: the box and its child both report `GONE`,
 and `fitbox_fit` asserts that. AndroidX's embedded Compose player shows the smallest alternative,
 clipped, instead ("Add FitBox shared element transitions using Compose Intrinsics", androidx-main
-`6fb763d3fe4`). The CMP player follows the embedded player, on the view that a clipped component
-says more than a blank one.
-
-**Ask:** say which behaviour the format specifies. If it is hiding, the embedded player should
-change too. If it is either, tag the gold `host-specific`.
+`6fb763d3fe4`). The CMP player used to follow the embedded player. It now follows remote-core and
+the gold: the box and every alternative are `GONE` and nothing is drawn, so `fitbox_fit` passes.
+The embedded player still differs; that is a question for it, not for the corpus.
 
 ## 22. `text_on_circle_stream_alignment` counts a text-on-circle that was never drawn
 
@@ -325,9 +429,19 @@ player did not implement the circle operation: it drew nothing for it and counte
 player that does draw the circle text reports 8 glyphs and fails. The gold is measuring an
 implementation gap, not the format.
 
-The native Swift player draws the circle text and reports 8. It is left failing on purpose.
+The native Swift player draws the circle text and reports 8. It is left failing on purpose. So
+do the CMP and GPUI players.
+
+**Patch set 9.** The `Stub` name is gone: `ops:present` now expects `DrawTextOnCircle`. The gold's
+description and `known_unimplemented` now say outright that it counts only the trailing
+`DrawTextOnPath` glyphs, because opcode 57 sits in `Operations.getAllKnownOperations` rather than in
+`PROFILE_ANDROIDX_OPS`. The same description says `AndroidPaintContext` and the View player render
+it. The glyph count (2) and the single glyph run are unchanged. The GPUI player used to pass, but not
+because it skipped the op: it drew the circle text and left those glyphs out of its `glyph_runs` /
+`total_glyphs` trace. Its trace now records them, so it reports 8 glyphs in two runs and fails like
+the others. No player that records what it draws passes this gold.
 **Ask:** regenerate the gold from a player that implements `DRAW_TEXT_ON_CIRCLE`, or drop the glyph
-count and the `Stub` name from its checks.
+count and the single glyph run from its checks.
 **Settled by:** a regenerated gold.
 
 ## 23. Advisory rasters that contradict their own gold
@@ -348,6 +462,9 @@ recorded because the audit report shows them as CMP differences.
 | `text_anchored_pan_alignment@initial` | the description: a NaN `panY` "must leave the baseline y untouched"; `anchor_runs` y = 200 | the first row's baseline about 8 px lower | baseline at 200 |
 | `image_layout_sizing_options@resize_1` | the root is 600 wide | a 400-wide frame | 600 wide |
 | `core_text_autosize_min_clamped@resize_1` | the `CoreText` is 118×59 | text across about 182 px | 118×59 |
+| `modifier_constraints_in` (every step) | measure version 5, the default for a document that declares none: `width(50).widthIn(100, 200)` is 50 wide and `width(300).widthIn(50, 120)` 300, at x = 50 | 100 and 120 wide: measure version 4, which applies the ranges first | 50 and 300 |
+| `image_layout_sizing_options` (every step) | the same: the bottom row's second box at x = 140, 260 wide | that box's image about 5 px further right, as measure version 4 places it | as the tree |
+| `fitbox_child_visibility` (every step) | measure version 5, the default for a document that declares none: the child's own visibility (an id naming a *text* slot, so `GONE`) makes it no candidate, and the FitBox, with nothing left to show, is `GONE` too (remote-core `FitBoxLayout.measureInnerCompositional`, alpha26 and tip of tree alike) | the FitBox's background and the child, centred: measure version 4, whose `computeSizePriorityFix` adds `OVERRIDE_VISIBLE` to the child it chooses | nothing |
 
 The first row is the recorder's graphics layer; the others look like frames captured before the
 step's change was applied, or at the previous size (the resize case is the View-player recording
@@ -369,8 +486,25 @@ exactly that at `initial`: -8 at 120×120, -10 at (30, 30) 60×60, and -12 at (1
 
 The checks expect something else. -8 (and the `StateLayout` -6) are 60×60, and -12 is 60×60 at
 (30, 30), which is the middle box's geometry stamped onto the innermost one. That is the very
-recopy the description says a player must not do. §20 lists this gold among the hidden-state
-bookkeeping cases. Its `step_0` diffs are that, but its `initial` diffs are not.
+recopy the description says a player must not do. Some of its `step_0` diffs are §20's
+hidden-state bookkeeping, but its `initial` diffs are not.
+
+**Patch set 9.** The regenerated gold no longer shrinks -8 and -6: both are 120×120. -12 is still
+expected at (30, 30) 60×60, and so is the state-1 box -13 at `step_0`, which seeds from it. A new
+sibling, `state_layout_same_size_shared_element_switch`, has the same three panes with a 120×120
+state 1 and asserts the same stamping. It also fails on the GPUI player for this reason alone: its
+other check, the `StateLayout` keeping its parent-assigned (0, 40), passes.
+
+The stamping comes from `StateLayout.measure`'s recopy loop (androidx-main, read 2026-12-16). For
+each animated component `c` of the active pane, in depth-first order, the loop copies
+`measure.get(c)` onto every slot of `c`'s animation id. `findAnimatedComponents` keeps only the
+last component per pane, so state 0's slot is -12. The loop copies -8's box onto -12, then -10's
+box. When it reaches -12, it skips the copy (`c == ac`) and copies -12's now-stamped box onto -13.
+`collapsePaintedComponents` plays no part. Every inflated `LayoutComponent` carries its
+`ComponentModifiers` in `mList`, and that is a `PaintOperation` with the default
+`suitableForTransition() == false`, so no two layout components are ever merged. The stamping
+therefore follows from the loop, not from a deliberate rule, and the description says a player
+must not do it.
 
 **Ask:** regenerate the gold from a player that keeps each nested box's own geometry, or correct
 the description if the stamping is intended.
@@ -403,3 +537,75 @@ what `iterations`, `repeatDelayMillis` and `spacing` mean for it) so that Compos
 to implement it; if it is host behaviour, tag the gold `host-specific` or reduce it to "the content
 moves and stays clipped".
 **Settled by:** a spec statement either way.
+
+## 26. Eight particle golds accumulate where remote-core re-seeds
+
+`particle_boundary_bounce`, `particle_deterministic_seeding`, `particle_drag_damping`,
+`particle_gravity_fountain`, `particle_lifetime_decay`, `particle_linear_drift`,
+`particle_radial_burst` and `particle_restart_threshold` each put a `ParticlesCreate` and its
+`ParticlesLoop` inside one canvas (`Root > Canvas > Content > [ParticlesCreate, ParticlesLoop]`),
+and expect the simulation to advance one step per frame: `particle_linear_drift`'s first particle at
+x = 22.5, 25, 27.5, … for `frame_0`, `frame_1`, `frame_2`, ….
+
+remote-core does not do that. `ParticlesCreate.paint` re-initializes every particle, and
+`Component.paintingComponent` paints every operation in the canvas on every frame, so each frame
+re-seeds and then steps once: 22.5 on every frame. The CMP player follows the View player here
+(`RcPlayerState.seedParticles`; see the October upstream review), and reports exactly that: every
+`frame_0` check passes, and every later frame repeats it.
+
+This was checked against AndroidX itself rather than inferred. Taking `HeadlessRemoteContext`,
+`HeadlessPaintContext` and the particle frame loop verbatim from the corpus's own
+`ConformanceGoldGeneratorTest.generateParticleConformanceGoldFiles` (patch set 9), compiling
+`remote-core/src/main` from androidx-main (`c5e4529`, 2026-12-15) and running each gold's
+`document_base64` through it reproduces the CMP values for all eight golds — `frame_0` equal to the
+gold, every later frame equal to `frame_0`. The published `remote-core:1.0.0-alpha25` gives the same
+answer. The golds therefore came from a remote-core whose `ParticlesCreate` seeded once, and the
+current generator would no longer write them. The TypeScript reference (`ParticlesCreateOp.apply`
+guarded by `mInitialized`) and the GPUI player (only a second create of the same id re-seeds) seed
+once, which is why both pass. Rechecked on 2026-12-17 against the `remote-core:1.0.0-alpha25`
+bytecode: `ParticlesCreate.paint` calls `initializeParticle` for every particle, with no guard.
+
+Seeding once would pass all eight, but it would make an in-stream create behave differently from
+the View player and from AndroidX's embedded Compose player, which made the same re-seeding change
+upstream. `RcParticleRuntimeTest.aCreateBeforeItsLoopHoldsTheSimulationOneStepPastItsSeedEveryFrame`
+pins the AndroidX behaviour.
+
+**Ask:** regenerate the particle golds with current remote-core, or, if a create in the draw stream
+is meant to seed once, change `ParticlesCreate.paint` and say so in AREA-11 §3.1 (which today only
+says the create "initializes"). To keep the golds as simulations, move each create out of the
+canvas or into an impulse's initial pass, where every player seeds once.
+**Settled by:** either regenerated golds (they would then match the CMP player) or an upstream
+`ParticlesCreate` change, which the CMP player would follow.
+
+## 27. A click's hit area follows modifier order here, and remote-core ignores it
+
+remote-core hit-tests a click or touch handler against the component's whole box, whatever comes
+before the handler in the modifier list: `Component.onClick` and `onTouchDown` test
+`contains(x, y)` against the layout box, and only then hand the handler coordinates that leave out
+the padding written before it (`ComponentModifiers`; androidx-main `412c1b7bb` finished that for
+long press, double click and touch cancel). So `padding(40) -> onClick` takes a press in the
+padding.
+
+The CMP player used to follow remote-core: its handlers went on before the component's first
+padding, wherever they were written (#1188 kept that, and moved them only with the offsets before
+them). It now does what Compose UI does, by the project's decision: a `clickable` or `pointerInput`
+answers only within the box the chain has at its own position. A padding written before the handler
+is outside it and takes no presses; one written after it is inside it and does. An offset or a clip
+written before it moves or cuts it, and one written after it does not. The flat layout's tap
+targets follow the same rule. A ripple still starts under the finger: presses reach it moved by the
+padding and offsets between it and the handler.
+
+The Lean-model oracles assume Compose's order. That makes CMP pass `lean_hit_test_modifiers`
+(200/200, from 185: its `p2` probes press the padding in front of `padding -> onClick -> offset` and
+expect a miss), and lets the trigger cells of `lean_custom_visibility_seq`,
+`lean_custom_visibility_reversal`, `lean_vis_invisible_roundtrip`, `lean_vis_hidden_silent`,
+`lean_hit_test_zorder` and the collapsible golds be pressed at all. Those cells are 8×8 squares
+placed by padding inside overlapping full-height boxes, so with the whole box pressable every click
+went to the topmost strip. No gold generated by AndroidX itself (the `interactivity_*` golds)
+presses padding written before a handler, so none of them tells the two models apart today; a
+remote-core-generated gold that did would expect the press to be handled where CMP reports a miss.
+
+**Ask:** state which model the format means. The Lean oracles and remote-core disagree, and the
+format says nothing about padding and hit testing.
+**Settled by:** a spec statement. If it picks remote-core's whole-box test, the CMP player goes back
+to installing its handlers before the first padding.

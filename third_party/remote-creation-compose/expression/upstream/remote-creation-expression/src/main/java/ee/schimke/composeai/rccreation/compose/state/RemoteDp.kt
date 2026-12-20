@@ -20,9 +20,7 @@ import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Stable
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
-import ee.schimke.composeai.rccreation.compose.state.RemoteDp.Companion.createNamedRemoteDp
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat.Companion.createNamedRemoteFloat
-import ee.schimke.composeai.rccreation.document.NanEncoding
 import kotlin.reflect.KClass
 
 /**
@@ -276,9 +274,6 @@ private class RemoteDpImpl(override val value: RemoteFloat, cacheKey: RemoteStat
     override val valueKind: RemoteValueKind
         get() = RemoteValueKind.DP
 
-    override fun createForIdOrNull(id: Int): RemoteValue<*> =
-        RemoteDp.createForId(RemoteFloat.createForId(NanEncoding.asNan(id)))
-
     override fun adaptToType(candidate: RemoteValue<*>): RemoteValue<*> =
         when (candidate) {
             is RemoteDp -> candidate
@@ -292,6 +287,7 @@ private class RemoteDpImpl(override val value: RemoteFloat, cacheKey: RemoteStat
     override fun toPx(density: RemoteDensity): RemoteFloat = density.density * value
 
     override fun toPx(): RemoteFloat {
+        if (value.constantValueOrNull?.toRawBits() == 0) return RemoteFloat(0f)
         return RemoteFloat(
             constantValueOrNull = null,
             cacheKey = RemoteOperationCacheKey.create(DpOperationKey.ToPx, value),
@@ -356,7 +352,7 @@ private class RemoteDpImpl(override val value: RemoteFloat, cacheKey: RemoteStat
     }
 }
 
-private enum class DpOperationKey : RemoteOperation {
+internal enum class DpOperationKey : RemoteOperation {
     Dp,
     ToPx,
     ToDp;
@@ -390,43 +386,16 @@ private enum class DpOperationKey : RemoteOperation {
 public fun RemoteDp(value: RemoteFloat): RemoteDp =
     RemoteDpImpl(value, RemoteOperationCacheKey.create(DpOperationKey.Dp, value))
 
+private val REMOTE_DP_ZERO: RemoteDp = RemoteDp(0f.rf)
+
 /**
  * Creates a [RemoteDp] with a literal [Float] value.
  *
  * @param value The literal float value in Dp.
  * @return A [RemoteDp] representing the constant Dp.
  */
-public fun RemoteDp(value: Float): RemoteDp = RemoteDp(value.rf)
-
-/**
- * Creates a named [RemoteDp] with an initial value.
- *
- * Named remote Dps can be set via AndroidRemoteContext.setNamedFloat.
- *
- * @param name A unique name to identify this state within its [domain].
- * @param defaultValue The initial [Float] value for the named remote Dp.
- * @param domain The domain for the named state. Defaults to [RemoteValue.Domain.User].
- * @return A [RemoteDp] representing the named Dp.
- */
-public fun createNamedRemoteDp(
-    name: String,
-    defaultValue: Float,
-    domain: RemoteValue.Domain = RemoteValue.Domain.User,
-): RemoteDp = RemoteDp.createNamedRemoteDp(name, defaultValue, domain)
-
-/**
- * Creates a named [RemoteDp] expression.
- *
- * @param name A unique name to identify this state within its [domain].
- * @param domain The domain for the named state. Defaults to [RemoteValue.Domain.User].
- * @param value A lambda that provides the [RemoteDp] expression.
- * @return A [RemoteDp] representing the named Dp expression.
- */
-public fun createNamedRemoteDp(
-    name: String,
-    domain: RemoteValue.Domain = RemoteValue.Domain.User,
-    value: () -> RemoteDp,
-): RemoteDp = RemoteDp.createNamedRemoteDp(name, domain, value)
+public fun RemoteDp(value: Float): RemoteDp =
+    if (value.toRawBits() == 0) REMOTE_DP_ZERO else RemoteDp(value.rf)
 
 /** Extension property to convert an [Int] to a [RemoteDp]. */
 public val Int.rdp: RemoteDp
@@ -441,21 +410,11 @@ public val Float.rdp: RemoteDp
     }
 
 /**
- * Wraps this [RemoteFloat] directly as a [RemoteDp] without density conversion (`1:1`).
- *
- * @return A [RemoteDp] wrapping this [RemoteFloat] scalar value.
- */
-public fun RemoteFloat.asRemoteDp(): RemoteDp {
-    return RemoteDp(this)
-}
-
-/**
  * Converts this [RemoteFloat] pixel value to a [RemoteDp] by dividing by the current density.
  *
  * @return A [RemoteDp] representing this pixel value in Dp.
  */
 public fun RemoteFloat.toRemoteDp(): RemoteDp {
-    // TODO: Optimize for constant values when value and density are constants
     return RemoteDp(
         RemoteFloat(
             constantValueOrNull = null,

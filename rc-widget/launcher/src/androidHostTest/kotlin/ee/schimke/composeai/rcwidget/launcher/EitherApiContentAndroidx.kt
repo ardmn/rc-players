@@ -23,8 +23,8 @@ import androidx.compose.remote.creation.compose.modifier.height
 import androidx.compose.remote.creation.compose.modifier.size
 import androidx.compose.remote.creation.compose.state.RemoteBoolean
 import androidx.compose.remote.creation.compose.state.RemoteColor
+import androidx.compose.remote.creation.compose.state.RemoteImageBitmap
 import androidx.compose.remote.creation.compose.state.RemotePaint
-import androidx.compose.remote.creation.compose.state.rb
 import androidx.compose.remote.creation.compose.state.rdp
 import androidx.compose.remote.creation.compose.state.rf
 import androidx.compose.remote.creation.compose.state.rs
@@ -86,7 +86,7 @@ internal fun AndroidxContent() {
 @Composable
 internal fun AndroidxImageContent(image: ImageBitmap) {
   RemoteImage(
-    remember { image.rb },
+    remember { RemoteImageBitmap(image) },
     contentDescription = null,
     modifier = RemoteModifier.fillMaxSize(),
     contentScale = AndroidxFillBounds,

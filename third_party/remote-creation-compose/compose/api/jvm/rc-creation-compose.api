@@ -1,9 +1,9 @@
 public abstract interface annotation class ee/schimke/composeai/rccreation/compose/ExperimentalRemoteCreationComposeApi : java/lang/annotation/Annotation {
 }
 
-public final class ee/schimke/composeai/rccreation/compose/RemoteComposeCreationComposeFlags {
+public final class ee/schimke/composeai/rccreation/compose/RemoteCreationComposeFlags {
 	public static final field $stable I
-	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/RemoteComposeCreationComposeFlags;
+	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/RemoteCreationComposeFlags;
 	public static field isEnforceCleanRecompositionEnabled Z
 }
 
@@ -19,6 +19,13 @@ public final class ee/schimke/composeai/rccreation/compose/action/HostActionKt {
 	public static final fun hostAction (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
 	public static final fun hostAction (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
 	public static synthetic fun hostAction$default (ILee/schimke/composeai/rccreation/compose/state/RemoteString;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/action/InternalRemoteAction : ee/schimke/composeai/rccreation/compose/action/RemoteAction {
+}
+
+public final class ee/schimke/composeai/rccreation/compose/action/InternalRemoteAction$DefaultImpls {
+	public static fun toRemoteActionData (Lee/schimke/composeai/rccreation/compose/action/InternalRemoteAction;Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;)Ljava/util/List;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/action/RemoteAction {
@@ -40,7 +47,11 @@ public final class ee/schimke/composeai/rccreation/compose/action/ScrollActionKt
 }
 
 public final class ee/schimke/composeai/rccreation/compose/action/ValueChangeActionKt {
-	public static final fun valueChangeAction (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun valueChangeAction (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteBoolean;Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun valueChangeAction (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteEnum;Lee/schimke/composeai/rccreation/compose/state/RemoteEnum;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun valueChangeAction (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun valueChangeAction (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteInt;Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun valueChangeAction (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteString;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/CaptureRemoteDocumentKt {
@@ -148,9 +159,14 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteCompose
 	public fun addNamedString-rz7uH2I (Ljava/lang/String;Ljava/lang/String;)I
 	public fun addPathData-QtR3Q_o ([FI)I
 	public fun addPathString-SwDZp_U (Ljava/lang/String;)I
+	public fun addPropertyBundleLookup-o8Xxhv4 (III)I
+	public fun addPropertyBundleLookup-pTRjH1Y (II)I
+	public fun addPropertyBundleLookupOperation-9TcTZMg (IIII)V
+	public fun addPropertyBundleLookupOperation-GNtpDzo (III)V
 	public fun addShader-bZT7Z0M (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)I
 	public fun addText-LuwraP0 (Ljava/lang/String;)I
 	public fun addTextStyle-tUkdt2E (Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Lee/schimke/composeai/rccreation/document/MaybeVariableFloat;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Boolean;Ljava/lang/Boolean;[Ljava/lang/String;Ljava/util/List;Ljava/lang/Boolean;I)I
+	public fun addThemedColor-3TIeyEE (II)I
 	public fun addThemedColor-zgfbg2M (Ljava/lang/String;SSII)I
 	public fun addValueFloatChangeAction-TqvhQP4 (II)V
 	public fun addValueFloatExpressionChangeAction-P9GgKlc (II)V
@@ -333,8 +349,19 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteDocumen
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVector {
 	public static final field $stable I
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public synthetic fun <init> (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAutoMirror ()Z
+	public final fun getDefaultHeight ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
+	public final fun getDefaultWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTintBlendMode-QpxSjkM ()I
+	public final fun getTintColor ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public final fun getViewportHeight ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getViewportWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder {
@@ -353,7 +380,9 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVe
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVectorKt {
 	public static final fun group (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
+	public static final fun group (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static synthetic fun group$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
+	public static synthetic fun group$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static final fun path-OpRfrk0 (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static synthetic fun path-OpRfrk0$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static final fun toRemoteImageVector (Landroidx/compose/ui/graphics/vector/ImageVector;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;
@@ -590,7 +619,7 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCanvas :
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCanvasComposableKt {
-	public static final fun RemoteCanvas (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RemoteCanvas (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCollapsibleColumnKt {
@@ -640,9 +669,19 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteComponen
 public abstract interface annotation class ee/schimke/composeai/rccreation/compose/layout/RemoteComposable : java/lang/annotation/Annotation {
 }
 
-public final class ee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope : ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope {
-	public static final field $stable I
-	public final fun drawContent ()V
+public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope : ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope {
+	public abstract fun drawContent ()V
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope$DefaultImpls {
+	public static fun clipRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static fun getCenter (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
+	public static fun getRemoteComposeCreationState (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;)Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;
+	public static fun getSize (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
+	public static fun rotate (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun scale (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun scale (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun translate (Lee/schimke/composeai/rccreation/compose/layout/RemoteContentDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteContentScale {
@@ -666,6 +705,22 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteContentS
 	public final fun getFit-06uanQQ ()I
 	public final fun getInside-06uanQQ ()I
 	public final fun getNone-06uanQQ ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius {
+	public static final field $stable I
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius$Companion;
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getY ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius$Companion {
+	public final fun getZero ()Lee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCustomComponentKt {
@@ -695,86 +750,122 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteCustomPr
 	public final fun property (IZ)V
 }
 
-public class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope : ee/schimke/composeai/rccreation/compose/state/InternalRemoteStateScope {
-	public static final field $stable I
-	public final fun clipPath (Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lkotlin/jvm/functions/Function1;)V
-	public final fun clipRect (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope : ee/schimke/composeai/rccreation/compose/state/RemoteStateScope {
+	public abstract fun clipPath (Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lkotlin/jvm/functions/Function1;)V
+	public fun clipRect (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun clipRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public final fun drawAnchoredText (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;I)V
+	public abstract fun drawAnchoredText (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;I)V
 	public static synthetic fun drawAnchoredText$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILjava/lang/Object;)V
-	public final fun drawArc (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ZLee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
+	public abstract fun drawArc (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ZLee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
 	public static synthetic fun drawArc$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ZLee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)V
-	public final fun drawCircle (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
+	public abstract fun drawCircle (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public static synthetic fun drawCircle$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)V
-	public final fun drawConditionally (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;Lkotlin/jvm/functions/Function1;)V
-	public final fun drawImage (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public abstract fun drawConditionally (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;Lkotlin/jvm/functions/Function1;)V
+	public abstract fun drawImage (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
 	public static synthetic fun drawImage$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
-	public final fun drawLine (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
-	public final fun drawOval (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
+	public abstract fun drawLine (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
+	public abstract fun drawOval (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
 	public static synthetic fun drawOval$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)V
-	public final fun drawPath (Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
-	public final fun drawPath-nCTtahU (Lee/schimke/composeai/rccreation/compose/path/RemotePath;ILee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public abstract fun drawPath (Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public abstract fun drawPath-nCTtahU (Lee/schimke/composeai/rccreation/compose/path/RemotePath;ILee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
 	public static synthetic fun drawPath-nCTtahU$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/path/RemotePath;ILee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
-	public final fun drawRect (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
+	public abstract fun drawRect (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
 	public static synthetic fun drawRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)V
-	public final fun drawRoundRect (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
-	public static synthetic fun drawRoundRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)V
-	public final fun drawScaledBitmap-3gKlniA (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/lang/String;)V
+	public abstract fun drawRoundRect (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius;)V
+	public static synthetic fun drawRoundRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius;ILjava/lang/Object;)V
+	public abstract fun drawScaledBitmap-3gKlniA (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/lang/String;)V
 	public static synthetic fun drawScaledBitmap-3gKlniA$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/lang/String;ILjava/lang/Object;)V
-	public final fun drawText (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
-	public static synthetic fun drawText$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
-	public final fun drawTextOnCircle (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;)V
-	public static synthetic fun drawTextOnCircle$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;ILjava/lang/Object;)V
-	public final fun drawTextOnPath (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public abstract fun drawText (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public abstract fun drawTextOnCircle-pSrxdas (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;II)V
+	public static synthetic fun drawTextOnCircle-pSrxdas$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;IIILjava/lang/Object;)V
+	public abstract fun drawTextOnPath (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
 	public static synthetic fun drawTextOnPath$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
-	public final fun drawToOffscreenBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lkotlin/jvm/functions/Function1;)V
-	public final fun drawTweenPath (Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public abstract fun drawToOffscreenBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lkotlin/jvm/functions/Function1;)V
+	public abstract fun drawTweenPath (Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
 	public static synthetic fun drawTweenPath$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
-	public final fun getCenter ()Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
-	public fun getDensity ()Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;
-	public fun getDensityBehavior-BJjyJHc ()I
-	public fun getDocument ()Lee/schimke/composeai/rccreation/document/RemoteDocumentWriter;
-	public fun getFloatId (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)F
-	public final fun getHeight ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
-	public fun getId (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)I
-	public fun getLayoutDirection ()Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;
-	public fun getLongId (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)J
-	public fun getMaybeVariableFloat-osEj5cQ (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)I
-	public fun getParentScope ()Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;
-	public final fun getRemote ()Lee/schimke/composeai/rccreation/compose/layout/RemoteAccess;
-	public final fun getRemoteCanvas ()Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;
-	public final fun getRemoteComposeCreationState ()Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;
-	public final fun getSize ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
-	public final fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
-	public final fun loop (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function2;)V
-	public fun resolveComponentToken ()Lee/schimke/composeai/rccreation/compose/layout/RemoteComponentToken;
-	public final fun rotate (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public fun getCenter ()Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
+	public abstract fun getHeight ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public abstract fun getRemote ()Lee/schimke/composeai/rccreation/compose/layout/RemoteAccess;
+	public abstract fun getRemoteCanvas ()Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;
+	public fun getRemoteComposeCreationState ()Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;
+	public fun getSize ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
+	public abstract fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public abstract fun loop (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function2;)V
+	public fun rotate (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun rotate$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public final fun scale (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
-	public final fun scale (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public fun scale (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public fun scale (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun scale$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 	public static synthetic fun scale$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public final fun translate (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public fun translate (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun translate$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public final fun usePaint (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lkotlin/jvm/functions/Function0;)V
-	public final fun withTransform (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
+	public abstract fun usePaint (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lkotlin/jvm/functions/Function0;)V
+	public abstract fun withTransform (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V
 }
 
-public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment : java/lang/Enum {
-	public static final field Center Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;
-	public static final field End Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;
-	public static final field Start Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;
-	public static fun values ()[Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment {
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment$Companion;
+	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
 }
 
-public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement : java/lang/Enum {
-	public static final field Inside Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;
-	public static final field Outside Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;
-	public static fun values ()[Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularAlignment$Companion {
+	public final fun getCenter-IezEnYQ ()I
+	public final fun getEnd-IezEnYQ ()I
+	public final fun getStart-IezEnYQ ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement {
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement$Companion;
+	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$CircularPlacement$Companion {
+	public final fun getInside-66ory3I ()I
+	public final fun getOutside-66ory3I ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope$DefaultImpls {
+	public static fun clipRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun clipRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun drawAnchoredText$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILjava/lang/Object;)V
+	public static synthetic fun drawArc$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ZLee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)V
+	public static synthetic fun drawCircle$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)V
+	public static synthetic fun drawImage$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
+	public static synthetic fun drawOval$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)V
+	public static synthetic fun drawPath-nCTtahU$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/path/RemotePath;ILee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
+	public static synthetic fun drawRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)V
+	public static synthetic fun drawRoundRect$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteCornerRadius;ILjava/lang/Object;)V
+	public static synthetic fun drawScaledBitmap-3gKlniA$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun drawTextOnCircle-pSrxdas$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;IIILjava/lang/Object;)V
+	public static synthetic fun drawTextOnPath$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
+	public static synthetic fun drawTweenPath$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/path/RemotePath;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ILjava/lang/Object;)V
+	public static fun getCenter (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
+	public static fun getRemoteComposeCreationState (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;)Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;
+	public static fun getSize (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
+	public static fun rotate (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun rotate$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static fun scale (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static fun scale (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun scale$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static synthetic fun scale$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static fun translate (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun translate$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public abstract interface annotation class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawScopeMarker : java/lang/annotation/Annotation {
@@ -825,6 +916,11 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteFontMetr
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteImageKt {
 	public static final fun RemoteImage-69sFG-8 (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteImpulseScope {
+	public static final field $stable I
+	public final fun process (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteIntrinsicSize {
@@ -903,21 +999,24 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteMeshLayo
 	public static fun values ()[Lee/schimke/composeai/rccreation/compose/layout/RemoteMeshLayout;
 }
 
-public final class ee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues {
-	public static final field $stable I
-	public fun <init> ()V
-	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)V
-	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)V
-	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)V
-	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBottomPadding ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public final fun getEndPadding ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public final fun getStartPadding ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public final fun getTopPadding ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
+public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues {
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues$Companion;
+	public abstract fun getBottom ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
+	public abstract fun getEnd ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
+	public abstract fun getStart ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
+	public abstract fun getTop ()Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues$Companion {
+	public final fun getZero ()Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemotePaddingValuesKt {
+	public static final fun RemotePaddingValues (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;
+	public static final fun RemotePaddingValues (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;
+	public static final fun RemotePaddingValues (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;
+	public static synthetic fun RemotePaddingValues$default (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;
+	public static synthetic fun RemotePaddingValues$default (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemotePaddingValues;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePaintBounds {
@@ -932,6 +1031,39 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePaintBou
 	public final fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleInitScope {
+	public static final field $stable I
+	public final fun getIndex ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun random ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem {
+	public static final field $stable I
+	public final fun component1 ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun component2 ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun component3 ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun component4 ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun component5 ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun get (I)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getCount ()I
+	public final fun getVariables ()Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticlesKt {
+	public static final fun createParticles (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;ILkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;
+	public static final fun createParticles (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;ILkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;
+	public static final fun impulse (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static final fun impulse (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static final fun particlesComparison (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;)V
+	public static final fun particlesComparison (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun particlesComparison$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public static synthetic fun particlesComparison$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun particlesLoop (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;)V
+	public static final fun particlesLoop (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun particlesLoop$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteCanvas;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public static synthetic fun particlesLoop$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteParticleSystem;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern0 : kotlin/jvm/functions/Function1 {
@@ -1038,7 +1170,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteSize {
 	public final fun getMinDimension ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getWidth ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public fun hashCode ()I
-	public final fun minus (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -1058,6 +1189,8 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextMeas
 	public static final field $stable I
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;)V
 	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
 	public final fun measureFontMetrics (Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;)Lee/schimke/composeai/rccreation/compose/layout/RemoteFontMetrics;
 	public static synthetic fun measureFontMetrics$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteTextMeasurer;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemoteFontMetrics;
 	public final fun measureMonospaceWidth (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
@@ -1066,6 +1199,7 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTextMeas
 	public static synthetic fun measurePaintBounds$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteTextMeasurer;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemotePaintBounds;
 	public final fun measureSingleLine (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSingleLineTextBounds;
 	public static synthetic fun measureSingleLine$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteTextMeasurer;Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/layout/RemoteSingleLineTextBounds;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteTime {
@@ -1099,8 +1233,10 @@ public final class ee/schimke/composeai/rccreation/compose/modifier/AnimateSpecM
 
 public final class ee/schimke/composeai/rccreation/compose/modifier/BackgroundModifierKt {
 	public static final fun background (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
-	public static final fun background (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
-	public static final fun background (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static final fun background (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static final fun background (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static synthetic fun background$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static synthetic fun background$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/modifier/BorderModifierKt {
@@ -1139,9 +1275,10 @@ public final class ee/schimke/composeai/rccreation/compose/modifier/DrawWithCont
 }
 
 public final class ee/schimke/composeai/rccreation/compose/modifier/GraphicsLayerModifierKt {
+	public static final field DefaultCameraDistance F
 	public static final fun graphicsLayer (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
-	public static final fun graphicsLayer-v2st8oM (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/modifier/RemoteRenderEffect;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
-	public static synthetic fun graphicsLayer-v2st8oM$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;ILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/modifier/RemoteRenderEffect;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static final fun graphicsLayer-2poJC4M (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;Lee/schimke/composeai/rccreation/compose/modifier/RemoteRenderEffect;I)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static synthetic fun graphicsLayer-2poJC4M$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shapes/RemoteShape;Lee/schimke/composeai/rccreation/compose/modifier/RemoteRenderEffect;IILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/modifier/HeightInModifierKt {
@@ -1173,6 +1310,8 @@ public final class ee/schimke/composeai/rccreation/compose/modifier/MarqueeModif
 }
 
 public final class ee/schimke/composeai/rccreation/compose/modifier/OffsetModifierKt {
+	public static final fun absoluteOffset (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+	public static synthetic fun absoluteOffset$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 	public static final fun offset (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 	public static synthetic fun offset$default (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 }
@@ -1274,6 +1413,9 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/modifier
 	public abstract fun setTranslationY (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
 }
 
+public abstract interface annotation class ee/schimke/composeai/rccreation/compose/modifier/RemoteGraphicsLayerScopeMarker : java/lang/annotation/Annotation {
+}
+
 public abstract interface class ee/schimke/composeai/rccreation/compose/modifier/RemoteModifier {
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier$Companion;
 	public abstract fun all (Lkotlin/jvm/functions/Function1;)Z
@@ -1348,12 +1490,13 @@ public final class ee/schimke/composeai/rccreation/compose/modifier/RemoteRole$C
 
 public final class ee/schimke/composeai/rccreation/compose/modifier/RemoteScrollState {
 	public static final field $stable I
-	public fun <init> ()V
+	public fun <init> (I)V
+	public synthetic fun <init> (IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteFloat;I)V
 	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/MutableRemoteFloat;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNotches ()I
-	public final fun getPositionState ()Lee/schimke/composeai/rccreation/compose/state/MutableRemoteFloat;
+	public final fun getValue ()Lee/schimke/composeai/rccreation/compose/state/MutableRemoteFloat;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1466,24 +1609,21 @@ public final class ee/schimke/composeai/rccreation/compose/modifier/ZIndexModifi
 }
 
 public final class ee/schimke/composeai/rccreation/compose/painter/RemoteColorPainterKt {
-	public static final fun painterRemoteColor (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
+	public static final fun RemoteColorPainter (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/painter/RemoteImageBitmapPainterKt {
-	public static final fun painterRemoteImageBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
+	public static final fun RemoteImageBitmapPainter (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
+	public static synthetic fun RemoteImageBitmapPainter$default (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
 }
 
 public abstract class ee/schimke/composeai/rccreation/compose/painter/RemotePainter {
 	public static final field $stable I
 	public fun <init> ()V
-	public final fun draw-xld4n3o (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteBlendMode;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
-	public static synthetic fun draw-xld4n3o$default (Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteBlendMode;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILjava/lang/Object;)V
+	public final fun draw-FxlvSX4 (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;I)V
+	public static synthetic fun draw-FxlvSX4$default (Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILjava/lang/Object;)V
 	public abstract fun getIntrinsicSize ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
-	public abstract fun onDraw (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;)V
-}
-
-public final class ee/schimke/composeai/rccreation/compose/painter/RemotePainterKt {
-	public static final fun getRemoteDefaultAlpha ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	protected abstract fun onDraw (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/path/RemotePath {
@@ -1515,7 +1655,7 @@ public final class ee/schimke/composeai/rccreation/compose/path/RemotePath {
 public abstract class ee/schimke/composeai/rccreation/compose/shaders/RemoteBrush {
 	public static final field $stable I
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush$Companion;
-	public abstract fun applyTo (Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
+	public abstract fun applyTo (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/shaders/RemoteBrush$Companion {
@@ -1575,7 +1715,7 @@ public final class ee/schimke/composeai/rccreation/compose/shaders/RemoteRuntime
 	public fun <init> (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;)V
 	public final fun copy (Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteRuntimeShaderBrush;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/compose/shaders/RemoteRuntimeShaderBrush;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteRuntimeShaderBrush;
-	public fun createShader (Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteShader;
+	public fun createShader (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteShader;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1596,9 +1736,9 @@ public abstract class ee/schimke/composeai/rccreation/compose/shaders/RemoteShad
 
 public abstract class ee/schimke/composeai/rccreation/compose/shaders/RemoteShaderBrush : ee/schimke/composeai/rccreation/compose/shaders/RemoteBrush {
 	public static final field $stable I
-	public fun applyTo (Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
-	public fun applyTo (Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/state/RemoteMatrix3x3;)V
-	public abstract fun createShader (Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteShader;
+	public final fun applyTo (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
+	public final fun applyTo (Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/state/RemoteMatrix3x3;)V
+	public abstract fun createShader (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteShader;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/shaders/RemoteSolidColorKt {
@@ -1611,7 +1751,7 @@ public final class ee/schimke/composeai/rccreation/compose/shaders/RemoteSweepGr
 	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun copy (Ljava/util/List;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteSweepGradient;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/compose/shaders/RemoteSweepGradient;Ljava/util/List;Ljava/util/List;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteSweepGradient;
-	public fun createShader (Lee/schimke/composeai/rccreation/compose/state/RemoteStateScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteShader;
+	public fun createShader (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)Lee/schimke/composeai/rccreation/compose/shaders/RemoteShader;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1631,9 +1771,9 @@ public abstract class ee/schimke/composeai/rccreation/compose/shapes/RemoteCorne
 	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerBasedShape;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerBasedShape;
 	public final fun createOutline (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
 	public final fun createOutline (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
-	public abstract fun createOutline (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
+	public abstract fun createOutline (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
 	public static synthetic fun createOutline$default (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerBasedShape;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
-	public static synthetic fun createOutline$default (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerBasedShape;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
+	public static synthetic fun createOutline$default (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerBasedShape;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
 	public final fun getBottomEnd ()Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
 	public final fun getBottomStart ()Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
 	public final fun getTopEnd ()Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
@@ -1648,6 +1788,7 @@ public final class ee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSi
 	public static final fun RemoteCornerSize (I)Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
 	public static final fun RemoteCornerSize (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
 	public static final fun RemoteCornerSize (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
+	public static final fun getRemoteZeroCornerSize ()Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;
 }
 
 public abstract class ee/schimke/composeai/rccreation/compose/shapes/RemoteOutline {
@@ -1674,15 +1815,15 @@ public final class ee/schimke/composeai/rccreation/compose/shapes/RemoteOutline$
 
 public final class ee/schimke/composeai/rccreation/compose/shapes/RemoteOutline$Rounded : ee/schimke/composeai/rccreation/compose/shapes/RemoteOutline {
 	public static final field $stable I
-	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
-	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getBottomEnd ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
-	public final fun getBottomStart ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getBottomLeftRadius ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getBottomRightRadius ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getSize ()Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;
-	public final fun getTopEnd ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getTopLeft ()Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;
-	public final fun getTopStart ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getTopLeftRadius ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getTopRightRadius ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1698,7 +1839,7 @@ public final class ee/schimke/composeai/rccreation/compose/shapes/RemoteRoundedC
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;)V
 	public synthetic fun copy (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerBasedShape;
 	public fun copy (Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;Lee/schimke/composeai/rccreation/compose/shapes/RemoteCornerSize;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteRoundedCornerShape;
-	public fun createOutline (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
+	public fun createOutline (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)Lee/schimke/composeai/rccreation/compose/shapes/RemoteOutline;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1728,7 +1869,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteBitmapFon
 	public fun <init> (Ljava/util/List;Ljava/util/Map;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun adaptToType (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
-	public fun createForIdOrNull (I)Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public fun getAsEncoded ()Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
 	public fun getAsEncodedMutable ()Lee/schimke/composeai/rccreation/compose/state/MutableRemoteValue;
 	public fun getCacheKey ()Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;
@@ -1814,6 +1954,7 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteBlendMode
 	public final fun getBlendMode-QpxSjkM ()I
 	public final fun getColor ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteColorComposeKt {
@@ -1848,7 +1989,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteCompositi
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteDpComposeKt {
 	public static final fun RemoteDp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static final fun asRdp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static final fun getRdp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static final fun toConstantDp (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)F
 	public static final fun toConstantDpOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Landroidx/compose/ui/unit/Dp;
@@ -1878,12 +2018,12 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteFilterQua
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteImageBitmapComposeKt {
 	public static final fun MutableRemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
 	public static final fun RemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
-	public static final fun asRemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 	public static final fun createNamedRemoteImageBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap$Companion;Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 	public static synthetic fun createNamedRemoteImageBitmap$default (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap$Companion;Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
-	public static final fun getImageBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Landroidx/compose/ui/graphics/ImageBitmap;
-	public static final fun getRb (Landroidx/compose/ui/graphics/ImageBitmap;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 	public static final fun rememberMutableRemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
+	public static final fun rememberNamedRemoteImageBitmap (Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
+	public static final fun toConstantImageBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Landroidx/compose/ui/graphics/ImageBitmap;
+	public static final fun toConstantImageBitmapOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Landroidx/compose/ui/graphics/ImageBitmap;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemotePaint {
@@ -2025,9 +2165,9 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteStrokeJoi
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteTextUnitComposeKt {
 	public static final fun RemoteTextUnit-anM5pPY (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;J)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
-	public static final fun asRemoteTextUnit--R2X_6o (J)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
 	public static final fun toConstantTextUnit (Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;)J
 	public static final fun toConstantTextUnitOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;)Landroidx/compose/ui/unit/TextUnit;
+	public static final fun toRemoteTextUnit--R2X_6o (J)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
 	public static final fun toRsp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
 }
 
@@ -2060,6 +2200,8 @@ public abstract class ee/schimke/composeai/rccreation/compose/text/RemoteFontFam
 	public static final field $stable I
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getName ()Ljava/lang/String;
+	public final fun toRemoteTypeface (IZ)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
+	public static synthetic fun toRemoteTypeface$default (Lee/schimke/composeai/rccreation/compose/text/RemoteFontFamily;IZILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -2093,10 +2235,6 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontFamily
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontFamily$Serif : ee/schimke/composeai/rccreation/compose/text/RemoteFontFamily {
 	public static final field $stable I
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/text/RemoteFontFamily$Serif;
-}
-
-public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontFamilyKt {
-	public static final fun toRemoteTypeface (Lee/schimke/composeai/rccreation/compose/text/RemoteFontFamily;)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontStyle {
@@ -2203,6 +2341,11 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteHyphens$Co
 	public final fun getUnspecified-kuUlVkE ()I
 }
 
+public final class ee/schimke/composeai/rccreation/compose/text/RemoteHyphensKt {
+	public static final fun isSpecified-6u1xBLc (I)Z
+	public static final fun takeOrElse-QHZOB5A (ILkotlin/jvm/functions/Function0;)I
+}
+
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteLineBreak {
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/text/RemoteLineBreak$Companion;
 	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/compose/text/RemoteLineBreak;
@@ -2221,6 +2364,11 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteLineBreak$
 	public final fun getParagraph-HlfNg6M ()I
 	public final fun getSimple-HlfNg6M ()I
 	public final fun getUnspecified-HlfNg6M ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/text/RemoteLineBreakKt {
+	public static final fun isSpecified-k1StgJU (I)Z
+	public static final fun takeOrElse-5gl9RRM (ILkotlin/jvm/functions/Function0;)I
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextAlign {
@@ -2244,6 +2392,11 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextAlign$
 	public final fun getRight-zooS5u8 ()I
 	public final fun getStart-zooS5u8 ()I
 	public final fun getUnspecified-zooS5u8 ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextAlignKt {
+	public static final fun isSpecified-iJD4aPU (I)Z
+	public static final fun takeOrElse-wRmLdqA (ILkotlin/jvm/functions/Function0;)I
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextDecoration {
@@ -2323,7 +2476,7 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextStyle$
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextStyleKt {
-	public static final fun fromTextStyle (Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle$Companion;Landroidx/compose/ui/text/TextStyle;)Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;
+	public static final fun toRemoteTextStyle (Landroidx/compose/ui/text/TextStyle;)Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface {
@@ -2332,8 +2485,8 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/text/Rem
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Companion {
-	public final fun create (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
-	public static synthetic fun create$default (Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Companion;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
+	public final fun create-HaRgIf4 (Ljava/lang/String;I)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
+	public static synthetic fun create-HaRgIf4$default (Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Companion;Ljava/lang/String;IILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Default : ee/schimke/composeai/rccreation/compose/text/RemoteTypeface {
@@ -2378,14 +2531,24 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface$S
 	public fun getName ()Ljava/lang/String;
 }
 
-public final class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style : java/lang/Enum {
-	public static final field Bold Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
-	public static final field BoldItalic Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
-	public static final field Italic Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
-	public static final field Normal Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
-	public static fun values ()[Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
+public final class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style {
+	public static final field Companion Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style$Companion;
+	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (ILjava/lang/Object;)Z
+	public static final fun equals-impl0 (II)Z
+	public fun hashCode ()I
+	public static fun hashCode-impl (I)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (I)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()I
+}
+
+public final class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface$Style$Companion {
+	public final fun getBold-agj4-gs ()I
+	public final fun getBoldItalic-agj4-gs ()I
+	public final fun getItalic-agj4-gs ()I
+	public final fun getNormal-agj4-gs ()I
 }
 
 public final class ee/schimke/composeai/rccreation/compose/vector/RemoteAnimatedVector {
@@ -2901,9 +3064,7 @@ public final class ee/schimke/composeai/rccreation/compose/vector/RemotePathScop
 	public final fun addRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
 	public final fun addRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;)V
 	public final fun addRect (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
-	public final fun addRoundRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun addRoundRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
-	public final fun addRoundRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun addRoundRect (Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
 	public final fun addRoundRect (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
 	public static synthetic fun addRoundRect$default (Lee/schimke/composeai/rccreation/compose/vector/RemotePathScope;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteSize;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILjava/lang/Object;)V
@@ -2938,9 +3099,13 @@ public final class ee/schimke/composeai/rccreation/compose/vector/RemotePathScop
 	public final fun quadTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
 	public final fun quadToRelative (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun quadToRelative (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun reflectiveCurveTo (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun reflectiveCurveTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun reflectiveCurveToRelative (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun reflectiveCurveToRelative (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun reflectiveQuadTo (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun reflectiveQuadTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
+	public final fun reflectiveQuadToRelative (Lee/schimke/composeai/rccreation/compose/layout/RemoteOffset;)V
 	public final fun reflectiveQuadToRelative (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
 	public final fun verticalLineTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
 	public final fun verticalLineToRelative (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)V
@@ -2972,8 +3137,8 @@ public final class ee/schimke/composeai/rccreation/compose/vector/RemoteVectorKt
 }
 
 public final class ee/schimke/composeai/rccreation/compose/vector/RemoteVectorPainterKt {
-	public static final fun painterRemoteVector (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
-	public static synthetic fun painterRemoteVector$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
+	public static final fun RemoteVectorPainter (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
+	public static synthetic fun RemoteVectorPainter$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/painter/RemotePainter;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/widgets/WidgetInformation {

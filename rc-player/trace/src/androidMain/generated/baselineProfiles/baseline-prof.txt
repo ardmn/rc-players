@@ -1,9 +1,13 @@
+Lee/schimke/composeai/rcplayer/trace/RcFrameStats;
+HSPLee/schimke/composeai/rcplayer/trace/RcFrameStats;-><clinit>()V
+Lee/schimke/composeai/rcplayer/trace/RcFrameStats$Companion;
+HSPLee/schimke/composeai/rcplayer/trace/RcFrameStats$Companion;-><init>()V
+HSPLee/schimke/composeai/rcplayer/trace/RcFrameStats$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 Lee/schimke/composeai/rcplayer/trace/RcTrace;
 HSPLee/schimke/composeai/rcplayer/trace/RcTrace;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/trace/RcTrace;-><init>()V
-HSPLee/schimke/composeai/rcplayer/trace/RcTrace;->begin(Ljava/lang/String;Ljava/lang/String;)Lee/schimke/composeai/rcplayer/trace/RcTraceSpan;
 HSPLee/schimke/composeai/rcplayer/trace/RcTrace;->counter(Ljava/lang/String;Ljava/lang/String;J)V
-HSPLee/schimke/composeai/rcplayer/trace/RcTrace;->end(Lee/schimke/composeai/rcplayer/trace/RcTraceSpan;)V
+HSPLee/schimke/composeai/rcplayer/trace/RcTrace;->isEnabled(Ljava/lang/String;)Z
 Lee/schimke/composeai/rcplayer/trace/RcTracePlatform;
 HSPLee/schimke/composeai/rcplayer/trace/RcTracePlatform;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/trace/RcTracePlatform;-><init>()V

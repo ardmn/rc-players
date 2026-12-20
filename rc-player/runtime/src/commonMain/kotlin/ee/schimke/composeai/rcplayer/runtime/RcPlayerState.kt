@@ -4,6 +4,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
 import ee.schimke.composeai.rcplayer.protocol.RcAndroidSystemColors
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBooleanConstant
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -49,6 +50,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcParticleLoop
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcPathExpression
 import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleLookup
+import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentBehavior
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentDescription
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
@@ -71,8 +74,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
+import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val MAX_LOOP_ITERATIONS = 10_000
 
@@ -519,10 +524,20 @@ private constructor(
    */
   private val floatArrayOverrides = RcObservedValues<FloatArray>(noteMapRead)
 
+  /**
+   * Host bitmap overrides by image id: encoded bytes a player decodes ([imageOverride]). Observed,
+   * and part of [valueSignature], so whatever draws the bitmap is redrawn when the host swaps it.
+   */
+  private val imageOverrides = RcObservedValues<ByteArray>(noteMapRead)
+
   /** Colour ids the host overrides by name; document writes to them are ignored ([setColor]). */
   private val colorOverrides = mutableSetOf<Int>()
   private val idMaps = mutableMapOf<Int, RcIdMap>()
   private val bitmaps = mutableMapOf<Int, RcBitmapData>()
+  private val propertyBundleIndex: RcPropertyBundleIndex =
+    seed?.propertyBundleIndex ?: rcPropertyBundleIndexOf(document)
+  private val propertyBundles: MutableMap<Int, MutableMap<Int, Int>> =
+    propertyBundleIndex.bundles.mapValuesTo(mutableMapOf()) { LinkedHashMap(it.value) }
   private val floatExpressionEvaluator = RcFloatExpressionEvaluator(arrays = ::floatArray)
   private val pathExpressionGenerator = RcPathExpressionGenerator(floatExpressionEvaluator)
   private val mesh2DGenerator = RcMesh2DGenerator(floatExpressionEvaluator)
@@ -777,6 +792,14 @@ private constructor(
   public val readClockRecently: Boolean
     get() = recentTimeAttributeReadClock || hasRecentlyReadSystem(RcSystemVariables.CLOCK)
 
+  /**
+   * Whether a read since [forgetRecentClockReads] moves every second: a whole-seconds clock
+   * ([RcSystemVariables.EVERY_SECOND]) or a time attribute. Without one, a [readClockRecently]
+   * document reads only minutes, hours or the calendar, which change at most once a minute.
+   */
+  public val readSecondsClockRecently: Boolean
+    get() = recentTimeAttributeReadClock || hasRecentlyReadSystem(RcSystemVariables.EVERY_SECOND)
+
   /** [readsContinuousClock], for the reads since [forgetRecentClockReads] only. */
   public val readContinuousClockRecently: Boolean
     get() =
@@ -934,8 +957,11 @@ private constructor(
     // `RcNamedValue` case, so `readNamedValue` throws for it — and doing that here would fail
     // *construction* of every document that merely declares an image variable, override or not.
     // There is nothing to restore for a variable a host cannot set in the first place.
+    // An image override is removed on clear rather than restored, so it records nothing here.
     variableNames.forEach { (name, variable) ->
-      if (variable.type.namedVariableCarriesHostValue()) {
+      if (
+        variable.type.namedVariableCarriesHostValue() && variable.type != RcNamedVariable.IMAGE_TYPE
+      ) {
         documentNamedValues[name] = readNamedValue(name)
       }
     }
@@ -980,6 +1006,7 @@ private constructor(
       booleans.peek(id),
       paths.peek(id),
       (floatArrayOverrides.peek(id) ?: dynamicFloatLists.peek(id))?.toList(),
+      imageOverrides.peek(id),
     )
 
   public fun text(id: Int): String? = texts[id]
@@ -1004,6 +1031,57 @@ private constructor(
     docVariableMappings[docId].orEmpty()
 
   public fun path(id: Int): RcPathData? = paths[id]
+
+  /**
+   * Reads an integer property from [componentId]'s property bundle, returning [defaultValue] when
+   * the component has no bundle or does not define [propertyId].
+   */
+  public fun componentProperty(componentId: Int, propertyId: Int, defaultValue: Int = 0): Int {
+    val resolvedId = propertyBundleIndex.contentParentComponentIds[componentId] ?: componentId
+    return propertyBundles[resolvedId]?.get(propertyId) ?: defaultValue
+  }
+
+  /**
+   * Sets [propertyId] to [value] in [componentId]'s property bundle, creating a bundle if absent.
+   * Returns `false` without mutating when the bundle already holds
+   * [RcPropertyBundleModifier.MAX_ENTRIES] distinct keys and [propertyId] is not present.
+   */
+  public fun setComponentProperty(componentId: Int, propertyId: Int, value: Int): Boolean {
+    val resolvedId = propertyBundleIndex.contentParentComponentIds[componentId] ?: componentId
+    val bundle = propertyBundles.getOrPut(resolvedId) { LinkedHashMap() }
+    if (propertyId !in bundle && bundle.size >= RcPropertyBundleModifier.MAX_ENTRIES) {
+      return false
+    }
+    val previous = bundle.put(propertyId, value)
+    if (previous != value) {
+      effectSink(RcPlayerEffect.NextFrame)
+    }
+    return true
+  }
+
+  private fun resolvePropertyBundleComponentId(
+    operation: RcPropertyBundleLookup,
+    enclosingComponentId: Int? = null,
+  ): Int? =
+    if (operation.componentId == RcPropertyBundleLookup.SELF_COMPONENT_ID) {
+      enclosingComponentId ?: propertyBundleIndex.selfLookupTargets[operation]
+    } else {
+      propertyBundleIndex.contentParentComponentIds[operation.componentId] ?: operation.componentId
+    }
+
+  private fun applyPropertyBundleLookup(
+    operation: RcPropertyBundleLookup,
+    enclosingComponentId: Int?,
+  ) {
+    val targetId = resolvePropertyBundleComponentId(operation, enclosingComponentId)
+    val value =
+      if (targetId != null) {
+        propertyBundles[targetId]?.get(operation.propertyId) ?: operation.defaultValue
+      } else {
+        operation.defaultValue
+      }
+    setInteger(operation.valueId, value)
+  }
 
   public fun setPath(id: Int, path: RcPathData) {
     paths[id] = path
@@ -1210,6 +1288,15 @@ private constructor(
     effectSink(RcPlayerEffect.WakeIn(resolve(operation.seconds)))
   }
 
+  /**
+   * Tells the host the document asked for something this player won't play, so it drew less than
+   * the document describes (a frame past its operation budget, a value it can't use). The host may
+   * treat the document as unplayable and show something else, or throw [cause] to fail fast.
+   */
+  public fun reportPlaybackFailure(reason: String, cause: Throwable? = null) {
+    eventSink(RcPlayerEvent.PlaybackFailure(reason, cause))
+  }
+
   /** Emits AndroidX `DebugMessage.apply` as a typed host diagnostic. */
   public fun emitDebugMessage(operation: RcDebugMessage) {
     eventSink(
@@ -1397,9 +1484,11 @@ private constructor(
   public fun applyDataOperation(operation: RcOperation) {
     when (operation) {
       is RcIdLookup ->
+        // `RemoteComposeState.getId` answers -1 when the collection id names no id list (a text,
+        // a float, or nothing at all) rather than failing the document.
         setInteger(
           operation.outId,
-          requireNotNull(idLists[operation.listId]).ids[resolve(operation.index).toInt()],
+          idLists[operation.listId]?.ids?.get(resolve(operation.index).toInt()) ?: -1,
         )
       is RcDataMapLookup -> {
         val key = requireNotNull(texts[operation.keyTextId])
@@ -1427,6 +1516,7 @@ private constructor(
           else -> error("Unknown AndroidX data-map type ${entry.type}")
         }
       }
+      is RcPropertyBundleLookup -> applyPropertyBundleLookup(operation, enclosingComponentId = null)
       is RcDynamicFloatList -> {
         val length = resolve(operation.length).toInt()
         require(length in 0..RcFloatList.MAX_VALUES) {
@@ -1459,7 +1549,12 @@ private constructor(
   public fun applyImageAttribute(operation: RcImageAttribute) {
     val bitmap =
       requireNotNull(bitmaps[operation.imageId]) { "Missing bitmap ${operation.imageId}" }
-    val loaded = loadedImageSizes[operation.imageId]?.takeIf { bitmap.hasPlaceholderSize() }
+    // A host image (`RcNamedValue.Image`) replaces the bitmap whatever size the document declared,
+    // as AndroidX's `overrideData` resizes the `BitmapData` to the bitmap it is given.
+    val loaded =
+      loadedImageSizes[operation.imageId]?.takeIf {
+        bitmap.hasPlaceholderSize() || operation.imageId in imageOverrides
+      }
     updateFloat(
       id = operation.outId,
       value =
@@ -1477,7 +1572,8 @@ private constructor(
    * Records the decoded size of bitmap [imageId], once the renderer has it. A URL or file bitmap is
    * declared with a placeholder size — 1 x 1, or 0 x 0 for any encoding — so until then
    * `ImageAttribute` can only report the placeholder; afterwards it reports the image's own size,
-   * as AndroidX does once its loader updates the `BitmapData`.
+   * as AndroidX does once its loader updates the `BitmapData`. A host image set by name reports its
+   * own size too, whatever the document declared.
    */
   public fun setLoadedImageSize(imageId: Int, width: Int, height: Int) {
     loadedImageSizes[imageId] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
@@ -1526,6 +1622,8 @@ private constructor(
   }
 
   public fun applyColorExpression(operation: RcColorExpression) {
+    val stats = RcFrameStats.current
+    if (stats != null) stats.exprsEvaluated++
     val result =
       when (operation.mode) {
         in RcColorExpression.COLOR_COLOR_INTERPOLATE..RcColorExpression.ID_ID_INTERPOLATE -> {
@@ -1651,14 +1749,29 @@ private constructor(
     children: List<RcLinkedNode>,
     requestedTheme: Int = RcTheme.UNSPECIFIED,
   ) {
-    fun applyScope(nodes: List<RcLinkedNode>, inheritedTheme: Int, applyDirect: Boolean) {
+    fun applyScope(
+      nodes: List<RcLinkedNode>,
+      inheritedTheme: Int,
+      applyDirect: Boolean,
+      allowPropertyBundleLookup: Boolean,
+      enclosingComponentId: Int?,
+    ) {
       var currentTheme = inheritedTheme
       nodes.forEach { node ->
         when (node) {
           is RcLinkedNode.Operation ->
-            if (applyDirect) {
+            if (
+              applyDirect ||
+                (allowPropertyBundleLookup &&
+                  (node.operation is RcPropertyBundleLookup || node.operation is RcTheme))
+            ) {
               currentTheme =
-                applyContentStateOperation(node.operation, currentTheme, requestedTheme)
+                applyContentStateOperation(
+                  node.operation,
+                  currentTheme,
+                  requestedTheme,
+                  enclosingComponentId,
+                )
             }
           is RcLinkedNode.Container if applyDirect && node.isThemedColorLoop() -> {
             val loop = node.operation as RcLoopOperation
@@ -1678,7 +1791,15 @@ private constructor(
                 theme == requestedTheme
             if (visible) {
               runCatching {
-                forEachLoopValue(loop) { applyScope(node.children, theme, applyDirect = true) }
+                forEachLoopValue(loop) {
+                  applyScope(
+                    node.children,
+                    theme,
+                    applyDirect = true,
+                    allowPropertyBundleLookup = true,
+                    enclosingComponentId = enclosingComponentId,
+                  )
+                }
               }
             }
           }
@@ -1698,7 +1819,19 @@ private constructor(
               node.operation is RcRootLayout ||
                 node.operation is RcLayoutContent ||
                 node.operation.opcode == RcOpcodes.CANVAS_OPERATIONS
-            applyScope(node.children, currentTheme, isContentScope)
+            val layoutId = node.operation.layoutComponentIdOrNull()
+            // Only layout/content scopes eagerly replay property-bundle lookups; conditional,
+            // loop, function and action containers must NOT bypass their predicates.
+            val isPropertyLookupScope =
+              allowPropertyBundleLookup &&
+                (isContentScope || node.operation is RcCanvasContent || layoutId != null)
+            applyScope(
+              node.children,
+              currentTheme,
+              isContentScope,
+              isPropertyLookupScope,
+              layoutId ?: enclosingComponentId,
+            )
           }
         }
       }
@@ -1710,7 +1843,15 @@ private constructor(
     // those out ids unset, so `color(outId)` answered 0 and a `CoreText` reading one rendered fully
     // transparent — while `composeSupportReport` counted the id as declared and passed the document
     // as renderable. Same shape as the canvas-scope bug the comment above records, one level up.
-    evaluating { applyScope(children, RcTheme.UNSPECIFIED, applyDirect = true) }
+    evaluating {
+      applyScope(
+        children,
+        RcTheme.UNSPECIFIED,
+        applyDirect = true,
+        allowPropertyBundleLookup = true,
+        enclosingComponentId = null,
+      )
+    }
   }
 
   /**
@@ -1737,6 +1878,33 @@ private constructor(
     operation: RcOperation?,
     currentTheme: Int,
     requestedTheme: Int,
+    enclosingComponentId: Int? = null,
+  ): Int =
+    try {
+      applyContentStateOperationUnchecked(
+        operation,
+        currentTheme,
+        requestedTheme,
+        enclosingComponentId,
+      )
+    } catch (invalid: RuntimeException) {
+      // A data operation this player cannot evaluate (an unknown expression token or colour
+      // attribute, a lookup of an id the document never defined) is skipped, its output keeping
+      // its previous value, and the host is told: it runs while the host composes, so a throw
+      // here would fail the host's whole composition.
+      if (invalid is CancellationException) throw invalid
+      reportPlaybackFailure(
+        invalid.message ?: invalid::class.simpleName ?: "Invalid document",
+        invalid,
+      )
+      currentTheme
+    }
+
+  private fun applyContentStateOperationUnchecked(
+    operation: RcOperation?,
+    currentTheme: Int,
+    requestedTheme: Int,
+    enclosingComponentId: Int?,
   ): Int {
     if (operation is RcTheme) return operation.theme
     val visible =
@@ -1760,6 +1928,7 @@ private constructor(
       is RcImageAttribute -> if (operation.imageId in bitmaps) applyImageAttribute(operation)
       is RcIdLookup,
       is RcDataMapLookup -> applyDataOperation(operation)
+      is RcPropertyBundleLookup -> applyPropertyBundleLookup(operation, enclosingComponentId)
       is RcTextMerge,
       is RcTextLength,
       is RcTextSubtext,
@@ -1783,7 +1952,8 @@ private constructor(
         is RcDynamicFloatList,
         is RcUpdateDynamicFloatList,
         is RcIdLookup,
-        is RcDataMapLookup -> applyDataOperation(operation)
+        is RcDataMapLookup,
+        is RcPropertyBundleLookup -> applyDataOperation(operation)
         is RcTextMerge,
         is RcTextLength,
         is RcTextSubtext,
@@ -2139,25 +2309,25 @@ private constructor(
           changed = true
         }
         is RcValueIntegerExpressionChangeAction -> {
-          val expressionId = operation.expressionId.toInt()
-          val expression =
-            requireNotNull(integerExpressions[expressionId]) {
-              "Missing integer action expression ${operation.expressionId}"
-            }
-          overrideInteger(
-            operation.targetValueId.toInt(),
-            RcIntegerExpressionEvaluator.evaluate(expression, ::integerVariable),
-          )
-          changed = true
+          // `CoreDocument.evaluateIntExpression` overrides the target only when the document
+          // defines the expression; an action naming one it never defined changes nothing.
+          val expression = integerExpressions[operation.expressionId.toInt()]
+          if (expression != null) {
+            overrideInteger(
+              operation.targetValueId.toInt(),
+              RcIntegerExpressionEvaluator.evaluate(expression, ::integerVariable),
+            )
+            changed = true
+          }
         }
         is RcValueStringChangeAction -> {
-          setText(
-            operation.targetValueId,
-            requireNotNull(currentText(operation.valueId)) {
-              "Missing action text ${operation.valueId}"
-            },
-          )
-          changed = true
+          // `RemoteContext.overrideText` loads the source text only when it exists: an action
+          // naming a text the document never defined leaves the target as it was.
+          val text = currentText(operation.valueId)
+          if (text != null) {
+            setText(operation.targetValueId, text)
+            changed = true
+          }
         }
         is RcValueFloatChangeAction -> {
           overrideFloat(operation.targetValueId, resolve(operation.value))
@@ -2645,6 +2815,8 @@ private constructor(
     when (variable.type) {
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
+      // Likewise the document's own bitmap is untouched beneath an image override.
+      RcNamedVariable.IMAGE_TYPE -> imageOverrides.remove(variable.id)
       RcNamedVariable.STRING_TYPE -> {
         // A text override outlives the frame it was set in: `beginFrame` rebuilds `texts` from
         // `baseTexts` and then re-applies `textOverrides` on top, every frame. So clearing one
@@ -2695,9 +2867,7 @@ private constructor(
    * Whether an `RcNamedVariable.type` is one [RcNamedValue] models, and therefore one a host can
    * read or override.
    *
-   * `IMAGE_TYPE` is a valid AndroidX type with no host-value counterpart here — overriding a bitmap
-   * needs the host to decode one. It stays loadable — a document declaring one renders — but
-   * neither [namedValue] nor [setNamedValue] can speak about it.
+   * `IMAGE_TYPE` is carried as encoded bytes ([RcNamedValue.Image]), which a player decodes.
    */
   private fun Int.namedVariableCarriesHostValue(): Boolean =
     RcHostValueType.ofWire(this)?.hostSuppliable == true
@@ -2715,6 +2885,13 @@ private constructor(
       RcNamedVariable.LONG_TYPE -> RcNamedValue.LongValue(longs[variable.id] ?: 0L)
       RcNamedVariable.FLOAT_ARRAY_TYPE ->
         RcNamedValue.FloatArrayValue(floatValues(variable.id)?.toList().orEmpty())
+      RcNamedVariable.IMAGE_TYPE ->
+        (imageOverrides[variable.id] ?: documentEncodedImage(variable.id))?.let {
+          RcNamedValue.Image(it)
+        }
+          ?: throw IllegalArgumentException(
+            "Named image '$name' holds no encoded bitmap: none set, and the document's is not inline",
+          )
       else ->
         throw IllegalArgumentException(
           "Named variable '$name' has AndroidX type ${variable.type}, which carries no host value",
@@ -2742,6 +2919,8 @@ private constructor(
       )
     }
     if (value is RcNamedValue.FloatArrayValue && !RcFloatList.canHold(value.values)) return
+    val stats = RcFrameStats.current
+    if (stats != null) stats.namedValueWrites++
     when (value) {
       is RcNamedValue.Text -> setText(variable.id, value.value)
       is RcNamedValue.FloatValue -> overrideFloat(variable.id, value.value)
@@ -2759,8 +2938,26 @@ private constructor(
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
       is RcNamedValue.FloatArrayValue ->
         floatArrayOverrides[variable.id] = value.values.toFloatArray()
+      is RcNamedValue.Image -> imageOverrides[variable.id] = value.encodedUnsafe()
     }
   }
+
+  /**
+   * The encoded bitmap a host set for image [id] through its name ([RcNamedValue.Image]), which a
+   * player draws in place of the document's; null when none is set. Not copied: read only.
+   */
+  public fun imageOverride(id: Int): ByteArray? = imageOverrides[id]
+
+  /** The document's own bitmap [id] as encoded bytes, when it holds it inline as an image file. */
+  private fun documentEncodedImage(id: Int): ByteArray? =
+    bitmaps[id]
+      ?.takeIf {
+        it.encoding == RcBitmapData.ENCODING_INLINE &&
+          it.type != RcBitmapData.TYPE_RAW8888 &&
+          it.type != RcBitmapData.TYPE_RAW8
+      }
+      ?.data
+      ?.copyOf()
 }
 
 public fun RcOperation.isLayoutComputeExecutable(): Boolean =
@@ -2771,6 +2968,7 @@ public fun RcOperation.isLayoutComputeExecutable(): Boolean =
     is RcUpdateDynamicFloatList,
     is RcIdLookup,
     is RcDataMapLookup,
+    is RcPropertyBundleLookup,
     is RcTextMerge,
     is RcTextLength,
     is RcTextSubtext,
@@ -2838,6 +3036,28 @@ public sealed interface RcNamedValue {
 
   /** A float array — `FLOAT_ARRAY_TYPE` — the list the document reads at that name's id. */
   public data class FloatArrayValue(val values: List<Float>) : RcNamedValue
+
+  /**
+   * A bitmap — `IMAGE_TYPE` — as encoded image bytes (PNG, JPEG, WebP: what the platform decodes):
+   * drawn wherever the document draws that name's bitmap, in place of the one the document holds,
+   * at the document's size for it. This module holds the bytes only; a player decodes them.
+   */
+  public class Image(encoded: ByteArray) : RcNamedValue {
+    // Copied in and out, so neither the host nor a reader can change an image already handed over.
+    private val bytes: ByteArray = encoded.copyOf()
+
+    /** The encoded image. */
+    public val encoded: ByteArray
+      get() = bytes.copyOf()
+
+    internal fun encodedUnsafe(): ByteArray = bytes
+
+    override fun equals(other: Any?): Boolean = other is Image && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = bytes.contentHashCode()
+
+    override fun toString(): String = "Image(${bytes.size} bytes)"
+  }
 }
 
 public sealed interface RcPlayerEvent {
@@ -2849,6 +3069,18 @@ public sealed interface RcPlayerEvent {
 
   /** AndroidX prints this to stdout; CMP exposes it without imposing a platform logging API. */
   public data class DebugMessage(val message: String, val value: Float, val flags: Int) :
+    RcPlayerEvent
+
+  /**
+   * The player drew less than the document describes because the document asked for something it
+   * won't play: [reason] says what, e.g. "Too many operations executed" for a frame past the
+   * drawing budget. Where AndroidX's player throws out of the frame, this one stops that part of
+   * the frame and reports it, possibly once per frame; a host may treat the document as unplayable.
+   * [cause] is what the player caught, if it caught something: a host that would rather fail fast
+   * (a debug build) can throw it from its event sink, which runs on the frame that failed, and so
+   * crash where AndroidX's player would, with the original stack trace.
+   */
+  public data class PlaybackFailure(val reason: String, val cause: Throwable? = null) :
     RcPlayerEvent
 }
 
@@ -2944,6 +3176,8 @@ private data class RcValueSignature(
   val boolean: Boolean?,
   val path: RcPathData?,
   val floats: List<Float>?,
+  /** Compared by identity: each override the host sets is its own copy of the bytes. */
+  val image: ByteArray?,
 )
 
 /**

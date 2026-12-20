@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.remote.creation.compose.capture.RemoteCreationDisplayInfo
 import androidx.compose.remote.creation.compose.capture.RemoteDensity
 import androidx.compose.remote.creation.compose.capture.captureSingleRemoteDocument
+import androidx.compose.remote.creation.compose.capture.toRemoteProfile
 import androidx.compose.remote.creation.profile.Profile
 import androidx.compose.runtime.Composable
 import androidx.glance.wear.WearWidgetBrush
@@ -57,8 +58,8 @@ public object RcWearWidgetTemplate {
     captureSingleRemoteDocument(
         context = context,
         creationDisplayInfo = CANVAS,
-        remoteDensity = RemoteDensity.Host,
-        profile = profile,
+        density = RemoteDensity.Host,
+        profile = profile.toRemoteProfile(),
       ) {
         RcWearTemplateContainer(background = background, level = level, look = look) { content() }
       }

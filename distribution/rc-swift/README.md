@@ -1,6 +1,6 @@
 # rc-swift
 
-Pure-Swift distribution of the Remote Compose native Apple player and Swift Creation APIs.
+Source-only distribution of the Remote Compose native Apple player and Swift Creation APIs.
 
 This repository is an automated Swift Package Manager mirror published from
 [yschimke/rc-players](https://github.com/yschimke/rc-players) on every release. Issues and pull
@@ -10,19 +10,37 @@ Unlike `yschimke/rc-players`'s root package, `rc-swift` declares no Kotlin/Nativ
 binary target:
 
 - Resolves directly in Xcode and `Package.swift` without downloading `RcComposePlayer.xcframework`.
-- Compiles the pure-Swift document core (`RcNativePlayerCore`) and authoring libraries
-  (`RcCreation`, `RcCreationFoundation`, `RcCreationAppleUI`, `RcCreationHost`) on Linux as well as
-  Apple platforms.
+- Builds the document core and authoring libraries on Linux and Apple platforms.
 
 ## Installation
 
-Add `rc-swift` in Xcode (**File -> Add Package Dependencies...**) or in `Package.swift`:
+With Swift 6.1 or Xcode 16.3 or later, add `rc-swift` in Xcode
+(**File -> Add Package Dependencies...**) or in `Package.swift`:
 
 ```swift
 dependencies: [
   .package(url: "https://github.com/yschimke/rc-swift.git", from: "4.1.0"),
 ]
 ```
+
+### The RemoteState package trait
+
+`@RemoteState` is enabled by default and needs only `import RcCreation`. The trait enables the
+`RcSwiftRuntime` C dependency for reflection-based state installation. To use the authoring
+libraries without that dependency, set `rcSwiftVersion` to a release that includes the trait and
+disable it in `Package.swift`:
+
+```swift
+.package(url: "https://github.com/yschimke/rc-swift.git", from: rcSwiftVersion, traits: [])
+```
+
+All paths to the package in the dependency graph must omit the trait. With the trait disabled,
+the compiler tells users of `@RemoteState` how to enable it. Named variables, bindings and
+controls remain available. With the trait enabled, keep Swift reflection metadata in the
+modules that declare view-owned state.
+
+Use SwiftPM 6.2 or later for the opt-out. SwiftPM 6.1 can still link
+[trait-conditional targets](https://github.com/swiftlang/swift-package-manager/issues/8626).
 
 ## Products
 
