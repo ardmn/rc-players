@@ -32,6 +32,8 @@
     static let threePassPeriod = 3
 
     static let documentSize = (width: 200, height: 60)
+    /// A player width other than the document's.
+    static let resizedPlayerWidth: CGFloat = 260
     static let boxHeight: Float = 20
     /// Opaque red, in RGBA.
     private static let boxColor: [Float] = [1, 0, 0, 1]
@@ -196,13 +198,18 @@
         .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
         .int(NativeTestWire.reference(widthID))
         .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
-      // An opaque background, so a capture's pixels show the box's width.
-      wire.u8(Op.modifierBackground).int(0).int(0).int(0).int(0)
-      for channel in boxColor { wire.float(channel) }
-      wire.int(0)
+      paintBox(on: wire)
       // Closes the box, the row's content, the row and the root.
       wire.end(4)
       return wire.data
+    }
+
+    /// An opaque `boxColor` background for the box being written, so a capture's pixels show the
+    /// box's width.
+    static func paintBox(on wire: NativeTestWire) {
+      wire.u8(NativeSwiftWireOpcode.modifierBackground).int(0).int(0).int(0).int(0)
+      for channel in boxColor { wire.float(channel) }
+      wire.int(0)
     }
 
     /// The RPN word of the float operator `operation`.
@@ -233,6 +240,43 @@
       case .growthWithoutLimit: [measured, literal(step), math(Math.add)]
       case .twiceThePlayerWidth: [measured, literal(2), math(Math.mul)]
       }
+    }
+  }
+
+  /// A text and, below it, a painted box whose width the document reads from the text's measured width.
+  enum TextSizedBoxDocument {
+    static let textID = 20
+    /// The box `RefinementHost` and `RealDisplayHost` callers watch, as in `BoundGeometryDocument`.
+    static let boxID = BoundGeometryDocument.boxID
+
+    private static let text = "Settled"
+    private static let textStringID = 60
+    private static let measuredTextWidthID = 41
+    private static let columnID = 30
+    private static let columnContentID = 31
+
+    static func data() -> Data {
+      typealias Op = NativeSwiftWireOpcode
+      let wire = NativeTestWire()
+      let size = BoundGeometryDocument.documentSize
+      wire.header(width: size.width, height: size.height)
+      wire.u8(Op.dataText).int(textStringID).utf8(text)
+      wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(textID)
+        .int(measuredTextWidthID)
+      wire.beginRoot()
+      wire.u8(Op.layoutColumn).int(columnID).int(0)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
+      wire.u8(Op.layoutContent).int(columnContentID)
+      wire.text(id: textID, reading: textStringID)
+      wire.u8(Op.layoutBox).int(boxID).int(NativeTestWire.noAnimationID).int(1).int(1)
+        .u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact)
+        .int(NativeTestWire.reference(measuredTextWidthID))
+        .u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact)
+        .float(BoundGeometryDocument.boxHeight)
+      BoundGeometryDocument.paintBox(on: wire)
+      // Closes the box, the column's content, the column and the root.
+      wire.end(4)
+      return wire.data
     }
   }
 #endif
