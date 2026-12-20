@@ -37,6 +37,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
@@ -511,6 +512,7 @@ private fun remapComponentIds(
       is RcCanvasContent -> op.copy(componentId = map(op.componentId))
       is RcCustomLayout -> op.copy(componentId = map(op.componentId))
       is RcBoxLayout -> op.copy(componentId = map(op.componentId))
+      is RcTextInputLayout -> op.copy(componentId = map(op.componentId))
       is RcRowLayout -> op.copy(componentId = map(op.componentId))
       is RcColumnLayout -> op.copy(componentId = map(op.componentId))
       is RcFlowLayout -> op.copy(componentId = map(op.componentId))

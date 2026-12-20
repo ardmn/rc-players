@@ -35,6 +35,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
@@ -63,6 +64,7 @@ internal fun rcTouchExpressions(nodes: List<RcLinkedNode>): Map<Int?, List<RcTou
               is RcRootLayout -> operation.componentId
               is RcCanvasLayout -> operation.componentId
               is RcBoxLayout -> operation.componentId
+              is RcTextInputLayout -> operation.componentId
               is RcRowLayout -> operation.componentId
               is RcColumnLayout -> operation.componentId
               is RcFlowLayout -> operation.componentId

@@ -85,10 +85,8 @@ public object RcProfileOperations {
 private const val MODIFIER_EVENT_HANDLER: Int = 100
 
 // 1.0.0-alpha25's additions to the experimental profiles. This library has no codec for
-// LAYOUT_TEXT_INPUT or MODIFIER_CLIP_PATH (`rc-operations.manifest` lists them `unavailable`),
-// and `:rc-player-3d` decodes the 3D ones as an extension, so `RcOpcodes` names none of them; the
-// numbers are AndroidX's.
-private const val LAYOUT_TEXT_INPUT: Int = 60
+// MODIFIER_CLIP_PATH (`rc-operations.manifest` lists it `unavailable`), and `:rc-player-3d` decodes
+// the 3D ones as an extension, so `RcOpcodes` names none of them; the numbers are AndroidX's.
 private const val MODIFIER_CLIP_PATH: Int = 109
 private const val DEFINE_MESH_3D: Int = 110
 private const val SET_CAMERA_3D: Int = 111
@@ -290,7 +288,7 @@ internal val V7_ANDROIDX_OPERATIONS: Set<Int> =
 internal val V7_ANDROIDX_EXPERIMENTAL_OPERATIONS: Set<Int> =
   setOf(
     RcOpcodes.LAYOUT_COMPUTE,
-    LAYOUT_TEXT_INPUT,
+    RcOpcodes.LAYOUT_TEXT_INPUT,
     RcOpcodes.LAYOUT_FLOW,
     RcOpcodes.MODIFIER_MULTI_CLICK,
     MODIFIER_CLIP_PATH,

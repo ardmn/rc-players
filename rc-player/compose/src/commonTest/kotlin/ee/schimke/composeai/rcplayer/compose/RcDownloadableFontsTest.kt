@@ -32,6 +32,16 @@ class RcDownloadableFontsTest {
   }
 
   @Test
+  fun aDocumentTheDecoderCannotReadHasNoRequestsInsteadOfThrowing() {
+    // Apple hosts call this before the player; a throw here aborted the app (Kotlin/Native), while
+    // the player itself reports an undecodable document through onError.
+    val header = RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
+    val unsupported = header + byteArrayOf(LOAD_BITMAP_UNAVAILABLE.toByte())
+
+    assertEquals(emptyList(), rcDownloadableFontRequests(unsupported))
+  }
+
+  @Test
   fun buildsACaseInsensitiveByteBackedLoader() {
     val loader =
       rcDownloadedTypefaceLoader(
@@ -49,3 +59,6 @@ class RcDownloadableFontsTest {
     assertEquals(null, loader.typeface("orbitron"))
   }
 }
+
+/** AndroidX `LOAD_BITMAP`: a constant with no reader anywhere, so no player decodes it. */
+private const val LOAD_BITMAP_UNAVAILABLE: Int = 4

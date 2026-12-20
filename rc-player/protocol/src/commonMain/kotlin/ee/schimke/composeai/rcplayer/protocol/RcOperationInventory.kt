@@ -124,6 +124,8 @@ public object RcOperationProfiles {
       // remote-core alpha25/26 registers property bundle ops only in its experimental V7 maps.
       RcOpcodes.MODIFIER_PROPERTY_BUNDLE,
       RcOpcodes.PROPERTY_BUNDLE_LOOKUP,
+      // remote-core alpha25 registers TextInputLayout only in its experimental V7 maps.
+      RcOpcodes.LAYOUT_TEXT_INPUT,
     )
 
   /**

@@ -25,8 +25,19 @@ public class RcDownloadedFont(
  * adapter does not need a second partial wire parser and never fetches a string that merely happens
  * to look like a font name.
  */
-public fun rcDownloadableFontRequests(bytes: ByteArray): List<RcDownloadableFontRequest> =
-  rcDownloadableFontRequests(decodeCmpDocument(bytes))
+public fun rcDownloadableFontRequests(bytes: ByteArray): List<RcDownloadableFontRequest> {
+  // A document this decoder cannot read has no font to fetch; the player reports why when it
+  // decodes the same bytes. Throwing here instead crossed the Objective-C boundary of the Apple
+  // hosts, which call this before the player, and Kotlin/Native aborts the app on an exception a
+  // function does not declare.
+  val document =
+    try {
+      decodeCmpDocument(bytes)
+    } catch (_: IllegalArgumentException) {
+      return emptyList()
+    }
+  return rcDownloadableFontRequests(document)
+}
 
 /** As [rcDownloadableFontRequests], for a host that already holds the decoded [document]. */
 public fun rcDownloadableFontRequests(document: RcDocument): List<RcDownloadableFontRequest> {

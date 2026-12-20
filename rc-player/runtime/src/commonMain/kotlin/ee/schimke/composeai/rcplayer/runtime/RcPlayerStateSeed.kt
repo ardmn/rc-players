@@ -51,6 +51,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
@@ -383,6 +384,7 @@ internal fun RcOperation.layoutComponentIdOrNull(): Int? =
   when (this) {
     is RcRootLayout -> componentId
     is RcBoxLayout -> componentId
+    is RcTextInputLayout -> componentId
     is RcRowLayout -> componentId
     is RcColumnLayout -> componentId
     is RcCollapsibleRowLayout -> componentId

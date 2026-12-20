@@ -15,7 +15,9 @@
 # MODIFIER_CLIP_PATH) are new in 1.0.0-alpha25, registered only in its experimental V7 reader set.
 # 95 and 96 (PropertyBundleModifierOperation, PropertyBundleLookupOperation, updated to direct
 # integer property values in 1.0.0-alpha26) are implemented (codec and runtime) and listed in
-# RcOperationProfiles' experimental-only set. 60 and 109 stay unavailable here. alpha25 also
+# RcOperationProfiles' experimental-only set. 60 (TextInputLayout) is implemented as AndroidX plays
+# it without text input support: decoded with its attributes and laid out as a start/top box (no
+# editor yet); also in the experimental-only set. 109 stays unavailable here. alpha25 also
 # registers the 3D opcodes in that set, which :rc-player-3d already decodes as an extension.
 0|HEADER|0|implemented|Header
 2|COMPONENT_START|6|implemented|ComponentStart
@@ -43,7 +45,7 @@
 57|DRAW_TEXT_ON_CIRCLE|3|implemented_upstream_unavailable|DrawTextOnCircle
 58|MODIFIER_PADDING|6|implemented|PaddingModifierOperation
 59|MODIFIER_CLICK|6|implemented|ClickModifierOperation
-60|LAYOUT_TEXT_INPUT|8|unavailable|TextInputLayout
+60|LAYOUT_TEXT_INPUT|8|implemented|TextInputLayout
 63|THEME|1|implemented|Theme
 64|CLICK_AREA|7|implemented|ClickArea
 65|ROOT_CONTENT_BEHAVIOR|1|implemented|RootContentBehavior

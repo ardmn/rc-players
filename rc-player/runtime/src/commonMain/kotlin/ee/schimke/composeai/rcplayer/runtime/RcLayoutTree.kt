@@ -41,6 +41,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
@@ -750,6 +751,20 @@ public object RcLayoutTree {
             boxContent(container, seenIds, styles),
             canvasOperations(container),
           )
+        // AndroidX's TextInputLayout is a BoxLayout (start/top) that, without text input support,
+        // "behaves like a box": its content (the bound text) is laid out and drawn as usual.
+        is RcTextInputLayout ->
+          RcLayoutNode.Box(
+            RcBoxLayout(
+              operation.componentId,
+              operation.animationId,
+              RcTextInputLayout.HORIZONTAL_POSITIONING,
+              RcTextInputLayout.VERTICAL_POSITIONING,
+            ),
+            modifiers,
+            boxContent(container, seenIds, styles),
+            canvasOperations(container),
+          )
         is RcRowLayout ->
           RcLayoutNode.Row(
             operation,
@@ -1111,6 +1126,7 @@ public object RcLayoutTree {
       this is RcCanvasContent ||
       this is RcCustomLayout ||
       this is RcBoxLayout ||
+      this is RcTextInputLayout ||
       this is RcRowLayout ||
       this is RcColumnLayout ||
       this is RcFlowLayout ||

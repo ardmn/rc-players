@@ -170,6 +170,7 @@ private val LOCAL_OPCODES: Set<Int> =
     RcOpcodes.CONTAINER_END,
     RcOpcodes.COMPONENT_START,
     RcOpcodes.LAYOUT_BOX,
+    RcOpcodes.LAYOUT_TEXT_INPUT,
     RcOpcodes.LAYOUT_CANVAS,
     RcOpcodes.LAYOUT_CANVAS_CONTENT,
     RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN,

@@ -7838,6 +7838,7 @@ private val UNROOTED_LAYOUT_CONTAINERS: Set<Int> =
     RcOpcodes.LAYOUT_CANVAS_CONTENT,
     RcOpcodes.LAYOUT_CUSTOM,
     RcOpcodes.LAYOUT_BOX,
+    RcOpcodes.LAYOUT_TEXT_INPUT,
     RcOpcodes.LAYOUT_ROW,
     RcOpcodes.LAYOUT_COLUMN,
     RcOpcodes.LAYOUT_STATE,

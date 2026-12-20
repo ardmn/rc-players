@@ -130,6 +130,7 @@ public object RcDocumentCodec {
         CanvasLayoutCodec,
         CustomLayoutCodec,
         BoxLayoutCodec,
+        TextInputLayoutCodec,
         RowLayoutCodec,
         ColumnLayoutCodec,
         StateLayoutCodec,
@@ -590,6 +591,68 @@ private object BoxLayoutCodec : RcOperationCodec<RcBoxLayout> {
     output.writeInt(value.animationId)
     output.writeInt(value.horizontalPositioning)
     output.writeInt(value.verticalPositioning)
+  }
+}
+
+private object TextInputLayoutCodec : RcOperationCodec<RcTextInputLayout> {
+  override val spec = RcOperationSpec(RcOpcodes.LAYOUT_TEXT_INPUT, "TextInputLayout")
+
+  // AndroidX `TextInputLayout.PARAMETERS`: every attribute is an int (`CommandParameters` P_INT, a
+  // byte id then the value), written only when it differs from its default.
+  private const val KEYBOARD_TYPE = 1
+  private const val IME_ACTION = 2
+  private const val INPUT_FLAGS = 3
+  private const val MAX_LENGTH = 4
+  private const val FILTER = 5
+  private const val HINT_ID = 6
+  private const val CONTENT_TYPE = 7
+
+  override fun decode(input: RcWireReader): RcTextInputLayout {
+    val componentId = input.readDeclaredId("componentId")
+    val animationId = input.readId("animationId")
+    val textId = input.readId("textId")
+    val attributes = IntArray(CONTENT_TYPE + 1)
+    repeat(input.readU16("count")) {
+      val id = input.readU8("attributeId")
+      if (id !in KEYBOARD_TYPE..CONTENT_TYPE) {
+        input.fail("attributeId", "Unknown TextInputLayout attribute $id")
+      }
+      attributes[id] = if (id == HINT_ID) input.readId("hintId") else input.readInt("attribute")
+    }
+    return RcTextInputLayout(
+      componentId,
+      animationId,
+      textId,
+      keyboardType = attributes[KEYBOARD_TYPE],
+      imeAction = attributes[IME_ACTION],
+      inputFlags = attributes[INPUT_FLAGS],
+      maxLength = attributes[MAX_LENGTH],
+      filter = attributes[FILTER],
+      hintId = attributes[HINT_ID],
+      contentType = attributes[CONTENT_TYPE],
+    )
+  }
+
+  override fun encode(output: RcWireWriter, value: RcTextInputLayout) {
+    output.writeInt(value.componentId)
+    output.writeInt(value.animationId)
+    output.writeInt(value.textId)
+    val attributes =
+      listOf(
+          KEYBOARD_TYPE to value.keyboardType,
+          IME_ACTION to value.imeAction,
+          INPUT_FLAGS to value.inputFlags,
+          MAX_LENGTH to value.maxLength,
+          FILTER to value.filter,
+          HINT_ID to value.hintId,
+          CONTENT_TYPE to value.contentType,
+        )
+        .filter { (_, attribute) -> attribute != 0 }
+    output.writeU16(attributes.size)
+    attributes.forEach { (id, attribute) ->
+      output.writeU8(id)
+      output.writeInt(attribute)
+    }
   }
 }
 

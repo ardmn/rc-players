@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
@@ -137,7 +138,7 @@ private fun RcDocument.componentSizesPass(widthPx: Float, heightPx: Float): RcDo
       }
       return
     }
-    val stacks = layout is RcBoxLayout || layout is RcCanvasLayout
+    val stacks = layout is RcBoxLayout || layout is RcTextInputLayout || layout is RcCanvasLayout
     val measured =
       measure(
         node,
@@ -158,6 +159,7 @@ private fun RcDocument.componentSizesPass(widthPx: Float, heightPx: Float): RcDo
     val (childWidth, childHeight) =
       when (layout) {
         is RcBoxLayout,
+        is RcTextInputLayout,
         is RcCanvasLayout -> measured.contentWidth to measured.contentHeight
         is RcColumnLayout ->
           measured.contentWidth to measured.contentHeight.takeIf { children.size == 1 }
@@ -293,7 +295,13 @@ private fun fills(
   }
   if (sized) return fill
   val layout = node.operation
-  if (padded || !(layout is RcBoxLayout || layout is RcStateLayout || layout is RcCanvasLayout))
+  if (
+    padded ||
+      !(layout is RcBoxLayout ||
+        layout is RcTextInputLayout ||
+        layout is RcStateLayout ||
+        layout is RcCanvasLayout)
+  )
     return false
   // Wrapping, it is its children's size: none if its content may be GONE.
   if (contentHasVisibility(node)) return false

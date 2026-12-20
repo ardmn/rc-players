@@ -52,6 +52,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcTextAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
@@ -308,6 +309,18 @@ public fun RcDocument.composeSupportReport(
     }
   }
   operations.forEachIndexed { index, operation ->
+    if (operation is RcTextInputLayout && !operation.isPlainSingleLine()) {
+      // Played as the box it extends, which is all AndroidX does without text input support, but
+      // AndroidX also paints the hint and the other attributes shape an editor this player does not
+      // have. The native Swift player refuses these (#1170); a lenient host plays the box.
+      issues +=
+        RcComposeSupportIssue(
+          index,
+          "TextInputLayout",
+          "only a plain single-line text input is drawn as AndroidX draws it (no hint, no editor)",
+          RcComposeSupportSeverity.SKIPPABLE,
+        )
+    }
     if (operation is RcCustomLayout) {
       val config = texts[operation.configId]
       when {
@@ -1561,6 +1574,7 @@ private fun hasInvalidDrawContent(
             setOf(
               RcOpcodes.LAYOUT_ROOT,
               RcOpcodes.LAYOUT_BOX,
+              RcOpcodes.LAYOUT_TEXT_INPUT,
               RcOpcodes.LAYOUT_ROW,
               RcOpcodes.LAYOUT_COLUMN,
               RcOpcodes.LAYOUT_FLOW,
@@ -1866,3 +1880,23 @@ private val SUPPORTED_LAYER_INTS =
     RcGraphicsLayerModifier.BLUR_TILE_MODE,
     RcGraphicsLayerModifier.SHAPE,
   )
+
+/**
+ * What the native Swift player also accepts (`readPlainSingleLineTextInputAttributes`): the single
+ * line flag alone, a text or unspecified keyboard, no or the default IME action, and every other
+ * attribute at its default. Anything else needs a hint or an editor to look like AndroidX.
+ */
+private fun RcTextInputLayout.isPlainSingleLine(): Boolean =
+  keyboardType in 0..1 &&
+    imeAction in 0..1 &&
+    inputFlags and DEFINED_TEXT_INPUT_FLAGS == TEXT_INPUT_FLAG_SINGLE_LINE &&
+    maxLength == 0 &&
+    filter == 0 &&
+    hintId == 0 &&
+    contentType == 0
+
+/** AndroidX `TextInputLayout.FLAG_SINGLE_LINE`. */
+private const val TEXT_INPUT_FLAG_SINGLE_LINE: Int = 1
+
+/** Every AndroidX `TextInputLayout.FLAG_*` bit (single line … capitalize sentences). */
+private const val DEFINED_TEXT_INPUT_FLAGS: Int = 0x3f

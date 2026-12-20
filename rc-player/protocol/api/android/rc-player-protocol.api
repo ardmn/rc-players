@@ -2760,6 +2760,7 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcOpcodes {
 	public static final field LAYOUT_ROW I
 	public static final field LAYOUT_STATE I
 	public static final field LAYOUT_TEXT I
+	public static final field LAYOUT_TEXT_INPUT I
 	public static final field LOOP_START I
 	public static final field MACRO_ARGUMENT I
 	public static final field MACRO_BLOCK I
@@ -3645,6 +3646,43 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcTextFromFloat : ee/s
 	public final fun getValue-tGZKRUM ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcTextInputLayout : ee/schimke/composeai/rcplayer/protocol/RcOperation {
+	public static final field Companion Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Companion;
+	public static final field HORIZONTAL_POSITIONING I
+	public static final field VERTICAL_POSITIONING I
+	public fun <init> (IIIIIIIIII)V
+	public synthetic fun <init> (IIIIIIIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component10 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()I
+	public final fun component9 ()I
+	public final fun copy (IIIIIIIIII)Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;IIIIIIIIIIILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnimationId ()I
+	public final fun getComponentId ()I
+	public final fun getContentType ()I
+	public final fun getFilter ()I
+	public final fun getHintId ()I
+	public final fun getImeAction ()I
+	public final fun getInputFlags ()I
+	public final fun getKeyboardType ()I
+	public final fun getMaxLength ()I
+	public fun getOpcode ()I
+	public final fun getTextId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcTextInputLayout$Companion {
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcTextLayout : ee/schimke/composeai/rcplayer/protocol/RcOperation {

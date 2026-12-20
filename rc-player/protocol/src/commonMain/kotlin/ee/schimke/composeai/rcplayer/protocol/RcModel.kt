@@ -1304,6 +1304,38 @@ public data class RcBoxLayout(
   override val opcode: Int = RcOpcodes.LAYOUT_BOX
 }
 
+/**
+ * AndroidX `TextInputLayout` (`LAYOUT_TEXT_INPUT`, new in 1.0.0-alpha25, experimental V7 profile):
+ * a box whose content shows the string [textId], declared user-editable. A player with text input
+ * support opens a platform editor over it; AndroidX's own player without that support plays it as a
+ * box (start/top), which is what this player does. The attributes keep AndroidX's values and
+ * defaults ([keyboardType] `KeyboardType`, [imeAction] `ImeAction`, [inputFlags] `FLAG_*`,
+ * [maxLength] 0 = unlimited, [filter] `FILTER_*`, [hintId] 0 = none, [contentType]
+ * `CONTENT_TYPE_*`); on the wire only the ones that differ from their default are written.
+ */
+public data class RcTextInputLayout(
+  val componentId: Int,
+  val animationId: Int,
+  val textId: Int,
+  val keyboardType: Int = 0,
+  val imeAction: Int = 0,
+  val inputFlags: Int = 0,
+  val maxLength: Int = 0,
+  val filter: Int = 0,
+  val hintId: Int = 0,
+  val contentType: Int = 0,
+) : RcOperation {
+  override val opcode: Int = RcOpcodes.LAYOUT_TEXT_INPUT
+
+  public companion object {
+    /** `BoxLayout.START`: AndroidX's `TextInputLayout` is a box positioned start/top. */
+    public const val HORIZONTAL_POSITIONING: Int = 1
+
+    /** `BoxLayout.TOP`. */
+    public const val VERTICAL_POSITIONING: Int = 4
+  }
+}
+
 public data class RcRowLayout(
   val componentId: Int,
   val animationId: Int,
@@ -2168,6 +2200,7 @@ public object RcOpcodes {
   public const val LAYOUT_ROOT: Int = 200
   public const val LAYOUT_CONTENT: Int = 201
   public const val LAYOUT_BOX: Int = 202
+  public const val LAYOUT_TEXT_INPUT: Int = 60
   public const val LAYOUT_ROW: Int = 203
   public const val LAYOUT_COLUMN: Int = 204
   public const val DATA_FONT: Int = 189
@@ -2253,6 +2286,7 @@ public object RcOpcodes {
       LAYOUT_CONTENT,
       LAYOUT_CUSTOM,
       LAYOUT_BOX,
+      LAYOUT_TEXT_INPUT,
       LAYOUT_ROW,
       LAYOUT_COLUMN,
       LAYOUT_STATE,

@@ -33,6 +33,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTouchCancelModifier
@@ -828,6 +831,42 @@ class RcLayoutTreeTest {
     assertEquals(-1, text.operation.componentId)
     assertEquals(-1, text.operation.animationId)
     assertEquals(core.properties, text.resolvedStyle)
+  }
+
+  @Test
+  fun textInputLayoutBuildsAsStartTopBox() {
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcTextData(58, "hello"),
+          RcTextInputLayout(10, -1, 58, inputFlags = 1),
+          RcLayoutContent(11),
+          RcTextLayout(
+            componentId = 12,
+            animationId = -1,
+            textId = 58,
+            color = 0xff000000.toInt(),
+            fontSize = RcFloatWord.literal(16f),
+            fontStyle = 0,
+            fontWeight = RcFloatWord.literal(400f),
+            fontFamilyId = -1,
+            textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
+            overflow = RcTextLayout.OVERFLOW_CLIP,
+            maxLines = 1,
+          ),
+          ends = 5,
+        ),
+      )
+
+    val rootContent = assertIs<RcLayoutNode.Content>(root.children.single())
+    val box = assertIs<RcLayoutNode.Box>(rootContent.children.single())
+    assertEquals(10, box.operation.componentId)
+    assertEquals(RcTextInputLayout.HORIZONTAL_POSITIONING, box.operation.horizontalPositioning)
+    assertEquals(RcTextInputLayout.VERTICAL_POSITIONING, box.operation.verticalPositioning)
+    val child = assertIs<RcLayoutNode.Text>(box.content?.children?.single())
+    assertEquals(12, child.operation.componentId)
   }
 
   private fun treeOf(

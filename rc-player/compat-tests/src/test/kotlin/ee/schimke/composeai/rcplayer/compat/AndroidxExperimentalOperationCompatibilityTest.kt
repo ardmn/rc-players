@@ -31,6 +31,7 @@ import androidx.compose.remote.core.operations.Utils
 import androidx.compose.remote.core.operations.layout.ComponentStart
 import androidx.compose.remote.core.operations.layout.ContainerEnd
 import androidx.compose.remote.core.operations.layout.managers.RcDocLayout as AndroidxRcDocLayout
+import androidx.compose.remote.core.operations.layout.managers.TextInputLayout as AndroidxTextInputLayout
 import androidx.compose.remote.core.operations.loom.PatternArgument
 import androidx.compose.remote.core.operations.loom.PatternBlock
 import androidx.compose.remote.core.operations.loom.PatternDefine
@@ -67,6 +68,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcSkip
 import ee.schimke.composeai.rcplayer.protocol.RcSoundData
 import ee.schimke.composeai.rcplayer.protocol.RcSoundExpression
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -437,6 +439,42 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertEquals(
       RcMapRcDocVariables(10, RcMapRcDocVariables.MAP_HOST_ACTION, 62, 999),
       operations[4],
+    )
+    assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
+  }
+
+  @Test
+  fun textInputLayoutUsesAndroidxWriterBytes() {
+    val buffer = header()
+    AndroidxTextInputLayout.apply(
+      buffer,
+      10,
+      -1,
+      58,
+      AndroidxTextInputLayout.KEYBOARD_NUMBER,
+      AndroidxTextInputLayout.IME_ACTION_SEARCH,
+      AndroidxTextInputLayout.FLAG_SINGLE_LINE,
+      0,
+      AndroidxTextInputLayout.FILTER_NONE,
+      59,
+      AndroidxTextInputLayout.CONTENT_TYPE_NONE,
+    )
+    ContainerEnd.apply(buffer)
+
+    val bytes = bytes(buffer)
+    val operations = RcDocumentCodec.decode(bytes).operations
+
+    assertEquals(
+      RcTextInputLayout(
+        componentId = 10,
+        animationId = -1,
+        textId = 58,
+        keyboardType = AndroidxTextInputLayout.KEYBOARD_NUMBER,
+        imeAction = AndroidxTextInputLayout.IME_ACTION_SEARCH,
+        inputFlags = AndroidxTextInputLayout.FLAG_SINGLE_LINE,
+        hintId = 59,
+      ),
+      operations[0],
     )
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
