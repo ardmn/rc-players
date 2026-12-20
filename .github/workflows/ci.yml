@@ -35,27 +35,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether the macOS lane runs at all, and what in it is worth its minutes. Two outputs:
+  # Whether the macOS lane runs at all, and what in it is worth its minutes. Three outputs:
   #
   # `lane` decides whether the macOS jobs (`apple-tests` and the packaging/validation jobs) run. On
-  # a push to main they always do. On a pull request they run only when the change touches the Apple
-  # projects themselves: the Swift package and its tests, the Apple samples, the Apple scripts, the
-  # Kotlin `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow. Everything else,
-  # including a Gradle dependency bump or a common-code change, waits for main's push run to
-  # exercise the XCFramework link and the Swift side: a macOS runner queues for 30-80 minutes, and
-  # every such PR paid that. What used to make the lane mandatory on every PR (#77) now runs on
-  # Linux in `jvm`: the wasm browser tests, and the ABI gate including the Apple klibs, which
-  # Kotlin/Native cross-compiles off macOS.
+  # a pull request they run only when the change touches the Apple projects themselves: the Swift
+  # package and its tests, the Apple samples, the Apple scripts, the Kotlin
+  # `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow. On a push to main, `lane`
+  # follows `required` so non-Apple merges (docs, release metadata, Android/JVM/Wasm-only source
+  # sets, unrelated workflows) skip macOS runners altogether; nightly `schedule` and
+  # `workflow_dispatch` runs have no `BASE_SHA` and still exercise the full Apple suite.
   #
   # `required` gates the packaging and validation jobs once the Apple lane runs: the parallel
-  # framework links, XCFramework assembly, native Swift tests/fuzz/packaging, the Swift type check,
-  # and the Xcode/simulator checks. It is the wider list, so a push to main still skips packaging
-  # when nothing it builds from changed. On a pull request `lane` almost always implies `required`:
-  # every `lane` path lies inside a `required` one except eight scripts the `scripts/*` globs catch
-  # that no step of this lane runs — the Apple font, benchmark-interaction and custom-component
-  # checks, and three run elsewhere (`check-apple-player-sources.sh` in this job,
-  # `build-remote-apple-comparison.sh` and `run-swift-tests-isolated.py` in their own workflows). A
-  # change to only those runs `apple-tests` (tests and the ABI gate), and no packaging jobs.
+  # framework links, XCFramework assembly, the Swift type check, and the Xcode/simulator checks. It
+  # is the wider list covering shared Kotlin/Gradle inputs while excluding Android-, JVM-, desktop-
+  # and Wasm-only source sets so changes confined to those targets do not queue macOS runners.
+  #
+  # `native-swift` gates `apple-native-swift` (pure-Swift native player tests, fuzzing, packaging
+  # and `rc-swift` mirror validation, which do not depend on `RcComposePlayer.xcframework`) so a
+  # Kotlin-only change to `rc-player/*` does not pay for a 60-minute native Swift runner.
   #
   # Keep the list here (rather than a third-party path-filter action) so the exact trust boundary is
   # visible and changes to this workflow always exercise the lane once before changing its own gate.
@@ -81,6 +78,7 @@ jobs:
     outputs:
       required: ${{ steps.filter.outputs.required }}
       lane: ${{ steps.filter.outputs.lane }}
+      native-swift: ${{ steps.filter.outputs.native-swift }}
       kotlin-version: ${{ steps.filter.outputs.kotlin-version }}
       jvm: ${{ steps.jvm-filter.outputs.jvm }}
       three-d: ${{ steps.three-d-filter.outputs.three-d }}
@@ -106,7 +104,6 @@ jobs:
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
               .github/workflows/ci.yml \
-              .github/workflows/release.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -128,6 +125,15 @@ jobs:
               rc-player/protocol \
               rc-player/runtime \
               rc-player/compose \
+              ':(glob,exclude)rc-player/*/src/androidMain/**' \
+              ':(glob,exclude)rc-player/*/src/androidUnitTest/**' \
+              ':(glob,exclude)rc-player/*/src/androidInstrumentedTest/**' \
+              ':(glob,exclude)rc-player/*/src/jvmMain/**' \
+              ':(glob,exclude)rc-player/*/src/jvmTest/**' \
+              ':(glob,exclude)rc-player/*/src/desktopMain/**' \
+              ':(glob,exclude)rc-player/*/src/desktopTest/**' \
+              ':(glob,exclude)rc-player/*/src/wasmJsMain/**' \
+              ':(glob,exclude)rc-player/*/src/wasmJsTest/**' \
               samples/apple-player \
               samples/macos-player \
               scripts/build-apple-player.sh \
@@ -166,18 +172,18 @@ jobs:
           fi
           echo "required=$required" | tee -a "$GITHUB_OUTPUT"
 
-          lane=true
+          lane="$required"
           if [ "$EVENT_NAME" = pull_request ] && \
             git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
               .github/workflows/ci.yml \
-              .github/workflows/release.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
               Tests \
               ':(exclude)Tests/RcPlayerAppleFontsTests' \
               distribution/native-uikit \
+              distribution/rc-swift \
               ':(glob)rc-player/*/src/apple*/**' \
               ':(glob)rc-player/*/src/ios*/**' \
               ':(glob)rc-player/*/src/macos*/**' \
@@ -196,6 +202,35 @@ jobs:
             lane=false
           fi
           echo "lane=$lane" | tee -a "$GITHUB_OUTPUT"
+
+          native_swift=true
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
+              .github/workflows/ci.yml \
+              .github/actions/select-xcode-26 \
+              Package.swift \
+              Sources \
+              Tests \
+              ':(exclude)Tests/RcPlayerAppleFontsTests' \
+              distribution/native-uikit \
+              distribution/rc-swift \
+              rc-player/compose/build.gradle.kts \
+              scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
+              scripts/publish-rc-swift.sh \
+              scripts/update-package-swift.sh \
+              scripts/check-native-uikit-package.sh \
+              scripts/check-native-uikit-profile.sh \
+              scripts/check-native-swift-fuzz.sh \
+              scripts/check-native-swift-ios-tests.sh \
+              scripts/measure-native-swift-core.sh \
+              scripts/package-swift-render.sh \
+              scripts/check-swift-render.sh \
+              docs/design/RC_PLAYER_SWIFT.md
+          then
+            native_swift=false
+          fi
+          echo "native-swift=$native_swift" | tee -a "$GITHUB_OUTPUT"
 
           kotlin_version="$(sed -n 's/^kotlin = "\([^"]*\)"/\1/p' gradle/libs.versions.toml | head -n 1)"
           if [ -z "$kotlin_version" ]; then
@@ -809,7 +844,7 @@ jobs:
   apple-native-swift:
     name: Native Swift tests, fuzz, package and rc-swift-render
     needs: apple-changes
-    if: ${{ needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.required == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    if: ${{ needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.native-swift == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -1402,7 +1437,7 @@ jobs:
   apple-native-evidence:
     name: Bundle native performance evidence
     needs: [apple-changes, apple-native-swift, apple-simulator-validation, apple-simulator-benchmarks]
-    if: ${{ always() && !cancelled() && needs.apple-changes.outputs.lane == 'true' && needs.apple-changes.outputs.required == 'true' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') && (needs.apple-native-swift.result != 'skipped' || needs.apple-simulator-validation.result != 'skipped' || needs.apple-simulator-benchmarks.result != 'skipped') }}
+    if: ${{ always() && !cancelled() && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') && (needs.apple-native-swift.result != 'skipped' || needs.apple-simulator-validation.result != 'skipped' || needs.apple-simulator-benchmarks.result != 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
