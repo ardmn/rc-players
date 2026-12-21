@@ -4,11 +4,9 @@ import Testing
 
 @testable import RcCreation
 
-/// Every operator over every kind of operand on both sides: the document encodes, and the native
-/// player shows what the spec says (exact Int math, IEEE 754 for floats, Boolean logic).
-/// The canvas size is not an operand: the writer refuses it outside a canvas by design.
-/// A pair of an Int constant beyond Int32 with a non-constant is skipped: it needs a written word
-/// beyond Int32, which the writer refuses on `main` as well.
+/// Every operator over every kind of operand on both sides encodes and shows the spec value.
+/// The canvas size is no operand (the writer refuses it outside a canvas); an Int constant beyond
+/// Int32 paired with a non-constant is skipped, since `main` refuses its written word as well.
 @Suite struct RemoteConditionOperandMatrixTests {
   private static let intVariable = RemoteVariable("matrixInt", default: 0)
   private static let floatVariable = RemoteVariable("matrixFloat", default: 0.0)
@@ -50,7 +48,7 @@ import Testing
     let name: String
     let make: @Sendable () -> RemoteInt
     /// The operand's value for a host Int.
-    let value: @Sendable (Int) -> Int
+    let operandValue: @Sendable (Int) -> Int
     var isConstant = false
     var isBeyondInt32 = false
     var testDescription: String { name }
@@ -58,19 +56,21 @@ import Testing
 
   private static let intOperands: [IntOperand] = [
     IntOperand(
-      name: "constant", make: { RemoteInt(smallInt) }, value: { _ in smallInt }, isConstant: true),
+      name: "constant", make: { RemoteInt(smallInt) }, operandValue: { _ in smallInt },
+      isConstant: true),
     IntOperand(
-      name: "negative constant", make: { RemoteInt(-1) }, value: { _ in -1 }, isConstant: true),
+      name: "negative constant", make: { RemoteInt(-1) }, operandValue: { _ in -1 },
+      isConstant: true),
     IntOperand(
       name: "product beyond Int32",
       make: { RemoteInt(beyondInt32Factor) * RemoteInt(beyondInt32Factor) },
-      value: { _ in beyondInt32 }, isConstant: true, isBeyondInt32: true),
+      operandValue: { _ in beyondInt32 }, isConstant: true, isBeyondInt32: true),
     IntOperand(
       name: "constant beyond Int32", make: { RemoteInt(beyondInt32Neighbour) },
-      value: { _ in beyondInt32Neighbour }, isConstant: true, isBeyondInt32: true),
-    IntOperand(name: "host variable", make: { RemoteInt(intVariable) }, value: { $0 }),
+      operandValue: { _ in beyondInt32Neighbour }, isConstant: true, isBeyondInt32: true),
+    IntOperand(name: "host variable", make: { RemoteInt(intVariable) }, operandValue: { $0 }),
     IntOperand(
-      name: "compound", make: { RemoteInt(intVariable) * 2 + 1 }, value: { $0 * 2 + 1 }),
+      name: "compound", make: { RemoteInt(intVariable) * 2 + 1 }, operandValue: { $0 * 2 + 1 }),
   ]
 
   struct IntRule: CustomTestStringConvertible, Sendable {
@@ -101,7 +101,7 @@ import Testing
 
     for hostInt in Self.hostInts {
       try hosted.write(.integer(Self.intVariable.name, hostInt))
-      let expected = rule.holds(left.value(hostInt), right.value(hostInt))
+      let expected = rule.holds(left.operandValue(hostInt), right.operandValue(hostInt))
       #expect(
         try hosted.shown() == hosted.texts(whenTrue: expected),
         "\(left.name) \(rule.name) \(right.name) with host \(hostInt)")
@@ -115,18 +115,19 @@ import Testing
     let make: @Sendable () -> RemoteFloat
     /// The operand's value for the host Int and Float, with the host's time NaN and the wall
     /// clock above; `nil` where the Swift player supplies none (the window size).
-    let value: @Sendable (_ hostInt: Int, _ hostFloat: Float) -> Float?
+    let operandValue: @Sendable (_ hostInt: Int, _ hostFloat: Float) -> Float?
     var testDescription: String { name }
   }
 
-  private static func constant(_ name: String, _ value: Float) -> FloatOperand {
-    FloatOperand(name: name, make: { RemoteFloat(Double(value)) }, value: { _, _ in value })
+  private static func constant(_ name: String, _ literal: Float) -> FloatOperand {
+    FloatOperand(
+      name: name, make: { RemoteFloat(Double(literal)) }, operandValue: { _, _ in literal })
   }
 
-  private static func system(_ name: String, _ value: RemoteSystemValue, _ read: Float?)
+  private static func system(_ name: String, _ systemValue: RemoteSystemValue, _ read: Float?)
     -> FloatOperand
   {
-    FloatOperand(name: name, make: { RemoteFloat(value) }, value: { _, _ in read })
+    FloatOperand(name: name, make: { RemoteFloat(systemValue) }, operandValue: { _, _ in read })
   }
 
   private static let floatOperands: [FloatOperand] = [
@@ -134,12 +135,14 @@ import Testing
     constant("-infinity", -.infinity), constant("greatest finite", .greatestFiniteMagnitude),
     constant("-greatest finite", -.greatestFiniteMagnitude),
     FloatOperand(
-      name: "host variable", make: { RemoteFloat(floatVariable) }, value: { _, host in host }),
+      name: "host variable", make: { RemoteFloat(floatVariable) }, operandValue: { _, host in host }
+    ),
     FloatOperand(
-      name: "compound", make: { RemoteFloat(floatVariable) + 1 }, value: { _, host in host + 1 }),
+      name: "compound", make: { RemoteFloat(floatVariable) + 1 },
+      operandValue: { _, host in host + 1 }),
     FloatOperand(
       name: "integer view", make: { RemoteFloat(RemoteInt(intVariable)) },
-      value: { hostInt, _ in Float(hostInt) }),
+      operandValue: { hostInt, _ in Float(hostInt) }),
     system("animation time", .animationTime, .nan),
     system("continuous second", .continuousSecondOfHour, 0),
     system("hour", .hour, 0), system("minute of day", .minuteOfDay, 0),
@@ -173,8 +176,8 @@ import Testing
       let hostInt = Self.hostInts[1]
       try hosted.write(.float(Self.floatVariable.name, hostFloat))
       try hosted.write(.integer(Self.intVariable.name, hostInt))
-      let leftValue = left.value(hostInt, hostFloat)
-      let rightValue = right.value(hostInt, hostFloat)
+      let leftValue = left.operandValue(hostInt, hostFloat)
+      let rightValue = right.operandValue(hostInt, hostFloat)
       guard let leftValue, let rightValue else { continue }
       #expect(
         try hosted.shown(timeSeconds: .nan, wallClock: Self.wallClock)
@@ -188,24 +191,24 @@ import Testing
   struct BoolOperand: CustomTestStringConvertible, Sendable {
     let name: String
     let make: @Sendable () -> RemoteBool
-    let value: @Sendable (Bool) -> Bool
+    let operandValue: @Sendable (Bool) -> Bool
     var testDescription: String { name }
   }
 
   private static let boolOperands: [BoolOperand] = [
-    BoolOperand(name: "true", make: { RemoteBool(true) }, value: { _ in true }),
-    BoolOperand(name: "false", make: { RemoteBool(false) }, value: { _ in false }),
-    BoolOperand(name: "host variable", make: { RemoteBool(boolVariable) }, value: { $0 }),
+    BoolOperand(name: "true", make: { RemoteBool(true) }, operandValue: { _ in true }),
+    BoolOperand(name: "false", make: { RemoteBool(false) }, operandValue: { _ in false }),
+    BoolOperand(name: "host variable", make: { RemoteBool(boolVariable) }, operandValue: { $0 }),
     BoolOperand(
       name: "folded comparison",
       make: { RemoteInt(beyondInt32Factor) * RemoteInt(beyondInt32Factor) != RemoteInt(1) },
-      value: { _ in true }),
+      operandValue: { _ in true }),
     BoolOperand(
-      name: "negated variable", make: { !RemoteBool(boolVariable) }, value: { !$0 }),
+      name: "negated variable", make: { !RemoteBool(boolVariable) }, operandValue: { !$0 }),
     BoolOperand(
       name: "float comparison",
       make: { RemoteFloat(.animationTime) <= RemoteFloat(floatVariable) },
-      value: { _ in false }),
+      operandValue: { _ in false }),
   ]
 
   struct BoolRule: CustomTestStringConvertible, Sendable {
@@ -234,7 +237,7 @@ import Testing
       #expect(
         try hosted.shown(timeSeconds: .nan)
           == hosted.texts(
-            whenTrue: rule.holds(left.value(hostBool), right.value(hostBool))),
+            whenTrue: rule.holds(left.operandValue(hostBool), right.operandValue(hostBool))),
         "\(left.name) \(rule.name) \(right.name) with host \(hostBool)")
     }
   }
@@ -269,10 +272,10 @@ import Testing
     /// declared, so nothing is written.
     func write(_ write: HostWrite) throws {
       switch write {
-      case .integer(let name, let value) where declaredNames.contains(name):
-        #expect(player.setInteger(value, for: name), "\(name) = \(value)")
-      case .float(let name, let value) where declaredNames.contains(name):
-        #expect(player.setFloat(value, for: name), "\(name) = \(value)")
+      case .integer(let name, let written) where declaredNames.contains(name):
+        #expect(player.setInteger(written, for: name), "\(name) = \(written)")
+      case .float(let name, let written) where declaredNames.contains(name):
+        #expect(player.setFloat(written, for: name), "\(name) = \(written)")
       default: break
       }
     }

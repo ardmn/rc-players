@@ -266,7 +266,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   private var isNumber: RemoteBool? {
     switch node {
     case .integerView, .canvasSize, .canvasPixels: nil
-    case .system(let id) where !RemoteSystemValue.readsHostClock(id): nil
+    case .system(let systemID) where !RemoteSystemValue.readsHostClock(systemID): nil
     default:
       constant.map { RemoteBool(!$0.isNaN) }
         ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
