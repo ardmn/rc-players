@@ -496,4 +496,75 @@ import Testing
 
     #expect(texts == expectedTexts(hostA == Self.oneHostInt || hostF <= hostG))
   }
+
+  // MARK: Conditions that differ only in the sign of a zero (IEEE 754, 1 / +0.0 is +infinity and
+  // 1 / -0.0 is -infinity)
+
+  private static let positiveZero: Float = 0
+  private static let negativeZero: Float = -0.0
+
+  /// Host values of the numerator: below zero, above zero, and zero (0 / 0 is NaN).
+  private static let signedNumerators: [Float] = [-1, 1, 0]
+
+  /// `x / +0.0 > 0` and `x / -0.0 > 0`: two conditions whose operands encode differently.
+  private var overPositiveZero: RemoteBool {
+    RemoteFloat(floatF) / RemoteFloat(Self.positiveZero) > 0
+  }
+  private var overNegativeZero: RemoteBool {
+    RemoteFloat(floatF) / RemoteFloat(Self.negativeZero) > 0
+  }
+
+  private func holdsOverPositiveZero(_ numerator: Float) -> Bool {
+    numerator / Self.positiveZero > 0
+  }
+  private func holdsOverNegativeZero(_ numerator: Float) -> Bool {
+    numerator / Self.negativeZero > 0
+  }
+
+  @Test(arguments: signedNumerators)
+  func anAndOfConditionsDifferingInTheSignOfAZeroIsNotFoldedToOne(numerator: Float) throws {
+    let texts = try shown(
+      overPositiveZero && overNegativeZero, after: [.float(floatF.name, numerator)])
+
+    #expect(
+      texts
+        == expectedTexts(holdsOverPositiveZero(numerator) && holdsOverNegativeZero(numerator)),
+      "numerator=\(numerator)")
+  }
+
+  @Test(arguments: signedNumerators)
+  func anOrOfConditionsDifferingInTheSignOfAZeroIsNotFoldedToOne(numerator: Float) throws {
+    let texts = try shown(
+      overPositiveZero || overNegativeZero, after: [.float(floatF.name, numerator)])
+
+    #expect(
+      texts
+        == expectedTexts(holdsOverPositiveZero(numerator) || holdsOverNegativeZero(numerator)),
+      "numerator=\(numerator)")
+  }
+
+  @Test(arguments: signedNumerators)
+  func anAndWithTheNegationOfADifferingZeroConditionIsNotFoldedToFalse(numerator: Float) throws {
+    let texts = try shown(
+      overPositiveZero && !overNegativeZero, after: [.float(floatF.name, numerator)])
+
+    #expect(
+      texts
+        == expectedTexts(holdsOverPositiveZero(numerator) && !holdsOverNegativeZero(numerator)),
+      "numerator=\(numerator)")
+  }
+
+  @Test(arguments: signedNumerators)
+  func anOrderingOfValuesDifferingInTheSignOfAZeroIsNotFoldedAsASelfComparison(numerator: Float)
+    throws
+  {
+    let below = RemoteFloat(floatF) / RemoteFloat(Self.positiveZero)
+    let above = RemoteFloat(floatF) / RemoteFloat(Self.negativeZero)
+
+    let texts = try shown(below < above, after: [.float(floatF.name, numerator)])
+
+    #expect(
+      texts == expectedTexts(numerator / Self.positiveZero < numerator / Self.negativeZero),
+      "numerator=\(numerator)")
+  }
 }
