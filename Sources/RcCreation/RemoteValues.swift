@@ -92,7 +92,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   /// The `FloatExpression` operators this API writes.
   enum Operator: Hashable, Sendable {
-    case add, subtract, multiply, divide, modulo, minimum, maximum, absolute, sign
+    case add, subtract, multiply, divide, modulo, minimum, maximum, absolute, sign, step
 
     var code: Int32 {
       switch self {
@@ -105,6 +105,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
       case .maximum: FloatExpressionOperator.idMax
       case .absolute: FloatExpressionOperator.idAbs
       case .sign: FloatExpressionOperator.idSign
+      case .step: FloatExpressionOperator.idStep
       }
     }
   }
@@ -166,19 +167,58 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     return RemoteFloat(node: .unary(.sign, node))
   }
 
-  // Comparisons the player evaluates, as a ``RemoteBool``: `RemoteFloat(.hour) < 12`. Each is the
-  // sign of the difference, read through its integer view. There is no `==` on floats, as there
-  // is none a float's rounding makes reliable.
+  // Comparisons the player evaluates, as a ``RemoteBool``: `RemoteFloat(.hour) < 12`. They are
+  // IEEE 754: any comparison with NaN is false. There is no `==` on floats, as there is none a
+  // float's rounding makes reliable.
 
+  /// `rhs lhs STEP`: STEP is 1 when its first operand is greater, so NaN gives 0
+  /// (FloatRpnLowering.kt:729-737 at be1fd5a015b8).
   public static func < (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
-    if let left = lhs.constant, let right = rhs.constant { return RemoteBool(left < right) }
-    // 1 when `rhs - lhs` is positive, else 0.
-    return RemoteBool(int: RemoteInt(truncating: .max((rhs - lhs).sign(), 0)))
+    if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 < $1 }) { return folded }
+    return rhs.isGreater(than: lhs)
   }
 
-  public static func > (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs < lhs }
-  public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { !(lhs > rhs) }
-  public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { !(lhs < rhs) }
+  /// `lhs rhs STEP`.
+  public static func > (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
+    if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 > $1 }) { return folded }
+    return lhs.isGreater(than: rhs)
+  }
+
+  /// With a finite constant limit, `limit.nextUp lhs STEP`; otherwise `1 - STEP(lhs, rhs)` masked
+  /// to false for NaN, which AndroidX's `1 0 (lhs - rhs) IFELSE` reads as true.
+  public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
+    if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
+    if let limit = rhs.constant?.nextUp, limit.isFinite {
+      return RemoteFloat(limit).isGreater(than: lhs)
+    }
+    if let limit = lhs.constant?.nextDown, limit.isFinite {
+      return rhs.isGreater(than: RemoteFloat(limit))
+    }
+    let notNaN = (lhs.magnitude + rhs.magnitude).step(-1)
+    return RemoteBool(int: RemoteInt(truncating: (1 - lhs.step(rhs)) * notNaN))
+  }
+
+  public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }
+
+  /// The comparison when both are constants, or a strict one of a value with itself (false); a
+  /// non-strict one is false for NaN, so it is not folded.
+  private static func foldedOrdering(
+    _ lhs: RemoteFloat, _ rhs: RemoteFloat, isStrict: Bool, _ compare: (Float, Float) -> Bool
+  ) -> RemoteBool? {
+    if let left = lhs.constant, let right = rhs.constant { return RemoteBool(compare(left, right)) }
+    if isStrict, lhs.node == rhs.node { return RemoteBool(false) }
+    return nil
+  }
+
+  /// 1 when this is greater than `other`, else 0: STEP, read through its integer view.
+  private func isGreater(than other: RemoteFloat) -> RemoteBool {
+    RemoteBool(int: RemoteInt(truncating: step(other)))
+  }
+
+  /// STEP (AnimatedFloatExpression.java:1107): 1 when this is greater than `other`, else 0.
+  private func step(_ other: RemoteFloat) -> RemoteFloat {
+    RemoteFloat(node: .binary(.step, node, other.node))
+  }
 
   /// Whether this reads the size of the canvas being drawn.
   var readsCanvasSize: Bool { node.readsCanvasSize }

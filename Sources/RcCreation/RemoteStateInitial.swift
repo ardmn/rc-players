@@ -234,6 +234,11 @@ extension RemoteInt.Operator {
     case .maximum: max(lhs, rhs)
     case .absolute: RcIntegerArithmetic.magnitude(lhs)
     case .sign: RcIntegerArithmetic.sign(lhs)
+    case .and: lhs & rhs
+    case .or: lhs | rhs
+    case .xor: lhs ^ rhs
+    case .unsignedShiftRight:
+      Int32(bitPattern: UInt32(bitPattern: lhs) >> UInt32(rhs & Int32(RemoteInt.shiftMask)))
     }
   }
 }
@@ -253,6 +258,7 @@ extension RemoteFloat.Operator {
     case .maximum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.maximum(lhs, rhs)
     case .absolute: abs(lhs)
     case .sign: lhs.isNaN || lhs == 0 ? lhs : RcFloatArithmetic.sign(lhs)
+    case .step: lhs > rhs ? 1 : 0
     }
   }
 }

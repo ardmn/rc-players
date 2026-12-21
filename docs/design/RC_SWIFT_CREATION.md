@@ -234,8 +234,8 @@ name.
 - **A float is also an integer.** As AndroidX's `setFloat` publishes, every float has an integer
   view, truncated toward zero, and an integer reader (an `IntegerExpression`, a `StateLayout`
   index) names the float's id to read it. `RemoteInt(.weekday)`, `RemoteInt(truncating:)` and the
-  float comparisons are written that way; a float comparison is the sign of the difference,
-  clamped to 0 or 1. The native player publishes the views in wire order, as the reference does.
+  float comparisons are written that way; a float comparison is STEP (1 when the first operand is
+  greater), and `<=` and `>=` are false for NaN, as IEEE 754 says. The native player publishes the views in wire order, as the reference does.
 
 - **Constants fold.** Arithmetic on two constants is evaluated in Swift and costs the document
   nothing; adjacent constant text in an interpolation becomes one string.

@@ -1276,12 +1276,12 @@ package final class RemoteWriter {
     case .setBool(let variable, let value):
       return .valueIntegerChangeActionOperation(
         ValueIntegerChangeActionOperation(
-          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
+          targetValueId: try intID(RemoteBool.hostSlot(variable)), value: value ? 1 : 0))
     case .toggle(let variable):
       let current = RemoteBool(variable)
       return .valueIntegerExpressionChangeActionOperation(
         ValueIntegerExpressionChangeActionOperation(
-          targetValueId: Self.longID(try intID(current.int.node)),
+          targetValueId: Self.longID(try intID(RemoteBool.hostSlot(variable))),
           valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setDoubleTo(let variable, let value):
       return try floatChange(of: RemoteFloat(variable).node, to: value)

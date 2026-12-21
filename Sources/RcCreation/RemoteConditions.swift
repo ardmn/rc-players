@@ -54,6 +54,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   /// The `IntegerExpression` operators this API writes.
   enum Operator: Hashable, Sendable {
     case add, subtract, multiply, divide, remainder, minimum, maximum, absolute, sign
+    case and, or, xor, unsignedShiftRight
 
     /// The operator's word in an expression, `IntegerExpressionOperator.offset` included.
     var code: Int32 {
@@ -67,6 +68,10 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
       case .maximum: IntegerExpressionOperator.iMax
       case .absolute: IntegerExpressionOperator.iAbs
       case .sign: IntegerExpressionOperator.iSign
+      case .and: IntegerExpressionOperator.iAnd
+      case .or: IntegerExpressionOperator.iOr
+      case .xor: IntegerExpressionOperator.iXor
+      case .unsignedShiftRight: IntegerExpressionOperator.iUshr
       }
     }
 
@@ -85,9 +90,21 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
       case .maximum: Swift.max(lhs, rhs)
       case .absolute: lhs == .min ? .max : Swift.abs(lhs)
       case .sign: lhs.signum()
+      case .and: lhs & rhs
+      case .or: lhs | rhs
+      case .xor: lhs ^ rhs
+      case .unsignedShiftRight:
+        Int(
+          UInt32(truncatingIfNeeded: lhs) >> UInt32(truncatingIfNeeded: rhs & RemoteInt.shiftMask))
       }
     }
   }
+
+  /// Java's `>>>` and `<<` use the low five bits of the shift distance.
+  static let shiftMask = 31
+
+  /// The shift that moves an Int32's sign bit to bit 0.
+  private static let signBitShift = 31
 
   let node: Node
 
@@ -167,25 +184,65 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     RemoteBool(int: (lhs - rhs).signum().magnitude)
   }
 
-  // Ordering is the sign of the difference, so it holds while the difference fits in 32 bits:
-  // values within ±1 073 741 823 of each other always compare correctly.
+  // Ordered comparisons follow AndroidX's overflow-free lowering (IntRpnLowering.kt:563-578,
+  // 607-688 at be1fd5a015b8): `min`/`max` xor an operand, so no difference is ever formed.
 
   public static func < (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
-    // 1 when `rhs - lhs` is positive, else 0.
-    RemoteBool(int: .max((rhs - lhs).signum(), 0))
+    if let folded = foldedOrdering(lhs, rhs, { $0 < $1 }) { return folded }
+    if rhs.node == .constant(0) { return RemoteBool(int: lhs.signBit) }
+    return RemoteBool(int: lhs.orderedFlag(rhs, strictlyLess: true))
   }
 
-  public static func > (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool { rhs < lhs }
+  public static func > (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
+    if let folded = foldedOrdering(lhs, rhs, { $0 > $1 }) { return folded }
+    if lhs.node == .constant(0) { return RemoteBool(int: rhs.signBit) }
+    return RemoteBool(int: lhs.orderedFlag(rhs, strictlyLess: false))
+  }
+
   public static func <= (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool { !(lhs > rhs) }
   public static func >= (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool { !(lhs < rhs) }
 
-  private static func fold(_ operation: Operator, _ lhs: RemoteInt, _ rhs: RemoteInt) -> RemoteInt {
+  /// The comparison when both are constants or one value (IntMathPeepholes.kt:369-381 at
+  /// be1fd5a015b8: a strict comparison of a value with itself is false), else `nil`.
+  private static func foldedOrdering(
+    _ lhs: RemoteInt, _ rhs: RemoteInt, _ compare: (Int, Int) -> Bool
+  ) -> RemoteBool? {
+    if case .constant(let left) = lhs.node, case .constant(let right) = rhs.node {
+      return RemoteBool(compare(left, right))
+    }
+    return lhs.node == rhs.node ? RemoteBool(false) : nil
+  }
+
+  /// 1 when negative, else 0: the sign bit (IntRpnLowering.kt:578).
+  private var signBit: RemoteInt {
+    Self.fold(.unsignedShiftRight, self, RemoteInt(Self.signBitShift))
+  }
+
+  /// 1 when `self < other` (`strictlyLess`) or `self > other`, else 0: the smaller (larger) value
+  /// differs from the duplicated operand exactly then (IntRpnLowering.kt:654-686).
+  private func orderedFlag(_ other: RemoteInt, strictlyLess: Bool) -> RemoteInt {
+    let isLeftConstant = node.isConstant && !other.node.isConstant
+    let duplicated = isLeftConstant ? self : other
+    let pick = strictlyLess != isLeftConstant ? Self.min : Self.max
+    return Self.fold(.xor, pick(self, other), duplicated).signum().magnitude
+  }
+
+  fileprivate static func fold(_ operation: Operator, _ lhs: RemoteInt, _ rhs: RemoteInt)
+    -> RemoteInt
+  {
     if case .constant(let left) = lhs.node, case .constant(let right) = rhs.node,
       let result = operation.evaluate(left, right)
     {
       return RemoteInt(node: .constant(result))
     }
     return RemoteInt(node: .binary(operation, lhs.node, rhs.node))
+  }
+}
+
+extension RemoteInt.Node {
+  var isConstant: Bool {
+    if case .constant = self { return true }
+    return false
   }
 }
 
@@ -215,22 +272,49 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   public init(_ value: Bool) { int = RemoteInt(value ? 1 : 0) }
   public init(booleanLiteral value: Bool) { self.init(value) }
 
-  /// The variable's live value.
+  /// The variable's live value: 0 is false and any other value true, so it is read as 0 or 1 once
+  /// here (RemoteBoolean.kt:214-224), and every operator and reader sees only 0 or 1.
   public init(_ variable: RemoteVariable<Bool>) {
-    int = RemoteInt(
-      node: .variable(name: variable.name, declaration: .bool(variable.defaultValue)))
+    int = RemoteInt(node: Self.hostSlot(variable)).signum().magnitude
   }
 
+  /// The variable as the host writes it, the target of a write, never read as a condition.
+  static func hostSlot(_ variable: RemoteVariable<Bool>) -> RemoteInt.Node {
+    .variable(name: variable.name, declaration: .bool(variable.defaultValue))
+  }
+
+  /// `operand 1 XOR` (RemoteBoolean.kt:301-311); a second `!` cancels it (BooleanPeepholes.kt:163).
   public static prefix func ! (operand: RemoteBool) -> RemoteBool {
-    RemoteBool(int: 1 - operand.int)
+    if case .binary(.xor, let inner, .constant(Self.trueValue)) = operand.int.node {
+      return RemoteBool(int: RemoteInt(node: inner))
+    }
+    return RemoteBool(int: RemoteInt.fold(.xor, operand.int, RemoteInt(Self.trueValue)))
   }
 
+  /// `lhs rhs AND`; the folds are BooleanPeepholes.kt:598-640 at be1fd5a015b8.
   public static func && (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
-    RemoteBool(int: .min(lhs.int, rhs.int))
+    if lhs.isConstant(false) || rhs.isConstant(false) || lhs.isComplement(of: rhs) { return false }
+    if lhs.isConstant(true) || lhs.int.node == rhs.int.node { return rhs }
+    if rhs.isConstant(true) { return lhs }
+    return RemoteBool(int: RemoteInt.fold(.and, lhs.int, rhs.int))
   }
 
+  /// `lhs rhs OR`; the folds are BooleanPeepholes.kt:598-640 at be1fd5a015b8.
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
-    RemoteBool(int: .max(lhs.int, rhs.int))
+    if lhs.isConstant(true) || rhs.isConstant(true) || lhs.isComplement(of: rhs) { return true }
+    if lhs.isConstant(false) || lhs.int.node == rhs.int.node { return rhs }
+    if rhs.isConstant(false) { return lhs }
+    return RemoteBool(int: RemoteInt.fold(.or, lhs.int, rhs.int))
+  }
+
+  private static let trueValue = 1
+
+  private func isConstant(_ value: Bool) -> Bool {
+    int.node == .constant(value ? Self.trueValue : 0)
+  }
+
+  private func isComplement(of other: RemoteBool) -> Bool {
+    (!self).int.node == other.int.node || (!other).int.node == int.node
   }
 }
 
