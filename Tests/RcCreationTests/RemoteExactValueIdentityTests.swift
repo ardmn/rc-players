@@ -31,6 +31,7 @@ import Testing
   private static let hostTextDefault = "n"
   private static let labelName = "label"
   private static let firstTapLabel = "a"
+  private static let sharedSuffix = "a"
   private static let secondTapLabel = "b"
 
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
@@ -38,7 +39,7 @@ import Testing
   }
 
   private func shownBytes(_ session: NativeSwiftDocumentSession) throws -> [[UInt8]] {
-    try session.shownTexts().map { Array($0.utf8) }
+    try session.allNodeTexts().map { Array($0.utf8) }
   }
 
   private func operations(_ document: RemoteDocument) throws -> [WireOperation] {
@@ -57,7 +58,7 @@ import Testing
     return bytes
   }
 
-  /// Shows `dividedByPositiveZero` over `dividedByNegativeZero`, clamped to the range.
+  /// Shows the host float divided by `positiveZero`, then by `negativeZero`, each clamped to the range.
   private func infinitiesDocument(
     positiveZero: RemoteFloat, negativeZero: RemoteFloat
   ) -> RemoteDocument {
@@ -75,16 +76,16 @@ import Testing
       positiveZero: RemoteFloat(0.0), negativeZero: RemoteFloat(-0.0))
     let session = try open(document)
 
-    #expect(try session.shownTexts() == [Self.clampedPositive, Self.clampedNegative])
+    #expect(try session.allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
     #expect(session.setFloat(Float(Self.hostNegative), for: Self.hostFloatName))
-    #expect(try session.shownTexts() == [Self.clampedNegative, Self.clampedPositive])
+    #expect(try session.allNodeTexts() == [Self.clampedNegative, Self.clampedPositive])
   }
 
   @Test func theNegatedZeroConstantDividesAsMinusZero() throws {
     let document = infinitiesDocument(
       positiveZero: RemoteFloat(0.0), negativeZero: -RemoteFloat(0.0))
 
-    #expect(try open(document).shownTexts() == [Self.clampedPositive, Self.clampedNegative])
+    #expect(try open(document).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
   }
 
   @Test func canonicallyEqualTextsWithDifferentBytesAreTwoTextsEachPlayedAsWritten() throws {
@@ -102,7 +103,7 @@ import Testing
       try shownBytes(open(document)) == [Self.composedAccentBytes, Self.decomposedAccentBytes])
   }
 
-  @Test func floatsWithZeroOfEitherSignAreDifferentAndHashApart() {
+  @Test func floatsWithZeroOfEitherSignAreDifferentSetMembers() {
     let positiveZero = RemoteFloat(0.0)
     let negativeZero = RemoteFloat(-0.0)
 
@@ -110,7 +111,7 @@ import Testing
     #expect(Set([positiveZero, negativeZero]).count == 2)
   }
 
-  @Test func textsWithCanonicallyEqualButDifferentBytesAreDifferentAndHashApart() {
+  @Test func textsWithCanonicallyEqualButDifferentBytesAreDifferentSetMembers() {
     let composed = RemoteString(Self.composedAccent)
     let decomposed = RemoteString(Self.decomposedAccent)
 
@@ -161,6 +162,24 @@ import Testing
   private static let nanPayloadBits: UInt32 = 0x7FC0_0001
   private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
 
+  /// Far under the 1 MB text, over what hashing and the allocator's own bookkeeping may take.
+  private static let copyBudgetBytes = 64 * 1024
+  private static let megabyte = 1 << 20
+
+  #if canImport(Darwin)
+    @Test func hashingAMegabyteTextAllocatesNoCopyOfIt() throws {
+      let value = ByteExactText(String(repeating: "a", count: Self.megabyte))
+      var hasher = Hasher()
+
+      let largestAllocation = try AllocationRecorder.largestAllocation {
+        value.hash(into: &hasher)
+        _ = hasher.finalize()
+      }
+
+      #expect(largestAllocation < Self.copyBudgetBytes)
+    }
+  #endif
+
   @Test func floatsWithTheSameNaNBitsAreEqualAndHashEqual() {
     let first = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
     let second = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
@@ -199,12 +218,12 @@ import Testing
     let name = RemoteString(RemoteVariable(Self.hostTextName, default: Self.hostTextDefault))
     let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
-        RemoteText("\(name)\(Self.composedAccent)" + "a")
-        RemoteText("\(name)\(Self.decomposedAccent)" + "a")
+        RemoteText("\(name)\(Self.composedAccent)" + Self.sharedSuffix)
+        RemoteText("\(name)\(Self.decomposedAccent)" + Self.sharedSuffix)
       }
     }
     let nameBytes = Array(Self.hostTextDefault.utf8)
-    let suffix = Array("a".utf8)
+    let suffix = Array(Self.sharedSuffix.utf8)
 
     #expect(
       try shownBytes(open(document)) == [
@@ -213,3 +232,31 @@ import Testing
       ])
   }
 }
+
+#if canImport(Darwin)
+  /// Records the largest `malloc` made by the calling thread through libmalloc's `malloc_logger`
+  /// hook (`malloc/malloc_private.h`), which sees every allocation, even one freed at once.
+  private enum AllocationRecorder {
+    fileprivate static let allocationFlag: UInt32 = 2
+    nonisolated(unsafe) fileprivate static var recordingThread: pthread_t?
+    nonisolated(unsafe) fileprivate static var largest = 0
+
+    static func largestAllocation(during body: () -> Void) throws -> Int {
+      typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+      let hook = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger"))
+      let slot = hook.assumingMemoryBound(to: Logger?.self)
+      largest = 0
+      recordingThread = pthread_self()
+      slot.pointee = { type, _, size, _, _, _ in
+        if type & AllocationRecorder.allocationFlag != 0,
+          pthread_equal(pthread_self(), AllocationRecorder.recordingThread) != 0
+        {
+          AllocationRecorder.largest = max(AllocationRecorder.largest, Int(size))
+        }
+      }
+      body()
+      slot.pointee = nil
+      return largest
+    }
+  }
+#endif

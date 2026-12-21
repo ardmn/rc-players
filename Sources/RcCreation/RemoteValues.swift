@@ -454,6 +454,9 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
 
   func hash(into hasher: inout Hasher) {
     hasher.combine(text.utf8.count)
-    Array(text.utf8).withUnsafeBytes { hasher.combine(bytes: $0) }
+    let hashedInPlace: Void? = text.utf8.withContiguousStorageIfAvailable {
+      hasher.combine(bytes: UnsafeRawBufferPointer($0))
+    }
+    if hashedInPlace == nil { for byte in text.utf8 { hasher.combine(byte) } }
   }
 }

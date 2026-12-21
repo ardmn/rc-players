@@ -3,7 +3,7 @@
 extension NativeSwiftDocumentSession {
   /// The texts of every node in the snapshot, parents before children, nodes that are gone
   /// (not shown) included.
-  func shownTexts() throws -> [String] {
+  func allNodeTexts() throws -> [String] {
     func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
       [node] + node.children.flatMap(flatten)
     }

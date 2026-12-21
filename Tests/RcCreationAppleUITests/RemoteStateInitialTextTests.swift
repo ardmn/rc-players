@@ -141,8 +141,8 @@
     @Test func initialTextsWithDifferentBytesKeepTheirOwnBytes() throws {
       let document = RemoteDocument.stateTestScreen {
         RemoteVStack {
-          LiteralTitle(SpellingOrder.composed)
-          LiteralTitle(SpellingOrder.decomposed)
+          SeededTitle(RemoteString(SpellingOrder.composed))
+          SeededTitle(RemoteString(SpellingOrder.decomposed))
         }
       }
 
@@ -152,15 +152,6 @@
         texts.map { Array($0.utf8) }
           == [SpellingOrder.composed, SpellingOrder.decomposed].map { Array($0.utf8) })
     }
-  }
-
-  /// A state whose initial text is the literal it is declared with.
-  private struct LiteralTitle: RemoteView {
-    @RemoteState private var title: RemoteString
-
-    init(_ initial: String) { _title = RemoteState(wrappedValue: RemoteString(initial)) }
-
-    var body: some RemoteView { RemoteText(title) }
   }
 
   /// A title state joining two host texts.

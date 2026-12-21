@@ -21,10 +21,10 @@ import Testing
       }
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    #expect(try session.shownTexts() == ["4 of 4", "3 items", "level 2", "7", "-36"])
+    #expect(try session.allNodeTexts() == ["4 of 4", "3 items", "level 2", "7", "-36"])
     #expect(session.setInteger(9, for: "count"))
     #expect(session.setFloat(-5.9, for: "level"))
-    #expect(try session.shownTexts() == ["10 of 4", "9 items", "level -5", "7", "-108"])
+    #expect(try session.allNodeTexts() == ["10 of 4", "9 items", "level -5", "7", "-108"])
   }
 
   @Test func anIntegerIsAFloatForArithmetic() throws {
@@ -33,7 +33,7 @@ import Testing
       RemoteText("\(RemoteFloat(RemoteInt(count)) / 2, decimals: 1)")
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    #expect(try session.shownTexts() == ["1.5"])
+    #expect(try session.allNodeTexts() == ["1.5"])
   }
 
   /// An integer view of a canvas's size is that canvas's, as the float it truncates is.
@@ -67,6 +67,6 @@ import Testing
       RemoteText("\(count)")
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    #expect(try session.shownTexts() == ["1000000000"])
+    #expect(try session.allNodeTexts() == ["1000000000"])
   }
 }

@@ -281,8 +281,8 @@ package final class RemoteWriter {
     if let id = stringIDs[value.node] { return id }
     let id: Int32
     switch value.node {
-    case .constant(let literal):
-      return textID(literal)
+    case .constant:
+      preconditionFailure("constants return above")
     case .state(let slot):
       return try stateID(slot)
     case .variable(let name, let defaultValue):
