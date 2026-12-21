@@ -470,14 +470,18 @@ import Testing
     #expect((RemoteFloat(1.5) < 2) == RemoteBool(true))
   }
 
-  /// AndroidX's `MAX_SAFE_FLOAT_ARRAY` (FloatRpnLowering.kt:40 at be1fd5a015b8).
-  private static let androidxMaxSafeFloatArray = 30
-  /// A sum of n variables takes 2n - 1 words, so 16 take 31: one over the limit above.
-  private static let termsOverTheLimit = 16
+  /// A sum of n variables takes 2n - 1 words, so 17 take 33: one over the wire limit.
+  private static let termsOverTheLimit = 17
 
-  /// A sum one word over the inline limit is written with its operands by id
-  /// (FloatRpnLowering.kt:922).
-  @Test func aFloatExpressionOneWordOverTheInlineLimitIsSplit() throws {
+  /// The words of each float expression a document declares.
+  private func floatExpressionWordCounts(_ document: RemoteDocument) throws -> [Int] {
+    try operations(document).compactMap { operation -> Int? in
+      if case .floatExpression(let expression) = operation { expression.expression.count } else { nil }
+    }
+  }
+
+  /// A sum one word over the wire limit is written with its operands by id.
+  @Test func aFloatExpressionOneWordOverTheWireLimitIsSplit() throws {
     let terms = (0..<Self.termsOverTheLimit).map {
       RemoteFloat(RemoteVariable("term\($0)", default: 1.0))
     }
@@ -486,15 +490,56 @@ import Testing
       RemoteVStack { RemoteColor.blue.frame(width: sum, height: 20) }
     }
 
-    let words = try operations(document).compactMap { operation -> Int? in
-      if case .floatExpression(let expression) = operation {
-        expression.expression.count
-      } else {
-        nil
-      }
-    }
+    let words = try floatExpressionWordCounts(document)
 
-    #expect(words.max().map { $0 <= Self.androidxMaxSafeFloatArray } == true)
+    #expect(words.max().map { $0 <= WireLimits.maxExpressionSize } == true)
+    #expect(words.count > 1)
+  }
+
+  /// `min(a / d + t0 + ... , bound)`, with `additions` terms and optionally an outer `abs`: with
+  /// d = 0 the sum passes through infinity, and the bound is the result.
+  private static let additionsForThirtyOneWords = 13
+  private static let additionsForThirtyThreeWords = 14
+  private static let boundOfTheSum: Float = 7
+
+  private func documentOfAnInfiniteIntermediate(additions: Int, wrapsInAbs: Bool) -> RemoteDocument
+  {
+    let sum = (0..<additions).reduce(
+      RemoteFloat(RemoteVariable("numerator", default: 1.0))
+        / RemoteFloat(RemoteVariable("divisor", default: 0.0))
+    ) { sum, index in sum + RemoteFloat(RemoteVariable("term\(index)", default: 0.0)) }
+    let bounded = RemoteFloat.min(sum, RemoteFloat(Double(Self.boundOfTheSum)))
+    let value = wrapsInAbs ? bounded.magnitude : bounded
+    return RemoteDocument(width: 100, height: 100) {
+      RemoteVStack { RemoteText("\(value, decimals: 0)") }
+    }
+  }
+
+  @Test(arguments: [
+    (Self.additionsForThirtyOneWords, false, 31), (Self.additionsForThirtyOneWords, true, 32),
+  ])
+  func aFloatExpressionWithinTheWireLimitStaysInlineAndPlaysAnInfiniteIntermediate(
+    additions: Int, wrapsInAbs: Bool, words: Int
+  ) throws {
+    let document = documentOfAnInfiniteIntermediate(additions: additions, wrapsInAbs: wrapsInAbs)
+
+    let wordCounts = try floatExpressionWordCounts(document)
+    let session = try open(document)
+
+    #expect(wordCounts.contains(words))
+    #expect(
+      try components(try session.snapshot().root).first.flatMap { components($0).first?.text?.value }
+        == "7")
+  }
+
+  @Test func aFloatExpressionOverTheWireLimitIsSplit() throws {
+    let document = documentOfAnInfiniteIntermediate(
+      additions: Self.additionsForThirtyThreeWords, wrapsInAbs: false)
+
+    let wordCounts = try floatExpressionWordCounts(document)
+
+    #expect(wordCounts.count > 1)
+    #expect(wordCounts.max().map { $0 <= WireLimits.maxExpressionSize } == true)
   }
 
   /// An action can copy a variable or a system value: its source is written as an expression,
