@@ -115,25 +115,29 @@ import Testing
       declaredNames: try DeclaredVariableNames.names(in: document.encode()))
   }
 
-  /// Writes each value; a name the document declares must accept it. A name a fold removed from
-  /// the document is not declared, so the player does not know it and nothing is asserted.
-  private func apply(_ writes: [HostWrite], to session: HostedCondition) {
+  /// Writes each value. The player accepts a write to a name the document declares and refuses
+  /// one to any other, so a name is accepted unless the cell lists it in `foldedAway`: the names
+  /// its condition folds out of the document.
+  private func apply(
+    _ writes: [HostWrite], foldedAway: Set<String> = [], to session: HostedCondition
+  ) {
     for write in writes {
-      switch write {
-      case .integer(let name, let hostInt):
-        let isAccepted = session.player.setInteger(hostInt, for: name)
-        #expect(isAccepted || !session.declaredNames.contains(name), "\(write.testDescription)")
-      case .float(let name, let hostFloat):
-        let isAccepted = session.player.setFloat(hostFloat, for: name)
-        #expect(isAccepted || !session.declaredNames.contains(name), "\(write.testDescription)")
-      }
+      let (name, isAccepted) =
+        switch write {
+        case .integer(let name, let hostInt): (name, session.player.setInteger(hostInt, for: name))
+        case .float(let name, let hostFloat): (name, session.player.setFloat(hostFloat, for: name))
+        }
+      #expect(isAccepted == !foldedAway.contains(name), "\(write.testDescription)")
+      #expect(session.declaredNames.contains(name) != foldedAway.contains(name), "\(name)")
     }
   }
 
   /// The texts every reader of `condition` shows after the host writes `writes`.
-  private func shown(_ condition: RemoteBool, after writes: [HostWrite]) throws -> [String] {
+  private func shown(
+    _ condition: RemoteBool, after writes: [HostWrite], foldedAway: Set<String> = []
+  ) throws -> [String] {
     let session = try session(showing: condition)
-    apply(writes, to: session)
+    apply(writes, foldedAway: foldedAway, to: session)
     return try session.player.shownTexts()
   }
 
@@ -149,6 +153,8 @@ import Testing
     let holds: @Sendable (Bool, Bool) -> Bool
     /// Whether the condition reads `b`; the player only knows the variables a document reads.
     var readsB = false
+    /// Whether the condition is constant whatever `a` is, so it folds `a` out of the document.
+    var foldsAwayA = false
     var testDescription: String { name }
   }
 
@@ -163,18 +169,18 @@ import Testing
       name: "!(a || b)", build: { a, b in !(a || b) }, holds: { a, b in !(a || b) }, readsB: true),
     BoolRule(name: "a && true", build: { a, _ in a && RemoteBool(true) }, holds: { a, _ in a }),
     BoolRule(
-      name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false }),
-    BoolRule(name: "a || true", build: { a, _ in a || RemoteBool(true) }, holds: { _, _ in true }),
+      name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false }, foldsAwayA: true),
+    BoolRule(name: "a || true", build: { a, _ in a || RemoteBool(true) }, holds: { _, _ in true }, foldsAwayA: true),
     BoolRule(name: "a || false", build: { a, _ in a || RemoteBool(false) }, holds: { a, _ in a }),
     BoolRule(name: "true && a", build: { a, _ in RemoteBool(true) && a }, holds: { a, _ in a }),
     BoolRule(
-      name: "false && a", build: { a, _ in RemoteBool(false) && a }, holds: { _, _ in false }),
-    BoolRule(name: "true || a", build: { a, _ in RemoteBool(true) || a }, holds: { _, _ in true }),
+      name: "false && a", build: { a, _ in RemoteBool(false) && a }, holds: { _, _ in false }, foldsAwayA: true),
+    BoolRule(name: "true || a", build: { a, _ in RemoteBool(true) || a }, holds: { _, _ in true }, foldsAwayA: true),
     BoolRule(name: "false || a", build: { a, _ in RemoteBool(false) || a }, holds: { a, _ in a }),
     BoolRule(name: "a && a", build: { a, _ in a && a }, holds: { a, _ in a }),
     BoolRule(name: "a || a", build: { a, _ in a || a }, holds: { a, _ in a }),
-    BoolRule(name: "a && !a", build: { a, _ in a && !a }, holds: { _, _ in false }),
-    BoolRule(name: "a || !a", build: { a, _ in a || !a }, holds: { _, _ in true }),
+    BoolRule(name: "a && !a", build: { a, _ in a && !a }, holds: { _, _ in false }, foldsAwayA: true),
+    BoolRule(name: "a || !a", build: { a, _ in a || !a }, holds: { _, _ in true }, foldsAwayA: true),
   ]
 
   /// Every pair of host Bools.
@@ -196,7 +202,8 @@ import Testing
       [HostWrite.integer(boolA.name, hostA)]
       + (rule.readsB ? [HostWrite.integer(boolB.name, hostB)] : [])
 
-    let texts = try shown(condition, after: hostWrites)
+    let texts = try shown(
+      condition, after: hostWrites, foldedAway: rule.foldsAwayA ? [boolA.name] : [])
 
     #expect(texts == expectedTexts(rule.holds(hostA == Self.oneHostInt, hostB == Self.oneHostInt)))
   }
@@ -208,6 +215,8 @@ import Testing
     let name: String
     let build: @Sendable (RemoteBool) -> RemoteBool
     let holds: Bool
+    /// Whether the condition is constant whatever `b` is, so it folds `b` out of the document.
+    var foldsAwayB = false
     var testDescription: String { name }
   }
 
@@ -216,19 +225,21 @@ import Testing
     NonZeroRule(name: "!b", build: { !$0 }, holds: false),
     NonZeroRule(name: "!!b", build: { !(!$0) }, holds: true),
     NonZeroRule(name: "b && true", build: { $0 && RemoteBool(true) }, holds: true),
-    NonZeroRule(name: "b && false", build: { $0 && RemoteBool(false) }, holds: false),
+    NonZeroRule(name: "b && false", build: { $0 && RemoteBool(false) }, holds: false, foldsAwayB: true),
     NonZeroRule(name: "b || false", build: { $0 || RemoteBool(false) }, holds: true),
-    NonZeroRule(name: "b || true", build: { $0 || RemoteBool(true) }, holds: true),
+    NonZeroRule(name: "b || true", build: { $0 || RemoteBool(true) }, holds: true, foldsAwayB: true),
     NonZeroRule(name: "b && b", build: { $0 && $0 }, holds: true),
-    NonZeroRule(name: "b || !b", build: { $0 || !$0 }, holds: true),
-    NonZeroRule(name: "b && !b", build: { $0 && !$0 }, holds: false),
+    NonZeroRule(name: "b || !b", build: { $0 || !$0 }, holds: true, foldsAwayB: true),
+    NonZeroRule(name: "b && !b", build: { $0 && !$0 }, holds: false, foldsAwayB: true),
   ]
 
   @Test(arguments: nonZeroRules, nonZeroHostInts)
   func aHostIntThatIsNotZeroInABoolNameReadsAsTrue(rule: NonZeroRule, hostInt: Int) throws {
     let condition = rule.build(a)
 
-    let texts = try shown(condition, after: [.integer(boolA.name, hostInt)])
+    let texts = try shown(
+      condition, after: [.integer(boolA.name, hostInt)],
+      foldedAway: rule.foldsAwayB ? [boolA.name] : [])
 
     #expect(texts == expectedTexts(rule.holds))
   }
@@ -341,7 +352,7 @@ import Testing
     let session = try session(showing: rule.build(x, x))
 
     for hostX in Self.hostInts {
-      apply([.integer(intX.name, hostX)], to: session)
+      apply([.integer(intX.name, hostX)], foldedAway: [intX.name], to: session)
       #expect(
         try session.player.shownTexts() == expectedTexts(rule.holds(hostX, hostX)),
         "x \(rule.name) x with x=\(hostX)")
@@ -352,7 +363,7 @@ import Testing
   func anIntEqualToItselfIsFoldedToTrueWithoutAnExpression(hostX: Int) throws {
     let session = try session(showing: x == x)
 
-    apply([.integer(intX.name, hostX)], to: session)
+    apply([.integer(intX.name, hostX)], foldedAway: [intX.name], to: session)
 
     #expect(!session.declaredNames.contains(intX.name))
     #expect(try session.player.shownTexts() == expectedTexts(true), "x=\(hostX)")
@@ -362,7 +373,7 @@ import Testing
   func anIntNotEqualToItselfIsFoldedToFalseWithoutAnExpression(hostX: Int) throws {
     let session = try session(showing: x != x)
 
-    apply([.integer(intX.name, hostX)], to: session)
+    apply([.integer(intX.name, hostX)], foldedAway: [intX.name], to: session)
 
     #expect(!session.declaredNames.contains(intX.name))
     #expect(try session.player.shownTexts() == expectedTexts(false), "x=\(hostX)")
@@ -391,6 +402,10 @@ import Testing
     let build: @Sendable (RemoteFloat, RemoteFloat) -> RemoteBool
     let holds: @Sendable (Float, Float) -> Bool
     var testDescription: String { name }
+    var isLess: Bool { name == "<" }
+    var isGreater: Bool { name == ">" }
+    /// Whether a variable compared with itself folds to false: only the strict comparisons.
+    var isStrict: Bool { isLess || isGreater }
   }
 
   private static let floatRules: [FloatRule] = [
@@ -399,6 +414,18 @@ import Testing
     FloatRule(name: ">", build: { $0 > $1 }, holds: { $0 > $1 }),
     FloatRule(name: ">=", build: { $0 >= $1 }, holds: { $0 >= $1 }),
   ]
+
+  /// The names of the host float operand `f`, which a fold of a comparison on it removes.
+  private var hostFloatNames: Set<String> { [floatF.name, divisorF.name] }
+
+  /// Whether `f OP constant` (or `constant OP f` when `variableIsLeft` is false) is false for
+  /// every `f`: a NaN constant, or a strict comparison past the end of the float line. The
+  /// document then holds the constant false and no `f`.
+  private func neverHolds(_ rule: FloatRule, variableIsLeft: Bool, constant: Float) -> Bool {
+    let (variableBelow, variableAbove) = variableIsLeft ? (rule.isLess, rule.isGreater) : (rule.isGreater, rule.isLess)
+    return constant.isNaN || (variableBelow && constant == -.infinity)
+      || (variableAbove && constant == .infinity)
+  }
 
   private func floatHosts(around constant: Float) -> [Float] {
     [constant, constant.nextUp, constant.nextDown] + Self.hostFloats
@@ -421,8 +448,9 @@ import Testing
   @Test(arguments: floatRules, constantFloats)
   func floatComparisonOfAVariableWithAConstantFollowsIEEE(rule: FloatRule, constant: Float) throws {
     let session = try session(showing: rule.build(f, RemoteFloat(Double(constant))))
+    let foldedAway = neverHolds(rule, variableIsLeft: true, constant: constant) ? hostFloatNames : []
     for hostF in floatHosts(around: constant) {
-      apply(writes(hostF), to: session)
+      apply(writes(hostF), foldedAway: foldedAway, to: session)
       #expect(
         try session.player.shownTexts() == expectedTexts(rule.holds(hostF, constant)),
         "f \(rule.name) \(constant) with f=\(hostF)")
@@ -432,8 +460,10 @@ import Testing
   @Test(arguments: floatRules, constantFloats)
   func floatComparisonOfAConstantWithAVariableFollowsIEEE(rule: FloatRule, constant: Float) throws {
     let session = try session(showing: rule.build(RemoteFloat(Double(constant)), f))
+    let foldedAway =
+      neverHolds(rule, variableIsLeft: false, constant: constant) ? hostFloatNames : []
     for hostF in floatHosts(around: constant) {
-      apply(writes(hostF), to: session)
+      apply(writes(hostF), foldedAway: foldedAway, to: session)
       #expect(
         try session.player.shownTexts() == expectedTexts(rule.holds(constant, hostF)),
         "\(constant) \(rule.name) f with f=\(hostF)")
@@ -443,9 +473,10 @@ import Testing
   @Test(arguments: floatRules)
   func floatComparisonOfAVariableWithItselfFollowsIEEE(rule: FloatRule) throws {
     let session = try session(showing: rule.build(f, f))
+    let foldedAway = rule.isStrict ? hostFloatNames : []
 
     for hostF in Self.hostFloats {
-      apply(writes(hostF), to: session)
+      apply(writes(hostF), foldedAway: foldedAway, to: session)
       #expect(
         try session.player.shownTexts() == expectedTexts(rule.holds(hostF, hostF)),
         "f \(rule.name) f with f=\(hostF)")
@@ -499,7 +530,7 @@ import Testing
   private static let finiteHostFloats: [Float] = [-2, 0, 1]
 
   private func expectIEEEResults(
-    of rule: FloatRule, leftWords: Int, rightWords: Int,
+    of rule: FloatRule, leftWords: Int, rightWords: Int, foldedAway: Set<String> = [],
     sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
     let left = operand(floatF, over: divisorF, words: leftWords, padding: "leftPad")
@@ -508,7 +539,7 @@ import Testing
 
     for hostF in hostValues(words: leftWords) {
       for hostG in hostValues(words: rightWords) {
-        apply(writes(hostF) + writes(hostG, toG: true), to: session)
+        apply(writes(hostF) + writes(hostG, toG: true), foldedAway: foldedAway, to: session)
         #expect(
           try session.player.shownTexts()
             == expectedTexts(
@@ -532,9 +563,11 @@ import Testing
 
   @Test(arguments: floatRules)
   func floatComparisonOfTheLongestSumOfOperandsFollowsIEEE(rule: FloatRule) throws {
+    // The right side is the one word `floatG`, so `divisorG` is not read.
     try expectIEEEResults(
       of: rule, leftWords: Self.longestSideOfNonStrict,
-      rightWords: Self.longestSumOfNonStrict - Self.longestSideOfNonStrict)
+      rightWords: Self.longestSumOfNonStrict - Self.longestSideOfNonStrict,
+      foldedAway: [divisorG.name])
   }
 
   /// `|a| -1 STEP` is the operand's words and three more.
