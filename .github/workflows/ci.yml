@@ -347,6 +347,7 @@ jobs:
               Sources/RcNativePlayerCore \
               Sources/RcNumerics \
               Tests/RcNativePlayerCoreTests \
+              Tests/RcNativePlayerTestDocuments \
               Sources/RcCreation \
               Sources/RcSwiftRuntime \
               Tests/RcCreationTests \
