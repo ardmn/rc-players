@@ -207,9 +207,13 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      if words.count > Self.maxInlineExpressionWords {
-        words = []
-        try appendRPN(try readingOperandsByID(node), to: &words)
+      // AndroidX splits at 30 words; we split only past the wire limit, as the Swift player
+      // refuses a non-finite sub-expression (tracked separately).
+      words = try wordsWithinLimit(words, limit: WireLimits.maxExpressionSize) {
+        () throws(RemoteEncodingError) in
+        var split: [Float] = []
+        try appendRPN(try readingOperandsByID(node), to: &split)
+        return split
       }
       guard words.count <= WireLimits.maxExpressionSize else {
         throw RemoteEncodingError.expressionTooLong(
@@ -222,9 +226,12 @@ package final class RemoteWriter {
     return id
   }
 
-  /// The most words an expression is written with its operands inline: AndroidX's
-  /// `MAX_SAFE_FLOAT_ARRAY` (FloatRpnLowering.kt:40 at be1fd5a015b8).
-  static let maxInlineExpressionWords = 30
+  /// `inline` words, or the words `split` makes where `inline` is longer than `limit`.
+  private func wordsWithinLimit<Word>(
+    _ inline: [Word], limit: Int, split: () throws(RemoteEncodingError) -> [Word]
+  ) throws(RemoteEncodingError) -> [Word] {
+    inline.count > limit ? try split() : inline
+  }
 
   /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does.
   private func appendRPN(_ node: RemoteFloat.Node, to words: inout [Float])
@@ -382,7 +389,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) -> Int32 {
     var words: [(value: Int32, isReference: Bool)] = []
     try appendIntegerRPN(node, to: &words)
-    if words.count > Self.integerExpressionMaxWords { words = try split() }
+    words = try wordsWithinLimit(words, limit: Self.integerExpressionMaxWords, split: split)
     return declareIntegerWords(words)
   }
 

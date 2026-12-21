@@ -476,7 +476,11 @@ import Testing
   /// The words of each float expression a document declares.
   private func floatExpressionWordCounts(_ document: RemoteDocument) throws -> [Int] {
     try operations(document).compactMap { operation -> Int? in
-      if case .floatExpression(let expression) = operation { expression.expression.count } else { nil }
+      if case .floatExpression(let expression) = operation {
+        expression.expression.count
+      } else {
+        nil
+      }
     }
   }
 
@@ -528,7 +532,9 @@ import Testing
 
     #expect(wordCounts.contains(words))
     #expect(
-      try components(try session.snapshot().root).first.flatMap { components($0).first?.text?.value }
+      try components(try session.snapshot().root).first.flatMap {
+        components($0).first?.text?.value
+      }
         == "7")
   }
 

@@ -84,7 +84,8 @@ import Testing
     var document = try ourDocument()
     let boolRead = try #require(
       document.operations.lazy.compactMap { operation -> IntegerExpression? in
-        if case .integerExpression(let expression) = operation, expression.mask == Self.boolReadMask {
+        if case .integerExpression(let expression) = operation, expression.mask == Self.boolReadMask
+        {
           expression
         } else {
           nil
