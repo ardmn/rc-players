@@ -163,7 +163,8 @@ import Testing
   private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
 
   /// Far under the 1 MB text, over what hashing and the allocator's own bookkeeping may take.
-  private static let copyBudgetBytes = bytesPerKilobyte * 64
+  private static let copyBudgetBytes = bytesPerKilobyte * budgetKilobytes
+  private static let budgetKilobytes = 64
   private static let bytesPerKilobyte = 1_024
   private static let megabyte = bytesPerKilobyte * bytesPerKilobyte
 
