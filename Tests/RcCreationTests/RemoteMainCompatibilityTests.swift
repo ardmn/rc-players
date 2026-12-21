@@ -56,7 +56,7 @@ import Testing
       ]
 
       #expect(shownByLive == shownByRule, "\(document) with \(hostValues)")
-      // Main subtracts the Int operands in 32 bits, so it is held to the rule only elsewhere.
+      // Main subtracts the Int operands in 32 bits for the orderings, so it is held to the rule only elsewhere.
       if !comparison.isDifferenceOverflowing(hostValues.left, hostValues.right) {
         #expect(shownByMain == shownByRule, "\(document) with \(hostValues)")
       }
@@ -69,10 +69,12 @@ import Testing
     try comparison.isFloat
       ? PlayedDocument.shownTexts(
         of: document,
-        floats: [
-          comparison.leftName: Float(hostValues.left),
-          comparison.rightName: Float(hostValues.right),
-        ])
+        floats: comparison.hasConstantRight
+          ? [comparison.leftName: Float(hostValues.left)]
+          : [
+            comparison.leftName: Float(hostValues.left),
+            comparison.rightName: Float(hostValues.right),
+          ])
       : PlayedDocument.shownTexts(
         of: document,
         integers: [
@@ -356,14 +358,102 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
         AAN/////yf////XW1tbW1tbW
         """)),
     MainDocument(
+      "Int > between two host variables", .hostComparison(.intGreater),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAGJAAAAKgAAAAQAAAABTIwA\
+        AAArAAAAAokAAAArAAAABAAAAAFSkAAAACwAAAAvAAAABgAAACoAAAArAAEAAgABABQAAAAAAAEADmYAAAAtAAAA\
+        Am5vxAAAAC4AAAAAAAAAAP8AAAD/////UQAAAC8AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAw\
+        AAAAA3llc8j/////2f////7/////AAAAAQAAAAQAAAAsyf////3K/////P////8AAAABAAAABMn////70P////r/\
+        ////AAAALQAAAC7/gAAvAAAAAEPIAAD/////AAEABQAAAAN/////yf////nW1tbWyv////j/////AAAAAQAAAATJ\
+        ////99D////2/////wAAADAAAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf////8n////11tbW1tbW1g==
+        """)),
+    MainDocument(
+      "Int <= between two host variables", .hostComparison(.intAtMost),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAGJAAAAKgAAAAQAAAABTIwA\
+        AAArAAAAAokAAAArAAAABAAAAAFSkAAAACwAAADeAAAACAAAAAEAAAAqAAAAKwABAAIAAQAUAAAAAAABAA4AAQAC\
+        ZgAAAC0AAAACbm/EAAAALgAAAAAAAAAA/wAAAP////9RAAAALwAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/\
+        sQADZgAAADAAAAADeWVzyP/////Z/////v////8AAAABAAAABAAAACzJ/////cr////8/////wAAAAEAAAAEyf//\
+        //vQ////+v////8AAAAtAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8A\
+        AAABAAAABMn////30P////b/////AAAAMAAAAC7/gAAvAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW1tbW\
+        1tbW
+        """)),
+    MainDocument(
+      "Int == between two host variables", .hostComparison(.intEqual),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAGJAAAAKgAAAAQAAAABTIwA\
+        AAArAAAAAokAAAArAAAABAAAAAFSkAAAACwAAAB+AAAABwAAAAEAAAAqAAAAKwABAAIAAQAUAAEAEAABAAJmAAAA\
+        LQAAAAJub8QAAAAuAAAAAAAAAAD/AAAA/////1EAAAAvAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAANm\
+        AAAAMAAAAAN5ZXPI/////9n////+/////wAAAAEAAAAEAAAALMn////9yv////z/////AAAAAQAAAATJ////+9D/\
+        ///6/////wAAAC0AAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr////4/////wAAAAEA\
+        AAAEyf////fQ////9v////8AAAAwAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////9dbW1tbW1tY=
+        """)),
+    MainDocument(
+      "Int != between two host variables", .hostComparison(.intNotEqual),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAGJAAAAKgAAAAQAAAABTIwA\
+        AAArAAAAAokAAAArAAAABAAAAAFSkAAAACwAAAAfAAAABQAAACoAAAArAAEAAgABABQAAQAQZgAAAC0AAAACbm/E\
+        AAAALgAAAAAAAAAA/wAAAP////9RAAAALwAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADZgAAADAAAAAD\
+        eWVzyP/////Z/////v////8AAAABAAAABAAAACzJ/////cr////8/////wAAAAEAAAAEyf////vQ////+v////8A\
+        AAAtAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8AAAABAAAABMn////3\
+        0P////b/////AAAAMAAAAC7/gAAvAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW1tbW1tbW
+        """)),
+    MainDocument(
+      "float > between two host variables", .hostComparison(.floatGreater),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABQAAAAKj+AAACJAAAAKgAAAAEAAAACTEZQ\
+        AAAAK0AAAACJAAAAKwAAAAEAAAACUkZRAAAALAAAAAb/gAAq/4AAK/+xAAL/sQALAAAAAP+xAAdmAAAALQAAAAJu\
+        b8QAAAAuAAAAAAAAAAD/AAAA/////1EAAAAvAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAANmAAAAMAAA\
+        AAN5ZXPI/////9n////+/////wAAAAEAAAAEAAAALMn////9yv////z/////AAAAAQAAAATJ////+9D////6////\
+        /wAAAC0AAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr////4/////wAAAAEAAAAEyf//\
+        //fQ////9v////8AAAAwAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////9dbW1tbW1tY=
+        """)),
+    MainDocument(
+      "float >= between two host variables", .hostComparison(.floatAtLeast),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABQAAAAKkAAAACJAAAAKgAAAAEAAAACUkZQ\
+        AAAAKz+AAACJAAAAKwAAAAEAAAACTEZRAAAALAAAAAb/gAAq/4AAK/+xAAL/sQALAAAAAP+xAAeQAAAALQAAAAYA\
+        AAADAAAAAQAAACwAAQACZgAAAC4AAAACbm/EAAAALwAAAAAAAAAA/wAAAP////9RAAAAMAAAAAdBiAAA/4AAIf+A\
+        ABtBYAAA/7EAA/+xAAT/sQADZgAAADEAAAADeWVzyP/////Z/////v////8AAAABAAAABAAAAC3J/////cr////8\
+        /////wAAAAEAAAAEyf////vQ////+v////8AAAAuAAAAL/+AADAAAAAAQ8gAAP////8AAQAFAAAAA3/////J////\
+        +dbW1tbK////+P////8AAAABAAAABMn////30P////b/////AAAAMQAAAC//gAAwAAAAAEPIAAD/////AAEABQAA\
+        AAN/////yf////XW1tbW1tbW
+        """)),
+    MainDocument(
+      "float <= between a host variable and a constant", .hostComparison(.floatAtMostConstant),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABQAAAAKj+AAACJAAAAKgAAAAEAAAACTEZR\
+        AAAAKwAAAAb/gAAqQAAAAP+xAAL/sQALAAAAAP+xAAeQAAAALAAAAAYAAAADAAAAAQAAACsAAQACZgAAAC0AAAAC\
+        bm/EAAAALgAAAAAAAAAA/wAAAP////9RAAAALwAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADZgAAADAA\
+        AAADeWVzyP/////Z/////v////8AAAABAAAABAAAACzJ/////cr////8/////wAAAAEAAAAEyf////vQ////+v//\
+        //8AAAAtAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8AAAABAAAABMn/\
+        ///30P////b/////AAAAMAAAAC7/gAAvAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW1tbW1tbW
+        """)),
+    MainDocument(
       "maximumWidth of max(-0, 0)", .maximumWidth(.max(negativeZero, zero)),
       main: .refused(.nonFiniteValue)),
   ]
 }
 
-/// A comparison of two host variables, which no document written at compile time can fold.
+/// A comparison of two host variables, or of a host float and a constant, which no document written
+/// at compile time can fold.
 enum HostComparison: Sendable, CaseIterable {
-  case intLess, intAtLeast, floatLess, floatAtMost
+  case intLess, intAtLeast, intGreater, intAtMost, intEqual, intNotEqual
+  case floatLess, floatAtMost, floatGreater, floatAtLeast, floatAtMostConstant
 
   static let shownWhenTrue = "yes"
   static let shownWhenFalse = "no"
@@ -378,7 +468,8 @@ enum HostComparison: Sendable, CaseIterable {
   static let leftValues = [1, 2, 3]
 
   /// Int operand pairs at the 32-bit limits: the difference `right - left` overflows for the first and
-  /// last, and is exactly Int32.min (so does not overflow) for the middle one.
+  /// last, and is exactly Int32.min (so does not overflow) for the middle one; `left - right`
+  /// overflows for all three.
   static let smallestInt32 = Int(Int32.min)
   static let largestInt32 = Int(Int32.max)
   static let extremeIntValues = [
@@ -392,12 +483,19 @@ enum HostComparison: Sendable, CaseIterable {
       + (isFloat ? [] : Self.extremeIntValues)
   }
 
-  /// Whether main's Int32 `right - left` overflows for these operands.
+  /// Whether main's Int32 subtraction overflows for these operands: `right - left` for `<` and
+  /// `>=`, `left - right` for `>` and `<=`; `==` and `!=` do not subtract.
   func isDifferenceOverflowing(_ left: Int, _ right: Int) -> Bool {
-    guard !isFloat, let left32 = Int32(exactly: left), let right32 = Int32(exactly: right) else {
+    guard let left32 = Int32(exactly: left), let right32 = Int32(exactly: right) else {
       return false
     }
-    return right32.subtractingReportingOverflow(left32).overflow
+    return switch self {
+    case .intLess, .intAtLeast: right32.subtractingReportingOverflow(left32).overflow
+    case .intGreater, .intAtMost: left32.subtractingReportingOverflow(right32).overflow
+    case .intEqual, .intNotEqual, .floatLess, .floatAtMost, .floatGreater, .floatAtLeast,
+      .floatAtMostConstant:
+      false
+    }
   }
 
   private static let leftInt = RemoteInt(RemoteVariable(leftIntName, default: 1))
@@ -405,7 +503,15 @@ enum HostComparison: Sendable, CaseIterable {
   private static let leftFloat = RemoteFloat(RemoteVariable(leftFloatName, default: 1.0))
   private static let rightFloat = RemoteFloat(RemoteVariable(rightFloatName, default: 2.0))
 
-  var isFloat: Bool { self == .floatLess || self == .floatAtMost }
+  var isFloat: Bool {
+    switch self {
+    case .intLess, .intAtLeast, .intGreater, .intAtMost, .intEqual, .intNotEqual: false
+    case .floatLess, .floatAtMost, .floatGreater, .floatAtLeast, .floatAtMostConstant: true
+    }
+  }
+
+  /// The right operand is the constant `rightValue`, not a host variable.
+  var hasConstantRight: Bool { self == .floatAtMostConstant }
 
   /// The host variable names, left and right of the operator.
   var leftName: String { isFloat ? Self.leftFloatName : Self.leftIntName }
@@ -415,8 +521,15 @@ enum HostComparison: Sendable, CaseIterable {
     switch self {
     case .intLess: Self.leftInt < Self.rightInt
     case .intAtLeast: Self.leftInt >= Self.rightInt
+    case .intGreater: Self.leftInt > Self.rightInt
+    case .intAtMost: Self.leftInt <= Self.rightInt
+    case .intEqual: Self.leftInt == Self.rightInt
+    case .intNotEqual: Self.leftInt != Self.rightInt
     case .floatLess: Self.leftFloat < Self.rightFloat
     case .floatAtMost: Self.leftFloat <= Self.rightFloat
+    case .floatGreater: Self.leftFloat > Self.rightFloat
+    case .floatAtLeast: Self.leftFloat >= Self.rightFloat
+    case .floatAtMostConstant: Self.leftFloat <= RemoteFloat(Float(Self.rightValue))
     }
   }
 
@@ -424,8 +537,11 @@ enum HostComparison: Sendable, CaseIterable {
   func holds(_ left: Int, _ right: Int) -> Bool {
     switch self {
     case .intLess, .floatLess: left < right
-    case .intAtLeast: left >= right
-    case .floatAtMost: left <= right
+    case .intAtLeast, .floatAtLeast: left >= right
+    case .intGreater, .floatGreater: left > right
+    case .intAtMost, .floatAtMost, .floatAtMostConstant: left <= right
+    case .intEqual: left == right
+    case .intNotEqual: left != right
     }
   }
 }
