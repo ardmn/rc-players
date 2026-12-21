@@ -68,21 +68,32 @@
     private static func onThread<Output: Sendable>(
       stackBytes: Int, _ body: @escaping @Sendable () throws -> Output
     ) throws -> Output {
-      let outcome = ThreadOutcome<Output>()
+      let work = StackWork<Output>(body: body)
       let done = DispatchSemaphore(value: 0)
       let thread = Thread {
-        outcome.result = Result { try body() }
+        if let run = work.body {
+          work.result = Result { try run() }
+        }
         done.signal()
       }
       thread.stackSize = stackBytes
       thread.start()
       done.wait()
-      return try #require(outcome.result).get()
+      // The box still holds `body`, so nothing the closure captured is freed on the small stack;
+      // it is released here, on the caller's large stack.
+      work.body = nil
+      return try #require(work.result).get()
     }
 
-    /// The result a thread hands back, read after the thread signals it is done.
-    private final class ThreadOutcome<Output>: @unchecked Sendable {
+    /// The closure a thread runs and its result. The semaphore in `onThread` orders every access:
+    /// the thread touches it before `signal()`, the caller after `wait()`.
+    private final class StackWork<Output>: @unchecked Sendable {
+      var body: (@Sendable () throws -> Output)?
       var result: Result<Output, any Error>?
+
+      init(body: @escaping @Sendable () throws -> Output) {
+        self.body = body
+      }
     }
 
     private static let bytesPerKibibyte = 1_024
