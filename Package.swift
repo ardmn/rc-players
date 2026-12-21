@@ -135,7 +135,7 @@ var targets: [Target] = [
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
     name: "RcCreationTests",  // lint-ok: R13 SwiftPM target names
-    dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore", "RcCreationTestSupport"]),
+    dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore", "RcCreationTestSupport"]),  // lint-ok: R13 SwiftPM target names
   .target(
     name: "RcNativePlayerUIKit",
     dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],

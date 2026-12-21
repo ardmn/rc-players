@@ -7,10 +7,9 @@ public enum MainDocumentComparison {
   /// The first id a document hands out; every smaller integer is a plain value.
   private static let firstDocumentID = 42
 
-  /// Whether `ours` and `mainBase64` hold the same operations once the integer expressions are
-  /// left out. An id an expression or an Int variable defines (a Bool read is an expression over
-  /// its variable) reads as one placeholder; the other ids are renumbered
-  /// by first appearance, so an id shifted by an extra expression is the same id.
+  /// Whether the documents hold the same operations once integer expressions are left out. An id
+  /// an expression or an Int variable defines (a Bool read is an expression over its variable)
+  /// is one placeholder; other ids are renumbered by first appearance, so a shifted id matches.
   public static func equalExceptIntegerExpressions(_ ours: [UInt8], mainBase64: String) throws
     -> Bool
   {
@@ -25,7 +24,7 @@ public enum MainDocumentComparison {
     let expressionIDs = Set(
       operations.compactMap { operation -> Int? in
         switch operation {
-        case .integerExpression: documentIDs(in: String(describing: operation)).first?.value
+        case .integerExpression: documentIDs(in: String(describing: operation)).first?.number
         case .namedVariable(let variable) where variable.varType == NamedVariable.int:
           Int(variable.varId)
         default: nil
@@ -35,14 +34,14 @@ public enum MainDocumentComparison {
     return operations.compactMap { operation in
       if case .integerExpression = operation { return nil }
       var text = String(describing: operation)
-      let ids = documentIDs(in: text)
-      let labels = ids.map { id in
-        if expressionIDs.contains(id.value) { return "#expression" }
-        let index = firstSeen[id.value] ?? firstSeen.count
-        firstSeen[id.value] = index
+      let idsInOperation = documentIDs(in: text)
+      let labels = idsInOperation.map { id in
+        if expressionIDs.contains(id.number) { return "#expression" }
+        let index = firstSeen[id.number] ?? firstSeen.count
+        firstSeen[id.number] = index
         return "#\(index)"
       }
-      for (id, label) in zip(ids, labels).reversed() {
+      for (id, label) in zip(idsInOperation, labels).reversed() {
         text.replaceSubrange(id.range, with: label)
       }
       return text
@@ -51,16 +50,19 @@ public enum MainDocumentComparison {
 
   /// The integers in `text` that can be ids, in order: decimal ones, and the hexadecimal payload of
   /// a NaN, which is how a float field holds an id. A negative number is a component id.
-  private static func documentIDs(in text: String) -> [(value: Int, range: Range<String.Index>)] {
-    let integers = try! NSRegularExpression(
-      pattern: #"(?<![\w.-])\d+(?![\w.])|(?<=snan\(0x)[0-9a-f]+"#)
-    return integers.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
-      match in
-      guard let range = Range(match.range, in: text),
-        let value = Int(text[range], radix: text[..<range.lowerBound].hasSuffix("0x") ? 16 : 10),
-        value >= firstDocumentID
-      else { return nil }
-      return (value, range)
+  private static func documentIDs(in text: String) -> [(number: Int, range: Range<String.Index>)] {
+    let pattern = #"(?<![\w.-])\d+(?![\w.])|(?<=snan\(0x)[0-9a-f]+"#
+    var found: [(number: Int, range: Range<String.Index>)] = []
+    var searchStart = text.startIndex
+    while let range = text.range(
+      of: pattern, options: .regularExpression, range: searchStart..<text.endIndex)
+    {
+      let isHexadecimal = text[..<range.lowerBound].hasSuffix("0x")
+      if let number = Int(text[range], radix: isHexadecimal ? 16 : 10), number >= firstDocumentID {
+        found.append((number, range))
+      }
+      searchStart = range.upperBound
     }
+    return found
   }
 }
