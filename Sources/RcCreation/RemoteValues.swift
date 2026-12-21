@@ -63,8 +63,8 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 /// Literals convert, so `.frame(width: 48)` takes a constant and `.frame(width: progress * 328)`
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
 ///
-/// Constants are equal when the encoded value is identical, as AndroidX: `0` and `-0` differ, and
-/// a NaN equals one with the same bits. Variables are equal by name, and their defaults by value.
+/// Constants are equal when the encoded value is identical: `0` and `-0` differ as in AndroidX
+/// (`RemoteFloat.kt:1520-1526`), and a NaN equals one with the same bits. Variables are equal by name, and their defaults by value.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
@@ -426,7 +426,7 @@ struct RemoteNumberFormat {
 }
 
 /// A float constant that is equal to another only when its bits are, as the encoded word is: `0`
-/// and `-0` differ, and a NaN equals itself.
+/// and `-0` differ, and a NaN equals itself. `FloatDefault` (variable defaults) compares by value.
 struct BitExactFloat: Hashable, Sendable {
   let number: Float
 

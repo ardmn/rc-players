@@ -95,19 +95,68 @@ import Testing
       try shownBytes(open(document)) == [Self.composedAccentBytes, Self.decomposedAccentBytes])
   }
 
-  @Test func floatsAndTextsAreEqualOnlyWhenTheirEncodedValueIsIdentical() {
+  @Test func floatsWithZeroOfEitherSignAreDifferentAndHashApart() {
     let positiveZero = RemoteFloat(0.0)
     let negativeZero = RemoteFloat(-0.0)
-    let composed = RemoteString(Self.composedAccent)
-    let decomposed = RemoteString(Self.decomposedAccent)
 
     #expect(positiveZero != negativeZero)
     #expect(Set([positiveZero, negativeZero]).count == 2)
+  }
+
+  @Test func textsWithCanonicallyEqualButDifferentBytesAreDifferentAndHashApart() {
+    let composed = RemoteString(Self.composedAccent)
+    let decomposed = RemoteString(Self.decomposedAccent)
+
     #expect(composed != decomposed)
     #expect(Set([composed, decomposed]).count == 2)
   }
 
-  /// Two quiet NaNs that differ only in the lowest payload bit.
+  private func textBytesByID(_ document: RemoteDocument) throws -> [Int32: [UInt8]] {
+    var bytes: [Int32: [UInt8]] = [:]
+    for case .textData(let text) in try WireDocument.load(from: document.encode()).operations {
+      bytes[text.textId] = Array(text.text.utf8)
+    }
+    return bytes
+  }
+
+  @Test func setTextActionsWithDifferentBytesWriteTwoTextsEachWrittenAsGiven() throws {
+    let label = RemoteVariable("label", default: Self.hostTextDefault)
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+      RemoteVStack {
+        RemoteText("a").onTapGesture(.set(label, to: Self.composedAccent))
+        RemoteText("b").onTapGesture(.set(label, to: Self.decomposedAccent))
+      }
+    }
+
+    let texts = try textBytesByID(document)
+    let written = try WireDocument.load(from: document.encode()).operations.compactMap {
+      if case .valueStringChangeActionOperation(let action) = $0 {
+        texts[action.valueId]
+      } else {
+        nil
+      }
+    }
+
+    #expect(written == [Self.composedAccentBytes, Self.decomposedAccentBytes])
+  }
+
+  @Test func hostActionsNamedWithDifferentBytesWriteTwoNamesEachWrittenAsGiven() throws {
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+      RemoteVStack {
+        RemoteText("a").onTapGesture(.host(Self.composedAccent))
+        RemoteText("b").onTapGesture(.host(Self.decomposedAccent))
+      }
+    }
+
+    let texts = try textBytesByID(document)
+    let names = try WireDocument.load(from: document.encode()).operations.compactMap {
+      if case .hostNamedAction(let action) = $0 { texts[action.textId] } else { nil }
+    }
+
+    #expect(names == [Self.composedAccentBytes, Self.decomposedAccentBytes])
+  }
+
+  /// Two quiet NaNs whose payloads differ (lowest bits 01 and 10).
   private static let nanPayloadBits: UInt32 = 0x7FC0_0001
   private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
 
