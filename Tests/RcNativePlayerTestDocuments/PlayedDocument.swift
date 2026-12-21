@@ -3,9 +3,9 @@ import Foundation
 
 /// What a person sees of a document with buttons or controls, from the native player.
 public enum PlayedDocument {
-  /// The shown texts, each shown button's or control's state and the values written, as the document opens,
-  /// after every button a person can see is tapped, after the host writes `hostBool` to 1 and to
-  /// 0, and after the buttons are tapped again.
+  /// The shown texts, each shown button's or control's state and the values written, as the
+  /// document opens, after every button a person can see is tapped, after the host writes
+  /// `hostBool` to 1 and to 0, and after the buttons are tapped again.
   public static func observations(of document: Data, hostBool: String) throws -> [[String]] {
     try play(document, hostBool: hostBool) { session, shown, isHostWriteAccepted in
       shown.compactMap(\.text?.value)
