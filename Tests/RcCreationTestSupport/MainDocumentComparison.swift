@@ -15,6 +15,9 @@ public enum MainDocumentComparison {
 
   /// The label of an operation's first field when that field defines the operation's id.
   private static let idDefiningLabels: Set<String> = ["id", "varId", "textId"]
+  /// Fields that name what an action writes: a write goes to the variable, never to the
+  /// expression that reads it, so these are never rewritten through a read's alias.
+  private static let writeTargetLabels: Set<String> = ["targetValueId"]
   private static let toggleLabel = "toggle of variable"
   private static let idLabelSuffixes = ["id", "ids"]
   /// Fields that hold an id without it in the name: `TextLayout.color` is the id of a color.
@@ -149,7 +152,7 @@ public enum MainDocumentComparison {
       }
       var leaves: [Leaf] = []
       append(operation, label: nil, to: &leaves)
-      leaves = rewritingIDs(leaves, with: aliases)
+      leaves = rewritingIDs(leaves, with: aliases, skipping: writeTargetLabels)
       return Flat(leaves: leaves, definedID: definedID(operation))
     }
   }
@@ -199,17 +202,20 @@ public enum MainDocumentComparison {
     }
   }
 
-  /// `leaves` with each integer of a field named as an id (`id`, `varId`, `srcId1`, `ids`), and each NaN
+  /// `leaves` with each integer of a field (but those in `skippedLabels`) named as an id (`id`, `varId`, `srcId1`, `ids`), and each NaN
   /// float, replaced by `ids[its id]`; a literal that equals an id is left alone.
-  private static func rewritingIDs(_ leaves: [Leaf], with ids: [Int64: Int64]) -> [Leaf] {
+  private static func rewritingIDs(
+    _ leaves: [Leaf], with ids: [Int64: Int64], skipping skippedLabels: Set<String> = []
+  ) -> [Leaf] {
     var fieldHoldsIDs = false
     return leaves.map { leaf in
       switch leaf {
       case .label(let name):
         let nameWithoutNumber = name.lowercased().trimmingCharacters(in: .decimalDigits)
         fieldHoldsIDs =
-          otherIDLabels.contains(name)
-          || idLabelSuffixes.contains(where: nameWithoutNumber.hasSuffix)
+          !skippedLabels.contains(name)
+          && (otherIDLabels.contains(name)
+            || idLabelSuffixes.contains(where: nameWithoutNumber.hasSuffix))
         return leaf
       case .integer(let integer):
         guard fieldHoldsIDs, let rewritten = ids[integer & lowWordMask] else { return leaf }

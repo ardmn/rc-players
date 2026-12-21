@@ -165,4 +165,32 @@ import Testing
 
     #expect(!differences.isEmpty)
   }
+
+  /// A write goes to the variable, never to the expression that reads it: a toggle whose target is
+  /// the `flag SIGN ABS` expression changes nothing the document shows.
+  @Test func aWriteTargetThatIsTheBoolReadExpressionIsReported() throws {
+    var document = try ourDocument()
+    let boolReadID = try #require(
+      document.operations.lazy.compactMap { operation -> Int32? in
+        if case .integerExpression(let expression) = operation, expression.mask == Self.boolReadMask
+        {
+          expression.id
+        } else {
+          nil
+        }
+      }.first)
+    let index = try #require(
+      document.operations.firstIndex {
+        if case .valueIntegerExpressionChangeActionOperation = $0 { true } else { false }
+      })
+    guard case .valueIntegerExpressionChangeActionOperation(var toggle) = document.operations[index]
+    else {
+      Issue.record("the operation at \(index) is not a toggle")
+      return
+    }
+    toggle.targetValueId = IdEncoding.longIdOffset + Int64(boolReadID)
+    document.operations[index] = .valueIntegerExpressionChangeActionOperation(toggle)
+
+    #expect(try !differences(of: document).isEmpty)
+  }
 }
