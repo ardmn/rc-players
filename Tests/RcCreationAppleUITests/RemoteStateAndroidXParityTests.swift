@@ -16,15 +16,14 @@ import Testing
     #expect(folded == row.androidX)
   }
 
-  /// `Math.min` and `Math.max` on Java floats order -0 below 0, `Math.signum` keeps the zero and
-  /// `%` keeps the dividend's sign (AnimatedFloatExpression.java:899, 903, 907, 923); each result
-  /// is compared bit for bit, NaN as any NaN.
+  /// `Math.min` and `Math.max` on Java floats order -0 below 0 and `%` keeps the dividend's sign
+  /// (AnimatedFloatExpression.java:899, 903, 907); each result is compared bit for bit, NaN as any
+  /// NaN.
   @Test(arguments: [
     FloatParity(.minimum, 0.0, -0.0, androidX: -0.0),
     FloatParity(.maximum, 0.0, -0.0, androidX: 0.0),
     FloatParity(.minimum, -0.0, 0.0, androidX: -0.0),
     FloatParity(.maximum, -0.0, 0.0, androidX: 0.0),
-    FloatParity(.sign, -0.0, androidX: -0.0),
     FloatParity(.modulo, 7.5, 2, androidX: 1.5),
     FloatParity(.modulo, -7.5, 2, androidX: -1.5),
     FloatParity(.modulo, 7.5, -2, androidX: 1.5),
@@ -219,7 +218,7 @@ struct FloatParity: Sendable, CustomTestStringConvertible {
     let left = RemoteFloat.Node.constant(BitExactFloat(lhs))
     let right = RemoteFloat.Node.constant(BitExactFloat(rhs))
     return switch operation {
-    case .absolute, .sign: RemoteFloat(node: .unary(operation, left))
+    case .absolute: RemoteFloat(node: .unary(operation, left))
     default: RemoteFloat(node: .binary(operation, left, right))
     }
   }

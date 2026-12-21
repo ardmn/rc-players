@@ -92,7 +92,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   /// The `FloatExpression` operators this API writes.
   enum Operator: Hashable, Sendable {
-    case add, subtract, multiply, divide, modulo, minimum, maximum, absolute, sign, step
+    case add, subtract, multiply, divide, modulo, minimum, maximum, absolute, step
 
     var code: Int32 {
       switch self {
@@ -104,7 +104,6 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
       case .minimum: FloatExpressionOperator.idMin
       case .maximum: FloatExpressionOperator.idMax
       case .absolute: FloatExpressionOperator.idAbs
-      case .sign: FloatExpressionOperator.idSign
       case .step: FloatExpressionOperator.idStep
       }
     }
@@ -159,12 +158,6 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// This value, clamped to `range`.
   public func clamped(to range: ClosedRange<Double>) -> RemoteFloat {
     .min(.max(self, RemoteFloat(range.lowerBound)), RemoteFloat(range.upperBound))
-  }
-
-  /// -1, 0 or 1, as the value is negative, zero or positive.
-  func sign() -> RemoteFloat {
-    if let value = constant { return RemoteFloat(value > 0 ? 1 : value < 0 ? -1 : 0) }
-    return RemoteFloat(node: .unary(.sign, node))
   }
 
   // Comparisons the player evaluates, as a ``RemoteBool``: `RemoteFloat(.hour) < 12`. They are

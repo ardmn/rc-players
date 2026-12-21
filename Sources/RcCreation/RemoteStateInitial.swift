@@ -246,8 +246,8 @@ extension RemoteInt.Operator {
 
 extension RemoteFloat.Operator {
   /// The operation as AndroidX's `AnimatedFloatExpression` evaluates it with Java's `Math`: NaN
-  /// passes through `min`, `max` and `signum`, and `signum` keeps a zero (androidx 4cd983e9,
-  /// AnimatedFloatExpression.java:903, 907, 923). A unary operator reads `lhs`.
+  /// passes through `min` and `max` (androidx 4cd983e9, AnimatedFloatExpression.java:903, 907).
+  /// A unary operator reads `lhs`.
   func valueAtLoad(_ lhs: Float, _ rhs: Float) -> Float {
     switch self {
     case .add: lhs + rhs
@@ -258,7 +258,6 @@ extension RemoteFloat.Operator {
     case .minimum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.minimum(lhs, rhs)
     case .maximum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.maximum(lhs, rhs)
     case .absolute: abs(lhs)
-    case .sign: lhs.isNaN || lhs == 0 ? lhs : RcFloatArithmetic.sign(lhs)
     case .step: lhs > rhs ? 1 : 0
     }
   }
