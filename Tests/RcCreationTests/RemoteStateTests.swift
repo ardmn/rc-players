@@ -245,7 +245,7 @@ import Testing
     let value = RemoteVariable("count", default: 2.0)
     let document = RemoteDocument(width: 100, height: 100) {
       RemoteVStack {
-        RemoteText("\(shownSum, decimals: 0)")
+        RemoteText("\(value, decimals: 0)")
         RemoteColor.blue.frame(width: 20, height: 20).onTapGesture(
           .increment(value, by: 1, in: 0...3))
       }
