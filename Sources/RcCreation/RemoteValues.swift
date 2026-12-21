@@ -446,7 +446,7 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
   let text: String
 
   init(_ text: String) {
-    var contiguousText = text
+    var contiguousText = text  // lint-ok: makeContiguousUTF8 is mutating
     contiguousText.makeContiguousUTF8()
     self.text = contiguousText
   }
@@ -470,9 +470,9 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
     let lhsRaw = UnsafeRawBufferPointer(lhs)
     let rhsRaw = UnsafeRawBufferPointer(rhs)
     let wordCount = lhsRaw.count / 8
-    for word in 0..<wordCount
-    where lhsRaw.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self)
-      != rhsRaw.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self)
+    for chunkIndex in 0..<wordCount
+    where lhsRaw.loadUnaligned(fromByteOffset: chunkIndex * 8, as: UInt64.self)
+      != rhsRaw.loadUnaligned(fromByteOffset: chunkIndex * 8, as: UInt64.self)
     { return false }
     return lhsRaw[(wordCount * 8)...].elementsEqual(rhsRaw[(wordCount * 8)...])
   }
