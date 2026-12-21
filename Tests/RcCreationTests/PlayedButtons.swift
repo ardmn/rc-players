@@ -1,20 +1,27 @@
 import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
 
-/// What a person sees of a document with buttons, from the native player.
+/// What a person sees of a document with buttons, from the native player. The journey and the
+/// observations are the same as `PlayedControls` in `RcCreationAppleUITests`.
 enum PlayedButtons {
-  /// The shown texts and the values written, as the document opens, after every button is tapped,
-  /// after the host writes `hostBool` to 1 and to 0, and after the buttons are tapped again.
+  /// The shown texts, each shown button's state and the values written, as the document opens,
+  /// after every button a person can see is tapped, after the host writes `hostBool` to 1 and to
+  /// 0, and after the buttons are tapped again.
   static func observations(of document: Data, hostBool: String) throws -> [[String]] {
     let session = try NativeSwiftDocumentSession.open(data: document)
+    func shownNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      node.visibility == NativeSwiftVisibility.gone
+        ? [] : [node] + node.children.flatMap(shownNodes)
+    }
     func observation() throws -> [String] {
-      try session.shownTexts() + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
+      let shown = try shownNodes(session.snapshot().root)
+      return shown.compactMap(\.text?.value)
+        + shown.compactMap { $0.accessibility?.stateDescription }
+        + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
     }
     func tapEveryButton() throws {
-      func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-        [node] + node.children.flatMap(flatten)
-      }
-      for button in try flatten(session.snapshot().root) where button.isClickable {
+      for button in try shownNodes(session.snapshot().root)
+      where button.isClickable && button.visibility != NativeSwiftVisibility.invisible {
         _ = try session.click(componentID: button.componentID, timeSeconds: 0)
       }
     }

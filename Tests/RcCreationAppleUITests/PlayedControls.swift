@@ -2,7 +2,8 @@ import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import Testing
 
-/// What a person sees of a document with controls, from the native player.
+/// What a person sees of a document with controls, from the native player. The journey and the
+/// observations are the same as `PlayedButtons` in `RcCreationTests`.
 enum PlayedControls {
   /// The bytes of a document pinned as line-wrapped base64.
   static func bytes(ofBase64 base64: String) throws -> Data {
@@ -10,8 +11,8 @@ enum PlayedControls {
   }
 
   /// The shown texts, each shown control's state and the values written, as the document opens,
-  /// after every control is tapped, after the host writes `hostBool` to 1 and to 0, and after the
-  /// controls are tapped again.
+  /// after every control a person can see is tapped, after the host writes `hostBool` to 1 and to
+  /// 0, and after the controls are tapped again.
   static func observations(of document: Data, hostBool: String) throws -> [[String]] {
     let session = try NativeSwiftDocumentSession.open(data: document)
     func observation() throws -> [String] {
@@ -21,7 +22,8 @@ enum PlayedControls {
         + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
     }
     func tapEveryControl() throws {
-      for control in try session.snapshot().root.shownNodes where control.isClickable {
+      for control in try session.snapshot().root.shownNodes
+      where control.isClickable && control.visibility != NativeSwiftVisibility.invisible {
         _ = try session.click(componentID: control.componentID, timeSeconds: 0)
       }
     }
