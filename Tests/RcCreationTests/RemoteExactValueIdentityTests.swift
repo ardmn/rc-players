@@ -79,12 +79,6 @@ import Testing
     return String(letters)
   }
 
-  private func hashValue(_ text: ByteExactText) -> Int {
-    var hasher = Hasher()
-    text.hash(into: &hasher)
-    return hasher.finalize()
-  }
-
   private func twoTextsDocument(_ first: String, _ second: String) -> RemoteDocument {
     RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
@@ -161,13 +155,26 @@ import Testing
         RemoteText("\(RemoteFloat(-0.0), decimals: 1)")
       }
     }
-    let formattedZeroOperations = try operations(document).filter {
-      if case .textFromFloat = $0 { true } else { false }
+    let allOperations = try operations(document)
+    let formattedZeroOperations = allOperations.compactMap { operation -> TextFromFloat? in
+      if case .textFromFloat(let formatted) = operation { formatted } else { nil }
+    }
+    let constantBitsByID = Dictionary(
+      uniqueKeysWithValues: allOperations.compactMap { operation -> (Int32, UInt32)? in
+        if case .floatConstant(let constant) = operation {
+          (constant.id, constant.value.bitPattern)
+        } else {
+          nil
+        }
+      })
+    let readConstantBits = formattedZeroOperations.map {
+      constantBitsByID[IdEncoding.idFromNanBits(Int32(bitPattern: $0.value.bitPattern))]
     }
 
     #expect(
       try open(document).allNodeTexts() == [Self.zeroWithOneDecimal, Self.zeroWithOneDecimal])
     #expect(formattedZeroOperations.count == 2)
+    #expect(readConstantBits == [Float(0.0).bitPattern, Float(-0.0).bitPattern])
   }
 
   @Test func canonicallyEqualTextsWithDifferentBytesAreTwoTextsEachPlayedAsWritten() throws {
@@ -233,7 +240,7 @@ import Testing
       .filter { $0.bytes.count == length }
 
     #expect(ByteExactText(first) == ByteExactText(second))
-    #expect(hashValue(ByteExactText(first)) == hashValue(ByteExactText(second)))
+    #expect(ByteExactText(first).hashValue == ByteExactText(second).hashValue)
     #expect(Set(declared.map(\.id)).count == 1)
   }
 
@@ -286,16 +293,14 @@ import Testing
   }
 
   #if canImport(ObjectiveC)
-    /// A bridged `NSString` becomes contiguous UTF-8 in `init`, so it equals a native copy of the same bytes.
+    /// A bridged `NSString` becomes contiguous UTF-8 in `init`, so it equals a native copy of the
+    /// same bytes.
     @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
       let bridged = NSString(string: Self.nonAsciiText) as String
       let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
       let bridgedText = ByteExactText(bridged)
+      let bridgedIsContiguous = bridgedText.text.isContiguousUTF8
       let nativeText = ByteExactText(native)
-      var bridgedHasher = Hasher()
-      var nativeHasher = Hasher()
-      bridgedText.hash(into: &bridgedHasher)
-      nativeText.hash(into: &nativeHasher)
       let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
         RemoteVStack {
           RemoteText(bridged)
@@ -304,8 +309,9 @@ import Testing
       }
       let nonAsciiBytes = Array(Self.nonAsciiText.utf8)
 
+      #expect(bridgedIsContiguous)
       #expect(bridgedText == nativeText)
-      #expect(bridgedHasher.finalize() == nativeHasher.finalize())
+      #expect(bridgedText.hashValue == nativeText.hashValue)
       #expect(try textDataBytes(operations(document)).filter { $0 == nonAsciiBytes }.count == 1)
     }
   #endif
