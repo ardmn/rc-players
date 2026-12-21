@@ -424,10 +424,10 @@
       #expect(folded == computed)
     }
 
-    /// The fold keeps no recursion: b12's 50 000-term sum, which overflowed the stack of a
-    /// recursive fold, folds to its arithmetic sum.
+    /// The fold keeps no recursion: a sum deeper than a recursive fold survives on an 8 MiB stack
+    /// folds to its arithmetic sum.
     @Test func deepSumFoldsToItsArithmeticSum() throws {
-      let termCount = 50_000
+      let termCount = Self.termCountBeyondRecursiveEquality
 
       let folded = try Self.onDeepReleaseStack {
         try ControlSessionProbe(
@@ -439,9 +439,11 @@
     }
 
     /// The folds that compare two trees (`a != a` is false) keep no recursion either: two equal
-    /// 50 000-term sums are one value, so a condition on their `!=` shows its else branch.
+    /// deep sums are one value, so a condition on their `!=` shows its else branch. On an 8 MiB
+    /// stack in Debug the synthesized `==` of the nodes overflows at about 10 000 terms, and a
+    /// sum survives to about 47 000, so a recursive comparison crashes this test.
     @Test func comparingTwoEqualDeepSumsDoesNotRecurse() throws {
-      let termCount = 50_000
+      let termCount = Self.termCountBeyondRecursiveEquality
 
       let shown = try Self.onDeepReleaseStack {
         let unequal = Self.sum(ofOnes: termCount) != Self.sum(ofOnes: termCount)
@@ -459,8 +461,8 @@
       #expect(shown == ["equal"])
     }
 
-    /// Releasing an expression recurses through its nodes, as on main: 50 000 of them overflow an
-    /// 8 MB stack in Debug, so `body` builds and releases them on a thread with room.
+    /// Releasing an expression recurses through its nodes, as on main, so `body` builds and
+    /// releases its sums on a thread with the main thread's stack size.
     private static func onDeepReleaseStack(_ body: @escaping @Sendable () throws -> [String])
       throws -> [String]
     {
@@ -471,16 +473,17 @@
         outcome.texts = Result { try body() }
         done.signal()
       }
-      thread.stackSize = deepReleaseStackBytes
+      thread.stackSize = mainThreadStackBytes
       thread.start()
       done.wait()
       return try #require(outcome.texts).get()
     }
 
-    /// The main thread's stack on macOS, 8 MiB, on which releasing a 50 000-node expression overflowed.
+    /// The main thread's stack on macOS: 8 MiB.
     private static let mainThreadStackBytes = 8_388_608
-    /// Room to release a 50 000-node expression in Debug: eight times what overflowed.
-    private static let deepReleaseStackBytes = mainThreadStackBytes * 8
+    /// Between the terms at which a recursive `==` of the nodes overflows 8 MiB in Debug (about
+    /// 10 000) and those at which releasing the sum does (about 47 000); measured with `sum == sum`.
+    private static let termCountBeyondRecursiveEquality = 22_000
 
     /// `termCount` reads of host variable "term", defaulting to 1, added left to right.
     private static func sum(ofOnes termCount: Int) -> RemoteInt {
