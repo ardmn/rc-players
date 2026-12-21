@@ -801,7 +801,7 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun runActionExecutesInWireOrderWithoutSchedulingClickInvalidation() {
+  fun runActionSkipsHostCallbacksAndContinuesLocalChangesWithoutInvalidation() {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
     val state =
@@ -814,17 +814,16 @@ class RcPlayerStateTest {
     state.executeRunAction(
       listOf(
         RcLinkedNode.Operation(RcValueIntegerChangeAction(20, 4)),
+        RcLinkedNode.Operation(RcHostAction(77)),
+        RcLinkedNode.Operation(RcHostMetadataAction(78, 10)),
         RcLinkedNode.Operation(RcHostNamedAction(10, RcHostNamedActionValue.IntegerValue(20))),
+        RcLinkedNode.Operation(RcValueIntegerChangeAction(21, 5)),
       ),
     )
 
     assertEquals(4, state.integer(20))
-    assertEquals(
-      listOf<RcPlayerEvent>(
-        RcPlayerEvent.HostNamedAction("paint-action", RcHostActionValue.IntegerValue(4)),
-      ),
-      events,
-    )
+    assertEquals(5, state.integer(21))
+    assertTrue(events.isEmpty())
     assertEquals(0, invalidations)
   }
 

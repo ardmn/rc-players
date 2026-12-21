@@ -90,11 +90,12 @@ column comes from the workflow run, whose corpus predates one fix on the branch 
 width the headless harness cannot answer was dropped from `wire_component_value_and_custom_layout`);
 it does not change that gold's AppKit result.
 
-What the regenerated golds leave as real gaps in our players:
+What the regenerated golds showed in that run:
 
-* **CMP does not run `RunActionOperation` when it paints.** In remote-core it is a paint operation
-  and runs its actions on every paint, so after two frames text 42 is `UpdatedText` and the integer
-  has had `+ 41` applied twice (83). CMP leaves both at their initial values.
+* **The regenerated `interactivity_value_string_and_int_actions` checks local values.**
+  AndroidX recorded `UpdatedText` and 83 after two paints, adding 41 twice. CMP reported
+  both initial values in that run. This result alone cannot tell us how often the action
+  block ran. CMP does execute `RunAction` in its canvas drawing path.
 * **GPUI runs those actions more often than AndroidX does over the same two frames**: the integer
   reads 206, five applications rather than two. How many paint passes a frame makes is not
   specified, so this gold is sensitive to it; we leave the expectation as AndroidX recorded it.
@@ -110,6 +111,18 @@ What the regenerated golds leave as real gaps in our players:
 `generate-expanded-corpus.mjs` wrote 104 golds in all. The other 84 were not regenerated: nothing
 has shown their documents to be invalid on AndroidX's wire, but their expectations have the same
 TypeScript provenance.
+
+### Host actions require input
+
+[AndroidX disabled host actions inside RunAction by default](https://github.com/androidx/androidx/commit/8ecbfc13d2e7456da0da3b1cc52c254b9a1a9a0e).
+A host can repaint on its own schedule. A repaint gives no evidence of user intent, and
+repeated paints must never repeat a host command. CMP skips numeric, named and metadata
+host actions inside `RunAction` before resolving their payloads. Click and touch handlers
+retain their callbacks. Document-local value changes still run in order and can affect
+later drawing in the same frame. Investigate the regenerated fixture's value discrepancy
+separately from this rule.
+
+### Float expression length
 
 A later CMP replay of both RPN documents confirmed the 32-word boundary. Patch set 9
 still fails at byte 42 on the declared count of 43. The two chained expressions from

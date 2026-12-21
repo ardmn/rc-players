@@ -2197,7 +2197,7 @@ private constructor(
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(
       block.children,
-      invalidateAfterChanges = true,
+      source = ActionSource.Input,
       containerName = "ClickModifier(${block.type})",
     )
   }
@@ -2256,29 +2256,34 @@ private constructor(
   public fun executeTouch(block: RcTouchActionBlock) {
     executeActions(
       block.children,
-      invalidateAfterChanges = true,
+      source = ActionSource.Input,
       containerName =
         "Touch${block.type.name.lowercase().replaceFirstChar(Char::uppercase)}Modifier",
     )
   }
 
-  /** AndroidX runs these during paint; values affect later paint operations in the same frame. */
+  private enum class ActionSource {
+    Input,
+    Paint,
+  }
+
+  /** Paint can update document values in wire order, but cannot invoke host actions. */
   public fun executeRunAction(children: List<RcLinkedNode>) {
-    executeActions(children, invalidateAfterChanges = false, containerName = "RunAction")
+    executeActions(children, source = ActionSource.Paint, containerName = "RunAction")
   }
 
   private fun executeActions(
     children: List<RcLinkedNode>,
-    invalidateAfterChanges: Boolean,
+    source: ActionSource,
     containerName: String,
   ): Unit =
     rcTrace(RcTraceCategory.INPUT, "rc:actions") {
-      executeActionsUnchecked(children, invalidateAfterChanges, containerName)
+      executeActionsUnchecked(children, source, containerName)
     }
 
   private fun executeActionsUnchecked(
     children: List<RcLinkedNode>,
-    invalidateAfterChanges: Boolean,
+    source: ActionSource,
     containerName: String,
   ) {
     var changed = false
@@ -2286,6 +2291,15 @@ private constructor(
       val operation =
         (child as? RcLinkedNode.Operation)?.operation
           ?: error("Nested containers are not supported inside $containerName")
+      // Match AndroidX's default ENABLE_RUN_ACTION_HOST_ACTIONS policy. Skip before
+      // resolving names or payloads, and keep running subsequent value changes.
+      if (
+        source == ActionSource.Paint &&
+          (operation is RcHostAction ||
+            operation is RcHostMetadataAction ||
+            operation is RcHostNamedAction)
+      )
+        return@forEach
       when (operation) {
         is RcHostAction -> eventSink(RcPlayerEvent.HostAction(operation.actionId))
         is RcHostMetadataAction ->
@@ -2353,7 +2367,7 @@ private constructor(
         else -> error("Opcode ${operation.opcode} cannot execute inside $containerName")
       }
     }
-    if (changed && invalidateAfterChanges) onInvalidated()
+    if (changed && source == ActionSource.Input) onInvalidated()
   }
 
   /**
