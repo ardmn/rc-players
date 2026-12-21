@@ -23,7 +23,7 @@ import Testing
   /// That product in 32 bits, as AndroidX's Kotlin `Int` and both players hold it.
   private static let productWrappedToInt32: Int64 = -1_794_967_296
   /// Creation folds a constant product in `Int`: beyond Int32 on 64 bits, wrapped on a 32-bit `Int`.
-  private static let productIsFoldedIn64Bits = Int.bitWidth == 64
+  private static let productIsFoldedIn64Bits = Int.bitWidth > Int32.bitWidth
 
   private static let hostInts = [-1, 7]
   private static let hostFloats: [Float] = [-1, 1000]
