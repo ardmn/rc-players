@@ -186,11 +186,14 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     // 0 when equal, else 1 (IntRpnLowering.kt:811-846 at be1fd5a015b8): the magnitude of the sign
     // of `lhs xor rhs`, which is 0 only when the values are equal and exact at `Int32.min`. A 0
     // operand is its own xor.
-    let difference =
-      if lhs.node == .constant(0) { rhs } else if rhs.node == .constant(0) { lhs } else {
-        fold(.xor, lhs, rhs)
-      }
-    return RemoteBool(int: difference.signum().magnitude)
+    return RemoteBool(int: xorSkippingZero(lhs, rhs).signum().magnitude)
+  }
+
+  /// `lhs xor rhs`, or the other operand alone when one is the constant 0.
+  private static func xorSkippingZero(_ lhs: RemoteInt, _ rhs: RemoteInt) -> RemoteInt {
+    if lhs.node == .constant(0) { return rhs }
+    if rhs.node == .constant(0) { return lhs }
+    return fold(.xor, lhs, rhs)
   }
 
   // Ordered comparisons match AndroidX's overflow-free lowering in value, not in words
