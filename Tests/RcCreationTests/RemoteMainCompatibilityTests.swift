@@ -376,21 +376,27 @@ enum HostComparison: Sendable, CaseIterable {
   static let rightValue = 2
   static let leftValues = [1, 2, 3]
 
-  /// Int operands whose 32-bit difference overflows: the smallest below 1, the largest above -1.
+  /// Int operand pairs at the 32-bit limits: the difference `right - left` overflows for the first and
+  /// last, and is exactly Int32.min (so does not overflow) for the middle one.
   static let smallestInt32 = Int(Int32.min)
   static let largestInt32 = Int(Int32.max)
-  static let overflowingIntValues = [
+  static let extremeIntValues = [
     (left: smallestInt32, right: 1), (left: largestInt32, right: -1),
+    (left: largestInt32, right: -2),
   ]
 
   /// The host values the document is played with, `(left, right)` pairs.
   var hostValues: [(left: Int, right: Int)] {
     Self.leftValues.map { (left: $0, right: Self.rightValue) }
-      + (isFloat ? [] : Self.overflowingIntValues)
+      + (isFloat ? [] : Self.extremeIntValues)
   }
 
+  /// Whether main's Int32 `right - left` overflows for these operands.
   func isDifferenceOverflowing(_ left: Int, _ right: Int) -> Bool {
-    !isFloat && Self.overflowingIntValues.contains { $0.left == left && $0.right == right }
+    guard !isFloat, let left32 = Int32(exactly: left), let right32 = Int32(exactly: right) else {
+      return false
+    }
+    return right32.subtractingReportingOverflow(left32).overflow
   }
 
   private static let leftInt = RemoteInt(RemoteVariable(leftIntName, default: 1))
