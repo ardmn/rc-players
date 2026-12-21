@@ -1,0 +1,286 @@
+import Foundation
+@_spi(RemoteComposeController) import RcNativePlayerCore
+import Testing
+
+@testable import RcCreation
+
+/// Every operator over every kind of operand on both sides: the document encodes, and the native
+/// player shows what the spec says (exact Int math, IEEE 754 for floats, Boolean logic).
+/// The canvas size is not an operand: the writer refuses it outside a canvas by design.
+/// A pair of an Int constant beyond Int32 with a non-constant is skipped: it needs a written word
+/// beyond Int32, which the writer refuses on `main` as well.
+@Suite struct RemoteConditionOperandMatrixTests {
+  private static let intVariable = RemoteVariable("matrixInt", default: 0)
+  private static let floatVariable = RemoteVariable("matrixFloat", default: 0.0)
+  private static let boolVariable = RemoteVariable("matrixBool", default: false)
+
+  /// 1970-01-01T00:00:00 UTC, a Thursday: the calendar the time-fed values read.
+  private static let wallClock = NativeSwiftWallClock(epochMillis: 0)
+  private static let isoThursday: Float = 4
+
+  /// A product whose value is beyond Int32 (2_500_000_000 > 2_147_483_647).
+  private static let beyondInt32Factor = 50_000
+  private static let beyondInt32 = beyondInt32Factor * beyondInt32Factor
+  private static let beyondInt32Neighbour = beyondInt32 + 1
+
+  private static let hostInts = [-1, 7]
+  private static let hostFloats: [Float] = [-1, 1000]
+  private static let smallInt = 3
+
+  /// Two operands, the left and the right of an operator.
+  struct Sides<Operand: Sendable>: CustomTestStringConvertible, Sendable {
+    let left: Operand
+    let right: Operand
+    let name: String
+    var testDescription: String { name }
+  }
+
+  /// Every ordered pair of `operands`, a name of each included.
+  private static func allSides<Operand: Sendable>(
+    of operands: [Operand], named name: @Sendable (Operand) -> String
+  ) -> [Sides<Operand>] {
+    operands.flatMap { left in
+      operands.map { Sides(left: left, right: $0, name: "\(name(left)), \(name($0))") }
+    }
+  }
+
+  // MARK: Int
+
+  struct IntOperand: CustomTestStringConvertible, Sendable {
+    let name: String
+    let make: @Sendable () -> RemoteInt
+    /// The operand's value for a host Int.
+    let value: @Sendable (Int) -> Int
+    var isConstant = false
+    var isBeyondInt32 = false
+    var testDescription: String { name }
+  }
+
+  private static let intOperands: [IntOperand] = [
+    IntOperand(
+      name: "constant", make: { RemoteInt(smallInt) }, value: { _ in smallInt }, isConstant: true),
+    IntOperand(
+      name: "negative constant", make: { RemoteInt(-1) }, value: { _ in -1 }, isConstant: true),
+    IntOperand(
+      name: "product beyond Int32",
+      make: { RemoteInt(beyondInt32Factor) * RemoteInt(beyondInt32Factor) },
+      value: { _ in beyondInt32 }, isConstant: true, isBeyondInt32: true),
+    IntOperand(
+      name: "constant beyond Int32", make: { RemoteInt(beyondInt32Neighbour) },
+      value: { _ in beyondInt32Neighbour }, isConstant: true, isBeyondInt32: true),
+    IntOperand(name: "host variable", make: { RemoteInt(intVariable) }, value: { $0 }),
+    IntOperand(
+      name: "compound", make: { RemoteInt(intVariable) * 2 + 1 }, value: { $0 * 2 + 1 }),
+  ]
+
+  struct IntRule: CustomTestStringConvertible, Sendable {
+    let name: String
+    let build: @Sendable (RemoteInt, RemoteInt) -> RemoteBool
+    let holds: @Sendable (Int, Int) -> Bool
+    var testDescription: String { name }
+  }
+
+  private static let intRules: [IntRule] = [
+    IntRule(name: "<", build: { $0 < $1 }, holds: { $0 < $1 }),
+    IntRule(name: "<=", build: { $0 <= $1 }, holds: { $0 <= $1 }),
+    IntRule(name: ">", build: { $0 > $1 }, holds: { $0 > $1 }),
+    IntRule(name: ">=", build: { $0 >= $1 }, holds: { $0 >= $1 }),
+    IntRule(name: "==", build: { $0 == $1 }, holds: { $0 == $1 }),
+    IntRule(name: "!=", build: { $0 != $1 }, holds: { $0 != $1 }),
+  ]
+
+  @Test(arguments: intRules, allSides(of: intOperands, named: { $0.name }))
+  func intComparisonOfAnyTwoOperandsEncodesAndIsExact(
+    rule: IntRule, sides: Sides<IntOperand>
+  ) throws {
+    let (left, right) = (sides.left, sides.right)
+    let needsWrittenWordBeyondInt32 =
+      (left.isBeyondInt32 && !right.isConstant) || (right.isBeyondInt32 && !left.isConstant)
+    guard !needsWrittenWordBeyondInt32 else { return }
+    let hosted = try Hosted(showing: rule.build(left.make(), right.make()))
+
+    for hostInt in Self.hostInts {
+      try hosted.write(.integer(Self.intVariable.name, hostInt))
+      let expected = rule.holds(left.value(hostInt), right.value(hostInt))
+      #expect(
+        try hosted.shown() == hosted.texts(whenTrue: expected),
+        "\(left.name) \(rule.name) \(right.name) with host \(hostInt)")
+    }
+  }
+
+  // MARK: Float
+
+  struct FloatOperand: CustomTestStringConvertible, Sendable {
+    let name: String
+    let make: @Sendable () -> RemoteFloat
+    /// The operand's value for the host Int and Float, with the host's time NaN and the wall
+    /// clock above; `nil` where the Swift player supplies none (the window size).
+    let value: @Sendable (_ hostInt: Int, _ hostFloat: Float) -> Float?
+    var testDescription: String { name }
+  }
+
+  private static func constant(_ name: String, _ value: Float) -> FloatOperand {
+    FloatOperand(name: name, make: { RemoteFloat(Double(value)) }, value: { _, _ in value })
+  }
+
+  private static func system(_ name: String, _ value: RemoteSystemValue, _ read: Float?)
+    -> FloatOperand
+  {
+    FloatOperand(name: name, make: { RemoteFloat(value) }, value: { _, _ in read })
+  }
+
+  private static let floatOperands: [FloatOperand] = [
+    constant("finite constant", 0.5), constant("NaN", .nan), constant("+infinity", .infinity),
+    constant("-infinity", -.infinity), constant("greatest finite", .greatestFiniteMagnitude),
+    constant("-greatest finite", -.greatestFiniteMagnitude),
+    FloatOperand(
+      name: "host variable", make: { RemoteFloat(floatVariable) }, value: { _, host in host }),
+    FloatOperand(
+      name: "compound", make: { RemoteFloat(floatVariable) + 1 }, value: { _, host in host + 1 }),
+    FloatOperand(
+      name: "integer view", make: { RemoteFloat(RemoteInt(intVariable)) },
+      value: { hostInt, _ in Float(hostInt) }),
+    system("animation time", .animationTime, .nan),
+    system("continuous second", .continuousSecondOfHour, 0),
+    system("hour", .hour, 0), system("minute of day", .minuteOfDay, 0),
+    system("second of hour", .secondOfHour, 0), system("day of month", .dayOfMonth, 1),
+    system("month", .month, 1), system("weekday", .weekday, isoThursday),
+    system("window width", .windowWidth, nil), system("window height", .windowHeight, nil),
+  ]
+
+  struct FloatRule: CustomTestStringConvertible, Sendable {
+    let name: String
+    let build: @Sendable (RemoteFloat, RemoteFloat) -> RemoteBool
+    let holds: @Sendable (Float, Float) -> Bool
+    var testDescription: String { name }
+  }
+
+  private static let floatRules: [FloatRule] = [
+    FloatRule(name: "<", build: { $0 < $1 }, holds: { $0 < $1 }),
+    FloatRule(name: "<=", build: { $0 <= $1 }, holds: { $0 <= $1 }),
+    FloatRule(name: ">", build: { $0 > $1 }, holds: { $0 > $1 }),
+    FloatRule(name: ">=", build: { $0 >= $1 }, holds: { $0 >= $1 }),
+  ]
+
+  @Test(arguments: floatRules, allSides(of: floatOperands, named: { $0.name }))
+  func floatComparisonOfAnyTwoOperandsEncodesAndFollowsIEEE(
+    rule: FloatRule, sides: Sides<FloatOperand>
+  ) throws {
+    let (left, right) = (sides.left, sides.right)
+    let hosted = try Hosted(showing: rule.build(left.make(), right.make()))
+
+    for hostFloat in Self.hostFloats {
+      let hostInt = Self.hostInts[1]
+      try hosted.write(.float(Self.floatVariable.name, hostFloat))
+      try hosted.write(.integer(Self.intVariable.name, hostInt))
+      let leftValue = left.value(hostInt, hostFloat)
+      let rightValue = right.value(hostInt, hostFloat)
+      guard let leftValue, let rightValue else { continue }
+      #expect(
+        try hosted.shown(timeSeconds: .nan, wallClock: Self.wallClock)
+          == hosted.texts(whenTrue: rule.holds(leftValue, rightValue)),
+        "\(left.name) \(rule.name) \(right.name) with host \(hostFloat)")
+    }
+  }
+
+  // MARK: Bool
+
+  struct BoolOperand: CustomTestStringConvertible, Sendable {
+    let name: String
+    let make: @Sendable () -> RemoteBool
+    let value: @Sendable (Bool) -> Bool
+    var testDescription: String { name }
+  }
+
+  private static let boolOperands: [BoolOperand] = [
+    BoolOperand(name: "true", make: { RemoteBool(true) }, value: { _ in true }),
+    BoolOperand(name: "false", make: { RemoteBool(false) }, value: { _ in false }),
+    BoolOperand(name: "host variable", make: { RemoteBool(boolVariable) }, value: { $0 }),
+    BoolOperand(
+      name: "folded comparison",
+      make: { RemoteInt(beyondInt32Factor) * RemoteInt(beyondInt32Factor) != RemoteInt(1) },
+      value: { _ in true }),
+    BoolOperand(
+      name: "negated variable", make: { !RemoteBool(boolVariable) }, value: { !$0 }),
+    BoolOperand(
+      name: "float comparison",
+      make: { RemoteFloat(.animationTime) <= RemoteFloat(floatVariable) },
+      value: { _ in false }),
+  ]
+
+  struct BoolRule: CustomTestStringConvertible, Sendable {
+    let name: String
+    let build: @Sendable (RemoteBool, RemoteBool) -> RemoteBool
+    let holds: @Sendable (Bool, Bool) -> Bool
+    var testDescription: String { name }
+  }
+
+  private static let boolRules: [BoolRule] = [
+    BoolRule(name: "!", build: { left, _ in !left }, holds: { left, _ in !left }),
+    BoolRule(name: "&&", build: { $0 && $1 }, holds: { $0 && $1 }),
+    BoolRule(name: "||", build: { $0 || $1 }, holds: { $0 || $1 }),
+  ]
+
+  @Test(arguments: boolRules, allSides(of: boolOperands, named: { $0.name }))
+  func boolOperatorOfAnyTwoOperandsEncodesAndIsExact(
+    rule: BoolRule, sides: Sides<BoolOperand>
+  ) throws {
+    let (left, right) = (sides.left, sides.right)
+    let hosted = try Hosted(showing: rule.build(left.make(), right.make()))
+
+    for hostBool in [false, true] {
+      try hosted.write(.integer(Self.boolVariable.name, hostBool ? 1 : 0))
+      try hosted.write(.float(Self.floatVariable.name, Self.hostFloats[1]))
+      #expect(
+        try hosted.shown(timeSeconds: .nan)
+          == hosted.texts(
+            whenTrue: rule.holds(left.value(hostBool), right.value(hostBool))),
+        "\(left.name) \(rule.name) \(right.name) with host \(hostBool)")
+    }
+  }
+
+  // MARK: Host
+
+  private enum HostWrite {
+    case integer(String, Int)
+    case float(String, Float)
+  }
+
+  /// A document showing one text when the condition holds, played natively.
+  private struct Hosted {
+    /// The side of the square canvas the condition is shown on.
+    private let canvasSide = 200.0
+
+    let player: NativeSwiftDocumentSession
+    let declaredNames: Set<String>
+
+    init(showing condition: RemoteBool) throws {
+      let document = RemoteDocument(
+        width: canvasSide,
+        height: canvasSide
+      ) {
+        RemoteText("holds").visible(if: condition)
+      }
+      player = try NativeSwiftDocumentSession.open(data: document.encodedData())
+      declaredNames = try DeclaredVariableNames.names(in: document.encode())
+    }
+
+    /// A write to a name the document declares must be accepted; a name a fold removed is not
+    /// declared, so nothing is written.
+    func write(_ write: HostWrite) throws {
+      switch write {
+      case .integer(let name, let value) where declaredNames.contains(name):
+        #expect(player.setInteger(value, for: name), "\(name) = \(value)")
+      case .float(let name, let value) where declaredNames.contains(name):
+        #expect(player.setFloat(value, for: name), "\(name) = \(value)")
+      default: break
+      }
+    }
+
+    func shown(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws -> [String] {
+      try player.shownTexts(timeSeconds: timeSeconds, wallClock: wallClock)
+    }
+
+    func texts(whenTrue holds: Bool) -> [String] { holds ? ["holds"] : [] }
+  }
+}

@@ -10,13 +10,16 @@ extension NativeSwiftDocumentSession {
     return try flatten(snapshot().root).compactMap(\.text?.value)
   }
 
-  /// The texts the player shows at `timeSeconds` of the host's clock: those not under a gone node.
-  func shownTexts(timeSeconds: Double = 0) throws -> [String] {
+  /// The texts the player shows at the host's `timeSeconds` and `wallClock`: those not under a gone
+  /// node.
+  func shownTexts(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws
+    -> [String]
+  {
     func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
       if node.visibility == NativeSwiftVisibility.gone { return [] }
       return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
     }
-    return walk(try snapshot(timeSeconds: timeSeconds).root)
+    return walk(try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root)
   }
 }
 
