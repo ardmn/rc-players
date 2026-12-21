@@ -33,6 +33,20 @@ import Testing
       try PlayedButtons.observations(of: pinned, hostBool: MainDocument.hostBool)
         == PlayedButtons.observations(of: main, hostBool: MainDocument.hostBool))
   }
+
+  @Test func aButtonInAnInvisibleContainerIsNeitherSeenNorTapped() throws {
+    let tapCount = RemoteBinding(RemoteVariable("I", default: 0))
+    let document = try RemoteDocument(width: 360, height: 200) {
+      RemoteVStack {
+        RemoteButton("Hidden button", action: tapCount.set(to: 4))
+      }.visibility(.invisible)
+    }.encode()
+
+    let observed = try PlayedButtons.observations(
+      of: Data(document), hostBool: MainDocument.hostBool)
+
+    #expect(observed.allSatisfy { !$0.contains("Hidden button") && !$0.contains("I=4") })
+  }
 }
 
 /// A document and what main's writer made of it.

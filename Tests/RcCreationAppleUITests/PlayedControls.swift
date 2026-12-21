@@ -15,15 +15,18 @@ enum PlayedControls {
   /// 0, and after the controls are tapped again.
   static func observations(of document: Data, hostBool: String) throws -> [[String]] {
     let session = try NativeSwiftDocumentSession.open(data: document)
+    func seenNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible].contains(node.visibility)
+        ? [] : [node] + node.children.flatMap(seenNodes)
+    }
     func observation() throws -> [String] {
-      let shown = try session.snapshot().root.shownNodes
+      let shown = seenNodes(try session.snapshot().root)
       return shown.compactMap(\.text?.value)
         + shown.compactMap { $0.accessibility?.stateDescription }
         + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
     }
     func tapEveryControl() throws {
-      for control in try session.snapshot().root.shownNodes
-      where control.isClickable && control.visibility != NativeSwiftVisibility.invisible {
+      for control in try seenNodes(session.snapshot().root) where control.isClickable {
         _ = try session.click(componentID: control.componentID, timeSeconds: 0)
       }
     }

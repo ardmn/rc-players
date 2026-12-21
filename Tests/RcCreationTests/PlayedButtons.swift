@@ -9,19 +9,18 @@ enum PlayedButtons {
   /// 0, and after the buttons are tapped again.
   static func observations(of document: Data, hostBool: String) throws -> [[String]] {
     let session = try NativeSwiftDocumentSession.open(data: document)
-    func shownNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      node.visibility == NativeSwiftVisibility.gone
-        ? [] : [node] + node.children.flatMap(shownNodes)
+    func seenNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible].contains(node.visibility)
+        ? [] : [node] + node.children.flatMap(seenNodes)
     }
     func observation() throws -> [String] {
-      let shown = try shownNodes(session.snapshot().root)
+      let shown = try seenNodes(session.snapshot().root)
       return shown.compactMap(\.text?.value)
         + shown.compactMap { $0.accessibility?.stateDescription }
         + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
     }
     func tapEveryButton() throws {
-      for button in try shownNodes(session.snapshot().root)
-      where button.isClickable && button.visibility != NativeSwiftVisibility.invisible {
+      for button in try seenNodes(session.snapshot().root) where button.isClickable {
         _ = try session.click(componentID: button.componentID, timeSeconds: 0)
       }
     }
