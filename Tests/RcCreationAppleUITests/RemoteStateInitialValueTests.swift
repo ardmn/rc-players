@@ -115,6 +115,21 @@
       #expect(texts.first == texts.last)
     }
 
+    /// A Bool state seeded with a float comparison starts as the player evaluates the same
+    /// condition from storage, which is IEEE 754: any comparison with NaN is false.
+    @Test(arguments: SeedComparison.cases)
+    func foldedInitialComparisonMatchesThePlayer(_ comparison: SeedComparison) throws {
+      let texts = try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { ComparisonBesideSeeded(comparison: comparison) }
+      ).texts()
+
+      #expect(
+        texts == [
+          SeedComparison.verdict("computed", comparison.holds),
+          SeedComparison.verdict("seeded", comparison.holds),
+        ])
+    }
+
     /// What only the player knows while it plays cannot seed storage: installing such state is
     /// refused, naming the declaration.
     @Test(arguments: [
@@ -624,6 +639,88 @@
       SeedExpression("a magnitude") { "\((-$0.fraction).magnitude, decimals: 2)" },
       SeedExpression("text joined with stored text") { "\($0.name), \($0.small) left" },
     ]
+  }
+
+  /// Float and Bool storage a condition reads.
+  struct SeedComparisonOperands {
+    let zero: RemoteFloat
+    let one: RemoteFloat
+    let level: RemoteFloat
+    let isOn: RemoteBool
+  }
+
+  /// A condition over installed storage, and what IEEE 754 says it is.
+  struct SeedComparison: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let holds: Bool
+    let condition: @Sendable (SeedComparisonOperands) -> RemoteBool
+
+    /// What a reader of the condition shows, under `source`, when the condition is `isTrue`.
+    static func verdict(_ source: String, _ isTrue: Bool) -> String {
+      "\(source) \(isTrue ? "yes" : "no")"
+    }
+
+    static let cases: [SeedComparison] = [
+      // 0 / 0 is NaN.
+      SeedComparison(testDescription: "NaN at most a number", holds: false) {
+        $0.zero / $0.zero <= $0.level
+      },
+      SeedComparison(testDescription: "a number at least NaN", holds: false) {
+        $0.level >= $0.zero / $0.zero
+      },
+      // 1 / 0 and 2.5 / 0 are +infinity, computed, from two different expressions.
+      SeedComparison(testDescription: "infinity at most infinity", holds: true) {
+        $0.one / $0.zero <= $0.level / $0.zero
+      },
+      SeedComparison(testDescription: "infinity below infinity", holds: false) {
+        $0.one / $0.zero < $0.level / $0.zero
+      },
+      SeedComparison(testDescription: "a float comparison and a Bool, both true", holds: true) {
+        $0.level <= 3 && $0.isOn
+      },
+      SeedComparison(testDescription: "a float comparison with NaN and a Bool", holds: false) {
+        $0.zero / $0.zero <= $0.level && $0.isOn
+      },
+      SeedComparison(testDescription: "a float comparison with NaN or a Bool", holds: true) {
+        $0.zero / $0.zero <= $0.level || $0.isOn
+      },
+    ]
+  }
+
+  /// The player's own answer for a condition over storage, then a state that starts from it.
+  private struct ComparisonBesideSeeded: RemoteView {
+    let comparison: SeedComparison
+    @RemoteState private var zero = RemoteFloat(0)
+    @RemoteState private var one = RemoteFloat(1)
+    @RemoteState private var level = RemoteFloat(2.5)
+    @RemoteState private var isOn = true
+
+    var body: some RemoteView {
+      let condition = comparison.condition(
+        SeedComparisonOperands(zero: zero, one: one, level: level, isOn: isOn))
+      RemoteVStack(spacing: 0) {
+        RemoteIf(condition) {
+          RemoteText(SeedComparison.verdict("computed", true))
+        } else: {
+          RemoteText(SeedComparison.verdict("computed", false))
+        }
+        SeededVerdict(seed: condition)
+      }
+    }
+  }
+
+  private struct SeededVerdict: RemoteView {
+    @RemoteState private var verdict: RemoteBool
+
+    init(seed: RemoteBool) { _verdict = RemoteState(wrappedValue: seed) }
+
+    var body: some RemoteView {
+      RemoteIf(verdict) {
+        RemoteText(SeedComparison.verdict("seeded", true))
+      } else: {
+        RemoteText(SeedComparison.verdict("seeded", false))
+      }
+    }
   }
 
   /// The player's own text for an expression over storage, then a state that starts from it.
