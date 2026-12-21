@@ -23,8 +23,8 @@
       #expect(folded == computed)
     }
 
-    /// The folds keep no recursion (the writer still hashes trees recursively): a sum far deeper
-    /// than a recursive fold survives on a small stack folds to its arithmetic sum.
+    /// A sum too deep for a recursive fold to survive on a small stack still folds to its
+    /// arithmetic sum, because the folds keep no recursion (the writer still hashes trees recursively).
     @Test func deepSumFoldsToItsArithmeticSum() throws {
       let termCount = Self.termCountBeyondRecursiveEquality
 
@@ -103,8 +103,8 @@
     /// The stack the compared or folded sums run on: 512 KiB, where a recursive `==` of the nodes
     /// overflows at about 650 terms in Debug (measured with `sum == sum`).
     private static let smallStackBytes = 512 * bytesPerKibibyte
-    /// Far past what a recursive `==` of the nodes survives on `smallStackBytes`, in Debug,
-    /// Release and under sanitizers alike.
+    /// About 30 times the 650 terms a recursive `==` survives on `smallStackBytes` in Debug, so
+    /// it overflows in Release and under sanitizers too.
     private static let termCountBeyondRecursiveEquality = 20_000
 
     /// `termCount` reads of host variable "term", defaulting to 1, added left to right.

@@ -6,7 +6,8 @@ private enum EitherNode {
 
 extension RemoteInt.Node {
   /// Whether `other` is the same tree. Written with an explicit stack: the synthesized `==` of an
-  /// `indirect enum` recurses once per level, so two equal sums of 50 000 terms overflow the stack.
+  /// `indirect enum` recurses once per level, so two equal sums of about 650 terms overflow a
+  /// 512 KiB stack in Debug.
   func isSameTree(as other: Self) -> Bool { areSameTree(.integer(self), .integer(other)) }
 }
 
