@@ -1,0 +1,39 @@
+import Foundation
+@_spi(RemoteComposeController) import RcNativePlayerCore
+import Testing
+
+/// What a person sees of a document with controls, from the native player.
+enum PlayedControls {
+  /// The bytes of a document pinned as line-wrapped base64.
+  static func bytes(ofBase64 base64: String) throws -> Data {
+    try #require(Data(base64Encoded: base64, options: .ignoreUnknownCharacters))
+  }
+
+  /// The shown texts, each shown control's state and the values written, as the document opens,
+  /// after every control is tapped, after the host writes `hostBool` to 1 and to 0, and after the
+  /// controls are tapped again.
+  static func observations(of document: Data, hostBool: String) throws -> [[String]] {
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    func observation() throws -> [String] {
+      let shown = try session.snapshot().root.shownNodes
+      return shown.compactMap(\.text?.value)
+        + shown.compactMap { $0.accessibility?.stateDescription }
+        + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
+    }
+    func tapEveryControl() throws {
+      for control in try session.snapshot().root.shownNodes where control.isClickable {
+        _ = try session.click(componentID: control.componentID, timeSeconds: 0)
+      }
+    }
+    var observed = [try observation()]
+    try tapEveryControl()
+    observed.append(try observation())
+    for hostValue in [1, 0] {
+      let isAccepted = session.setInteger(hostValue, for: hostBool)
+      observed.append(try observation() + ["host write accepted: \(isAccepted)"])
+    }
+    try tapEveryControl()
+    observed.append(try observation())
+    return observed
+  }
+}

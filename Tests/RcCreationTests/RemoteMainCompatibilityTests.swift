@@ -1,14 +1,13 @@
 import Foundation
 import RcCreation
-import RcCreationTestSupport
 import Testing
 
 /// Documents without `RemoteState` encode to main's bytes (e8002caa8), the constant signed-zero
-/// folds of `RemoteFloat.min` and `.max` included. A document with a toggle matches except its
-/// integer expressions (the toggle's and a Bool read).
+/// folds of `RemoteFloat.min` and `.max` included. A document with a Bool read or a toggle writes
+/// its own pinned bytes, which play as main's do.
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all)
-  func documentEncodesAsMainDoes(_ document: MainDocument) throws {
+  func documentEncodesAsMainDoes(_ document: MainDocument) {
     #if _pointerBitWidth(_32)
       // Every Int fits on the wire on this platform.
       if case .integerBeyondInt32 = document.view { return }
@@ -17,16 +16,22 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      if document.allowsBoolReadAndToggleExpressions {
-        #expect(
-          try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
-            bytes, mainBase64: main))
-      } else {
-        #expect(Data(bytes).base64EncodedString() == main)
-      }
+      #expect(Data(bytes).base64EncodedString() == (document.pinnedBase64 ?? main))
     case (.failure(let error), .refused(let main)): #expect(error == main)
     default: Issue.record("\(document) gives \(encoded), main gives \(document.main)")
     }
+  }
+
+  @Test(arguments: MainDocument.all.filter { $0.pinnedBase64 != nil })
+  func aPinnedDocumentPlaysAsMainsDoes(_ document: MainDocument) throws {
+    guard case .base64(let mainBase64) = document.main else { return }
+    let main = try #require(Data(base64Encoded: mainBase64))
+    let pinnedBase64 = try #require(document.pinnedBase64)
+    let pinned = try #require(Data(base64Encoded: pinnedBase64))
+
+    #expect(
+      try PlayedButtons.observations(of: pinned, hostBool: MainDocument.hostBool)
+        == PlayedButtons.observations(of: main, hostBool: MainDocument.hostBool))
   }
 }
 
@@ -40,18 +45,21 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   let testDescription: String
   let view: CompatibilityView
   let main: Encoding
-  /// Whether the document holds a toggle, whose expression and Bool reads differ from main's.
-  let allowsBoolReadAndToggleExpressions: Bool
+  /// The bytes this branch writes where they differ from main's, in the Bool read and toggle
+  /// expressions.
+  let pinnedBase64: String?
+
+  /// The host Bool the pinned documents declare.
+  static let hostBool = "B"
 
   init(
-    _ testDescription: String, _ view: CompatibilityView,
-    allowsBoolReadAndToggleExpressions: Bool = false,
+    _ testDescription: String, _ view: CompatibilityView, pinnedBase64: String? = nil,
     main: Encoding
   ) {
     self.testDescription = testDescription
     self.view = view
+    self.pinnedBase64 = pinnedBase64
     self.main = main
-    self.allowsBoolReadAndToggleExpressions = allowsBoolReadAndToggleExpressions
   }
 
   static let zero = RemoteFloat(0.0)
@@ -60,7 +68,16 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   static let all: [MainDocument] = [
     MainDocument(
       "button writing every kind", .buttonWritingEveryKind,
-      allowsBoolReadAndToggleExpressions: true,
+      pinnedBase64:
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAAAAAA\
+        AAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAOMAAAALQAAAACJAAAALQAAAAQA\
+        AAABQpAAAAAuAAAAFwAAAAUAAAAtAAEAFAABABAAAAABAAEAC4wAAAAvAAAAAIkAAAAvAAAABAAAAAFJUAAAADA/\
+        wAAAiQAAADAAAAABAAAAAUZmAAAAMQAAAANhYmOJAAAAMQAAAAAAAAABU2YAAAAyAAAAA2RlZsj/////0P////7/\
+        ////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////O9oAAAABAAAALQAAAAEAAAAu1AAAAC0AAAAB\
+        1AAAAC8AAAAE3gAAADBAIAAA1QAAADEAAAAy1jpAgAAAQIAAAECAAABAgAAA+gAAAAAAAAAAAAAAAAACAQHJ////\
+        /dbW1g==
+        """,
       main: .base64(
         """
         AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAA\

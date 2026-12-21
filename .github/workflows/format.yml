@@ -71,7 +71,6 @@ jobs:
             Sources/RcCreationFoundation \
             Sources/RcCreationAppleUI \
             Tests/RcCreationTests \
-            Tests/RcCreationTestSupport \
             Tests/RcCreationAppleUITests \
             Sources/RcCreationHost \
             Tests/RcCreationHostTests \

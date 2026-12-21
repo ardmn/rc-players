@@ -31,10 +31,6 @@
 import Foundation
 import PackageDescription
 
-/// The shared test helpers target, named by the targets that depend on it.
-let creationTestSupport = "RcCreationTestSupport"
-let creationTestSupportDependency = Target.Dependency.target(name: creationTestSupport)
-
 /// Set `RC_COMPOSE_PLAYER_NATIVE_ONLY=1` when resolving the source-overlay wrapper without the
 /// Kotlin/Native XCFramework. SwiftPM resolves every declared binary target before compilation, so
 /// a conditional import alone cannot provide this mode.
@@ -120,17 +116,11 @@ var targets: [Target] = [
   .testTarget(
     name: "RcCreationHostTests",
     dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
-  // The comparison of a written document with main's, shared by the suites that pin main's bytes.
-  .target(
-    name: creationTestSupport,
-    dependencies: ["RcWireOperations"],  // lint-ok: R13 SwiftPM target names
-    path: "Tests/RcCreationTestSupport"),
   .testTarget(
     name: "RcCreationAppleUITests",
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
       "RcNativePlayerCore",
-      creationTestSupportDependency,
     ]),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
@@ -140,11 +130,7 @@ var targets: [Target] = [
   .testTarget(name: "RcWireOperationsTests", dependencies: ["RcWireOperations", "RcCreation"]),
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
-    name: "RcCreationTests",  // lint-ok: R13 SwiftPM target names
-    dependencies: [
-      "RcCreation", "RcWireOperations", "RcNativePlayerCore",  // lint-ok: R13 SwiftPM target names
-      creationTestSupportDependency,
-    ]),
+    name: "RcCreationTests", dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore"]),
   .target(
     name: "RcNativePlayerUIKit",
     dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],
@@ -198,7 +184,6 @@ if coreOnly {
   let coreTargets: Set<String> = [
     "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
-    creationTestSupport,
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
     "RcSwiftRuntime", "RcNumerics",

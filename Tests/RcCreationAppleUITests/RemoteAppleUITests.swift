@@ -1,7 +1,6 @@
 import Foundation
 import RcCreationAppleUI
 import RcCreationFoundation
-import RcCreationTestSupport
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
@@ -67,8 +66,7 @@ import Testing
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
   }
 
-  /// main's exact bytes (65c8459cfd40) for `RemoteToggle("Wi-Fi", isOn: flag)` on a 390 x 100
-  /// canvas; compared allowing only the spec Bool-read/toggle expressions.
+  /// main's (de488a340) bytes for `RemoteToggle("Wi-Fi", isOn: flag)` on a 390 x 100 canvas.
   static let mainToggleDocumentBase64 =
     """
     AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
@@ -91,28 +89,57 @@ import Testing
     1tbW1tbW1tbW1tY=
     """
 
-  @Test func toggleWritesMainsDocument() throws {
+  /// The bytes this branch writes for the same toggle; its Bool read and toggle expressions differ
+  /// from main's.
+  static let toggleDocumentBase64 =
+    """
+    AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
+    Z5AAAAArAAAABwAAAAMAAAAqAAEAFAABABCQAAAALAAAABcAAAAFAAAAKgABABQAAQAQAAAAAQABAAtmAAAALQAA
+    AAVXaS1GaWYAAAAuAAAAA09mZsQAAAAvAAAAAAAAAAD/AAAA/////1EAAAAwAAAAB0GIAAD/gAAh/4AAG0FgAAD/
+    sQAD/7EABP+xAAPEAAAAMQAAAAAAAAAAM3h4gFx4eIBmAAAAMgAAAAJPbsQAAAAzAAAAAAAAAAD/NMdZ/zDRWMj/
+    ////2f////7/////AAAAAQAAAAQAAAAryf////3K/////P////8AAAABAAAABMn////7y/////r/////AAAAAQAA
+    AAIAAAAAO9oAAAABAAAAKgAAAAEAAAAs1voAAAAtAgAAAAAAAAAuAQEByf////nQ////+P////8AAAAtAAAAL/+A
+    ADAAAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAz+AAADJ////99bWyv////b/////AAAAAQAAAAI6QUAAAAAA
+    AAAAAAAAAAAAABAAAAAAQkwAAEMAAAAAQfgAADZBeAAAQXgAAEF4AABBeAAAEAAAAAE/gAAAQwAAAAE/gAAAyf//
+    //XK////9P////8AAAABAAAABDcAAAACAAAAMQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAT+AAABD
+    AAAAAT+AAADJ////89bWyv////L/////AAAAAQAAAAQ6QAAAAEAAAABAAAAAQAAAADZBWAAAQVgAAEFYAABBWAAA
+    EAAAAABB2AAAQwAAAABB2AAANwAAAAAAAAAAAAAAAAAAAAA/gAAAP4AAAD+AAAA/gAAAAAAAAMn////x1tbW1tbW
+    1tbK////8P////8AAAABAAAABMn////vy////+7/////AAAAAQAAAAIAAAAAO9oAAAABAAAAKgAAAAEAAAAs1voA
+    AAAtAgAAAAAAAAAyAQEByf///+3Q////7P////8AAAAtAAAAL/+AADAAAAAAQ8gAAP////8AAQAFAAAAA3////8Q
+    AAAAAz+AAADJ////69bWyv///+r/////AAAAAwAAAAI6QUAAAAAAAAAAAAAAAAAAABAAAAAAQkwAAEMAAAAAQfgA
+    ADZBeAAAQXgAAEF4AABBeAAAEAAAAAE/gAAAQwAAAAE/gAAAyf///+nK////6P////8AAAABAAAABDcAAAACAAAA
+    MwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAT+AAABDAAAAAT+AAADJ////59bWyv///+b/////AAAA
+    AQAAAAQ6QAAAAEAAAABAAAAAQAAAADZBWAAAQVgAAEFYAABBWAAAEAAAAABB2AAAQwAAAABB2AAANwAAAAAAAAAA
+    AAAAAAAAAAA/gAAAP4AAAD+AAAA/gAAAAAAAAMn////l1tbW1tbW1tbW1tY=
+    """
+
+  @Test func toggleWritesThePinnedDocument() throws {
     let flag = RemoteVariable("flag", default: false)
 
     let document = try RemoteDocument(width: 390, height: 100) {
       RemoteToggle("Wi-Fi", isOn: flag)
     }.encodedData()
 
-    #expect(
-      try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
-        [UInt8](document), mainBase64: Self.mainToggleDocumentBase64))
+    #expect(document == (try PlayedControls.bytes(ofBase64: Self.toggleDocumentBase64)))
   }
 
-  @Test func bindingToggleWritesMainsDocument() throws {
+  @Test func bindingToggleWritesThePinnedDocument() throws {
     let flag = RemoteBinding(RemoteVariable("flag", default: false))
 
     let document = try RemoteDocument(width: 390, height: 100) {
       RemoteToggle("Wi-Fi", isOn: flag)
     }.encodedData()
 
+    #expect(document == (try PlayedControls.bytes(ofBase64: Self.toggleDocumentBase64)))
+  }
+
+  @Test func pinnedToggleDocumentPlaysAsMainsDoes() throws {
+    let main = try PlayedControls.bytes(ofBase64: Self.mainToggleDocumentBase64)
+    let pinned = try PlayedControls.bytes(ofBase64: Self.toggleDocumentBase64)
+
     #expect(
-      try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
-        [UInt8](document), mainBase64: Self.mainToggleDocumentBase64))
+      try PlayedControls.observations(of: pinned, hostBool: "flag")
+        == PlayedControls.observations(of: main, hostBool: "flag"))
   }
 
   /// iOS `systemGreen` in light mode: the default theme's on track (HIG "Color").
