@@ -185,7 +185,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     // 0 when equal, else 1: the magnitude of the difference's sign. The 32-bit difference wraps
     // to 0 only when the values are equal, and its sign is exact even at `Int32.min`, whose
     // magnitude is not.
-    RemoteBool(int: (lhs - rhs).signum().magnitude)
+    return RemoteBool(int: (lhs - rhs).signum().magnitude)
   }
 
   // Ordered comparisons follow AndroidX's overflow-free lowering (IntRpnLowering.kt:563-578,
