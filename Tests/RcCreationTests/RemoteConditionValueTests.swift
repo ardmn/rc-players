@@ -451,7 +451,6 @@ import Testing
   /// first, three beside one operand in each other, so each side holds at most 32 - 3 words.
   private static let longestSideOfNonStrict = WireLimits.maxExpressionSize - 3
   private static let longestSumOfNonStrict = WireLimits.maxExpressionSize - 1
-  private static let strictRules = floatRules.filter { !$0.name.contains("=") }
   private static let nonStrictRules = floatRules.filter { $0.name.contains("=") }
 
   /// An operand of exactly `words` words whose value is `variable / divisor` for a computed one
@@ -532,6 +531,25 @@ import Testing
     #expect(
       throws: RemoteEncodingError.expressionTooLong(
         terms: leftWords + 3, limit: WireLimits.maxExpressionSize)
+    ) {
+      try session(showing: rule.build(left, right))
+    }
+  }
+
+  private static let leftWordsOfTheRefusedSum = 15
+
+  /// Both operands and the STEP word are written once, so a sum of operand words past the longest
+  /// is refused: 15 + 17 is one word more than `longestSumOfNonStrict`.
+  @Test(arguments: floatRules)
+  func aComparisonOfOperandsOneWordPastTheLongestSumIsRefused(rule: FloatRule) {
+    let leftWords = Self.leftWordsOfTheRefusedSum
+    let rightWords = Self.longestSumOfNonStrict + 1 - leftWords
+    let left = operand(floatF, over: divisorF, words: leftWords, padding: "leftPad")
+    let right = operand(floatG, over: divisorG, words: rightWords, padding: "rightPad")
+
+    #expect(
+      throws: RemoteEncodingError.expressionTooLong(
+        terms: leftWords + rightWords + 1, limit: WireLimits.maxExpressionSize)
     ) {
       try session(showing: rule.build(left, right))
     }
