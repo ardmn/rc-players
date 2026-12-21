@@ -62,11 +62,13 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 ///
 /// Literals convert, so `.frame(width: 48)` takes a constant and `.frame(width: progress * 328)`
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
+///
+/// Two values are equal when the encoded value is identical, as AndroidX: `0` and `-0` differ.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
   indirect enum Node: Hashable, Sendable {
-    case constant(Float)
+    case constant(BitExactFloat)
     case variable(name: String, defaultValue: Float)
     /// A value the player supplies, by its system id (`RemoteContextIds`).
     case system(Int32)
@@ -109,11 +111,11 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   init(node: Node) { self.node = node }
 
-  public init(_ value: Double) { node = .constant(Float(value)) }
-  public init(_ value: Float) { node = .constant(value) }
-  public init(_ value: Int) { node = .constant(Float(value)) }
-  public init(floatLiteral value: Double) { node = .constant(Float(value)) }
-  public init(integerLiteral value: Int) { node = .constant(Float(value)) }
+  public init(_ value: Double) { node = .constant(BitExactFloat(Float(value))) }
+  public init(_ value: Float) { node = .constant(BitExactFloat(value)) }
+  public init(_ value: Int) { node = .constant(BitExactFloat(Float(value))) }
+  public init(floatLiteral value: Double) { node = .constant(BitExactFloat(Float(value))) }
+  public init(integerLiteral value: Int) { node = .constant(BitExactFloat(Float(value))) }
 
   /// The variable's live value.
   public init(_ variable: RemoteVariable<Double>) {
@@ -147,7 +149,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   /// The magnitude of this value.
   public var magnitude: RemoteFloat {
-    if case .constant(let value) = node { return RemoteFloat(Swift.abs(value)) }
+    if case .constant(let value) = node { return RemoteFloat(Swift.abs(value.value)) }
     return RemoteFloat(node: .unary(.absolute, node))
   }
 
@@ -180,7 +182,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   var readsCanvasSize: Bool { node.readsCanvasSize }
 
   var constant: Float? {
-    if case .constant(let value) = node { return value }
+    if case .constant(let value) = node { return value.value }
     return nil
   }
 
@@ -257,9 +259,11 @@ extension RemoteVariable where Value == Double {
 /// let count = RemoteVariable("count", default: 3.0)
 /// RemoteText("Items: \(count, decimals: 0)")
 /// ```
+/// Two values are equal when the encoded value is identical, as AndroidX: the bytes, not the
+/// Unicode canonical form.
 public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation {
   indirect enum Node: Hashable, Sendable {
-    case constant(String)
+    case constant(ByteExactText)
     case variable(name: String, defaultValue: String)
     case number(RemoteFloat.Node, integerDigits: Int, decimals: Int, zeroPadded: Bool)
     case concatenation(Node, Node)
@@ -271,8 +275,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
 
   init(node: Node) { self.node = node }
 
-  public init(_ value: String) { node = .constant(value) }
-  public init(stringLiteral value: String) { node = .constant(value) }
+  public init(_ value: String) { node = .constant(ByteExactText(value)) }
+  public init(stringLiteral value: String) { node = .constant(ByteExactText(value)) }
 
   /// The variable's live value.
   public init(_ variable: RemoteVariable<String>) {
@@ -300,13 +304,13 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
 
   public static func + (lhs: RemoteString, rhs: RemoteString) -> RemoteString {
     switch (lhs.node, rhs.node) {
-    case (.constant(let left), .constant(let right)): return RemoteString(left + right)
+    case (.constant(let left), .constant(let right)): return RemoteString(left.text + right.text)
     case (.constant(""), _): return rhs
     case (_, .constant("")): return lhs
     // A constant after a concatenation that ends in one joins it, so `"a\(x)b"` + "c" stays three
     // parts rather than four.
     case (.concatenation(let head, .constant(let left)), .constant(let right)):
-      return RemoteString(node: .concatenation(head, .constant(left + right)))
+      return RemoteString(node: .concatenation(head, .constant(ByteExactText(left.text + right.text))))
     default: return RemoteString(node: .concatenation(lhs.node, rhs.node))
     }
   }
@@ -415,5 +419,36 @@ struct RemoteNumberFormat {
   func text(_ number: Float) -> String {
     RcNumberFormatter.format(
       number, digitsBefore: Int(digitsBefore), digitsAfter: Int(digitsAfter), flags: Int(flags))
+  }
+}
+
+/// A float constant that is equal to another only when its bits are, as the encoded word is: `0`
+/// and `-0` differ, and a NaN equals itself.
+struct BitExactFloat: Hashable, Sendable {
+  let value: Float
+
+  init(_ value: Float) { self.value = value }
+
+  static func == (lhs: BitExactFloat, rhs: BitExactFloat) -> Bool {
+    lhs.value.bitPattern == rhs.value.bitPattern
+  }
+
+  func hash(into hasher: inout Hasher) { hasher.combine(value.bitPattern) }
+}
+
+/// A text constant that is equal to another only when its UTF-8 bytes are, as the encoded text
+/// is: `é` and `e` plus a combining accent differ.
+struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
+  let text: String
+
+  init(_ text: String) { self.text = text }
+  init(stringLiteral text: String) { self.text = text }
+
+  static func == (lhs: ByteExactText, rhs: ByteExactText) -> Bool {
+    lhs.text.utf8.elementsEqual(rhs.text.utf8)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    for byte in text.utf8 { hasher.combine(byte) }
   }
 }

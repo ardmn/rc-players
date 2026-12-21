@@ -254,7 +254,7 @@ extension RemoteWriter {
   {
     let target = try stringID(RemoteString(node: target))
     return .valueStringChangeActionOperation(
-      ValueStringChangeActionOperation(targetValueId: target, valueId: textID(newText)))
+      ValueStringChangeActionOperation(targetValueId: target, valueId: textID(ByteExactText(newText))))
   }
 }
 
