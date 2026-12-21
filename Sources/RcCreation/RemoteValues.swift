@@ -188,7 +188,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   private static let belowEveryMagnitude = RemoteFloat(-1)
 
   /// A finite constant limit is `limit.nextUp lhs STEP`; otherwise `!(lhs > rhs)` and neither side
-  /// NaN. AndroidX gives true for NaN (FloatRpnLowering.kt:629-631), its own fold false (:905).
+  /// NaN. AndroidX gives true for NaN (FloatRpnLowering.kt:629-631), its own fold false
+  /// (RemoteFloat.kt:905).
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {
@@ -197,7 +198,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     if let limit = lhs.constant?.nextDown, limit.isFinite {
       return rhs.isGreater(than: RemoteFloat(limit))
     }
-    return !(lhs > rhs) && lhs.isNumber && rhs.isNumber
+    return [lhs, rhs].compactMap(\.isNumber).reduce(!(lhs > rhs)) { $0 && $1 }
   }
 
   public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }
@@ -212,9 +213,12 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     return nil
   }
 
-  /// Whether this is not NaN: `|x| -1 STEP`, which is 1 for any number and infinity.
-  private var isNumber: RemoteBool {
-    constant.map { RemoteBool(!$0.isNaN) } ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
+  /// Whether this is not NaN: `|x| -1 STEP`, which is 1 for any number and infinity; `nil` for
+  /// an integer's float view, which cannot be NaN.
+  private var isNumber: RemoteBool? {
+    if case .integerView = node { return nil }
+    return constant.map { RemoteBool(!$0.isNaN) }
+      ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
   }
 
   /// 1 when this is greater than `other`, else 0: STEP, read through its integer view.

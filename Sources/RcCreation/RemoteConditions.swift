@@ -219,7 +219,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     return lhs.node == rhs.node ? RemoteBool(false) : nil
   }
 
-  /// 1 when negative, else 0: the sign bit (IntRpnLowering.kt:578).
+  /// 1 when negative, else 0: the sign bit (IntRpnLowering.kt:573).
   private var signBit: RemoteInt {
     Self.fold(.unsignedShiftRight, self, RemoteInt(Self.signBitShift))
   }

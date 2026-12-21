@@ -22,6 +22,58 @@ import Testing
   /// Where the unexpected expression goes: after the document's first two operations.
   private static let unexpectedExpressionPosition = 2
 
+  /// The ids the two documents give the first inserted expression: they differ per document.
+  private static let ourFirstExpressionID: Int32 = 4000
+  private static let mainFirstExpressionID: Int32 = 5000
+
+  /// Inserts the expression `flag ABS` with id `firstID`, then `reads ABS` with the next id.
+  private func insertingExpressions(
+    into document: WireDocument, firstID: Int32, reads: Int32
+  ) -> WireDocument {
+    var document = document
+    let first = IntegerExpression(
+      id: firstID, mask: Self.twoWordReferenceMask,
+      values: [Self.flagVariableID, IntegerExpressionOperator.iAbs])
+    let second = IntegerExpression(
+      id: firstID + 1, mask: Self.twoWordReferenceMask,
+      values: [reads, IntegerExpressionOperator.iAbs])
+    document.operations.insert(
+      contentsOf: [.integerExpression(first), .integerExpression(second)],
+      at: Self.unexpectedExpressionPosition)
+    return document
+  }
+
+  private func differencesWhenTheSecondExpressionReads(
+    ourReference: Int32, mainReference: Int32
+  ) throws -> [String] {
+    let main = try WireDocument.load(
+      from: Array(
+        try #require(
+          Data(
+            base64Encoded: RemoteAppleUITests.mainToggleDocumentBase64,
+            options: .ignoreUnknownCharacters))))
+    let ours = insertingExpressions(
+      into: try ourDocument(), firstID: Self.ourFirstExpressionID, reads: ourReference)
+    let mainWithExpressions = insertingExpressions(
+      into: main, firstID: Self.mainFirstExpressionID, reads: mainReference)
+    return try MainDocumentComparison.differences(
+      ours: try ours.save(),
+      mainBase64: Data(try mainWithExpressions.save()).base64EncodedString())
+  }
+
+  @Test func anIDInsideAnIntegerExpressionIsMatchedByItsDefiningOperation() throws {
+    #expect(
+      try differencesWhenTheSecondExpressionReads(
+        ourReference: Self.ourFirstExpressionID, mainReference: Self.mainFirstExpressionID) == [])
+  }
+
+  @Test func anIDInsideAnIntegerExpressionThatReadsAnotherExpressionIsReported() throws {
+    #expect(
+      try !differencesWhenTheSecondExpressionReads(
+        ourReference: Self.flagVariableID, mainReference: Self.mainFirstExpressionID
+      ).isEmpty)
+  }
+
   private func ourDocument() throws -> WireDocument {
     let flag = RemoteVariable("flag", default: false)
     let bytes = try RemoteDocument(width: 390, height: 100) {

@@ -175,6 +175,7 @@ public enum MainDocumentComparison {
     case let double as Double: leaves.append(.integer(Int64(bitPattern: double.bitPattern)))
     case let flag as Bool: leaves.append(.integer(flag ? 1 : 0))
     case let text as String: leaves.append(.text(text))
+    case let expression as IntegerExpression: appendWords(of: expression, to: &leaves)
     default:
       let children = Mirror(reflecting: value).children
       if children.isEmpty {
@@ -182,6 +183,19 @@ public enum MainDocumentComparison {
       } else {
         for child in children { append(child.value, label: child.label, to: &leaves) }
       }
+    }
+  }
+
+  /// An expression's id and mask, then each word under a label that says whether it is an id: a
+  /// word whose mask bit is set and that is not an operator.
+  private static func appendWords(of expression: IntegerExpression, to leaves: inout [Leaf]) {
+    append(expression.id, label: "id", to: &leaves)
+    append(expression.mask, label: "mask", to: &leaves)
+    for (index, word) in expression.values.enumerated() {
+      let isReference =
+        index < Int32.bitWidth && expression.mask >> Int32(index) & 1 == 1
+        && word < IntegerExpressionOperator.offset
+      append(word, label: isReference ? "referencedID" : "word", to: &leaves)
     }
   }
 

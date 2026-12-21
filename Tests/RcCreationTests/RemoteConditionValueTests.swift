@@ -629,6 +629,35 @@ import Testing
     #expect(texts == expectedTexts(hostA == Self.oneHostInt || hostF <= hostG))
   }
 
+  private static let hostIntAndFloatPairs = hostInts.flatMap { hostX in
+    hostFloats.map { hostF in IntAndFloat(hostInt: hostX, hostFloat: hostF) }
+  }
+
+  struct IntAndFloat: CustomTestStringConvertible {
+    let hostInt: Int
+    let hostFloat: Float
+    var testDescription: String { "\(hostInt),\(hostFloat)" }
+  }
+
+  @Test(arguments: hostIntAndFloatPairs)
+  func anIntegersFloatViewAtMostAFloatWithNaNIsIEEE(hosts: IntAndFloat) throws {
+    let condition = RemoteFloat(x) <= f
+    let hostWrites = [HostWrite.integer(intX.name, hosts.hostInt)] + writes(hosts.hostFloat)
+
+    let texts = try shown(condition, after: hostWrites)
+
+    #expect(texts == expectedTexts(Float(hosts.hostInt) <= hosts.hostFloat))
+  }
+
+  /// An integer's float view cannot be NaN, so only the float side is checked: one expression
+  /// fewer than a float variable on that side, which is checked too.
+  @Test func anIntegersFloatViewAtMostAFloatWritesOneExpressionFewerThanAFloatVariable() throws {
+    let withIntegerView = try floatExpressionShapes(of: RemoteFloat(x) <= f)
+    let withFloatVariable = try floatExpressionShapes(of: RemoteFloat(floatG) <= f)
+
+    #expect(withIntegerView.count == withFloatVariable.count - 1)
+  }
+
   // MARK: Conditions that differ only in the sign of a zero (IEEE 754, 1 / +0.0 is +infinity and
   // 1 / -0.0 is -infinity)
 
