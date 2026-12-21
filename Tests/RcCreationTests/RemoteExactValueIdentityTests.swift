@@ -200,10 +200,9 @@ import Testing
   }
 
   #if canImport(ObjectiveC)
-    /// A bridged `NSString` is not contiguous UTF-8, so its hash takes the byte-by-byte path.
+    /// A bridged `NSString` becomes contiguous UTF-8 in `init`, so it equals a native copy of the same bytes.
     @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
       let bridged = NSString(string: Self.nonAsciiText) as String
-      try #require(bridged.utf8.withContiguousStorageIfAvailable { _ in true } == nil)
       let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
       let bridgedText = ByteExactText(bridged)
       let nativeText = ByteExactText(native)

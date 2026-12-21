@@ -445,19 +445,41 @@ struct BitExactFloat: Hashable, Sendable {
 struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
   let text: String
 
-  init(_ text: String) { self.text = text }
-  init(stringLiteral text: String) { self.text = text }
+  init(_ text: String) {
+    var contiguousText = text
+    contiguousText.makeContiguousUTF8()
+    self.text = contiguousText
+  }
+
+  init(stringLiteral text: String) { self.init(text) }
 
   static func == (lhs: ByteExactText, rhs: ByteExactText) -> Bool {
-    lhs.text.utf8.count == rhs.text.utf8.count
-      && lhs.text.utf8.elementsEqual(rhs.text.utf8)
+    var lhsText = lhs.text  // lint-ok: withUTF8 is mutating
+    var rhsText = rhs.text  // lint-ok: withUTF8 is mutating
+    return lhsText.withUTF8 { lhsBytes in
+      rhsText.withUTF8 { rhsBytes in
+        lhsBytes.count == rhsBytes.count && wordsAndTailEqual(lhsBytes, rhsBytes)
+      }
+    }
+  }
+
+  /// Compares eight bytes at a time: `elementsEqual` on UTF-8 bytes is 4x slower at 1 MB.
+  private static func wordsAndTailEqual(
+    _ lhs: UnsafeBufferPointer<UInt8>, _ rhs: UnsafeBufferPointer<UInt8>
+  ) -> Bool {
+    let lhsRaw = UnsafeRawBufferPointer(lhs)
+    let rhsRaw = UnsafeRawBufferPointer(rhs)
+    let wordsEnd = lhsRaw.count / 8 * 8
+    for offset in stride(from: 0, to: wordsEnd, by: 8)
+    where lhsRaw.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+      != rhsRaw.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+    { return false }
+    return lhsRaw[wordsEnd...].elementsEqual(rhsRaw[wordsEnd...])
   }
 
   func hash(into hasher: inout Hasher) {
-    hasher.combine(text.utf8.count)
-    let hashedInPlace: Void? = text.utf8.withContiguousStorageIfAvailable {
-      hasher.combine(bytes: UnsafeRawBufferPointer($0))
-    }
-    if hashedInPlace == nil { for byte in text.utf8 { hasher.combine(byte) } }
+    var hashedText = text  // lint-ok: withUTF8 is mutating
+    hasher.combine(hashedText.utf8.count)
+    hashedText.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
   }
 }
