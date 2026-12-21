@@ -288,6 +288,32 @@ import Testing
     }
   }
 
+  /// Two constants compare as exact integers, as the constants fold on `main`, even where a
+  /// folded one is beyond Int32 (`50_000 * 50_000`): no operator word is written for them.
+  @Test(arguments: intRules.filter { $0.name == "==" || $0.name == "!=" })
+  func equalityOfTwoConstantsIsFoldedEvenBeyondInt32(rule: IntRule) throws {
+    let product = RemoteInt(Self.factor) * RemoteInt(Self.factor)
+    let productValue = Self.factor * Self.factor
+    let unequalValue = 1
+
+    let unequal = try shownByConstants(rule.build(product, RemoteInt(unequalValue)))
+    let unequalReversed = try shownByConstants(rule.build(RemoteInt(unequalValue), product))
+    let equal = try shownByConstants(rule.build(product, RemoteInt(productValue)))
+    let equalReversed = try shownByConstants(rule.build(RemoteInt(productValue), product))
+
+    #expect(unequal == expectedTexts(rule.holds(productValue, unequalValue)))
+    #expect(unequalReversed == expectedTexts(rule.holds(unequalValue, productValue)))
+    #expect(equal == expectedTexts(rule.holds(productValue, productValue)))
+    #expect(equalReversed == expectedTexts(rule.holds(productValue, productValue)))
+  }
+
+  /// A factor whose square is beyond Int32 (2_500_000_000 > 2_147_483_647).
+  private static let factor = 50_000
+
+  private func shownByConstants(_ condition: RemoteBool) throws -> [String] {
+    try shown(condition, after: [])
+  }
+
   @Test(arguments: intRules, hostInts)
   func intComparisonOfAVariableWithAConstantIsExact(rule: IntRule, constant: Int) throws {
     let session = try session(showing: rule.build(x, RemoteInt(constant)))

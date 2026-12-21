@@ -177,6 +177,9 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   }
 
   public static func != (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
+    if case .constant(let left) = lhs.node, case .constant(let right) = rhs.node {
+      return RemoteBool(left != right)
+    }
     // A value is never unequal to itself (IntMathPeepholes.kt:369-381 at be1fd5a015b8).
     if lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
     // 0 when equal, else 1 (IntRpnLowering.kt:811-846 at be1fd5a015b8): the magnitude of the sign
