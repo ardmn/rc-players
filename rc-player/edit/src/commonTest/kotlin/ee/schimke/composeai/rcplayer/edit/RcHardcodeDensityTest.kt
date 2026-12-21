@@ -179,6 +179,37 @@ class RcHardcodeDensityTest {
   }
 
   @Test
+  fun aNamedVariableWhoseNameLengthMatchesASpacingIdDoesNotBlockBaking() {
+    // A 53-byte name encodes 0x0035 (= 53) in its wire length prefix; that must not make id 53
+    // look host-writable in RcValueAnalysis when baking layout spacing for Wear widgets.
+    val nameOf53Bytes = "USER:cover.garage_door_garage_door_2.current_position"
+    assertEquals(53, nameOf53Bytes.length)
+    val doc =
+      dpSpacing.copy(
+        operations =
+          listOf(
+            ee.schimke.composeai.rcplayer.protocol.RcNamedVariable(80, 1, nameOf53Bytes),
+            RcFloatExpression(
+              53,
+              listOf(ref(RcSystemVariables.DENSITY), RcFloatWord.literal(10f), multiply),
+              null,
+            ),
+            RcColumnLayout(-3, -1, 1, 4, spacedBy = ref(53)),
+            RcNoArg(RcOpcodes.CONTAINER_END),
+          ),
+      )
+    val served = doc.adaptTo(RcTargetProfiles.WEAR_WIDGETS, emptySet(), RcDisplay(2f))
+    assertTrue(
+      served.violations.none { it.kind == Kind.DYNAMIC_VALUE },
+      "expected spacing id 53 to fold despite 53-byte named variable: ${served.violations}",
+    )
+    assertEquals(
+      RcColumnLayout(-3, -1, 1, 4, spacedBy = RcFloatWord.literal(20f)),
+      served.document.operations.filterIsInstance<RcColumnLayout>().single(),
+    )
+  }
+
+  @Test
   fun theHostTextSizeFollowsTheFontScale() {
     val text =
       document(RcFloatExpression(43, listOf(ref(RcSystemVariables.FONT_SIZE)), null))
