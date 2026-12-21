@@ -300,7 +300,7 @@ import Testing
     fileprivate static let deallocationFlag: UInt32 = 4
     /// Guards the three statics below: the hook reads them on every allocating thread while the
     /// test thread writes them. An unfair lock never allocates, so it is safe inside `malloc`.
-    private static let lock: UnsafeMutablePointer<os_unfair_lock> = {
+    nonisolated(unsafe) private static let lock: UnsafeMutablePointer<os_unfair_lock> = {
       let pointer = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
       pointer.initialize(to: os_unfair_lock())
       return pointer
