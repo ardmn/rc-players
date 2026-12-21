@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
@@ -125,6 +126,55 @@ class RcLiveDocumentTest {
     return RcDocumentCodec.encode(
       RcDocument(RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100), operations),
     )
+  }
+
+  @Test
+  fun anEditToAShadowedDeclarationMatchesAFreshLoad() {
+    val doc = RcDocumentCodec.decode(column("visible"))
+    val first = doc.operations.filterIsInstance<RcTextData>().first()
+    fun withEarlier(value: String) =
+      RcDocumentCodec.encode(
+        doc.copy(operations = listOf(first.copy(text = value)) + doc.operations),
+      )
+    val original = withEarlier("old")
+    val edited = withEarlier("new")
+    val live = RcLiveDocument(original)
+    val incremental = scene { RcComposePlayer(live) }
+    val reload = scene { RcComposePlayer(edited) }
+    try {
+      incremental.render(0)
+      live.applyChangeset(RcChangeset.derive(original, edited))
+      Snapshot.sendApplyNotifications()
+      assertContentEquals(
+        reload.render(FRAME_NANOS).pixels(),
+        incremental.render(FRAME_NANOS).pixels(),
+      )
+    } finally {
+      incremental.close()
+      reload.close()
+    }
+  }
+
+  @Test
+  fun bytesAndHashInvalidateSnapshotReadersTogether() {
+    val before = column("original")
+    val next = column("changed")
+    val live = RcLiveDocument(before)
+    val observer = SnapshotStateObserver { it() }
+    val invalidated = mutableSetOf<String>()
+    observer.start()
+    try {
+      observer.observeReads("bytes", { invalidated.add(it) }) { live.bytes }
+      observer.observeReads("hash", { invalidated.add(it) }) { live.contentHash }
+      live.applyChangeset(RcChangeset.derive(before, next))
+      Snapshot.sendApplyNotifications()
+      assertEquals(setOf("bytes", "hash"), invalidated)
+      assertContentEquals(next, live.bytes)
+      assertEquals(RcWireIndex.of(next).contentHash, live.contentHash)
+      assertEquals(RcDocumentCodec.decode(next), live.prepared.document)
+    } finally {
+      observer.stop()
+    }
   }
 
   @Test

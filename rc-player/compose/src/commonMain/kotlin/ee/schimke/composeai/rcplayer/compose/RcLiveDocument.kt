@@ -42,36 +42,38 @@ import kotlin.reflect.KClass
  */
 @Stable
 @ExperimentalRcPlayerApi
-public class RcLiveDocument internal constructor(private var index: RcWireIndex) {
+public class RcLiveDocument internal constructor(index: RcWireIndex) {
   public constructor(bytes: ByteArray) : this(RcWireIndex.of(bytes))
 
-  /**
-   * The structure the player shows: the current version, or the last version before a run of
-   * versions that changed only values ([values]).
-   */
-  internal var shown: RcPreparedDocument by
-    mutableStateOf(RcPreparedDocument(index.document(), previous = null))
-    private set
-
-  /**
-   * The value declarations the versions since [shown] changed, the latest of each, or null when
-   * [shown] is the current version. The player writes them into the state it already has
-   * ([RcPlayerState.redeclare]), so only what reads them recomposes.
-   */
-  internal var values: RcValueChanges? by mutableStateOf(null)
-    private set
-
-  /** [shown] with [values] applied: built on first read, for a caller that wants the document. */
-  private var current: RcPreparedDocument? = null
-
-  /** The current version, prepared. */
-  public val prepared: RcPreparedDocument
-    get() {
-      if (values == null) return shown
-      return current ?: RcPreparedDocument(index.document(), previous = shown).also { current = it }
+  // Publish the bytes, structure and value overlay in one snapshot write. A reader can never
+  // observe the new structure with the old overlay. Cache preparation only within its version.
+  private class Version(
+    val index: RcWireIndex,
+    val shown: RcPreparedDocument,
+    val values: RcValueChanges? = null,
+  ) {
+    val prepared by lazy {
+      if (values == null) shown else RcPreparedDocument(index.document(), previous = shown)
     }
+  }
 
-  /** The current version's bytes, exactly as the sender wrote them. */
+  private var version by mutableStateOf(Version(index, RcPreparedDocument(index.document())))
+  private val index: RcWireIndex
+    get() = version.index
+
+  /** Structure before any subsequent value-only edits. */
+  internal val shown: RcPreparedDocument
+    get() = version.shown
+
+  /** Latest declarations changed since [shown], applied by [RcPlayerState.redeclare]. */
+  internal val values: RcValueChanges?
+    get() = version.values
+
+  /** The current version, prepared on demand for value-only updates. */
+  public val prepared: RcPreparedDocument
+    get() = version.prepared
+
+  /** The sender's bytes for the current version. Treat the returned array as read-only. */
   public val bytes: ByteArray
     get() = index.bytes
 
@@ -127,22 +129,23 @@ public class RcLiveDocument internal constructor(private var index: RcWireIndex)
         valueOnlyChanges(index, next) { id ->
           id in RcIdRemap.FIRST_ID until RcIdRemap.FIRST_OPERATOR &&
             id !in RcSystemVariables.ALL &&
-            id !in shown.namedVariableIds
+            id !in shown.nonRedeclarableIds
         }
       } else null
-    current = null
     if (changed != null) {
       // Only values: the player keeps its structure and state and takes the new values.
-      if (changed.isNotEmpty()) values = (values ?: RcValueChanges(emptyMap())).plus(changed)
-      index = next
+      val overlay =
+        if (changed.isEmpty()) values else (values ?: RcValueChanges(emptyMap())).plus(changed)
+      version = Version(next, shown, overlay)
       return
     }
     val previous = shown
-    shown =
+    val structure =
       RcPreparedDocument(document, previous = previous).also {
         it.continues = continues
         if (continues != null) {
           it.lineage = previous.lineage
+          it.previousStateIdentity = previous.stateBase.stateIdentity
           it.inheritKeys(previous, continues)
           // A version that gains or loses its layout tree changes how the player observes
           // values (per value for a tree, whole for a canvas), so it takes a state of its own.
@@ -155,8 +158,7 @@ public class RcLiveDocument internal constructor(private var index: RcWireIndex)
           }
         }
       }
-    values = null
-    index = next
+    version = Version(next, structure)
   }
 }
 

@@ -121,6 +121,20 @@ class RcLiveDocumentStateTest {
   }
 
   @Test
+  fun aReplacementAndAnEditBeforeTheNextFrameStartAfresh() {
+    val alpha = hiddenThen { live, _, replacement ->
+      val document = RcDocumentCodec.decode(replacement)
+      val edited =
+        RcDocumentCodec.encode(
+          document.copy(operations = listOf(RcTextData(201, "extra")) + document.operations),
+        )
+      live.replace(replacement)
+      live.applyChangeset(RcChangeset.derive(replacement, edited))
+    }
+    assertTrue(alpha > .95f, "an edit after replacement inherited the previous stream's click")
+  }
+
+  @Test
   fun aReplacedDocumentStartsAfresh() {
     val alpha = hiddenThen { live, _, v2 -> live.replace(v2) }
     assertTrue(alpha > .95f, "a replaced document kept the last one's state")

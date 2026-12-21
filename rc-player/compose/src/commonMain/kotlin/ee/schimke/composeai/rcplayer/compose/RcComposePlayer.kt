@@ -655,7 +655,7 @@ internal fun RcComposePlayerResolved(
   // before the state's, so both see the same snapshot of `namedValues`.
   val seededNamedValues = remember(base) { namedValues.toMap() }
   // The state of the version last shown, unkeyed, for the next version of a stream to carry from.
-  val keptState = remember { arrayOfNulls<RcPlayerState>(1) }
+  val keptState = remember { arrayOfNulls<Pair<Any, RcPlayerState>>(1) }
   val state =
     remember(base) {
       RcPlayerState(
@@ -710,12 +710,17 @@ internal fun RcComposePlayerResolved(
         )
         .also { next ->
           // The next version of a stream's document keeps what the last one's actions changed.
-          val continues = prepared.continues
+          // Several updates can land before a composition. Never apply a remap to an unrelated
+          // state or across a skipped base. In-place edits share their base's original remap.
+          val continues = base.continues
           val last = keptState[0]
-          if (continues != null && last != null) next.carryFrom(last, continues::map)
+          if (continues != null && last != null && base.previousStateIdentity === last.first) {
+            next.carryFrom(last.second, continues::map)
+          }
         }
     }
-  SideEffect { keptState[0] = state }
+  val retained = remember(state) { base.stateIdentity to state }
+  SideEffect { keptState[0] = retained }
   // A later version with the same state base: the state takes it in place, before anything reads
   // it below, and keeps everything it holds. What reads a value the version changed is invalidated
   // in this composition, as for [valueChanges].
