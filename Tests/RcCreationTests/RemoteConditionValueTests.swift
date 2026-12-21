@@ -30,12 +30,12 @@ import Testing
     .leastNonzeroMagnitude, 1, -1,
   ]
 
-  /// Finite constants written in the document (a non-finite constant is refused at encoding, see
-  /// `RemoteDocumentRoundTripTests.nonFiniteValuesFailToEncode`); each is tried with itself, its
-  /// neighbours and the non-finite host values.
+  /// Constants written in the document, non-finite ones included: a comparison with one folds or
+  /// is written from finite constants only. Each is tried with itself, its neighbours and the
+  /// host values above.
   private static let constantFloats: [Float] = [
-    0, -0.0, 1, -1, .greatestFiniteMagnitude, -.greatestFiniteMagnitude,
-    .leastNonzeroMagnitude, -.leastNonzeroMagnitude,
+    .nan, .infinity, -.infinity, 0, -0.0, 1, -1, .greatestFiniteMagnitude,
+    -.greatestFiniteMagnitude, .leastNonzeroMagnitude, -.leastNonzeroMagnitude,
   ]
 
   /// Host Ints written into a Bool's name, outside the 0/1 contract.

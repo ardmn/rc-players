@@ -175,12 +175,14 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// (FloatRpnLowering.kt:729-737 at be1fd5a015b8).
   public static func < (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 < $1 }) { return folded }
+    if let folded = comparedWithNonFiniteConstant(lhs, rhs, .less) { return folded }
     return rhs.isGreater(than: lhs)
   }
 
   /// `lhs rhs STEP`.
   public static func > (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 > $1 }) { return folded }
+    if let folded = comparedWithNonFiniteConstant(lhs, rhs, .greater) { return folded }
     return lhs.isGreater(than: rhs)
   }
 
@@ -192,6 +194,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// (RemoteFloat.kt:905).
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
+    if let folded = comparedWithNonFiniteConstant(lhs, rhs, .atMost) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {
       return RemoteFloat(limit).isGreater(than: lhs)
     }
@@ -202,6 +205,57 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   }
 
   public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }
+
+  private enum Comparison {
+    case less, atMost, greater, atLeast
+
+    /// The comparison with its operands swapped: `a < b` is `b > a`.
+    var mirrored: Self {
+      switch self {
+      case .less: .greater
+      case .atMost: .atLeast
+      case .greater: .less
+      case .atLeast: .atMost
+      }
+    }
+
+    var isUpperBound: Bool { self == .less || self == .atMost }
+    var isStrict: Bool { self == .less || self == .greater }
+  }
+
+  /// A comparison with a NaN or infinite constant, built from finite constants only, since the
+  /// writer refuses a non-finite literal; `nil` when neither side is one.
+  private static func comparedWithNonFiniteConstant(
+    _ lhs: RemoteFloat, _ rhs: RemoteFloat, _ comparison: Comparison
+  ) -> RemoteBool? {
+    if let limit = rhs.constant, !limit.isFinite {
+      return lhs.compared(comparison, withNonFinite: limit)
+    }
+    if let limit = lhs.constant, !limit.isFinite {
+      return rhs.compared(comparison.mirrored, withNonFinite: limit)
+    }
+    return nil
+  }
+
+  /// `self comparison limit` for a NaN or infinite `limit`, by IEEE 754: against NaN it is false;
+  /// at the far end every number passes a non-strict bound and every one short of the limit a
+  /// strict one; at the near end a strict bound fails and a non-strict one holds at the limit only.
+  private func compared(_ comparison: Comparison, withNonFinite limit: Float) -> RemoteBool {
+    if limit.isNaN { return false }
+    let isLimitAbove = limit > 0
+    let isFarEnd = comparison.isUpperBound == isLimitAbove
+    let reachesLimit =
+      isLimitAbove
+      ? isGreater(than: RemoteFloat(Float.greatestFiniteMagnitude))
+      : RemoteFloat(-Float.greatestFiniteMagnitude).isGreater(than: self)
+    let isNotNaN = isNumber ?? RemoteBool(true)
+    switch (isFarEnd, comparison.isStrict) {
+    case (true, true): return !reachesLimit && isNotNaN
+    case (true, false): return isNotNaN
+    case (false, true): return false
+    case (false, false): return reachesLimit
+    }
+  }
 
   /// The comparison when both are constants, or a strict one of a value with itself (false); a
   /// non-strict one is false for NaN, so it is not folded.
