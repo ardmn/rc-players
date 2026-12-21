@@ -440,7 +440,7 @@ import Testing
   /// ordered both ways, and are negative.
   private static let exactHostFloats: [Float] = [-2, 0, 1, 3]
 
-  /// Operands too long to be written twice inside one float expression (`maxInlineExpressionWords` at most).
+  /// Operands too long to be written twice inside one float expression (`WireLimits.maxExpressionSize`).
   private func longSides() -> (left: RemoteFloat, right: RemoteFloat) {
     (f * g + g, g * f + f)
   }
