@@ -29,7 +29,7 @@ extension RemoteToggle: TitledToggle {}
 
 /// `RemoteToggle(_:isOn:)` with a binding writes the document main's title toggle writes for the
 /// binding's host variable, and code written against main's init still resolves to it. Expected
-/// documents are main's (6a7899ba0) for `RemoteToggle(title, isOn: variable)`.
+/// documents play as main's (de488a340) do for `RemoteToggle(title, isOn: variable)`.
 @Suite struct RemoteToggleBindingTests {
   /// An iPhone's width in points: a row of controls.
   private static let phoneWidth = 390.0
