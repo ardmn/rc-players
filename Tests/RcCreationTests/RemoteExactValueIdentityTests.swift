@@ -5,10 +5,8 @@ import Testing
 
 @testable import RcCreation
 
-/// A document keeps every distinct encoded value distinct. Spec: IEEE 754 division, 1 / +0.0 is
-/// +infinity and 1 / -0.0 is -infinity; AndroidX dedups texts by Java String equality, that is by
-/// exact UTF-16 code units (`RemoteComposeWriter.java:3127-3133` at be1fd5a015b8), so canonically
-/// equal texts with different bytes are two texts, each played as written.
+/// A document keeps every distinct encoded value distinct: 1 / +0.0 and 1 / -0.0 are +/-infinity
+/// (IEEE 754), and texts are equal only by UTF-16 units (`RemoteComposeWriter.java:3127-3133`).
 @Suite struct RemoteExactValueIdentityTests {
   /// "é" as one code point (NFC) and as "e" plus a combining acute accent (NFD). Swift `String`
   /// equality treats them as equal, so every check below compares UTF-8 bytes.
