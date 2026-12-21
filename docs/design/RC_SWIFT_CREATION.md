@@ -235,8 +235,14 @@ name.
   view, truncated toward zero, and an integer reader (an `IntegerExpression`, a `StateLayout`
   index) names the float's id to read it. `RemoteInt(.weekday)`, `RemoteInt(truncating:)` and the
   float comparisons are written that way; a float comparison is STEP (1 when the first operand is
-  greater), and `<=` and `>=` are false for NaN, as IEEE 754 says. The native player publishes the
-  views in wire order, as the reference does.
+  greater). The native player publishes the views in wire order, as the reference does.
+
+- **Where conditions differ from AndroidX, on purpose.** Both follow the documented API. (1) A
+  float `<=` or `>=` with NaN is false here, as IEEE 754 says. AndroidX's runtime lowering
+  (`FloatRpnLowering.kt:629-631`) gives true, while its own constant fold (`RemoteFloat.kt:905`)
+  gives false, so AndroidX disagrees with itself. (2) A host Bool is read as 0 or 1, which costs
+  one extra `IntegerExpression` per read of a host Bool. AndroidX reads the raw Int, so for a host
+  that writes 2 both `b` and `!b` are true there. Everything else matches AndroidX's results.
 
 - **Constants fold.** Arithmetic on two constants is evaluated in Swift and costs the document
   nothing; adjacent constant text in an interpolation becomes one string.

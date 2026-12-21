@@ -1,4 +1,5 @@
 import Foundation
+import RcCreationTestSupport
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
@@ -89,7 +90,13 @@ import Testing
   /// The side of the square canvas every condition is shown on.
   private static let canvasSize = 200.0
 
-  private func session(showing condition: RemoteBool) throws -> NativeSwiftDocumentSession {
+  /// The player running a condition's document, and the variable names that document declares.
+  private struct HostedCondition {
+    let player: NativeSwiftDocumentSession
+    let declaredNames: Set<String>
+  }
+
+  private func session(showing condition: RemoteBool) throws -> HostedCondition {
     let document = RemoteDocument(width: Self.canvasSize, height: Self.canvasSize) {
       RemoteVStack {
         RemoteIf(condition) {
@@ -103,24 +110,31 @@ import Testing
         RemoteText("visible").visible(if: condition)
       }
     }
-    return try NativeSwiftDocumentSession.open(data: document.encodedData())
+    return HostedCondition(
+      player: try NativeSwiftDocumentSession.open(data: document.encodedData()),
+      declaredNames: try DeclaredVariableNames.names(in: document.encode()))
   }
 
   /// The texts the player shows: those not under a gone node.
-  private func shownTexts(_ session: NativeSwiftDocumentSession) throws -> [String] {
+  private func shownTexts(_ session: HostedCondition) throws -> [String] {
     func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
       if node.visibility == NativeSwiftVisibility.gone { return [] }
       return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
     }
-    return walk(try session.snapshot().root)
+    return walk(try session.player.snapshot().root)
   }
 
-  private func apply(_ writes: [HostWrite], to session: NativeSwiftDocumentSession) {
+  /// Writes each value; a name the document declares must accept it. A name a fold removed from
+  /// the document is not declared, so the player does not know it and nothing is asserted.
+  private func apply(_ writes: [HostWrite], to session: HostedCondition) {
     for write in writes {
       switch write {
-      // A name a fold removed from the document is unknown to the player: no write result asserted.
-      case .integer(let name, let hostInt): _ = session.setInteger(hostInt, for: name)
-      case .float(let name, let hostFloat): _ = session.setFloat(hostFloat, for: name)
+      case .integer(let name, let hostInt):
+        let isAccepted = session.player.setInteger(hostInt, for: name)
+        #expect(isAccepted || !session.declaredNames.contains(name), "\(write.testDescription)")
+      case .float(let name, let hostFloat):
+        let isAccepted = session.player.setFloat(hostFloat, for: name)
+        #expect(isAccepted || !session.declaredNames.contains(name), "\(write.testDescription)")
       }
     }
   }
@@ -232,11 +246,11 @@ import Testing
   func aBoolStillFollowsTheHostAfterAnOutOfContractIntWasWritten(hostInt: Int) throws {
     let session = try session(showing: a)
 
-    #expect(session.setInteger(hostInt, for: boolA.name))
+    #expect(session.player.setInteger(hostInt, for: boolA.name))
     #expect(try shownTexts(session) == expectedTexts(true))
-    #expect(session.setInteger(Self.zeroHostInt, for: boolA.name))
+    #expect(session.player.setInteger(Self.zeroHostInt, for: boolA.name))
     #expect(try shownTexts(session) == expectedTexts(false))
-    #expect(session.setInteger(Self.oneHostInt, for: boolA.name))
+    #expect(session.player.setInteger(Self.oneHostInt, for: boolA.name))
     #expect(try shownTexts(session) == expectedTexts(true))
   }
 

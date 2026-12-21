@@ -1,12 +1,14 @@
 import Foundation
 import RcCreation
+import RcCreationTestSupport
 import Testing
 
 /// Documents without `RemoteState` encode to main's bytes (e8002caa8), the constant signed-zero
-/// folds of `RemoteFloat.min` and `.max` included, except a toggle's expression and a Bool read.
+/// folds of `RemoteFloat.min` and `.max` included. A document with a toggle matches except its
+/// integer expressions (the toggle's and a Bool read).
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all)
-  func documentEncodesAsMainDoes(_ document: MainDocument) {
+  func documentEncodesAsMainDoes(_ document: MainDocument) throws {
     #if _pointerBitWidth(_32)
       // Every Int fits on the wire on this platform.
       if case .integerBeyondInt32 = document.view { return }
@@ -15,7 +17,11 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      #expect(Data(bytes).base64EncodedString() == main)
+      if document.allowsToggleExpression {
+        #expect(try MainDocumentComparison.equalExceptIntegerExpressions(bytes, mainBase64: main))
+      } else {
+        #expect(Data(bytes).base64EncodedString() == main)
+      }
     case (.failure(let error), .refused(let main)): #expect(error == main)
     default: Issue.record("\(document) gives \(encoded), main gives \(document.main)")
     }
@@ -32,11 +38,17 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   let testDescription: String
   let view: CompatibilityView
   let main: Encoding
+  /// Whether the document holds a toggle, whose expression and Bool reads differ from main's.
+  let allowsToggleExpression: Bool
 
-  init(_ testDescription: String, _ view: CompatibilityView, main: Encoding) {
+  init(
+    _ testDescription: String, _ view: CompatibilityView, allowsToggleExpression: Bool = false,
+    main: Encoding
+  ) {
     self.testDescription = testDescription
     self.view = view
     self.main = main
+    self.allowsToggleExpression = allowsToggleExpression
   }
 
   static let zero = RemoteFloat(0.0)
@@ -45,15 +57,16 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   static let all: [MainDocument] = [
     MainDocument(
       "button writing every kind", .buttonWritingEveryKind,
+      allowsToggleExpression: true,
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAAAAAA\
-        AAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAOMAAAALQAAAACJAAAALQAAAAQA\
-        AAABQpAAAAAuAAAAFwAAAAUAAAAtAAEAFAABABAAAAABAAEAC4wAAAAvAAAAAIkAAAAvAAAABAAAAAFJUAAAADA/\
-        wAAAiQAAADAAAAABAAAAAUZmAAAAMQAAAANhYmOJAAAAMQAAAAAAAAABU2YAAAAyAAAAA2RlZsj/////0P////7/\
-        ////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////O9oAAAABAAAALQAAAAEAAAAu1AAAAC0AAAAB\
-        1AAAAC8AAAAE3gAAADBAIAAA1QAAADEAAAAy1jpAgAAAQIAAAECAAABAgAAA+gAAAAAAAAAAAAAAAAACAQHJ////\
-        /dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAA\
+        AAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAOMAAAALQAAAACJAAAA\
+        LQAAAAQAAAABQpAAAAAuAAAABgAAAAMAAAABAAAALQABAAKMAAAALwAAAACJAAAALwAAAAQAAAABSVAAAAAw\
+        P8AAAIkAAAAwAAAAAQAAAAFGZgAAADEAAAADYWJjiQAAADEAAAAAAAAAAVNmAAAAMgAAAANkZWbI/////9D/\
+        ///+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////zvaAAAAAQAAAC0AAAABAAAALtQA\
+        AAAtAAAAAdQAAAAvAAAABN4AAAAwQCAAANUAAAAxAAAAMtY6QIAAAECAAABAgAAAQIAAAPoAAAAAAAAAAAAA\
+        AAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "modifier and increment", .modifierAndIncrement,

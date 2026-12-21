@@ -1,4 +1,5 @@
 import Foundation
+import RcCreationTestSupport
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
@@ -9,6 +10,10 @@ import Testing
 /// `IntRpnLowering.kt` 625-660 (a duplicated operand is read by id).
 @Suite struct RemoteConditionOperandTests {
   private static let canvasSize = 100.0
+
+  /// The side of each condition marker, and the size of the button that toggles.
+  private static let markerSide = RemoteFloat(10)
+  private static let buttonSize = (width: RemoteFloat(40), height: RemoteFloat(20))
 
   private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
     node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
@@ -27,20 +32,19 @@ import Testing
 
   // MARK: Toggle of a host Bool
 
-  private static let isOnHostInts: [(host: Int, afterToggle: Bool)] = [
-    (0, true), (1, false), (2, false), (-1, false), (Int(Int32.min), false),
-    (Int(Int32.max), false),
-  ]
+  /// Host Ints written to a Bool: 0 is false, every non-zero value is true (RemoteBoolean.kt:214-224).
+  private static let isOnHostInts = [0, 1, 2, -1, Int(Int32.min), Int(Int32.max)]
 
-  @Test(arguments: isOnHostInts.map(\.host))
+  @Test(arguments: isOnHostInts)
   func toggleMakesAFalseBoolTrueAndAnyNonZeroBoolFalse(host: Int) throws {
     let isOn = RemoteVariable("isOn", default: false)
     let document = RemoteDocument(width: Self.canvasSize, height: Self.canvasSize) {
       RemoteVStack {
-        RemoteColor.green.frame(width: 10, height: 10)
+        RemoteColor.green.frame(width: Self.markerSide, height: Self.markerSide)
           .visible(if: RemoteBool(isOn))
-        RemoteColor.red.frame(width: 10, height: 10).visible(if: !isOn)
-        RemoteColor.blue.frame(width: 40, height: 20).onTapGesture(.toggle(isOn))
+        RemoteColor.red.frame(width: Self.markerSide, height: Self.markerSide).visible(if: !isOn)
+        RemoteColor.blue.frame(width: Self.buttonSize.width, height: Self.buttonSize.height)
+          .onTapGesture(.toggle(isOn))
       }
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
@@ -65,11 +69,14 @@ import Testing
 
       var body: some RemoteView {
         RemoteVStack {
-          RemoteColor.green.frame(width: 10, height: 10).visible(if: isOn)
-          RemoteColor.red.frame(width: 10, height: 10).visible(if: !isOn)
-          RemoteColor.orange.frame(width: 10, height: 10).visible(if: isOn && RemoteBool(flag))
-          RemoteColor.purple.frame(width: 10, height: 10).visible(if: isOn || RemoteBool(flag))
-          RemoteColor.blue.frame(width: 40, height: 20).onTapGesture($isOn.toggle())
+          RemoteColor.green.frame(width: Self.markerSide, height: Self.markerSide).visible(if: isOn)
+          RemoteColor.red.frame(width: Self.markerSide, height: Self.markerSide).visible(if: !isOn)
+          RemoteColor.orange.frame(width: Self.markerSide, height: Self.markerSide).visible(
+            if: isOn && RemoteBool(flag))
+          RemoteColor.purple.frame(width: Self.markerSide, height: Self.markerSide).visible(
+            if: isOn || RemoteBool(flag))
+          RemoteColor.blue.frame(width: Self.buttonSize.width, height: Self.buttonSize.height)
+            .onTapGesture($isOn.toggle())
         }
       }
     }
@@ -90,6 +97,61 @@ import Testing
       try tap(session)
       #expect(try visibilities(of: session, count: 4) == [gone, visible, gone, visible])
     }
+
+    /// A state seeded from an Int comparison is folded at load time: each seed below runs one of
+    /// the load-time operators (`unsignedShiftRight`, `xor`, the id read).
+    private struct SeededConditions: RemoteView {
+      @RemoteState private var isNegative =
+        RemoteInt(RemoteVariable("low", default: Int(Int32.min))) < 0
+      @RemoteState private var isNotNegative =
+        !(RemoteInt(RemoteVariable("low", default: Int(Int32.min))) < 0)
+      @RemoteState private var isPositive =
+        RemoteInt(RemoteVariable("low", default: Int(Int32.min))) > 0
+      @RemoteState private var isBelowCompound =
+        RemoteInt(RemoteVariable("high", default: Int(Int32.max))) * 1 + 0
+        < RemoteInt(RemoteVariable("low", default: Int(Int32.min))) * 1 + 0
+      @RemoteState private var isLeftCompoundBelow =
+        RemoteInt(RemoteVariable("low", default: Int(Int32.min))) * 1 + 0
+        < RemoteInt(RemoteVariable("high", default: Int(Int32.max))) * 1 + 0
+
+      var body: some RemoteView {
+        RemoteVStack {
+          RemoteColor.green.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(if: isNegative)
+          RemoteColor.red.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(if: isNotNegative)
+          RemoteColor.blue.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(if: isPositive)
+          RemoteColor.orange.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          )
+          .visible(if: isBelowCompound)
+          RemoteColor.purple.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          )
+          .visible(if: isLeftCompoundBelow)
+        }
+      }
+    }
+
+    @Test func aStateSeededFromAnIntComparisonHoldsTheExactResult() throws {
+      let document = RemoteDocument(width: Self.canvasSize, height: Self.canvasSize) {
+        SeededConditions()
+      }
+      let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+      let (visible, gone) = (NativeSwiftVisibility.visible, NativeSwiftVisibility.gone)
+
+      // Int32.min < 0; not (Int32.min < 0); Int32.min > 0; Int32.max < Int32.min; Int32.min < Int32.max.
+      #expect(try visibilities(of: session, count: 5) == [visible, gone, gone, gone, visible])
+    }
   #endif
 
   // MARK: A compound operand is written once
@@ -98,8 +160,125 @@ import Testing
   private let intA = RemoteVariable("intA", default: 0)
   private let intB = RemoteVariable("intB", default: 0)
   private let intC = RemoteVariable("intC", default: 0)
+  private let intD = RemoteVariable("intD", default: 0)
+  private let intE = RemoteVariable("intE", default: 0)
+  private let intF = RemoteVariable("intF", default: 0)
 
-  /// How many times `word` appears as an operator in the document's integer expressions.
+  /// `intA * intB + intC`: a compound operand, whose value is `intA` when `intB` is 1 and `intC` 0.
+  private var compound: RemoteInt { RemoteInt(intA) * RemoteInt(intB) + RemoteInt(intC) }
+  /// `intD * intE + intF`, a second compound operand.
+  private var otherCompound: RemoteInt { RemoteInt(intD) * RemoteInt(intE) + RemoteInt(intF) }
+
+  /// Writes that make `compound` (and `otherCompound`) evaluate to the given Ints.
+  private func writes(compound value: Int, otherCompound otherValue: Int = 0) -> [(String, Int)] {
+    [
+      (intA.name, value), (intB.name, 1), (intC.name, 0),
+      (intD.name, otherValue), (intE.name, 1), (intF.name, 0),
+    ]
+  }
+
+  /// How many integer expressions the document writes.
+  private func integerExpressionCount(in document: RemoteDocument) throws -> Int {
+    try WireDocument.load(from: document.encode()).operations.count { operation in
+      if case .integerExpression = operation { true } else { false }
+    }
+  }
+
+  private func document(showing condition: RemoteBool) -> RemoteDocument {
+    RemoteDocument(width: Self.canvasSize, height: Self.canvasSize) {
+      RemoteVStack {
+        RemoteColor.green.frame(width: Self.markerSide, height: Self.markerSide)
+          .visible(if: condition)
+      }
+    }
+  }
+
+  private func isShown(
+    _ condition: RemoteBool, writing hostWrites: [(String, Int)]
+  ) throws -> Bool {
+    let document = document(showing: condition)
+    let declaredNames = try DeclaredVariableNames.names(in: document.encode())
+    let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+    for (name, value) in hostWrites where declaredNames.contains(name) {
+      #expect(session.setInteger(value, for: name))
+    }
+    return try visibilities(of: session, count: 1) == [NativeSwiftVisibility.visible]
+  }
+
+  /// The ordered comparisons with the value each has on exact integers.
+  struct OrderedRule: CustomTestStringConvertible {
+    let name: String
+    let build: @Sendable (RemoteInt, RemoteInt) -> RemoteBool
+    let holds: @Sendable (Int, Int) -> Bool
+    var testDescription: String { name }
+  }
+
+  private static let orderedRules = [
+    OrderedRule(name: "<", build: { $0 < $1 }, holds: { $0 < $1 }),
+    OrderedRule(name: ">", build: { $0 > $1 }, holds: { $0 > $1 }),
+    OrderedRule(name: "<=", build: { $0 <= $1 }, holds: { $0 <= $1 }),
+    OrderedRule(name: ">=", build: { $0 >= $1 }, holds: { $0 >= $1 }),
+  ]
+
+  /// Int32 values at the edges where a difference overflows, and their neighbours.
+  private static let int32Edges = [
+    Int(Int32.min), Int(Int32.min) + 1, -1, 0, 1, Int(Int32.max) - 1, Int(Int32.max),
+  ]
+
+  @Test(arguments: orderedRules)
+  func aCompoundOnTheRightComparesExactlyAndIsWrittenOnce(rule: OrderedRule) throws {
+    let condition = rule.build(RemoteInt(intX), compound)
+
+    #expect(try integerExpressionCount(in: document(showing: condition)) == 1)
+    for hostX in Self.int32Edges {
+      for value in Self.int32Edges {
+        let shown = try isShown(condition, writing: writes(compound: value) + [(intX.name, hostX)])
+        #expect(shown == rule.holds(hostX, value), "x=\(hostX) compound=\(value)")
+      }
+    }
+  }
+
+  @Test(arguments: orderedRules)
+  func aCompoundOnTheLeftComparesExactlyAndIsWrittenOnce(rule: OrderedRule) throws {
+    let condition = rule.build(compound, RemoteInt(intX))
+
+    #expect(try integerExpressionCount(in: document(showing: condition)) == 1)
+    for value in Self.int32Edges {
+      for hostX in Self.int32Edges {
+        let shown = try isShown(condition, writing: writes(compound: value) + [(intX.name, hostX)])
+        #expect(shown == rule.holds(value, hostX), "compound=\(value) x=\(hostX)")
+      }
+    }
+  }
+
+  @Test(arguments: orderedRules)
+  func aConstantAgainstACompoundComparesExactlyAndIsWrittenOnce(rule: OrderedRule) throws {
+    for constant in Self.int32Edges {
+      let condition = rule.build(RemoteInt(constant), compound)
+
+      #expect(try integerExpressionCount(in: document(showing: condition)) == 1)
+      for value in Self.int32Edges {
+        let shown = try isShown(condition, writing: writes(compound: value))
+        #expect(shown == rule.holds(constant, value), "\(constant) \(rule.name) \(value)")
+      }
+    }
+  }
+
+  @Test(arguments: orderedRules)
+  func twoCompoundsCompareExactlyAndOneIsWrittenOnce(rule: OrderedRule) throws {
+    let condition = rule.build(compound, otherCompound)
+
+    // The compound read twice is its own expression; the other is inlined.
+    #expect(try integerExpressionCount(in: document(showing: condition)) == 2)
+    for left in Self.int32Edges {
+      for right in Self.int32Edges {
+        let shown = try isShown(condition, writing: writes(compound: left, otherCompound: right))
+        #expect(shown == rule.holds(left, right), "\(left) \(rule.name) \(right)")
+      }
+    }
+  }
+
+  /// The operator words of every integer expression the document writes, as a list.
   private func integerOperatorCount(_ word: Int32, in document: RemoteDocument) throws -> Int {
     try WireDocument.load(from: document.encode()).operations.reduce(0) { count, operation in
       guard case .integerExpression(let expression) = operation else { return count }
@@ -110,34 +289,22 @@ import Testing
     }
   }
 
-  private func document(showing condition: RemoteBool) -> RemoteDocument {
-    RemoteDocument(width: Self.canvasSize, height: Self.canvasSize) {
-      RemoteVStack {
-        RemoteColor.green.frame(width: 10, height: 10).visible(if: condition)
-      }
+  @Test(arguments: [true, false])
+  func aComparisonWithZeroOnTheSideOfXIsSignAndMaxWithoutXorOrMin(isZeroOnTheLeft: Bool) throws {
+    let condition = isZeroOnTheLeft ? RemoteInt(0) < RemoteInt(intX) : RemoteInt(intX) > 0
+    let document = document(showing: condition)
+
+    #expect(try integerOperatorCount(IntegerExpressionOperator.iSign, in: document) == 1)
+    #expect(try integerOperatorCount(IntegerExpressionOperator.iMax, in: document) == 1)
+    #expect(try integerOperatorCount(IntegerExpressionOperator.iXor, in: document) == 0)
+    #expect(try integerOperatorCount(IntegerExpressionOperator.iMin, in: document) == 0)
+  }
+
+  @Test(arguments: [true, false])
+  func aComparisonWithZeroIsExactAtTheInt32Edges(isZeroOnTheLeft: Bool) throws {
+    let condition = isZeroOnTheLeft ? RemoteInt(0) < RemoteInt(intX) : RemoteInt(intX) > 0
+    for hostX in Self.int32Edges {
+      #expect(try isShown(condition, writing: [(intX.name, hostX)]) == (hostX > 0), "x=\(hostX)")
     }
-  }
-
-  @Test func aCompoundOperandOfAnIntComparisonIsWrittenOnce() throws {
-    let compound = RemoteInt(intA) * RemoteInt(intB) + RemoteInt(intC)
-
-    let document = document(showing: RemoteInt(intX) < compound)
-
-    #expect(try integerOperatorCount(IntegerExpressionOperator.iMul, in: document) == 1)
-  }
-
-  @Test(arguments: [-1, 0, 1, 5, 6, 7, Int(Int32.max)])
-  func aCompoundOperandStillComparesExactly(hostX: Int) throws {
-    let compound = RemoteInt(intA) * RemoteInt(intB) + RemoteInt(intC)
-    let hosts = [(intA.name, 2), (intB.name, 3), (intC.name, 0)]
-    let session = try NativeSwiftDocumentSession.open(
-      data: document(showing: RemoteInt(intX) < compound).encodedData())
-    #expect(session.setInteger(hostX, for: intX.name))
-    for (name, value) in hosts { #expect(session.setInteger(value, for: name)) }
-
-    let shown = try visibilities(of: session, count: 1)
-
-    let six = 2 * 3 + 0
-    #expect(shown == [hostX < six ? NativeSwiftVisibility.visible : NativeSwiftVisibility.gone])
   }
 }

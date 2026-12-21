@@ -192,11 +192,13 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   public static func < (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, { $0 < $1 }) { return folded }
     if rhs.node == .constant(0) { return RemoteBool(int: lhs.signBit) }
+    if lhs.node == .constant(0) { return RemoteBool(int: rhs.positiveFlag) }
     return RemoteBool(int: lhs.orderedFlag(rhs, strictlyLess: true))
   }
 
   public static func > (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, { $0 > $1 }) { return folded }
+    if rhs.node == .constant(0) { return RemoteBool(int: lhs.positiveFlag) }
     if lhs.node == .constant(0) { return RemoteBool(int: rhs.signBit) }
     return RemoteBool(int: lhs.orderedFlag(rhs, strictlyLess: false))
   }
@@ -220,22 +222,30 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     Self.fold(.unsignedShiftRight, self, RemoteInt(Self.signBitShift))
   }
 
+  /// 1 when positive, else 0: `sign` is exact at `Int32.min`, where a difference would not be.
+  private var positiveFlag: RemoteInt {
+    Self.max(signum(), RemoteInt(0))
+  }
+
   /// 1 when `self < other` (`strictlyLess`) or `self > other`, else 0: the smaller (larger) value
-  /// differs from the duplicated operand exactly then (IntRpnLowering.kt:654-686).
+  /// differs from the duplicated operand exactly then (IntRpnLowering.kt:654-686). Only the
+  /// duplicated operand is written once and read by its id; the other is inlined.
   private func orderedFlag(_ other: RemoteInt, strictlyLess: Bool) -> RemoteInt {
-    let isLeftConstant = node.isConstant && !other.node.isConstant
-    let (left, right) = (readOnceByID, other.readOnceByID)
-    let duplicated = isLeftConstant ? left : right
-    let pick = strictlyLess != isLeftConstant ? Self.min : Self.max
-    return Self.fold(.xor, pick(left, right), duplicated).signum().magnitude
+    let isDuplicatingRight: Bool
+    switch (node.isConstant, other.node.isConstant) {
+    case (_, true): isDuplicatingRight = true
+    case (true, false): isDuplicatingRight = false
+    case (false, false): isDuplicatingRight = node.isCompound || !other.node.isCompound
+    }
+    let duplicated = isDuplicatingRight ? other.readOnceByID : readOnceByID
+    let (left, right) = isDuplicatingRight ? (self, duplicated) : (duplicated, other)
+    let extreme = strictlyLess == isDuplicatingRight ? Self.min(left, right) : Self.max(left, right)
+    return Self.fold(.xor, extreme, duplicated).signum().magnitude
   }
 
   /// A compound operand read twice is written once and read by its id (IntRpnLowering.kt:625-660).
   private var readOnceByID: RemoteInt {
-    switch node {
-    case .unary, .binary: RemoteInt(node: .byID(node))
-    case .constant, .variable, .state, .floatView, .byID: self
-    }
+    node.isCompound ? RemoteInt(node: .byID(node)) : self
   }
 
   fileprivate static func fold(_ operation: Operator, _ lhs: RemoteInt, _ rhs: RemoteInt)
@@ -254,6 +264,14 @@ extension RemoteInt.Node {
   var isConstant: Bool {
     if case .constant = self { return true }
     return false
+  }
+
+  /// Whether this is an expression of several words, not a constant, variable or state read.
+  var isCompound: Bool {
+    switch self {
+    case .unary, .binary: true
+    case .constant, .variable, .state, .floatView, .byID: false
+    }
   }
 }
 
