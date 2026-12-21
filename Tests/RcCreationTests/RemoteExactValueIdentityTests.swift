@@ -45,6 +45,55 @@ import Testing
   private static let textEndingInB = "xb"
   private static let nonAsciiText = "caf\u{E9} \u{1F600}"
 
+  /// Byte lengths around the 8-byte chunk the comparison reads at a time (0, one chunk, a tail, two
+  /// chunks, a long text); the filler letter and the one letter that replaces it in the other text.
+  private static let comparedLengths = [0, 1, 7, 8, 9, 15, 16, 17, 64, 65]
+  private static let chunkByteCount = 8
+  private static let fillerLetter: Character = "a"
+  private static let differingLetter: Character = "b"
+
+  /// A text of `length` bytes that differs from the all-filler text only at `position`.
+  struct OneByteDifference: CustomTestStringConvertible {
+    let length: Int
+    let position: Int
+    var testDescription: String { "length \(length), byte \(position)" }
+  }
+
+  /// Every length with the positions that exist in it: the first byte, the last byte of the first
+  /// chunk, the first byte of the tail and the last byte.
+  private static let oneByteDifferences: [OneByteDifference] = comparedLengths.flatMap { length in
+    let firstTailByte = length / chunkByteCount * chunkByteCount
+    let positions = Set([0, chunkByteCount - 1, firstTailByte, length - 1]).filter {
+      (0..<length).contains($0)
+    }
+    return positions.sorted().map { OneByteDifference(length: length, position: $0) }
+  }
+
+  private static func fillerText(length: Int) -> String {
+    String(repeating: fillerLetter, count: length)
+  }
+
+  private static func fillerText(length: Int, differingAt position: Int) -> String {
+    var letters = Array(fillerText(length: length))
+    letters[position] = differingLetter
+    return String(letters)
+  }
+
+  private func hashValue(_ text: ByteExactText) -> Int {
+    var hasher = Hasher()
+    text.hash(into: &hasher)
+    return hasher.finalize()
+  }
+
+  private func twoTextsDocument(_ first: String, _ second: String) -> RemoteDocument {
+    RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+      RemoteVStack {
+        RemoteText(first)
+        RemoteText(second)
+      }
+    }
+  }
+
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -158,6 +207,43 @@ import Testing
 
     #expect(endingInA != endingInB)
     #expect(Set([endingInA, endingInB]).count == 2)
+  }
+
+  @Test(arguments: oneByteDifferences)
+  func textsDifferingInOneByteAreDifferentAndGetTwoTextDataIDs(_ difference: OneByteDifference)
+    throws
+  {
+    let plain = Self.fillerText(length: difference.length)
+    let changed = Self.fillerText(length: difference.length, differingAt: difference.position)
+
+    let declared = try textData(operations(twoTextsDocument(plain, changed)))
+      .filter { $0.bytes.count == difference.length }
+
+    #expect(ByteExactText(plain) != ByteExactText(changed))
+    #expect(declared.map(\.bytes) == [Array(plain.utf8), Array(changed.utf8)])
+    #expect(Set(declared.map(\.id)).count == 2)
+  }
+
+  @Test(arguments: comparedLengths)
+  func identicalTextsAreEqualHashEqualAndShareOneTextDataID(_ length: Int) throws {
+    let first = Self.fillerText(length: length)
+    let second = String(decoding: Array(first.utf8), as: UTF8.self)
+
+    let declared = try textData(operations(twoTextsDocument(first, second)))
+      .filter { $0.bytes.count == length }
+
+    #expect(ByteExactText(first) == ByteExactText(second))
+    #expect(hashValue(ByteExactText(first)) == hashValue(ByteExactText(second)))
+    #expect(Set(declared.map(\.id)).count == 1)
+  }
+
+  @Test(arguments: comparedLengths.dropFirst())
+  func aTextAndItsOneByteShorterPrefixAreDifferent(_ length: Int) {
+    let longer = ByteExactText(Self.fillerText(length: length))
+    let prefix = ByteExactText(Self.fillerText(length: length - 1))
+
+    #expect(longer != prefix)
+    #expect(Set([longer, prefix]).count == 2)
   }
 
   @Test func setTextActionsWithDifferentBytesWriteTwoTextsEachWrittenAsGiven() throws {
