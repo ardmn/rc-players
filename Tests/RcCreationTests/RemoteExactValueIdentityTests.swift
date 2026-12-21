@@ -209,29 +209,31 @@ import Testing
     }
   #endif
 
-  /// A bridged `NSString` is not contiguous UTF-8, so its hash takes the byte-by-byte path.
-  @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
-    let bridged = NSString(string: Self.nonAsciiText) as String
-    try #require(bridged.utf8.withContiguousStorageIfAvailable { _ in true } == nil)
-    let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
-    let bridgedText = ByteExactText(bridged)
-    let nativeText = ByteExactText(native)
-    var bridgedHasher = Hasher()
-    var nativeHasher = Hasher()
-    bridgedText.hash(into: &bridgedHasher)
-    nativeText.hash(into: &nativeHasher)
-    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
-      RemoteVStack {
-        RemoteText(bridged)
-        RemoteText(native)
+  #if canImport(ObjectiveC)
+    /// A bridged `NSString` is not contiguous UTF-8, so its hash takes the byte-by-byte path.
+    @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
+      let bridged = NSString(string: Self.nonAsciiText) as String
+      try #require(bridged.utf8.withContiguousStorageIfAvailable { _ in true } == nil)
+      let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
+      let bridgedText = ByteExactText(bridged)
+      let nativeText = ByteExactText(native)
+      var bridgedHasher = Hasher()
+      var nativeHasher = Hasher()
+      bridgedText.hash(into: &bridgedHasher)
+      nativeText.hash(into: &nativeHasher)
+      let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+        RemoteVStack {
+          RemoteText(bridged)
+          RemoteText(native)
+        }
       }
-    }
-    let nonAsciiBytes = Array(Self.nonAsciiText.utf8)
+      let nonAsciiBytes = Array(Self.nonAsciiText.utf8)
 
-    #expect(bridgedText == nativeText)
-    #expect(bridgedHasher.finalize() == nativeHasher.finalize())
-    #expect(try textDataBytes(operations(document)).filter { $0 == nonAsciiBytes }.count == 1)
-  }
+      #expect(bridgedText == nativeText)
+      #expect(bridgedHasher.finalize() == nativeHasher.finalize())
+      #expect(try textDataBytes(operations(document)).filter { $0 == nonAsciiBytes }.count == 1)
+    }
+  #endif
 
   @Test func floatsWithTheSameNaNBitsAreEqualAndHashEqual() {
     let first = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
@@ -296,18 +298,28 @@ import Testing
     /// realloc, which is both.
     fileprivate static let allocationFlag: UInt32 = 2
     fileprivate static let deallocationFlag: UInt32 = 4
-    nonisolated(unsafe) fileprivate static var recordingThread: pthread_t?
-    nonisolated(unsafe) fileprivate static var previousLogger: Logger?
-    nonisolated(unsafe) fileprivate static var largest = 0
+    /// Guards the three statics below: the hook reads them on every allocating thread while the
+    /// test thread writes them. An unfair lock never allocates, so it is safe inside `malloc`.
+    private static let lock: UnsafeMutablePointer<os_unfair_lock> = {
+      let pointer = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+      pointer.initialize(to: os_unfair_lock())
+      return pointer
+    }()
+    nonisolated(unsafe) private static var recordingThread: pthread_t?
+    nonisolated(unsafe) private static var previousLogger: Logger?
+    nonisolated(unsafe) private static var largest = 0
 
     /// The hook that records; installed over whatever logger was there before.
     private static let recordingHook: Logger = { type, first, second, third, result, frames in
+      os_unfair_lock_lock(lock)
       if type & allocationFlag != 0, pthread_equal(pthread_self(), recordingThread) != 0 {
         // A realloc carries the old pointer second and the new size third.
         let size = type & deallocationFlag != 0 ? third : second
         largest = max(largest, Int(size))
       }
-      previousLogger?(type, first, second, third, result, frames)
+      let chained = previousLogger
+      os_unfair_lock_unlock(lock)
+      chained?(type, first, second, third, result, frames)
     }
 
     static func largestAllocation(during body: () -> Void) throws -> Int {
@@ -316,11 +328,15 @@ import Testing
       let previous = slot.pointee
       defer { slot.pointee = previous }
       // A leftover recorder hook would chain to itself forever.
+      os_unfair_lock_lock(lock)
       previousLogger = previous.flatMap { isRecordingHook($0) ? nil : $0 }
       largest = 0
       recordingThread = pthread_self()
+      os_unfair_lock_unlock(lock)
       slot.pointee = recordingHook
       body()
+      os_unfair_lock_lock(lock)
+      defer { os_unfair_lock_unlock(lock) }
       return largest
     }
 

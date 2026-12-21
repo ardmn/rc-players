@@ -64,8 +64,8 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
 ///
 /// Constants are equal when the encoded value is identical: `0` and `-0` differ as in AndroidX
-/// (`RemoteFloat.kt:1520-1526`), and a NaN equals one with the same bits. Variables are equal by
-/// name, and their defaults by value.
+/// (`RemoteFloat.kt:1520-1526` at be1fd5a015b8), and a NaN equals one with the same bits.
+/// Variables are equal by name, and their defaults by value.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
