@@ -34,6 +34,18 @@ import Testing
   private static let sharedSuffix = "a"
   private static let secondTapLabel = "b"
 
+  /// Two quiet NaNs whose payloads differ (lowest bits 01 and 10).
+  private static let nanPayloadBits: UInt32 = 0x7FC0_0001
+  private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
+
+  /// Far under the 1 MB text, over what hashing and the allocator's own bookkeeping may take.
+  private static let copyBudgetBytes = bytesPerKilobyte * budgetKilobytes
+  private static let budgetKilobytes = 64
+  private static let bytesPerKilobyte = 1_024
+  private static let megabyte = bytesPerKilobyte * bytesPerKilobyte
+
+  private static let nonAsciiText = "caf\u{E9} \u{1F600}"
+
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -158,66 +170,57 @@ import Testing
     #expect(names == [Self.composedAccentBytes, Self.decomposedAccentBytes])
   }
 
-  /// Two quiet NaNs whose payloads differ (lowest bits 01 and 10).
-  private static let nanPayloadBits: UInt32 = 0x7FC0_0001
-  private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
-
-  /// Far under the 1 MB text, over what hashing and the allocator's own bookkeeping may take.
-  private static let copyBudgetBytes = bytesPerKilobyte * budgetKilobytes
-  private static let budgetKilobytes = 64
-  private static let bytesPerKilobyte = 1_024
-  private static let megabyte = bytesPerKilobyte * bytesPerKilobyte
-
   #if canImport(Darwin)
-    @Test func hashingAMegabyteTextAllocatesNoCopyOfIt() throws {
-      let megabyteText = ByteExactText(String(repeating: "a", count: Self.megabyte))
-      var hasher = Hasher()
+    /// One at a time: the recorder owns the process-wide `malloc_logger` hook.
+    @Suite(.serialized) struct AllocationTests {
+      @Test func hashingAMegabyteTextAllocatesNoCopyOfIt() throws {
+        let megabyteText = ByteExactText(
+          String(repeating: "a", count: RemoteExactValueIdentityTests.megabyte))
+        var hasher = Hasher()
 
-      let largestAllocation = try AllocationRecorder.largestAllocation {
-        megabyteText.hash(into: &hasher)
-        _ = hasher.finalize()
+        let largestAllocation = try AllocationRecorder.largestAllocation {
+          megabyteText.hash(into: &hasher)
+          _ = hasher.finalize()
+        }
+
+        #expect(largestAllocation < RemoteExactValueIdentityTests.copyBudgetBytes)
       }
 
-      #expect(largestAllocation < Self.copyBudgetBytes)
-    }
+      @Test func theAllocationRecorderSeesAnAllocationOverTheBudget() throws {
+        let largestAllocation = try AllocationRecorder.largestAllocation {
+          let block = UnsafeMutableRawPointer.allocate(
+            byteCount: RemoteExactValueIdentityTests.copyBudgetBytes * 2, alignment: 1)
+          block.deallocate()
+        }
 
-    @Test func theAllocationRecorderSeesAnAllocationOverTheBudget() throws {
-      let largestAllocation = try AllocationRecorder.largestAllocation {
-        let block = UnsafeMutableRawPointer.allocate(
-          byteCount: Self.copyBudgetBytes * 2, alignment: 1)
-        block.deallocate()
+        #expect(largestAllocation >= RemoteExactValueIdentityTests.copyBudgetBytes)
       }
-
-      #expect(largestAllocation >= Self.copyBudgetBytes)
     }
   #endif
 
   /// A bridged `NSString` is not contiguous UTF-8, so its hash takes the byte-by-byte path.
   @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
-    #if canImport(Foundation)
-      let bridged = NSString(string: Self.nonAsciiText) as String
-      let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
-      let bridgedText = ByteExactText(bridged)
-      let nativeText = ByteExactText(native)
-      var bridgedHasher = Hasher()
-      var nativeHasher = Hasher()
-      bridgedText.hash(into: &bridgedHasher)
-      nativeText.hash(into: &nativeHasher)
-      let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
-        RemoteVStack {
-          RemoteText(bridged)
-          RemoteText(native)
-        }
+    let bridged = NSString(string: Self.nonAsciiText) as String
+    try #require(bridged.utf8.withContiguousStorageIfAvailable { _ in true } == nil)
+    let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
+    let bridgedText = ByteExactText(bridged)
+    let nativeText = ByteExactText(native)
+    var bridgedHasher = Hasher()
+    var nativeHasher = Hasher()
+    bridgedText.hash(into: &bridgedHasher)
+    nativeText.hash(into: &nativeHasher)
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+      RemoteVStack {
+        RemoteText(bridged)
+        RemoteText(native)
       }
-      let nonAsciiBytes = Array(Self.nonAsciiText.utf8)
+    }
+    let nonAsciiBytes = Array(Self.nonAsciiText.utf8)
 
-      #expect(bridgedText == nativeText)
-      #expect(bridgedHasher.finalize() == nativeHasher.finalize())
-      #expect(try textDataBytes(operations(document)).filter { $0 == nonAsciiBytes }.count == 1)
-    #endif
+    #expect(bridgedText == nativeText)
+    #expect(bridgedHasher.finalize() == nativeHasher.finalize())
+    #expect(try textDataBytes(operations(document)).filter { $0 == nonAsciiBytes }.count == 1)
   }
-
-  private static let nonAsciiText = "caf\u{E9} \u{1F600}"
 
   @Test func floatsWithTheSameNaNBitsAreEqualAndHashEqual() {
     let first = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
@@ -286,26 +289,32 @@ import Testing
     nonisolated(unsafe) fileprivate static var previousLogger: Logger?
     nonisolated(unsafe) fileprivate static var largest = 0
 
+    /// The hook that records; installed over whatever logger was there before.
+    private static let recordingHook: Logger = { type, first, second, third, result, frames in
+      if type & allocationFlag != 0, pthread_equal(pthread_self(), recordingThread) != 0 {
+        // A realloc carries the old pointer second and the new size third.
+        let size = type & deallocationFlag != 0 ? third : second
+        largest = max(largest, Int(size))
+      }
+      previousLogger?(type, first, second, third, result, frames)
+    }
+
     static func largestAllocation(during body: () -> Void) throws -> Int {
       let hook = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger"))
       let slot = hook.assumingMemoryBound(to: Logger?.self)
       let previous = slot.pointee
       defer { slot.pointee = previous }
-      previousLogger = previous
+      // A leftover recorder hook would chain to itself forever.
+      previousLogger = previous.flatMap { isRecordingHook($0) ? nil : $0 }
       largest = 0
       recordingThread = pthread_self()
-      slot.pointee = { type, first, second, third, result, frames in
-        if type & AllocationRecorder.allocationFlag != 0,
-          pthread_equal(pthread_self(), AllocationRecorder.recordingThread) != 0
-        {
-          // A realloc carries the old pointer second and the new size third.
-          let size = type & AllocationRecorder.deallocationFlag != 0 ? third : second
-          AllocationRecorder.largest = max(AllocationRecorder.largest, Int(size))
-        }
-        AllocationRecorder.previousLogger?(type, first, second, third, result, frames)
-      }
+      slot.pointee = recordingHook
       body()
       return largest
+    }
+
+    private static func isRecordingHook(_ logger: Logger) -> Bool {
+      unsafeBitCast(logger, to: UInt.self) == unsafeBitCast(recordingHook, to: UInt.self)
     }
   }
 #endif

@@ -449,7 +449,8 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
   init(stringLiteral text: String) { self.text = text }
 
   static func == (lhs: ByteExactText, rhs: ByteExactText) -> Bool {
-    lhs.text.utf8.elementsEqual(rhs.text.utf8)
+    lhs.text.utf8.count == rhs.text.utf8.count
+      && lhs.text.utf8.elementsEqual(rhs.text.utf8)
   }
 
   func hash(into hasher: inout Hasher) {
