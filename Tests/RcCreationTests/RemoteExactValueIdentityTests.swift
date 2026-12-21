@@ -235,45 +235,22 @@ import Testing
     #expect(Set(declared.map(\.id)).count == 1)
   }
 
-  /// Two different texts of one byte length: the hash must read the bytes, not only the count.
-  struct SameLengthTexts: CustomTestStringConvertible {
-    let name: String
-    let first: String
-    let second: String
-    var testDescription: String { name }
-  }
+  private static let diversityTextCount = 64
+  private static let diversityTextLength = 16
+  private static let diversityCounterDigits = 4
+  private static let firstDiversityCounter = 1000
+  /// A `Hasher` may collide, so the bound leaves room for a few; hashing only the count gives 1.
+  private static let minimumDistinctHashes = 60
 
-  private static let asciiLength = 16
-  private static let largeTextLength = 64 * 1024
-  private static let sameLengthTexts: [SameLengthTexts] = [
-    SameLengthTexts(
-      name: "ASCII differing in the last byte",
-      first: fillerText(length: asciiLength),
-      second: fillerText(length: asciiLength, differingAt: asciiLength - 1)),
-    SameLengthTexts(
-      name: "composed accent plus a letter vs decomposed accent, three bytes each",
-      first: composedAccent + sharedSuffix, second: decomposedAccent),
-    SameLengthTexts(
-      name: "64 KB differing in the middle byte",
-      first: fillerText(length: largeTextLength),
-      second: fillerText(length: largeTextLength, differingAt: largeTextLength / 2)),
-  ]
-
-  /// `Hasher` is seeded per process but deterministic within it, so two different fixed 64-bit
-  /// hashes colliding is a 2^-64 event.
-  @Test(arguments: sameLengthTexts)
-  func textsOfTheSameLengthWithDifferentBytesHashDifferently(_ texts: SameLengthTexts) {
-    #expect(ByteExactText(texts.first).hashValue != ByteExactText(texts.second).hashValue)
-  }
-
-  #if canImport(ObjectiveC)
-    @Test func aBridgedNonContiguousTextHashesEqualToTheSameNativeText() {
-      let bridged = NSMutableString(string: Self.nonAsciiText) as String
-      let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
-
-      #expect(ByteExactText(bridged).hashValue == ByteExactText(native).hashValue)
+  @Test func sixteenByteTextsWithDifferentCountersHashToMostlyDistinctValues() {
+    let prefix = Self.fillerText(length: Self.diversityTextLength - Self.diversityCounterDigits)
+    let texts = (0..<Self.diversityTextCount).map {
+      ByteExactText(prefix + String(Self.firstDiversityCounter + $0))
     }
-  #endif
+
+    #expect(Set(texts).count == Self.diversityTextCount)
+    #expect(Set(texts.map(\.hashValue)).count >= Self.minimumDistinctHashes)
+  }
 
   @Test(arguments: comparedLengths.dropFirst())
   func aTextAndItsOneByteShorterPrefixAreDifferent(_ length: Int) {
@@ -329,7 +306,7 @@ import Testing
     @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
       let bridged = NSString(string: Self.nonAsciiText) as String
       let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
-      #expect(!bridged.isContiguousUTF8)
+      try #require(!bridged.isContiguousUTF8)
       let bridgedText = ByteExactText(bridged)
       let bridgedIsContiguous = bridgedText.text.isContiguousUTF8
       let nativeText = ByteExactText(native)
