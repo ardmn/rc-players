@@ -1,6 +1,7 @@
 import Foundation
 import RcCreation
 import RcCreationAppleUI
+import RcNativePlayerTestDocuments
 import Testing
 
 /// A child that shows a titled switch for a value its owner passes.
@@ -220,8 +221,8 @@ extension RemoteToggle: TitledToggle {}
     let main = try PlayedControls.bytes(ofBase64: RemoteAppleUITests.mainToggleDocumentBase64)
 
     #expect(
-      try PlayedControls.observations(of: document { toggle }, hostBool: flag.name)
-        == PlayedControls.observations(of: main, hostBool: flag.name))
+      try PlayedDocument.observations(of: document { toggle }, hostBool: flag.name)
+        == PlayedDocument.observations(of: main, hostBool: flag.name))
   }
 
   @Test(arguments: Cell.allCases)
@@ -229,8 +230,8 @@ extension RemoteToggle: TitledToggle {}
     let main = try PlayedControls.bytes(ofBase64: cell.mainDocumentBase64)
 
     #expect(
-      try PlayedControls.observations(of: Self.document { cell.content }, hostBool: Self.flag.name)
-        == PlayedControls.observations(of: main, hostBool: Self.flag.name))
+      try PlayedDocument.observations(of: Self.document { cell.content }, hostBool: Self.flag.name)
+        == PlayedDocument.observations(of: main, hostBool: Self.flag.name))
   }
 
   /// Any value but the counter's default 0, so a tap that happened would show as a write.
@@ -248,7 +249,7 @@ extension RemoteToggle: TitledToggle {}
       }.visibility(.invisible)
     }
 
-    let observed = try PlayedControls.observations(of: document, hostBool: Self.flag.name)
+    let observed = try PlayedDocument.observations(of: document, hostBool: Self.flag.name)
 
     #expect(!observed.joined().contains { $0.contains("Hidden") })
     #expect(!observed.joined().contains("hiddenButtonTapCount=\(Self.hiddenButtonWrittenValue)"))

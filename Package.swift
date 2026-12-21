@@ -120,7 +120,7 @@ var targets: [Target] = [
     name: "RcCreationAppleUITests",
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
-      "RcNativePlayerCore",
+      "RcNativePlayerCore", "RcNativePlayerTestDocuments",
     ]),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
@@ -130,7 +130,10 @@ var targets: [Target] = [
   .testTarget(name: "RcWireOperationsTests", dependencies: ["RcWireOperations", "RcCreation"]),
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
-    name: "RcCreationTests", dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore"]),
+    name: "RcCreationTests",
+    dependencies: [
+      "RcCreation", "RcWireOperations", "RcNativePlayerCore", "RcNativePlayerTestDocuments",
+    ]),
   .target(
     name: "RcNativePlayerUIKit",
     dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],
@@ -186,7 +189,7 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
-    "RcSwiftRuntime", "RcNumerics",
+    "RcSwiftRuntime", "RcNumerics", "RcNativePlayerTestDocuments",
   ]
   products = products.filter {
     [

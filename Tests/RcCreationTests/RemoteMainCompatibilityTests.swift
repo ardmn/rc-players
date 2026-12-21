@@ -1,13 +1,14 @@
 import Foundation
 import RcCreation
+import RcNativePlayerTestDocuments
 import Testing
 
-/// Documents without `RemoteState` encode to main's bytes (e8002caa8), the constant signed-zero
-/// folds of `RemoteFloat.min` and `.max` included. A document with a Bool read or a toggle writes
-/// different bytes, which play as main's bytes do.
+/// Documents without a Bool read or a toggle encode to main's bytes (e8002caa8), the constant
+/// signed-zero folds of `RemoteFloat.min` and `.max` included, or are refused as main refuses them.
+/// Documents with a Bool read or a toggle write other bytes, which play as main's bytes do.
 @Suite struct RemoteMainCompatibilityTests {
-  @Test(arguments: MainDocument.all)
-  func documentEncodesAsMainDoes(_ document: MainDocument) {
+  @Test(arguments: MainDocument.all.filter { !$0.writesOwnBytes })
+  func aDocumentWithoutABoolReadEncodesAsMainDoes(_ document: MainDocument) {
     #if _pointerBitWidth(_32)
       // Every Int fits on the wire on this platform.
       if case .integerBeyondInt32 = document.view { return }
@@ -16,7 +17,7 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      if !document.writesOwnBytes { #expect(Data(bytes).base64EncodedString() == main) }
+      #expect(Data(bytes).base64EncodedString() == main)
     case (.failure(let error), .refused(let main)): #expect(error == main)
     default: Issue.record("\(document) gives \(encoded), main gives \(document.main)")
     }
@@ -29,8 +30,8 @@ import Testing
     let live = Data(try document.view.encode())
 
     #expect(
-      try PlayedButtons.observations(of: live, hostBool: MainDocument.hostBool)
-        == PlayedButtons.observations(of: main, hostBool: MainDocument.hostBool))
+      try PlayedDocument.observations(of: live, hostBool: MainDocument.hostBool)
+        == PlayedDocument.observations(of: main, hostBool: MainDocument.hostBool))
   }
 
   /// Any value but the counter's default 0, so a tap that happened would show as a write.
@@ -47,7 +48,7 @@ import Testing
       }.visibility(.invisible)
     }.encode()
 
-    let observed = try PlayedButtons.observations(
+    let observed = try PlayedDocument.observations(
       of: Data(document), hostBool: MainDocument.hostBool)
 
     #expect(!observed.joined().contains { $0.contains("Hidden") })

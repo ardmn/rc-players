@@ -2,6 +2,7 @@ import Foundation
 import RcCreationAppleUI
 import RcCreationFoundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import RcWireOperations
 import Testing
 
@@ -112,8 +113,8 @@ import Testing
   /// Whether `document` shows, writes and answers the host as main's toggle document does.
   private static func playsAsMainsToggle(_ document: Data) throws -> Bool {
     let main = try PlayedControls.bytes(ofBase64: mainToggleDocumentBase64)
-    return try PlayedControls.observations(of: document, hostBool: "flag")
-      == PlayedControls.observations(of: main, hostBool: "flag")
+    return try PlayedDocument.observations(of: document, hostBool: "flag")
+      == PlayedDocument.observations(of: main, hostBool: "flag")
   }
 
   /// iOS `systemGreen` in light mode: the default theme's on track (HIG "Color").
