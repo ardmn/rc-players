@@ -70,14 +70,29 @@ import Testing
 
       var body: some RemoteView {
         RemoteVStack {
-          RemoteColor.green.frame(width: Self.markerSide, height: Self.markerSide).visible(if: isOn)
-          RemoteColor.red.frame(width: Self.markerSide, height: Self.markerSide).visible(if: !isOn)
-          RemoteColor.orange.frame(width: Self.markerSide, height: Self.markerSide).visible(
+          RemoteColor.green.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(if: isOn)
+          RemoteColor.red.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(if: !isOn)
+          RemoteColor.orange.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(
             if: isOn && RemoteBool(flag))
-          RemoteColor.purple.frame(width: Self.markerSide, height: Self.markerSide).visible(
+          RemoteColor.purple.frame(
+            width: RemoteConditionOperandTests.markerSide,
+            height: RemoteConditionOperandTests.markerSide
+          ).visible(
             if: isOn || RemoteBool(flag))
-          RemoteColor.blue.frame(width: Self.buttonWidth, height: Self.buttonHeight)
-            .onTapGesture($isOn.toggle())
+          RemoteColor.blue.frame(
+            width: RemoteConditionOperandTests.buttonWidth,
+            height: RemoteConditionOperandTests.buttonHeight
+          )
+          .onTapGesture($isOn.toggle())
         }
       }
     }
