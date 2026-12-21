@@ -61,15 +61,13 @@ There are two, and the honest answer is not "the newest one".
 | | this bundle | the vendored TypeScript player |
 |---|---|---|
 | renderer | Compose Multiplatform, the same one Android and iOS run | a separate browser implementation |
-| operation coverage | narrower today | **wider today** |
-| pixels | identical to the Android/iOS players by construction | close, but a second implementation |
+| operation coverage | check the target fixtures | check the target fixtures |
+| pixels | shared rendering code, platform-dependent rasterization | close, but a second implementation |
 | size | ~23 MB, nearly all Skiko | small |
 
-Reach for **this** when cross-platform parity is the point — one renderer, one set of pixels
-everywhere. Reach for the **TypeScript** player when coverage matters more, or when 23 MB is
-disqualifying. `RC_CMP_WASM_PLAYER.md` tracks the gates that remain before this one replaces it;
-until then the vendored player stays, and this document exists so the answer does not depend on
-which page someone found first.
+Use CMP to share the player implementation across hosts. Compare representative documents
+and download size before choosing a browser bundle. The [architecture guide](RC_CMP_WASM_PLAYER.md)
+explains how to compare rendering across players.
 
 ## Versioning
 

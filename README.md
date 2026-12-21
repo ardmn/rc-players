@@ -7,6 +7,8 @@ wire format: a compact, versioned operation stream that describes a piece of UI 
 code. This repository holds the players that interpret one, on every surface this stack targets, plus
 the vendored AndroidX player they are all measured against.
 
+[Design guides](docs/design/README.md) · [Conformance results and reproduction](docs/design/RC_CONFORMANCE.md)
+
 ## The players
 
 Seven lanes are listed because implementation, packaging, hosting, and comparison answer different
@@ -462,13 +464,10 @@ it is stale. See
 For an Apple-only, simulator-oriented CMP/UIKit comparison, see
 [`docs/design/APPLE_PLAYER_BENCHMARKS.md`](docs/design/APPLE_PLAYER_BENCHMARKS.md).
 
-`rc-conformance` scores a player against AndroidX's own **conformance corpus** — 252 golds over 18
-subsystems, each carrying its own compiled document — and writes `conformance-results.json` plus a
-scorecard. It is how *"how conformant is this player?"* gets a number attached to it, against one
-published reference rather than against the other lanes here. The corpus is upstream-unmerged and
-therefore lives on the long-lived `vendor/androidx-rc-conformance` branch rather than on `main`; the
-module resolves it as configuration, never by path. The design, the current CMP score and the work
-list are in [`docs/design/RC_CONFORMANCE.md`](docs/design/RC_CONFORMANCE.md).
+`rc-conformance` plays compiled documents from the AndroidX corpus and writes a scorecard
+and per-step results. See the [conformance guide](docs/design/RC_CONFORMANCE.md) to reproduce
+a run and the [published reports](https://github.com/yschimke/rc-players/tree/reports/conformance)
+for dated measurements.
 
 `rc-player/demos` is the host half of a custom component, which is the one part of the stack the
 published API cannot show on its own: the player draws a `Custom` component only if the host
