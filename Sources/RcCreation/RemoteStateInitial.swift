@@ -181,7 +181,7 @@ extension RemoteWriter {
         return .integer(nil)
       }
       return .integer(operation.valueAtLoad(left, right))
-    case .float(.constant(let number)): return .float(try Self.finite(number.value))
+    case .float(.constant(let literal)): return .float(try Self.finite(literal.number))
     case .float(.variable(let name, let number)):
       return .float(Self.stored(try floatDefault(name, number)))
     case .float(.state(let slot)):

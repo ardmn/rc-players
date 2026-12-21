@@ -149,7 +149,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   /// The magnitude of this value.
   public var magnitude: RemoteFloat {
-    if case .constant(let value) = node { return RemoteFloat(Swift.abs(value.value)) }
+    if case .constant(let literal) = node { return RemoteFloat(literal.number.magnitude) }
     return RemoteFloat(node: .unary(.absolute, node))
   }
 
@@ -182,7 +182,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   var readsCanvasSize: Bool { node.readsCanvasSize }
 
   var constant: Float? {
-    if case .constant(let value) = node { return value.value }
+    if case .constant(let literal) = node { return literal.number }
     return nil
   }
 
@@ -425,15 +425,15 @@ struct RemoteNumberFormat {
 /// A float constant that is equal to another only when its bits are, as the encoded word is: `0`
 /// and `-0` differ, and a NaN equals itself.
 struct BitExactFloat: Hashable, Sendable {
-  let value: Float
+  let number: Float
 
-  init(_ value: Float) { self.value = value }
+  init(_ number: Float) { self.number = number }
 
   static func == (lhs: BitExactFloat, rhs: BitExactFloat) -> Bool {
-    lhs.value.bitPattern == rhs.value.bitPattern
+    lhs.number.bitPattern == rhs.number.bitPattern
   }
 
-  func hash(into hasher: inout Hasher) { hasher.combine(value.bitPattern) }
+  func hash(into hasher: inout Hasher) { hasher.combine(number.bitPattern) }
 }
 
 /// A text constant that is equal to another only when its UTF-8 bytes are, as the encoded text

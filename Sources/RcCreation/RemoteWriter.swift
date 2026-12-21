@@ -195,7 +195,7 @@ package final class RemoteWriter {
       }
     case .constant(let literal):
       id = newDataID()
-      declare(.floatConstant(FloatConstant(id: id, value: literal.value)))
+      declare(.floatConstant(FloatConstant(id: id, value: literal.number)))
     case .variable(let name, let defaultValue):
       let firstDefault = try floatDefault(name, defaultValue)
       // The format has no non-finite constant: a NaN reads as an id, infinity is rejected.
@@ -222,7 +222,7 @@ package final class RemoteWriter {
     throws(RemoteEncodingError)
   {
     switch node {
-    case .constant(let literal): words.append(try Self.finite(literal.value))
+    case .constant(let literal): words.append(try Self.finite(literal.number))
     case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
