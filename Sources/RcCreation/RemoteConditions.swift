@@ -49,6 +49,8 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     case state(RemoteStateSlot)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
+    /// An operand read twice: written once as an expression of its own, then read by its id.
+    case byID(Node)
   }
 
   /// The `IntegerExpression` operators this API writes.
@@ -90,17 +92,17 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
       case .maximum: Swift.max(lhs, rhs)
       case .absolute: lhs == .min ? .max : Swift.abs(lhs)
       case .sign: lhs.signum()
-      case .and: lhs & rhs
-      case .or: lhs | rhs
-      case .xor: lhs ^ rhs
-      case .unsignedShiftRight:
-        Int(
-          UInt32(truncatingIfNeeded: lhs) >> UInt32(truncatingIfNeeded: rhs & RemoteInt.shiftMask))
+      case .and, .or, .xor, .unsignedShiftRight:
+        // The bit operators are the player's 32-bit ones, so an operand beyond 32 bits is left
+        // for the encoder to refuse.
+        Int32(exactly: lhs).flatMap { left in
+          Int32(exactly: rhs).map { right in Int(valueAtLoad(left, right)) }
+        }
       }
     }
   }
 
-  /// Java's `>>>` and `<<` use the low five bits of the shift distance.
+  /// Java's `>>>` uses the low five bits of the shift distance.
   static let shiftMask = 31
 
   /// The shift that moves an Int32's sign bit to bit 0.
@@ -222,9 +224,18 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   /// differs from the duplicated operand exactly then (IntRpnLowering.kt:654-686).
   private func orderedFlag(_ other: RemoteInt, strictlyLess: Bool) -> RemoteInt {
     let isLeftConstant = node.isConstant && !other.node.isConstant
-    let duplicated = isLeftConstant ? self : other
+    let (left, right) = (readOnceByID, other.readOnceByID)
+    let duplicated = isLeftConstant ? left : right
     let pick = strictlyLess != isLeftConstant ? Self.min : Self.max
-    return Self.fold(.xor, pick(self, other), duplicated).signum().magnitude
+    return Self.fold(.xor, pick(left, right), duplicated).signum().magnitude
+  }
+
+  /// A compound operand read twice is written once and read by its id (IntRpnLowering.kt:625-660).
+  private var readOnceByID: RemoteInt {
+    switch node {
+    case .unary, .binary: RemoteInt(node: .byID(node))
+    case .constant, .variable, .state, .floatView, .byID: self
+    }
   }
 
   fileprivate static func fold(_ operation: Operator, _ lhs: RemoteInt, _ rhs: RemoteInt)
@@ -272,8 +283,9 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   public init(_ value: Bool) { int = RemoteInt(value ? 1 : 0) }
   public init(booleanLiteral value: Bool) { self.init(value) }
 
-  /// The variable's live value: 0 is false and any other value true, so it is read as 0 or 1 once
-  /// here (RemoteBoolean.kt:214-224), and every operator and reader sees only 0 or 1.
+  /// The variable's live value. Spec: an int read as a Bool is 0 = false, non-zero = true
+  /// (RemoteBoolean.kt:214-224). AndroidX's raw read (:233-251, BooleanPeepholes.kt:43) makes a
+  /// host 2 give both `b` and `!b` true, so the value is read as 0 or 1 here.
   public init(_ variable: RemoteVariable<Bool>) {
     int = RemoteInt(node: Self.hostSlot(variable)).signum().magnitude
   }
@@ -291,7 +303,7 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
     return RemoteBool(int: RemoteInt.fold(.xor, operand.int, RemoteInt(Self.trueValue)))
   }
 
-  /// `lhs rhs AND`; the folds are BooleanPeepholes.kt:598-640 at be1fd5a015b8.
+  /// `lhs rhs AND`; the folds are RemoteBoolean.kt:598-640 at be1fd5a015b8.
   public static func && (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     if lhs.isConstant(false) || rhs.isConstant(false) || lhs.isComplement(of: rhs) { return false }
     if lhs.isConstant(true) || lhs.int.node == rhs.int.node { return rhs }
@@ -299,7 +311,7 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
     return RemoteBool(int: RemoteInt.fold(.and, lhs.int, rhs.int))
   }
 
-  /// `lhs rhs OR`; the folds are BooleanPeepholes.kt:598-640 at be1fd5a015b8.
+  /// `lhs rhs OR`; the folds are RemoteBoolean.kt:598-640 at be1fd5a015b8.
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     if lhs.isConstant(true) || rhs.isConstant(true) || lhs.isComplement(of: rhs) { return true }
     if lhs.isConstant(false) || lhs.int.node == rhs.int.node { return rhs }

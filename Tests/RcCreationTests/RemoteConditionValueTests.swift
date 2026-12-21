@@ -7,7 +7,8 @@ import Testing
 
 /// The value the native player shows for a `RemoteBool` condition in every reader of it.
 /// Expected values come from the spec only: AndroidX `RemoteBoolean.kt` at be1fd5a015b8 (54-70,
-/// 161-185, 214-224), exact Int32 math, and IEEE 754 for floats.
+/// 161-185, 214-224), exact Int32 math, and IEEE 754 for floats. Spec: an int read as a Bool is
+/// 0 = false, non-zero = true (:214-224); AndroidX's raw read of a named Bool (:233-251) breaks it.
 @Suite struct RemoteConditionValueTests {
   // MARK: Named values
 
@@ -86,8 +87,11 @@ import Testing
     return [.float(valueName, numerator), .float(divisorName, divisor)]
   }
 
+  /// The side of the square canvas every condition is shown on.
+  private static let canvasSize = 200.0
+
   private func session(showing condition: RemoteBool) throws -> NativeSwiftDocumentSession {
-    let document = RemoteDocument(width: 200, height: 200) {
+    let document = RemoteDocument(width: Self.canvasSize, height: Self.canvasSize) {
       RemoteVStack {
         RemoteIf(condition) {
           RemoteText("if")
@@ -140,17 +144,19 @@ import Testing
     let build: @Sendable (RemoteBool, RemoteBool) -> RemoteBool
     let holds: @Sendable (Bool, Bool) -> Bool
     /// Whether the condition reads `b`; the player only knows the variables a document reads.
-    var readsB: Bool { name.contains("b") }
+    var readsB = false
     var testDescription: String { name }
   }
 
   private static let boolRules: [BoolRule] = [
     BoolRule(name: "!a", build: { a, _ in !a }, holds: { a, _ in !a }),
     BoolRule(name: "!!a", build: { a, _ in !(!a) }, holds: { a, _ in a }),
-    BoolRule(name: "a && b", build: { a, b in a && b }, holds: { a, b in a && b }),
-    BoolRule(name: "a || b", build: { a, b in a || b }, holds: { a, b in a || b }),
-    BoolRule(name: "!(a && b)", build: { a, b in !(a && b) }, holds: { a, b in !(a && b) }),
-    BoolRule(name: "!(a || b)", build: { a, b in !(a || b) }, holds: { a, b in !(a || b) }),
+    BoolRule(name: "a && b", build: { a, b in a && b }, holds: { a, b in a && b }, readsB: true),
+    BoolRule(name: "a || b", build: { a, b in a || b }, holds: { a, b in a || b }, readsB: true),
+    BoolRule(
+      name: "!(a && b)", build: { a, b in !(a && b) }, holds: { a, b in !(a && b) }, readsB: true),
+    BoolRule(
+      name: "!(a || b)", build: { a, b in !(a || b) }, holds: { a, b in !(a || b) }, readsB: true),
     BoolRule(name: "a && true", build: { a, _ in a && RemoteBool(true) }, holds: { a, _ in a }),
     BoolRule(
       name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false }),
@@ -191,7 +197,8 @@ import Testing
     #expect(texts == expectedTexts(rule.holds(hostA == Self.oneHostInt, hostB == Self.oneHostInt)))
   }
 
-  // MARK: Out-of-contract Bool (RemoteBoolean.kt:214-224: 0 is false, non-zero is true)
+  // MARK: Out-of-contract Bool (spec RemoteBoolean.kt:214-224: 0 is false, non-zero is true;
+  // AndroidX's raw read gives `b` and `!b` both true for a host 2, RemoteBoolean.kt:233-251)
 
   struct NonZeroRule: CustomTestStringConvertible {
     let name: String

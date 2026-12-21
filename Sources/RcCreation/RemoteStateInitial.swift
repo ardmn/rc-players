@@ -142,7 +142,7 @@ extension RemoteWriter {
     switch node {
     case .integer(.floatView(.integerView(let integer))): return [.integer(integer)]
     case .integer(.floatView(let float)): return [.float(float)]
-    case .integer(.unary(_, let operand)): return [.integer(operand)]
+    case .integer(.unary(_, let operand)), .integer(.byID(let operand)): return [.integer(operand)]
     case .integer(.binary(_, let lhs, let rhs)): return [.integer(lhs), .integer(rhs)]
     case .float(.integerView(let integer)): return [.integer(integer)]
     case .float(.unary(_, let operand)): return [.float(operand)]
@@ -174,6 +174,7 @@ extension RemoteWriter {
       return operands[0]
     case .integer(.floatView):
       return .integer(operands[0].float.map { Int32(RcFloatConversion.integerView($0)) })
+    case .integer(.byID): return operands[0]
     case .integer(.unary(let operation, _)):
       return .integer(operands[0].integer.map { operation.valueAtLoad($0, 0) })
     case .integer(.binary(let operation, _, _)):

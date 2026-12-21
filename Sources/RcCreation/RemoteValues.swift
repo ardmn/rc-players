@@ -185,7 +185,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   }
 
   /// With a finite constant limit, `limit.nextUp lhs STEP`; otherwise `1 - STEP(lhs, rhs)` masked
-  /// to false for NaN, which AndroidX's `1 0 (lhs - rhs) IFELSE` reads as true.
+  /// to false for NaN. AndroidX's runtime lowering gives true for NaN (FloatRpnLowering.kt:629-631),
+  /// its constant fold (RemoteFloat.kt:905) and KDoc (:156-160) read as plain `<=`: false.
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {
@@ -258,7 +259,7 @@ extension RemoteInt.Node {
     switch self {
     case .constant, .variable, .state: false
     case .floatView(let float): float.readsCanvasSize
-    case .unary(_, let operand): operand.readsCanvasSize
+    case .unary(_, let operand), .byID(let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
     }
   }
