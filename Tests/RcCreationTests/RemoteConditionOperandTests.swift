@@ -5,10 +5,8 @@ import Testing
 
 @testable import RcCreation
 
-/// Toggling a host Bool and writing a compared operand, read back from the document and player.
-/// Spec: AndroidX `RemoteBoolean.kt` at be1fd5a015b8 (`fromRemoteInt` 214-224: 0 is false and
-/// non-zero is true; `not` 301-311) and `IntRpnLowering.kt` 625-660 (a duplicated operand is read
-/// by id).
+/// Spec at AndroidX be1fd5a015b8: `RemoteBoolean.kt` 214-224 (0 is false, non-zero true) and
+/// `IntRpnLowering.kt` 625-660 (a duplicated operand is read by id).
 @Suite struct RemoteConditionOperandTests {
   private static let canvasSize = 100.0
 

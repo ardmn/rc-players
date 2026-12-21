@@ -7,8 +7,7 @@ import Testing
 
 /// The value the native player shows for a `RemoteBool` condition in every reader of it.
 /// Expected values come from the spec only: AndroidX `RemoteBoolean.kt` at be1fd5a015b8 (54-70,
-/// 161-185, 214-224), exact Int32 math, and IEEE 754 for floats. Spec: an int read as a Bool is
-/// 0 = false, non-zero = true (:214-224); AndroidX's raw read of a named Bool (:233-251) breaks it.
+/// 161-185, 214-224), exact Int32 math, and IEEE 754 for floats.
 @Suite struct RemoteConditionValueTests {
   // MARK: Named values
 
