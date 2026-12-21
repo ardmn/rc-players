@@ -244,7 +244,7 @@ name.
   runtime values it is `!(a > b)` and neither operand NaN, each operand evaluated in both STEPs.
   The NaN check is skipped for an operand that cannot be NaN: an integer's float view, the canvas
   size, and every system value except the animation time and the continuous second, which take
-  the host's clock as given and are checked. past 32 words it is
+  the host's clock as given and are checked. Past 32 words it is
   refused as before. A comparison with a NaN or infinite constant never writes that constant, as
   the format has no such literal: it is folded by IEEE 754, or written from
   `greatestFiniteMagnitude`. AndroidX's runtime lowering
@@ -252,7 +252,8 @@ name.
   gives false, so AndroidX disagrees with itself. (2) A host Bool is read as 0 or 1, which costs
   2 words inline (`SIGN ABS` after the variable), plus at most one `IntegerExpression` per
   variable where an id is needed (cached). AndroidX reads the raw Int, so for a host that writes 2
-  both `b` and `!b` are true there. Everything else matches AndroidX's results.
+  both `b` and `!b` are true there. The results of these conditions match AndroidX's except for the differences listed here;
+  differences in the player's arithmetic are tracked separately.
 
 - **A fold can leave a variable undeclared.** `x != x`, `x < x`, `a && !a` and `a || !a` fold to a
   constant, so a variable that no other reader needs is not in the document and a host write to it

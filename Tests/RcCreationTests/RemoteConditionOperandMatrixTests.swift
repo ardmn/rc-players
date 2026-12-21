@@ -22,6 +22,8 @@ import Testing
   private static let beyondInt32Neighbour = beyondInt32 + 1
   /// That product in 32 bits, as AndroidX's Kotlin `Int` and both players hold it.
   private static let productWrappedToInt32: Int64 = -1_794_967_296
+  /// Creation folds a constant product in `Int`: beyond Int32 on 64 bits, wrapped on a 32-bit `Int`.
+  private static let productIsFoldedIn64Bits = Int.bitWidth == 64
 
   private static let hostInts = [-1, 7]
   private static let hostFloats: [Float] = [-1, 1000]
@@ -75,7 +77,8 @@ import Testing
       make: {
         RemoteInt(Int(clamping: beyondInt32Factor)) * RemoteInt(Int(clamping: beyondInt32Factor))
       },
-      operandValue: { _ in productWrappedToInt32 }, isConstant: true, isFoldedIn64Bits: true),
+      operandValue: { _ in productWrappedToInt32 }, isConstant: true,
+      isFoldedIn64Bits: productIsFoldedIn64Bits),
     IntOperand(
       name: "constant beyond Int32", make: { RemoteInt(Int(clamping: beyondInt32Neighbour)) },
       operandValue: { _ in beyondInt32Neighbour }, isConstant: true, isBeyondInt32: true),
@@ -107,21 +110,41 @@ import Testing
     rule: IntRule, sides: Sides<IntOperand>
   ) throws {
     let (left, right) = (sides.left, sides.right)
+    let condition = rule.build(left.make(), right.make())
     // The product is refused beside a non-constant, where AndroidX wraps it and encodes.
     let isRefusedProduct =
       (left.isFoldedIn64Bits && !right.isConstant) || (right.isFoldedIn64Bits && !left.isConstant)
-    let isFoldedDifferently =
-      isRefusedProduct
-      || Self.hostInts.contains { hostInt in
-        holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
-          != holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: false)
+    if let refusedValue = refusedConstant(left, right) {
+      #expect(throws: RemoteEncodingError.integerOutOfRange(refusedValue)) {
+        try Hosted(showing: condition)
       }
-    if isFoldedDifferently {
+      return
+    }
+    if isRefusedProduct {
+      #expect(throws: RemoteEncodingError.integerOutOfRange(Int(Self.beyondInt32))) {
+        try Hosted(showing: condition)
+      }
       withKnownIssue("creation folds Int constants in 64 bits; tracked separately") {
-        try expectIntComparison(rule: rule, left: left, right: right)
+        _ = try Hosted(showing: condition)
       }
-    } else {
-      try expectIntComparison(rule: rule, left: left, right: right)
+      return
+    }
+    let hosted = try Hosted(showing: condition)
+
+    for hostInt in Self.hostInts {
+      try hosted.write(.integer(Self.intVariable.name, hostInt))
+      let shown = try hosted.shown()
+      let androidxExpected = holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
+      let isFoldedDifferently =
+        androidxExpected != holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: false)
+      let label = "\(left.name) \(rule.name) \(right.name) with host \(hostInt)"
+      if isFoldedDifferently {
+        withKnownIssue("creation folds Int constants in 64 bits; tracked separately") {
+          #expect(shown == hosted.texts(whenTrue: androidxExpected), Comment(rawValue: label))
+        }
+      } else {
+        #expect(shown == hosted.texts(whenTrue: androidxExpected), Comment(rawValue: label))
+      }
     }
   }
 
@@ -135,31 +158,14 @@ import Testing
     return rule.holds(value(left), value(right))
   }
 
-  private func expectIntComparison(rule: IntRule, left: IntOperand, right: IntOperand) throws {
-    let condition = rule.build(left.make(), right.make())
-    let refusedOperand =
-      if left.isBeyondInt32 && !right.isConstant {
-        left
-      } else if right.isBeyondInt32 && !left.isConstant {
-        right
-      } else {
-        nil as IntOperand?
-      }
-    if let refusedOperand {
-      let refusedValue = Int(clamping: refusedOperand.operandValue(0))
-      #expect(throws: RemoteEncodingError.integerOutOfRange(refusedValue)) {
-        try Hosted(showing: condition)
-      }
-      return
-    }
-    let hosted = try Hosted(showing: condition)
-
-    for hostInt in Self.hostInts {
-      try hosted.write(.integer(Self.intVariable.name, hostInt))
-      let expected = holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
-      #expect(
-        try hosted.shown() == hosted.texts(whenTrue: expected),
-        "\(left.name) \(rule.name) \(right.name) with host \(hostInt)")
+  /// The value of a constant beyond Int32 that sits beside a non-constant, which is refused.
+  private func refusedConstant(_ left: IntOperand, _ right: IntOperand) -> Int? {
+    if left.isBeyondInt32 && !right.isConstant {
+      Int(clamping: left.operandValue(0))
+    } else if right.isBeyondInt32 && !left.isConstant {
+      Int(clamping: right.operandValue(0))
+    } else {
+      nil
     }
   }
 

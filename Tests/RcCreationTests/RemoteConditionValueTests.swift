@@ -578,7 +578,7 @@ import Testing
 
   @Test(arguments: floatRules)
   func floatComparisonOfTheLongestSumOfOperandsFollowsIEEE(rule: FloatRule) throws {
-    // The right side is the one word `floatG`, so `divisorG` is not read.
+    // The right side is the two words `floatG ABS`, so `divisorG` is not read.
     try expectIEEEResults(
       of: rule, leftWords: Self.longestSideOfNonStrict,
       rightWords: Self.longestSumOfNonStrict - Self.longestSideOfNonStrict,
