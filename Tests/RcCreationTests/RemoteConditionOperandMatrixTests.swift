@@ -321,32 +321,13 @@ import Testing
     case float(String, Float)
   }
 
-  /// A document showing the condition through `RemoteIf`, `RemoteSwitch` and `visible(if:)`,
-  /// played natively.
+  /// A document showing the condition through every reader, played natively.
   private struct Hosted {
-    /// The side of the square canvas the condition is shown on.
-    private let canvasSide = 200.0
-
     let player: NativeSwiftDocumentSession
     let declaredNames: Set<String>
 
     init(showing condition: RemoteBool) throws {
-      let document = RemoteDocument(
-        width: canvasSide,
-        height: canvasSide
-      ) {
-        RemoteVStack {
-          RemoteIf(condition) {
-            RemoteText("if")
-          } else: {
-            RemoteText("ifNot")
-          }
-          RemoteSwitch(condition) { isTrue in
-            if isTrue { RemoteText("switch") } else { RemoteText("switchNot") }
-          }
-          RemoteText("visible").visible(if: condition)
-        }
-      }
+      let document = ConditionReaders.document(ConditionReadersView(condition: condition))
       let encoded = try document.encode()
       player = try NativeSwiftDocumentSession.open(data: Data(encoded))
       declaredNames = try DeclaredVariableNames.names(in: encoded)
@@ -365,12 +346,9 @@ import Testing
     }
 
     func shown(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws -> [String] {
-      try player.shownTexts(timeSeconds: timeSeconds, wallClock: wallClock)
+      try player.readerTexts(timeSeconds: timeSeconds, wallClock: wallClock)
     }
 
-    /// The texts every reader of the condition shows: all agree with the rule.
-    func texts(whenTrue holds: Bool) -> [String] {
-      holds ? ["if", "switch", "visible"] : ["ifNot", "switchNot"]
-    }
+    func texts(whenTrue holds: Bool) -> [String] { ConditionReaders.expectedTexts(holds) }
   }
 }

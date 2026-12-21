@@ -1,7 +1,8 @@
-/// A node of either kind, so one walk compares an integer tree that holds a float and back.
+/// A node of any kind, so one walk compares a string tree that holds a number or a condition.
 private enum EitherNode {
   case integer(RemoteInt.Node)
   case float(RemoteFloat.Node)
+  case string(RemoteString.Node)
 }
 
 extension RemoteInt.Node {
@@ -14,6 +15,11 @@ extension RemoteInt.Node {
 extension RemoteFloat.Node {
   /// Whether `other` is the same tree, without recursion; see ``RemoteInt/Node/isSameTree(as:)``.
   func isSameTree(as other: Self) -> Bool { areSameTree(.float(self), .float(other)) }
+}
+
+extension RemoteString.Node {
+  /// Whether `other` is the same tree, without recursion; see ``RemoteInt/Node/isSameTree(as:)``.
+  func isSameTree(as other: Self) -> Bool { areSameTree(.string(self), .string(other)) }
 }
 
 private func areSameTree(_ lhs: EitherNode, _ rhs: EitherNode) -> Bool {
@@ -59,6 +65,28 @@ private func operandPairs(_ lhs: EitherNode, _ rhs: EitherNode) -> [(EitherNode,
     case (.integerView, _), (.unary, _), (.binary, _): nil
     default: left == right ? [] : nil
     }
-  case (.integer, .float), (.float, .integer): nil
+  case (.string(let left), .string(let right)):
+    switch (left, right) {
+    case (
+      .number(let leftNumber, let leftIntegerDigits, let leftDecimals, let leftZeroPadded),
+      .number(let rightNumber, let rightIntegerDigits, let rightDecimals, let rightZeroPadded)
+    ):
+      leftIntegerDigits == rightIntegerDigits && leftDecimals == rightDecimals
+        && leftZeroPadded == rightZeroPadded ? [(.float(leftNumber), .float(rightNumber))] : nil
+    case (.concatenation(let left1, let left2), .concatenation(let right1, let right2)):
+      [(.string(left1), .string(right1)), (.string(left2), .string(right2))]
+    case (
+      .select(let leftCondition, let leftIfTrue, let leftIfFalse),
+      .select(let rightCondition, let rightIfTrue, let rightIfFalse)
+    ):
+      [
+        (.integer(leftCondition), .integer(rightCondition)),
+        (.string(leftIfTrue), .string(rightIfTrue)),
+        (.string(leftIfFalse), .string(rightIfFalse)),
+      ]
+    case (.number, _), (.concatenation, _), (.select, _): nil
+    default: left == right ? [] : nil
+    }
+  case (.integer, _), (.float, _), (.string, _): nil
   }
 }

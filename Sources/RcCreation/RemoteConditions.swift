@@ -305,6 +305,8 @@ extension RemoteVariable where Value == Int {
 
 /// A condition the player evaluates as it plays: a `RemoteVariable<Bool>`, a comparison of
 /// integers or floats, or `!`, `&&` and `||` over those. It is an integer, 1 or 0, on the wire.
+/// Readers of a condition are `RemoteIf`, `RemoteSwitch`, `visible(if:)` and
+/// ``select(ifTrue:ifFalse:)``.
 ///
 /// ```swift
 /// let isOn = RemoteVariable("wifi", default: true)
@@ -358,6 +360,23 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
     return RemoteBool(int: RemoteInt.fold(.or, lhs.int, rhs.int))
   }
 
+  /// A text that shows one of two texts, chosen by this condition.
+  ///
+  /// - Parameters:
+  ///   - ifTrue: The text shown while this condition is true.
+  ///   - ifFalse: The text shown otherwise.
+  /// - Returns: A text that shows `ifTrue` while this condition is true and `ifFalse` otherwise,
+  ///   updating when the condition or the shown text changes.
+  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
+    if case .constant(let constant) = int.node { return constant != 0 ? ifTrue : ifFalse }
+    if ifTrue.node.isSameTree(as: ifFalse.node) { return ifTrue }
+    if case .binary(.xor, let inner, .constant(Self.trueValue)) = int.node {
+      return RemoteBool(int: RemoteInt(node: inner)).select(ifTrue: ifFalse, ifFalse: ifTrue)
+    }
+    return RemoteString(
+      node: .select(condition: int.node, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
+  }
+
   private static let trueValue = 1
 
   private func isConstant(_ value: Bool) -> Bool {
@@ -376,6 +395,11 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
 extension RemoteVariable where Value == Bool {
   /// The variable's live value, negated: `!isOn`.
   public static prefix func ! (operand: Self) -> RemoteBool { !RemoteBool(operand) }
+
+  /// A text chosen by the variable's live value; see ``RemoteBool/select(ifTrue:ifFalse:)``.
+  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
+    RemoteBool(self).select(ifTrue: ifTrue, ifFalse: ifFalse)
+  }
 }
 
 /// A value the player supplies as it plays: the clock, the calendar, the display.

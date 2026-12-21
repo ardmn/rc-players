@@ -308,6 +308,8 @@ package final class RemoteWriter {
       let second = try stringID(RemoteString(node: rhs))
       id = newDataID()
       declare(.textMerge(TextMerge(textId: id, srcId1: first, srcId2: second)))
+    case .select(let condition, let ifTrue, let ifFalse):
+      id = try selectTextID(condition: condition, ifTrue: ifTrue, ifFalse: ifFalse)
     }
     stringIDs[value.node] = id
     return id
