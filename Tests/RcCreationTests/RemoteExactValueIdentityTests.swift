@@ -163,16 +163,17 @@ import Testing
   private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
 
   /// Far under the 1 MB text, over what hashing and the allocator's own bookkeeping may take.
-  private static let copyBudgetBytes = 64 * 1024
-  private static let megabyte = 1 << 20
+  private static let copyBudgetBytes = bytesPerKilobyte * 64
+  private static let bytesPerKilobyte = 1_024
+  private static let megabyte = bytesPerKilobyte * bytesPerKilobyte
 
   #if canImport(Darwin)
     @Test func hashingAMegabyteTextAllocatesNoCopyOfIt() throws {
-      let value = ByteExactText(String(repeating: "a", count: Self.megabyte))
+      let megabyteText = ByteExactText(String(repeating: "a", count: Self.megabyte))
       var hasher = Hasher()
 
       let largestAllocation = try AllocationRecorder.largestAllocation {
-        value.hash(into: &hasher)
+        megabyteText.hash(into: &hasher)
         _ = hasher.finalize()
       }
 
@@ -218,8 +219,8 @@ import Testing
     let name = RemoteString(RemoteVariable(Self.hostTextName, default: Self.hostTextDefault))
     let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
-        RemoteText("\(name)\(Self.composedAccent)" + Self.sharedSuffix)
-        RemoteText("\(name)\(Self.decomposedAccent)" + Self.sharedSuffix)
+        RemoteText("\(name)\(Self.composedAccent)" + RemoteString(Self.sharedSuffix))
+        RemoteText("\(name)\(Self.decomposedAccent)" + RemoteString(Self.sharedSuffix))
       }
     }
     let nameBytes = Array(Self.hostTextDefault.utf8)
