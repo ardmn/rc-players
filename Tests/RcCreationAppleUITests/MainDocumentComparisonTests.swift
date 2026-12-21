@@ -193,4 +193,38 @@ import Testing
 
     #expect(try !differences(of: document).isEmpty)
   }
+
+  /// A toggle flips a Bool variable: one that is no variable of either document is reported even
+  /// where both documents name it alike.
+  @Test func aToggleOfAnIDThatIsNoVariableIsReported() throws {
+    let notAVariable: Int32 = 3999
+    var ours = try ourDocument()
+    var main = try WireDocument.load(
+      from: Array(
+        try #require(
+          Data(
+            base64Encoded: RemoteAppleUITests.mainToggleDocumentBase64,
+            options: .ignoreUnknownCharacters))))
+    for index in ours.operations.indices {
+      if case .integerExpression(var expression) = ours.operations[index],
+        expression.values.last == IntegerExpressionOperator.iXor
+      {
+        expression.values[0] = notAVariable
+        ours.operations[index] = .integerExpression(expression)
+      }
+    }
+    for index in main.operations.indices {
+      if case .integerExpression(var expression) = main.operations[index],
+        expression.values.last == IntegerExpressionOperator.iSub
+      {
+        expression.values[1] = notAVariable
+        main.operations[index] = .integerExpression(expression)
+      }
+    }
+
+    let differences = try MainDocumentComparison.differences(
+      ours: try ours.save(), mainBase64: Data(try main.save()).base64EncodedString())
+
+    #expect(!differences.isEmpty)
+  }
 }

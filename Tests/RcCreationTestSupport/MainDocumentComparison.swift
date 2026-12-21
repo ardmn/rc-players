@@ -78,9 +78,13 @@ public enum MainDocumentComparison {
     }
     let ourVariables = intVariableIDs(in: ourDocument.operations)
     let mainVariables = Set(intVariableIDs(in: mainDocument.operations).compactMap { idMap[$0] })
-    for variable in aliases.values
+    let toggled = ourDocument.operations.compactMap { operation -> Int64? in
+      guard case .integerExpression(let expression) = operation else { return nil }
+      return toggledVariable(expression, isMain: false)
+    }
+    for variable in aliases.values + toggled
     where !ourVariables.contains(variable) || !mainVariables.contains(variable) {
-      found.append("a Bool read of \(variable), which is not an Int variable of both documents")
+      found.append("a Bool read or toggle of \(variable), not an Int variable of both documents")
     }
     return found
   }
