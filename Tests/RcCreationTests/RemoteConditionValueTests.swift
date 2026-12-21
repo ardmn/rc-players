@@ -692,13 +692,13 @@ import Testing
     #expect(withIntegerView.count == withFloatVariable.count - 1)
   }
 
+  /// The values the player derives from a calendar or its window, never from the host's clock.
   private static let systemValues: [RemoteSystemValue] = [
-    .hour, .minuteOfDay, .secondOfHour, .continuousSecondOfHour, .dayOfMonth, .month, .weekday,
-    .animationTime, .windowWidth, .windowHeight,
+    .hour, .minuteOfDay, .secondOfHour, .dayOfMonth, .month, .weekday, .windowWidth, .windowHeight,
   ]
 
-  /// A value the player supplies is never NaN either: `<=` skips its NaN check, so the document
-  /// holds one float expression fewer than for a host float on that side.
+  /// Such a value is never NaN either: `<=` skips its NaN check, so the document holds one float
+  /// expression fewer than for a host float on that side.
   @Test(arguments: systemValues)
   func aSystemValueAtMostAFloatWritesOneExpressionFewerThanAFloatVariable(
     value: RemoteSystemValue
@@ -708,6 +708,20 @@ import Testing
 
     #expect(withSystemValue.count == withFloatVariable.count - 1)
   }
+
+  /// The Swift player writes the host's clock into the animation time and, with no wall clock,
+  /// into `continuousSecondOfHour`, so a NaN clock makes `<=` false: both keep the NaN check.
+  @Test(arguments: [RemoteSystemValue.animationTime, .continuousSecondOfHour])
+  func aHostClockedSystemValueAtMostALimitIsFalseForANaNClock(value: RemoteSystemValue) throws {
+    let hosted = try session(showing: RemoteFloat(value) <= f)
+    apply(writes(Self.clockLimit), to: hosted)
+
+    #expect(try hosted.player.shownTexts() == expectedTexts(true))
+    #expect(try hosted.player.shownTexts(timeSeconds: .nan) == expectedTexts(false))
+  }
+
+  /// A limit above any clock the test sets.
+  private static let clockLimit: Float = 1_000
 
   // MARK: Conditions that differ only in the sign of a zero (IEEE 754, 1 / +0.0 is +infinity and
   // 1 / -0.0 is -infinity)

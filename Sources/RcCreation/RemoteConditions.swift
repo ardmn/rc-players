@@ -389,6 +389,12 @@ public enum RemoteSystemValue: Hashable, Sendable {
   /// The width and height of the window the document plays in, in pixels.
   case windowWidth, windowHeight
 
+  /// Whether the player writes the host's own clock into the value with no finiteness check: the
+  /// animation time, and the continuous second when there is no wall clock.
+  static func readsHostClock(_ id: Int32) -> Bool {
+    id == animationTime.id || id == continuousSecondOfHour.id
+  }
+
   var id: Int32 {
     switch self {
     case .hour: RemoteContextIds.idTimeInHr
