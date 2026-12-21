@@ -1,5 +1,26 @@
 # Changelog
 
+## [4.19.0](https://github.com/yschimke/rc-players/compare/v4.18.2...v4.19.0) (2026-12-21)
+
+
+### Features
+
+* **widgets:** render launcher snapshots with clickable regions ([#1321](https://github.com/yschimke/rc-players/issues/1321)) ([1203ed2](https://github.com/yschimke/rc-players/commit/1203ed217388accadaeccfd593585240d7133901))
+
+
+### Bug Fixes
+
+* **conformance:** compare implicit scroll offsets and report reference coverage ([#1322](https://github.com/yschimke/rc-players/issues/1322)) ([7347338](https://github.com/yschimke/rc-players/commit/73473388d66784e9af3c382b6bd89f90aa76da63))
+* **conformance:** sample Compose animations at requested millisecond offsets ([#1323](https://github.com/yschimke/rc-players/issues/1323)) ([f0bc52d](https://github.com/yschimke/rc-players/commit/f0bc52db3ec5c40a428eea30c673019bbb6fc3e7))
+* **deps:** update dependency org.jspecify:jspecify to v1.0.1 ([#1230](https://github.com/yschimke/rc-players/issues/1230)) ([0eeb5fa](https://github.com/yschimke/rc-players/commit/0eeb5fa2f32b1e3d82c049197bbd3e70f1317223))
+* **deps:** update rune to 30687b4 ([#1311](https://github.com/yschimke/rc-players/issues/1311)) ([714f8b5](https://github.com/yschimke/rc-players/commit/714f8b509f62d7331f262a72135220c8554cfbd1))
+* **edit:** preserve embedded links and detect display reads in macros ([#1317](https://github.com/yschimke/rc-players/issues/1317)) ([874f1af](https://github.com/yschimke/rc-players/commit/874f1afde5f7f45c6ee601cf28af7eb9cc11fc53))
+* **player:** keep the earliest pending WakeIn deadline ([#1315](https://github.com/yschimke/rc-players/issues/1315)) ([e065068](https://github.com/yschimke/rc-players/commit/e065068f9c71fc05c5cd7b54a8652ad0d8cc4c72))
+* **player:** publish coherent live versions and preserve declaration order ([#1319](https://github.com/yschimke/rc-players/issues/1319)) ([67b4886](https://github.com/yschimke/rc-players/commit/67b48869131dd4de429210191885519a5085555a))
+* **player:** restart frame loops when a live stream replaces its state ([#1314](https://github.com/yschimke/rc-players/issues/1314)) ([20a6d27](https://github.com/yschimke/rc-players/commit/20a6d2758ee47a9f627ca867ae27487f7791dc8c))
+* **runtime:** restore document dimensions after clearing a host image ([#1313](https://github.com/yschimke/rc-players/issues/1313)) ([118ddbd](https://github.com/yschimke/rc-players/commit/118ddbd9b285df47d8b04a053866cea4be00b725))
+* **stream:** recover missed final updates and escalate failed replays ([#1318](https://github.com/yschimke/rc-players/issues/1318)) ([4484473](https://github.com/yschimke/rc-players/commit/448447386eb6de0d214b37cfa609ffdaa48f43e2))
+
 ## [4.18.2](https://github.com/yschimke/rc-players/compare/v4.18.1...v4.18.2) (2026-12-20)
 
 
