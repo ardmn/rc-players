@@ -347,8 +347,9 @@ import Testing
           RemoteText("visible").visible(if: condition)
         }
       }
-      player = try NativeSwiftDocumentSession.open(data: document.encodedData())
-      declaredNames = try DeclaredVariableNames.names(in: document.encode())
+      let encoded = try document.encode()
+      player = try NativeSwiftDocumentSession.open(data: Data(encoded))
+      declaredNames = try DeclaredVariableNames.names(in: encoded)
     }
 
     /// A write to a name the document declares must be accepted; a name a fold removed is not
