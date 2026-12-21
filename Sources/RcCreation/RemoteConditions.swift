@@ -180,6 +180,8 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   }
 
   public static func != (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
+    // A value differs from itself never (IntMathPeepholes.kt:369-381 at be1fd5a015b8).
+    if lhs.node == rhs.node { return RemoteBool(false) }
     // 0 when equal, else 1: the magnitude of the difference's sign. The 32-bit difference wraps
     // to 0 only when the values are equal, and its sign is exact even at `Int32.min`, whose
     // magnitude is not.
