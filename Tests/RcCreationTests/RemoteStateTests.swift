@@ -245,7 +245,7 @@ import Testing
     let value = RemoteVariable("count", default: 2.0)
     let document = RemoteDocument(width: 100, height: 100) {
       RemoteVStack {
-        RemoteText("\(value, decimals: 0)")
+        RemoteText("\(shownSum, decimals: 0)")
         RemoteColor.blue.frame(width: 20, height: 20).onTapGesture(
           .increment(value, by: 1, in: 0...3))
       }
@@ -505,6 +505,10 @@ import Testing
   private static let additionsForThirtyOneWords = 13
   private static let additionsForThirtyThreeWords = 14
   private static let boundOfTheSum: Float = 7
+  /// The words of the sum: 3 for `numerator divisor /`, 2 per addition, 2 for the bound; the
+  /// outer `abs` adds 1.
+  private static let wordsOfThirteenAdditions = 31
+  private static let wordsOfThirteenAdditionsWithAbs = 32
 
   private func documentOfAnInfiniteIntermediate(additions: Int, wrapsInAbs: Bool) -> RemoteDocument
   {
@@ -513,14 +517,15 @@ import Testing
         / RemoteFloat(RemoteVariable("divisor", default: 0.0))
     ) { sum, index in sum + RemoteFloat(RemoteVariable("term\(index)", default: 0.0)) }
     let bounded = RemoteFloat.min(sum, RemoteFloat(Double(Self.boundOfTheSum)))
-    let value = wrapsInAbs ? bounded.magnitude : bounded
+    let shownSum = wrapsInAbs ? bounded.magnitude : bounded
     return RemoteDocument(width: 100, height: 100) {
-      RemoteVStack { RemoteText("\(value, decimals: 0)") }
+      RemoteVStack { RemoteText("\(shownSum, decimals: 0)") }
     }
   }
 
   @Test(arguments: [
-    (Self.additionsForThirtyOneWords, false, 31), (Self.additionsForThirtyOneWords, true, 32),
+    (Self.additionsForThirtyOneWords, false, Self.wordsOfThirteenAdditions),
+    (Self.additionsForThirtyOneWords, true, Self.wordsOfThirteenAdditionsWithAbs),
   ])
   func aFloatExpressionWithinTheWireLimitStaysInlineAndPlaysAnInfiniteIntermediate(
     additions: Int, wrapsInAbs: Bool, words: Int
