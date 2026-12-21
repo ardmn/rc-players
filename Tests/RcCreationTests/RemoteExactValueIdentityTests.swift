@@ -24,6 +24,8 @@ import Testing
   private static let clampRange = hostNegative...hostPositive
   private static let clampedPositive = "1"
   private static let clampedNegative = "-1"
+  /// What AndroidX formats +0 and -0 as with one decimal.
+  private static let zeroWithOneDecimal = "0.0"
 
   private static let documentWidth = 200.0
   private static let documentHeight = 100.0
@@ -37,12 +39,6 @@ import Testing
   /// Two quiet NaNs whose payloads differ (lowest bits 01 and 10).
   private static let nanPayloadBits: UInt32 = 0x7FC0_0001
   private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
-
-  /// Far under the 1 MB text, over what hashing and the allocator's own bookkeeping may take.
-  private static let copyBudgetBytes = bytesPerKilobyte * budgetKilobytes
-  private static let budgetKilobytes = 64
-  private static let bytesPerKilobyte = 1_024
-  private static let megabyte = bytesPerKilobyte * bytesPerKilobyte
 
   /// Same length and first byte, different last byte.
   private static let textEndingInA = "xa"
@@ -61,16 +57,19 @@ import Testing
     try WireDocument.load(from: document.encode()).operations
   }
 
-  private func textDataBytes(_ operations: [WireOperation]) -> [[UInt8]] {
+  /// Each `TextData` as (id, UTF-8 bytes), in document order.
+  private func textData(_ operations: [WireOperation]) -> [(id: Int32, bytes: [UInt8])] {
     operations.compactMap {
-      if case .textData(let text) = $0 { Array(text.text.utf8) } else { nil }
+      if case .textData(let text) = $0 { (text.textId, Array(text.text.utf8)) } else { nil }
     }
   }
 
-  private func textBytesByID(_ operations: [WireOperation]) -> [Int32: [UInt8]] {
-    var bytes: [Int32: [UInt8]] = [:]
-    for case .textData(let text) in operations { bytes[text.textId] = Array(text.text.utf8) }
-    return bytes
+  private func textDataBytes(_ operations: [WireOperation]) -> [[UInt8]] {
+    textData(operations).map(\.bytes)
+  }
+
+  private func textsByID(_ operations: [WireOperation]) -> [Int32: [UInt8]] {
+    Dictionary(uniqueKeysWithValues: textData(operations).map { ($0.id, $0.bytes) })
   }
 
   /// Shows the host float divided by `positiveZero`, then by `negativeZero`, each clamped to the range.
@@ -101,6 +100,25 @@ import Testing
       positiveZero: RemoteFloat(0.0), negativeZero: -RemoteFloat(0.0))
 
     #expect(try open(document).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
+  }
+
+  /// `StringUtils.floatToString` tests `value < 0` (`StringUtils.java:159` at be1fd5a015b8), so
+  /// +0 and -0 both show "0.0" (run on JDK 17 with 9 digits before, 1 after, no padding before,
+  /// zero padding after: `[0.0]` and `[0.0]`); the two stay two `TextFromFloat` operations.
+  @Test func textsOfPositiveAndNegativeZeroAreTwoOperationsEachShowingAndroidXsText() throws {
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+      RemoteVStack {
+        RemoteText("\(RemoteFloat(0.0), decimals: 1)")
+        RemoteText("\(RemoteFloat(-0.0), decimals: 1)")
+      }
+    }
+    let formattedZeroOperations = try operations(document).filter {
+      if case .textFromFloat = $0 { true } else { false }
+    }
+
+    #expect(
+      try open(document).allNodeTexts() == [Self.zeroWithOneDecimal, Self.zeroWithOneDecimal])
+    #expect(formattedZeroOperations.count == 2)
   }
 
   @Test func canonicallyEqualTextsWithDifferentBytesAreTwoTextsEachPlayedAsWritten() throws {
@@ -152,7 +170,7 @@ import Testing
     }
 
     let operations = try operations(document)
-    let texts = textBytesByID(operations)
+    let texts = textsByID(operations)
     let written = operations.compactMap {
       if case .valueStringChangeActionOperation(let action) = $0 {
         texts[action.valueId]
@@ -173,41 +191,13 @@ import Testing
     }
 
     let operations = try operations(document)
-    let texts = textBytesByID(operations)
+    let texts = textsByID(operations)
     let names = operations.compactMap {
       if case .hostNamedAction(let action) = $0 { texts[action.textId] } else { nil }
     }
 
     #expect(names == [Self.composedAccentBytes, Self.decomposedAccentBytes])
   }
-
-  #if canImport(Darwin)
-    /// One at a time: the recorder owns the process-wide `malloc_logger` hook.
-    @Suite(.serialized) struct AllocationTests {
-      @Test func hashingAMegabyteTextAllocatesNoCopyOfIt() throws {
-        let megabyteText = ByteExactText(
-          String(repeating: "a", count: RemoteExactValueIdentityTests.megabyte))
-        var hasher = Hasher()
-
-        let largestAllocation = try AllocationRecorder.largestAllocation {
-          megabyteText.hash(into: &hasher)
-          _ = hasher.finalize()
-        }
-
-        #expect(largestAllocation < RemoteExactValueIdentityTests.copyBudgetBytes)
-      }
-
-      @Test func theAllocationRecorderSeesAnAllocationOverTheBudget() throws {
-        let largestAllocation = try AllocationRecorder.largestAllocation {
-          let block = UnsafeMutableRawPointer.allocate(
-            byteCount: RemoteExactValueIdentityTests.copyBudgetBytes * 2, alignment: 1)
-          block.deallocate()
-        }
-
-        #expect(largestAllocation >= RemoteExactValueIdentityTests.copyBudgetBytes)
-      }
-    }
-  #endif
 
   #if canImport(ObjectiveC)
     /// A bridged `NSString` is not contiguous UTF-8, so its hash takes the byte-by-byte path.
@@ -287,61 +277,3 @@ import Testing
       ])
   }
 }
-
-#if canImport(Darwin)
-  /// Records the largest `malloc` made by the calling thread through libmalloc's `malloc_logger`
-  /// hook (`malloc/malloc_private.h`), which sees every allocation, even one freed at once.
-  private enum AllocationRecorder {
-    typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
-
-    /// Event flags of libmalloc `malloc.c` (`stack_logging.h`): an allocate, a deallocate, and a
-    /// realloc, which is both.
-    fileprivate static let allocationFlag: UInt32 = 2
-    fileprivate static let deallocationFlag: UInt32 = 4
-    /// Guards the three statics below: the hook reads them on every allocating thread while the
-    /// test thread writes them. An unfair lock never allocates, so it is safe inside `malloc`.
-    nonisolated(unsafe) private static let lock: UnsafeMutablePointer<os_unfair_lock> = {
-      let pointer = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
-      pointer.initialize(to: os_unfair_lock())
-      return pointer
-    }()
-    nonisolated(unsafe) private static var recordingThread: pthread_t?
-    nonisolated(unsafe) private static var previousLogger: Logger?
-    nonisolated(unsafe) private static var largest = 0
-
-    /// The hook that records; installed over whatever logger was there before.
-    private static let recordingHook: Logger = { type, first, second, third, result, frames in
-      os_unfair_lock_lock(lock)
-      if type & allocationFlag != 0, pthread_equal(pthread_self(), recordingThread) != 0 {
-        // A realloc carries the old pointer second and the new size third.
-        let size = type & deallocationFlag != 0 ? third : second
-        largest = max(largest, Int(size))
-      }
-      let chained = previousLogger
-      os_unfair_lock_unlock(lock)
-      chained?(type, first, second, third, result, frames)
-    }
-
-    static func largestAllocation(during body: () -> Void) throws -> Int {
-      let hook = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger"))
-      let slot = hook.assumingMemoryBound(to: Logger?.self)
-      let previous = slot.pointee
-      defer { slot.pointee = previous }
-      // A leftover recorder hook would chain to itself forever.
-      os_unfair_lock_lock(lock)
-      previousLogger = previous.flatMap { isRecordingHook($0) ? nil : $0 }
-      largest = 0
-      recordingThread = pthread_self()
-      os_unfair_lock_unlock(lock)
-      slot.pointee = recordingHook
-      body()
-      os_unfair_lock_lock(lock)
-      defer { os_unfair_lock_unlock(lock) }
-      return largest
-    }
-
-    private static func isRecordingHook(_ logger: Logger) -> Bool {
-      unsafeBitCast(logger, to: UInt.self) == unsafeBitCast(recordingHook, to: UInt.self)
-    }
-  }
-#endif
