@@ -197,8 +197,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     if let limit = lhs.constant?.nextDown, limit.isFinite {
       return rhs.isGreater(than: RemoteFloat(limit))
     }
-    let neitherIsNaN = (lhs.magnitude + rhs.magnitude).isGreater(than: Self.belowEveryMagnitude)
-    return !(lhs > rhs) && neitherIsNaN
+    return !(lhs > rhs) && lhs.isNumber && rhs.isNumber
   }
 
   public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }
@@ -211,6 +210,11 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     if let left = lhs.constant, let right = rhs.constant { return RemoteBool(compare(left, right)) }
     if isStrict, lhs.node == rhs.node { return RemoteBool(false) }
     return nil
+  }
+
+  /// Whether this is not NaN: `|x| -1 STEP`, which is 1 for any number and infinity.
+  private var isNumber: RemoteBool {
+    constant.map { RemoteBool(!$0.isNaN) } ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
   }
 
   /// 1 when this is greater than `other`, else 0: STEP, read through its integer view.

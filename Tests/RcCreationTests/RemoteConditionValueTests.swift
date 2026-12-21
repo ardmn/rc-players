@@ -447,87 +447,93 @@ import Testing
   private static let paddingTermWords = 2
   /// The most operand words, both sides together, that main plays for a float comparison.
   private static let longestOperandWordsMainPlays = 28
-  /// `<=` is `a b STEP` and `|a| |b| ADD -1 STEP`, the second |a| + |b| + 5 words.
-  private static let wordsBesideTheOperandsOfNonStrict = 5
-  private static let longestOperandWordsOfNonStrict =
-    WireLimits.maxExpressionSize - wordsBesideTheOperandsOfNonStrict
-  /// `<` is `a b STEP`: one word beside the operands.
-  private static let longestOperandWordsOfStrict = WireLimits.maxExpressionSize - 1
+  /// `<=` is `a b STEP`, `|a| -1 STEP` and `|b| -1 STEP`: one word beside both operands in the
+  /// first, three beside one operand in each other, so each side holds at most 32 - 3 words.
+  private static let longestSideOfNonStrict = WireLimits.maxExpressionSize - 3
+  private static let longestSumOfNonStrict = WireLimits.maxExpressionSize - 1
   private static let strictRules = floatRules.filter { !$0.name.contains("=") }
   private static let nonStrictRules = floatRules.filter { $0.name.contains("=") }
 
-  /// Both sides `totalWords` long. The left is `f` and zero-valued host terms (odd length); the
-  /// right is `g` likewise, under one `abs` when the total is odd, so its value is `|g|`.
-  private func sides(totalWords: Int) -> (left: RemoteFloat, right: RemoteFloat) {
-    func terms(_ words: Int, to base: RemoteFloat, named prefix: String) -> RemoteFloat {
-      let count = (words - Self.hostOperandWords) / Self.paddingTermWords
-      return (0..<count).reduce(base) { sum, index in
-        sum + RemoteFloat(RemoteVariable("\(prefix)\(index)", default: 0.0))
-      }
+  /// An operand of exactly `words` words whose value is `variable / divisor` for a computed one
+  /// (3 or more words), else `variable`; with an even count it is under one `abs`.
+  private func operand(
+    _ variable: RemoteVariable<Double>, over divisor: RemoteVariable<Double>, words: Int,
+    padding prefix: String
+  ) -> RemoteFloat {
+    let isAbsolute = words % 2 == 0
+    let isComputed = words >= Self.hostOperandWords
+    let base = isComputed ? RemoteFloat(variable) / RemoteFloat(divisor) : RemoteFloat(variable)
+    let start = isAbsolute ? base.magnitude : base
+    let baseWords = (isComputed ? Self.hostOperandWords : 1) + (isAbsolute ? 1 : 0)
+    return (0..<((words - baseWords) / Self.paddingTermWords)).reduce(start) { sum, index in
+      sum + RemoteFloat(RemoteVariable("\(prefix)\(index)", default: 0.0))
     }
-    let leftWords = totalWords / 2 % 2 == 1 ? totalWords / 2 : totalWords / 2 - 1
-    let rightWords = totalWords - leftWords
-    let isRightAbsolute = rightWords % 2 == 0
-    let right = isRightAbsolute ? g.magnitude : g
-    return (
-      terms(leftWords, to: f, named: "leftPad"),
-      terms(rightWords - (isRightAbsolute ? 1 : 0), to: right, named: "rightPad")
-    )
   }
 
-  /// The value `sides(totalWords:)`'s right operand has when the host's `g` is `hostG`.
-  private func rightValue(_ hostG: Float, totalWords: Int) -> Float {
-    totalWords % 2 == 1 ? hostG.magnitude : hostG
+  /// The value of an `operand(words:)` when the host's variable is `host`.
+  private func operandValue(_ host: Float, words: Int) -> Float {
+    words % 2 == 0 ? host.magnitude : host
   }
+
+  /// The host values an operand of `words` words can take: a one- or two-word operand is a plain
+  /// variable, which cannot be NaN or infinite.
+  private func hostValues(words: Int) -> [Float] {
+    words >= Self.hostOperandWords ? Self.hostFloats : Self.finiteHostFloats
+  }
+
+  private static let finiteHostFloats: [Float] = [-2, 0, 1]
 
   private func expectIEEEResults(
-    of rule: FloatRule, operandWords totalWords: Int,
+    of rule: FloatRule, leftWords: Int, rightWords: Int,
     sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
-    let operands = sides(totalWords: totalWords)
-    let session = try session(showing: rule.build(operands.left, operands.right))
+    let left = operand(floatF, over: divisorF, words: leftWords, padding: "leftPad")
+    let right = operand(floatG, over: divisorG, words: rightWords, padding: "rightPad")
+    let session = try session(showing: rule.build(left, right))
 
-    for hostF in Self.hostFloats {
-      for hostG in Self.hostFloats {
+    for hostF in hostValues(words: leftWords) {
+      for hostG in hostValues(words: rightWords) {
         apply(writes(hostF) + writes(hostG, toG: true), to: session)
         #expect(
           try shownTexts(session)
-            == expectedTexts(rule.holds(hostF, rightValue(hostG, totalWords: totalWords))),
-          "f \(rule.name) g, \(totalWords) operand words, f=\(hostF), g=\(hostG)",
+            == expectedTexts(
+              rule.holds(
+                operandValue(hostF, words: leftWords), operandValue(hostG, words: rightWords))),
+          "\(leftWords) words \(rule.name) \(rightWords) words, f=\(hostF), g=\(hostG)",
           sourceLocation: sourceLocation)
       }
     }
   }
 
+  /// Odd, so that neither side of the 28-word sum is under an `abs`.
+  private static let leftWordsOfMainsLongest = 13
+
   @Test(arguments: floatRules)
-  func floatComparisonOfTheLongestOperandsAnyFormPlaysFollowsIEEE(rule: FloatRule) throws {
-    try expectIEEEResults(of: rule, operandWords: Self.longestOperandWordsOfNonStrict)
+  func floatComparisonOfTheLongestOperandsMainPlaysFollowsIEEE(rule: FloatRule) throws {
+    try expectIEEEResults(
+      of: rule, leftWords: Self.leftWordsOfMainsLongest,
+      rightWords: Self.longestOperandWordsMainPlays - Self.leftWordsOfMainsLongest)
   }
 
-  @Test(arguments: strictRules)
-  func strictFloatComparisonOfTheLongestOperandsFollowsIEEE(rule: FloatRule) throws {
-    try expectIEEEResults(of: rule, operandWords: Self.longestOperandWordsOfStrict)
+  @Test(arguments: floatRules)
+  func floatComparisonOfTheLongestSumOfOperandsFollowsIEEE(rule: FloatRule) throws {
+    try expectIEEEResults(
+      of: rule, leftWords: Self.longestSideOfNonStrict,
+      rightWords: Self.longestSumOfNonStrict - Self.longestSideOfNonStrict)
   }
 
-  /// Main plays `<=` of 28 operand words; this form is one word longer, so it throws there.
+  /// `|a| -1 STEP` is the operand's words and three more.
   @Test(arguments: nonStrictRules)
-  func nonStrictComparisonOfTheLongestOperandsMainPlaysFollowsIEEE(rule: FloatRule) throws {
-    withKnownIssue("rc-players#533: |a| + |b| + 5 words, one past main's bound") {
-      try expectIEEEResults(of: rule, operandWords: Self.longestOperandWordsMainPlays)
-    }
-  }
-
-  @Test(arguments: nonStrictRules)
-  func nonStrictComparisonPastMainsBoundThrows(rule: FloatRule) {
-    let totalWords = Self.longestOperandWordsMainPlays + 1
-    let operands = sides(totalWords: totalWords)
-    let terms = totalWords + Self.wordsBesideTheOperandsOfNonStrict
+  func nonStrictComparisonOfASideOneWordPastTheLongestIsRefused(rule: FloatRule) {
+    let leftWords = Self.longestSideOfNonStrict + 1
+    let left = operand(floatF, over: divisorF, words: leftWords, padding: "leftPad")
+    let right = operand(floatG, over: divisorG, words: 1, padding: "rightPad")
 
     #expect(
       throws: RemoteEncodingError.expressionTooLong(
-        terms: terms, limit: WireLimits.maxExpressionSize)
+        terms: leftWords + 3, limit: WireLimits.maxExpressionSize)
     ) {
-      try session(showing: rule.build(operands.left, operands.right))
+      try session(showing: rule.build(left, right))
     }
   }
 
@@ -552,10 +558,11 @@ import Testing
   /// The float expressions a comparison writes by id are all STEPs, which are 0 or 1: the Swift
   /// player refuses a float expression whose result is NaN or infinite
   /// (NativeSwiftExpressions.swift:392-395). The layout's own expressions are in the baseline.
-  @Test(arguments: floatRules, [2 * hostOperandWords, longestOperandWordsOfNonStrict])
-  func everyFloatAComparisonWritesByIDEndsInStep(rule: FloatRule, operandWords: Int) throws {
-    let operands = sides(totalWords: operandWords)
-    var written = try floatExpressionShapes(of: rule.build(operands.left, operands.right))
+  @Test(arguments: floatRules, [hostOperandWords, longestSideOfNonStrict])
+  func everyFloatAComparisonWritesByIDEndsInStep(rule: FloatRule, leftWords: Int) throws {
+    let left = operand(floatF, over: divisorF, words: leftWords, padding: "leftPad")
+    let right = operand(floatG, over: divisorG, words: 2, padding: "rightPad")
+    var written = try floatExpressionShapes(of: rule.build(left, right))
     for baseline in try floatExpressionShapes(of: a) {
       written.firstIndex(of: baseline).map { _ = written.remove(at: $0) }
     }
