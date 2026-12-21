@@ -44,4 +44,22 @@ import Testing
 
     #expect(writes[Self.tapCountName] == .integer(Self.buttonWrittenValue))
   }
+
+  @Test func playedJourneySkipsAButtonThatAnEarlierTapHid() throws {
+    let siblingShown = RemoteVariable("siblingShown", default: RemoteVisibility.visible)
+    let tapCount = RemoteVariable(Self.tapCountName, default: 0)
+    let document = try RemoteDocument(width: 360, height: 200) {
+      RemoteVStack {
+        RemoteButton("Hides the next button", action: .set(siblingShown, to: .gone))
+        RemoteButton(
+          Self.buttonLabel,
+          action: RemoteBinding(tapCount).set(to: RemoteInt(Self.buttonWrittenValue))
+        ).visibility(siblingShown)
+      }
+    }.encodedData()
+
+    let writes = try PlayedDocument.writtenValues(of: document, hostBool: Self.hostBool)
+
+    #expect(writes[Self.tapCountName] == nil)
+  }
 }
