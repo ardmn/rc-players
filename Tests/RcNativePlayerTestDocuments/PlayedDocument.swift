@@ -32,10 +32,12 @@ public enum PlayedDocument {
     of document: Data, integers: [String: Int] = [:], floats: [String: Float] = [:]
   ) throws -> [String] {
     let session = try NativeSwiftDocumentSession.open(data: document)
-    for (name, value) in integers where !session.setInteger(value, for: name) {
+    for (name, value) in integers.sorted(by: { $0.key < $1.key })
+    where !session.setInteger(value, for: name) {
       throw HostWriteRefused(name: name)
     }
-    for (name, value) in floats where !session.setFloat(value, for: name) {
+    for (name, value) in floats.sorted(by: { $0.key < $1.key })
+    where !session.setFloat(value, for: name) {
       throw HostWriteRefused(name: name)
     }
     return try shownNodes(session.snapshot().root).compactMap(\.text?.value)
@@ -61,7 +63,11 @@ public enum PlayedDocument {
       observe(session, try seenNodes(session.snapshot().root), isHostWriteAccepted)
     }
     func tapEveryButton() throws {
-      for button in try seenNodes(session.snapshot().root) where button.isClickable {
+      var tappedIDs: Set<Int> = []
+      while let button = try seenNodes(session.snapshot().root).first(where: {
+        $0.isClickable && !tappedIDs.contains($0.componentID)
+      }) {
+        tappedIDs.insert(button.componentID)
         _ = try session.click(componentID: button.componentID, timeSeconds: 0)
       }
     }

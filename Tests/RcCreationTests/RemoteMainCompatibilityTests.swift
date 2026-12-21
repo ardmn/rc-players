@@ -1,7 +1,6 @@
 import Foundation
 import RcCreation
-@_spi(RemoteComposeController) import RcNativePlayerCore
-@_spi(RemoteComposeController) import RcNativePlayerTestDocuments
+import RcNativePlayerTestDocuments
 import Testing
 
 /// Documents without a Bool read or a toggle encode to main's bytes (e8002caa8), the constant
@@ -48,18 +47,19 @@ import Testing
     let main = try #require(Data(base64Encoded: mainBase64))
     let live = Data(try document.view.encode())
 
-    for left in HostComparison.leftValues {
-      let hostValues = (left: left, right: HostComparison.rightValue)
+    for hostValues in comparison.hostValues {
       let shownByMain = try Self.shown(main, comparison: comparison, hostValues: hostValues)
       let shownByLive = try Self.shown(live, comparison: comparison, hostValues: hostValues)
+      let shownByRule = [
+        comparison.holds(hostValues.left, hostValues.right)
+          ? HostComparison.shownWhenTrue : HostComparison.shownWhenFalse
+      ]
 
-      #expect(shownByLive == shownByMain, "\(document) with \(hostValues)")
-      #expect(
-        shownByMain
-          == [
-            comparison.holds(hostValues.left, hostValues.right)
-              ? HostComparison.shownWhenTrue : HostComparison.shownWhenFalse
-          ], "\(document) with \(hostValues)")
+      #expect(shownByLive == shownByRule, "\(document) with \(hostValues)")
+      // Main subtracts the Int operands in 32 bits, so it is held to the rule only elsewhere.
+      if !comparison.isDifferenceOverflowing(hostValues.left, hostValues.right) {
+        #expect(shownByMain == shownByRule, "\(document) with \(hostValues)")
+      }
     }
   }
 
@@ -95,7 +95,7 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   let writesOwnBytes: Bool
 
   /// The host Bool the documents declare.
-  static let hostBool = "B"
+  static let hostBool = CompatibilityView.flagVariable.name
 
   init(
     _ testDescription: String, _ view: CompatibilityView, writesOwnBytes: Bool = false,
@@ -376,6 +376,23 @@ enum HostComparison: Sendable, CaseIterable {
   static let rightValue = 2
   static let leftValues = [1, 2, 3]
 
+  /// Int operands whose 32-bit difference overflows: the smallest below 1, the largest above -1.
+  static let smallestInt32 = Int(Int32.min)
+  static let largestInt32 = Int(Int32.max)
+  static let overflowingIntValues = [
+    (left: smallestInt32, right: 1), (left: largestInt32, right: -1),
+  ]
+
+  /// The host values the document is played with, `(left, right)` pairs.
+  var hostValues: [(left: Int, right: Int)] {
+    Self.leftValues.map { (left: $0, right: Self.rightValue) }
+      + (isFloat ? [] : Self.overflowingIntValues)
+  }
+
+  func isDifferenceOverflowing(_ left: Int, _ right: Int) -> Bool {
+    !isFloat && Self.overflowingIntValues.contains { $0.left == left && $0.right == right }
+  }
+
   private static let leftInt = RemoteInt(RemoteVariable(leftIntName, default: 1))
   private static let rightInt = RemoteInt(RemoteVariable(rightIntName, default: 2))
   private static let leftFloat = RemoteFloat(RemoteVariable(leftFloatName, default: 1.0))
@@ -421,7 +438,8 @@ enum CompatibilityView: Sendable {
     if case .hostComparison(let comparison) = self { comparison } else { nil }
   }
 
-  private static let flag = RemoteBinding(RemoteVariable("B", default: false))
+  static let flagVariable = RemoteVariable("B", default: false)
+  private static let flag = RemoteBinding(flagVariable)
   private static let count = RemoteBinding(RemoteVariable("I", default: 0))
   private static let level = RemoteBinding(RemoteVariable("F", default: 1.5))
   private static let title = RemoteBinding(RemoteVariable("S", default: "abc"))

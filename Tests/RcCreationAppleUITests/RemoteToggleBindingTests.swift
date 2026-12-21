@@ -1,8 +1,7 @@
 import Foundation
 import RcCreation
 import RcCreationAppleUI
-@_spi(RemoteComposeController) import RcNativePlayerCore
-@_spi(RemoteComposeController) import RcNativePlayerTestDocuments
+import RcNativePlayerTestDocuments
 import Testing
 
 /// A child that shows a titled switch for a value its owner passes.
