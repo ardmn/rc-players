@@ -277,12 +277,11 @@ package final class RemoteWriter {
 
   /// The id of the text `value` reads.
   func stringID(_ value: RemoteString) throws(RemoteEncodingError) -> Int32 {
-    if case .constant(let literal) = value.node { return textID(literal) }
     if let id = stringIDs[value.node] { return id }
     let id: Int32
     switch value.node {
-    case .constant:
-      preconditionFailure("constants return above")
+    case .constant(let literal):
+      return textID(literal)
     case .state(let slot):
       return try stateID(slot)
     case .variable(let name, let defaultValue):
