@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.20.0](https://github.com/yschimke/rc-players/compare/v4.19.0...v4.20.0) (2026-12-21)
+
+
+### Features
+
+* **edit:** add withoutExpressionAnimations and flattenGraphicsLayers passes ([#1327](https://github.com/yschimke/rc-players/issues/1327)) ([f7010c3](https://github.com/yschimke/rc-players/commit/f7010c364c9c0b504b74f7aa51b582ab7838c12a))
+* **edit:** rasterize static labels selected by resolved text style ([#1331](https://github.com/yschimke/rc-players/issues/1331)) ([bdb547d](https://github.com/yschimke/rc-players/commit/bdb547d6f0dffcd9bdc7e69443c859f430ae58d2))
+
+
+### Bug Fixes
+
+* **compose:** snap siblings with motion disabled and exercise 3D in conformance ([#1324](https://github.com/yschimke/rc-players/issues/1324)) ([912ffc9](https://github.com/yschimke/rc-players/commit/912ffc9ff8afc0fec736e6c8783aa0930d2b4af6))
+* **edit:** exclude string and blob payloads from mentionedValues scan ([#1328](https://github.com/yschimke/rc-players/issues/1328)) ([dc8777e](https://github.com/yschimke/rc-players/commit/dc8777e99b8961dfefb6b898a638087cd803efaf))
+* **edit:** omit disabled root animation specs for Wear widgets ([#1329](https://github.com/yschimke/rc-players/issues/1329)) ([e1bf6a9](https://github.com/yschimke/rc-players/commit/e1bf6a9366d927f72936eb2455bc0a90fba14482))
+* **runtime:** match AndroidX RunAction handling during paint ([#1326](https://github.com/yschimke/rc-players/issues/1326)) ([4c0a621](https://github.com/yschimke/rc-players/commit/4c0a621ba9b9aab675a0ca09208e8bfe432bb952))
+
 ## [4.19.0](https://github.com/yschimke/rc-players/compare/v4.18.2...v4.19.0) (2026-12-21)
 
 
