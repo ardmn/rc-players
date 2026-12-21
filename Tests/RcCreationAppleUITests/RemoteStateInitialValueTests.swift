@@ -115,6 +115,21 @@
       #expect(texts.first == texts.last)
     }
 
+    /// A Bool state seeded with a float comparison starts as the player evaluates the same
+    /// condition from storage, which is IEEE 754: any comparison with NaN is false.
+    @Test(arguments: SeedComparison.cases)
+    func foldedInitialComparisonMatchesThePlayer(_ comparison: SeedComparison) throws {
+      let texts = try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { ComparisonBesideSeeded(comparison: comparison) }
+      ).texts()
+
+      #expect(
+        texts == [
+          SeedComparison.verdict("computed", comparison.holds),
+          SeedComparison.verdict("seeded", comparison.holds),
+        ])
+    }
+
     /// What only the player knows while it plays cannot seed storage: installing such state is
     /// refused, naming the declaration.
     @Test(arguments: [
@@ -393,65 +408,6 @@
       #expect(declaredDefaults == [(-0.0 as Float).bitPattern])
     }
 
-    /// A sum of host variables folds to what the player computes for the same sum written
-    /// directly: 100 terms each defaulting to 1 show "100" both ways.
-    @Test func sumFoldsAsThePlayerComputesIt() throws {
-      let sum = Self.sum(ofOnes: 100)
-
-      let computed = try ControlSessionProbe(
-        RemoteDocument.stateTestScreen { RemoteText("\(sum)") }
-      ).texts()
-      let folded = try ControlSessionProbe(
-        RemoteDocument.stateTestScreen { SeededCount(sum) }
-      ).texts()
-
-      #expect(computed == ["100"])
-      #expect(folded == computed)
-    }
-
-    /// The fold keeps no recursion: b12's 50 000-term sum, which overflowed the stack of a
-    /// recursive fold, folds to its arithmetic sum.
-    @Test func deepSumFoldsToItsArithmeticSum() throws {
-      let termCount = 50_000
-
-      let folded = try Self.onDeepReleaseStack {
-        try ControlSessionProbe(
-          RemoteDocument.stateTestScreen { SeededCount(Self.sum(ofOnes: termCount)) }
-        ).texts()
-      }
-
-      #expect(folded == ["\(termCount)"])
-    }
-
-    /// Releasing an expression recurses through its nodes, as on main: 50 000 of them overflow an
-    /// 8 MB stack in Debug, so `body` builds and releases them on a thread with room.
-    private static func onDeepReleaseStack(_ body: @escaping @Sendable () throws -> [String])
-      throws -> [String]
-    {
-      final class Outcome: @unchecked Sendable { var texts: Result<[String], any Error>? }
-      let outcome = Outcome()
-      let done = DispatchSemaphore(value: 0)
-      let thread = Thread {
-        outcome.texts = Result { try body() }
-        done.signal()
-      }
-      thread.stackSize = deepReleaseStackBytes
-      thread.start()
-      done.wait()
-      return try #require(outcome.texts).get()
-    }
-
-    /// The main thread's stack on macOS, 8 MiB, on which releasing a 50 000-node expression overflowed.
-    private static let mainThreadStackBytes = 8_388_608
-    /// Room to release a 50 000-node expression in Debug: eight times what overflowed.
-    private static let deepReleaseStackBytes = mainThreadStackBytes * 8
-
-    /// `termCount` reads of host variable "term", defaulting to 1, added left to right.
-    private static func sum(ofOnes termCount: Int) -> RemoteInt {
-      let term = RemoteInt(RemoteVariable("term", default: 1))
-      return (0..<termCount).reduce(RemoteInt(0)) { partialSum, _ in partialSum + term }
-    }
-
     /// A float initial value folding to NaN or an infinity is refused: the format has no such
     /// constant, as AndroidX reads a NaN's low bits as an id (androidx 4cd983e9, Utils.java:44-47)
     /// and the player rejects an infinite one (b10).
@@ -605,6 +561,88 @@
     ]
   }
 
+  /// Float and Bool storage a condition reads.
+  struct SeedComparisonOperands {
+    let zero: RemoteFloat
+    let one: RemoteFloat
+    let level: RemoteFloat
+    let isOn: RemoteBool
+  }
+
+  /// A condition over installed storage, and what IEEE 754 says it is.
+  struct SeedComparison: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    let holds: Bool
+    let condition: @Sendable (SeedComparisonOperands) -> RemoteBool
+
+    /// What a reader of the condition shows, under `source`, when the condition is `isTrue`.
+    static func verdict(_ source: String, _ isTrue: Bool) -> String {
+      "\(source) \(isTrue ? "yes" : "no")"
+    }
+
+    static let cases: [SeedComparison] = [
+      // 0 / 0 is NaN.
+      SeedComparison(testDescription: "NaN at most a number", holds: false) {
+        $0.zero / $0.zero <= $0.level
+      },
+      SeedComparison(testDescription: "a number at least NaN", holds: false) {
+        $0.level >= $0.zero / $0.zero
+      },
+      // 1 / 0 and 2.5 / 0 are +infinity, computed, from two different expressions.
+      SeedComparison(testDescription: "infinity at most infinity", holds: true) {
+        $0.one / $0.zero <= $0.level / $0.zero
+      },
+      SeedComparison(testDescription: "infinity below infinity", holds: false) {
+        $0.one / $0.zero < $0.level / $0.zero
+      },
+      SeedComparison(testDescription: "a float comparison and a Bool, both true", holds: true) {
+        $0.level <= 3 && $0.isOn
+      },
+      SeedComparison(testDescription: "a float comparison with NaN and a Bool", holds: false) {
+        $0.zero / $0.zero <= $0.level && $0.isOn
+      },
+      SeedComparison(testDescription: "a float comparison with NaN or a Bool", holds: true) {
+        $0.zero / $0.zero <= $0.level || $0.isOn
+      },
+    ]
+  }
+
+  /// The player's own answer for a condition over storage, then a state that starts from it.
+  private struct ComparisonBesideSeeded: RemoteView {
+    let comparison: SeedComparison
+    @RemoteState private var zero = RemoteFloat(0)
+    @RemoteState private var one = RemoteFloat(1)
+    @RemoteState private var level = RemoteFloat(2.5)
+    @RemoteState private var isOn = true
+
+    var body: some RemoteView {
+      let condition = comparison.condition(
+        SeedComparisonOperands(zero: zero, one: one, level: level, isOn: isOn))
+      RemoteVStack(spacing: 0) {
+        RemoteIf(condition) {
+          RemoteText(SeedComparison.verdict("computed", true))
+        } else: {
+          RemoteText(SeedComparison.verdict("computed", false))
+        }
+        SeededVerdict(seed: condition)
+      }
+    }
+  }
+
+  private struct SeededVerdict: RemoteView {
+    @RemoteState private var verdict: RemoteBool
+
+    init(seed: RemoteBool) { _verdict = RemoteState(wrappedValue: seed) }
+
+    var body: some RemoteView {
+      RemoteIf(verdict) {
+        RemoteText(SeedComparison.verdict("seeded", true))
+      } else: {
+        RemoteText(SeedComparison.verdict("seeded", false))
+      }
+    }
+  }
+
   /// The player's own text for an expression over storage, then a state that starts from it.
   private struct ComputedBesideSeeded: RemoteView {
     let expression: SeedExpression
@@ -653,7 +691,7 @@
   }
 
   /// An integer state shown as it starts.
-  private struct SeededCount: RemoteView {
+  struct SeededCount: RemoteView {
     @RemoteState private var count: RemoteInt
 
     init(_ seed: RemoteInt) { _count = RemoteState(wrappedValue: seed) }

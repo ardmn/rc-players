@@ -16,19 +16,21 @@ import Testing
     #expect(folded == row.androidX)
   }
 
-  /// `Math.min` and `Math.max` on Java floats order -0 below 0, `Math.signum` keeps the zero and
-  /// `%` keeps the dividend's sign (AnimatedFloatExpression.java:899, 903, 907, 923); each result
-  /// is compared bit for bit, NaN as any NaN.
+  /// `Math.min` and `Math.max` on Java floats order -0 below 0 and `%` keeps the dividend's sign
+  /// (AnimatedFloatExpression.java:899, 903, 907, STEP at 1107); each result is compared bit for
+  /// bit, NaN as any NaN.
   @Test(arguments: [
     FloatParity(.minimum, 0.0, -0.0, androidX: -0.0),
     FloatParity(.maximum, 0.0, -0.0, androidX: 0.0),
     FloatParity(.minimum, -0.0, 0.0, androidX: -0.0),
     FloatParity(.maximum, -0.0, 0.0, androidX: 0.0),
-    FloatParity(.sign, -0.0, androidX: -0.0),
     FloatParity(.modulo, 7.5, 2, androidX: 1.5),
     FloatParity(.modulo, -7.5, 2, androidX: -1.5),
     FloatParity(.modulo, 7.5, -2, androidX: 1.5),
     FloatParity(.modulo, 5, 0, androidX: .nan),
+    FloatParity(.step, 2, 1, androidX: 1),
+    FloatParity(.step, 1, 1, androidX: 0),
+    FloatParity(.step, 0, 1, androidX: 0),
   ])
   func floatOperationMatchesAndroidX(_ row: FloatParity) throws {
     let folded = try #require(try RemoteWriter(displayScale: 1).valueAtLoad(row.expression.node))
@@ -47,8 +49,9 @@ import Testing
     #expect(folded == 1)
   }
 
-  /// NaN from 0 / 0 passes through `Math.min`, `Math.max` and `Math.signum`, and its integer
-  /// view is 0, so no comparison with it holds (AnimatedFloatExpression.java:903, 907, 923).
+  /// NaN from 0 / 0 passes through `Math.min` and `Math.max`, and its integer view is 0. A
+  /// comparison is STEP, `x > edge ? 1 : 0` (AnimatedFloatExpression.java:167, evaluated at 1107
+  /// at be1fd5a015b8), which is 0 for a NaN.
   @Test(arguments: NaNParity.cases)
   func notANumberMatchesAndroidX(_ row: NaNParity) throws {
     let folded = try RemoteWriter(displayScale: 1).valueAtLoad(
@@ -178,6 +181,12 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
     }
   }
 
+  /// A shift of -1 that keeps the low 4 bits (32 - 4).
+  private static let leavesFourBits = 28
+  /// Java masks a shift count to 5 bits, so 33 shifts by 1; 16 >>> 1 is 8.
+  private static let countOneAboveWidth = 33
+  private static let shiftedBitValue = 16
+
   static let cases: [IntegerParity] = [
     IntegerParity(.add, Int(Int32.max), 7, androidX: -2_147_483_642),
     IntegerParity(.subtract, Int(Int32.min), 1, androidX: Int(Int32.max)),
@@ -197,6 +206,12 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
     IntegerParity(.sign, Int(Int32.min), androidX: -1),
     IntegerParity(.sign, 0, androidX: 0),
     IntegerParity(.sign, 7, androidX: 1),
+    // Bit operators, IntegerExpressionEvaluator.java:201-215 at be1fd5a015b8: 0b1100 and 0b1010.
+    IntegerParity(.and, 0b1100, 0b1010, androidX: 0b1000),
+    IntegerParity(.or, 0b1100, 0b1010, androidX: 0b1110),
+    IntegerParity(.xor, 0b1100, 0b1010, androidX: 0b0110),
+    IntegerParity(.unsignedShiftRight, -1, leavesFourBits, androidX: 0b1111),
+    IntegerParity(.unsignedShiftRight, shiftedBitValue, countOneAboveWidth, androidX: 8),
   ]
 }
 
@@ -219,7 +234,7 @@ struct FloatParity: Sendable, CustomTestStringConvertible {
     let left = RemoteFloat.Node.constant(BitExactFloat(lhs))
     let right = RemoteFloat.Node.constant(BitExactFloat(rhs))
     return switch operation {
-    case .absolute, .sign: RemoteFloat(node: .unary(operation, left))
+    case .absolute: RemoteFloat(node: .unary(operation, left))
     default: RemoteFloat(node: .binary(operation, left, right))
     }
   }

@@ -264,6 +264,7 @@ package final class RemoteWriter {
     switch node {
     case .constant, .variable, .state: return node
     case .floatView(let float): return .floatView(try resolvingCanvasSize(float))
+    case .byID(let operand): return .byID(try resolvingCanvasSize(operand))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
     case .binary(let operation, let lhs, let rhs):
@@ -340,6 +341,8 @@ package final class RemoteWriter {
       }
     case .state(let slot):
       return try stateID(slot)
+    case .byID(let operand):
+      return try intID(operand)
     case .floatView(let float):
       // An integer reader reads a float's id through its integer view.
       id = try floatID(float)
@@ -390,7 +393,7 @@ package final class RemoteWriter {
   ) throws(RemoteEncodingError) {
     switch node {
     case .constant(let value): words.append((try Self.int32(value), false))
-    case .variable, .floatView, .state: words.append((try intID(node), true))
+    case .variable, .floatView, .state, .byID: words.append((try intID(node), true))
     case .unary(let operation, let operand):
       try appendIntegerRPN(operand, to: &words)
       words.append((operation.code, true))
@@ -1276,12 +1279,12 @@ package final class RemoteWriter {
     case .setBool(let variable, let value):
       return .valueIntegerChangeActionOperation(
         ValueIntegerChangeActionOperation(
-          targetValueId: try intID(RemoteBool(variable).int.node), value: value ? 1 : 0))
+          targetValueId: try intID(RemoteBool.hostSlot(variable)), value: value ? 1 : 0))
     case .toggle(let variable):
       let current = RemoteBool(variable)
       return .valueIntegerExpressionChangeActionOperation(
         ValueIntegerExpressionChangeActionOperation(
-          targetValueId: Self.longID(try intID(current.int.node)),
+          targetValueId: Self.longID(try intID(RemoteBool.hostSlot(variable))),
           valueExpressionId: Self.longID(try intID((!current).int.node))))
     case .setDoubleTo(let variable, let value):
       return try floatChange(of: RemoteFloat(variable).node, to: value)

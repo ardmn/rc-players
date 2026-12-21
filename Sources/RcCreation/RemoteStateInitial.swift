@@ -142,7 +142,7 @@ extension RemoteWriter {
     switch node {
     case .integer(.floatView(.integerView(let integer))): return [.integer(integer)]
     case .integer(.floatView(let float)): return [.float(float)]
-    case .integer(.unary(_, let operand)): return [.integer(operand)]
+    case .integer(.unary(_, let operand)), .integer(.byID(let operand)): return [.integer(operand)]
     case .integer(.binary(_, let lhs, let rhs)): return [.integer(lhs), .integer(rhs)]
     case .float(.integerView(let integer)): return [.integer(integer)]
     case .float(.unary(_, let operand)): return [.float(operand)]
@@ -174,6 +174,7 @@ extension RemoteWriter {
       return operands[0]
     case .integer(.floatView):
       return .integer(operands[0].float.map { Int32(RcFloatConversion.integerView($0)) })
+    case .integer(.byID): return operands[0]
     case .integer(.unary(let operation, _)):
       return .integer(operands[0].integer.map { operation.valueAtLoad($0, 0) })
     case .integer(.binary(let operation, _, _)):
@@ -234,14 +235,19 @@ extension RemoteInt.Operator {
     case .maximum: max(lhs, rhs)
     case .absolute: RcIntegerArithmetic.magnitude(lhs)
     case .sign: RcIntegerArithmetic.sign(lhs)
+    case .and: lhs & rhs
+    case .or: lhs | rhs
+    case .xor: lhs ^ rhs
+    case .unsignedShiftRight:
+      RcIntegerArithmetic.unsignedShiftRight(lhs, by: rhs)
     }
   }
 }
 
 extension RemoteFloat.Operator {
   /// The operation as AndroidX's `AnimatedFloatExpression` evaluates it with Java's `Math`: NaN
-  /// passes through `min`, `max` and `signum`, and `signum` keeps a zero (androidx 4cd983e9,
-  /// AnimatedFloatExpression.java:903, 907, 923). A unary operator reads `lhs`.
+  /// passes through `min` and `max` (androidx 4cd983e9, AnimatedFloatExpression.java:903, 907).
+  /// A unary operator reads `lhs`.
   func valueAtLoad(_ lhs: Float, _ rhs: Float) -> Float {
     switch self {
     case .add: lhs + rhs
@@ -252,7 +258,7 @@ extension RemoteFloat.Operator {
     case .minimum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.minimum(lhs, rhs)
     case .maximum: lhs.isNaN || rhs.isNaN ? .nan : RcFloatArithmetic.maximum(lhs, rhs)
     case .absolute: abs(lhs)
-    case .sign: lhs.isNaN || lhs == 0 ? lhs : RcFloatArithmetic.sign(lhs)
+    case .step: lhs > rhs ? 1 : 0
     }
   }
 }

@@ -6,10 +6,6 @@ import Testing
 
 /// Actions that write variables and bindings, read back through the native player.
 @Suite struct RemoteSetActionTests {
-  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-  }
-
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }

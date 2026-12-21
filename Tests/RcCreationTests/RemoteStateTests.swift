@@ -8,10 +8,6 @@ import Testing
 /// The building blocks component libraries are made from: conditions, actions that compute
 /// their value, the environment, paths and system values, read back through the native player.
 @Suite struct RemoteStateTests {
-  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-  }
-
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }

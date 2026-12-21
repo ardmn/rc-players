@@ -92,7 +92,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   /// The `FloatExpression` operators this API writes.
   enum Operator: Hashable, Sendable {
-    case add, subtract, multiply, divide, modulo, minimum, maximum, absolute, sign
+    case add, subtract, multiply, divide, modulo, minimum, maximum, absolute, step
 
     var code: Int32 {
       switch self {
@@ -104,7 +104,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
       case .minimum: FloatExpressionOperator.idMin
       case .maximum: FloatExpressionOperator.idMax
       case .absolute: FloatExpressionOperator.idAbs
-      case .sign: FloatExpressionOperator.idSign
+      case .step: FloatExpressionOperator.idStep
       }
     }
   }
@@ -160,25 +160,129 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     .min(.max(self, RemoteFloat(range.lowerBound)), RemoteFloat(range.upperBound))
   }
 
-  /// -1, 0 or 1, as the value is negative, zero or positive.
-  func sign() -> RemoteFloat {
-    if let value = constant { return RemoteFloat(value > 0 ? 1 : value < 0 ? -1 : 0) }
-    return RemoteFloat(node: .unary(.sign, node))
-  }
+  // Comparisons the player evaluates, as a ``RemoteBool``: `RemoteFloat(.hour) < 12`. They are
+  // IEEE 754: any comparison with NaN is false. There is no `==` on floats, as there is none a
+  // float's rounding makes reliable.
 
-  // Comparisons the player evaluates, as a ``RemoteBool``: `RemoteFloat(.hour) < 12`. Each is the
-  // sign of the difference, read through its integer view. There is no `==` on floats, as there
-  // is none a float's rounding makes reliable.
-
+  /// `rhs lhs STEP`: STEP is 1 when its first operand is greater, so NaN gives 0
+  /// (FloatRpnLowering.kt:729-737 at be1fd5a015b8).
   public static func < (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
-    if let left = lhs.constant, let right = rhs.constant { return RemoteBool(left < right) }
-    // 1 when `rhs - lhs` is positive, else 0.
-    return RemoteBool(int: RemoteInt(truncating: .max((rhs - lhs).sign(), 0)))
+    if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 < $1 }) { return folded }
+    if let folded = comparedWithNonFiniteConstant(lhs, rhs, .less) { return folded }
+    return rhs.isGreater(than: lhs)
   }
 
-  public static func > (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs < lhs }
-  public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { !(lhs > rhs) }
-  public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { !(lhs < rhs) }
+  /// `lhs rhs STEP`.
+  public static func > (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
+    if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 > $1 }) { return folded }
+    if let folded = comparedWithNonFiniteConstant(lhs, rhs, .greater) { return folded }
+    return lhs.isGreater(than: rhs)
+  }
+
+  /// STEP against this is 1 for any magnitude and 0 for NaN: it tells NaN from a number.
+  private static let belowEveryMagnitude = RemoteFloat(-1)
+
+  /// A finite constant limit is `limit.nextUp lhs STEP`; otherwise `!(lhs > rhs)` and neither side
+  /// NaN. AndroidX gives true for NaN (FloatRpnLowering.kt:629-631), its own fold false
+  /// (RemoteFloat.kt:905).
+  public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
+    if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
+    if let folded = comparedWithNonFiniteConstant(lhs, rhs, .atMost) { return folded }
+    if let limit = rhs.constant?.nextUp, limit.isFinite {
+      return RemoteFloat(limit).isGreater(than: lhs)
+    }
+    if let limit = lhs.constant?.nextDown, limit.isFinite {
+      return rhs.isGreater(than: RemoteFloat(limit))
+    }
+    let operandChecks = [lhs, rhs].compactMap(\.isNumber)
+    return operandChecks.reduce(!(lhs > rhs)) { $0 && $1 }
+  }
+
+  public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }
+
+  private enum Comparison {
+    case less, atMost, greater, atLeast
+
+    /// The comparison with its operands swapped: `a < b` is `b > a`.
+    var mirrored: Self {
+      switch self {
+      case .less: .greater
+      case .atMost: .atLeast
+      case .greater: .less
+      case .atLeast: .atMost
+      }
+    }
+
+    var isUpperBound: Bool { self == .less || self == .atMost }
+    var isStrict: Bool { self == .less || self == .greater }
+  }
+
+  /// A comparison with a NaN or infinite constant, built from finite constants only, since the
+  /// writer refuses a non-finite literal; `nil` when neither side is one.
+  private static func comparedWithNonFiniteConstant(
+    _ lhs: RemoteFloat, _ rhs: RemoteFloat, _ comparison: Comparison
+  ) -> RemoteBool? {
+    if let limit = rhs.constant, !limit.isFinite {
+      return lhs.compared(comparison, withNonFinite: limit)
+    }
+    if let limit = lhs.constant, !limit.isFinite {
+      return rhs.compared(comparison.mirrored, withNonFinite: limit)
+    }
+    return nil
+  }
+
+  /// `self comparison limit` for a NaN or infinite `limit`, by IEEE 754: against NaN it is false;
+  /// at the far end every number passes a non-strict bound and every one short of the limit a
+  /// strict one; at the near end a strict bound fails and a non-strict one holds at the limit only.
+  private func compared(_ comparison: Comparison, withNonFinite limit: Float) -> RemoteBool {
+    if limit.isNaN { return false }
+    let isLimitAbove = limit > 0
+    let isFarEnd = comparison.isUpperBound == isLimitAbove
+    let reachesLimit =
+      isLimitAbove
+      ? isGreater(than: RemoteFloat(Float.greatestFiniteMagnitude))
+      : RemoteFloat(-Float.greatestFiniteMagnitude).isGreater(than: self)
+    let isNotNaN = isNumber ?? RemoteBool(true)
+    switch (isFarEnd, comparison.isStrict) {
+    case (true, true): return !reachesLimit && isNotNaN
+    case (true, false): return isNotNaN
+    case (false, true): return false
+    case (false, false): return reachesLimit
+    }
+  }
+
+  /// The comparison when both are constants, or a strict one of a value with itself (false); a
+  /// non-strict one is false for NaN, so it is not folded.
+  private static func foldedOrdering(
+    _ lhs: RemoteFloat, _ rhs: RemoteFloat, isStrict: Bool, _ compare: (Float, Float) -> Bool
+  ) -> RemoteBool? {
+    if let left = lhs.constant, let right = rhs.constant { return RemoteBool(compare(left, right)) }
+    if isStrict, lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
+    return nil
+  }
+
+  /// Whether this is not NaN: `|x| -1 STEP`, which is 1 for any number and infinity; `nil` for
+  /// a value that cannot be NaN: an integer's float view, a calendar or window value the player
+  /// supplies (not the host's clock, which can be NaN), or the canvas size.
+  private var isNumber: RemoteBool? {
+    switch node {
+    case .integerView, .canvasSize, .canvasPixels: nil
+    case .system(let systemID) where !RemoteSystemValue.readsHostClock(systemID): nil
+    default:
+      constant.map { RemoteBool(!$0.isNaN) }
+        ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
+    }
+  }
+
+  /// 1 when this is greater than `other`, else 0: STEP, read through its integer view.
+  private func isGreater(than other: RemoteFloat) -> RemoteBool {
+    RemoteBool(int: RemoteInt(truncating: step(other)))
+  }
+
+  /// STEP (AnimatedFloatExpression.java:1107): 1 when this is greater than `other`, else 0.
+  private func step(_ other: RemoteFloat) -> RemoteFloat {
+    RemoteFloat(node: .binary(.step, node, other.node))
+  }
 
   /// Whether this reads the size of the canvas being drawn.
   var readsCanvasSize: Bool { node.readsCanvasSize }
@@ -218,7 +322,7 @@ extension RemoteInt.Node {
     switch self {
     case .constant, .variable, .state: false
     case .floatView(let float): float.readsCanvasSize
-    case .unary(_, let operand): operand.readsCanvasSize
+    case .unary(_, let operand), .byID(let operand): operand.readsCanvasSize
     case .binary(_, let lhs, let rhs): lhs.readsCanvasSize || rhs.readsCanvasSize
     }
   }

@@ -73,4 +73,12 @@ public enum RcIntegerArithmetic {
   public static func sign(_ value: Int32) -> Int32 {
     (value >> 31) | Int32(bitPattern: UInt32(bitPattern: 0 &- value) >> 31)
   }
+
+  /// Java's `>>>` takes the low five bits of the shift distance.
+  private static let shiftDistanceMask: Int32 = 31
+
+  /// `value >>> distance`: a logical shift by the distance's low five bits.
+  public static func unsignedShiftRight(_ value: Int32, by distance: Int32) -> Int32 {
+    Int32(bitPattern: UInt32(bitPattern: value) >> UInt32(distance & shiftDistanceMask))
+  }
 }

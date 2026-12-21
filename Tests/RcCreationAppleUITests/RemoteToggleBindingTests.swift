@@ -1,6 +1,7 @@
 import Foundation
 import RcCreation
 import RcCreationAppleUI
+import RcNativePlayerTestDocuments
 import Testing
 
 /// A child that shows a titled switch for a value its owner passes.
@@ -27,7 +28,7 @@ extension RemoteToggle: TitledToggle {}
 
 /// `RemoteToggle(_:isOn:)` with a binding writes the document main's title toggle writes for the
 /// binding's host variable, and code written against main's init still resolves to it. Expected
-/// documents are main's (6a7899ba0) for `RemoteToggle(title, isOn: variable)`.
+/// documents play as main's (de488a340) do for `RemoteToggle(title, isOn: variable)`.
 @Suite struct RemoteToggleBindingTests {
   /// An iPhone's width in points: a row of controls.
   private static let phoneWidth = 390.0
@@ -61,8 +62,8 @@ extension RemoteToggle: TitledToggle {}
       }
     }
 
-    /// Base64 of the document main (6a7899ba0) writes for the same views with `RemoteToggle(title,
-    /// isOn: variable)` in place of the binding, on a 390 x 100 canvas.
+    /// main's (de488a340) bytes for the same views with `RemoteToggle(title, isOn: variable)` in
+    /// place of the binding, on a 390 x 100 canvas.
     var mainDocumentBase64: String {
       switch self {
       case .initiallyOn:
@@ -215,20 +216,22 @@ extension RemoteToggle: TitledToggle {}
     try RemoteDocument(width: phoneWidth, height: controlRowHeight, content: content).encodedData()
   }
 
-  /// Main's 1133-byte document for `RemoteToggle("Wi-Fi", isOn: flag)` on a control row.
-  private static func mainWifiToggleDocument() throws -> Data {
-    try #require(
-      Data(
-        base64Encoded: RemoteAppleUITests.mainToggleDocumentBase64,
-        options: .ignoreUnknownCharacters))
+  /// Expects `toggle`, encoded live, to play as main's `RemoteToggle("Wi-Fi", isOn: flag)` does.
+  private static func expectPlaysAsMainsWifiToggle(_ toggle: some RemoteView) throws {
+    let main = try WrappedBase64.bytes(ofBase64: RemoteAppleUITests.mainToggleDocumentBase64)
+
+    #expect(
+      try PlayedDocument.observations(of: document { toggle }, hostBool: flag.name)
+        == PlayedDocument.observations(of: main, hostBool: flag.name))
   }
 
   @Test(arguments: Cell.allCases)
-  func aBindingToggleWritesMainsDocument(cell: Cell) throws {
-    let expected = try #require(
-      Data(base64Encoded: cell.mainDocumentBase64, options: .ignoreUnknownCharacters))
+  func aBindingToggleDocumentPlaysAsMainsDoes(cell: Cell) throws {
+    let main = try WrappedBase64.bytes(ofBase64: cell.mainDocumentBase64)
 
-    #expect(try Self.document { cell.content } == expected)
+    #expect(
+      try PlayedDocument.observations(of: Self.document { cell.content }, hostBool: Self.flag.name)
+        == PlayedDocument.observations(of: main, hostBool: Self.flag.name))
   }
 
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each
@@ -254,7 +257,7 @@ extension RemoteToggle: TitledToggle {}
     ]
 
     for toggle in toggles {
-      #expect(try Self.document { toggle } == Self.mainWifiToggleDocument())
+      try Self.expectPlaysAsMainsWifiToggle(toggle)
     }
   }
 
@@ -265,7 +268,7 @@ extension RemoteToggle: TitledToggle {}
 
     let toggle = make(RemoteToggle.self, isOn: Self.flag)
 
-    #expect(try Self.document { toggle } == Self.mainWifiToggleDocument())
+    try Self.expectPlaysAsMainsWifiToggle(toggle)
   }
 
   @Test func aReferenceTypedWithABindingNamesTheBindingInit() throws {
@@ -273,6 +276,6 @@ extension RemoteToggle: TitledToggle {}
 
     let toggle = viaBinding("Wi-Fi", RemoteBinding(Self.flag))
 
-    #expect(try Self.document { toggle } == Self.mainWifiToggleDocument())
+    try Self.expectPlaysAsMainsWifiToggle(toggle)
   }
 }

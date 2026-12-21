@@ -347,9 +347,6 @@ private struct StringDirectChild: RemoteView {
       }
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-    }
     func stackChildren() throws -> [NativeSwiftNodeSnapshot] {
       components(try #require(components(try session.snapshot().root).first))
     }

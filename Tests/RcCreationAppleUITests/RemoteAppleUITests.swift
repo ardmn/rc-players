@@ -2,6 +2,7 @@ import Foundation
 import RcCreationAppleUI
 import RcCreationFoundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import RcWireOperations
 import Testing
 
@@ -66,8 +67,9 @@ import Testing
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
   }
 
-  /// Base64 of the 1133-byte document main (65c8459cfd40) writes for `RemoteToggle("Wi-Fi",
-  /// isOn: flag)` on a 390 x 100 canvas.
+  private static let flag = RemoteVariable("flag", default: false)
+
+  /// main's (de488a340) bytes for `RemoteToggle("Wi-Fi", isOn: flag)` on a 390 x 100 canvas.
   static let mainToggleDocumentBase64 =
     """
     AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
@@ -90,28 +92,27 @@ import Testing
     1tbW1tbW1tbW1tY=
     """
 
-  @Test func toggleWritesMainsDocument() throws {
-    let flag = RemoteVariable("flag", default: false)
-
+  @Test func toggleDocumentPlaysAsMainsDoes() throws {
     let document = try RemoteDocument(width: 390, height: 100) {
-      RemoteToggle("Wi-Fi", isOn: flag)
+      RemoteToggle("Wi-Fi", isOn: Self.flag)
     }.encodedData()
-    let expected = try #require(
-      Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(document == expected)
+    #expect(try Self.playsAsMainsToggle(document))
   }
 
-  @Test func bindingToggleWritesMainsDocument() throws {
-    let flag = RemoteBinding(RemoteVariable("flag", default: false))
-
+  @Test func bindingToggleDocumentPlaysAsMainsDoes() throws {
     let document = try RemoteDocument(width: 390, height: 100) {
-      RemoteToggle("Wi-Fi", isOn: flag)
+      RemoteToggle("Wi-Fi", isOn: RemoteBinding(Self.flag))
     }.encodedData()
-    let expected = try #require(
-      Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(document == expected)
+    #expect(try Self.playsAsMainsToggle(document))
+  }
+
+  /// Whether `document` shows, writes and answers the host as main's toggle document does.
+  private static func playsAsMainsToggle(_ document: Data) throws -> Bool {
+    let main = try WrappedBase64.bytes(ofBase64: mainToggleDocumentBase64)
+    return try PlayedDocument.observations(of: document, hostBool: Self.flag.name)
+      == PlayedDocument.observations(of: main, hostBool: Self.flag.name)
   }
 
   /// iOS `systemGreen` in light mode: the default theme's on track (HIG "Color").

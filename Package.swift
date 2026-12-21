@@ -121,6 +121,7 @@ var targets: [Target] = [
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
       "RcNativePlayerCore",
+      "RcNativePlayerTestDocuments",  // lint-ok: R13 SwiftPM target names
     ]),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
@@ -130,7 +131,11 @@ var targets: [Target] = [
   .testTarget(name: "RcWireOperationsTests", dependencies: ["RcWireOperations", "RcCreation"]),
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
-    name: "RcCreationTests", dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore"]),
+    name: "RcCreationTests",  // lint-ok: R13 SwiftPM target names
+    dependencies: [
+      "RcCreation", "RcWireOperations", "RcNativePlayerCore",  // lint-ok: R13 SwiftPM target names
+      "RcNativePlayerTestDocuments",  // lint-ok: R13 SwiftPM target names
+    ]),
   .target(
     name: "RcNativePlayerUIKit",
     dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],
@@ -186,7 +191,8 @@ if coreOnly {
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
-    "RcSwiftRuntime", "RcNumerics",
+    "RcSwiftRuntime", "RcNumerics",  // lint-ok: R13 SwiftPM target names
+    "RcNativePlayerTestDocuments",  // lint-ok: R13 SwiftPM target names
   ]
   products = products.filter {
     [
