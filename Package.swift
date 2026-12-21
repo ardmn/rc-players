@@ -129,7 +129,8 @@ var targets: [Target] = [
     name: "RcCreationAppleUITests",
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
-      "RcNativePlayerCore", creationTestSupportDependency,
+      "RcNativePlayerCore",
+      creationTestSupportDependency,
     ]),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of

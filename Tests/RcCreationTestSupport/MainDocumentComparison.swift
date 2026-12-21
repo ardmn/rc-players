@@ -1,10 +1,9 @@
 import Foundation
 import RcWireOperations
 
-/// Compares a document RcCreation writes with the document main wrote for the same views. They
-/// must be equal operation by operation, field by field, except for the integer expressions that
-/// read a host Bool and toggle it: ours are `h SIGN ABS` and `h SIGN ABS 1 XOR`, main's toggle is
-/// `1 h SUB`, and main reads the variable `h` where ours reads the Bool's expression.
+/// Compares a document RcCreation writes with main's for the same views, field by field. Only the
+/// expressions that read a host Bool `h` (`h SIGN ABS`) and toggle it (`h SIGN ABS 1 XOR`, main's
+/// `1 h SUB`) may differ, and main's reads of `h` that ours makes through the first.
 public enum MainDocumentComparison {
   /// Mask of an expression whose words 0 (the variable) and 1, 2 (the operators) are references.
   private static let boolReadMask: Int32 = 0b111
@@ -29,7 +28,7 @@ public enum MainDocumentComparison {
 
     var description: String {
       switch self {
-      case .integer(let value): "\(value)"
+      case .integer(let integer): "\(integer)"
       case .float(let bits): "float(0x\(String(bits, radix: 16)))"
       case .text(let text): text
       }
@@ -38,8 +37,8 @@ public enum MainDocumentComparison {
 
   /// An operation as the labels and values of all its fields, and the id it defines, if any.
   private struct Flat {
-    var leaves: [Leaf]
-    var definedID: Int64?
+    let leaves: [Leaf]
+    let definedID: Int64?
   }
 
   /// The differences between the documents, empty when they are equal but for the allowed
@@ -151,9 +150,9 @@ public enum MainDocumentComparison {
     guard let payload = Mirror(reflecting: operation).children.first?.value,
       let first = Mirror(reflecting: payload).children.first,
       let label = first.label, idDefiningLabels.contains(label),
-      let value = first.value as? any BinaryInteger
+      let rawID = first.value as? any BinaryInteger
     else { return nil }
-    return Int64(truncatingIfNeeded: value) & lowWordMask
+    return Int64(truncatingIfNeeded: rawID) & lowWordMask
   }
 
   /// Appends the field labels and values of `value`, depth first; labels make two operations
@@ -179,9 +178,9 @@ public enum MainDocumentComparison {
 
   private static func replacingAliases(_ leaf: Leaf, _ aliases: [Int64: Int64]) -> Leaf {
     switch leaf {
-    case .integer(let value):
-      guard let variable = aliases[value & lowWordMask] else { return leaf }
-      return .integer(value & ~lowWordMask | variable)
+    case .integer(let integer):
+      guard let variable = aliases[integer & lowWordMask] else { return leaf }
+      return .integer(integer & ~lowWordMask | variable)
     case .float(let bits):
       guard let payload = idPayload(bits), let variable = aliases[Int64(payload)] else {
         return leaf
@@ -206,12 +205,12 @@ public enum MainDocumentComparison {
 
   private static func mapped(_ leaf: Leaf, with idMap: [Int64: Int64]) -> Leaf {
     switch leaf {
-    case .integer(let value):
-      guard let id = idMap[value & lowWordMask] else { return leaf }
-      return .integer(value & ~lowWordMask | id)
+    case .integer(let integer):
+      guard let ourID = idMap[integer & lowWordMask] else { return leaf }
+      return .integer(integer & ~lowWordMask | ourID)
     case .float(let bits):
-      guard let payload = idPayload(bits), let id = idMap[Int64(payload)] else { return leaf }
-      return .float(bits & ~nanPayloadMask | UInt32(id))
+      guard let payload = idPayload(bits), let ourID = idMap[Int64(payload)] else { return leaf }
+      return .float(bits & ~nanPayloadMask | UInt32(ourID))
     case .text: return leaf
     }
   }
@@ -223,10 +222,10 @@ public enum MainDocumentComparison {
   }
 
   private static func intVariableIDs(in operations: [WireOperation]) -> Set<Int64> {
-    var ids: Set<Int64> = []
+    var variableIDs: Set<Int64> = []
     for case .namedVariable(let named) in operations where named.varType == NamedVariable.int {
-      ids.insert(Int64(named.varId))
+      variableIDs.insert(Int64(named.varId))
     }
-    return ids
+    return variableIDs
   }
 }

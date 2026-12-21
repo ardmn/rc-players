@@ -9,8 +9,10 @@ import Testing
 
 /// The comparison with main's documents reports every difference except the allowed expressions.
 @Suite struct MainDocumentComparisonTests {
-  private static let operationWithUnexpectedIntegerExpression = IntegerExpression(
-    id: 4000, mask: 0b11, values: [42, IntegerExpressionOperator.iAbs])
+  /// The id main's document gives the variable `flag`: the first id a document hands out.
+  private static let flagVariableID: Int32 = 42
+  private static let unexpectedIntegerExpression = IntegerExpression(
+    id: 4000, mask: 0b11, values: [flagVariableID, IntegerExpressionOperator.iAbs])
   private static let changedConstantValue: Int32 = 2000
   private static let changedWidth: Int32 = 391
 
@@ -43,7 +45,7 @@ import Testing
     let index = try #require(
       document.operations.firstIndex { if case .integerConstant = $0 { true } else { false } })
     document.operations[index] = .integerConstant(
-      IntegerConstant(id: 42, value: Self.changedConstantValue))
+      IntegerConstant(id: Self.flagVariableID, value: Self.changedConstantValue))
 
     #expect(try !differences(of: document).isEmpty)
   }
@@ -51,7 +53,7 @@ import Testing
   @Test func anUnexpectedIntegerExpressionIsReported() throws {
     var document = try ourDocument()
     document.operations.insert(
-      .integerExpression(Self.operationWithUnexpectedIntegerExpression), at: 2)
+      .integerExpression(Self.unexpectedIntegerExpression), at: 2)
 
     #expect(try !differences(of: document).isEmpty)
   }

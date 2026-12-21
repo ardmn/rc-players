@@ -222,26 +222,6 @@ package final class RemoteWriter {
     return id
   }
 
-  /// `node` with each compound operand read by the id of its own expression, so a long expression
-  /// fits the word limit as AndroidX's `loweredOrReference` does (FloatRpnLowering.kt at
-  /// be1fd5a015b8).
-  private func readingOperandsByID(_ node: RemoteFloat.Node) throws(RemoteEncodingError)
-    -> RemoteFloat.Node
-  {
-    func byID(_ operand: RemoteFloat.Node) throws(RemoteEncodingError) -> RemoteFloat.Node {
-      switch operand {
-      case .unary, .binary: .declared(try floatID(operand))
-      default: operand
-      }
-    }
-    switch node {
-    case .unary(let operation, let operand): return .unary(operation, try byID(operand))
-    case .binary(let operation, let lhs, let rhs):
-      return .binary(operation, try byID(lhs), try byID(rhs))
-    default: return node
-    }
-  }
-
   /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does.
   private func appendRPN(_ node: RemoteFloat.Node, to words: inout [Float])
     throws(RemoteEncodingError)
