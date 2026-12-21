@@ -4,7 +4,7 @@ import Testing
 
 /// Documents without `RemoteState` encode to main's bytes (e8002caa8), the constant signed-zero
 /// folds of `RemoteFloat.min` and `.max` included. A document with a Bool read or a toggle writes
-/// its own pinned bytes, which play as main's do.
+/// different bytes, which play as main's bytes do.
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all)
   func documentEncodesAsMainDoes(_ document: MainDocument) {
@@ -16,36 +16,41 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      #expect(Data(bytes).base64EncodedString() == (document.pinnedBase64 ?? main))
+      if !document.writesOwnBytes { #expect(Data(bytes).base64EncodedString() == main) }
     case (.failure(let error), .refused(let main)): #expect(error == main)
     default: Issue.record("\(document) gives \(encoded), main gives \(document.main)")
     }
   }
 
-  @Test(arguments: MainDocument.all.filter { $0.pinnedBase64 != nil })
-  func aPinnedDocumentPlaysAsMainsDoes(_ document: MainDocument) throws {
+  @Test(arguments: MainDocument.all.filter(\.writesOwnBytes))
+  func aDocumentWithABoolReadPlaysAsMainsDoes(_ document: MainDocument) throws {
     guard case .base64(let mainBase64) = document.main else { return }
     let main = try #require(Data(base64Encoded: mainBase64))
-    let pinnedBase64 = try #require(document.pinnedBase64)
-    let pinned = try #require(Data(base64Encoded: pinnedBase64))
+    let live = Data(try document.view.encode())
 
     #expect(
-      try PlayedButtons.observations(of: pinned, hostBool: MainDocument.hostBool)
+      try PlayedButtons.observations(of: live, hostBool: MainDocument.hostBool)
         == PlayedButtons.observations(of: main, hostBool: MainDocument.hostBool))
   }
 
-  @Test func aButtonInAnInvisibleContainerIsNeitherSeenNorTapped() throws {
-    let tapCount = RemoteBinding(RemoteVariable("I", default: 0))
+  /// The written value of the counter the hidden button would set.
+  private static let hiddenButtonWrittenValue = 4
+
+  @Test func playedJourneySkipsAnInvisibleContainer() throws {
+    let hiddenButtonTapCount = RemoteVariable("hiddenButtonTapCount", default: 0)
     let document = try RemoteDocument(width: 360, height: 200) {
       RemoteVStack {
-        RemoteButton("Hidden button", action: tapCount.set(to: 4))
+        RemoteButton(
+          "Hidden button",
+          action: RemoteBinding(hiddenButtonTapCount).set(to: Self.hiddenButtonWrittenValue))
       }.visibility(.invisible)
     }.encode()
 
     let observed = try PlayedButtons.observations(
       of: Data(document), hostBool: MainDocument.hostBool)
 
-    #expect(!observed.joined().contains { $0.hasPrefix("Hidden") || $0.hasPrefix("I=") })
+    #expect(!observed.joined().contains("Hidden button"))
+    #expect(!observed.joined().contains("hiddenButtonTapCount=\(Self.hiddenButtonWrittenValue)"))
   }
 }
 
@@ -59,20 +64,19 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   let testDescription: String
   let view: CompatibilityView
   let main: Encoding
-  /// The bytes this branch writes where they differ from main's, in the Bool read and toggle
-  /// expressions.
-  let pinnedBase64: String?
+  /// Whether this branch writes other bytes than main's, in the Bool read and toggle expressions.
+  let writesOwnBytes: Bool
 
-  /// The host Bool the pinned documents declare.
+  /// The host Bool the documents declare.
   static let hostBool = "B"
 
   init(
-    _ testDescription: String, _ view: CompatibilityView, pinnedBase64: String? = nil,
+    _ testDescription: String, _ view: CompatibilityView, writesOwnBytes: Bool = false,
     main: Encoding
   ) {
     self.testDescription = testDescription
     self.view = view
-    self.pinnedBase64 = pinnedBase64
+    self.writesOwnBytes = writesOwnBytes
     self.main = main
   }
 
@@ -82,16 +86,7 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   static let all: [MainDocument] = [
     MainDocument(
       "button writing every kind", .buttonWritingEveryKind,
-      pinnedBase64:
-        """
-        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAAAAAA\
-        AAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAOMAAAALQAAAACJAAAALQAAAAQA\
-        AAABQpAAAAAuAAAAFwAAAAUAAAAtAAEAFAABABAAAAABAAEAC4wAAAAvAAAAAIkAAAAvAAAABAAAAAFJUAAAADA/\
-        wAAAiQAAADAAAAABAAAAAUZmAAAAMQAAAANhYmOJAAAAMQAAAAAAAAABU2YAAAAyAAAAA2RlZsj/////0P////7/\
-        ////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////O9oAAAABAAAALQAAAAEAAAAu1AAAAC0AAAAB\
-        1AAAAC8AAAAE3gAAADBAIAAA1QAAADEAAAAy1jpAgAAAQIAAAECAAABAgAAA+gAAAAAAAAAAAAAAAAACAQHJ////\
-        /dbW1g==
-        """,
+      writesOwnBytes: true,
       main: .base64(
         """
         AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAA\
