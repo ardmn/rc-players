@@ -181,6 +181,12 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
     }
   }
 
+  /// A shift of -1 that keeps the low 4 bits (32 - 4).
+  private static let leavesFourBits = 28
+  /// Java masks a shift count to 5 bits, so 33 shifts by 1; 16 >>> 1 is 8.
+  private static let countOneAboveWidth = 33
+  private static let shiftedBitValue = 16
+
   static let cases: [IntegerParity] = [
     IntegerParity(.add, Int(Int32.max), 7, androidX: -2_147_483_642),
     IntegerParity(.subtract, Int(Int32.min), 1, androidX: Int(Int32.max)),
@@ -204,8 +210,8 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
     IntegerParity(.and, 0b1100, 0b1010, androidX: 0b1000),
     IntegerParity(.or, 0b1100, 0b1010, androidX: 0b1110),
     IntegerParity(.xor, 0b1100, 0b1010, androidX: 0b0110),
-    IntegerParity(.unsignedShiftRight, -1, 28, androidX: 0b1111),
-    IntegerParity(.unsignedShiftRight, 16, 33, androidX: 8),
+    IntegerParity(.unsignedShiftRight, -1, leavesFourBits, androidX: 0b1111),
+    IntegerParity(.unsignedShiftRight, shiftedBitValue, countOneAboveWidth, androidX: 8),
   ]
 }
 
