@@ -233,7 +233,7 @@ extension RemoteToggle: TitledToggle {}
         == PlayedControls.observations(of: main, hostBool: Self.flag.name))
   }
 
-  /// The written value of the counter the hidden button would set.
+  /// Any value but the counter's default 0, so a tap that happened would show as a write.
   private static let hiddenButtonWrittenValue = 4
 
   @Test func playedJourneySkipsAnInvisibleContainer() throws {
@@ -243,13 +243,14 @@ extension RemoteToggle: TitledToggle {}
         RemoteToggle("Hidden toggle", isOn: Self.flag)
         RemoteButton(
           "Hidden button",
-          action: RemoteBinding(hiddenButtonTapCount).set(to: Self.hiddenButtonWrittenValue))
+          action: RemoteBinding(hiddenButtonTapCount)
+            .set(to: RemoteInt(Self.hiddenButtonWrittenValue)))
       }.visibility(.invisible)
     }
 
     let observed = try PlayedControls.observations(of: document, hostBool: Self.flag.name)
 
-    #expect(!observed.joined().contains("Hidden"))
+    #expect(!observed.joined().contains { $0.contains("Hidden") })
     #expect(!observed.joined().contains("hiddenButtonTapCount=\(Self.hiddenButtonWrittenValue)"))
   }
 

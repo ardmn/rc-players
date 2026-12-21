@@ -33,7 +33,7 @@ import Testing
         == PlayedButtons.observations(of: main, hostBool: MainDocument.hostBool))
   }
 
-  /// The written value of the counter the hidden button would set.
+  /// Any value but the counter's default 0, so a tap that happened would show as a write.
   private static let hiddenButtonWrittenValue = 4
 
   @Test func playedJourneySkipsAnInvisibleContainer() throws {
@@ -42,14 +42,15 @@ import Testing
       RemoteVStack {
         RemoteButton(
           "Hidden button",
-          action: RemoteBinding(hiddenButtonTapCount).set(to: Self.hiddenButtonWrittenValue))
+          action: RemoteBinding(hiddenButtonTapCount)
+            .set(to: RemoteInt(Self.hiddenButtonWrittenValue)))
       }.visibility(.invisible)
     }.encode()
 
     let observed = try PlayedButtons.observations(
       of: Data(document), hostBool: MainDocument.hostBool)
 
-    #expect(!observed.joined().contains("Hidden button"))
+    #expect(!observed.joined().contains { $0.contains("Hidden") })
     #expect(!observed.joined().contains("hiddenButtonTapCount=\(Self.hiddenButtonWrittenValue)"))
   }
 }
