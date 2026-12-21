@@ -8,8 +8,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
+import ee.schimke.composeai.rcplayer.compose.RcLiveDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
@@ -43,6 +45,7 @@ internal object RcIdleHarness {
   /** A host action at [atMillis] of virtual time, e.g. a complication value landing. */
   class Step(val atMillis: Long, val apply: (MutableMap<String, RcNamedValue>) -> Unit)
 
+  @OptIn(ExperimentalRcPlayerApi::class)
   fun run(
     document: RcDocument,
     durationMillis: Long,
@@ -52,6 +55,7 @@ internal object RcIdleHarness {
     width: Int = document.header.width.coerceAtLeast(1),
     height: Int = document.header.height.coerceAtLeast(1),
     alongside: RcDocument? = null,
+    live: RcLiveDocument? = null,
     replacement: Pair<Long, RcDocument>? = null,
   ): RcIdleRun {
     val scheduler = TestCoroutineScheduler()
@@ -69,7 +73,9 @@ internal object RcIdleHarness {
     val scene =
       ImageComposeScene(width, height, Density(1f), StandardTestDispatcher(scheduler)) {
         CompositionLocalProvider(LocalRcTimeSource provides time) {
-          if (alongside == null) {
+          if (live != null) {
+            RcComposePlayer(live, namedValues = namedValues)
+          } else if (alongside == null) {
             RcComposePlayer(shown, namedValues = namedValues)
           } else {
             // Two players in one scene, as the cards of a feed share one.

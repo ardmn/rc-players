@@ -978,9 +978,9 @@ internal fun RcComposePlayerResolved(
   }
   // The loops below follow `clockReads` through `snapshotFlow`; composition never reads it. The
   // first draw raises it from none, and a composition that read it would then recompose the player
-  // and draw the same frame again before the first tick. A new document lineage remembers a new
-  // `clockReads`, so each loop is keyed on the lineage too: a collector started for the previous
-  // document would follow the old holder and never see the new document's reads.
+  // and draw the same frame again before the first tick. A stream can keep its clock across a remap
+  // while replacing the player state. Restart the loops so they inspect the new state's reads
+  // and animations while preserving the stream's time origin.
   val documentReadsContinuousClock: () -> Boolean = { clockReads == CLOCK_READS_CONTINUOUS }
   LaunchedEffect(prepared.lineage) {
     snapshotFlow { clockReads }.collect(scheduleTrace::clockReads)
@@ -1044,7 +1044,7 @@ internal fun RcComposePlayerResolved(
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
   val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
   LaunchedEffect(
-    prepared.lineage,
+    state,
     infiniteAnimationPolicy,
     animationClock,
     documentDeclaresFloatAnimation,
@@ -1097,7 +1097,7 @@ internal fun RcComposePlayerResolved(
     }
   }
   LaunchedEffect(
-    prepared.lineage,
+    state,
     floatAnimationLoop.wake,
     animationClock,
     documentDeclaresFloatAnimation,
@@ -1136,7 +1136,7 @@ internal fun RcComposePlayerResolved(
     wakeFloatAnimations()
   }
   LaunchedEffect(
-    prepared.lineage,
+    state,
     infiniteAnimationPolicy,
     animationClock,
     documentDeclaresFloatAnimation,

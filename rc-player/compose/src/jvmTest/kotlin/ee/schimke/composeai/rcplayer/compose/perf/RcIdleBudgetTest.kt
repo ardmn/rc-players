@@ -1,6 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose.perf
 
+import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.RcFrameScheduleTrace
+import ee.schimke.composeai.rcplayer.compose.RcLiveDocument
+import ee.schimke.composeai.rcplayer.editstream.RcIdRemap
+import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
 import ee.schimke.composeai.rcplayer.trace.RcFrameStats
@@ -54,6 +59,30 @@ class RcIdleBudgetTest {
         run.rendersIn(2_000, 5_000).size >= 3,
         "$name: the swapped-in document draws its clock: ${run.summary()}",
       )
+    }
+  }
+
+  @OptIn(ExperimentalRcPlayerApi::class)
+  @Test
+  fun clockLoopsFollowAReplacementStateInTheSameStream() {
+    for (face in listOf(RcIdleFixtures.secondsFace, RcIdleFixtures.continuousFace)) {
+      val first = RcIdleFixtures.staticFace
+      val live = RcLiveDocument(RcDocumentCodec.encode(first))
+      val next = RcWireIndex.of(RcDocumentCodec.encode(face))
+      val run =
+        RcIdleHarness.run(
+          first,
+          durationMillis = 7000,
+          live = live,
+          steps =
+            listOf(
+              RcIdleHarness.Step(1000) {
+                // A remapping keeps the lineage but creates a fresh player state.
+                live.show(next, RcIdRemap.of(intArrayOf(101), intArrayOf(102)))
+              },
+            ),
+        )
+      assertTrue(run.rendersIn(4000, 7000).size >= 3, run.summary())
     }
   }
 
