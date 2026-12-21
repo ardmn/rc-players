@@ -1,0 +1,105 @@
+#if RemoteState
+  import Foundation
+  import RcCreation
+  import RcCreationAppleUI
+  import Testing
+
+  /// A state's initial value folds a sum of any depth without recursion, as the player computes the
+  /// same sum written directly.
+  @Suite struct RemoteStateDeepExpressionTests {
+    /// A sum of host variables folds to what the player computes for the same sum written
+    /// directly: 100 terms each defaulting to 1 show "100" both ways.
+    @Test func sumFoldsAsThePlayerComputesIt() throws {
+      let sum = Self.sum(ofOnes: 100)
+
+      let computed = try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { RemoteText("\(sum)") }
+      ).texts()
+      let folded = try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { SeededCount(sum) }
+      ).texts()
+
+      #expect(computed == ["100"])
+      #expect(folded == computed)
+    }
+
+    /// The fold keeps no recursion: a sum far deeper than a recursive fold survives on a small
+    /// stack folds to its arithmetic sum.
+    @Test func deepSumFoldsToItsArithmeticSum() throws {
+      let termCount = Self.termCountBeyondRecursiveEquality
+
+      let folded = try Self.onThread(stackBytes: Self.largeStackBytes) {
+        let sum = Self.sum(ofOnes: termCount)
+        return try Self.onThread(stackBytes: Self.smallStackBytes) {
+          try ControlSessionProbe(RemoteDocument.stateTestScreen { SeededCount(sum) }).texts()
+        }
+      }
+
+      #expect(folded == ["\(termCount)"])
+    }
+
+    /// The folds that compare two trees (`a != a` is false) keep no recursion either: two equal
+    /// deep sums are one value, so a condition on their `!=` shows its else branch.
+    @Test func comparingTwoEqualDeepSumsDoesNotRecurse() throws {
+      let termCount = Self.termCountBeyondRecursiveEquality
+
+      let shown = try Self.onThread(stackBytes: Self.largeStackBytes) {
+        let left = Self.sum(ofOnes: termCount)
+        let right = Self.sum(ofOnes: termCount)
+        return try Self.onThread(stackBytes: Self.smallStackBytes) {
+          let unequal = left != right
+          return try ControlSessionProbe(
+            RemoteDocument.stateTestScreen {
+              RemoteIf(unequal) {
+                RemoteText("unequal")
+              } else: {
+                RemoteText("equal")
+              }
+            }
+          ).texts()
+        }
+      }
+
+      #expect(shown == ["equal"])
+    }
+
+    /// Runs `body` on a new thread with the given stack and returns its result. A tree is built
+    /// and released on a large stack, as releasing a node recurses through its children.
+    private static func onThread<Output: Sendable>(
+      stackBytes: Int, _ body: @escaping @Sendable () throws -> Output
+    ) throws -> Output {
+      let outcome = ThreadOutcome<Output>()
+      let done = DispatchSemaphore(value: 0)
+      let thread = Thread {
+        outcome.result = Result { try body() }
+        done.signal()
+      }
+      thread.stackSize = stackBytes
+      thread.start()
+      done.wait()
+      return try #require(outcome.result).get()
+    }
+
+    /// The result a thread hands back, read after the thread signals it is done.
+    private final class ThreadOutcome<Output>: @unchecked Sendable {
+      var result: Result<Output, any Error>?
+    }
+
+    private static let bytesPerKibibyte = 1_024
+    private static let bytesPerMebibyte = 1_024 * bytesPerKibibyte
+    /// Holds the deep trees while they are built and released: 64 MiB.
+    private static let largeStackBytes = 64 * bytesPerMebibyte
+    /// The stack the compared or folded sums run on: 512 KiB, where a recursive `==` of the nodes
+    /// overflows at about 650 terms in Debug (measured with `sum == sum`).
+    private static let smallStackBytes = 512 * bytesPerKibibyte
+    /// Far past what a recursive `==` of the nodes survives on `smallStackBytes`, in Debug,
+    /// Release and under sanitizers alike.
+    private static let termCountBeyondRecursiveEquality = 20_000
+
+    /// `termCount` reads of host variable "term", defaulting to 1, added left to right.
+    private static func sum(ofOnes termCount: Int) -> RemoteInt {
+      let term = RemoteInt(RemoteVariable("term", default: 1))
+      return (0..<termCount).reduce(RemoteInt(0)) { partialSum, _ in partialSum + term }
+    }
+  }
+#endif
