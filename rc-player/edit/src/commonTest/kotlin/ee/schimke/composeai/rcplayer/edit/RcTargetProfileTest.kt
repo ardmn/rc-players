@@ -39,6 +39,37 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RcTargetProfileTest {
+  @Test
+  fun densityInsideAMacroRequiresPerDisplayAdaptation() {
+    val body = RcWireWriter()
+    fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
+    val zero = RcFloatWord.literal(0f)
+    RcDocumentCodec.encodeOperation(
+      body,
+      RcFloatExpression(
+        70,
+        listOf(ref(ee.schimke.composeai.rcplayer.protocol.RcSystemVariables.DENSITY)),
+        null,
+      ),
+    )
+    RcDocumentCodec.encodeOperation(body, RcPaddingModifier(ref(70), zero, zero, zero))
+    val source =
+      document(
+        RcMacroDefine(500, emptyList(), body.toByteArray()),
+        RcMacroCall(500, emptyList()),
+        END,
+      )
+    val target = RcTargetProfiles.WIDGETS_V6
+    assertTrue(source.needsDisplay(target))
+    for (density in listOf(1f, 3f)) {
+      val result = source.adaptTo(target, emptySet(), RcDisplay(density))
+      assertEquals(
+        density,
+        result.document.operations.filterIsInstance<RcPaddingModifier>().single().left.value,
+      )
+    }
+  }
+
   /**
    * A level 8 AndroidX header, as `RcPlatformProfiles.ANDROIDX` writes one, with the measure
    * version this repository's writer declares (which [adaptTo] would otherwise add).

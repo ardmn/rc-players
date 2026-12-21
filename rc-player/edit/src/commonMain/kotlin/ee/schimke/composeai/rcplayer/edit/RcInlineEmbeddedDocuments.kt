@@ -13,6 +13,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -22,6 +23,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFlowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcIdList
+import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcIdRemapper
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -39,7 +42,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextLookup
+import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
+import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
+import ee.schimke.composeai.rcplayer.protocol.RcTextTransform
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
@@ -194,22 +202,10 @@ private fun RcDocument.inlineEmbeddedOnce(resolver: ((String) -> ByteArray?)?): 
   }
 
   // Drop BinaryData(TYPE_RC_DOC) blobs no longer referenced by any remaining RcDocLayout.
-  val rebuiltTexts = buildMap {
-    for (op in rebuilt) {
-      if (op is RcTextData) put(op.id, op.text)
-    }
-  }
-  val referencedBlobIds = mutableSetOf<Int>()
+  val urlInputs = documentUrlInputs(rebuilt)
+  val referencedBlobIds = rebuilt.filterIsInstance<RcDocLayout>().mapTo(mutableSetOf()) { it.urlId }
   for (op in rebuilt) {
-    if (op is RcDocLayout) {
-      referencedBlobIds += op.urlId
-      val url = rebuiltTexts[op.urlId]
-      if (url != null && url.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
-        url.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()?.let {
-          referencedBlobIds += it
-        }
-      }
-    }
+    if (op is RcTextData && op.id in urlInputs) op.embeddedBlobId()?.let { referencedBlobIds += it }
   }
   val finalOps = rebuilt.filterNot {
     it is RcBinaryData && it.type == RcBinaryData.TYPE_RC_DOC && it.id !in referencedBlobIds
@@ -364,7 +360,7 @@ private fun inlineChild(
 
   val remappedChildOps =
     remapComponentIds(
-      remapChildOperations(filteredChildOps, fullResourceMapping, usedIds),
+      remapDocumentOperations(filteredChildOps, fullResourceMapping, usedIds),
       componentMapping,
     )
   val remappedTree = operationTree(remappedChildOps) ?: return null
@@ -548,7 +544,44 @@ private fun remapComponentIds(
   }
 }
 
-private fun remapChildOperations(
+private fun RcTextData.embeddedBlobId(): Int? =
+  if (text.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX))
+    text.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()
+  else null
+
+// Follow inputs even when producers appear out of order or form cycles.
+private fun documentUrlInputs(operations: List<RcOperation>): Set<Int> {
+  val pending = operations.filterIsInstance<RcDocLayout>().mapTo(mutableListOf()) { it.urlId }
+  if (pending.isEmpty()) return emptySet()
+  val inputs = mutableMapOf<Int, MutableList<Int>>()
+  for (op in operations) {
+    when (op) {
+      is RcTextMerge ->
+        inputs.getOrPut(op.outId) { mutableListOf() }.addAll(listOf(op.leftId, op.rightId))
+      is RcValueStringChangeAction ->
+        inputs.getOrPut(op.targetValueId) { mutableListOf() }.add(op.valueId)
+      is RcTextSubtext -> inputs.getOrPut(op.outId) { mutableListOf() }.add(op.textId)
+      is RcTextTransform -> inputs.getOrPut(op.outId) { mutableListOf() }.add(op.textId)
+      is RcTextLookup -> inputs.getOrPut(op.outId) { mutableListOf() }.add(op.listId)
+      is RcTextLookupInt -> inputs.getOrPut(op.outId) { mutableListOf() }.add(op.listId)
+      is RcDataMapLookup -> inputs.getOrPut(op.outId) { mutableListOf() }.add(op.mapId)
+      is RcIdMap -> {
+        val entries = inputs.getOrPut(op.id) { mutableListOf() }
+        for (entry in op.entries) if (entry.type == RcIdMap.TYPE_STRING) entries.add(entry.id)
+      }
+      is RcIdList -> inputs.getOrPut(op.id) { mutableListOf() }.addAll(op.ids)
+      else -> Unit
+    }
+  }
+  val seen = mutableSetOf<Int>()
+  while (pending.isNotEmpty()) {
+    val id = pending.removeAt(pending.lastIndex)
+    if (seen.add(id)) pending.addAll(inputs[id].orEmpty())
+  }
+  return seen
+}
+
+internal fun remapDocumentOperations(
   operations: List<RcOperation>,
   mapping: Map<Int, Int>,
   reserved: Set<Int>,
@@ -562,11 +595,19 @@ private fun remapChildOperations(
       RcWireLimits(maxBlobBytes = maxOf(bytes.size, RcWireLimits().maxBlobBytes)),
       RcIdRemapper.expanding(mapping, reserved),
     )
+  // A literal that looks like a URL may just be a label. Only follow actual document links.
+  val urls = documentUrlInputs(decoded)
+  if (urls.isEmpty()) return decoded
+  val blobs =
+    operations
+      .filterIsInstance<RcBinaryData>()
+      .filter { it.type == RcBinaryData.TYPE_RC_DOC }
+      .mapTo(HashSet()) { it.id }
   // Rewrite nested `"rc:embedded/<id>"` text references so they track remapped BinaryData ids.
   return decoded.map { op ->
-    if (op is RcTextData && op.text.startsWith(RcDocLayout.EMBEDDED_URL_PREFIX)) {
-      val oldId = op.text.substring(RcDocLayout.EMBEDDED_URL_PREFIX.length).trim().toIntOrNull()
-      val newId = if (oldId != null) mapping[oldId] else null
+    if (op is RcTextData && op.id in urls) {
+      val oldId = op.embeddedBlobId()
+      val newId = if (oldId != null && oldId in blobs) mapping[oldId] else null
       if (newId != null && newId != oldId) {
         op.copy(text = "${RcDocLayout.EMBEDDED_URL_PREFIX}$newId")
       } else {
