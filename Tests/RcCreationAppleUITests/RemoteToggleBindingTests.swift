@@ -385,6 +385,20 @@ extension RemoteToggle: TitledToggle {}
         == PlayedControls.observations(of: main, hostBool: Self.flag.name))
   }
 
+  @Test func aControlInAnInvisibleContainerIsNeitherSeenNorTapped() throws {
+    let tapCount = RemoteBinding(RemoteVariable("I", default: 0))
+    let document = try Self.document {
+      RemoteVStack {
+        RemoteToggle("Hidden toggle", isOn: Self.flag)
+        RemoteButton("Hidden button", action: tapCount.set(to: 4))
+      }.visibility(.invisible)
+    }
+
+    let observed = try PlayedControls.observations(of: document, hostBool: Self.flag.name)
+
+    #expect(!observed.joined().contains { $0.hasPrefix("Hidden") || $0.hasPrefix("I=") })
+  }
+
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each
   /// is called with a `RemoteVariable<Bool>`, which only main's init takes.
   @Test func existingInitReferencesKeepMainsInit() throws {

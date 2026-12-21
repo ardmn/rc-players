@@ -45,7 +45,7 @@ import Testing
     let observed = try PlayedButtons.observations(
       of: Data(document), hostBool: MainDocument.hostBool)
 
-    #expect(observed.allSatisfy { !$0.contains("Hidden button") && !$0.contains("I=4") })
+    #expect(!observed.joined().contains { $0.hasPrefix("Hidden") || $0.hasPrefix("I=") })
   }
 }
 
