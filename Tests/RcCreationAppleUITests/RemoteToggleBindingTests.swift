@@ -220,14 +220,14 @@ extension RemoteToggle: TitledToggle {}
   /// Whether `document` is main's for `RemoteToggle("Wi-Fi", isOn: flag)` on a control row, except
   /// the toggle expression.
   private static func isMainsWifiToggleDocument(_ document: Data) throws -> Bool {
-    try MainDocumentComparison.equalExceptIntegerExpressions(
+    try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
       [UInt8](document), mainBase64: RemoteAppleUITests.mainToggleDocumentBase64)
   }
 
   @Test(arguments: Cell.allCases)
   func aBindingToggleWritesMainsDocument(cell: Cell) throws {
     #expect(
-      try MainDocumentComparison.equalExceptIntegerExpressions(
+      try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
         [UInt8](Self.document { cell.content }), mainBase64: cell.mainDocumentBase64))
   }
 

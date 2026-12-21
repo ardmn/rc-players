@@ -100,7 +100,7 @@ import Testing
     }.encodedData()
 
     #expect(
-      try MainDocumentComparison.equalExceptIntegerExpressions(
+      try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
         [UInt8](document), mainBase64: Self.mainToggleDocumentBase64))
   }
 
@@ -112,7 +112,7 @@ import Testing
     }.encodedData()
 
     #expect(
-      try MainDocumentComparison.equalExceptIntegerExpressions(
+      try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
         [UInt8](document), mainBase64: Self.mainToggleDocumentBase64))
   }
 

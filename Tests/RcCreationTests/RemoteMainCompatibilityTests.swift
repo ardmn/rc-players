@@ -17,8 +17,10 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      if document.allowsToggleExpression {
-        #expect(try MainDocumentComparison.equalExceptIntegerExpressions(bytes, mainBase64: main))
+      if document.allowsBoolReadAndToggleExpressions {
+        #expect(
+          try MainDocumentComparison.equalExceptBoolReadAndToggleExpressions(
+            bytes, mainBase64: main))
       } else {
         #expect(Data(bytes).base64EncodedString() == main)
       }
@@ -39,16 +41,17 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   let view: CompatibilityView
   let main: Encoding
   /// Whether the document holds a toggle, whose expression and Bool reads differ from main's.
-  let allowsToggleExpression: Bool
+  let allowsBoolReadAndToggleExpressions: Bool
 
   init(
-    _ testDescription: String, _ view: CompatibilityView, allowsToggleExpression: Bool = false,
+    _ testDescription: String, _ view: CompatibilityView,
+    allowsBoolReadAndToggleExpressions: Bool = false,
     main: Encoding
   ) {
     self.testDescription = testDescription
     self.view = view
     self.main = main
-    self.allowsToggleExpression = allowsToggleExpression
+    self.allowsBoolReadAndToggleExpressions = allowsBoolReadAndToggleExpressions
   }
 
   static let zero = RemoteFloat(0.0)
@@ -57,7 +60,7 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   static let all: [MainDocument] = [
     MainDocument(
       "button writing every kind", .buttonWritingEveryKind,
-      allowsToggleExpression: true,
+      allowsBoolReadAndToggleExpressions: true,
       main: .base64(
         """
         AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAA\
