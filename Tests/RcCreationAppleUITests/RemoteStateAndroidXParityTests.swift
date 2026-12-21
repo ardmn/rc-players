@@ -46,8 +46,8 @@ import Testing
     #expect(folded == 1)
   }
 
-  /// NaN from 0 / 0 passes through `Math.min`, `Math.max` and `Math.signum`, and its integer
-  /// view is 0, so no comparison with it holds (AnimatedFloatExpression.java:903, 907, 923).
+  /// NaN from 0 / 0 passes through `Math.min` and `Math.max`, and its integer view is 0. A
+  /// comparison is STEP, `x > edge ? 1 : 0`, which is 0 for a NaN (AnimatedFloatExpression.java:1018).
   @Test(arguments: NaNParity.cases)
   func notANumberMatchesAndroidX(_ row: NaNParity) throws {
     let folded = try RemoteWriter(displayScale: 1).valueAtLoad(

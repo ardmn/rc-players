@@ -169,18 +169,26 @@ import Testing
       name: "!(a || b)", build: { a, b in !(a || b) }, holds: { a, b in !(a || b) }, readsB: true),
     BoolRule(name: "a && true", build: { a, _ in a && RemoteBool(true) }, holds: { a, _ in a }),
     BoolRule(
-      name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false }, foldsAwayA: true),
-    BoolRule(name: "a || true", build: { a, _ in a || RemoteBool(true) }, holds: { _, _ in true }, foldsAwayA: true),
+      name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false },
+      foldsAwayA: true),
+    BoolRule(
+      name: "a || true", build: { a, _ in a || RemoteBool(true) }, holds: { _, _ in true },
+      foldsAwayA: true),
     BoolRule(name: "a || false", build: { a, _ in a || RemoteBool(false) }, holds: { a, _ in a }),
     BoolRule(name: "true && a", build: { a, _ in RemoteBool(true) && a }, holds: { a, _ in a }),
     BoolRule(
-      name: "false && a", build: { a, _ in RemoteBool(false) && a }, holds: { _, _ in false }, foldsAwayA: true),
-    BoolRule(name: "true || a", build: { a, _ in RemoteBool(true) || a }, holds: { _, _ in true }, foldsAwayA: true),
+      name: "false && a", build: { a, _ in RemoteBool(false) && a }, holds: { _, _ in false },
+      foldsAwayA: true),
+    BoolRule(
+      name: "true || a", build: { a, _ in RemoteBool(true) || a }, holds: { _, _ in true },
+      foldsAwayA: true),
     BoolRule(name: "false || a", build: { a, _ in RemoteBool(false) || a }, holds: { a, _ in a }),
     BoolRule(name: "a && a", build: { a, _ in a && a }, holds: { a, _ in a }),
     BoolRule(name: "a || a", build: { a, _ in a || a }, holds: { a, _ in a }),
-    BoolRule(name: "a && !a", build: { a, _ in a && !a }, holds: { _, _ in false }, foldsAwayA: true),
-    BoolRule(name: "a || !a", build: { a, _ in a || !a }, holds: { _, _ in true }, foldsAwayA: true),
+    BoolRule(
+      name: "a && !a", build: { a, _ in a && !a }, holds: { _, _ in false }, foldsAwayA: true),
+    BoolRule(
+      name: "a || !a", build: { a, _ in a || !a }, holds: { _, _ in true }, foldsAwayA: true),
   ]
 
   /// Every pair of host Bools.
@@ -225,9 +233,11 @@ import Testing
     NonZeroRule(name: "!b", build: { !$0 }, holds: false),
     NonZeroRule(name: "!!b", build: { !(!$0) }, holds: true),
     NonZeroRule(name: "b && true", build: { $0 && RemoteBool(true) }, holds: true),
-    NonZeroRule(name: "b && false", build: { $0 && RemoteBool(false) }, holds: false, foldsAwayB: true),
+    NonZeroRule(
+      name: "b && false", build: { $0 && RemoteBool(false) }, holds: false, foldsAwayB: true),
     NonZeroRule(name: "b || false", build: { $0 || RemoteBool(false) }, holds: true),
-    NonZeroRule(name: "b || true", build: { $0 || RemoteBool(true) }, holds: true, foldsAwayB: true),
+    NonZeroRule(
+      name: "b || true", build: { $0 || RemoteBool(true) }, holds: true, foldsAwayB: true),
     NonZeroRule(name: "b && b", build: { $0 && $0 }, holds: true),
     NonZeroRule(name: "b || !b", build: { $0 || !$0 }, holds: true, foldsAwayB: true),
     NonZeroRule(name: "b && !b", build: { $0 && !$0 }, holds: false, foldsAwayB: true),
@@ -303,8 +313,10 @@ import Testing
   /// folded one is beyond Int32 (`50_000 * 50_000`): no operator word is written for them.
   @Test(arguments: intRules.filter { $0.name == "==" || $0.name == "!=" })
   func equalityOfTwoConstantsIsFoldedEvenBeyondInt32(rule: IntRule) throws {
+    // The product is beyond Int32, which a 32-bit platform cannot hold.
+    guard let productValue = Int(exactly: Self.factorSquared) else { return }
+
     let product = RemoteInt(Self.factor) * RemoteInt(Self.factor)
-    let productValue = Self.factor * Self.factor
     let unequalValue = 1
 
     let unequal = try shownByConstants(rule.build(product, RemoteInt(unequalValue)))
@@ -320,6 +332,7 @@ import Testing
 
   /// A factor whose square is beyond Int32 (2_500_000_000 > 2_147_483_647).
   private static let factor = 50_000
+  private static let factorSquared = Int64(factor) * Int64(factor)
 
   private func shownByConstants(_ condition: RemoteBool) throws -> [String] {
     try shown(condition, after: [])
@@ -422,7 +435,8 @@ import Testing
   /// every `f`: a NaN constant, or a strict comparison past the end of the float line. The
   /// document then holds the constant false and no `f`.
   private func neverHolds(_ rule: FloatRule, variableIsLeft: Bool, constant: Float) -> Bool {
-    let (variableBelow, variableAbove) = variableIsLeft ? (rule.isLess, rule.isGreater) : (rule.isGreater, rule.isLess)
+    let (variableBelow, variableAbove) =
+      variableIsLeft ? (rule.isLess, rule.isGreater) : (rule.isGreater, rule.isLess)
     return constant.isNaN || (variableBelow && constant == -.infinity)
       || (variableAbove && constant == .infinity)
   }
@@ -448,7 +462,8 @@ import Testing
   @Test(arguments: floatRules, constantFloats)
   func floatComparisonOfAVariableWithAConstantFollowsIEEE(rule: FloatRule, constant: Float) throws {
     let session = try session(showing: rule.build(f, RemoteFloat(Double(constant))))
-    let foldedAway = neverHolds(rule, variableIsLeft: true, constant: constant) ? hostFloatNames : []
+    let foldedAway =
+      neverHolds(rule, variableIsLeft: true, constant: constant) ? hostFloatNames : []
     for hostF in floatHosts(around: constant) {
       apply(writes(hostF), foldedAway: foldedAway, to: session)
       #expect(

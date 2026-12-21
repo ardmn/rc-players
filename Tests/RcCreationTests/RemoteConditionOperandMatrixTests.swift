@@ -6,7 +6,7 @@ import Testing
 
 /// Every operator over every kind of operand on both sides encodes and shows the spec value.
 /// The canvas size is no operand (the writer refuses it outside a canvas); an Int constant beyond
-/// Int32 paired with a non-constant is skipped, since `main` refuses its written word as well.
+/// Int32 paired with a non-constant is refused with `integerOutOfRange`, as `main` refuses it.
 @Suite struct RemoteConditionOperandMatrixTests {
   private static let intVariable = RemoteVariable("matrixInt", default: 0)
   private static let floatVariable = RemoteVariable("matrixFloat", default: 0.0)
@@ -17,7 +17,7 @@ import Testing
   private static let isoThursday: Float = 4
 
   /// A product whose value is beyond Int32 (2_500_000_000 > 2_147_483_647).
-  private static let beyondInt32Factor = 50_000
+  private static let beyondInt32Factor: Int64 = 50_000
   private static let beyondInt32 = beyondInt32Factor * beyondInt32Factor
   private static let beyondInt32Neighbour = beyondInt32 + 1
 
@@ -48,35 +48,44 @@ import Testing
     let name: String
     let make: @Sendable () -> RemoteInt
     /// The operand's value for a host Int.
-    let operandValue: @Sendable (Int) -> Int
+    let operandValue: @Sendable (Int) -> Int64
     var isConstant = false
     var isBeyondInt32 = false
     var testDescription: String { name }
   }
 
-  private static let intOperands: [IntOperand] = [
+  private static let intOperands: [IntOperand] = allIntOperands.filter {
+    // An Int beyond Int32 does not exist on a 32-bit platform.
+    !$0.isBeyondInt32 || Int(exactly: beyondInt32) != nil
+  }
+
+  private static let allIntOperands: [IntOperand] = [
     IntOperand(
-      name: "constant", make: { RemoteInt(smallInt) }, operandValue: { _ in smallInt },
+      name: "constant", make: { RemoteInt(smallInt) }, operandValue: { _ in Int64(smallInt) },
       isConstant: true),
     IntOperand(
       name: "negative constant", make: { RemoteInt(-1) }, operandValue: { _ in -1 },
       isConstant: true),
     IntOperand(
       name: "product beyond Int32",
-      make: { RemoteInt(beyondInt32Factor) * RemoteInt(beyondInt32Factor) },
+      make: {
+        RemoteInt(Int(clamping: beyondInt32Factor)) * RemoteInt(Int(clamping: beyondInt32Factor))
+      },
       operandValue: { _ in beyondInt32 }, isConstant: true, isBeyondInt32: true),
     IntOperand(
-      name: "constant beyond Int32", make: { RemoteInt(beyondInt32Neighbour) },
+      name: "constant beyond Int32", make: { RemoteInt(Int(clamping: beyondInt32Neighbour)) },
       operandValue: { _ in beyondInt32Neighbour }, isConstant: true, isBeyondInt32: true),
-    IntOperand(name: "host variable", make: { RemoteInt(intVariable) }, operandValue: { $0 }),
     IntOperand(
-      name: "compound", make: { RemoteInt(intVariable) * 2 + 1 }, operandValue: { $0 * 2 + 1 }),
+      name: "host variable", make: { RemoteInt(intVariable) }, operandValue: { Int64($0) }),
+    IntOperand(
+      name: "compound", make: { RemoteInt(intVariable) * 2 + 1 },
+      operandValue: { Int64($0) * 2 + 1 }),
   ]
 
   struct IntRule: CustomTestStringConvertible, Sendable {
     let name: String
     let build: @Sendable (RemoteInt, RemoteInt) -> RemoteBool
-    let holds: @Sendable (Int, Int) -> Bool
+    let holds: @Sendable (Int64, Int64) -> Bool
     var testDescription: String { name }
   }
 
@@ -94,10 +103,23 @@ import Testing
     rule: IntRule, sides: Sides<IntOperand>
   ) throws {
     let (left, right) = (sides.left, sides.right)
-    let needsWrittenWordBeyondInt32 =
-      (left.isBeyondInt32 && !right.isConstant) || (right.isBeyondInt32 && !left.isConstant)
-    guard !needsWrittenWordBeyondInt32 else { return }
-    let hosted = try Hosted(showing: rule.build(left.make(), right.make()))
+    let condition = rule.build(left.make(), right.make())
+    let refusedOperand =
+      if left.isBeyondInt32 && !right.isConstant {
+        left
+      } else if right.isBeyondInt32 && !left.isConstant {
+        right
+      } else {
+        nil as IntOperand?
+      }
+    if let refusedOperand {
+      let refusedValue = Int(clamping: refusedOperand.operandValue(0))
+      #expect(throws: RemoteEncodingError.integerOutOfRange(refusedValue)) {
+        try Hosted(showing: condition)
+      }
+      return
+    }
+    let hosted = try Hosted(showing: condition)
 
     for hostInt in Self.hostInts {
       try hosted.write(.integer(Self.intVariable.name, hostInt))
@@ -114,8 +136,8 @@ import Testing
     let name: String
     let make: @Sendable () -> RemoteFloat
     /// The operand's value for the host Int and Float, with the host's time NaN and the wall
-    /// clock above; `nil` where the Swift player supplies none (the window size).
-    let operandValue: @Sendable (_ hostInt: Int, _ hostFloat: Float) -> Float?
+    /// clock above; the window size reads 0, as the Swift player supplies none.
+    let operandValue: @Sendable (_ hostInt: Int, _ hostFloat: Float) -> Float
     var testDescription: String { name }
   }
 
@@ -124,7 +146,7 @@ import Testing
       name: name, make: { RemoteFloat(Double(literal)) }, operandValue: { _, _ in literal })
   }
 
-  private static func system(_ name: String, _ systemValue: RemoteSystemValue, _ read: Float?)
+  private static func system(_ name: String, _ systemValue: RemoteSystemValue, _ read: Float)
     -> FloatOperand
   {
     FloatOperand(name: name, make: { RemoteFloat(systemValue) }, operandValue: { _, _ in read })
@@ -148,7 +170,7 @@ import Testing
     system("hour", .hour, 0), system("minute of day", .minuteOfDay, 0),
     system("second of hour", .secondOfHour, 0), system("day of month", .dayOfMonth, 1),
     system("month", .month, 1), system("weekday", .weekday, isoThursday),
-    system("window width", .windowWidth, nil), system("window height", .windowHeight, nil),
+    system("window width", .windowWidth, 0), system("window height", .windowHeight, 0),
   ]
 
   struct FloatRule: CustomTestStringConvertible, Sendable {
@@ -178,7 +200,6 @@ import Testing
       try hosted.write(.integer(Self.intVariable.name, hostInt))
       let leftValue = left.operandValue(hostInt, hostFloat)
       let rightValue = right.operandValue(hostInt, hostFloat)
-      guard let leftValue, let rightValue else { continue }
       #expect(
         try hosted.shown(timeSeconds: .nan, wallClock: Self.wallClock)
           == hosted.texts(whenTrue: rule.holds(leftValue, rightValue)),
@@ -195,13 +216,21 @@ import Testing
     var testDescription: String { name }
   }
 
-  private static let boolOperands: [BoolOperand] = [
+  private static let boolOperands: [BoolOperand] = allBoolOperands.filter {
+    // Its folded product is beyond Int32, which a 32-bit platform cannot hold.
+    $0.name != "folded comparison" || Int(exactly: beyondInt32) != nil
+  }
+
+  private static let allBoolOperands: [BoolOperand] = [
     BoolOperand(name: "true", make: { RemoteBool(true) }, operandValue: { _ in true }),
     BoolOperand(name: "false", make: { RemoteBool(false) }, operandValue: { _ in false }),
     BoolOperand(name: "host variable", make: { RemoteBool(boolVariable) }, operandValue: { $0 }),
     BoolOperand(
       name: "folded comparison",
-      make: { RemoteInt(beyondInt32Factor) * RemoteInt(beyondInt32Factor) != RemoteInt(1) },
+      make: {
+        RemoteInt(Int(clamping: beyondInt32Factor)) * RemoteInt(Int(clamping: beyondInt32Factor))
+          != RemoteInt(1)
+      },
       operandValue: { _ in true }),
     BoolOperand(
       name: "negated variable", make: { !RemoteBool(boolVariable) }, operandValue: { !$0 }),
