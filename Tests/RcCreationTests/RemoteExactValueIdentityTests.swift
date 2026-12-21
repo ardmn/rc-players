@@ -192,4 +192,37 @@ import Testing
         nameBytes + Self.composedAccentBytes, nameBytes + Self.decomposedAccentBytes,
       ])
   }
+
+  /// A text constant joined after a concatenation that already ends in a constant merges with
+  /// it; the merged constant keeps each spelling's own bytes.
+  @Test func aConstantAfterAConcatenationEndingInAConstantShowsItsOwnBytes() throws {
+    let name = RemoteString(RemoteVariable(Self.hostTextName, default: Self.hostTextDefault))
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+      RemoteVStack {
+        RemoteText("\(name)\(Self.composedAccent)" + "a")
+        RemoteText("\(name)\(Self.decomposedAccent)" + "a")
+      }
+    }
+    let nameBytes = Array(Self.hostTextDefault.utf8)
+    let suffix = Array("a".utf8)
+
+    #expect(
+      try shownBytes(open(document)) == [
+        nameBytes + Self.composedAccentBytes + suffix,
+        nameBytes + Self.decomposedAccentBytes + suffix,
+      ])
+  }
+
+  /// Hashing is one pass over the bytes: a text constant of the wire's 4000-byte limit scaled up
+  /// to 1 MB stays far inside this budget.
+  private static let oneMegabyteOfText = String(repeating: "a", count: 1 << 20)
+  private static let hashBudget = Duration.milliseconds(50)
+
+  @Test func hashingAOneMegabyteTextConstantIsOnePass() {
+    let text = ByteExactText(Self.oneMegabyteOfText)
+
+    let elapsed = ContinuousClock().measure { _ = text.hashValue }
+
+    #expect(elapsed < Self.hashBudget)
+  }
 }

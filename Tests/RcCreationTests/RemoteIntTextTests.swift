@@ -5,16 +5,6 @@ import Testing
 
 @testable import RcCreation
 
-extension NativeSwiftDocumentSession {
-  /// The texts of every node in the snapshot, parents before children.
-  func shownTexts() throws -> [String] {
-    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [node] + node.children.flatMap(flatten)
-    }
-    return try flatten(snapshot().root).compactMap(\.text?.value)
-  }
-}
-
 /// A ``RemoteInt`` interpolated into text is written as its digits, read back through the native
 /// player, rather than Swift's description of the struct.
 @Suite struct RemoteIntTextTests {
