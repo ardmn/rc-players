@@ -63,10 +63,9 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 /// Literals convert, so `.frame(width: 48)` takes a constant and `.frame(width: progress * 328)`
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
 ///
-/// Constants are equal by bits, as AndroidX dedups them by `RemoteConstantCacheKey`
-/// (`RemoteFloat.kt:1453` at be1fd5a015b8): `0` and `-0` differ (the zero shortcut,
-/// `RemoteFloat.kt:1520-1526`). Two NaN constants are equal when their bits are. Variables are
-/// equal by name, and their defaults by value.
+/// Constants are equal by bits, as AndroidX's `RemoteConstantCacheKey` dedups them
+/// (`RemoteFloat.kt:1453` at be1fd5a015b8): `0` and `-0` differ (zero shortcut, `:1520-1526`);
+/// two NaNs are equal when their bits are. Variables are equal by name, defaults by value.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
