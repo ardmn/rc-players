@@ -107,10 +107,15 @@ import Testing
     rule: IntRule, sides: Sides<IntOperand>
   ) throws {
     let (left, right) = (sides.left, sides.right)
-    let isFoldedDifferently = Self.hostInts.contains { hostInt in
-      holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
-        != holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: false)
-    }
+    // The product is refused beside a non-constant, where AndroidX wraps it and encodes.
+    let isRefusedProduct =
+      (left.isFoldedIn64Bits && !right.isConstant) || (right.isFoldedIn64Bits && !left.isConstant)
+    let isFoldedDifferently =
+      isRefusedProduct
+      || Self.hostInts.contains { hostInt in
+        holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
+          != holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: false)
+      }
     if isFoldedDifferently {
       withKnownIssue("creation folds Int constants in 64 bits; tracked separately") {
         try expectIntComparison(rule: rule, left: left, right: right)
