@@ -93,10 +93,11 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
       case .absolute: lhs == .min ? .max : Swift.abs(lhs)
       case .sign: lhs.signum()
       case .and, .or, .xor, .unsignedShiftRight:
-        // The bit operators are the player's 32-bit ones, so an operand beyond 32 bits is left
-        // for the encoder to refuse.
-        Int32(exactly: lhs).flatMap { left in
-          Int32(exactly: rhs).map { right in Int(valueAtLoad(left, right)) }
+        // The player's bit operators are 32-bit: a wider operand is left for the encoder to refuse.
+        if let left = Int32(exactly: lhs), let right = Int32(exactly: rhs) {
+          Int(valueAtLoad(left, right))
+        } else {
+          nil
         }
       }
     }
@@ -192,8 +193,8 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     return RemoteBool(int: difference.signum().magnitude)
   }
 
-  // Ordered comparisons give the values of AndroidX's overflow-free lowering (IntRpnLowering.kt:563-578,
-  // 607-688 at be1fd5a015b8), not its words: `min`/`max` xor an operand, so no difference is formed.
+  // Ordered comparisons match AndroidX's overflow-free lowering in value, not in words
+  // (IntRpnLowering.kt:563-578, 607-688 at be1fd5a015b8): `min`/`max` xor, forming no difference.
 
   public static func < (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, { $0 < $1 }) { return folded }

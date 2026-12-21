@@ -194,7 +194,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     if let limit = lhs.constant?.nextDown, limit.isFinite {
       return rhs.isGreater(than: RemoteFloat(limit))
     }
-    return [lhs, rhs].compactMap(\.isNumber).reduce(!(lhs > rhs)) { $0 && $1 }
+    let operandChecks = [lhs, rhs].compactMap(\.isNumber)
+    return operandChecks.reduce(!(lhs > rhs)) { $0 && $1 }
   }
 
   public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }

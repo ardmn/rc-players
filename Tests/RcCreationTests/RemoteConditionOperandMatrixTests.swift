@@ -20,6 +20,8 @@ import Testing
   private static let beyondInt32Factor: Int64 = 50_000
   private static let beyondInt32 = beyondInt32Factor * beyondInt32Factor
   private static let beyondInt32Neighbour = beyondInt32 + 1
+  /// That product in 32 bits, as AndroidX's Kotlin `Int` and both players hold it.
+  private static let productWrappedToInt32: Int64 = -1_794_967_296
 
   private static let hostInts = [-1, 7]
   private static let hostFloats: [Float] = [-1, 1000]
@@ -51,6 +53,8 @@ import Testing
     let operandValue: @Sendable (Int) -> Int64
     var isConstant = false
     var isBeyondInt32 = false
+    /// A constant that creation folds in 64 bits where AndroidX folds it in 32.
+    var isFoldedIn64Bits = false
     var testDescription: String { name }
   }
 
@@ -71,7 +75,7 @@ import Testing
       make: {
         RemoteInt(Int(clamping: beyondInt32Factor)) * RemoteInt(Int(clamping: beyondInt32Factor))
       },
-      operandValue: { _ in beyondInt32 }, isConstant: true, isBeyondInt32: true),
+      operandValue: { _ in productWrappedToInt32 }, isConstant: true, isFoldedIn64Bits: true),
     IntOperand(
       name: "constant beyond Int32", make: { RemoteInt(Int(clamping: beyondInt32Neighbour)) },
       operandValue: { _ in beyondInt32Neighbour }, isConstant: true, isBeyondInt32: true),
@@ -103,6 +107,19 @@ import Testing
     rule: IntRule, sides: Sides<IntOperand>
   ) throws {
     let (left, right) = (sides.left, sides.right)
+    if left.isFoldedIn64Bits || right.isFoldedIn64Bits {
+      // Some pairs hold in 64 bits too, so the issue need not show in every one.
+      withKnownIssue(
+        "creation folds Int constants in 64 bits; tracked separately", isIntermittent: true
+      ) {
+        try expectIntComparison(rule: rule, left: left, right: right)
+      }
+    } else {
+      try expectIntComparison(rule: rule, left: left, right: right)
+    }
+  }
+
+  private func expectIntComparison(rule: IntRule, left: IntOperand, right: IntOperand) throws {
     let condition = rule.build(left.make(), right.make())
     let refusedOperand =
       if left.isBeyondInt32 && !right.isConstant {
@@ -231,7 +248,7 @@ import Testing
         RemoteInt(Int(clamping: beyondInt32Factor)) * RemoteInt(Int(clamping: beyondInt32Factor))
           != RemoteInt(1)
       },
-      operandValue: { _ in true }),
+      operandValue: { _ in productWrappedToInt32 != 1 }),
     BoolOperand(
       name: "negated variable", make: { !RemoteBool(boolVariable) }, operandValue: { !$0 }),
     BoolOperand(

@@ -17,8 +17,8 @@ import Testing
   }
 
   /// `Math.min` and `Math.max` on Java floats order -0 below 0 and `%` keeps the dividend's sign
-  /// (AnimatedFloatExpression.java:899, 903, 907); each result is compared bit for bit, NaN as any
-  /// NaN.
+  /// (AnimatedFloatExpression.java:899, 903, 907, STEP at 1107); each result is compared bit for
+  /// bit, NaN as any NaN.
   @Test(arguments: [
     FloatParity(.minimum, 0.0, -0.0, androidX: -0.0),
     FloatParity(.maximum, 0.0, -0.0, androidX: 0.0),
@@ -28,6 +28,9 @@ import Testing
     FloatParity(.modulo, -7.5, 2, androidX: -1.5),
     FloatParity(.modulo, 7.5, -2, androidX: 1.5),
     FloatParity(.modulo, 5, 0, androidX: .nan),
+    FloatParity(.step, 2, 1, androidX: 1),
+    FloatParity(.step, 1, 1, androidX: 0),
+    FloatParity(.step, 0, 1, androidX: 0),
   ])
   func floatOperationMatchesAndroidX(_ row: FloatParity) throws {
     let folded = try #require(try RemoteWriter(displayScale: 1).valueAtLoad(row.expression.node))
@@ -47,7 +50,8 @@ import Testing
   }
 
   /// NaN from 0 / 0 passes through `Math.min` and `Math.max`, and its integer view is 0. A
-  /// comparison is STEP, `x > edge ? 1 : 0`, which is 0 for a NaN (AnimatedFloatExpression.java:1018).
+  /// comparison is STEP, `x > edge ? 1 : 0` (AnimatedFloatExpression.java:167, evaluated at 1107
+  /// at be1fd5a015b8), which is 0 for a NaN.
   @Test(arguments: NaNParity.cases)
   func notANumberMatchesAndroidX(_ row: NaNParity) throws {
     let folded = try RemoteWriter(displayScale: 1).valueAtLoad(
@@ -196,6 +200,12 @@ struct IntegerParity: Sendable, CustomTestStringConvertible {
     IntegerParity(.sign, Int(Int32.min), androidX: -1),
     IntegerParity(.sign, 0, androidX: 0),
     IntegerParity(.sign, 7, androidX: 1),
+    // Bit operators, IntegerExpressionEvaluator.java:201-215 at be1fd5a015b8: 0b1100 and 0b1010.
+    IntegerParity(.and, 0b1100, 0b1010, androidX: 0b1000),
+    IntegerParity(.or, 0b1100, 0b1010, androidX: 0b1110),
+    IntegerParity(.xor, 0b1100, 0b1010, androidX: 0b0110),
+    IntegerParity(.unsignedShiftRight, -1, 28, androidX: 0b1111),
+    IntegerParity(.unsignedShiftRight, 16, 33, androidX: 8),
   ]
 }
 
