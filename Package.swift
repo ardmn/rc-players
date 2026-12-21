@@ -118,7 +118,8 @@ var targets: [Target] = [
     dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
   // The comparison of a written document with main's, shared by the suites that pin main's bytes.
   .target(
-    name: "RcCreationTestSupport", dependencies: ["RcWireOperations"],  // lint-ok: R13 SwiftPM target names
+    name: "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
+    dependencies: ["RcWireOperations"],  // lint-ok: R13 SwiftPM target names
     path: "Tests/RcCreationTestSupport"),
   .testTarget(
     name: "RcCreationAppleUITests",
@@ -134,8 +135,11 @@ var targets: [Target] = [
   .testTarget(name: "RcWireOperationsTests", dependencies: ["RcWireOperations", "RcCreation"]),
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
-    name: "RcCreationTests",  // lint-ok: R13 SwiftPM target names
-    dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore", "RcCreationTestSupport"]),  // lint-ok: R13 SwiftPM target names
+    name: "RcCreationTests",
+    dependencies: [
+      "RcCreation", "RcWireOperations", "RcNativePlayerCore",
+      "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
+    ]),
   .target(
     name: "RcNativePlayerUIKit",
     dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],
@@ -188,7 +192,8 @@ if nativeOnly {
 if coreOnly {
   let coreTargets: Set<String> = [
     "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
-    "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests", "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
+    "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
+    "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
     "RcSwiftRuntime", "RcNumerics",

@@ -12,8 +12,8 @@ import Testing
   private static let canvasSize = 100.0
 
   /// The side of each condition marker, and the size of the button that toggles.
-  private static let markerSide = RemoteFloat(10)  // lint-ok: R13 any visible size
-  private static let buttonSize = (width: RemoteFloat(40), height: RemoteFloat(20))  // lint-ok: R13 any tappable size
+  private static let markerSide = RemoteFloat(10)  // lint-ok: R13 size
+  private static let buttonSize = (width: RemoteFloat(40), height: RemoteFloat(20))  // lint-ok: R13 size
 
   private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
     node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
