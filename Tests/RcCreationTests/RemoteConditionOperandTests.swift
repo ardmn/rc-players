@@ -1,5 +1,4 @@
 import Foundation
-import RcCreationTestSupport
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
@@ -15,10 +14,6 @@ import Testing
   private static let markerSide = RemoteFloat(10)  // lint-ok: R13 size
   private static let buttonWidth = RemoteFloat(40)  // lint-ok: R13 size
   private static let buttonHeight = RemoteFloat(20)  // lint-ok: R13 size
-
-  private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
-  }
 
   private func visibilities(of session: NativeSwiftDocumentSession, count: Int) throws -> [Int?] {
     let stack = try #require(components(try session.snapshot().root).first)

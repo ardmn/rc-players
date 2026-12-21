@@ -1,5 +1,4 @@
 import Foundation
-import RcCreationTestSupport
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
@@ -116,15 +115,6 @@ import Testing
       declaredNames: try DeclaredVariableNames.names(in: document.encode()))
   }
 
-  /// The texts the player shows: those not under a gone node.
-  private func shownTexts(_ session: HostedCondition) throws -> [String] {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
-      if node.visibility == NativeSwiftVisibility.gone { return [] }
-      return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
-    }
-    return walk(try session.player.snapshot().root)
-  }
-
   /// Writes each value; a name the document declares must accept it. A name a fold removed from
   /// the document is not declared, so the player does not know it and nothing is asserted.
   private func apply(_ writes: [HostWrite], to session: HostedCondition) {
@@ -144,7 +134,7 @@ import Testing
   private func shown(_ condition: RemoteBool, after writes: [HostWrite]) throws -> [String] {
     let session = try session(showing: condition)
     apply(writes, to: session)
-    return try shownTexts(session)
+    return try session.player.shownTexts()
   }
 
   private func expectedTexts(_ holds: Bool) -> [String] {
@@ -248,11 +238,11 @@ import Testing
     let session = try session(showing: a)
 
     #expect(session.player.setInteger(hostInt, for: boolA.name))
-    #expect(try shownTexts(session) == expectedTexts(true))
+    #expect(try session.player.shownTexts() == expectedTexts(true))
     #expect(session.player.setInteger(Self.zeroHostInt, for: boolA.name))
-    #expect(try shownTexts(session) == expectedTexts(false))
+    #expect(try session.player.shownTexts() == expectedTexts(false))
     #expect(session.player.setInteger(Self.oneHostInt, for: boolA.name))
-    #expect(try shownTexts(session) == expectedTexts(true))
+    #expect(try session.player.shownTexts() == expectedTexts(true))
   }
 
   @Test(arguments: nonZeroHostInts)
@@ -261,9 +251,9 @@ import Testing
     let session = try session(showing: condition)
 
     apply([.integer(boolA.name, hostInt), .integer(boolB.name, Self.zeroHostInt)], to: session)
-    #expect(try shownTexts(session) == expectedTexts(false))
+    #expect(try session.player.shownTexts() == expectedTexts(false))
     apply([.integer(boolB.name, Self.oneHostInt)], to: session)
-    #expect(try shownTexts(session) == expectedTexts(true))
+    #expect(try session.player.shownTexts() == expectedTexts(true))
   }
 
   // MARK: Int comparisons (exact math on Int32)
@@ -292,7 +282,7 @@ import Testing
       for hostY in Self.hostInts {
         apply([.integer(intX.name, hostX), .integer(intY.name, hostY)], to: session)
         #expect(
-          try shownTexts(session) == expectedTexts(rule.holds(hostX, hostY)),
+          try session.player.shownTexts() == expectedTexts(rule.holds(hostX, hostY)),
           "x \(rule.name) y with x=\(hostX), y=\(hostY)")
       }
     }
@@ -304,7 +294,7 @@ import Testing
     for hostX in Self.hostInts {
       apply([.integer(intX.name, hostX)], to: session)
       #expect(
-        try shownTexts(session) == expectedTexts(rule.holds(hostX, constant)),
+        try session.player.shownTexts() == expectedTexts(rule.holds(hostX, constant)),
         "x \(rule.name) \(constant) with x=\(hostX)")
     }
   }
@@ -315,7 +305,7 @@ import Testing
     for hostX in Self.hostInts {
       apply([.integer(intX.name, hostX)], to: session)
       #expect(
-        try shownTexts(session) == expectedTexts(rule.holds(constant, hostX)),
+        try session.player.shownTexts() == expectedTexts(rule.holds(constant, hostX)),
         "\(constant) \(rule.name) x with x=\(hostX)")
     }
   }
@@ -327,7 +317,7 @@ import Testing
     for hostX in Self.hostInts {
       apply([.integer(intX.name, hostX)], to: session)
       #expect(
-        try shownTexts(session) == expectedTexts(rule.holds(hostX, hostX)),
+        try session.player.shownTexts() == expectedTexts(rule.holds(hostX, hostX)),
         "x \(rule.name) x with x=\(hostX)")
     }
   }
@@ -339,7 +329,7 @@ import Testing
     apply([.integer(intX.name, hostX)], to: session)
 
     #expect(!session.declaredNames.contains(intX.name))
-    #expect(try shownTexts(session) == expectedTexts(true), "x=\(hostX)")
+    #expect(try session.player.shownTexts() == expectedTexts(true), "x=\(hostX)")
   }
 
   @Test(arguments: hostInts)
@@ -349,7 +339,7 @@ import Testing
     apply([.integer(intX.name, hostX)], to: session)
 
     #expect(!session.declaredNames.contains(intX.name))
-    #expect(try shownTexts(session) == expectedTexts(false), "x=\(hostX)")
+    #expect(try session.player.shownTexts() == expectedTexts(false), "x=\(hostX)")
   }
 
   @Test(arguments: intRules)
@@ -360,7 +350,7 @@ import Testing
       for hostY in Self.hostInts {
         apply([.integer(intX.name, hostX), .integer(intY.name, hostY)], to: session)
         #expect(
-          try shownTexts(session) == expectedTexts(!rule.holds(hostX, hostY)),
+          try session.player.shownTexts() == expectedTexts(!rule.holds(hostX, hostY)),
           "!(x \(rule.name) y) with x=\(hostX), y=\(hostY)")
       }
     }
@@ -396,7 +386,7 @@ import Testing
       for hostG in Self.hostFloats {
         apply(writes(hostF) + writes(hostG, toG: true), to: session)
         #expect(
-          try shownTexts(session) == expectedTexts(rule.holds(hostF, hostG)),
+          try session.player.shownTexts() == expectedTexts(rule.holds(hostF, hostG)),
           "f \(rule.name) g with f=\(hostF), g=\(hostG)")
       }
     }
@@ -408,7 +398,7 @@ import Testing
     for hostF in floatHosts(around: constant) {
       apply(writes(hostF), to: session)
       #expect(
-        try shownTexts(session) == expectedTexts(rule.holds(hostF, constant)),
+        try session.player.shownTexts() == expectedTexts(rule.holds(hostF, constant)),
         "f \(rule.name) \(constant) with f=\(hostF)")
     }
   }
@@ -419,7 +409,7 @@ import Testing
     for hostF in floatHosts(around: constant) {
       apply(writes(hostF), to: session)
       #expect(
-        try shownTexts(session) == expectedTexts(rule.holds(constant, hostF)),
+        try session.player.shownTexts() == expectedTexts(rule.holds(constant, hostF)),
         "\(constant) \(rule.name) f with f=\(hostF)")
     }
   }
@@ -431,7 +421,7 @@ import Testing
     for hostF in Self.hostFloats {
       apply(writes(hostF), to: session)
       #expect(
-        try shownTexts(session) == expectedTexts(rule.holds(hostF, hostF)),
+        try session.player.shownTexts() == expectedTexts(rule.holds(hostF, hostF)),
         "f \(rule.name) f with f=\(hostF)")
     }
   }
@@ -494,7 +484,7 @@ import Testing
       for hostG in hostValues(words: rightWords) {
         apply(writes(hostF) + writes(hostG, toG: true), to: session)
         #expect(
-          try shownTexts(session)
+          try session.player.shownTexts()
             == expectedTexts(
               rule.holds(
                 operandValue(hostF, words: leftWords), operandValue(hostG, words: rightWords))),
@@ -598,7 +588,7 @@ import Testing
       for hostG in Self.hostFloats {
         apply(writes(hostF) + writes(hostG, toG: true), to: session)
         #expect(
-          try shownTexts(session) == expectedTexts(!rule.holds(hostF, hostG)),
+          try session.player.shownTexts() == expectedTexts(!rule.holds(hostF, hostG)),
           "!(f \(rule.name) g) with f=\(hostF), g=\(hostG)")
       }
     }

@@ -23,15 +23,6 @@ import Testing
     return try #require(find(try session.snapshot().root))
   }
 
-  /// The texts the player shows: those not under a gone node.
-  private func shownTexts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
-      if node.visibility == NativeSwiftVisibility.gone { return [] }
-      return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
-    }
-    return walk(try session.snapshot().root)
-  }
-
   @Test func switchOverAnEnumShowsTheSelectedCase() throws {
     let tab = RemoteVariable("tab", default: Tab.week)
     let document = RemoteDocument(width: 200, height: 100) {
@@ -48,16 +39,16 @@ import Testing
     }
     let session = try open(document)
     #expect(try stateNode(session).stateIndex == Tab.week.ordinal)
-    #expect(try shownTexts(session) == ["Week"])
+    #expect(try session.shownTexts() == ["Week"])
     #expect(session.setInteger(Tab.day.ordinal, for: tab.name))
-    #expect(try shownTexts(session) == ["Day"])
+    #expect(try session.shownTexts() == ["Day"])
     func find(_ node: NativeSwiftNodeSnapshot) -> NativeSwiftNodeSnapshot? {
       if node.isClickable { return node }
       return node.children.lazy.compactMap(find).first
     }
     let button = try #require(find(try session.snapshot().root))
     _ = try session.click(componentID: button.componentID, timeSeconds: 0)
-    #expect(try shownTexts(session) == ["Month"])
+    #expect(try session.shownTexts() == ["Month"])
   }
 
   @Test func ifElseOverABool() throws {
@@ -68,9 +59,9 @@ import Testing
       }
     }
     let session = try open(document)
-    #expect(try shownTexts(session) == ["Off"])
+    #expect(try session.shownTexts() == ["Off"])
     #expect(session.setInteger(1, for: isOn.name))
-    #expect(try shownTexts(session) == ["On"])
+    #expect(try session.shownTexts() == ["On"])
   }
 
   @Test func remoteIfOverACondition() throws {
@@ -86,9 +77,9 @@ import Testing
       }
     }
     let session = try open(document)
-    #expect(try shownTexts(session) == ["Empty"])
+    #expect(try session.shownTexts() == ["Empty"])
     #expect(session.setInteger(3, for: count.name))
-    #expect(try shownTexts(session) == ["Items", "Clear"])
+    #expect(try session.shownTexts() == ["Items", "Clear"])
   }
 
   /// A switch over no states adds no view, as a SwiftUI `ForEach` over an empty range: AndroidX's
@@ -105,7 +96,7 @@ import Testing
 
     let operations = try WireDocument.load(from: document.encode()).operations
     #expect(!operations.contains { $0.opCode == .stateLayout })
-    #expect(try shownTexts(open(document)) == ["Sibling"])
+    #expect(try open(document).shownTexts() == ["Sibling"])
   }
 
   /// An empty switch's padding, background and row gap go nowhere: a SwiftUI `HStack` lays out an
