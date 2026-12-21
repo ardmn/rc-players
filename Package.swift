@@ -31,6 +31,10 @@
 import Foundation
 import PackageDescription
 
+/// The shared test helpers target, named by the targets that depend on it.
+let creationTestSupport = "RcCreationTestSupport"
+let creationTestSupportDependency = Target.Dependency.target(name: creationTestSupport)
+
 /// Set `RC_COMPOSE_PLAYER_NATIVE_ONLY=1` when resolving the source-overlay wrapper without the
 /// Kotlin/Native XCFramework. SwiftPM resolves every declared binary target before compilation, so
 /// a conditional import alone cannot provide this mode.
@@ -118,7 +122,7 @@ var targets: [Target] = [
     dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
   // The comparison of a written document with main's, shared by the suites that pin main's bytes.
   .target(
-    name: "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
+    name: creationTestSupport,
     dependencies: ["RcWireOperations"],  // lint-ok: R13 SwiftPM target names
     path: "Tests/RcCreationTestSupport"),
   .testTarget(
@@ -126,7 +130,7 @@ var targets: [Target] = [
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
       "RcNativePlayerCore",
-      "RcCreationTestSupport",
+      creationTestSupportDependency,
     ]),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
@@ -139,7 +143,7 @@ var targets: [Target] = [
     name: "RcCreationTests",  // lint-ok: R13 SwiftPM target names
     dependencies: [
       "RcCreation", "RcWireOperations", "RcNativePlayerCore",  // lint-ok: R13 SwiftPM target names
-      "RcCreationTestSupport",
+      creationTestSupportDependency,
     ]),
   .target(
     name: "RcNativePlayerUIKit",
@@ -194,7 +198,7 @@ if coreOnly {
   let coreTargets: Set<String> = [
     "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
     "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests",
-    "RcCreationTestSupport",
+    creationTestSupport,
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
     "RcSwiftRuntime", "RcNumerics",
