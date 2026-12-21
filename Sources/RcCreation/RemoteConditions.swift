@@ -178,7 +178,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
 
   public static func != (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     // A value differs from itself never (IntMathPeepholes.kt:369-381 at be1fd5a015b8).
-    if lhs.node == rhs.node { return RemoteBool(false) }
+    if lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
     // 0 when equal, else 1: the magnitude of the difference's sign. The 32-bit difference wraps
     // to 0 only when the values are equal, and its sign is exact even at `Int32.min`, whose
     // magnitude is not.
@@ -213,7 +213,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     if case .constant(let left) = lhs.node, case .constant(let right) = rhs.node {
       return RemoteBool(compare(left, right))
     }
-    return lhs.node == rhs.node ? RemoteBool(false) : nil
+    return lhs.node.isSameTree(as: rhs.node) ? RemoteBool(false) : nil
   }
 
   /// 1 when negative, else 0: the sign bit (IntRpnLowering.kt:573).
@@ -324,7 +324,7 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   /// `lhs rhs AND`; the folds are RemoteBoolean.kt:598-640 at be1fd5a015b8.
   public static func && (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     if lhs.isConstant(false) || rhs.isConstant(false) || lhs.isComplement(of: rhs) { return false }
-    if lhs.isConstant(true) || lhs.int.node == rhs.int.node { return rhs }
+    if lhs.isConstant(true) || lhs.isSameCondition(as: rhs) { return rhs }
     if rhs.isConstant(true) { return lhs }
     return RemoteBool(int: RemoteInt.fold(.and, lhs.int, rhs.int))
   }
@@ -332,7 +332,7 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   /// `lhs rhs OR`; the folds are RemoteBoolean.kt:598-640 at be1fd5a015b8.
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     if lhs.isConstant(true) || rhs.isConstant(true) || lhs.isComplement(of: rhs) { return true }
-    if lhs.isConstant(false) || lhs.int.node == rhs.int.node { return rhs }
+    if lhs.isConstant(false) || lhs.isSameCondition(as: rhs) { return rhs }
     if rhs.isConstant(false) { return lhs }
     return RemoteBool(int: RemoteInt.fold(.or, lhs.int, rhs.int))
   }
@@ -344,7 +344,11 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   }
 
   private func isComplement(of other: RemoteBool) -> Bool {
-    (!self).int.node == other.int.node || (!other).int.node == int.node
+    (!self).isSameCondition(as: other) || (!other).isSameCondition(as: self)
+  }
+
+  private func isSameCondition(as other: RemoteBool) -> Bool {
+    int.node.isSameTree(as: other.int.node)
   }
 }
 

@@ -263,7 +263,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     _ lhs: RemoteFloat, _ rhs: RemoteFloat, isStrict: Bool, _ compare: (Float, Float) -> Bool
   ) -> RemoteBool? {
     if let left = lhs.constant, let right = rhs.constant { return RemoteBool(compare(left, right)) }
-    if isStrict, lhs.node == rhs.node { return RemoteBool(false) }
+    if isStrict, lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
     return nil
   }
 

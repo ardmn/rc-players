@@ -423,6 +423,23 @@
       #expect(folded == ["\(termCount)"])
     }
 
+    /// The folds that compare two trees (`a != a` is false) keep no recursion either: two equal
+    /// 50 000-term sums are one value, so a condition on their `!=` shows its else branch.
+    @Test func comparingTwoEqualDeepSumsDoesNotRecurse() throws {
+      let termCount = 50_000
+
+      let shown = try Self.onDeepReleaseStack {
+        let unequal = Self.sum(ofOnes: termCount) != Self.sum(ofOnes: termCount)
+        return try ControlSessionProbe(
+          RemoteDocument.stateTestScreen {
+            RemoteIf(unequal) { RemoteText("unequal") } else: { RemoteText("equal") }
+          }
+        ).texts()
+      }
+
+      #expect(shown == ["equal"])
+    }
+
     /// Releasing an expression recurses through its nodes, as on main: 50 000 of them overflow an
     /// 8 MB stack in Debug, so `body` builds and releases them on a thread with room.
     private static func onDeepReleaseStack(_ body: @escaping @Sendable () throws -> [String])
