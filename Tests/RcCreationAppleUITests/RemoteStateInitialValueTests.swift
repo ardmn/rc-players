@@ -432,7 +432,11 @@
         let unequal = Self.sum(ofOnes: termCount) != Self.sum(ofOnes: termCount)
         return try ControlSessionProbe(
           RemoteDocument.stateTestScreen {
-            RemoteIf(unequal) { RemoteText("unequal") } else: { RemoteText("equal") }
+            RemoteIf(unequal) {
+              RemoteText("unequal")
+            } else: {
+              RemoteText("equal")
+            }
           }
         ).texts()
       }
