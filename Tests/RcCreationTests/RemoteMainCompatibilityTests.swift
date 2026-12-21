@@ -3,9 +3,9 @@ import RcCreation
 import RcNativePlayerTestDocuments
 import Testing
 
-/// Documents without a Bool read or a toggle encode to main's bytes (e8002caa8), the constant
-/// signed-zero folds of `RemoteFloat.min` and `.max` included, or are refused as main refuses them.
-/// Documents with a Bool read or a toggle write other bytes, which play as main's bytes do.
+/// Documents without a Bool read, a toggle or a host comparison encode to main's bytes (e8002caa8),
+/// the constant signed-zero folds of `RemoteFloat.min` and `.max` included, or are refused as main
+/// refuses them. Documents with one of those write other bytes, which play as main's bytes do.
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all.filter { !$0.writesOwnBytes })
   func aDocumentWithoutABoolReadEncodesAsMainDoes(_ document: MainDocument) {
@@ -91,7 +91,8 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
   let testDescription: String
   let view: CompatibilityView
   let main: Encoding
-  /// Whether this branch writes other bytes than main's, in the Bool read and toggle expressions.
+  /// Whether this branch writes other bytes than main's: in the Bool read, toggle and comparison
+  /// expressions.
   let writesOwnBytes: Bool
 
   /// The host Bool the documents declare.
