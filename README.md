@@ -682,6 +682,21 @@ the default `release` line is what CI and published consumers see. What has to b
 differently on the two lines lives in per-lane source directories (`src/remoteRelease`,
 `src/remoteSnapshot`) that the module compiles according to the same property.
 
+### Reproduce JVM rendering tests on Linux
+
+Desktop font settings can change italic widths, bitmap font comparisons and the measured
+height of a scrolling list. To run with a consistent set of system fonts on Debian or Ubuntu,
+install `fonts-dejavu-core` and `fonts-dejavu-extra` and run from the repository root.
+
+```sh
+FONTCONFIG_FILE="$PWD/scripts/jvm-test-fonts.conf" \
+  build-brief ./gradlew :rc-player-compose:jvmTest --rerun
+```
+
+This limits Fontconfig to the DejaVu directory for that command. Use the normal environment
+to test system font fallback. Use `--rerun` when switching font configurations so Gradle
+executes the tests again.
+
 ### What CI runs, and where
 
 Two lanes in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), split by what the host can do
