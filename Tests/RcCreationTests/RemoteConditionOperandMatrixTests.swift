@@ -321,7 +321,8 @@ import Testing
     case float(String, Float)
   }
 
-  /// A document showing one text when the condition holds, played natively.
+  /// A document showing the condition through `RemoteIf`, `RemoteSwitch` and `visible(if:)`,
+  /// played natively.
   private struct Hosted {
     /// The side of the square canvas the condition is shown on.
     private let canvasSide = 200.0
@@ -334,7 +335,17 @@ import Testing
         width: canvasSide,
         height: canvasSide
       ) {
-        RemoteText("holds").visible(if: condition)
+        RemoteVStack {
+          RemoteIf(condition) {
+            RemoteText("if")
+          } else: {
+            RemoteText("ifNot")
+          }
+          RemoteSwitch(condition) { isTrue in
+            if isTrue { RemoteText("switch") } else { RemoteText("switchNot") }
+          }
+          RemoteText("visible").visible(if: condition)
+        }
       }
       player = try NativeSwiftDocumentSession.open(data: document.encodedData())
       declaredNames = try DeclaredVariableNames.names(in: document.encode())
@@ -356,6 +367,9 @@ import Testing
       try player.shownTexts(timeSeconds: timeSeconds, wallClock: wallClock)
     }
 
-    func texts(whenTrue holds: Bool) -> [String] { holds ? ["holds"] : [] }
+    /// The texts every reader of the condition shows: all agree with the rule.
+    func texts(whenTrue holds: Bool) -> [String] {
+      holds ? ["if", "switch", "visible"] : ["ifNot", "switchNot"]
+    }
   }
 }
