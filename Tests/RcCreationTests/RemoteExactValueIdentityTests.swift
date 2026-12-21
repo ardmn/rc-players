@@ -180,7 +180,44 @@ import Testing
 
       #expect(largestAllocation < Self.copyBudgetBytes)
     }
+
+    @Test func theAllocationRecorderSeesAnAllocationOverTheBudget() throws {
+      let largestAllocation = try AllocationRecorder.largestAllocation {
+        let block = UnsafeMutableRawPointer.allocate(
+          byteCount: Self.copyBudgetBytes * 2, alignment: 1)
+        block.deallocate()
+      }
+
+      #expect(largestAllocation >= Self.copyBudgetBytes)
+    }
   #endif
+
+  /// A bridged `NSString` is not contiguous UTF-8, so its hash takes the byte-by-byte path.
+  @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
+    #if canImport(Foundation)
+      let bridged = NSString(string: Self.nonAsciiText) as String
+      let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
+      let bridgedText = ByteExactText(bridged)
+      let nativeText = ByteExactText(native)
+      var bridgedHasher = Hasher()
+      var nativeHasher = Hasher()
+      bridgedText.hash(into: &bridgedHasher)
+      nativeText.hash(into: &nativeHasher)
+      let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
+        RemoteVStack {
+          RemoteText(bridged)
+          RemoteText(native)
+        }
+      }
+      let nonAsciiBytes = Array(Self.nonAsciiText.utf8)
+
+      #expect(bridgedText == nativeText)
+      #expect(bridgedHasher.finalize() == nativeHasher.finalize())
+      #expect(try textDataBytes(operations(document)).filter { $0 == nonAsciiBytes }.count == 1)
+    #endif
+  }
+
+  private static let nonAsciiText = "caf\u{E9} \u{1F600}"
 
   @Test func floatsWithTheSameNaNBitsAreEqualAndHashEqual() {
     let first = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
@@ -239,25 +276,35 @@ import Testing
   /// Records the largest `malloc` made by the calling thread through libmalloc's `malloc_logger`
   /// hook (`malloc/malloc_private.h`), which sees every allocation, even one freed at once.
   private enum AllocationRecorder {
+    typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+
+    /// Event flags of libmalloc `malloc.c` (`stack_logging.h`): an allocate, a deallocate, and a
+    /// realloc, which is both.
     fileprivate static let allocationFlag: UInt32 = 2
+    fileprivate static let deallocationFlag: UInt32 = 4
     nonisolated(unsafe) fileprivate static var recordingThread: pthread_t?
+    nonisolated(unsafe) fileprivate static var previousLogger: Logger?
     nonisolated(unsafe) fileprivate static var largest = 0
 
     static func largestAllocation(during body: () -> Void) throws -> Int {
-      typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
       let hook = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger"))
       let slot = hook.assumingMemoryBound(to: Logger?.self)
+      let previous = slot.pointee
+      defer { slot.pointee = previous }
+      previousLogger = previous
       largest = 0
       recordingThread = pthread_self()
-      slot.pointee = { type, _, size, _, _, _ in
+      slot.pointee = { type, first, second, third, result, frames in
         if type & AllocationRecorder.allocationFlag != 0,
           pthread_equal(pthread_self(), AllocationRecorder.recordingThread) != 0
         {
+          // A realloc carries the old pointer second and the new size third.
+          let size = type & AllocationRecorder.deallocationFlag != 0 ? third : second
           AllocationRecorder.largest = max(AllocationRecorder.largest, Int(size))
         }
+        AllocationRecorder.previousLogger?(type, first, second, third, result, frames)
       }
       body()
-      slot.pointee = nil
       return largest
     }
   }
