@@ -155,26 +155,16 @@ import Testing
         RemoteText("\(RemoteFloat(-0.0), decimals: 1)")
       }
     }
-    let allOperations = try operations(document)
-    let formattedZeroOperations = allOperations.compactMap { operation -> TextFromFloat? in
+    let formattedZeroOperations = try operations(document).compactMap { operation in
       if case .textFromFloat(let formatted) = operation { formatted } else { nil }
-    }
-    let constantBitsByID = Dictionary(
-      uniqueKeysWithValues: allOperations.compactMap { operation -> (Int32, UInt32)? in
-        if case .floatConstant(let constant) = operation {
-          (constant.id, constant.value.bitPattern)
-        } else {
-          nil
-        }
-      })
-    let readConstantBits = formattedZeroOperations.map {
-      constantBitsByID[IdEncoding.idFromNanBits(Int32(bitPattern: $0.value.bitPattern))]
     }
 
     #expect(
       try open(document).allNodeTexts() == [Self.zeroWithOneDecimal, Self.zeroWithOneDecimal])
     #expect(formattedZeroOperations.count == 2)
-    #expect(readConstantBits == [Float(0.0).bitPattern, Float(-0.0).bitPattern])
+    #expect(
+      formattedZeroOperations.map(\.value.bitPattern)
+        == [Float(0.0).bitPattern, Float(-0.0).bitPattern])
   }
 
   @Test func canonicallyEqualTextsWithDifferentBytesAreTwoTextsEachPlayedAsWritten() throws {
