@@ -82,8 +82,8 @@
       "title": "3D operations in the core profile",
       "golds": "`matrix_3d_pipeline_operations`",
       "asserts": "3D operations (opcodes 110–116) in the core profile.",
-      "androidx": "Rejects opcode 110.",
-      "proposal": "Move it to the extended profile. (Its failures are already §1's: the document is TypeScript-written.)"
+      "androidx": "The original JVM run rejected opcode 110. Alpha26 plays the regenerated document with PROFILE_EXPERIMENTAL.",
+      "proposal": "Declare the experimental profile requirement or move it to extended. The CMP harness opts into the 3D extension (§3)."
     },
     {
       "id": "pb-4",
@@ -462,16 +462,16 @@
       "title": "Mid-flight geometry differs from the recorded samples",
       "golds": "`lean_animated_decorators`, `lean_state_transition_*`, `lean_depth3_tree_anim`, `lean_animation_geom`, `lean_easing_*`, `animation_state_*`, `animation_measure_transition`",
       "why": "remote-core animates a component's measured size and position between layouts (`AnimateMeasure`).",
-      "status": "Open for other cases. In CMP, exact timing cleared 354 of 548 float failures in lean_animation_geom and lean_state_transition_{first,multi}. The remaining 194 reflect integer layout. See §20 for the replay and separate final hidden-slot checks."
+      "status": "Open for other cases. In CMP, exact timing cleared 354 of 548 float failures in lean_animation_geom and lean_state_transition_{first,multi}. The remaining 194 reflect integer layout. See §20 for the replay and final hidden slots. Bounce and overshoot differ only by whole-pixel placement and measurement (§28)."
     },
     {
       "id": "gap-cmp-presence",
       "kind": "gap",
       "players": ["cmp"],
       "title": "Presence timing",
-      "golds": "`lean_custom_visibility_seq` (30 checks)",
-      "why": "What remains is the sibling's position while a GONE exit closes its space, which is bounds animation.",
-      "status": "Fixed in #1261, except the bounds part (#1068)"
+      "golds": "`lean_custom_visibility_seq` (30 sibling checks)",
+      "why": "A sibling with animation ID 0 followed the disappearing component as its space shrank. It now snaps to its own lookahead position (§11).",
+      "status": "Fixed. The presence fix in #1261 and sibling placement correction together pass all 264 checks."
     },
     {
       "id": "gap-appkit-visibility",
@@ -504,10 +504,10 @@
       "id": "gap-cmp-3d",
       "kind": "gap",
       "players": ["cmp"],
-      "title": "The 3D module is not installed in the lane",
+      "title": "3D operations require an opt-in extension",
       "golds": "`matrix_3d_pipeline_operations`",
-      "why": "Opcode 110 is refused. alpha26 plays it under the experimental profile.",
-      "status": "Open"
+      "why": "The CMP harness registers the 3D codecs and uses the same extension during playback (§3).",
+      "status": "Fixed. Both the original and regenerated pipeline checks pass."
     },
     {
       "id": "gap-appkit-probes",

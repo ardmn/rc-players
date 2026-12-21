@@ -722,6 +722,32 @@ class RcDocumentCodecTest {
   }
 
   @Test
+  fun floatExpressionLimitAppliesToEachExpressionIndependently() {
+    val header = RcHeader(RcVersion(1, 0, 0), modern = false)
+    val words = List(32) { RcFloatWord.literal(it.toFloat()) }
+    val document =
+      RcDocument(
+        header,
+        listOf(RcFloatExpression(42, words, null), RcFloatExpression(43, words, null)),
+      )
+    assertEquals(document, RcDocumentCodec.decode(RcDocumentCodec.encode(document)))
+
+    // The original comprehensive RPN gold declares 43 words in a single expression.
+    val prefix = RcDocumentCodec.encode(RcDocument(header, emptyList()))
+    for (count in listOf(33, 43)) {
+      val writer = RcWireWriter()
+      writer.writeU8(RcOpcodes.ANIMATED_FLOAT)
+      writer.writeInt(42)
+      writer.writeInt(count)
+      val failure =
+        assertFailsWith<RcWireException> {
+          RcDocumentCodec.decode(prefix + writer.toByteArray())
+        }
+      assertEquals("expression.count", failure.fieldName)
+    }
+  }
+
+  @Test
   fun pathWordLimitFailsBeforeAllocating() {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))

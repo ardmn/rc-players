@@ -34,11 +34,13 @@ import ee.schimke.composeai.rcconformance.runner.ConformanceSession
 import ee.schimke.composeai.rcconformance.runner.Observation
 import ee.schimke.composeai.rcconformance.runner.UnsupportedStepKind
 import ee.schimke.composeai.rcconformance.runner.toRgba
+import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.LocalRcAhemTextMetrics
 import ee.schimke.composeai.rcplayer.compose.LocalRcAnimationClock
 import ee.schimke.composeai.rcplayer.compose.LocalRcDrawObserver
 import ee.schimke.composeai.rcplayer.compose.LocalRcInspection
 import ee.schimke.composeai.rcplayer.compose.LocalRcLayoutAnimations
+import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcAccessibilityOnlyClickKey
 import ee.schimke.composeai.rcplayer.compose.RcBranch
@@ -49,11 +51,13 @@ import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcContentInsetKey
 import ee.schimke.composeai.rcplayer.compose.RcDocumentStateKey
 import ee.schimke.composeai.rcplayer.compose.RcDrawObserver
+import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcPressBoundsKey
 import ee.schimke.composeai.rcplayer.compose.RcScrollOffsetKey
 import ee.schimke.composeai.rcplayer.compose.RcTextRun
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
@@ -81,6 +85,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
+import ee.schimke.composeai.rcplayer.threed.Rc3DExtension
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -208,14 +213,21 @@ private fun surfaceSize(gold: Gold): IntSize {
 // `scene` is internal compose-ui API. That is acceptable in a measurement harness pinned to one
 // Compose version: if it moves, this lane fails to compile rather than silently measuring something
 // else.
-@OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
+@OptIn(
+  ExperimentalTestApi::class,
+  InternalComposeUiApi::class,
+  ExperimentalRcPlayerApi::class,
+  ExperimentalRcWireExtension::class,
+)
 private class CmpSession(
   private val test: SkikoComposeUiTest,
   private val gold: Gold,
   typefaces: RcTypefaceLoader,
 ) : ConformanceSession {
 
-  private val document: RcDocument = RcDocumentCodec.decode(gold.documentBytes())
+  // Opt in here only. The default player keeps draft opcodes out of its core registry.
+  private val extensions = RcPlayerExtensions(Rc3DExtension())
+  private val document: RcDocument = RcDocumentCodec.decode(gold.documentBytes(), extensions.wire)
 
   /**
    * The document after linking, which is also after macro and loop *expansion*.
@@ -350,6 +362,7 @@ private class CmpSession(
     test.setContent {
       CompositionLocalProvider(
         LocalRcInspection provides true,
+        LocalRcPlayerExtensions provides extensions,
         // Per gold: the closed-form model and a real text stack agree on a single-line run and
         // disagree on line breaking (§2.3), so a gold measured with the real stack must not be
         // replayed through the model.
@@ -1220,10 +1233,12 @@ private class CmpSession(
     // The header is opcode 0 on the wire, like any other operation; this model keeps it in
     // `RcDocument.header` instead of the operation list, which is also why `ops:count` adds one.
     listOf(listOf(HEADER_CLASS_NAME)) +
-      document.operations.mapNotNull { operation ->
-        RcOperationInventory.byOpcode[operation.opcode]?.let {
-          listOfNotNull(it.androidxClassName, it.stableName).distinct()
-        }
+      document.operations.map { operation ->
+        val entry = RcOperationInventory.byOpcode[operation.opcode]
+        // The inventory derives DefineMesh3d from the opcode. The installed codec
+        // declares DefineMesh3D. Count a shared name such as VectorExpression only once.
+        val extensionName = extensions.wire.codec(operation.opcode)?.spec?.name
+        listOfNotNull(entry?.androidxClassName, entry?.stableName, extensionName).distinct()
       }
 
   /**

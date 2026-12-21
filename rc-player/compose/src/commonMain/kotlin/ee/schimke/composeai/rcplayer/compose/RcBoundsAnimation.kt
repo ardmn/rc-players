@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
@@ -77,7 +78,26 @@ internal fun RegisterLayoutAnimation(key: Any, running: () -> Boolean) {
 internal fun Modifier.animateRcBounds(
   lookaheadScope: LookaheadScope,
   spec: RcAnimationSpec,
-): Modifier = if (!spec.isEnabled) this else this.then(RcAnimateBoundsElement(lookaheadScope, spec))
+): Modifier {
+  if (spec.isEnabled) return then(RcAnimateBoundsElement(lookaheadScope, spec))
+  // A disabled animation still has a destination. A row or column may place this child
+  // after a sibling whose space is shrinking. Snap to the final position immediately,
+  // leaving the sibling free to finish its own exit.
+  return layout { measurable, constraints ->
+    val child = measurable.measure(constraints)
+    val lookingAhead = isLookingAhead
+    layout(child.width, child.height) {
+      val here = if (lookingAhead) null else coordinates
+      val parent = here?.parentLayoutCoordinates
+      if (parent == null) {
+        child.place(0, 0)
+      } else {
+        val target = with(lookaheadScope) { parent.localLookaheadPositionOf(here).round() }
+        child.place(target - parent.localPositionOf(here, Offset.Zero).round())
+      }
+    }
+  }
+}
 
 private data class RcAnimateBoundsElement(
   val lookaheadScope: LookaheadScope,

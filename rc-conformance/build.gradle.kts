@@ -41,6 +41,7 @@ dependencies {
 
   implementation(libs.kotlinx.serialization.json)
 
+  testImplementation(project(":rc-player-3d"))
   testImplementation(libs.junit)
   testImplementation(kotlin("test"))
   // The Compose test API drives a player the same way on every Compose target — `runComposeUiTest`

@@ -99,8 +99,8 @@ What the regenerated golds leave as real gaps in our players:
   reads 206, five applications rather than two. How many paint passes a frame makes is not
   specified, so this gold is sensitive to it; we leave the expectation as AndroidX recorded it.
   The native AppKit player applies it once (42).
-* **The CMP lane cannot play the 3D gold** (see §3): alpha26 plays it, so it is a gap against
-  AndroidX rather than a TypeScript expectation. Neither can native AppKit.
+* **The CMP lane lacked the 3D extension in this run.** See §3 for the subsequent replay.
+  Native AppKit also failed the regenerated gold.
 * **Native AppKit reports `PROBE_NOT_IMPLEMENTED`** for the valid documents of
   `canvas_draw_bitmap_and_offscreen` (`DrawToBitmap`), `expr_rpn_comprehensive_float_operators`,
   both `loom_macro_*` golds (`PatternArgument` / `PatternBlock` as AndroidX writes them), the 3D
@@ -110,6 +110,10 @@ What the regenerated golds leave as real gaps in our players:
 `generate-expanded-corpus.mjs` wrote 104 golds in all. The other 84 were not regenerated: nothing
 has shown their documents to be invalid on AndroidX's wire, but their expectations have the same
 TypeScript provenance.
+
+A later CMP replay of both RPN documents confirmed the 32-word boundary. Patch set 9
+still fails at byte 42 on the declared count of 43. The two chained expressions from
+`55f4e192` pass. Keep the limit per expression and fix the source document upstream.
 
 ## 2. `ops:*` never says which operation names it asserts, and the corpus uses three sets
 
@@ -123,45 +127,50 @@ vocabulary those names come from. The golds use three:
 * **AndroidX's constant-derived name, where the class differs**: the eight `semantics_*` golds assert
   `AccessibilitySemantics`. Opcode 250's class is `CoreSemantics`, and `AccessibilitySemantics` is
   only an interface.
-* **Names only the TypeScript player uses**, in seven golds: `TouchDownModifier`, `TouchUpModifier`,
-  `TouchCancelModifier`, `RippleModifier`, `DrawContentModifier`, `DimensionConstraintsModifier`,
+* **Names found only on the TypeScript side of the original registry**, in seven golds:
+  `TouchDownModifier`, `TouchUpModifier`, `TouchCancelModifier`,
+  `RippleModifier`, `DrawContentModifier`, `DimensionConstraintsModifier`,
   `CanvasOperationsOp`, `ParticlesCompareOp`, `Matrix3DOp` and the other 3D names, and
   `DrawTextOnCircleStub`. The `Stub` suffix makes it plain that this is an implementation detail
   leaking into a cross-player assertion.
 
-Of 87 distinct names the corpus asserts, 67 are AndroidX class names and 16 exist only in the
-TypeScript player. More than half of all opcodes (90 of the 172 in our manifest) have a class name
-that differs from their constant.
+Of 87 distinct names the corpus asserts, 67 are AndroidX class names and 16 appeared only on the
+TypeScript side of that registry. The 3D names also occur in later AndroidX releases (§3).
+Of the 172 opcodes in our manifest, 90 have a class name that differs from their constant.
 
 This lane now reports both AndroidX names for each operation (see `CmpEngine.censusNames`). That
-brought 44 golds from failing to passing, and nothing regressed. The TypeScript-only names are left
-failing on purpose.
+brought 44 golds from failing to passing, and nothing regressed. The lane also reports installed
+extension names (§3). Other names still require a definition in the spec.
 
 **Ask:** state that `ops:*` and `records:components` use AndroidX's concrete class simple name, which
 is `androidJavaClass` in `operations-registry.json`, and regenerate the seven golds.
 **Settled by:** a stated vocabulary.
 
 On `agent/regen-androidx-golds` every `ops:*` name is now a remote-core alpha26 class name: the
-TypeScript-only names went with the regenerated documents in §1, and the eight `semantics_*` golds
-assert `CoreSemantics` rather than `AccessibilitySemantics`. All eight still pass on CMP and GPUI.
+remaining TypeScript-only names went with the regenerated documents in §1, and the eight
+`semantics_*` golds assert `CoreSemantics` rather than `AccessibilitySemantics`. All eight still pass on CMP and GPUI.
 `records:components` needed no change.
 
-## 3. `matrix_3d_pipeline_operations` is in the core profile but tests a TypeScript extension
+## 3. The 3D pipeline needs an experimental player profile
 
-It asserts `DefineMesh3D`, `SetCamera3D`, `Matrix3DOp`, `DrawMesh3D`, `Paint3DState`, `SetLights3D`
-and `VectorExpression`. The corpus's own `operations-registry.json` counts those opcodes under
-`playerExtension3d` and not as AndroidX operations. AndroidX's JVM player errors with
-`Unknown operation encountered 110`.
+Patch set 9 lists `matrix_3d_pipeline_operations` under `core`. Its registry groups opcodes
+110–116 under `playerExtension3d`. The original AndroidX JVM run stopped at opcode 110.
+AndroidX alpha26 can play them with `PROFILE_EXPERIMENTAL`, as the regenerated document
+from `RemoteComposeWriter3D` demonstrates. A core result alone does not tell readers
+whether the host installed those operations.
 
-**Ask:** move it to the `extended` profile, or drop it.
+**Decision.** The CMP conformance harness opts into [the 3D extension](RC_3D_EXTENSION.md)
+for both decoding and playback. Ordinary hosts still opt in separately. The operation
+census accepts the name declared by each installed codec (`DefineMesh3D`) alongside
+the inventory spelling (`DefineMesh3d`), counting each distinct name once per operation.
 
-The CMP player can now decode and draw these operations with the opt-in `:rc-player-3d`
-extension ([`RC_3D_EXTENSION.md`](RC_3D_EXTENSION.md)). The conformance lane does not install it,
-so the gold still fails there, which is the right result for the core profile.
+The original and [regenerated](https://github.com/yschimke/rc-players/tree/55f4e192f1e09617f84a12354f4c171ab2dfe224)
+documents both pass with that configuration. They check operation presence and a float
+constant of 113. Neither checks rendered pixels. The harness test also reads a computed
+`VectorExpression` value to verify that the extension runs.
 
-Correction: remote-core alpha26 does play these opcodes when the document carries
-`PROFILE_EXPERIMENTAL`. The regenerated gold (written by `RemoteComposeWriter3D`) is recorded that
-way, so the CMP lane's error is a gap against AndroidX, not only a profile question.
+**Ask.** Identify the experimental profile requirement in the corpus or move this gold to
+`extended`. Keep the historical comparison in §1 tied to the original player configuration.
 
 ## 4. `expr_integer_bitwise_ops` has no expressions in it
 
@@ -261,6 +270,23 @@ the animation the document asks for.
 
 **Ask:** make mid-transition layout checks advisory, or record them from a clock that advances 1/60 s
 per frame.
+
+### A sibling with motion disabled during a GONE exit
+
+At `f0bc52db`, all 30 failures in `lean_custom_visibility_seq` were sibling positions.
+In the first column, a 64 px box exits over 600 ms. The sibling has animation ID 0.
+At 300 ms into the exit (`t_1300`), the exit function correctly reports progress 0.5.
+The column still allocates 32 px and CMP reported `ce0_sy = 32`. The gold expects 0.
+
+Skipping the bounds modifier made the sibling follow the column's intermediate placement.
+With animation disabled it should take its final position as soon as the destination
+changes. CMP now places it at the lookahead position relative to its parent. The exiting
+box can still paint at full size, and a sibling with motion enabled keeps its own curve.
+A BEFORE exit holds space until its exit finishes, so its destination changes later.
+The patch set 9 replay passes all 264 checks in this fixture. The [before](../../renders/cmp-disabled-sibling/before.png)
+and [after](../../renders/cmp-disabled-sibling/after.png) strips show the equivalent row
+at the start, midpoint and end of a fade. The blue sibling moves immediately and the
+red box fades in place.
 
 ## 12. Value checks that read back the document's own constant
 
@@ -675,6 +701,12 @@ with tolerance 0.02. CMP placed it at 38. In that fixture, `lean_collapsible_col
 `lean_density_2_0`, both `lean_linear_column_*` and both `lean_linear_row_*` fixtures, every
 difference was a tree coordinate or size within half a pixel. Rounding at more than one
 boundary can accumulate. The two `lean_flow_*` fixtures reached a full pixel.
+
+On the same patch set at `f0bc52db`, `lean_easing_bounce` failed 17 tree checks (891
+property differences) and `lean_easing_overshoot` failed 15 (794 differences). All 1,685
+were x, y, width or height within half a pixel. These samples give no reason to change
+either easing curve. Compare individual properties before treating a failed tree as a
+motion bug.
 
 Keep the gold's tolerance and report raw differences. The optional `acc-cmp-pixels` filter
 in [the site data](conformance-pushback.json) records the platform decision. Revisit a
