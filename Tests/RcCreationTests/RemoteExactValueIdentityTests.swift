@@ -44,6 +44,9 @@ import Testing
   private static let bytesPerKilobyte = 1_024
   private static let megabyte = bytesPerKilobyte * bytesPerKilobyte
 
+  /// Same length and first byte, different last byte.
+  private static let textEndingInA = "xa"
+  private static let textEndingInB = "xb"
   private static let nonAsciiText = "caf\u{E9} \u{1F600}"
 
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
@@ -129,6 +132,14 @@ import Testing
 
     #expect(composed != decomposed)
     #expect(Set([composed, decomposed]).count == 2)
+  }
+
+  @Test func textsWithTheSameLengthAndFirstByteButADifferentLaterByteAreDifferent() {
+    let endingInA = ByteExactText(Self.textEndingInA)
+    let endingInB = ByteExactText(Self.textEndingInB)
+
+    #expect(endingInA != endingInB)
+    #expect(Set([endingInA, endingInB]).count == 2)
   }
 
   @Test func setTextActionsWithDifferentBytesWriteTwoTextsEachWrittenAsGiven() throws {
