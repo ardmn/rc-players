@@ -135,6 +135,10 @@ public final class ee/schimke/composeai/rcplayer/edit/RcEmbedBitmapsKt {
 	public static final fun getBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Ljava/util/List;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcFlattenGraphicsLayersKt {
+	public static final fun flattenGraphicsLayers (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcForDisplayKt {
 	public static final fun forDisplay (Lee/schimke/composeai/rcplayer/protocol/RcDocument;FFLjava/util/Set;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static synthetic fun forDisplay$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;FFLjava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
@@ -603,5 +607,9 @@ public final class ee/schimke/composeai/rcplayer/edit/RcUnsupportedOperations$Co
 
 public final class ee/schimke/composeai/rcplayer/edit/RcWithoutDefaultAnimationsKt {
 	public static final fun withoutDefaultAnimations (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcWithoutExpressionAnimationsKt {
+	public static final fun withoutExpressionAnimations (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 }
 
