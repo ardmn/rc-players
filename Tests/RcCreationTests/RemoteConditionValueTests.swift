@@ -331,6 +331,26 @@ import Testing
     }
   }
 
+  @Test(arguments: hostInts)
+  func anIntEqualToItselfIsFoldedToTrueWithoutAnExpression(hostX: Int) throws {
+    let session = try session(showing: x == x)
+
+    apply([.integer(intX.name, hostX)], to: session)
+
+    #expect(!session.declaredNames.contains(intX.name))
+    #expect(try shownTexts(session) == expectedTexts(true), "x=\(hostX)")
+  }
+
+  @Test(arguments: hostInts)
+  func anIntNotEqualToItselfIsFoldedToFalseWithoutAnExpression(hostX: Int) throws {
+    let session = try session(showing: x != x)
+
+    apply([.integer(intX.name, hostX)], to: session)
+
+    #expect(!session.declaredNames.contains(intX.name))
+    #expect(try shownTexts(session) == expectedTexts(false), "x=\(hostX)")
+  }
+
   @Test(arguments: intRules)
   func aNegatedIntComparisonIsTheNegationOfItsExactValue(rule: IntRule) throws {
     let session = try session(showing: !rule.build(x, y))
