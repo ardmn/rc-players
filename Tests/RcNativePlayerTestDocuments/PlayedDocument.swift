@@ -7,16 +7,37 @@ public enum PlayedDocument {
   /// after every button a person can see is tapped, after the host writes `hostBool` to 1 and to
   /// 0, and after the buttons are tapped again.
   public static func observations(of document: Data, hostBool: String) throws -> [[String]] {
+    try play(document, hostBool: hostBool) { session, shown, isHostWriteAccepted in
+      shown.compactMap(\.text?.value)
+        + shown.compactMap { $0.accessibility?.stateDescription }
+        + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
+        + (isHostWriteAccepted.map { ["host write accepted: \($0)"] } ?? [])
+    }
+  }
+
+  /// The values written once the same journey as `observations` has played, by name.
+  @_spi(RemoteComposeController)
+  public static func writtenValues(of document: Data, hostBool: String) throws
+    -> [String: NativeSwiftNamedValue]
+  {
+    let finalWrites = try play(document, hostBool: hostBool) { session, _, _ in
+      session.writtenNamedValues()
+    }.last
+    return Dictionary(
+      (finalWrites ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { _, latest in latest })
+  }
+
+  private static func play<Observation>(
+    _ document: Data, hostBool: String,
+    observe: (NativeSwiftDocumentSession, [NativeSwiftNodeSnapshot], Bool?) -> Observation
+  ) throws -> [Observation] {
     let session = try NativeSwiftDocumentSession.open(data: document)
     func seenNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
       [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible].contains(node.visibility)
         ? [] : [node] + node.children.flatMap(seenNodes)
     }
-    func observation() throws -> [String] {
-      let shown = try seenNodes(session.snapshot().root)
-      return shown.compactMap(\.text?.value)
-        + shown.compactMap { $0.accessibility?.stateDescription }
-        + session.writtenNamedValues().map { "\($0.name)=\($0.value)" }
+    func observation(isHostWriteAccepted: Bool? = nil) throws -> Observation {
+      observe(session, try seenNodes(session.snapshot().root), isHostWriteAccepted)
     }
     func tapEveryButton() throws {
       for button in try seenNodes(session.snapshot().root) where button.isClickable {
@@ -28,7 +49,7 @@ public enum PlayedDocument {
     observed.append(try observation())
     for hostValue in [1, 0] {
       let isAccepted = session.setInteger(hostValue, for: hostBool)
-      observed.append(try observation() + ["host write accepted: \(isAccepted)"])
+      observed.append(try observation(isHostWriteAccepted: isAccepted))
     }
     try tapEveryButton()
     observed.append(try observation())

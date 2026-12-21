@@ -1,6 +1,7 @@
 import Foundation
 import RcCreation
-import RcNativePlayerTestDocuments
+@_spi(RemoteComposeController) import RcNativePlayerCore
+@_spi(RemoteComposeController) import RcNativePlayerTestDocuments
 import Testing
 
 /// Documents without a Bool read or a toggle encode to main's bytes (e8002caa8), the constant
@@ -35,24 +36,35 @@ import Testing
   }
 
   /// Any value but the counter's default 0, so a tap that happened would show as a write.
-  private static let hiddenButtonWrittenValue = 4
+  private static let buttonWrittenValue = 4
 
-  @Test func playedJourneySkipsAnInvisibleContainer() throws {
-    let hiddenButtonTapCount = RemoteVariable("hiddenButtonTapCount", default: 0)
+  private static let tapCountName = "hiddenButtonTapCount"
+
+  private static func writtenValues(containerVisibility: RemoteVisibility) throws
+    -> [String: NativeSwiftNamedValue]
+  {
+    let tapCount = RemoteVariable(tapCountName, default: 0)
     let document = try RemoteDocument(width: 360, height: 200) {
       RemoteVStack {
         RemoteButton(
           "Hidden button",
-          action: RemoteBinding(hiddenButtonTapCount)
-            .set(to: RemoteInt(Self.hiddenButtonWrittenValue)))
-      }.visibility(.invisible)
+          action: RemoteBinding(tapCount).set(to: RemoteInt(Self.buttonWrittenValue)))
+      }.visibility(containerVisibility)
     }.encode()
-
-    let observed = try PlayedDocument.observations(
+    return try PlayedDocument.writtenValues(
       of: Data(document), hostBool: MainDocument.hostBool)
+  }
 
-    #expect(!observed.joined().contains { $0.contains("Hidden") })
-    #expect(!observed.joined().contains("hiddenButtonTapCount=\(Self.hiddenButtonWrittenValue)"))
+  @Test func playedJourneySkipsAnInvisibleContainer() throws {
+    let writes = try Self.writtenValues(containerVisibility: .invisible)
+
+    #expect(writes[Self.tapCountName] == nil)
+  }
+
+  @Test func playedJourneyTapsAVisibleButtonWritingTheSameCounter() throws {
+    let writes = try Self.writtenValues(containerVisibility: .visible)
+
+    #expect(writes[Self.tapCountName] == .integer(Self.buttonWrittenValue))
   }
 }
 

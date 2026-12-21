@@ -1,7 +1,8 @@
 import Foundation
 import RcCreation
 import RcCreationAppleUI
-import RcNativePlayerTestDocuments
+@_spi(RemoteComposeController) import RcNativePlayerCore
+@_spi(RemoteComposeController) import RcNativePlayerTestDocuments
 import Testing
 
 /// A child that shows a titled switch for a value its owner passes.
@@ -235,24 +236,35 @@ extension RemoteToggle: TitledToggle {}
   }
 
   /// Any value but the counter's default 0, so a tap that happened would show as a write.
-  private static let hiddenButtonWrittenValue = 4
+  private static let buttonWrittenValue = 4
 
-  @Test func playedJourneySkipsAnInvisibleContainer() throws {
-    let hiddenButtonTapCount = RemoteVariable("hiddenButtonTapCount", default: 0)
+  private static let tapCountName = "hiddenButtonTapCount"
+
+  private static func writtenValues(containerVisibility: RemoteVisibility) throws
+    -> [String: NativeSwiftNamedValue]
+  {
+    let tapCount = RemoteVariable(tapCountName, default: 0)
     let document = try Self.document {
       RemoteVStack {
         RemoteToggle("Hidden toggle", isOn: Self.flag)
         RemoteButton(
           "Hidden button",
-          action: RemoteBinding(hiddenButtonTapCount)
-            .set(to: RemoteInt(Self.hiddenButtonWrittenValue)))
-      }.visibility(.invisible)
+          action: RemoteBinding(tapCount).set(to: RemoteInt(Self.buttonWrittenValue)))
+      }.visibility(containerVisibility)
     }
+    return try PlayedDocument.writtenValues(of: document, hostBool: Self.flag.name)
+  }
 
-    let observed = try PlayedDocument.observations(of: document, hostBool: Self.flag.name)
+  @Test func playedJourneySkipsAnInvisibleContainer() throws {
+    let writes = try Self.writtenValues(containerVisibility: .invisible)
 
-    #expect(!observed.joined().contains { $0.contains("Hidden") })
-    #expect(!observed.joined().contains("hiddenButtonTapCount=\(Self.hiddenButtonWrittenValue)"))
+    #expect(writes[Self.tapCountName] == nil)
+  }
+
+  @Test func playedJourneyTapsAVisibleButtonWritingTheSameCounter() throws {
+    let writes = try Self.writtenValues(containerVisibility: .visible)
+
+    #expect(writes[Self.tapCountName] == .integer(Self.buttonWrittenValue))
   }
 
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each
