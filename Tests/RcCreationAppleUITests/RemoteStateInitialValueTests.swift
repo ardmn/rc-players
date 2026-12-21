@@ -486,11 +486,13 @@
       var result: Result<Output, any Error>?
     }
 
+    private static let bytesPerKiB = 1_024
+    private static let bytesPerMiB = 1_024 * bytesPerKiB
     /// Holds the deep trees while they are built and released: 64 MiB.
-    private static let largeStackBytes = 64 << 20
+    private static let largeStackBytes = 64 * bytesPerMiB
     /// The stack the compared or folded sums run on: 512 KiB, where a recursive `==` of the nodes
     /// overflows at about 650 terms in Debug (measured with `sum == sum`).
-    private static let smallStackBytes = 512 << 10
+    private static let smallStackBytes = 512 * bytesPerKiB
     /// Far past what a recursive `==` of the nodes survives on `smallStackBytes`, in Debug,
     /// Release and under sanitizers alike.
     private static let termCountBeyondRecursiveEquality = 20_000
