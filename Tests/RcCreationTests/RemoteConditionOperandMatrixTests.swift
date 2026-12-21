@@ -107,16 +107,27 @@ import Testing
     rule: IntRule, sides: Sides<IntOperand>
   ) throws {
     let (left, right) = (sides.left, sides.right)
-    if left.isFoldedIn64Bits || right.isFoldedIn64Bits {
-      // Some pairs hold in 64 bits too, so the issue need not show in every one.
-      withKnownIssue(
-        "creation folds Int constants in 64 bits; tracked separately", isIntermittent: true
-      ) {
+    let isFoldedDifferently = Self.hostInts.contains { hostInt in
+      holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
+        != holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: false)
+    }
+    if isFoldedDifferently {
+      withKnownIssue("creation folds Int constants in 64 bits; tracked separately") {
         try expectIntComparison(rule: rule, left: left, right: right)
       }
     } else {
       try expectIntComparison(rule: rule, left: left, right: right)
     }
+  }
+
+  /// The rule over the operands' values; a folded product is wrapped to 32 bits or kept in 64.
+  private func holds(
+    _ rule: IntRule, _ left: IntOperand, _ right: IntOperand, hostInt: Int, wrapsTo32Bits: Bool
+  ) -> Bool {
+    func value(_ operand: IntOperand) -> Int64 {
+      operand.isFoldedIn64Bits && !wrapsTo32Bits ? Self.beyondInt32 : operand.operandValue(hostInt)
+    }
+    return rule.holds(value(left), value(right))
   }
 
   private func expectIntComparison(rule: IntRule, left: IntOperand, right: IntOperand) throws {
@@ -140,7 +151,7 @@ import Testing
 
     for hostInt in Self.hostInts {
       try hosted.write(.integer(Self.intVariable.name, hostInt))
-      let expected = rule.holds(left.operandValue(hostInt), right.operandValue(hostInt))
+      let expected = holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
       #expect(
         try hosted.shown() == hosted.texts(whenTrue: expected),
         "\(left.name) \(rule.name) \(right.name) with host \(hostInt)")
