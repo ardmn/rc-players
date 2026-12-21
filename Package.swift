@@ -118,7 +118,7 @@ var targets: [Target] = [
     dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
   // The comparison of a written document with main's, shared by the suites that pin main's bytes.
   .target(
-    name: "RcCreationTestSupport",
+    name: "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
     dependencies: ["RcWireOperations"],  // lint-ok: R13 SwiftPM target names
     path: "Tests/RcCreationTestSupport"),
   .testTarget(

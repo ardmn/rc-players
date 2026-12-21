@@ -472,11 +472,15 @@ import Testing
 
   /// AndroidX's `MAX_SAFE_FLOAT_ARRAY` (FloatRpnLowering.kt:40 at be1fd5a015b8).
   private static let androidxMaxSafeFloatArray = 30
+  /// A sum of n variables takes 2n - 1 words, so 16 take 31: one over the limit above.
+  private static let termsOverTheLimit = 16
 
-  /// Sixteen variables summed take 31 words, one over the limit above, so it is written with its
-  /// operands by id (FloatRpnLowering.kt:922).
+  /// A sum one word over the inline limit is written with its operands by id
+  /// (FloatRpnLowering.kt:922).
   @Test func aFloatExpressionOneWordOverTheInlineLimitIsSplit() throws {
-    let terms = (0..<16).map { RemoteFloat(RemoteVariable("term\($0)", default: 1.0)) }
+    let terms = (0..<Self.termsOverTheLimit).map {
+      RemoteFloat(RemoteVariable("term\($0)", default: 1.0))
+    }
     let sum = terms.dropFirst().reduce(terms[0], +)
     let document = RemoteDocument(width: 100, height: 100) {
       RemoteVStack { RemoteColor.blue.frame(width: sum, height: 20) }
