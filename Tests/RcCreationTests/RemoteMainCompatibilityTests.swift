@@ -26,7 +26,10 @@ import Testing
 
   @Test(arguments: MainDocument.all.filter(\.writesOwnBytes))
   func aDocumentWithABoolReadPlaysAsMainsDoes(_ document: MainDocument) throws {
-    guard case .base64(let mainBase64) = document.main else { return }
+    guard case .base64(let mainBase64) = document.main else {
+      Issue.record("\(document) is refused by main, so there is no main document to play")
+      return
+    }
     let main = try #require(Data(base64Encoded: mainBase64))
     let live = Data(try document.view.encode())
 
