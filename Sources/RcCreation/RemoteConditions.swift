@@ -177,7 +177,7 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   }
 
   public static func != (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
-    // A value differs from itself never (IntMathPeepholes.kt:369-381 at be1fd5a015b8).
+    // A value is never unequal to itself (IntMathPeepholes.kt:369-381 at be1fd5a015b8).
     if lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
     // 0 when equal, else 1 (IntRpnLowering.kt:811-846 at be1fd5a015b8): the magnitude of the sign
     // of `lhs xor rhs`, which is 0 only when the values are equal and exact at `Int32.min`. A 0
@@ -297,6 +297,10 @@ extension RemoteVariable where Value == Int {
 /// let isOn = RemoteVariable("wifi", default: true)
 /// RemoteText("Connected").visible(if: RemoteBool(isOn))
 /// ```
+///
+/// A condition that folds to a constant (`a && !a`, `x != x`) no longer reads its variables, so a
+/// variable nothing else reads is not declared and a host write to it returns false, as in
+/// AndroidX.
 public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   let int: RemoteInt
 

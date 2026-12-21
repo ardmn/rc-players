@@ -241,13 +241,21 @@ name.
   float `<=` or `>=` with NaN is false here, as IEEE 754 says. Against a finite constant it is
   STEP with the constant's `nextUp` (`nextDown` for `>=`), except a constant whose `nextUp` or
   `nextDown` is infinite (`greatestFiniteMagnitude`), which takes the general form; between two
-  runtime values it is `!(a > b)` and neither operand NaN (not checked for an integer's float
-  view, which cannot be NaN), each operand evaluated in both STEPs; past 32 words it is refused as
-  before. AndroidX's runtime lowering
+  runtime values it is `!(a > b)` and neither operand NaN (not checked for an operand that cannot
+  be NaN: an integer's float view), each operand evaluated in both STEPs; past 32 words it is
+  refused as before. A comparison with a NaN or infinite constant never writes that constant, as
+  the format has no such literal: it is folded by IEEE 754, or written from
+  `greatestFiniteMagnitude`. AndroidX's runtime lowering
   (`FloatRpnLowering.kt:629-631`) gives true, while its own constant fold (`RemoteFloat.kt:905`)
   gives false, so AndroidX disagrees with itself. (2) A host Bool is read as 0 or 1, which costs
-  one extra `IntegerExpression` per read of a host Bool. AndroidX reads the raw Int, so for a host
-  that writes 2 both `b` and `!b` are true there. Everything else matches AndroidX's results.
+  2 words inline (`SIGN ABS` after the variable), plus at most one `IntegerExpression` per
+  variable where an id is needed (cached). AndroidX reads the raw Int, so for a host that writes 2
+  both `b` and `!b` are true there. Everything else matches AndroidX's results.
+
+- **A fold can leave a variable undeclared.** `x != x`, `x < x`, `a && !a` and `a || !a` fold to a
+  constant, so a variable that no other reader needs is not in the document and a host write to it
+  returns false. This matches AndroidX (`IntMathPeepholes.kt:369-381`, `RemoteBoolean.kt:598-640`
+  at be1fd5a015b8).
 
 - **Constants fold.** Arithmetic on two constants is evaluated in Swift and costs the document
   nothing; adjacent constant text in an interpolation becomes one string.
