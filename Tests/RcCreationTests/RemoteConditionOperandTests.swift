@@ -13,7 +13,8 @@ import Testing
 
   /// The side of each condition marker, and the size of the button that toggles.
   private static let markerSide = RemoteFloat(10)  // lint-ok: R13 size
-  private static let buttonSize = (width: RemoteFloat(40), height: RemoteFloat(20))  // lint-ok: R13 size
+  private static let buttonWidth = RemoteFloat(40)  // lint-ok: R13 size
+  private static let buttonHeight = RemoteFloat(20)  // lint-ok: R13 size
 
   private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
     node.children.flatMap { child in child.kind == .content ? components(child) : [child] }
@@ -43,7 +44,7 @@ import Testing
         RemoteColor.green.frame(width: Self.markerSide, height: Self.markerSide)
           .visible(if: RemoteBool(isOn))
         RemoteColor.red.frame(width: Self.markerSide, height: Self.markerSide).visible(if: !isOn)
-        RemoteColor.blue.frame(width: Self.buttonSize.width, height: Self.buttonSize.height)
+        RemoteColor.blue.frame(width: Self.buttonWidth, height: Self.buttonHeight)
           .onTapGesture(.toggle(isOn))
       }
     }
@@ -75,7 +76,7 @@ import Testing
             if: isOn && RemoteBool(flag))
           RemoteColor.purple.frame(width: Self.markerSide, height: Self.markerSide).visible(
             if: isOn || RemoteBool(flag))
-          RemoteColor.blue.frame(width: Self.buttonSize.width, height: Self.buttonSize.height)
+          RemoteColor.blue.frame(width: Self.buttonWidth, height: Self.buttonHeight)
             .onTapGesture($isOn.toggle())
         }
       }
