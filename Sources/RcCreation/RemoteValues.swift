@@ -63,9 +63,10 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 /// Literals convert, so `.frame(width: 48)` takes a constant and `.frame(width: progress * 328)`
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
 ///
-/// Constants are equal by bits, as AndroidX's `RemoteConstantCacheKey` dedups them
-/// (`RemoteFloat.kt:1453` at be1fd5a015b8): `0` and `-0` differ (zero shortcut, `:1520-1526`);
-/// two NaNs are equal when their bits are. Variables are equal by name, defaults by value.
+/// Constants are equal by bits, so `0` and `-0` differ and two NaNs are equal when their bits are.
+/// AndroidX dedups constants by `RemoteConstantCacheKey` (`RemoteFloat.kt:1453`) and keeps NaN out
+/// of them (`RemoteFloat.kt:223-225`, `RemoteStateCacheKey.kt:572-575`, at be1fd5a015b8).
+/// Variables are equal by name, defaults by value.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
@@ -463,7 +464,7 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
     }
   }
 
-  /// Compares eight bytes at a time (false if the lengths differ): at 1 MB `elementsEqual` is 2.4x
+  /// Compares a word at a time (false if the lengths differ): at 1 MB `elementsEqual` is 2.4x
   /// slower on the buffers and 4.2x on the UTF-8 view.
   private static func wordsAndTailEqual(
     _ lhs: UnsafeBufferPointer<UInt8>, _ rhs: UnsafeBufferPointer<UInt8>
@@ -471,12 +472,13 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
     guard lhs.count == rhs.count else { return false }
     let lhsRaw = UnsafeRawBufferPointer(lhs)
     let rhsRaw = UnsafeRawBufferPointer(rhs)
-    let wordCount = lhsRaw.count / 8
+    let wordSize = MemoryLayout<UInt64>.size
+    let wordCount = lhsRaw.count / wordSize
     for chunkIndex in 0..<wordCount
-    where lhsRaw.loadUnaligned(fromByteOffset: chunkIndex * 8, as: UInt64.self)
-      != rhsRaw.loadUnaligned(fromByteOffset: chunkIndex * 8, as: UInt64.self)
+    where lhsRaw.loadUnaligned(fromByteOffset: chunkIndex * wordSize, as: UInt64.self)
+      != rhsRaw.loadUnaligned(fromByteOffset: chunkIndex * wordSize, as: UInt64.self)
     { return false }
-    return lhsRaw[(wordCount * 8)...].elementsEqual(rhsRaw[(wordCount * 8)...])
+    return lhsRaw[(wordCount * wordSize)...].elementsEqual(rhsRaw[(wordCount * wordSize)...])
   }
 
   func hash(into hasher: inout Hasher) {

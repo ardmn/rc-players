@@ -48,7 +48,8 @@ import Testing
   /// Byte lengths around the 8-byte chunk the comparison reads at a time (0, one chunk, a tail, two
   /// chunks, a long text); the filler letter and the one letter that replaces it in the other text.
   private static let comparedLengths = [0, 1, 7, 8, 9, 15, 16, 17, 64, 65]
-  private static let chunkByteCount = 8
+  /// The text comparison reads a `UInt64` at a time, so the boundary cells sit at its size.
+  private static let chunkByteCount = MemoryLayout<UInt64>.size
   private static let fillerLetter: Character = "a"
   private static let differingLetter: Character = "b"
 
@@ -288,6 +289,7 @@ import Testing
     @Test func aBridgedTextAndANativeCopyWithTheSameBytesAreOneText() throws {
       let bridged = NSString(string: Self.nonAsciiText) as String
       let native = String(decoding: Array(Self.nonAsciiText.utf8), as: UTF8.self)
+      #expect(!bridged.isContiguousUTF8)
       let bridgedText = ByteExactText(bridged)
       let bridgedIsContiguous = bridgedText.text.isContiguousUTF8
       let nativeText = ByteExactText(native)
