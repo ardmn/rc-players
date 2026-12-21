@@ -203,14 +203,14 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     if let folded = foldedOrdering(lhs, rhs, { $0 < $1 }) { return folded }
     if rhs.node == .constant(0) { return RemoteBool(int: lhs.signBit) }
     if lhs.node == .constant(0) { return RemoteBool(int: rhs.positiveFlag) }
-    return RemoteBool(int: lhs.orderedFlag(rhs, strictlyLess: true))
+    return RemoteBool(int: lhs.orderedFlag(rhs, comparing: .smaller))
   }
 
   public static func > (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, { $0 > $1 }) { return folded }
     if rhs.node == .constant(0) { return RemoteBool(int: lhs.positiveFlag) }
     if lhs.node == .constant(0) { return RemoteBool(int: rhs.signBit) }
-    return RemoteBool(int: lhs.orderedFlag(rhs, strictlyLess: false))
+    return RemoteBool(int: lhs.orderedFlag(rhs, comparing: .larger))
   }
 
   public static func <= (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool { !(lhs > rhs) }
@@ -237,10 +237,13 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     Self.max(signum(), RemoteInt(0))
   }
 
-  /// 1 when `self < other` (`strictlyLess`) or `self > other`, else 0: the smaller (larger) value
-  /// differs from the duplicated operand exactly then (IntRpnLowering.kt:654-686). Only the
+  /// Which of `self < other` and `self > other` an ordered flag answers.
+  private enum Direction { case smaller, larger }
+
+  /// 1 when `self < other` (`.smaller`) or `self > other` (`.larger`), else 0: the smaller (larger)
+  /// value differs from the duplicated operand exactly then (IntRpnLowering.kt:654-686). Only the
   /// duplicated operand is written once and read by its id; the other is inlined.
-  private func orderedFlag(_ other: RemoteInt, strictlyLess: Bool) -> RemoteInt {
+  private func orderedFlag(_ other: RemoteInt, comparing direction: Direction) -> RemoteInt {
     let isDuplicatingRight: Bool
     switch (node.isConstant, other.node.isConstant) {
     case (_, true): isDuplicatingRight = true
@@ -249,8 +252,11 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     }
     let duplicated = isDuplicatingRight ? other.readOnceByID : readOnceByID
     let (left, right) = isDuplicatingRight ? (self, duplicated) : (duplicated, other)
-    let comparesTheSmaller = strictlyLess == isDuplicatingRight
-    let extreme = comparesTheSmaller ? Self.min(left, right) : Self.max(left, right)
+    let extreme =
+      switch (direction, isDuplicatingRight) {
+      case (.smaller, true), (.larger, false): Self.min(left, right)
+      case (.smaller, false), (.larger, true): Self.max(left, right)
+      }
     return Self.fold(.xor, extreme, duplicated).signum().magnitude
   }
 
@@ -298,7 +304,7 @@ extension RemoteVariable where Value == Int {
 }
 
 /// A condition the player evaluates as it plays: a `RemoteVariable<Bool>`, a comparison of
-/// integers, or `!`, `&&` and `||` over those. It is an integer, 1 or 0, on the wire.
+/// integers or floats, or `!`, `&&` and `||` over those. It is an integer, 1 or 0, on the wire.
 ///
 /// ```swift
 /// let isOn = RemoteVariable("wifi", default: true)
