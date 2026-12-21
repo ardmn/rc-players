@@ -116,7 +116,7 @@ name.
 | Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`) in a view, a `RemoteViewModifier`, a `RemoteButtonStyle` or an enum view's payload; `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion |
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
-| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
+| Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData`, `TextLookup` |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
@@ -155,6 +155,11 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
+- **A `select` index is always 0 or 1.** Host Bools are normalised to 0 or 1 (`init(_:)`), so
+  the index never reaches 2, where AndroidX's `select` throws (`DataListIds.java:147-149`). We
+  write `TextLookup`, as `TextLookupInt` goes stale (`TextLookupInt.java:84-88`). `TextLookup`
+  follows a changed branch text only while AndroidX's `FEATURE_ARRAY_LISTENERS` is on (default 1,
+  `CoreDocument.java:126`, `:885-887` at be1fd5a015b8); our writer never writes that header feature.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour

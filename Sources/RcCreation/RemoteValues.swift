@@ -359,7 +359,7 @@ extension RemoteVariable where Value == Double {
 }
 
 /// Text the document holds: a constant, a ``RemoteVariable``, a number formatted as the
-/// document plays, or those joined. Write it with string interpolation:
+/// document plays, a text a condition chooses, or those joined. Write it with string interpolation:
 ///
 /// ```swift
 /// let count = RemoteVariable("count", default: 3.0)
@@ -376,6 +376,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case concatenation(Node, Node)
     /// The value an installed ``RemoteState``'s storage holds.
     case state(RemoteStateSlot)
+    /// `ifTrue` while `condition` is 1, `ifFalse` while 0.
+    case select(condition: RemoteInt.Node, ifTrue: Node, ifFalse: Node)
   }
 
   let node: Node

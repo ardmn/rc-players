@@ -152,6 +152,8 @@ extension RemoteWriter {
         integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)
       return [.float(number)]
     case .string(.concatenation(let lhs, let rhs)): return [.string(lhs), .string(rhs)]
+    case .string(.select(let condition, let ifTrue, let ifFalse)):
+      return [.string(ifFalse), .string(ifTrue), .integer(condition)]
     case .integer, .float, .string: return []
     }
   }
@@ -202,6 +204,9 @@ extension RemoteWriter {
     case .string(.state(let slot)):
       _ = try stateID(slot)
       return .string(slot.initial.string)
+    case .string(.select):
+      guard let condition = operands[2].integer else { return .string(nil) }
+      return condition != 0 ? operands[1] : operands[0]
     case .string(.number(_, let integerDigits, let decimals, let zeroPadded)):
       let format = try RemoteNumberFormat(
         integerDigits: integerDigits, decimals: decimals, zeroPadded: zeroPadded)

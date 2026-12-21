@@ -1,6 +1,6 @@
 #if RemoteState
   import Foundation
-  import RcCreation
+  @testable import RcCreation
   import RcCreationAppleUI
   import Testing
 
@@ -61,6 +61,30 @@
       }
 
       #expect(shown == ["equal"])
+    }
+
+    /// A select of two equal deep texts folds without recursing: a recursive `==` of two deep
+    /// trees overflows the small stack the select runs on.
+    @Test func selectOfTwoEqualDeepTextsFoldsToTheText() throws {
+      let isFolded = try Self.onThread(stackBytes: Self.largeStackBytes) {
+        let ifTrue = Self.deepNumberText()
+        let ifFalse = Self.deepNumberText()
+        // Both deep branches live on this large stack until the small one returns only a Bool.
+        return try withExtendedLifetime((ifTrue, ifFalse)) {
+          try Self.onThread(stackBytes: Self.smallStackBytes) {
+            let flag = RemoteBool(RemoteVariable("flag", default: true))
+            if case .select = flag.select(ifTrue: ifTrue, ifFalse: ifFalse).node { return false }
+            return true
+          }
+        }
+      }
+
+      #expect(isFolded)
+    }
+
+    /// A text of a sum of `termCountBeyondRecursiveEquality` reads of one host variable.
+    private static func deepNumberText() -> RemoteString {
+      RemoteString(RemoteFloat(sum(ofOnes: termCountBeyondRecursiveEquality)))
     }
 
     /// Runs `body` on a new thread with the given stack and returns its result. A tree is built
