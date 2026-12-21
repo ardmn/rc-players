@@ -218,7 +218,7 @@ extension RemoteToggle: TitledToggle {}
 
   /// Expects `toggle`, encoded live, to play as main's `RemoteToggle("Wi-Fi", isOn: flag)` does.
   private static func expectPlaysAsMainsWifiToggle(_ toggle: some RemoteView) throws {
-    let main = try PlayedControls.bytes(ofBase64: RemoteAppleUITests.mainToggleDocumentBase64)
+    let main = try WrappedBase64.bytes(ofBase64: RemoteAppleUITests.mainToggleDocumentBase64)
 
     #expect(
       try PlayedDocument.observations(of: document { toggle }, hostBool: flag.name)
@@ -227,7 +227,7 @@ extension RemoteToggle: TitledToggle {}
 
   @Test(arguments: Cell.allCases)
   func aBindingToggleDocumentPlaysAsMainsDoes(cell: Cell) throws {
-    let main = try PlayedControls.bytes(ofBase64: cell.mainDocumentBase64)
+    let main = try WrappedBase64.bytes(ofBase64: cell.mainDocumentBase64)
 
     #expect(
       try PlayedDocument.observations(of: Self.document { cell.content }, hostBool: Self.flag.name)

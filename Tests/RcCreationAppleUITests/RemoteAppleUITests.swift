@@ -110,7 +110,7 @@ import Testing
 
   /// Whether `document` shows, writes and answers the host as main's toggle document does.
   private static func playsAsMainsToggle(_ document: Data) throws -> Bool {
-    let main = try PlayedControls.bytes(ofBase64: mainToggleDocumentBase64)
+    let main = try WrappedBase64.bytes(ofBase64: mainToggleDocumentBase64)
     return try PlayedDocument.observations(of: document, hostBool: Self.flag.name)
       == PlayedDocument.observations(of: main, hostBool: Self.flag.name)
   }
