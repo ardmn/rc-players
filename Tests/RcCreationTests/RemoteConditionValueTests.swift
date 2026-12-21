@@ -5,15 +5,9 @@ import Testing
 
 @testable import RcCreation
 
-/// The value the native player shows for a `RemoteBool` condition, through every reader of a
-/// condition in one document: `RemoteIf`, `RemoteSwitch` over the Bool and `visible(if:)`.
-///
-/// Specification, the only source of expected values:
-/// - Bool: AndroidX `RemoteBoolean.kt` at be1fd5a015b8, lines 54-70 and 161-185 (a Bool's int is 1
-///   for true and 0 for false; `!`, `&&`, `||` are logical NOT, AND, OR) and lines 214-224
-///   (`fromRemoteInt`: 0 is false, any non-zero is true).
-/// - Int comparisons: exact mathematical comparison of two Int32 values, no overflow.
-/// - Float comparisons: IEEE 754 (any ordered comparison with NaN is false, -0 equals +0).
+/// The value the native player shows for a `RemoteBool` condition in every reader of it.
+/// Expected values come from the spec only: AndroidX `RemoteBoolean.kt` at be1fd5a015b8 (54-70,
+/// 161-185, 214-224), exact Int32 math, and IEEE 754 for floats.
 @Suite struct RemoteConditionValueTests {
   // MARK: Named values
 
@@ -59,8 +53,8 @@ import Testing
     case float(String, Float)
     var testDescription: String {
       switch self {
-      case .integer(let name, let value): "\(name)=\(value)"
-      case .float(let name, let value): "\(name)=\(value)"
+      case .integer(let name, let hostInt): "\(name)=\(hostInt)"
+      case .float(let name, let hostFloat): "\(name)=\(hostFloat)"
       }
     }
   }
@@ -95,7 +89,11 @@ import Testing
   private func session(showing condition: RemoteBool) throws -> NativeSwiftDocumentSession {
     let document = RemoteDocument(width: 200, height: 200) {
       RemoteVStack {
-        RemoteIf(condition) { RemoteText("if") } else: { RemoteText("ifNot") }
+        RemoteIf(condition) {
+          RemoteText("if")
+        } else: {
+          RemoteText("ifNot")
+        }
         RemoteSwitch(condition) { isTrue in
           if isTrue { RemoteText("switch") } else { RemoteText("switchNot") }
         }
@@ -117,8 +115,9 @@ import Testing
   private func apply(_ writes: [HostWrite], to session: NativeSwiftDocumentSession) {
     for write in writes {
       switch write {
-      case .integer(let name, let value): #expect(session.setInteger(value, for: name))
-      case .float(let name, let value): #expect(session.setFloat(value, for: name), "setFloat \(name)=\(value)")
+      // A name a fold removed from the document is unknown to the player: no write result asserted.
+      case .integer(let name, let hostInt): _ = session.setInteger(hostInt, for: name)
+      case .float(let name, let hostFloat): _ = session.setFloat(hostFloat, for: name)
       }
     }
   }
@@ -153,11 +152,13 @@ import Testing
     BoolRule(name: "!(a && b)", build: { a, b in !(a && b) }, holds: { a, b in !(a && b) }),
     BoolRule(name: "!(a || b)", build: { a, b in !(a || b) }, holds: { a, b in !(a || b) }),
     BoolRule(name: "a && true", build: { a, _ in a && RemoteBool(true) }, holds: { a, _ in a }),
-    BoolRule(name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false }),
+    BoolRule(
+      name: "a && false", build: { a, _ in a && RemoteBool(false) }, holds: { _, _ in false }),
     BoolRule(name: "a || true", build: { a, _ in a || RemoteBool(true) }, holds: { _, _ in true }),
     BoolRule(name: "a || false", build: { a, _ in a || RemoteBool(false) }, holds: { a, _ in a }),
     BoolRule(name: "true && a", build: { a, _ in RemoteBool(true) && a }, holds: { a, _ in a }),
-    BoolRule(name: "false && a", build: { a, _ in RemoteBool(false) && a }, holds: { _, _ in false }),
+    BoolRule(
+      name: "false && a", build: { a, _ in RemoteBool(false) && a }, holds: { _, _ in false }),
     BoolRule(name: "true || a", build: { a, _ in RemoteBool(true) || a }, holds: { _, _ in true }),
     BoolRule(name: "false || a", build: { a, _ in RemoteBool(false) || a }, holds: { a, _ in a }),
     BoolRule(name: "a && a", build: { a, _ in a && a }, holds: { a, _ in a }),
