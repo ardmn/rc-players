@@ -23,8 +23,8 @@
       #expect(folded == computed)
     }
 
-    /// The fold keeps no recursion: a sum far deeper than a recursive fold survives on a small
-    /// stack folds to its arithmetic sum.
+    /// The folds keep no recursion (the writer still hashes trees recursively): a sum far deeper
+    /// than a recursive fold survives on a small stack folds to its arithmetic sum.
     @Test func deepSumFoldsToItsArithmeticSum() throws {
       let termCount = Self.termCountBeyondRecursiveEquality
 
