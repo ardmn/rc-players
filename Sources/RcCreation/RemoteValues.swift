@@ -310,7 +310,8 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     // A constant after a concatenation that ends in one joins it, so `"a\(x)b"` + "c" stays three
     // parts rather than four.
     case (.concatenation(let head, .constant(let left)), .constant(let right)):
-      return RemoteString(node: .concatenation(head, .constant(ByteExactText(left.text + right.text))))
+      return RemoteString(
+        node: .concatenation(head, .constant(ByteExactText(left.text + right.text))))
     default: return RemoteString(node: .concatenation(lhs.node, rhs.node))
     }
   }

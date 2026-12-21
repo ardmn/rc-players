@@ -183,7 +183,8 @@ package final class RemoteWriter {
     case .scroll(let position, let value):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
       id = try floatID(
-        displayScale == 1 ? pixels : .binary(.divide, pixels, .constant(BitExactFloat(displayScale))))
+        displayScale == 1
+          ? pixels : .binary(.divide, pixels, .constant(BitExactFloat(displayScale))))
     case .integerView(let integer):
       // The integer's own id: the players publish its value as a float too. A float read as an
       // integer shares the float's id, so it is copied by an `IntegerExpression` first, whose

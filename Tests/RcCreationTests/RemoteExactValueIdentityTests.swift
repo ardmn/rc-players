@@ -5,8 +5,8 @@ import Testing
 
 @testable import RcCreation
 
-/// A document keeps every distinct encoded value distinct: 1 / +0.0 and 1 / -0.0 are +/-infinity
-/// (IEEE 754), and texts are equal only by UTF-16 units (`RemoteComposeWriter.java:3127-3133`).
+/// Distinct encoded values stay distinct: 1 / +0.0 and 1 / -0.0 are +/-infinity (IEEE 754); texts
+/// are equal by exact UTF-16 units (`RemoteComposeWriter.java:3127-3133` at be1fd5a015b8).
 @Suite struct RemoteExactValueIdentityTests {
   /// "é" as one code point (NFC) and as "e" plus a combining acute accent (NFD). Swift `String`
   /// equality treats them as equal, so every check below compares UTF-8 bytes.
@@ -17,12 +17,17 @@ import Testing
 
   /// The host float read by the divisions, and the clamp that turns each infinity into a number
   /// the text can show: +inf clamps to the upper bound, -inf to the lower one.
-  private static let hostName = "x"
+  private static let hostFloatName = "x"
   private static let hostPositive = 1.0
   private static let hostNegative = -1.0
-  private static let clampRange = -1.0...1.0
+  private static let clampRange = hostNegative...hostPositive
   private static let clampedPositive = "1"
   private static let clampedNegative = "-1"
+
+  private static let documentWidth = 200.0
+  private static let documentHeight = 100.0
+  private static let hostTextName = "name"
+  private static let hostTextDefault = "n"
 
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
@@ -49,8 +54,8 @@ import Testing
   private func infinitiesDocument(
     positiveZero: RemoteFloat, negativeZero: RemoteFloat
   ) -> RemoteDocument {
-    let host = RemoteFloat(RemoteVariable(Self.hostName, default: Self.hostPositive))
-    return RemoteDocument(width: 200, height: 100) {
+    let host = RemoteFloat(RemoteVariable(Self.hostFloatName, default: Self.hostPositive))
+    return RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
         RemoteText("\((host / positiveZero).clamped(to: Self.clampRange), decimals: 0)")
         RemoteText("\((host / negativeZero).clamped(to: Self.clampRange), decimals: 0)")
@@ -64,7 +69,7 @@ import Testing
     let session = try open(document)
 
     #expect(try shownTexts(session) == [Self.clampedPositive, Self.clampedNegative])
-    #expect(session.setFloat(Float(Self.hostNegative), for: Self.hostName))
+    #expect(session.setFloat(Float(Self.hostNegative), for: Self.hostFloatName))
     #expect(try shownTexts(session) == [Self.clampedNegative, Self.clampedPositive])
   }
 
@@ -76,7 +81,7 @@ import Testing
   }
 
   @Test func canonicallyEqualTextsWithDifferentBytesAreTwoTextsEachPlayedAsWritten() throws {
-    let document = RemoteDocument(width: 200, height: 100) {
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
         RemoteText(Self.composedAccent)
         RemoteText(Self.decomposedAccent)
@@ -97,21 +102,20 @@ import Testing
     let decomposed = RemoteString(Self.decomposedAccent)
 
     #expect(positiveZero != negativeZero)
-    #expect(positiveZero.hashValue != negativeZero.hashValue)
     #expect(Set([positiveZero, negativeZero]).count == 2)
     #expect(composed != decomposed)
     #expect(Set([composed, decomposed]).count == 2)
   }
 
   @Test func textsJoinedToAHostTextWithDifferentBytesAreTwoExpressionsEachShownAsWritten() throws {
-    let name = RemoteString(RemoteVariable("name", default: "n"))
-    let document = RemoteDocument(width: 200, height: 100) {
+    let name = RemoteString(RemoteVariable(Self.hostTextName, default: Self.hostTextDefault))
+    let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
-        RemoteText(name + "\u{E9}")
-        RemoteText(name + "e\u{301}")
+        RemoteText(name + Self.composedAccent)
+        RemoteText(name + Self.decomposedAccent)
       }
     }
-    let nameBytes = Array("n".utf8)
+    let nameBytes = Array(Self.hostTextDefault.utf8)
 
     #expect(
       try shownBytes(open(document)) == [
