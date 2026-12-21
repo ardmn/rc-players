@@ -107,6 +107,26 @@ import Testing
     #expect(Set([composed, decomposed]).count == 2)
   }
 
+  /// Two quiet NaNs that differ only in the lowest payload bit.
+  private static let nanPayloadBits: UInt32 = 0x7FC0_0001
+  private static let otherNanPayloadBits: UInt32 = 0x7FC0_0002
+
+  @Test func floatsWithTheSameNaNBitsAreEqualAndHashEqual() {
+    let first = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
+    let second = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
+
+    #expect(first == second)
+    #expect(Set([first, second]).count == 1)
+  }
+
+  @Test func floatsWithDifferentNaNBitsAreDifferent() {
+    let first = RemoteFloat(Float(bitPattern: Self.nanPayloadBits))
+    let second = RemoteFloat(Float(bitPattern: Self.otherNanPayloadBits))
+
+    #expect(first != second)
+    #expect(Set([first, second]).count == 2)
+  }
+
   @Test func textsJoinedToAHostTextWithDifferentBytesAreTwoExpressionsEachShownAsWritten() throws {
     let name = RemoteString(RemoteVariable(Self.hostTextName, default: Self.hostTextDefault))
     let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {

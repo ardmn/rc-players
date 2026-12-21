@@ -63,7 +63,8 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 /// Literals convert, so `.frame(width: 48)` takes a constant and `.frame(width: progress * 328)`
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
 ///
-/// Two values are equal when the encoded value is identical, as AndroidX: `0` and `-0` differ.
+/// Constants are equal when the encoded value is identical, as AndroidX: `0` and `-0` differ, and
+/// a NaN equals one with the same bits. Variables are equal by name, and their defaults by value.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
@@ -259,8 +260,9 @@ extension RemoteVariable where Value == Double {
 /// let count = RemoteVariable("count", default: 3.0)
 /// RemoteText("Items: \(count, decimals: 0)")
 /// ```
-/// Two values are equal when the encoded value is identical, as AndroidX: the bytes, not the
-/// Unicode canonical form.
+///
+/// Constants are equal when the encoded value is identical, as AndroidX: the bytes, not the
+/// Unicode canonical form. Variables are equal by name, and their defaults by value.
 public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation {
   indirect enum Node: Hashable, Sendable {
     case constant(ByteExactText)
