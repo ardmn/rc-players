@@ -261,11 +261,15 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   }
 
   /// Whether this is not NaN: `|x| -1 STEP`, which is 1 for any number and infinity; `nil` for
-  /// an integer's float view, which cannot be NaN.
+  /// a value that cannot be NaN: an integer's float view, a value the player supplies, or the
+  /// canvas size.
   private var isNumber: RemoteBool? {
-    if case .integerView = node { return nil }
-    return constant.map { RemoteBool(!$0.isNaN) }
-      ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
+    switch node {
+    case .integerView, .system, .canvasSize, .canvasPixels: nil
+    default:
+      constant.map { RemoteBool(!$0.isNaN) }
+        ?? magnitude.isGreater(than: Self.belowEveryMagnitude)
+    }
   }
 
   /// 1 when this is greater than `other`, else 0: STEP, read through its integer view.

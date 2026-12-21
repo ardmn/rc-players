@@ -666,6 +666,23 @@ import Testing
     #expect(withIntegerView.count == withFloatVariable.count - 1)
   }
 
+  private static let systemValues: [RemoteSystemValue] = [
+    .hour, .minuteOfDay, .secondOfHour, .continuousSecondOfHour, .dayOfMonth, .month, .weekday,
+    .animationTime, .windowWidth, .windowHeight,
+  ]
+
+  /// A value the player supplies is never NaN either: `<=` skips its NaN check, so the document
+  /// holds one float expression fewer than for a host float on that side.
+  @Test(arguments: systemValues)
+  func aSystemValueAtMostAFloatWritesOneExpressionFewerThanAFloatVariable(
+    value: RemoteSystemValue
+  ) throws {
+    let withSystemValue = try floatExpressionShapes(of: RemoteFloat(value) <= f)
+    let withFloatVariable = try floatExpressionShapes(of: RemoteFloat(floatG) <= f)
+
+    #expect(withSystemValue.count == withFloatVariable.count - 1)
+  }
+
   // MARK: Conditions that differ only in the sign of a zero (IEEE 754, 1 / +0.0 is +infinity and
   // 1 / -0.0 is -infinity)
 
