@@ -131,8 +131,8 @@ import Testing
     let name = RemoteString(RemoteVariable(Self.hostTextName, default: Self.hostTextDefault))
     let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
-        RemoteText(name + Self.composedAccent)
-        RemoteText(name + Self.decomposedAccent)
+        RemoteText(name + RemoteString(Self.composedAccent))
+        RemoteText(name + RemoteString(Self.decomposedAccent))
       }
     }
     let nameBytes = Array(Self.hostTextDefault.utf8)
