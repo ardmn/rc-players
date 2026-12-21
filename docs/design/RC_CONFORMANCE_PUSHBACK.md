@@ -423,12 +423,45 @@ box as active child `-13` at x = 290, width = 70. CMP reports `-9` gone and plac
 at the expected box. We keep that distinction so inspection describes the pane on screen.
 A missing **active** child would still be a player bug.
 
-Keep the intermediate scalar checks open. The two fixtures also failed 103 and 313 float checks.
-`lean_animation_geom` failed 132 more before its final capture. All three had matching scalar
-observations at the final capture. The hidden-slot decision explains none of the 548 float
-failures. To distinguish a timing difference from a motion bug, compare the first divergent
-sample with the declared easing, elapsed frame time and trajectory after a retarget (§11).
-Do not exempt an entire transition fixture.
+### Intermediate bounds during layout and state transitions
+
+On patch set 9, CMP at `73473388` failed 548 of 1,700 float checks across three fixtures.
+We replayed the same documents with only the harness clock changed. All 354 changes in
+float verdicts were improvements. The two final tree failures above stayed separate.
+
+| Fixture | Failed float checks before | With exact milliseconds |
+| --- | ---: | ---: |
+| `lean_animation_geom` | 132 | 28 |
+| `lean_state_transition_first` | 103 | 35 |
+| `lean_state_transition_multi` | 313 | 131 |
+
+**Clock error.** The harness rounded elapsed time to the nearest 60 Hz frame. It sampled
+`g6_pos_x` at about 16.67 ms when the gold requested 20 ms, giving 48 px instead of 56.
+The next transition started at that sampled position. At 70 ms it reached 174 instead of
+178. Both paths ended at 300, so checking only the endpoint missed the bug.
+
+For `advance_time`, CMP now advances the unscaled Compose clock by the requested milliseconds
+and repaints at that instant. A click can then retarget the animation from the sampled bounds.
+Frame-counted timelines still use the 60 Hz calibration. The harness chooses the scale once
+per session. Patch set 9 has no timeline mixing `advance_time` and `frame_sequence`. Revisit
+that choice if a fixture needs both clocks.
+
+**Whole pixels (§28).** Of the remaining 194 differences, 188 are within half a pixel.
+The other six are three x positions, each checked both directly and through a child's
+root coordinate. Each linear transition starts from an already rounded position.
+For example, at 50 ms `g9` retargets from 52.5 px (CMP 53) toward 300. Halfway there,
+the oracle gives (52.5 + 300) / 2 = 176.25. Compose gives (53 + 300) / 2 = 176.5,
+placed at 177. The same calculation explains the other two cases.
+
+| Position | Start, oracle / CMP | Target | Halfway sample | Oracle / CMP |
+| --- | ---: | ---: | --- | ---: |
+| `g9` | 52.5 / 53 | 300 | `retarget_150` | 176.25 / 177 |
+| `g11` | 252.5 / 253 | 40 | `t_125` | 146.25 / 147 |
+| `g38` | 192.5 / 193 | 180 | `t_250` | 186.25 / 187 |
+
+All three fixtures agree on the final scalar values. Keep Compose's integer layout and
+the gold's original tolerances. A blanket exemption would hide timing regressions like
+the one above. This finding covers these three fixtures only.
 
 ## 21. Withdrawn: `fitbox_fit`, a FitBox nothing fits in is hidden
 

@@ -323,7 +323,7 @@
       "player": "cmp",
       "title": "Layout is in whole pixels",
       "golds": "`lean_box`, `lean_linear_*`, `lean_flow_*`, `lean_density_*`, `lean_mod_chain_*`, `lean_collapsible_column`",
-      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Rounding can accumulate across layout boundaries (§28).",
+      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Rounding can accumulate across layout boundaries (§28) and when retargeting from a rounded position (§20).",
       "exempt": [
         {
           "players": ["cmp"],
@@ -462,7 +462,7 @@
       "title": "Mid-flight geometry differs from the recorded samples",
       "golds": "`lean_animated_decorators`, `lean_state_transition_*`, `lean_depth3_tree_anim`, `lean_animation_geom`, `lean_easing_*`, `animation_state_*`, `animation_measure_transition`",
       "why": "remote-core animates a component's measured size and position between layouts (`AnimateMeasure`).",
-      "status": "Open. CMP final hidden slots are covered by §20. Intermediate values need separate analysis."
+      "status": "Open for other cases. In CMP, exact timing cleared 354 of 548 float failures in lean_animation_geom and lean_state_transition_{first,multi}. The remaining 194 reflect integer layout. See §20 for the replay and separate final hidden-slot checks."
     },
     {
       "id": "gap-cmp-presence",

@@ -53,6 +53,7 @@ import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcPressBoundsKey
 import ee.schimke.composeai.rcplayer.compose.RcScrollOffsetKey
 import ee.schimke.composeai.rcplayer.compose.RcTextRun
+import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
@@ -87,6 +88,7 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.IdentityHashMap
 import javax.imageio.ImageIO
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlinx.serialization.json.JsonArray
@@ -136,7 +138,10 @@ import org.jetbrains.skia.Image
  * needs the player to surface each event as it happens. They report [Observation.NotImplemented],
  * which the runner scores as a failure — the guide's instruction, and the honest answer.
  */
-public class CmpEngine(specDir: File) : ConformanceEngine {
+public class CmpEngine internal constructor(private val typefaces: RcTypefaceLoader) :
+  ConformanceEngine {
+  public constructor(specDir: File) : this(AhemTypefaces(corpusFont(specDir)))
+
   override val name: String = "cmp"
 
   /**
@@ -150,8 +155,6 @@ public class CmpEngine(specDir: File) : ConformanceEngine {
   override val version: String =
     System.getProperty("rc.player.version")?.takeIf { it.isNotBlank() } ?: "dev"
 
-  private val typefaces = AhemTypefaces(corpusFont(specDir))
-
   @OptIn(ExperimentalTestApi::class)
   override fun <T> withSession(gold: Gold, block: (ConformanceSession) -> T): T {
     val surface = surfaceSize(gold)
@@ -159,7 +162,11 @@ public class CmpEngine(specDir: File) : ConformanceEngine {
       SkikoComposeUiTest(
         width = surface.width,
         height = surface.height,
-        effectContext = SixtyHertzFrames,
+        // A timeline with explicit millisecond samples needs unscaled playback. Frame-counted
+        // timelines instead map the test clock's 16 ms ticks to the corpus's 60 Hz frames.
+        effectContext =
+          if (gold.timeline.any { it.kind == "advance_time" }) EmptyCoroutineContext
+          else SixtyHertzFrames,
         density = Density(gold.parameters.floatOr("density", 1f)),
       )
     // `runTest` owns the composition for the duration of the block and closes the scene after it,
@@ -205,7 +212,7 @@ private fun surfaceSize(gold: Gold): IntSize {
 private class CmpSession(
   private val test: SkikoComposeUiTest,
   private val gold: Gold,
-  typefaces: AhemTypefaces,
+  typefaces: RcTypefaceLoader,
 ) : ConformanceSession {
 
   private val document: RcDocument = RcDocumentCodec.decode(gold.documentBytes())
@@ -331,13 +338,10 @@ private class CmpSession(
    * The document's animation time, in seconds, set the way the reference harness sets it: one
    * sixtieth of a second per frame, a step's `advance_millis` exactly, and a paint's
    * `animation_time_seconds` as given. The test clock cannot carry it — its frame is 16 ms, and it
-   * rounds every advance up to whole frames — so it reaches the player through
+   * rounds advances up to whole frames by default — so it reaches the player through
    * `LocalRcAnimationClock`, while layout transitions keep running on the test clock.
    */
   private var animationSeconds by mutableDoubleStateOf(0.0)
-
-  /** The reference time the `advance_time` steps since the last other step have moved. */
-  private val referenceFrames = ReferenceFrames()
 
   init {
     // Deterministic from the first frame: nothing may advance the clock except this engine.
@@ -379,10 +383,6 @@ private class CmpSession(
     // The reference turns animation off for a step that declines it and never back on
     // (`setAnimationEnabled(false)` ahead of its resize sweep), so neither does the lane.
     if (!step.bool("animation_enabled", true)) layoutAnimations = false
-    // A step that paints with frames of its own is the reference's "now": the advances that follow
-    // count their frames from it. An advance continues the count, and so does a gesture, which is
-    // painted without moving the clock (see `afterGesture`).
-    if (step.kind != "advance_time" && step.kind !in SAME_TIME_GESTURES) referenceFrames.anchor()
     when (step.kind) {
       "paint" -> paintStep(step)
       "resize" -> resize(step.int("width", width), step.int("height", height), step.frames)
@@ -391,9 +391,9 @@ private class CmpSession(
       "settle" -> Unit
       "theme" -> themeStep(step)
       "advance_time" -> {
-        val millis = step.int("advance_millis", 0).toLong()
-        advanceFrames(referenceFrames.advance(millis))
-        animationSeconds += millis / MILLIS_PER_SECOND
+        // Sample at the requested instant, even between scheduled frames. The repaint
+        // delivers this timestamp to layout animations before a gesture can retarget them.
+        advanceBy(step.int("advance_millis", 0).toLong(), exact = true)
         paintAtSameTime(step.frames.coerceAtLeast(1))
       }
       "time" -> paintAt(step.float("seconds"), step.frames, step.bool("measure", true))
@@ -640,21 +640,8 @@ private class CmpSession(
     test.waitForIdle()
     val advance = step.int("advance_millis", 0)
     if (advance > 0) advanceBy(advance.toLong())
-    // The reference repaints at the time of the gesture. A frame of the test clock moved every
-    // animation already running on by a frame the reference does not have — two with the frame the
-    // count used to anchor at — so an exit a click interrupted, or a fade still running through a
-    // later click, came out a frame or two early for each click it lived through
-    // (`lean_vis_invisible_roundtrip`'s `vi8_ep` at 2300). Painted at the same time, the change is
-    // composed and what it starts is handed its first frame at the gesture's own time.
-    if (step.bool("repaint", true)) {
-      paintAtSameTime(GESTURE_PAINT_FRAMES)
-      referenceFrames.paintedAtSameTime()
-    }
-    // A gesture that moved the clock — a long press held past its timeout, a drag given time to
-    // fling — starts the count again, from the time it was painted at.
-    if (advance > 0 || step.kind !in SAME_TIME_GESTURES) {
-      referenceFrames.anchor(painted = step.bool("repaint", true))
-    }
+    // The repaint and the first frame of any new transition share the gesture's time.
+    if (step.bool("repaint", true)) paintAtSameTime(GESTURE_PAINT_FRAMES)
   }
 
   /**
@@ -740,23 +727,15 @@ private class CmpSession(
     animationSeconds += 1.0 / FRAMES_PER_SECOND
   }
 
-  /** Runs [count] whole frames of the test clock, without painting a step's frames. */
-  private fun advanceFrames(count: Int) {
-    if (count <= 0) return
-    frameStamp += 1
-    test.mainClock.advanceTimeBy(count * FRAME_MILLIS)
-    elapsedMillis += count * FRAME_MILLIS
-  }
-
   /** Advances to [targetMillis] since this composition's first frame, if it is still ahead. */
   private fun advanceTo(targetMillis: Long) {
     advanceBy(targetMillis - elapsedMillis)
   }
 
-  private fun advanceBy(millis: Long) {
+  private fun advanceBy(millis: Long, exact: Boolean = false) {
     if (millis <= 0L) return
     frameStamp += 1
-    test.mainClock.advanceTimeBy(millis)
+    test.mainClock.advanceTimeBy(millis, ignoreFrameDuration = exact)
     elapsedMillis += millis
     animationSeconds += millis / MILLIS_PER_SECOND
   }
@@ -1481,8 +1460,6 @@ private class CmpSession(
      * its first frame. Both at the gesture's time, so neither moves anything already running.
      */
     const val GESTURE_PAINT_FRAMES = 2
-    /** Gestures the reference repaints at its current time, which therefore do not anchor. */
-    val SAME_TIME_GESTURES = setOf("click", "doubleClick", "touch_down", "touch_drag", "touch_up")
     /** The reference harness's wall clock through the warm-up paints: a second before its base. */
     const val WARM_UP_MILLIS = 9_000L
     const val HEADER_CLASS_NAME = "Header"

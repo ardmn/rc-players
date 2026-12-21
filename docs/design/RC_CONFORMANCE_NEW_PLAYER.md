@@ -124,7 +124,7 @@ A gold is runnable only if you support every kind in its timeline. Common steps 
 | `paint` | `frames` × (measure unless `measure:false`, then paint), advancing animation time 1/60 s per frame. Honour `animation_enabled`, `animation_time_seconds`. |
 | `resize` | Set the viewport **and write width/height into float slots 5 and 6**, then measure+paint `frames` times. Documents read their own size from those slots. |
 | `click` | Dispatch; record whether consumed (`trace:handled`); then paint/measure/paint unless `repaint:false`. |
-| `advance_time` | Advance animation time by `advance_millis`, then paint/measure/paint. |
+| `advance_time` | Advance by exactly `advance_millis`, then paint/measure/paint at that instant. Rounding to 60 Hz frames changes the starting bounds of an interrupted animation (see [§20](RC_CONFORMANCE_PUSHBACK.md#intermediate-bounds-during-layout-and-state-transitions)). |
 | `frame_sequence` | Paint frames `0…total_frames` (`inclusive`), writing wall clock to `currentTime`, elapsed seconds to slot 30, delta to slot 31. **Capture at each frame in `capture` under the synthetic id `frame_<n>`** — checks bind to those ids, not the step's. |
 | `touch_down` / `touch_drag` / `touch_up` | As `click`; `touch_up` carries `dx`/`dy` for fling. |
 | `settle` | Nothing. A terminal anchor for "after everything". |
