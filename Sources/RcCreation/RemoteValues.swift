@@ -469,12 +469,12 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
   ) -> Bool {
     let lhsRaw = UnsafeRawBufferPointer(lhs)
     let rhsRaw = UnsafeRawBufferPointer(rhs)
-    let wordsEnd = lhsRaw.count / 8 * 8
-    for offset in stride(from: 0, to: wordsEnd, by: 8)
-    where lhsRaw.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
-      != rhsRaw.loadUnaligned(fromByteOffset: offset, as: UInt64.self)
+    let wordCount = lhsRaw.count / 8
+    for word in 0..<wordCount
+    where lhsRaw.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self)
+      != rhsRaw.loadUnaligned(fromByteOffset: word * 8, as: UInt64.self)
     { return false }
-    return lhsRaw[wordsEnd...].elementsEqual(rhsRaw[wordsEnd...])
+    return lhsRaw[(wordCount * 8)...].elementsEqual(rhsRaw[(wordCount * 8)...])
   }
 
   func hash(into hasher: inout Hasher) {
