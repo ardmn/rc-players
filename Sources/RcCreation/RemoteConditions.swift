@@ -192,8 +192,8 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     return RemoteBool(int: difference.signum().magnitude)
   }
 
-  // Ordered comparisons follow AndroidX's overflow-free lowering (IntRpnLowering.kt:563-578,
-  // 607-688 at be1fd5a015b8): `min`/`max` xor an operand, so no difference is ever formed.
+  // Ordered comparisons give the values of AndroidX's overflow-free lowering (IntRpnLowering.kt:563-578,
+  // 607-688 at be1fd5a015b8), not its words: `min`/`max` xor an operand, so no difference is formed.
 
   public static func < (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, { $0 < $1 }) { return folded }

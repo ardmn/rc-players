@@ -242,7 +242,8 @@ name.
   STEP with the constant's `nextUp` (`nextDown` for `>=`), except a constant whose `nextUp` or
   `nextDown` is infinite (`greatestFiniteMagnitude`), which takes the general form; between two
   runtime values it is `!(a > b)` and neither operand NaN (not checked for an operand that cannot
-  be NaN: an integer's float view), each operand evaluated in both STEPs; past 32 words it is
+  be NaN: an integer's float view, the canvas size, and a calendar or window value; checked for
+  the animation time and the continuous second, which take the host's clock as given), each operand evaluated in both STEPs; past 32 words it is
   refused as before. A comparison with a NaN or infinite constant never writes that constant, as
   the format has no such literal: it is folded by IEEE 754, or written from
   `greatestFiniteMagnitude`. AndroidX's runtime lowering
