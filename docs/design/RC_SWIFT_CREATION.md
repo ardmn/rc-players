@@ -234,11 +234,14 @@ name.
 - **A float is also an integer.** As AndroidX's `setFloat` publishes, every float has an integer
   view, truncated toward zero, and an integer reader (an `IntegerExpression`, a `StateLayout`
   index) names the float's id to read it. `RemoteInt(.weekday)`, `RemoteInt(truncating:)` and the
-  float comparisons are written that way; a float comparison is STEP (1 when the first operand is
+  float comparisons are written that way; a float `<` and `>` are STEP (1 when the first operand is
   greater). The native player publishes the views in wire order, as the reference does.
 
 - **Where conditions differ from AndroidX, on purpose.** Both follow the documented API. (1) A
-  float `<=` or `>=` with NaN is false here, as IEEE 754 says. AndroidX's runtime lowering
+  float `<=` or `>=` with NaN is false here, as IEEE 754 says. Against a finite constant it is
+  STEP with the constant's `nextUp` (`nextDown` for `>=`); between two runtime values it is
+  `1 - STEP` masked to false for NaN, written once per operand by id when the inline form would
+  not fit one expression. AndroidX's runtime lowering
   (`FloatRpnLowering.kt:629-631`) gives true, while its own constant fold (`RemoteFloat.kt:905`)
   gives false, so AndroidX disagrees with itself. (2) A host Bool is read as 0 or 1, which costs
   one extra `IntegerExpression` per read of a host Bool. AndroidX reads the raw Int, so for a host

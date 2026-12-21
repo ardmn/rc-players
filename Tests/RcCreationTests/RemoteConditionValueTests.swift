@@ -415,6 +415,31 @@ import Testing
     }
   }
 
+  /// Finite host values whose products and sums are exact in Float: the sides below meet, are
+  /// ordered both ways, and are negative.
+  private static let exactHostFloats: [Float] = [-2, 0, 1, 3]
+
+  /// Operands too long to be written twice inside one float expression (32 words at most).
+  private func longSides() -> (left: RemoteFloat, right: RemoteFloat) {
+    (f * g + g, g * f + f)
+  }
+
+  @Test(arguments: floatRules)
+  func floatComparisonOfTwoLongExpressionsFollowsIEEE(rule: FloatRule) throws {
+    let sides = longSides()
+    let session = try session(showing: rule.build(sides.left, sides.right))
+
+    for hostF in Self.exactHostFloats {
+      for hostG in Self.exactHostFloats {
+        apply(writes(hostF) + writes(hostG, toG: true), to: session)
+        #expect(
+          try shownTexts(session)
+            == expectedTexts(rule.holds(hostF * hostG + hostG, hostG * hostF + hostF)),
+          "(f*g+g) \(rule.name) (g*f+f) with f=\(hostF), g=\(hostG)")
+      }
+    }
+  }
+
   @Test(arguments: floatRules)
   func aNegatedFloatComparisonIsTheNegationOfItsIEEEValue(rule: FloatRule) throws {
     let session = try session(showing: !rule.build(f, g))
