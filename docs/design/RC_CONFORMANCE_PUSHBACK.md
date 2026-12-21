@@ -409,6 +409,27 @@ outgoing pane's presence at the instant of a switch is part of the format, or ho
 a cross-fading host may differ on.
 **Settled by:** a spec statement on part 2, or golds that leave hidden shared slots out.
 
+### Lean StateLayout replay
+
+On patch set 9 at `874f1afd`, the last tree checks for `lean_state_transition_first` at
+`t_500` and `lean_state_transition_multi` at `t_800` had 261 and 532 property differences.
+These are **two failed checks**. Grouping the differences by component gives 50 and 100
+components respectively. Every affected component has a hidden parent. To verify, find its
+ID in the observed tree and walk forward to the first node one level shallower (§4.3 of the
+format orders children before parents).
+
+For example, at `t_500` pane `-7` is gone. The gold assigns its child `-9` the same visible
+box as active child `-13` at x = 290, width = 70. CMP reports `-9` gone and places `-13`
+at the expected box. We keep that distinction so inspection describes the pane on screen.
+A missing **active** child would still be a player bug.
+
+Keep the intermediate scalar checks open. The two fixtures also failed 103 and 313 float checks.
+`lean_animation_geom` failed 132 more before its final capture. All three had matching scalar
+observations at the final capture. The hidden-slot decision explains none of the 548 float
+failures. To distinguish a timing difference from a motion bug, compare the first divergent
+sample with the declared easing, elapsed frame time and trajectory after a retarget (§11).
+Do not exempt an entire transition fixture.
+
 ## 21. Withdrawn: `fitbox_fit`, a FitBox nothing fits in is hidden
 
 When no alternative fits, remote-core hides the FitBox: the box and its child both report `GONE`,
@@ -607,3 +628,42 @@ remote-core-generated gold that did would expect the press to be handled where C
 format says nothing about padding and hit testing.
 **Settled by:** a spec statement. If it picks remote-core's whole-box test, the CMP player goes back
 to installing its handlers before the first padding.
+
+## 28. Compose measures and places layout in whole pixels
+
+**Decision.** Keep integer layout in CMP. The Lean model computes fractional coordinates.
+Compose UI measures in integer pixels and places children at integer offsets. A parent can
+round a constraint before a child divides the available space. Fractions in drawing or layer
+transforms are a separate matter. Translating pixels to imitate fractional layout would leave
+measurement, drawing and hit testing describing different boxes.
+
+On patch set 9 at `874f1afd`, `lean_box` expected y = 37.5 for component `-421` at `initial`
+with tolerance 0.02. CMP placed it at 38. In that fixture, `lean_collapsible_column`,
+`lean_density_2_0`, both `lean_linear_column_*` and both `lean_linear_row_*` fixtures, every
+difference was a tree coordinate or size within half a pixel. Rounding at more than one
+boundary can accumulate. The two `lean_flow_*` fixtures reached a full pixel.
+
+Keep the gold's tolerance and report raw differences. The optional `acc-cmp-pixels` filter
+in [the site data](conformance-pushback.json) records the platform decision. Revisit a
+difference if integer measurement and placement cannot explain it. In particular, a visibility
+change or a wrong final state requires separate evidence.
+
+## 29. A declared initial scroll position disappears from the expected tree
+
+**Decision.** Compare omitted scroll offsets as zero on both sides, as specified in
+`CONFORMANCE_FORMAT.md` §4.3. Preserve the offset Compose actually applied. Keep the
+disagreement visible without a score exemption.
+
+In patch set 9, the `modifier_scroll` source requests a vertical position of 40. The 350 px
+child overflows a 200 px viewport. CMP reports the translation of column `-3` as
+`scroll_y = -40` at `initial` and `resize_0`. The gold omits the coordinate at both steps.
+After `resize_1` the viewport is 400 px high, the child fits and both report zero.
+[RcPlayerInspectionTest](../../rc-player/compose/src/jvmTest/kotlin/ee/schimke/composeai/rcplayer/compose/RcPlayerInspectionTest.kt)
+checks the sign and verifies that the translation is removed from the child's layout position.
+
+All three rasters match. A solid rectangle covers the smaller viewport vertically at either
+offset, so the image cannot distinguish them. The old comparator iterated only expected keys
+and missed both differences. Correcting it changed this one CMP verdict in a 413-gold replay.
+
+**Ask.** Specify how a literal initial scroll position affects the first layout. If it applies,
+record the offset in the tree and use a child with a visible marker that moves with the scroll.

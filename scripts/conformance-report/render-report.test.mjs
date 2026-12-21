@@ -49,6 +49,10 @@ function gold(name, overrides = {}) {
   };
 }
 
+function frame(aaPixels, overrides = {}) {
+  return { at: "initial", goldImageBase64: "image", rasterTolerance: 1, aaPixels, ...overrides };
+}
+
 function render(root, out, lanes, extra = []) {
   const result = spawnSync(
     process.execPath,
@@ -66,13 +70,13 @@ test("separates the frames only the subject lane fails from the ones every lane 
   // `shared` disagrees on both lanes; `mine` only on the subject. That distinction is the whole
   // reason a reference lane exists, so it is the thing worth asserting.
   const subject = writeResults(root, "cmp", [
-    gold("shared", { status: "FAIL", diffs: [{ probe: "raster", at: "initial" }] }),
-    gold("mine", { status: "FAIL", diffs: [{ probe: "raster", at: "initial" }] }),
+    gold("shared", { status: "FAIL", rasterComparisons: [frame(2)], diffs: [{ probe: "raster", at: "initial" }] }),
+    gold("mine", { status: "FAIL", rasterComparisons: [frame(2)], diffs: [{ probe: "raster", at: "initial" }] }),
     gold("clean"),
   ]);
   const reference = writeResults(root, "typescript", [
-    gold("shared", { status: "FAIL", diffs: [{ probe: "raster", at: "initial" }] }),
-    gold("mine"),
+    gold("shared", { status: "FAIL", rasterComparisons: [frame(2)], diffs: [{ probe: "raster", at: "initial" }] }),
+    gold("mine", { rasterComparisons: [frame(1)] }),
     gold("clean"),
   ]);
 
@@ -150,18 +154,18 @@ test("a lane excluded from --reference cannot mask the subject's unique failures
   // `mine` is a frame only the subject fails: the credible reference passes it. A lane that fails
   // everything would mark it shared, which is the whole reason the reference set is narrowable.
   const subject = writeResults(root, "cmp", [
-    gold("mine", { status: "FAIL", diffs: [{ probe: "raster", at: "initial" }] }),
+    gold("mine", { status: "FAIL", rasterComparisons: [frame(2)], diffs: [{ probe: "raster", at: "initial" }] }),
   ]);
-  const reference = writeResults(root, "typescript", [gold("mine")]);
+  const reference = writeResults(root, "typescript", [gold("mine", { rasterComparisons: [frame(1)] })]);
   const weak = writeResults(root, "native-appkit", [
-    gold("mine", { status: "FAIL", diffs: [{ probe: "raster", at: "initial" }] }),
+    gold("mine", { status: "FAIL", rasterComparisons: [frame(2)], diffs: [{ probe: "raster", at: "initial" }] }),
   ]);
 
   const diluted = path.join(root, "diluted");
   render(root, diluted, [subject, reference, weak]);
   assert.match(
     fs.readFileSync(path.join(diluted, "README.md"), "utf8"),
-    /not shared with a reference lane \| \*\*0\*\*/,
+    /passed by all selected references \| \*\*0\*\*/,
   );
 
   const narrowed = path.join(root, "narrowed");
@@ -170,7 +174,7 @@ test("a lane excluded from --reference cannot mask the subject's unique failures
   const run = fs.readFileSync(path.join(narrowed, "runs", "2026-01-01", "README.md"), "utf8");
 
   // The landing page and the run it links to must agree about the number both lead with.
-  assert.match(index, /not shared with a reference lane \| \*\*1\*\*/);
+  assert.match(index, /passed by all selected references \| \*\*1\*\*/);
   assert.match(run, /- `mine` at `initial`/);
   assert.match(run, /Scored above but not compared here: `native-appkit`/);
 });
@@ -228,8 +232,8 @@ test("separates a work list entry the runner cannot observe from one the player 
   render(root, out, [subject, reference]);
   const run = fs.readFileSync(path.join(out, "runs", "2026-01-01", "README.md"), "utf8");
 
-  assert.match(run, /\*\*1 the player:[^\n]*\*\*\n\n- `wrong` — tree ×1/);
-  assert.match(run, /\*\*1 this runner:[^*]*\*\*/);
+  assert.match(run, /\*\*Results to investigate \(1\)\*\*\n\n- `wrong` — tree ×1/);
+  assert.match(run, /\*\*Missing or failed probes and steps \(1\)\*\*/);
   assert.match(run, /- `blind` — trace:branches ×1/);
 });
 
@@ -258,4 +262,57 @@ test("the site index links the player comparison only when it was staged", () =>
   fs.mkdirSync(path.join(staged, "compare"), { recursive: true });
   fs.writeFileSync(path.join(staged, "compare", "index.html"), "<!doctype html>");
   assert.match(renderSiteIndex(staged, [lane]), /<a href="compare\/">Player comparison<\/a>/);
+});
+
+test("accounts for missing, skipped and disputed reference golds even with no overlap", () => {
+  const root = workspace();
+  const out = path.join(root, "report");
+  const subject = writeResults(root, "cmp", [
+    gold("new", { status: "FAIL", checks_total: 7, checks_failed: 4 }),
+    gold("skipped", { status: "ERROR", checks_failed: 1 }),
+    gold("disputed"),
+    gold("unscored", { status: "SKIP" }),
+  ]);
+  const reference = writeResults(root, "typescript", [
+    gold("disputed", { status: "SUSPICIOUS", suspicious: true }),
+    gold("skipped", { status: "SKIP" }),
+  ]);
+  render(root, out, [subject, reference]);
+  const run = fs.readFileSync(path.join(out, "runs", "2026-01-01", "README.md"), "utf8");
+  assert.match(run, /\| `cmp` \| 1 \/ 3 \|/);
+  assert.match(run, /no scored reference \| 3 \| 2 failed or errored, with 5 failed binding checks/);
+  assert.match(run, /- `new` — FAIL/);
+  assert.match(run, /- `skipped` — ERROR/);
+  assert.doesNotMatch(run, /- `disputed` — /);
+});
+
+test("a missing or changed reference frame cannot prove a unique failure", () => {
+  const root = workspace();
+  const out = path.join(root, "report");
+  const names = ["absent", "differentStep", "differentImage", "differentBudget", "noMetric"];
+  const subject = writeResults(root, "cmp", names.map((name) => gold(name, {
+    rasterComparisons: [frame(2)],
+    diffs: [{ probe: "raster", at: "initial" }],
+  })));
+  const reference = writeResults(root, "typescript", [
+    gold("differentStep", { rasterComparisons: [frame(0, { at: "later" })] }),
+    gold("differentImage", { rasterComparisons: [frame(0, { goldImageBase64: "other" })] }),
+    gold("differentBudget", { rasterComparisons: [frame(0, { rasterTolerance: 2 })] }),
+    gold("noMetric", { rasterComparisons: [frame(null)] }),
+  ]);
+  render(root, out, [subject, reference]);
+  const run = fs.readFileSync(path.join(out, "runs", "2026-01-01", "README.md"), "utf8");
+  assert.match(run, /\| `typescript` \| 0 \| 0 \| 5 \|/);
+  assert.match(fs.readFileSync(path.join(out, "README.md"), "utf8"), /passed by all selected references \| \*\*0\*\*/);
+});
+
+test("a missing subject cannot promote the reference to the subject", () => {
+  const root = workspace();
+  const out = path.join(root, "report");
+  const reference = writeResults(root, "typescript", [gold("only")]);
+  render(root, out, [`cmp=${path.join(root, "absent.json")}`, reference]);
+  const run = fs.readFileSync(path.join(out, "runs", "2026-01-01", "README.md"), "utf8");
+  assert.match(run, /\| `cmp` .*not measured/);
+  assert.doesNotMatch(run, /`typescript` by subsystem/);
+  assert.doesNotMatch(fs.readFileSync(path.join(out, "README.md"), "utf8"), /Core golds passed/);
 });

@@ -78,6 +78,35 @@ class RunnerAccountingTest {
   }
 
   @Test
+  fun omittedScrollCoordinatesAreZeroInBothDirections() {
+    fun compare(expected: String, actual: String) =
+      ConformanceRunner(
+          FakeEngine(setOf("paint")) { Observation.Value(json.parseToJsonElement("[$actual]")) },
+        )
+        .run(
+          gold(
+            timeline = """[{"id":"initial","kind":"paint"}]""",
+            checks = """[{"at":"initial","probe":"tree","expect":[$expected]}]""",
+          ),
+        )
+
+    val origin = """{"id":-3}"""
+    val scrolled = """{"id":-3,"scroll_y":-40}"""
+    val diff = compare(origin, scrolled).diffs.single()
+    assertEquals("scroll_y", diff.property)
+    assertEquals(JsonPrimitive(0), diff.expected)
+    assertEquals(JsonPrimitive(-40), diff.actual)
+    assertEquals(JsonPrimitive(0), compare(scrolled, origin).diffs.single().actual)
+    assertEquals(0, compare(origin, """{"id":-3,"scroll_x":0.5}""").checksFailed)
+    assertEquals(0, compare("""{"id":-3,"scroll_x":0}""", origin).checksFailed)
+    assertEquals(
+      0,
+      compare("""{"id":-3,"isGone":true}""", """{"id":-3,"isGone":true,"scroll_y":-40}""")
+        .checksFailed,
+    )
+  }
+
+  @Test
   fun aCheckBoundToAnUnrunStepFailsRatherThanVanishing() {
     val result =
       ConformanceRunner(

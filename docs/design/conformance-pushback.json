@@ -158,7 +158,7 @@
       "kind": "pushback",
       "section": "20",
       "title": "What a StateLayout reports for panes that are not shown",
-      "golds": "`state_layout_shared_element_across_states`, the three `animation_state_*` golds",
+      "golds": "`state_layout_shared_element_across_states`, the three `animation_state_*` golds and the final trees of `lean_state_transition_first` and `lean_state_transition_multi`",
       "asserts": "Before the first switch, a shared element in a hidden pane is `GONE` at its own box; after any switch, `VISIBLE` at the active element's box. Neither is on screen.",
       "androidx": "GPUI ports remote-core's bookkeeping and passes. CMP reports `GONE` both times.",
       "proposal": "A component in a state that is not shown reports `GONE` with no geometry, or is left out of the tree.",
@@ -252,6 +252,15 @@
       "proposal": "Make it a declared host input."
     },
     {
+      "id": "rule-29",
+      "kind": "rule",
+      "section": "29",
+      "title": "Initial scroll position",
+      "golds": "`modifier_scroll` at `initial` and `resize_0`",
+      "asserts": "The expected tree omits the vertical scroll offset. CMP translates the content by −40 px for a starting position of 40.",
+      "proposal": "Specify whether the initial position applies. Use a visible marker to distinguish the offsets."
+    },
+    {
       "id": "rule-25",
       "kind": "rule",
       "section": "25",
@@ -314,7 +323,7 @@
       "player": "cmp",
       "title": "Layout is in whole pixels",
       "golds": "`lean_box`, `lean_linear_*`, `lean_flow_*`, `lean_density_*`, `lean_mod_chain_*`, `lean_collapsible_column`",
-      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Settled frames are exact.",
+      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Rounding can accumulate across layout boundaries (§28).",
       "exempt": [
         {
           "players": ["cmp"],
@@ -450,10 +459,10 @@
       "id": "gap-bounds-animation",
       "kind": "gap",
       "players": ["cmp", "native-appkit"],
-      "title": "Layout bounds don't animate mid-flight",
+      "title": "Mid-flight geometry differs from the recorded samples",
       "golds": "`lean_animated_decorators`, `lean_state_transition_*`, `lean_depth3_tree_anim`, `lean_animation_geom`, `lean_easing_*`, `animation_state_*`, `animation_measure_transition`",
       "why": "remote-core animates a component's measured size and position between layouts (`AnimateMeasure`).",
-      "status": "In progress by its author (#1068)"
+      "status": "Open. CMP final hidden slots are covered by §20. Intermediate values need separate analysis."
     },
     {
       "id": "gap-cmp-presence",

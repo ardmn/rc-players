@@ -34,14 +34,12 @@ public object Scorecard {
           "${results.count { it.status == "SUSPICIOUS" }} suspicious " +
           "(disputed reference behaviour), " +
           "${results.count { it.status == "SKIP" }} skipped. " +
-          "${results.count { it.status == "ERROR" }} errored — a crash, not a conformance gap.",
+          "${results.count { it.status == "ERROR" }} errored during loading or playback.",
       )
       appendLine()
       appendLine(
         "**${results.sumOf { it.advisoryFailed }} of ${results.sumOf { it.advisoryTotal }} " +
-          "advisory checks disagree**, and none of them fails a gold. The corpus marks them so " +
-          "(§4): they are all `raster`, and an antialiasing-aware pixel walk across two text " +
-          "stacks and two GPU backends disagrees for reasons that are not conformance gaps. " +
+          "advisory checks disagree**. Only binding checks affect a gold's verdict. " +
           "Binding checks: ${results.sumOf { it.checksFailed }} of " +
           "${results.sumOf { it.checksTotal }} failing.",
       )
@@ -69,9 +67,8 @@ public object Scorecard {
         }
       appendLine()
       appendLine(
-        "The first two rows are **this runner's** gaps, not the player's. They are reported as " +
-          "failures on purpose — the corpus exists to stop a player scoring well by declining to " +
-          "look — but they are the work list, not the verdict.",
+        "Missing probes and unexecuted steps indicate gaps in the runner. " +
+          "Inspect other differences against the gold and the documented platform decisions.",
       )
       appendLine()
 
@@ -90,7 +87,7 @@ public object Scorecard {
       appendLine()
       appendLine(
         "Counted as **diffs**, not checks: one `particles` check compares a whole emitter and can " +
-          "produce dozens. `raster` is advisory throughout — reported, never binding.",
+          "produce dozens. Raster checks can be binding or advisory.",
       )
       appendLine()
       appendLine("| probe | diffs | unimplemented |")

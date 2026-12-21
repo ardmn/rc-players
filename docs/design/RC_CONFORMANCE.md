@@ -56,9 +56,9 @@ diffs, images and errors. For native workers, follow the build steps in the work
 ### The reference is the corpus, not another player
 
 The [report generator](../../scripts/conformance-report/render-report.mjs) joins golds by name
-and raster failures by name and step. Its TypeScript comparison can miss new cases or compare
-changed expectations. Start with the full per-lane failures, then use the comparison to prioritize
-investigation. Check the reference frame and tolerance before calling a difference player-specific.
+and lists failures without a scored reference separately. Matching names can still hide changed
+expectations. A frame counts as unique only when every selected reference measured the same
+step against the same image and tolerance and passed. Missing evidence stays unmatched.
 
 For example, the [December 21 run](https://github.com/yschimke/rc-players/tree/4fbb29ec70b2c2c54b942b9c6de2cdfe1722f270/runs/2026-12-21)
 scored 413 documents locally. The bundled TypeScript results covered 364. Of CMP's 50 failed or
@@ -77,14 +77,13 @@ Reproduce the first disagreement before changing code. Keep the original expecta
 | Wrong state or pixels | Reduce to the same document and input sequence in a player test. Compare the first divergent frame. |
 | Questionable expectation | Record the corpus revision, evidence and proposed upstream change in [the dispute log](RC_CONFORMANCE_PUSHBACK.md). Keep scoring the check. |
 
-### Check an apparent pass
+### Reproduce a disputed result
 
-In a CMP replay at `874f1afd` with patch set 9, `modifier_scroll` passed despite a difference in its tree. At
-`initial` and `resize_0`, the visible column with ID `-3` reported `scroll_y = -40`.
-The gold omitted the field, which encodes zero. The
-[tree comparator](../../rc-conformance/src/main/kotlin/ee/schimke/composeai/rcconformance/runner/Comparators.kt)
-only visits properties present in the expectation. Inspect the raw observation before relying
-on this verdict.
+Use `-Prc.filter=lean_state_transition` to compare the active children and the hidden panes,
+`-Prc.filter=lean_box` for whole-pixel placement, or `-Prc.filter=modifier_scroll` for omitted
+scroll coordinates. Inspect `observed` alongside `diffs`. The [decision log](RC_CONFORMANCE_PUSHBACK.md)
+records the evidence in §§20, 28 and 29. The [site data](conformance-pushback.json) defines
+optional filters for accepted differences and disputed expectations. These leave raw scores intact.
 
 ### Native AppKit text and transition policy
 

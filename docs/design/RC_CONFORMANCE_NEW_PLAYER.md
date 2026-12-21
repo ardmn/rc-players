@@ -187,8 +187,8 @@ works.
 
 Each node: `{id, kind, depth, x, y, width, height, isGone, visibility}`, plus `scroll_x`/`scroll_y`
 **only when non-zero**. Treat an omitted scroll coordinate as zero on either side for a
-visible node. The current comparator only walks expected keys, so a nonzero observed offset
-can escape comparison. Check the raw tree as well as the verdict.
+visible node. The comparator applies the check tolerance after filling omitted coordinates.
+See [the scroll example in §29](RC_CONFORMANCE_PUSHBACK.md).
 
 - Sorted by component id ascending. Ids are descending negatives in creation order, so a node comes
   *after* its descendants.
