@@ -453,18 +453,16 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
 
   init(stringLiteral text: String) { self.init(text) }
 
+  /// Compares UTF-8 bytes, a word at a time: `elementsEqual` is 4x slower on 1 MB texts.
   static func == (lhs: ByteExactText, rhs: ByteExactText) -> Bool {
-    var lhsText = lhs.text  // lint-ok: withUTF8 is mutating
-    var rhsText = rhs.text  // lint-ok: withUTF8 is mutating
-    return lhsText.withUTF8 { lhsBytes in
-      rhsText.withUTF8 { rhsBytes in
+    let wordwise = lhs.text.utf8.withContiguousStorageIfAvailable { lhsBytes in
+      rhs.text.utf8.withContiguousStorageIfAvailable { rhsBytes in
         wordsAndTailEqual(lhsBytes, rhsBytes)
       }
     }
+    return (wordwise ?? nil) ?? lhs.text.utf8.elementsEqual(rhs.text.utf8)
   }
 
-  /// Compares a word at a time (false if the lengths differ): at 1 MB `elementsEqual` is 2.4x
-  /// slower on the buffers and 4.2x on the UTF-8 view.
   private static func wordsAndTailEqual(
     _ lhs: UnsafeBufferPointer<UInt8>, _ rhs: UnsafeBufferPointer<UInt8>
   ) -> Bool {
@@ -480,9 +478,6 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
     return lhsRaw[(wordCount * wordSize)...].elementsEqual(rhsRaw[(wordCount * wordSize)...])
   }
 
-  func hash(into hasher: inout Hasher) {
-    var hashedText = text  // lint-ok: withUTF8 is mutating
-    hasher.combine(hashedText.utf8.count)
-    hashedText.withUTF8 { hasher.combine(bytes: UnsafeRawBufferPointer($0)) }
-  }
+  /// String's own hash: byte-equal texts hash equal, and NFC/NFD forms of one text collide.
+  func hash(into hasher: inout Hasher) { hasher.combine(text) }
 }
