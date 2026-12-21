@@ -439,9 +439,7 @@
     }
 
     /// The folds that compare two trees (`a != a` is false) keep no recursion either: two equal
-    /// deep sums are one value, so a condition on their `!=` shows its else branch. On an 8 MiB
-    /// stack in Debug the synthesized `==` of the nodes overflows at about 10 000 terms, and a
-    /// sum survives to about 47 000, so a recursive comparison crashes this test.
+    /// deep sums are one value, so a condition on their `!=` shows its else branch.
     @Test func comparingTwoEqualDeepSumsDoesNotRecurse() throws {
       let termCount = Self.termCountBeyondRecursiveEquality
 
