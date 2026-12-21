@@ -529,6 +529,8 @@ private constructor(
    * and part of [valueSignature], so whatever draws the bitmap is redrawn when the host swaps it.
    */
   private val imageOverrides = RcObservedValues<ByteArray>(noteMapRead)
+  // Keep the underlying document image's decoded size intact while a host image is shown.
+  private val overrideImageSizes = mutableMapOf<Int, Long>()
 
   /** Colour ids the host overrides by name; document writes to them are ignored ([setColor]). */
   private val colorOverrides = mutableSetOf<Int>()
@@ -1552,8 +1554,10 @@ private constructor(
     // A host image (`RcNamedValue.Image`) replaces the bitmap whatever size the document declared,
     // as AndroidX's `overrideData` resizes the `BitmapData` to the bitmap it is given.
     val loaded =
-      loadedImageSizes[operation.imageId]?.takeIf {
-        bitmap.hasPlaceholderSize() || operation.imageId in imageOverrides
+      when {
+        operation.imageId in imageOverrides -> overrideImageSizes[operation.imageId]
+        bitmap.hasPlaceholderSize() -> loadedImageSizes[operation.imageId]
+        else -> null
       }
     updateFloat(
       id = operation.outId,
@@ -1576,7 +1580,8 @@ private constructor(
    * own size too, whatever the document declared.
    */
   public fun setLoadedImageSize(imageId: Int, width: Int, height: Int) {
-    loadedImageSizes[imageId] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
+    val sizes = if (imageOverrides.peek(imageId) != null) overrideImageSizes else loadedImageSizes
+    sizes[imageId] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
   }
 
   private fun RcBitmapData.hasPlaceholderSize(): Boolean =
@@ -2816,7 +2821,10 @@ private constructor(
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
       // Likewise the document's own bitmap is untouched beneath an image override.
-      RcNamedVariable.IMAGE_TYPE -> imageOverrides.remove(variable.id)
+      RcNamedVariable.IMAGE_TYPE -> {
+        imageOverrides.remove(variable.id)
+        overrideImageSizes.remove(variable.id)
+      }
       RcNamedVariable.STRING_TYPE -> {
         // A text override outlives the frame it was set in: `beginFrame` rebuilds `texts` from
         // `baseTexts` and then re-applies `textOverrides` on top, every frame. So clearing one
@@ -2938,7 +2946,10 @@ private constructor(
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
       is RcNamedValue.FloatArrayValue ->
         floatArrayOverrides[variable.id] = value.values.toFloatArray()
-      is RcNamedValue.Image -> imageOverrides[variable.id] = value.encodedUnsafe()
+      is RcNamedValue.Image -> {
+        val bytes = value.encodedUnsafe()
+        if (imageOverrides.put(variable.id, bytes) !== bytes) overrideImageSizes.remove(variable.id)
+      }
     }
   }
 

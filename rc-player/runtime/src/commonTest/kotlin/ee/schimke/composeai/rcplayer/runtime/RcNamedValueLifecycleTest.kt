@@ -6,6 +6,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -229,6 +230,42 @@ class RcNamedValueLifecycleTest {
 
     assertFailsWith<IllegalArgumentException> {
       RcPlayerState(document, mapOf("USER:avatar" to RcNamedValue.Integer(1)))
+    }
+  }
+
+  @Test
+  fun clearingAnImageRestoresThePlaceholderOrTheLoadedDocumentSize() {
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(0, 1, 0)),
+          listOf(
+            RcBitmapData(
+              12,
+              1,
+              1,
+              RcBitmapData.TYPE_PNG,
+              RcBitmapData.ENCODING_URL,
+              "photo.png".encodeToByteArray(),
+            ),
+            RcNamedVariable(12, RcNamedVariable.IMAGE_TYPE, "USER:avatar"),
+          ),
+        ),
+      )
+    fun width(): Float {
+      state.applyImageAttribute(RcImageAttribute(20, 12, RcImageAttribute.IMAGE_WIDTH, emptyList()))
+      return state.resolve(RcFloatWord(0x7fc00014))
+    }
+    for (expected in listOf(1f, 320f)) {
+      if (expected == 320f) state.setLoadedImageSize(12, 320, 240)
+      state.setNamedValue("USER:avatar", RcNamedValue.Image(byteArrayOf(1)))
+      state.setLoadedImageSize(12, 640, 480)
+      assertEquals(640f, width())
+      state.setNamedValue("USER:avatar", RcNamedValue.Image(byteArrayOf(2)))
+      assertEquals(1f, width())
+      state.setLoadedImageSize(12, 800, 600)
+      state.clearNamedValue("USER:avatar")
+      assertEquals(expected, width())
     }
   }
 }
