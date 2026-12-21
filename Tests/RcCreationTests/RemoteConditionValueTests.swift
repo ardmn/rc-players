@@ -437,10 +437,9 @@ import Testing
   }
 
   // MARK: Operand length
-  //
-  // A float expression holds `WireLimits.maxExpressionSize` words. Main writes a float `<` as
-  // `b a SUB SIGN 0 MAX`, that is |a| + |b| + 4 words (RemoteValues.swift:169-173 at de488a340),
-  // so it plays operands of 28 words together and throws `expressionTooLong` at 29.
+
+  // Main writes a float `<` as `b a SUB SIGN 0 MAX`: |a| + |b| + 4 words (RemoteValues.swift:169-173
+  // at de488a340), so it plays 28 operand words together and throws at 29.
 
   /// The words of the host float operand `f`: `floatF divisorF /`.
   private static let hostOperandWords = 3
@@ -482,7 +481,8 @@ import Testing
   }
 
   private func expectIEEEResults(
-    of rule: FloatRule, operandWords totalWords: Int, sourceLocation: SourceLocation = #_sourceLocation
+    of rule: FloatRule, operandWords totalWords: Int,
+    sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
     let operands = sides(totalWords: totalWords)
     let session = try session(showing: rule.build(operands.left, operands.right))

@@ -187,10 +187,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// STEP against this is 1 for any magnitude and 0 for NaN: it tells NaN from a number.
   private static let belowEveryMagnitude = RemoteFloat(-1)
 
-  /// With a finite constant limit, `limit.nextUp lhs STEP`; otherwise `!(lhs > rhs)` and neither
-  /// side NaN, whose float is `|lhs| + |rhs|` stepped against -1. AndroidX's runtime lowering gives
-  /// true for NaN (FloatRpnLowering.kt:629-631), its constant fold (RemoteFloat.kt:905) and KDoc
-  /// (:156-160) read as plain `<=`: false.
+  /// A finite constant limit is `limit.nextUp lhs STEP`; otherwise `!(lhs > rhs)` and neither side
+  /// NaN. AndroidX gives true for NaN (FloatRpnLowering.kt:629-631), its own fold false (:905).
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {
