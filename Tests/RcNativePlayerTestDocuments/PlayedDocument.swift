@@ -27,15 +27,36 @@ public enum PlayedDocument {
       (finalWrites ?? []).map { ($0.name, $0.value) }, uniquingKeysWith: { _, latest in latest })
   }
 
+  /// The texts shown after the host writes each of `integers` and `floats` by name.
+  public static func shownTexts(
+    of document: Data, integers: [String: Int] = [:], floats: [String: Float] = [:]
+  ) throws -> [String] {
+    let session = try NativeSwiftDocumentSession.open(data: document)
+    for (name, value) in integers where !session.setInteger(value, for: name) {
+      throw HostWriteRefused(name: name)
+    }
+    for (name, value) in floats where !session.setFloat(value, for: name) {
+      throw HostWriteRefused(name: name)
+    }
+    return try shownNodes(session.snapshot().root).compactMap(\.text?.value)
+  }
+
+  /// `node` and its descendants a person can see: those not under a gone or invisible node.
+  private static func shownNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+    [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible].contains(node.visibility)
+      ? [] : [node] + node.children.flatMap(shownNodes)
+  }
+
+  private struct HostWriteRefused: Error {
+    let name: String
+  }
+
   private static func play<Observation>(
     _ document: Data, hostBool: String,
     observe: (NativeSwiftDocumentSession, [NativeSwiftNodeSnapshot], Bool?) -> Observation
   ) throws -> [Observation] {
     let session = try NativeSwiftDocumentSession.open(data: document)
-    func seenNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible].contains(node.visibility)
-        ? [] : [node] + node.children.flatMap(seenNodes)
-    }
+    let seenNodes = shownNodes
     func observation(isHostWriteAccepted: Bool? = nil) throws -> Observation {
       observe(session, try seenNodes(session.snapshot().root), isHostWriteAccepted)
     }

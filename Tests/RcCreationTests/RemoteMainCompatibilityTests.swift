@@ -38,6 +38,48 @@ import Testing
         == PlayedDocument.observations(of: main, hostBool: MainDocument.hostBool))
   }
 
+  @Test(arguments: MainDocument.all.filter { $0.view.hostComparison != nil })
+  func aComparisonOfTwoHostValuesShowsWhatMainShows(_ document: MainDocument) throws {
+    let comparison = try #require(document.view.hostComparison)
+    guard case .base64(let mainBase64) = document.main else {
+      Issue.record("\(document) is refused by main, so there is no main document to play")
+      return
+    }
+    let main = try #require(Data(base64Encoded: mainBase64))
+    let live = Data(try document.view.encode())
+
+    for left in HostComparison.leftValues {
+      let hostValues = (left: left, right: HostComparison.rightValue)
+      let shownByMain = try Self.shown(main, comparison: comparison, hostValues: hostValues)
+      let shownByLive = try Self.shown(live, comparison: comparison, hostValues: hostValues)
+
+      #expect(shownByLive == shownByMain, "\(document) with \(hostValues)")
+      #expect(
+        shownByMain
+          == [
+            comparison.holds(hostValues.left, hostValues.right)
+              ? HostComparison.shownWhenTrue : HostComparison.shownWhenFalse
+          ], "\(document) with \(hostValues)")
+    }
+  }
+
+  private static func shown(
+    _ document: Data, comparison: HostComparison, hostValues: (left: Int, right: Int)
+  ) throws -> [String] {
+    try comparison.isFloat
+      ? PlayedDocument.shownTexts(
+        of: document,
+        floats: [
+          comparison.leftName: Float(hostValues.left),
+          comparison.rightName: Float(hostValues.right),
+        ])
+      : PlayedDocument.shownTexts(
+        of: document,
+        integers: [
+          comparison.leftName: hostValues.left, comparison.rightName: hostValues.right,
+        ])
+  }
+
   /// Any value but the counter's default 0, so a tap that happened would show as a write.
   private static let buttonWrittenValue = 4
 
@@ -295,9 +337,105 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
         AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////EAAAAAA/gAAAyf////3W1tY=
         """)),
     MainDocument(
+      "Int < between two host variables", .hostComparison(.intLess),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAKJAAAAKgAAAAQAAAABUowA\
+        AAArAAAAAYkAAAArAAAABAAAAAFMkAAAACwAAAAvAAAABgAAACoAAAArAAEAAgABABQAAAAAAAEADmYAAAAtAAAA\
+        Am5vxAAAAC4AAAAAAAAAAP8AAAD/////UQAAAC8AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAw\
+        AAAAA3llc8j/////2f////7/////AAAAAQAAAAQAAAAsyf////3K/////P////8AAAABAAAABMn////70P////r/\
+        ////AAAALQAAAC7/gAAvAAAAAEPIAAD/////AAEABQAAAAN/////yf////nW1tbWyv////j/////AAAAAQAAAATJ\
+        ////99D////2/////wAAADAAAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf////8n////11tbW1tbW1g==
+        """)),
+    MainDocument(
+      "Int >= between two host variables", .hostComparison(.intAtLeast),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAKJAAAAKgAAAAQAAAABUowA\
+        AAArAAAAAYkAAAArAAAABAAAAAFMkAAAACwAAADeAAAACAAAAAEAAAAqAAAAKwABAAIAAQAUAAAAAAABAA4AAQAC\
+        ZgAAAC0AAAACbm/EAAAALgAAAAAAAAAA/wAAAP////9RAAAALwAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/\
+        sQADZgAAADAAAAADeWVzyP/////Z/////v////8AAAABAAAABAAAACzJ/////cr////8/////wAAAAEAAAAEyf//\
+        //vQ////+v////8AAAAtAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8A\
+        AAABAAAABMn////30P////b/////AAAAMAAAAC7/gAAvAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW1tbW\
+        1tbW
+        """)),
+    MainDocument(
+      "float < between two host variables", .hostComparison(.floatLess),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABQAAAAKkAAAACJAAAAKgAAAAEAAAACUkZQ\
+        AAAAKz+AAACJAAAAKwAAAAEAAAACTEZRAAAALAAAAAb/gAAq/4AAK/+xAAL/sQALAAAAAP+xAAdmAAAALQAAAAJu\
+        b8QAAAAuAAAAAAAAAAD/AAAA/////1EAAAAvAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAANmAAAAMAAA\
+        AAN5ZXPI/////9n////+/////wAAAAEAAAAEAAAALMn////9yv////z/////AAAAAQAAAATJ////+9D////6////\
+        /wAAAC0AAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr////4/////wAAAAEAAAAEyf//\
+        //fQ////9v////8AAAAwAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3/////J////9dbW1tbW1tY=
+        """)),
+    MainDocument(
+      "float <= between two host variables", .hostComparison(.floatAtMost),
+      writesOwnBytes: true,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABQAAAAKj+AAACJAAAAKgAAAAEAAAACTEZQ\
+        AAAAK0AAAACJAAAAKwAAAAEAAAACUkZRAAAALAAAAAb/gAAq/4AAK/+xAAL/sQALAAAAAP+xAAeQAAAALQAAAAYA\
+        AAADAAAAAQAAACwAAQACZgAAAC4AAAACbm/EAAAALwAAAAAAAAAA/wAAAP////9RAAAAMAAAAAdBiAAA/4AAIf+A\
+        ABtBYAAA/7EAA/+xAAT/sQADZgAAADEAAAADeWVzyP/////Z/////v////8AAAABAAAABAAAAC3J/////cr////8\
+        /////wAAAAEAAAAEyf////vQ////+v////8AAAAuAAAAL/+AADAAAAAAQ8gAAP////8AAQAFAAAAA3/////J////\
+        +dbW1tbK////+P////8AAAABAAAABMn////30P////b/////AAAAMQAAAC//gAAwAAAAAEPIAAD/////AAEABQAA\
+        AAN/////yf////XW1tbW1tbW
+        """)),
+    MainDocument(
       "maximumWidth of max(-0, 0)", .maximumWidth(.max(negativeZero, zero)),
       main: .refused(.nonFiniteValue)),
   ]
+}
+
+/// A comparison of two host variables, which no document written at compile time can fold.
+enum HostComparison: Sendable, CaseIterable {
+  case intLess, intAtLeast, floatLess, floatAtMost
+
+  static let shownWhenTrue = "yes"
+  static let shownWhenFalse = "no"
+
+  private static let leftIntName = "L"
+  private static let rightIntName = "R"
+  private static let leftFloatName = "LF"
+  private static let rightFloatName = "RF"
+
+  /// The host values a document is played with: the left one below, at and above the right one.
+  static let rightValue = 2
+  static let leftValues = [1, 2, 3]
+
+  private static let leftInt = RemoteInt(RemoteVariable(leftIntName, default: 1))
+  private static let rightInt = RemoteInt(RemoteVariable(rightIntName, default: 2))
+  private static let leftFloat = RemoteFloat(RemoteVariable(leftFloatName, default: 1.0))
+  private static let rightFloat = RemoteFloat(RemoteVariable(rightFloatName, default: 2.0))
+
+  var isFloat: Bool { self == .floatLess || self == .floatAtMost }
+
+  /// The host variable names, left and right of the operator.
+  var leftName: String { isFloat ? Self.leftFloatName : Self.leftIntName }
+  var rightName: String { isFloat ? Self.rightFloatName : Self.rightIntName }
+
+  var condition: RemoteBool {
+    switch self {
+    case .intLess: Self.leftInt < Self.rightInt
+    case .intAtLeast: Self.leftInt >= Self.rightInt
+    case .floatLess: Self.leftFloat < Self.rightFloat
+    case .floatAtMost: Self.leftFloat <= Self.rightFloat
+    }
+  }
+
+  /// What the operator gives for host values `left` and `right`.
+  func holds(_ left: Int, _ right: Int) -> Bool {
+    switch self {
+    case .intLess, .floatLess: left < right
+    case .intAtLeast: left >= right
+    case .floatAtMost: left <= right
+    }
+  }
 }
 
 /// The documents of the comparison: writes and reads of each variable kind, and each use of a float.
@@ -309,6 +447,11 @@ enum CompatibilityView: Sendable {
   case condition(RemoteFloat)
   case minimumWidth(RemoteFloat)
   case maximumWidth(RemoteFloat)
+  case hostComparison(HostComparison)
+
+  var hostComparison: HostComparison? {
+    if case .hostComparison(let comparison) = self { comparison } else { nil }
+  }
 
   private static let flag = RemoteBinding(RemoteVariable("B", default: false))
   private static let count = RemoteBinding(RemoteVariable("I", default: 0))
@@ -353,6 +496,12 @@ enum CompatibilityView: Sendable {
       }
     case .minimumWidth(let number): RemoteText("Size").frame(width: .min(1 / number, 1))
     case .maximumWidth(let number): RemoteText("Size").frame(width: .max(1 / number, 0))
+    case .hostComparison(let comparison):
+      RemoteIf(comparison.condition) {
+        RemoteText(HostComparison.shownWhenTrue)
+      } else: {
+        RemoteText(HostComparison.shownWhenFalse)
+      }
     }
   }
 }
