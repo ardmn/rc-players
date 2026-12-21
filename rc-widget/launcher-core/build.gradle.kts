@@ -25,6 +25,7 @@ kotlin {
     namespace = "ee.schimke.composeai.rcwidget.launcher.core"
     compileSdk = libs.versions.rc.player.compileSdk.get().toInt()
     minSdk = libs.versions.rc.player.minSdk.get().toInt()
+    androidResources.enable = true
     withHostTest { isIncludeAndroidResources = true }
   }
 

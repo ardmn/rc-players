@@ -125,3 +125,7 @@ public final class ee/schimke/composeai/rcwidget/launcher/RcWidgetSizing {
 	public final fun slotOf (Landroid/os/Bundle;)Lee/schimke/composeai/rcwidget/RcWidgetCaptureSize;
 }
 
+public final class ee/schimke/composeai/rcwidget/launcher/RcWidgetSnapshotKt {
+	public static final fun widgetSnapshot (Landroid/content/Context;[BIILjava/lang/String;Lkotlin/jvm/functions/Function2;)Landroid/widget/RemoteViews;
+}
+
