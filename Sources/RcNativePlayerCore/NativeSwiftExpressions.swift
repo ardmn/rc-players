@@ -102,7 +102,7 @@ enum NativeSwiftIntegerExpression {
         case NativeSwiftIntegerOperator.shl: stack.append(left << (right & 31))
         case NativeSwiftIntegerOperator.shr: stack.append(left >> (right & 31))
         case NativeSwiftIntegerOperator.ushr:
-          stack.append(Int32(bitPattern: UInt32(bitPattern: left) >> UInt32(right & 31)))
+          stack.append(RcIntegerArithmetic.unsignedShiftRight(left, by: right))
         case NativeSwiftIntegerOperator.or: stack.append(left | right)
         case NativeSwiftIntegerOperator.and: stack.append(left & right)
         case NativeSwiftIntegerOperator.xor: stack.append(left ^ right)

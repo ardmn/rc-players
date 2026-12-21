@@ -102,9 +102,6 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     }
   }
 
-  /// Java's `>>>` uses the low five bits of the shift distance.
-  static let shiftMask = 31
-
   /// The shift that moves an Int32's sign bit to bit 0.
   private static let signBitShift = 31
 

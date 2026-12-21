@@ -239,7 +239,7 @@ extension RemoteInt.Operator {
     case .or: lhs | rhs
     case .xor: lhs ^ rhs
     case .unsignedShiftRight:
-      Int32(bitPattern: UInt32(bitPattern: lhs) >> UInt32(rhs & Int32(RemoteInt.shiftMask)))
+      RcIntegerArithmetic.unsignedShiftRight(lhs, by: rhs)
     }
   }
 }
