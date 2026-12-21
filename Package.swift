@@ -118,13 +118,13 @@ var targets: [Target] = [
     dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
   // The comparison of a written document with main's, shared by the suites that pin main's bytes.
   .target(
-    name: "RcCreationTestSupport", dependencies: ["RcWireOperations"],
+    name: "RcCreationTestSupport", dependencies: ["RcWireOperations"],  // lint-ok: R13 SwiftPM target names
     path: "Tests/RcCreationTestSupport"),
   .testTarget(
     name: "RcCreationAppleUITests",
     dependencies: [
       "RcCreation", "RcCreationFoundation", "RcCreationAppleUI", "RcWireOperations",
-      "RcNativePlayerCore", "RcCreationTestSupport",
+      "RcNativePlayerCore", "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
     ]),
   // Upstream AndroidX's per-operation Swift bindings, generated Foundation-free by `:rc-codegen`
   // (target `swift`) from the forked schema in `third_party/remote-generator`. Not a product of
@@ -134,7 +134,7 @@ var targets: [Target] = [
   .testTarget(name: "RcWireOperationsTests", dependencies: ["RcWireOperations", "RcCreation"]),
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
-    name: "RcCreationTests",
+    name: "RcCreationTests",  // lint-ok: R13 SwiftPM target names
     dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore", "RcCreationTestSupport"]),
   .target(
     name: "RcNativePlayerUIKit",
@@ -188,7 +188,7 @@ if nativeOnly {
 if coreOnly {
   let coreTargets: Set<String> = [
     "RcNativePlayerCore", "RcNativePlayerCoreTests", "RcCreation", "RcCreationTests",
-    "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests", "RcCreationTestSupport",
+    "RcCreationFoundation", "RcCreationAppleUI", "RcCreationAppleUITests", "RcCreationTestSupport",  // lint-ok: R13 SwiftPM target names
     "RcCreationHost", "RcCreationHostTests",
     "RcWireOperations", "RcWireOperationsTests",
     "RcSwiftRuntime", "RcNumerics",

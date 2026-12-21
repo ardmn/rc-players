@@ -12,7 +12,8 @@ import Testing
   private static let canvasSize = 100.0
 
   /// The side of each condition marker, and the size of the button that toggles.
-  private static let markerSide = RemoteFloat(10)
+  private static let markerSide = RemoteFloat(10)  // lint-ok: R13 any visible size
+  // lint-ok: R13 any tappable size
   private static let buttonSize = (width: RemoteFloat(40), height: RemoteFloat(20))
 
   private func components(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
@@ -199,7 +200,7 @@ import Testing
     let document = document(showing: condition)
     let declaredNames = try DeclaredVariableNames.names(in: document.encode())
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    for (name, value) in hostWrites where declaredNames.contains(name) {
+    for (name, hostValue) in hostWrites where declaredNames.contains(name) {
       #expect(session.setInteger(value, for: name))
     }
     return try visibilities(of: session, count: 1) == [NativeSwiftVisibility.visible]
@@ -231,7 +232,7 @@ import Testing
 
     #expect(try integerExpressionCount(in: document(showing: condition)) == 1)
     for hostX in Self.int32Edges {
-      for value in Self.int32Edges {
+      for compoundValue in Self.int32Edges {
         let shown = try isShown(condition, writing: writes(compound: value) + [(intX.name, hostX)])
         #expect(shown == rule.holds(hostX, value), "x=\(hostX) compound=\(value)")
       }
@@ -243,7 +244,7 @@ import Testing
     let condition = rule.build(compound, RemoteInt(intX))
 
     #expect(try integerExpressionCount(in: document(showing: condition)) == 1)
-    for value in Self.int32Edges {
+    for compoundValue in Self.int32Edges {
       for hostX in Self.int32Edges {
         let shown = try isShown(condition, writing: writes(compound: value) + [(intX.name, hostX)])
         #expect(shown == rule.holds(value, hostX), "compound=\(value) x=\(hostX)")
@@ -257,7 +258,7 @@ import Testing
       let condition = rule.build(RemoteInt(constant), compound)
 
       #expect(try integerExpressionCount(in: document(showing: condition)) == 1)
-      for value in Self.int32Edges {
+      for compoundValue in Self.int32Edges {
         let shown = try isShown(condition, writing: writes(compound: value))
         #expect(shown == rule.holds(constant, value), "\(constant) \(rule.name) \(value)")
       }
