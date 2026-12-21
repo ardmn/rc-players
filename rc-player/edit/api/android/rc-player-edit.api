@@ -556,6 +556,9 @@ public final class ee/schimke/composeai/rcplayer/edit/RcTextImages {
 public final class ee/schimke/composeai/rcplayer/edit/RcTextImagesKt {
 	public static final fun coreTextAsImages (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcTargetProfile;Lee/schimke/composeai/rcplayer/runtime/RcTextRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/edit/RcTextImages;
 	public static synthetic fun coreTextAsImages$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcTargetProfile;Lee/schimke/composeai/rcplayer/runtime/RcTextRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcTextImages;
+	public static final fun hasCustomFamily (Lee/schimke/composeai/rcplayer/runtime/RcStyledText;)Z
+	public static final fun styledTextAsImages (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcTargetProfile;Lee/schimke/composeai/rcplayer/runtime/RcTextRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/edit/RcTextImages;
+	public static synthetic fun styledTextAsImages$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcTargetProfile;Lee/schimke/composeai/rcplayer/runtime/RcTextRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcTextImages;
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcTextOnCircleGlyphsKt {

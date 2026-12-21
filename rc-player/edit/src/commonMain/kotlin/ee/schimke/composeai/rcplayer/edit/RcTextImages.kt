@@ -19,6 +19,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
+import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
@@ -27,18 +28,21 @@ import ee.schimke.composeai.rcplayer.runtime.RcStyledText
 import ee.schimke.composeai.rcplayer.runtime.RcTextRasterizer
 import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 
-/** A `CoreText` [coreTextAsImages] drew to an image, and the styling the image kept. */
+/**
+ * A text [coreTextAsImages] or [styledTextAsImages] drew to an image, and the styling the image
+ * kept.
+ */
 public data class RcTextImage(
   val componentId: Int,
   val textId: Int,
-  /** The properties `TextLayout` could not have said (`letterSpacing`, `fontAxis`, …). */
+  /** The properties preserved by rasterizing (`letterSpacing`, `fontAxis`, …). */
   val kept: Set<String>,
   /** The image's size in dp, as the document now lays it out. */
   val width: Float,
   val height: Float,
 )
 
-/** A document whose styled texts [coreTextAsImages] drew, and what it did with each. */
+/** A document whose styled texts were rasterized, and what it did with each. */
 public data class RcTextImages(
   val document: RcDocument,
   /** The texts now shown as images. */
@@ -78,11 +82,54 @@ public fun RcDocument.coreTextAsImages(
   rasterizer: RcTextRasterizer,
   display: RcDisplay = RcDisplay.DEFAULT,
   wrapWidth: (componentId: Int) -> Float? = { null },
+): RcTextImages = textAsImages(target, rasterizer, display, wrapWidth, null)
+
+/**
+ * Draws each static `CoreText` or `TextLayout` matching [filter] as a whole image. Use this when a
+ * player cannot reproduce a style, even if it accepts the text operation. The default selects
+ * [hasCustomFamily]. Pass any predicate over the resolved style to replace that policy.
+ *
+ * ```
+ * document.styledTextAsImages(target, rasterizer, display) { style ->
+ *   style.hasCustomFamily() || style.fontAxes.any { it.first == "tnum" }
+ * }
+ * ```
+ *
+ * Run after binding values and before [adaptTo]. [filter] sees resolved styles at [display]'s
+ * density. Supply fonts to [rasterizer] and narrow slot widths in dp to [wrapWidth]. As in
+ * [coreTextAsImages], images retain text for accessibility where supported. Unresolved text and
+ * declined draws stay as text in [RcTextImages.document] and are listed in [RcTextImages.skipped].
+ * Labels rejected by [filter] are left alone and unlisted. Check [sizeReport] before delivery.
+ */
+public fun RcDocument.styledTextAsImages(
+  target: RcTargetProfile,
+  rasterizer: RcTextRasterizer,
+  display: RcDisplay = RcDisplay.DEFAULT,
+  wrapWidth: (componentId: Int) -> Float? = { null },
+  filter: (RcStyledText) -> Boolean = { it.hasCustomFamily() },
+): RcTextImages = textAsImages(target, rasterizer, display, wrapWidth, filter)
+
+private val GENERIC_FAMILIES = setOf("default", "sans-serif", "serif", "monospace")
+
+/**
+ * True for an embedded font or a named family other than default, sans-serif, serif or monospace.
+ */
+public fun RcStyledText.hasCustomFamily(): Boolean =
+  fontData != null ||
+    fontFamily?.let { it.isNotBlank() && it.lowercase() !in GENERIC_FAMILIES } == true
+
+private fun RcDocument.textAsImages(
+  target: RcTargetProfile,
+  rasterizer: RcTextRasterizer,
+  display: RcDisplay,
+  wrapWidth: (Int) -> Float?,
+  filter: ((RcStyledText) -> Boolean)?,
 ): RcTextImages {
   val unchanged = RcTextImages(this, emptyList(), emptyList())
-  if (RcOpcodes.CORE_TEXT in target.supportedOpcodes) return unchanged
+  if (filter == null && RcOpcodes.CORE_TEXT in target.supportedOpcodes) return unchanged
   if (!REQUIRED_OPCODES.all { it in target.supportedOpcodes }) return unchanged
-  if (operations.none { it is RcCoreText }) return unchanged
+  if (operations.none { it is RcCoreText || (filter != null && it is RcTextLayout) })
+    return unchanged
   val tree = operationTree(operations) ?: return unchanged
   val tintable = TINT_OPCODES.all { it in target.supportedOpcodes }
   val documentWidth = header.width / (header.density.takeIf { it > 0f } ?: 1f)
@@ -101,16 +148,26 @@ public fun RcDocument.coreTextAsImages(
 
   tree.forEach { root ->
     root.walk { node ->
-      val text = node.operation as? RcCoreText ?: return@walk
+      val text =
+        when (val op = node.operation) {
+          is RcCoreText -> op
+          is RcTextLayout -> {
+            if (filter == null || op.flags and RcTextLayout.FLAG_DYNAMIC_COLOR.inv() != 0)
+              return@walk
+            op.asCoreText()
+          }
+          else -> return@walk
+        }
       val properties = resolvedProperties(text, node.start, styles) ?: return@walk
-      val kept =
+      val extra =
         properties.filter { (_, value) -> !value.isDefault() }.keys - TEXT_LAYOUT_PROPERTIES
-      if (kept.isEmpty()) return@walk
+      if (filter == null && extra.isEmpty()) return@walk
       val styled =
-        if (kept.all { it in DRAWABLE.keys }) {
+        if (extra.all { it in DRAWABLE.keys }) {
           val wrapAt = wrapWidth(text.componentId) ?: documentWidth
           styledText(text, properties, node.start, values, fonts, display, wrapAt, tintable)
         } else null
+      if (filter != null && styled != null && !filter(styled)) return@walk
       val drawn = styled?.let(rasterizer::rasterize)
       val content = node.children.lastOrNull()
       if (
@@ -194,11 +251,12 @@ public fun RcDocument.coreTextAsImages(
         add(END)
       }
       replacements[node.start] = node.end to box
+      val kept = extra.map(DRAWABLE::getValue).toSet()
       images +=
         RcTextImage(
           text.componentId,
           text.textId,
-          kept.map(DRAWABLE::getValue).toSet(),
+          if (filter != null && styled.hasCustomFamily()) kept + "fontFamily" else kept,
           width,
           height,
         )

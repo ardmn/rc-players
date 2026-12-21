@@ -19,6 +19,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty.FloatValue
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty.IntValue
@@ -57,6 +59,99 @@ class RcTextImagesTest {
   private val spacingTextLayoutCannotSay = FloatValue(LETTER_SPACING, f(TENTH_OF_A_PIXEL))
 
   private val spaced = screen(text = text(spacingTextLayoutCannotSay))
+
+  @Test
+  fun namedFamilyAloneIsEnoughToRasterizeAWholeLabel() {
+    val label = screen(RcTextData(50, "Space Mono"), text = text(IntValue(8, 50)))
+    val target = RcTargetProfiles.WEAR_WIDGETS
+    assertEquals(label, label.coreTextAsImages(target, rasterizer).document)
+    val result = label.styledTextAsImages(target, rasterizer, RcDisplay(2f), wrapWidth = { 90f })
+    assertEquals("Space Mono", asked.single().fontFamily)
+    assertEquals(180f, asked.single().maxWidth)
+    assertEquals(setOf("fontFamily"), result.images.single().kept)
+    val ops = assertRoundTrips(result.document).operations
+    assertEquals(1, ops.filterIsInstance<RcImageLayout>().size)
+    assertTrue(ops.any { it is RcAccessibilitySemantics })
+    assertTrue(ops.none { it is RcCoreText })
+  }
+
+  @Test
+  fun genericFacesStayAsTextUnlessSelectedByTheCaller() {
+    val target = RcTargetProfiles.WEAR_WIDGETS
+    for (family in listOf("default", "sans-serif", "Serif", "monospace")) {
+      val doc = screen(RcTextData(50, family), text = text(IntValue(8, 50)))
+      assertEquals(doc, doc.styledTextAsImages(target, rasterizer).document)
+    }
+    assertTrue(asked.isEmpty())
+    assertEquals(spaced, spaced.styledTextAsImages(target, rasterizer).document)
+    val features =
+      screen(
+        RcTextData(50, "tnum"),
+        text =
+          text(
+            RcTextStyleProperty.IntArrayValue(20, listOf(50)),
+            RcTextStyleProperty.FloatArrayValue(21, listOf(f(1f))),
+          ),
+      )
+    val selected =
+      features.styledTextAsImages(target, rasterizer) { style ->
+        style.hasCustomFamily() || style.fontAxes.any { it.first == "tnum" }
+      }
+    assertEquals(1, selected.images.size)
+    assertEquals(listOf("tnum" to 1f), asked.last().fontAxes)
+  }
+
+  @Test
+  fun callerCanReplaceDefaultSelectionUsingResolvedStyle() {
+    val target = RcTargetProfiles.WEAR_WIDGETS
+    val rejected = spaced.styledTextAsImages(target, rasterizer) { it.letterSpacing > 0.2f }
+    assertEquals(spaced, rejected.document)
+    assertTrue(rejected.skipped.isEmpty())
+    assertTrue(asked.isEmpty())
+    val inherited = RcTextStyle(listOf(IntValue(1, 51), FloatValue(7, f(650f))))
+    val plain = screen(inherited, text = text(IntValue(24, 51)))
+    val result =
+      plain.styledTextAsImages(target, rasterizer) { it.fontSize == 28f && it.fontWeight == 650 }
+    assertEquals(1, result.images.size)
+  }
+
+  @Test
+  fun legacyLayoutKeepsItsOriginalWireFormUntilItCanBeDrawn() {
+    val layout =
+      RcTextLayout(
+        componentId = -7,
+        animationId = 11,
+        textId = 42,
+        color = -1,
+        fontSize = f(28f),
+        fontStyle = 0,
+        fontWeight = f(700f),
+        fontFamilyId = 50,
+        textAlignAndFlags = 1,
+        overflow = 1,
+        maxLines = 2,
+      )
+    val label = listOf(layout) + text().drop(1)
+    val face = RcTextData(50, "Poppins")
+    val target = RcTargetProfiles.WEAR_WIDGETS
+    val live =
+      screen(face, RcNamedVariable(42, RcNamedVariable.STRING_TYPE, "USER:greeting"), text = label)
+    val skipped = live.styledTextAsImages(target, rasterizer)
+    assertEquals(listOf(-7), skipped.skipped)
+    assertEquals(live, skipped.document)
+    assertTrue(asked.isEmpty())
+    val bound = screen(face, text = label)
+    assertEquals(bound, bound.styledTextAsImages(target, { null }).document)
+    val result = bound.styledTextAsImages(target, rasterizer)
+    val ops = assertRoundTrips(result.document).operations
+    assertEquals(700, asked.single().fontWeight)
+    assertEquals(2, asked.single().maxLines)
+    assertEquals(
+      11,
+      ops.filterIsInstance<RcBoxLayout>().single { it.componentId == -7 }.animationId,
+    )
+    assertTrue(ops.none { it is RcTextLayout || it is RcCoreText })
+  }
 
   @Test
   fun aSpacedTextBecomesAnImageInABoxThatKeepsItsIdAndModifiers() {

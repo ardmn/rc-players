@@ -229,7 +229,7 @@ private fun RcDocument.textLayoutsIn(families: Set<String>): Map<Int, RcTextLayo
 }
 
 /** This `TextLayout` as the `CoreText` with the same fields. */
-private fun RcTextLayout.asCoreText(): RcCoreText {
+internal fun RcTextLayout.asCoreText(): RcCoreText {
   val dynamicColor = flags and RcTextLayout.FLAG_DYNAMIC_COLOR != 0
   return RcCoreText(
     textId,
