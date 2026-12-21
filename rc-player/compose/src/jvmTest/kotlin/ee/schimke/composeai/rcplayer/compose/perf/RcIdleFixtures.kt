@@ -211,6 +211,14 @@ internal object RcIdleFixtures {
       RcFloatExpression(WIDTH_ID, words, null),
     )
 
+  val dynamicWake =
+    bar(
+      RcFloatWord.literal(30f),
+      RcFloatConstant(COMPLICATION_ID, RcFloatWord.literal(10f)),
+      RcNamedVariable(COMPLICATION_ID, RcNamedVariable.FLOAT_TYPE, COMPLICATION_NAME),
+      after = listOf(RcWakeIn(RcFloatWord(NAN_REFERENCE or COMPLICATION_ID))),
+    )
+
   private fun bar(
     width: RcFloatWord,
     vararg prelude: RcOperation,

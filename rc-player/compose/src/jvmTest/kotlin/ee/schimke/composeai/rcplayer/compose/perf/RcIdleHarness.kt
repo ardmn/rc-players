@@ -55,7 +55,7 @@ internal object RcIdleHarness {
     replacement: Pair<Long, RcDocument>? = null,
   ): RcIdleRun {
     val scheduler = TestCoroutineScheduler()
-    val time = VirtualTimeSource(startEpochMillis) { scheduler.currentTime }
+    val time = VirtualTimeSource(startEpochMillis, scheduler.timeSource) { scheduler.currentTime }
     val recorder = RcTraceRecorder(clock = { scheduler.currentTime * NANOS_PER_MILLI })
     val namedValues = mutableStateMapOf<String, RcNamedValue>().apply { putAll(initialValues) }
     // The document the player shows, swapped at the same call site at `replacement`'s time.
@@ -185,8 +185,11 @@ internal object RcIdleHarness {
       (imageWidth.toDouble() * imageHeight)
   }
 
-  private class VirtualTimeSource(private val start: Long, private val elapsed: () -> Long) :
-    RcTimeSource {
+  private class VirtualTimeSource(
+    private val start: Long,
+    override val wakeClock: kotlin.time.TimeSource.WithComparableMarks,
+    private val elapsed: () -> Long,
+  ) : RcTimeSource, ee.schimke.composeai.rcplayer.compose.RcWakeClockProvider {
     override fun currentTimeMillis(): Long = start + elapsed()
 
     override fun snapshot(epochMillis: Long): RcTimeSnapshot {

@@ -368,6 +368,9 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -635,6 +638,10 @@ internal fun RcComposePlayerResolved(
   // A draw's requests for a later frame, read only by the loops that schedule it, never by
   // composition: held in snapshot state, a request made while drawing recomposed the player and
   // drew the frame a second time.
+  val wakeClock =
+    remember(base) {
+      (latestTimeSource as? RcWakeClockProvider)?.wakeClock ?: TimeSource.Monotonic
+    }
   val wakeRequests = remember(base) { MutableStateFlow<RcWakeRequest?>(null) }
   val nextFrameRequests = remember(base) { Channel<Unit>(Channel.CONFLATED) }
   // Keyed on the document alone. `namedValues` is deliberately *not* in the key: a host rebuilding
@@ -668,9 +675,16 @@ internal fun RcComposePlayerResolved(
               is RcPlayerEffect.HapticFeedback ->
                 latestHapticFeedback.performAndroidXHaptic(effect.type)
               is RcPlayerEffect.WakeIn -> {
-                val current = wakeRequests.value?.seconds
-                if (!effect.seconds.isNaN() && (current == null || effect.seconds < current)) {
-                  wakeRequests.value = RcWakeRequest(effect.seconds)
+                val seconds = effect.seconds
+                if (!seconds.isNaN()) {
+                  val millis =
+                    if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
+                    else (seconds * 1_000f).toLong().coerceIn(0L, Int.MAX_VALUE.toLong())
+                  val deadline = wakeClock.markNow() + millis.milliseconds
+                  val current = wakeRequests.value
+                  if (current == null || deadline < current.deadline) {
+                    wakeRequests.value = RcWakeRequest(deadline)
+                  }
                 }
               }
               RcPlayerEffect.NextFrame -> nextFrameRequests.trySend(Unit)
@@ -1185,13 +1199,12 @@ internal fun RcComposePlayerResolved(
       }
     }
   }
-  // The latest request wins: a sooner one replaces the wait (see the effect sink above).
+  // Only an earlier deadline can replace a pending wake. Count time already spent dispatching.
   LaunchedEffect(wakeRequests) {
     wakeRequests.collectLatest { request ->
-      val seconds = request?.seconds ?: return@collectLatest
+      val deadline = request?.deadline ?: return@collectLatest
       val delayMillis =
-        if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
-        else (seconds * 1_000f).toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong())
+        ceil((-deadline.elapsedNow()).toDouble(kotlin.time.DurationUnit.MILLISECONDS)).toLong()
       if (delayMillis > 0L) {
         scheduleTrace.nextWake(
           RcFrameScheduleTrace.WAKE_INTERVAL,
@@ -11819,4 +11832,11 @@ private val DRAW_COMMAND_OPCODES: Set<Int> =
  * One [RcPlayerEffect.WakeIn] the player will honour. Compared by identity, so a draw that asks
  * again for the same interval is a new request even if the loop never saw the one before end.
  */
-private class RcWakeRequest(val seconds: Float)
+private class RcWakeRequest(val deadline: ComparableTimeMark)
+
+/**
+ * A monotonic clock for relative waits, driven by the coroutine scheduler in virtual-time tests.
+ */
+internal interface RcWakeClockProvider {
+  val wakeClock: TimeSource.WithComparableMarks
+}
