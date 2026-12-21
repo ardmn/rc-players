@@ -187,9 +187,10 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// STEP against this is 1 for any magnitude and 0 for NaN: it tells NaN from a number.
   private static let belowEveryMagnitude = RemoteFloat(-1)
 
-  /// With a finite constant limit, `limit.nextUp lhs STEP`; otherwise `1 - STEP(lhs, rhs)` masked
-  /// to false for NaN. AndroidX's runtime lowering gives true for NaN (FloatRpnLowering.kt:629-631),
-  /// its constant fold (RemoteFloat.kt:905) and KDoc (:156-160) read as plain `<=`: false.
+  /// With a finite constant limit, `limit.nextUp lhs STEP`; otherwise `!(lhs > rhs)` and neither
+  /// side NaN, whose float is `|lhs| + |rhs|` stepped against -1. AndroidX's runtime lowering gives
+  /// true for NaN (FloatRpnLowering.kt:629-631), its constant fold (RemoteFloat.kt:905) and KDoc
+  /// (:156-160) read as plain `<=`: false.
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {
@@ -198,10 +199,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     if let limit = lhs.constant?.nextDown, limit.isFinite {
       return rhs.isGreater(than: RemoteFloat(limit))
     }
-    // Each operand is inlined twice, so a compound term is evaluated twice; reading it by id waits
-    // on the Swift player accepting a non-finite sub-expression (tracked separately).
-    let notNaN = (lhs.magnitude + rhs.magnitude).step(Self.belowEveryMagnitude)
-    return RemoteBool(int: RemoteInt(truncating: (1 - lhs.step(rhs)) * notNaN))
+    let neitherIsNaN = (lhs.magnitude + rhs.magnitude).isGreater(than: Self.belowEveryMagnitude)
+    return !(lhs > rhs) && neitherIsNaN
   }
 
   public static func >= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool { rhs <= lhs }
