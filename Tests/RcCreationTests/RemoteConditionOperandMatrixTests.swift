@@ -121,13 +121,15 @@ import Testing
       return
     }
     if isRefusedProduct {
-      withKnownIssue("creation folds Int constants in 64 bits; tracked separately") {
+      try withKnownIssue("creation folds Int constants in 64 bits; tracked separately") {
         let hosted = try Hosted(showing: condition)
         for hostInt in Self.hostInts {
           try hosted.write(.integer(Self.intVariable.name, hostInt))
           let expected = holds(rule, left, right, hostInt: hostInt, wrapsTo32Bits: true)
           #expect(try hosted.shown() == hosted.texts(whenTrue: expected))
         }
+      } matching: { issue in
+        issue.error as? RemoteEncodingError == .integerOutOfRange(Int(Self.beyondInt32))
       }
       return
     }
