@@ -64,8 +64,8 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 /// a live width. Arithmetic on two constants is evaluated here and costs the document nothing.
 ///
 /// Constants are equal by bits: `0` and `-0` differ as in AndroidX (`RemoteFloat.kt:1520-1526` at
-/// be1fd5a015b8); a NaN equals the same bits in memory only. Variables
-/// are equal by name, and their defaults by value.
+/// be1fd5a015b8); a NaN equals the same bits in memory only. Variables are equal by name, and
+/// their defaults by value.
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
@@ -463,7 +463,8 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
     }
   }
 
-  /// Compares eight bytes at a time (false if the lengths differ): `elementsEqual` on UTF-8 bytes is 4x slower at 1 MB.
+  /// Compares eight bytes at a time (false if the lengths differ): `elementsEqual` on UTF-8 bytes
+  /// is 4x slower at 1 MB.
   private static func wordsAndTailEqual(
     _ lhs: UnsafeBufferPointer<UInt8>, _ rhs: UnsafeBufferPointer<UInt8>
   ) -> Bool {
