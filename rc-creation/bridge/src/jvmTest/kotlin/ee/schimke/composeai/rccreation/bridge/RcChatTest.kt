@@ -65,8 +65,8 @@ import kotlinx.coroutines.withTimeout
  *
  * A client loads the chat's page, draws each finished reply from its bytes and the live one from
  * its snapshot, then follows the live one by long-polls from that snapshot (and another client over
- * a WebSocket) until the reply finishes: each sees changesets only, and ends holding the exact
- * final version the page then lists. A tap on the live reply's "Stop" posts an event that stops the
+ * a WebSocket) until the reply finishes: each follows changesets and ends holding the exact final
+ * version the page then lists. A tap on the live reply's "Stop" posts an event that stops the
  * model. A client that comes back after the reply finished, holding an old snapshot, gets one
  * changeset to the final version and `End`.
  */
@@ -332,7 +332,7 @@ class RcChatTest {
       val final = live.final!!
       val finalTexts = texts(final)
 
-      // Both clients hold exactly the final version, and were sent no whole document.
+      // Each poll names its base, so even the final poll can use a changeset.
       assertEquals(0, documents, "the polling client continued from its snapshot")
       assertTrue(changesets > 0)
       assertTrue(polling.current!!.bytes.contentEquals(final), "the polling client holds the final")
@@ -342,7 +342,13 @@ class RcChatTest {
       )
       assertEquals(RcStreamMessage.END_DONE, polling.endReason)
       assertEquals(RcStreamMessage.End(RcStreamMessage.END_DONE), socketMessages.last())
-      assertTrue(socketMessages.none { it is RcStreamMessage.Document }, "$socketMessages")
+      // If the last ACK is still in flight, only the terminal batch may include a keyframe.
+      assertTrue(
+        socketMessages.dropLast(2).none { it is RcStreamMessage.Document },
+        "$socketMessages",
+      )
+      val terminal = socketMessages[socketMessages.lastIndex - 1]
+      if (terminal is RcStreamMessage.Document) assertTrue(terminal.bytes.contentEquals(final))
       // The final version has every token the model wrote, and no Stop any more: the finish
       // rendered the model's last write before it ended the stream.
       assertEquals("word5.39", finalTexts.last { it.startsWith("word") }.split(" ").last())

@@ -415,6 +415,8 @@ internal constructor(
    * The version the player holds, as far as this end knows: what the next changeset starts from.
    */
   private var sent: RcWireIndex? = null
+  // A greeting, resync or matching acknowledgement confirms the base for a terminal delta.
+  private var confirmed = false
   internal val streamId: Long
     get() = source.stream
 
@@ -426,6 +428,7 @@ internal constructor(
     seq = previous.seq
     ackedSeq = previous.ackedSeq
     sent = previous.sent
+    confirmed = previous.confirmed
     ended = previous.ended
     sinceKeyframe = previous.sinceKeyframe
     changesetBytesSinceKeyframe = previous.changesetBytesSinceKeyframe
@@ -458,15 +461,22 @@ internal constructor(
         greeted = true
         features = message.features
         sent = if (message.stream == source.stream) source.held(message.held) else null
+        confirmed = sent != null
         ackedSeq = seq
       }
-      is Ack -> if (message.seq > ackedSeq) ackedSeq = minOf(message.seq, seq)
+      is Ack -> {
+        if (message.seq > ackedSeq && message.seq <= seq) {
+          ackedSeq = message.seq
+          if (message.seq == seq && message.version == sent?.contentHash64) confirmed = true
+        }
+      }
       is Resync -> {
         if (!greeted) return emptyList()
         // A failed replay may mean the version itself is bad on that player: send it whole.
         sent =
           if (message.reason == RcStreamMessage.RESYNC_REPLAY_FAILED) null
           else source.held(message.held)
+        confirmed = sent != null
         ackedSeq = seq
       }
       else -> return emptyList()
@@ -502,8 +512,11 @@ internal constructor(
   /** The final version, whatever is in flight, unless the player holds it. */
   private fun sendFinal(): List<Downstream> {
     val final = source.latest ?: return emptyList()
-    if (sent?.contentHash64 == final.contentHash64) return emptyList()
-    return listOf(message(sent, final)).also { sent = final }
+    // End closes the recovery path. A lost in-flight message must not strand the receiver
+    // on an older version, so finish with a self-contained keyframe when delivery is unknown.
+    val base = sent.takeIf { confirmed }
+    if (base?.contentHash64 == final.contentHash64) return emptyList()
+    return listOf(message(base, final)).also { sent = final }
   }
 
   private fun sendLatest(): List<Downstream> {
@@ -513,6 +526,7 @@ internal constructor(
     if (base != null && base.contentHash64 == next.contentHash64) return emptyList()
     val message = message(base, next)
     sent = next
+    confirmed = false
     return listOf(message)
   }
 

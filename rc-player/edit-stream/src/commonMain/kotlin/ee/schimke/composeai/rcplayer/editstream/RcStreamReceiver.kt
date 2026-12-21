@@ -77,6 +77,7 @@ public class RcStreamReceiver(
   private var lastSeq = 0L
   /** The `held` of the last [Resync] sent: further misses send no more until something lands. */
   private var resyncSentFor: Long? = null
+  private var requestedWhole = false
 
   /** Applies [message]. Never throws for a bad message: it is answered with a [Resync]. */
   public fun receive(message: Downstream): Update =
@@ -221,8 +222,17 @@ public class RcStreamReceiver(
     val held = current?.takeIf { heldFromStream }?.contentHash64 ?: 0L
     // One resync per miss: the creator answers it once, and the messages it already sent behind
     // the miss would each ask again.
-    if (resyncSentFor == held && reason != RcStreamMessage.RESYNC_LOST_STATE) return emptyList()
+    // A rejected recovery delta needs a stronger request even when we still hold the same
+    // version. Suppress subsequent failures until the sender answers with a whole document.
+    val whole = reason == RcStreamMessage.RESYNC_REPLAY_FAILED
+    if (
+      resyncSentFor == held &&
+        reason != RcStreamMessage.RESYNC_LOST_STATE &&
+        (!whole || requestedWhole)
+    )
+      return emptyList()
     resyncSentFor = held
+    requestedWhole = whole
     return listOf(Resync(held, reason))
   }
 }

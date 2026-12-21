@@ -369,6 +369,62 @@ class RcStreamSessionTest {
   }
 
   @Test
+  fun aLostLastUpdateIsRecoveredBeforeEnd() {
+    for (oneWay in listOf(false, true)) {
+      val s = Session(oneWay = oneWay)
+      s.publish(screen(3))
+      s.start()
+      s.deliver = { false }
+      val final = screen(3, "10:42")
+      s.publish(final)
+      s.assertHolds(screen(3))
+      s.deliver = { true }
+      val close = s.source.close().getValue(s.sender)
+      assertIs<Document>(close.first())
+      s.toPlayer(close)
+      s.assertHolds(final)
+      assertEquals(RcStreamMessage.END_DONE, s.player.endReason)
+    }
+  }
+
+  @Test
+  fun anAcknowledgedFinalVersionNeedsOnlyEnd() {
+    val s = Session()
+    s.publish(screen(3))
+    s.start()
+    assertEquals(
+      listOf<Downstream>(End(RcStreamMessage.END_DONE)),
+      s.source.close().getValue(s.sender),
+    )
+  }
+
+  @Test
+  fun aFailedRecoveryDeltaEscalatesToAWholeDocument() {
+    val s = Session()
+    s.publish(screen(3))
+    s.start()
+    s.deliver = { message ->
+      when {
+        message is Changeset && message.seq == 2L -> false
+        message is Changeset && message.seq == 4L -> {
+          val broken = Changeset(message.seq, message.from, message.to, byteArrayOf())
+          val ask = s.player.receive(broken).upstream
+          s.toCreator(ask)
+          false
+        }
+        else -> true
+      }
+    }
+    s.publish(screen(3, "10:42"))
+    s.publish(screen(3, "10:43"))
+    assertEquals(
+      listOf(RcStreamMessage.RESYNC_UNKNOWN_FROM, RcStreamMessage.RESYNC_REPLAY_FAILED),
+      s.upstream.filterIsInstance<Resync>().map { it.reason },
+    )
+    s.assertHolds(screen(3, "10:43"))
+  }
+
+  @Test
   fun finishingDeliversTheFinalVersionBeforeEnd() {
     // A player that does not ack: two versions in flight, so the third waits.
     val s = Session(RcStreamSource(RcStreamOptions(maxInFlight = 2)), autoAck = false)
@@ -380,7 +436,7 @@ class RcStreamSessionTest {
     assertContentEquals(screen(3, "10:42"), s.player.current!!.bytes)
     // Done: the final version reaches it whatever is in flight, then End.
     s.toPlayer(s.source.close()[s.sender].orEmpty())
-    assertIs<Changeset>(s.received[s.received.size - 2])
+    assertIs<Document>(s.received[s.received.size - 2])
     assertEquals(End(RcStreamMessage.END_DONE), s.received.last())
     s.assertHolds(screen(3, "10:44"))
 

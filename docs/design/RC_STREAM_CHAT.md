@@ -10,7 +10,8 @@ where WebSockets don't get through.
 - a fake model writes replies into keyed paragraphs;
 - a client loads the page, holds the live reply's snapshot, and follows it by long-polls;
 - a second client follows it over a WebSocket;
-- both end holding exactly the final version, sent as changesets only;
+- both end holding exactly the final version. Polls use changesets throughout. A WebSocket
+  can also receive a final full document if an acknowledgement is still in flight;
 - a client that comes back after the reply finished gets one changeset and `End`;
 - a tap on "Stop", posted as an event, stops the model.
 
@@ -112,7 +113,8 @@ choices, by what the action is:
    final version:
    - the source keeps its versions after a done end, so a changeset can still be derived;
    - a sender whose player doesn't hold the newest version sends it, as a changeset or a document,
-     before `End`, whatever is in flight;
+     before `End`. If the last update is unacknowledged, it sends a full document so the
+     player can recover even if that update was lost. Deliver this terminal batch in order;
    - a player that connects afterwards gets `Start`, the final `Document` and `End` at once,
      without waiting for its `Hello`;
    - one that names what it holds first (a long-poll, `RcStreamSender.start(hello)`) gets a

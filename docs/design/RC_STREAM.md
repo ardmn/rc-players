@@ -243,7 +243,10 @@ between catching it up with an edit and sending the document again.
   creator that closes a document sends `End` to every player, and a player that connects afterwards
   gets `Start` and `End` at once. `End(0)` (done) also says the player holds the final version:
   each is sent it first, if it does not hold it, and so is a later one (a chat reply that finished:
-  [RC_STREAM_CHAT.md](RC_STREAM_CHAT.md)). Any other end drops every version kept. `End(3)` (gone)
+  [RC_STREAM_CHAT.md](RC_STREAM_CHAT.md)). When the last sent version is unconfirmed, including
+  on a one-way stream, the sender includes a whole final document before `End(0)`. This recovers
+  an earlier dropped update. The transport must deliver the closing messages in order.
+  Any other end drops every version kept. `End(3)` (gone)
   is also what a server answers for a document it no longer has.
 
 - **The creator restarts.** A restart is a new stream unless the creator carries the old one over:
