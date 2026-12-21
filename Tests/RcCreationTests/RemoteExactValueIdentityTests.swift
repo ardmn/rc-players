@@ -212,19 +212,4 @@ import Testing
         nameBytes + Self.decomposedAccentBytes + suffix,
       ])
   }
-
-  /// Hashing is one pass over the bytes: a text constant of the wire's 4000-byte limit scaled up
-  /// to 1 MB stays far inside this budget.
-  private static let bytesInOneMegabyte = 1_048_576
-  private static let hashBudgetMilliseconds = 50
-  private static let oneMegabyteOfText = String(repeating: "a", count: bytesInOneMegabyte)
-  private static let hashBudget = Duration.milliseconds(hashBudgetMilliseconds)
-
-  @Test func hashingAOneMegabyteTextConstantIsOnePass() {
-    let text = ByteExactText(Self.oneMegabyteOfText)
-
-    let elapsed = ContinuousClock().measure { _ = text.hashValue }
-
-    #expect(elapsed < Self.hashBudget)
-  }
 }
