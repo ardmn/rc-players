@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
 import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
@@ -16,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRemark
+import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
@@ -174,6 +176,7 @@ public fun RcDocument.adaptTo(
   val densityViolations = mutableListOf<RcProfileViolation>()
   val adapted =
     inlineStructuralOperations(target)
+      .withoutDisabledWearRootAnimation(target)
       .coreTextAsTextLayout(target, RcApproximation.TEXT in approximations, dropped)
       .colorThemes(target, RcApproximation.THEME_COLORS in approximations)
       .wallClockAnimation(target, RcApproximation.WALL_CLOCK_ANIMATION in approximations)
@@ -198,6 +201,20 @@ public fun RcDocument.adaptTo(
       .declareMeasureVersion(target)
   return RcProfileAdaptation(adapted, adapted.validateFor(target) + densityViolations, dropped)
     .apply { notices = listOfNotNull(measureVersionNotice(target)) }
+}
+
+/**
+ * Wear's Rust player rejects a modifier on the root as a modifier on a non-layout component.
+ * [withoutDefaultAnimations] inserts a disabled spec immediately after each layout start, including
+ * the root. Omit just that root spec at playback so previously published documents work too.
+ */
+private fun RcDocument.withoutDisabledWearRootAnimation(target: RcTargetProfile): RcDocument {
+  if (target.profiles and RcProfiles.WEAR_WIDGETS == 0) return this
+  val root = operations.indexOfFirst { it is RcRootLayout }
+  if (root < 0) return this
+  val spec = operations.getOrNull(root + 1) as? RcAnimationSpec ?: return this
+  if (spec.isEnabled) return this
+  return copy(operations = operations.toMutableList().apply { removeAt(root + 1) })
 }
 
 /**

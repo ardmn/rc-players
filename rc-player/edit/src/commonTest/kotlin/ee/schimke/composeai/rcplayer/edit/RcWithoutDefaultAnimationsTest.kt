@@ -9,6 +9,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -23,6 +24,24 @@ class RcWithoutDefaultAnimationsTest {
       enterAnimation = RcLayoutAnimation.FadeIn,
       exitAnimation = RcLayoutAnimation.FadeOut,
     )
+
+  @Test
+  fun wearOmitsOnlyTheDisabledRootSpec() {
+    val chosenBox = listOf(box(10)[0], chosen) + box(10).drop(1)
+    val published =
+      document(*rootLayout(*chosenBox.toTypedArray(), *box(20).toTypedArray()).toTypedArray())
+        .withoutDefaultAnimations()
+    val wear = published.adaptTo(RcTargetProfiles.WEAR_WIDGETS)
+    assertTrue(wear.isPlayable, wear.violations.toString())
+    val specs = specsByComponent(assertRoundTrips(wear.document))
+    assertNull(specs[-1])
+    assertEquals(chosen, specs[10])
+    assertEquals(false, specs[20]?.isEnabled)
+    assertEquals(
+      false,
+      specsByComponent(published.adaptTo(RcTargetProfiles.ANDROIDX).document)[-1]?.isEnabled,
+    )
+  }
 
   @Test
   fun everyComponentWithoutASpecGetsADisabledOne() {
