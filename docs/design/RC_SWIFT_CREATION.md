@@ -238,11 +238,11 @@ name.
   greater). The native player publishes the views in wire order, as the reference does.
 
 - **Where conditions differ from AndroidX, on purpose.** Both follow the documented API. (1) A float
-  `<=` or `>=` with NaN is false here, as IEEE 754 says. That also holds on AndroidX for a NaN
-  computed inside the document (`0/0`); for a NaN the host writes into a variable or the clock,
-  AndroidX's core reads the NaN word as an operator (`AnimatedFloatExpression.java:357-358,
-  385-389`), so only the native Swift player gives the IEEE result there (the AndroidX side is
-  tracked separately). Against a finite constant it is STEP with
+  `<=` or `>=` with NaN is false here, as IEEE 754 says. A NaN computed in the document
+  (`0/0`) gives false on both players. A NaN from the host clock gives false on the native player,
+  while AndroidX's core reads the NaN word as an operator (`AnimatedFloatExpression.java:357-358,
+  385-389`, tracked separately). A NaN written into a named variable is refused by the native
+  player (the write returns false, the old value stays). Against a finite constant it is STEP with
   the constant's `nextUp` (`nextDown` for `>=`), except a constant whose `nextUp` or `nextDown` is
   infinite (`greatestFiniteMagnitude`), which takes the general form; between two runtime values it
   is `!(a > b)` and neither operand NaN, each operand evaluated in both STEPs. The NaN check is
