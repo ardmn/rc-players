@@ -6,7 +6,8 @@ import Testing
 @testable import RcCreation
 
 /// Distinct encoded values stay distinct: 1 / +0.0 and 1 / -0.0 are +/-infinity (IEEE 754); texts
-/// are equal by exact UTF-16 units (`RemoteComposeWriter.java:3127-3133` at be1fd5a015b8).
+/// are equal by exact UTF-8 bytes, which for valid strings match the UTF-16 units Java compares
+/// (`RemoteComposeWriter.java:3127-3133` at be1fd5a015b8).
 @Suite struct RemoteExactValueIdentityTests {
   /// "é" as one code point (NFC) and as "e" plus a combining acute accent (NFD). Swift `String`
   /// equality treats them as equal, so every check below compares UTF-8 bytes.
@@ -28,26 +29,32 @@ import Testing
   private static let documentHeight = 100.0
   private static let hostTextName = "name"
   private static let hostTextDefault = "n"
+  private static let labelName = "label"
+  private static let firstTapLabel = "a"
+  private static let secondTapLabel = "b"
 
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
 
-  private func shownTexts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [node] + node.children.flatMap(flatten)
-    }
-    return try flatten(session.snapshot().root).compactMap(\.text?.value)
-  }
-
   private func shownBytes(_ session: NativeSwiftDocumentSession) throws -> [[UInt8]] {
-    try shownTexts(session).map { Array($0.utf8) }
+    try session.shownTexts().map { Array($0.utf8) }
   }
 
-  private func textDataBytes(_ document: RemoteDocument) throws -> [[UInt8]] {
-    try WireDocument.load(from: document.encode()).operations.compactMap {
+  private func operations(_ document: RemoteDocument) throws -> [WireOperation] {
+    try WireDocument.load(from: document.encode()).operations
+  }
+
+  private func textDataBytes(_ operations: [WireOperation]) -> [[UInt8]] {
+    operations.compactMap {
       if case .textData(let text) = $0 { Array(text.text.utf8) } else { nil }
     }
+  }
+
+  private func textBytesByID(_ operations: [WireOperation]) -> [Int32: [UInt8]] {
+    var bytes: [Int32: [UInt8]] = [:]
+    for case .textData(let text) in operations { bytes[text.textId] = Array(text.text.utf8) }
+    return bytes
   }
 
   /// Shows `dividedByPositiveZero` over `dividedByNegativeZero`, clamped to the range.
@@ -68,16 +75,16 @@ import Testing
       positiveZero: RemoteFloat(0.0), negativeZero: RemoteFloat(-0.0))
     let session = try open(document)
 
-    #expect(try shownTexts(session) == [Self.clampedPositive, Self.clampedNegative])
+    #expect(try session.shownTexts() == [Self.clampedPositive, Self.clampedNegative])
     #expect(session.setFloat(Float(Self.hostNegative), for: Self.hostFloatName))
-    #expect(try shownTexts(session) == [Self.clampedNegative, Self.clampedPositive])
+    #expect(try session.shownTexts() == [Self.clampedNegative, Self.clampedPositive])
   }
 
   @Test func theNegatedZeroConstantDividesAsMinusZero() throws {
     let document = infinitiesDocument(
       positiveZero: RemoteFloat(0.0), negativeZero: -RemoteFloat(0.0))
 
-    #expect(try shownTexts(open(document)) == [Self.clampedPositive, Self.clampedNegative])
+    #expect(try open(document).shownTexts() == [Self.clampedPositive, Self.clampedNegative])
   }
 
   @Test func canonicallyEqualTextsWithDifferentBytesAreTwoTextsEachPlayedAsWritten() throws {
@@ -88,7 +95,7 @@ import Testing
       }
     }
 
-    let declared = try textDataBytes(document)
+    let declared = try textDataBytes(operations(document))
     #expect(declared.filter { $0 == Self.composedAccentBytes }.count == 1)
     #expect(declared.filter { $0 == Self.decomposedAccentBytes }.count == 1)
     #expect(
@@ -111,25 +118,18 @@ import Testing
     #expect(Set([composed, decomposed]).count == 2)
   }
 
-  private func textBytesByID(_ document: RemoteDocument) throws -> [Int32: [UInt8]] {
-    var bytes: [Int32: [UInt8]] = [:]
-    for case .textData(let text) in try WireDocument.load(from: document.encode()).operations {
-      bytes[text.textId] = Array(text.text.utf8)
-    }
-    return bytes
-  }
-
   @Test func setTextActionsWithDifferentBytesWriteTwoTextsEachWrittenAsGiven() throws {
-    let label = RemoteVariable("label", default: Self.hostTextDefault)
+    let label = RemoteVariable(Self.labelName, default: Self.hostTextDefault)
     let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
-        RemoteText("a").onTapGesture(.set(label, to: Self.composedAccent))
-        RemoteText("b").onTapGesture(.set(label, to: Self.decomposedAccent))
+        RemoteText(Self.firstTapLabel).onTapGesture(.set(label, to: Self.composedAccent))
+        RemoteText(Self.secondTapLabel).onTapGesture(.set(label, to: Self.decomposedAccent))
       }
     }
 
-    let texts = try textBytesByID(document)
-    let written = try WireDocument.load(from: document.encode()).operations.compactMap {
+    let operations = try operations(document)
+    let texts = textBytesByID(operations)
+    let written = operations.compactMap {
       if case .valueStringChangeActionOperation(let action) = $0 {
         texts[action.valueId]
       } else {
@@ -143,13 +143,14 @@ import Testing
   @Test func hostActionsNamedWithDifferentBytesWriteTwoNamesEachWrittenAsGiven() throws {
     let document = RemoteDocument(width: Self.documentWidth, height: Self.documentHeight) {
       RemoteVStack {
-        RemoteText("a").onTapGesture(.host(Self.composedAccent))
-        RemoteText("b").onTapGesture(.host(Self.decomposedAccent))
+        RemoteText(Self.firstTapLabel).onTapGesture(.host(Self.composedAccent))
+        RemoteText(Self.secondTapLabel).onTapGesture(.host(Self.decomposedAccent))
       }
     }
 
-    let texts = try textBytesByID(document)
-    let names = try WireDocument.load(from: document.encode()).operations.compactMap {
+    let operations = try operations(document)
+    let texts = textBytesByID(operations)
+    let names = operations.compactMap {
       if case .hostNamedAction(let action) = $0 { texts[action.textId] } else { nil }
     }
 

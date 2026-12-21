@@ -5,17 +5,19 @@ import Testing
 
 @testable import RcCreation
 
+extension NativeSwiftDocumentSession {
+  /// The texts of every node in the snapshot, parents before children.
+  func shownTexts() throws -> [String] {
+    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      [node] + node.children.flatMap(flatten)
+    }
+    return try flatten(snapshot().root).compactMap(\.text?.value)
+  }
+}
+
 /// A ``RemoteInt`` interpolated into text is written as its digits, read back through the native
 /// player, rather than Swift's description of the struct.
 @Suite struct RemoteIntTextTests {
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
-  private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    try flatten(session.snapshot().root).compactMap(\.text?.value)
-  }
-
   @Test func anIntegerIsWrittenAsItsDigits() throws {
     let count = RemoteVariable("count", default: 3)
     let level = RemoteVariable("level", default: 2.7)
@@ -29,10 +31,10 @@ import Testing
       }
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    #expect(try texts(session) == ["4 of 4", "3 items", "level 2", "7", "-36"])
+    #expect(try session.shownTexts() == ["4 of 4", "3 items", "level 2", "7", "-36"])
     #expect(session.setInteger(9, for: "count"))
     #expect(session.setFloat(-5.9, for: "level"))
-    #expect(try texts(session) == ["10 of 4", "9 items", "level -5", "7", "-108"])
+    #expect(try session.shownTexts() == ["10 of 4", "9 items", "level -5", "7", "-108"])
   }
 
   @Test func anIntegerIsAFloatForArithmetic() throws {
@@ -41,7 +43,7 @@ import Testing
       RemoteText("\(RemoteFloat(RemoteInt(count)) / 2, decimals: 1)")
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    #expect(try texts(session) == ["1.5"])
+    #expect(try session.shownTexts() == ["1.5"])
   }
 
   /// An integer view of a canvas's size is that canvas's, as the float it truncates is.
@@ -75,6 +77,6 @@ import Testing
       RemoteText("\(count)")
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    #expect(try texts(session) == ["1000000000"])
+    #expect(try session.shownTexts() == ["1000000000"])
   }
 }
