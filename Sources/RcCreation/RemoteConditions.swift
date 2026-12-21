@@ -179,10 +179,14 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
   public static func != (lhs: RemoteInt, rhs: RemoteInt) -> RemoteBool {
     // A value differs from itself never (IntMathPeepholes.kt:369-381 at be1fd5a015b8).
     if lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
-    // 0 when equal, else 1: the magnitude of the difference's sign. The 32-bit difference wraps
-    // to 0 only when the values are equal, and its sign is exact even at `Int32.min`, whose
-    // magnitude is not.
-    return RemoteBool(int: (lhs - rhs).signum().magnitude)
+    // 0 when equal, else 1 (IntRpnLowering.kt:811-846 at be1fd5a015b8): the magnitude of the sign
+    // of `lhs xor rhs`, which is 0 only when the values are equal and exact at `Int32.min`. A 0
+    // operand is its own xor.
+    let difference =
+      if lhs.node == .constant(0) { rhs } else if rhs.node == .constant(0) { lhs } else {
+        fold(.xor, lhs, rhs)
+      }
+    return RemoteBool(int: difference.signum().magnitude)
   }
 
   // Ordered comparisons follow AndroidX's overflow-free lowering (IntRpnLowering.kt:563-578,

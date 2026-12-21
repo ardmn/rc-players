@@ -299,7 +299,7 @@ import Testing
     }
   }
 
-  /// The operator words of every integer expression the document writes, as a list.
+  /// How many times the operator `word` appears in the integer expressions the document writes.
   private func integerOperatorCount(_ word: Int32, in document: RemoteDocument) throws -> Int {
     try WireDocument.load(from: document.encode()).operations.reduce(0) { count, operation in
       guard case .integerExpression(let expression) = operation else { return count }
@@ -327,5 +327,75 @@ import Testing
     for hostX in Self.int32Edges {
       #expect(try isShown(condition, writing: [(intX.name, hostX)]) == (hostX > 0), "x=\(hostX)")
     }
+  }
+
+  // MARK: Int equality bytes (IntRpnLowering.kt:811-846 at be1fd5a015b8)
+
+  /// A word of an integer expression, as the player reads it.
+  enum Word: Equatable {
+    case operation(Int32)
+    case constant(Int32)
+    case reference
+  }
+
+  /// `visible(if:)` adds the condition to `gone` (0), RemoteComponentVisibility.swift:42.
+  private static let visibilityLift: [Word] = [
+    .constant(0), .operation(IntegerExpressionOperator.iAdd),
+  ]
+
+  /// The words of the one integer expression the document writes for `condition`, without the
+  /// lift that `visible(if:)` appends.
+  private func integerExpressionWords(of condition: RemoteBool) throws -> [Word] {
+    let expressions = try WireDocument.load(from: document(showing: condition).encode()).operations
+      .compactMap { operation -> IntegerExpression? in
+        if case .integerExpression(let expression) = operation { expression } else { nil }
+      }
+    let expression = try #require(expressions.first)
+    #expect(expressions.count == 1)
+    let words: [Word] = zip(expression.values, 0...).map { value, index in
+      guard expression.mask & (Int32(1) << Int32(index)) != 0 else { return .constant(value) }
+      return IntegerExpressionOperator.isOperatorCode(value) ? .operation(value) : .reference
+    }
+    #expect(words.suffix(Self.visibilityLift.count) == Self.visibilityLift[...])
+    return Array(words.dropLast(Self.visibilityLift.count))
+  }
+
+  private static let xor = Word.operation(IntegerExpressionOperator.iXor)
+  private static let sign = Word.operation(IntegerExpressionOperator.iSign)
+  private static let absolute = Word.operation(IntegerExpressionOperator.iAbs)
+  private static let one = Word.constant(1)
+
+  /// `a b XOR SIGN ABS`: 1 when the operands differ.
+  private static let xorDifference: [Word] = [.reference, .reference, xor, sign, absolute]
+  /// `x SIGN ABS`: a 0 operand drops the XOR.
+  private static let signMagnitude: [Word] = [.reference, sign, absolute]
+
+  private var intY: RemoteInt { RemoteInt(intB) }
+
+  @Test func notEqualIsTheMagnitudeOfTheSignOfTheXor() throws {
+    #expect(try integerExpressionWords(of: RemoteInt(intX) != intY) == Self.xorDifference)
+  }
+
+  @Test func equalIsNotEqualXoredWithOne() throws {
+    #expect(
+      try integerExpressionWords(of: RemoteInt(intX) == intY)
+        == Self.xorDifference + [Self.one, Self.xor])
+  }
+
+  @Test func theNegationOfEqualIsNotEqualAndTheReverse() throws {
+    #expect(try integerExpressionWords(of: !(RemoteInt(intX) == intY)) == Self.xorDifference)
+    #expect(
+      try integerExpressionWords(of: !(RemoteInt(intX) != intY))
+        == Self.xorDifference + [Self.one, Self.xor])
+  }
+
+  @Test(arguments: [true, false])
+  func aComparisonOfEqualityWithZeroDropsTheXor(isZeroOnTheLeft: Bool) throws {
+    let (zero, value) = (RemoteInt(0), RemoteInt(intX))
+    let notEqual = isZeroOnTheLeft ? zero != value : value != zero
+    let equal = isZeroOnTheLeft ? zero == value : value == zero
+
+    #expect(try integerExpressionWords(of: notEqual) == Self.signMagnitude)
+    #expect(try integerExpressionWords(of: equal) == Self.signMagnitude + [Self.one, Self.xor])
   }
 }
