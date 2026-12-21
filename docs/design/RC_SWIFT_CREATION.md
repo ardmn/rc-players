@@ -241,8 +241,9 @@ name.
   float `<=` or `>=` with NaN is false here, as IEEE 754 says. Against a finite constant it is
   STEP with the constant's `nextUp` (`nextDown` for `>=`), except a constant whose `nextUp` or
   `nextDown` is infinite (`greatestFiniteMagnitude`), which takes the general form; between two runtime values it is
-  `1 - STEP` masked to false for NaN, written once per operand by id when the inline form would
-  not fit one expression. AndroidX's runtime lowering
+  `1 - STEP` masked to false for NaN; when the inline form would not fit one expression, the two
+  top-level factors are read by id, but each comparison operand is still written and evaluated
+  twice. AndroidX's runtime lowering
   (`FloatRpnLowering.kt:629-631`) gives true, while its own constant fold (`RemoteFloat.kt:905`)
   gives false, so AndroidX disagrees with itself. (2) A host Bool is read as 0 or 1, which costs
   one extra `IntegerExpression` per read of a host Bool. AndroidX reads the raw Int, so for a host

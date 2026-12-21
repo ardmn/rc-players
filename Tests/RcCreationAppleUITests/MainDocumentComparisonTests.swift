@@ -11,8 +11,12 @@ import Testing
 @Suite struct MainDocumentComparisonTests {
   /// The id main's document gives the variable `flag`: the first id a document hands out.
   private static let flagVariableID: Int32 = 42
+  /// Mask bits of an `IntegerExpression` whose words are all ids or operators: `flag ABS` (two
+  /// words) and a Bool read (three words).
+  private static let twoWordReferenceMask: Int32 = 0b11
+  private static let boolReadMask: Int32 = 0b111
   private static let unexpectedIntegerExpression = IntegerExpression(
-    id: 4000, mask: 0b11, values: [flagVariableID, IntegerExpressionOperator.iAbs])
+    id: 4000, mask: twoWordReferenceMask, values: [flagVariableID, IntegerExpressionOperator.iAbs])
   private static let changedConstantValue: Int32 = 2000
   private static let changedWidth: Int32 = 391
   /// Where the unexpected expression goes: after the document's first two operations.
@@ -80,7 +84,7 @@ import Testing
     var document = try ourDocument()
     let boolRead = try #require(
       document.operations.lazy.compactMap { operation -> IntegerExpression? in
-        if case .integerExpression(let expression) = operation, expression.mask == 0b111 {
+        if case .integerExpression(let expression) = operation, expression.mask == Self.boolReadMask {
           expression
         } else {
           nil

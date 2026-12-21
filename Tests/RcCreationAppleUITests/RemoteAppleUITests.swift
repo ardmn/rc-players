@@ -67,9 +67,8 @@ import Testing
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
   }
 
-  /// Base64 of the document main (65c8459cfd40) writes for `RemoteToggle("Wi-Fi", isOn: flag)` on
-  /// a 390 x 100 canvas, except the toggle expression: a Bool read is `flag SIGN ABS`, and the
-  /// toggle is `... 1 XOR`.
+  /// main's exact bytes (65c8459cfd40) for `RemoteToggle("Wi-Fi", isOn: flag)` on a 390 x 100
+  /// canvas; compared allowing only the spec Bool-read/toggle expressions.
   static let mainToggleDocumentBase64 =
     """
     AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh

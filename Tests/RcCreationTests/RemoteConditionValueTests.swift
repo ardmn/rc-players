@@ -34,7 +34,8 @@ import Testing
   /// `RemoteDocumentRoundTripTests.nonFiniteValuesFailToEncode`); each is tried with itself, its
   /// neighbours and the non-finite host values.
   private static let constantFloats: [Float] = [
-    0, -0.0, 1, -1, .greatestFiniteMagnitude, .leastNonzeroMagnitude,
+    0, -0.0, 1, -1, .greatestFiniteMagnitude, -.greatestFiniteMagnitude,
+    .leastNonzeroMagnitude, -.leastNonzeroMagnitude,
   ]
 
   /// Host Ints written into a Bool's name, outside the 0/1 contract.

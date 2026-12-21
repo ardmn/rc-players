@@ -62,9 +62,9 @@ extension RemoteToggle: TitledToggle {}
       }
     }
 
-    /// Base64 of the document main (6a7899ba0) writes for the same views with `RemoteToggle(title,
-    /// isOn: variable)` in place of the binding, on a 390 x 100 canvas, except the toggle
-    /// expression.
+    /// main's exact bytes (6a7899ba0) for the same views with `RemoteToggle(title, isOn:
+    /// variable)` in place of the binding, on a 390 x 100 canvas; compared allowing only the spec
+    /// Bool-read/toggle expressions.
     var mainDocumentBase64: String {
       switch self {
       case .initiallyOn:
