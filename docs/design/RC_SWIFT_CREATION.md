@@ -239,7 +239,8 @@ name.
 
 - **Where conditions differ from AndroidX, on purpose.** Both follow the documented API. (1) A
   float `<=` or `>=` with NaN is false here, as IEEE 754 says. Against a finite constant it is
-  STEP with the constant's `nextUp` (`nextDown` for `>=`); between two runtime values it is
+  STEP with the constant's `nextUp` (`nextDown` for `>=`), except a constant whose `nextUp` or
+  `nextDown` is infinite (`greatestFiniteMagnitude`), which takes the general form; between two runtime values it is
   `1 - STEP` masked to false for NaN, written once per operand by id when the inline form would
   not fit one expression. AndroidX's runtime lowering
   (`FloatRpnLowering.kt:629-631`) gives true, while its own constant fold (`RemoteFloat.kt:905`)

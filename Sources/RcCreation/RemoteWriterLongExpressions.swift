@@ -1,7 +1,7 @@
 extension RemoteWriter {
   /// `node` with each compound operand read by the id of its own expression, so a long expression
-  /// fits the word limit as AndroidX's `loweredOrReference` does (FloatRpnLowering.kt at
-  /// be1fd5a015b8).
+  /// is split above `maxInlineExpressionWords` as AndroidX's `combineToFloatArray` does
+  /// (FloatRpnLowering.kt:897-930 at be1fd5a015b8).
   func readingOperandsByID(_ node: RemoteFloat.Node) throws(RemoteEncodingError)
     -> RemoteFloat.Node
   {

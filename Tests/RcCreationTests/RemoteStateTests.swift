@@ -470,6 +470,29 @@ import Testing
     #expect((RemoteFloat(1.5) < 2) == RemoteBool(true))
   }
 
+  /// AndroidX's `MAX_SAFE_FLOAT_ARRAY` (FloatRpnLowering.kt:40 at be1fd5a015b8).
+  private static let androidxMaxSafeFloatArray = 30
+
+  /// Sixteen variables summed take 31 words, one over the limit above, so it is written with its
+  /// operands by id (FloatRpnLowering.kt:922).
+  @Test func aFloatExpressionOneWordOverTheInlineLimitIsSplit() throws {
+    let terms = (0..<16).map { RemoteFloat(RemoteVariable("term\($0)", default: 1.0)) }
+    let sum = terms.dropFirst().reduce(terms[0], +)
+    let document = RemoteDocument(width: 100, height: 100) {
+      RemoteVStack { RemoteColor.blue.frame(width: sum, height: 20) }
+    }
+
+    let words = try operations(document).compactMap { operation -> Int? in
+      if case .floatExpression(let expression) = operation {
+        expression.expression.count
+      } else {
+        nil
+      }
+    }
+
+    #expect(words.max().map { $0 <= Self.androidxMaxSafeFloatArray } == true)
+  }
+
   /// An action can copy a variable or a system value: its source is written as an expression,
   /// which is what a value-change action reads.
   @Test func actionsCopyBareReferences() throws {

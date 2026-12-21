@@ -207,7 +207,7 @@ package final class RemoteWriter {
     case .unary, .binary:
       var words: [Float] = []
       try appendRPN(node, to: &words)
-      if words.count > WireLimits.maxExpressionSize {
+      if words.count > Self.maxInlineExpressionWords {
         words = []
         try appendRPN(try readingOperandsByID(node), to: &words)
       }
@@ -221,6 +221,10 @@ package final class RemoteWriter {
     floatIDs[node] = id
     return id
   }
+
+  /// The most words an expression is written with its operands inline: AndroidX's
+  /// `MAX_SAFE_FLOAT_ARRAY` (FloatRpnLowering.kt:40 at be1fd5a015b8).
+  static let maxInlineExpressionWords = 30
 
   /// Flattens nested arithmetic into one reverse-Polish expression, as AndroidX's writer does.
   private func appendRPN(_ node: RemoteFloat.Node, to words: inout [Float])

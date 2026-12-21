@@ -239,7 +239,8 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     }
     let duplicated = isDuplicatingRight ? other.readOnceByID : readOnceByID
     let (left, right) = isDuplicatingRight ? (self, duplicated) : (duplicated, other)
-    let extreme = strictlyLess == isDuplicatingRight ? Self.min(left, right) : Self.max(left, right)
+    let comparesTheSmaller = strictlyLess == isDuplicatingRight
+    let extreme = comparesTheSmaller ? Self.min(left, right) : Self.max(left, right)
     return Self.fold(.xor, extreme, duplicated).signum().magnitude
   }
 

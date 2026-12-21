@@ -189,7 +189,9 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
   /// With a finite constant limit, `limit.nextUp lhs STEP`; otherwise `1 - STEP(lhs, rhs)` masked
   /// to false for NaN. AndroidX's runtime lowering gives true for NaN (FloatRpnLowering.kt:629-631),
-  /// its constant fold (RemoteFloat.kt:905) and KDoc (:156-160) read as plain `<=`: false.
+  /// its constant fold (RemoteFloat.kt:905) and KDoc (:156-160) read as plain `<=`: false. The general
+  /// form inlines each operand twice, so a compound term is evaluated twice; reading it by id is
+  /// not possible while the Swift player rejects a non-finite sub-expression (tracked separately).
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
     if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {

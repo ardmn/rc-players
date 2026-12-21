@@ -16,6 +16,9 @@ public enum MainDocumentComparison {
   /// The label of an operation's first field when that field defines the operation's id.
   private static let idDefiningLabels: Set<String> = ["id", "varId", "textId"]
   private static let toggleLabel = "toggle of variable"
+  private static let idLabelSuffixes = ["id", "ids"]
+  /// Fields that hold an id without it in the name: `TextLayout.color` is the id of a color.
+  private static let otherIDLabels: Set<String> = ["color"]
   private static let lowWordMask: Int64 = 0xFFFF_FFFF
   /// The bits of a NaN that hold an id (Utils.asNan).
   private static let nanPayloadMask: UInt32 = 0x7F_FFFF
@@ -25,12 +28,15 @@ public enum MainDocumentComparison {
     case integer(Int64)
     case float(UInt32)
     case text(String)
+    /// The name of the field the leaves after it belong to.
+    case label(String)
 
     var description: String {
       switch self {
       case .integer(let integer): "\(integer)"
       case .float(let bits): "float(0x\(String(bits, radix: 16)))"
       case .text(let text): text
+      case .label(let name): name + ":"
       }
     }
   }
@@ -62,7 +68,7 @@ public enum MainDocumentComparison {
     }
     let idMap = matchedIDs(main: mainOperations, ours: ourOperations)
     for (index, (ourOperation, mainOperation)) in zip(ourOperations, mainOperations).enumerated() {
-      let expected = mainOperation.leaves.map { mapped($0, with: idMap) }
+      let expected = rewritingIDs(mainOperation.leaves, with: idMap)
       if ourOperation.leaves != expected {
         found.append("operation \(index): ours \(ourOperation.leaves) main \(expected)")
       }
@@ -134,13 +140,16 @@ public enum MainDocumentComparison {
         if !isMain, boolReadVariable(expression) != nil { return nil }
         if let variable = toggledVariable(expression, isMain: isMain) {
           return Flat(
-            leaves: [.text(toggleLabel), .integer(Int64(expression.id)), .integer(variable)],
+            leaves: [
+              .label(toggleLabel), .label("id"), .integer(Int64(expression.id)),
+              .label("variableId"), .integer(variable),
+            ],
             definedID: Int64(expression.id))
         }
       }
       var leaves: [Leaf] = []
       append(operation, label: nil, to: &leaves)
-      leaves = leaves.map { replacingAliases($0, aliases) }
+      leaves = rewritingIDs(leaves, with: aliases)
       return Flat(leaves: leaves, definedID: definedID(operation))
     }
   }
@@ -158,7 +167,7 @@ public enum MainDocumentComparison {
   /// Appends the field labels and values of `value`, depth first; labels make two operations
   /// with equal values but other fields or other kinds differ.
   private static func append(_ value: Any, label: String?, to leaves: inout [Leaf]) {
-    if let label { leaves.append(.text(label)) }
+    if let label { leaves.append(.label(label)) }
     switch value {
     case let integer as any BinaryInteger:
       leaves.append(.integer(Int64(truncatingIfNeeded: integer)))
@@ -176,17 +185,28 @@ public enum MainDocumentComparison {
     }
   }
 
-  private static func replacingAliases(_ leaf: Leaf, _ aliases: [Int64: Int64]) -> Leaf {
-    switch leaf {
-    case .integer(let integer):
-      guard let variable = aliases[integer & lowWordMask] else { return leaf }
-      return .integer(integer & ~lowWordMask | variable)
-    case .float(let bits):
-      guard let payload = idPayload(bits), let variable = aliases[Int64(payload)] else {
+  /// `leaves` with each integer of a field named as an id (`id`, `varId`, `srcId1`, `ids`), and each NaN
+  /// float, replaced by `ids[its id]`; a literal that equals an id is left alone.
+  private static func rewritingIDs(_ leaves: [Leaf], with ids: [Int64: Int64]) -> [Leaf] {
+    var fieldHoldsIDs = false
+    return leaves.map { leaf in
+      switch leaf {
+      case .label(let name):
+        let nameWithoutNumber = name.lowercased().trimmingCharacters(in: .decimalDigits)
+        fieldHoldsIDs =
+          otherIDLabels.contains(name)
+          || idLabelSuffixes.contains(where: nameWithoutNumber.hasSuffix)
         return leaf
+      case .integer(let integer):
+        guard fieldHoldsIDs, let rewritten = ids[integer & lowWordMask] else { return leaf }
+        return .integer(integer & ~lowWordMask | rewritten)
+      case .float(let bits):
+        guard let payload = idPayload(bits), let rewritten = ids[Int64(payload)] else {
+          return leaf
+        }
+        return .float(bits & ~nanPayloadMask | UInt32(rewritten))
+      case .text: return leaf
       }
-      return .float(bits & ~nanPayloadMask | UInt32(variable))
-    case .text: return leaf
     }
   }
 
@@ -201,18 +221,6 @@ public enum MainDocumentComparison {
       }
     }
     return map
-  }
-
-  private static func mapped(_ leaf: Leaf, with idMap: [Int64: Int64]) -> Leaf {
-    switch leaf {
-    case .integer(let integer):
-      guard let ourID = idMap[integer & lowWordMask] else { return leaf }
-      return .integer(integer & ~lowWordMask | ourID)
-    case .float(let bits):
-      guard let payload = idPayload(bits), let ourID = idMap[Int64(payload)] else { return leaf }
-      return .float(bits & ~nanPayloadMask | UInt32(ourID))
-    case .text: return leaf
-    }
   }
 
   /// The id a float word holds when it is a NaN: how a float field refers to a value.
