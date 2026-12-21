@@ -67,9 +67,9 @@ import Testing
     #expect(session.writtenNamedValues().contains { $0.name == wifi.name })
   }
 
-  /// main's (de488a340) bytes for `RemoteToggle("Wi-Fi", isOn: flag)` on a 390 x 100 canvas.
   private static let flag = RemoteVariable("flag", default: false)
 
+  /// main's (de488a340) bytes for `RemoteToggle("Wi-Fi", isOn: flag)` on a 390 x 100 canvas.
   static let mainToggleDocumentBase64 =
     """
     AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
