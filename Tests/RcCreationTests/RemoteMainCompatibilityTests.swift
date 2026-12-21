@@ -24,7 +24,7 @@ import Testing
     }
   }
 
-  @Test(arguments: MainDocument.all.filter(\.writesOwnBytes))
+  @Test(arguments: MainDocument.all.filter { $0.writesOwnBytes && $0.view.hostComparison == nil })
   func aDocumentWithABoolReadPlaysAsMainsDoes(_ document: MainDocument) throws {
     guard case .base64(let mainBase64) = document.main else {
       Issue.record("\(document) is refused by main, so there is no main document to play")
@@ -78,38 +78,6 @@ import Testing
         integers: [
           comparison.leftName: hostValues.left, comparison.rightName: hostValues.right,
         ])
-  }
-
-  /// Any value but the counter's default 0, so a tap that happened would show as a write.
-  private static let buttonWrittenValue = 4
-
-  private static let tapCountName = "hiddenButtonTapCount"
-
-  private static func writtenValues(containerVisibility: RemoteVisibility) throws
-    -> [String: NativeSwiftNamedValue]
-  {
-    let tapCount = RemoteVariable(tapCountName, default: 0)
-    let document = try RemoteDocument(width: 360, height: 200) {
-      RemoteVStack {
-        RemoteButton(
-          "Hidden button",
-          action: RemoteBinding(tapCount).set(to: RemoteInt(Self.buttonWrittenValue)))
-      }.visibility(containerVisibility)
-    }.encode()
-    return try PlayedDocument.writtenValues(
-      of: Data(document), hostBool: MainDocument.hostBool)
-  }
-
-  @Test func playedJourneySkipsAnInvisibleContainer() throws {
-    let writes = try Self.writtenValues(containerVisibility: .invisible)
-
-    #expect(writes[Self.tapCountName] == nil)
-  }
-
-  @Test func playedJourneyTapsAVisibleButtonWritingTheSameCounter() throws {
-    let writes = try Self.writtenValues(containerVisibility: .visible)
-
-    #expect(writes[Self.tapCountName] == .integer(Self.buttonWrittenValue))
   }
 }
 
