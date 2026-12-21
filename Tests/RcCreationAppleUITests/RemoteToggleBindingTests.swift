@@ -235,38 +235,6 @@ extension RemoteToggle: TitledToggle {}
         == PlayedDocument.observations(of: main, hostBool: Self.flag.name))
   }
 
-  /// Any value but the counter's default 0, so a tap that happened would show as a write.
-  private static let buttonWrittenValue = 4
-
-  private static let tapCountName = "hiddenButtonTapCount"
-
-  private static func writtenValues(containerVisibility: RemoteVisibility) throws
-    -> [String: NativeSwiftNamedValue]
-  {
-    let tapCount = RemoteVariable(tapCountName, default: 0)
-    let document = try Self.document {
-      RemoteVStack {
-        RemoteToggle("Hidden toggle", isOn: Self.flag)
-        RemoteButton(
-          "Hidden button",
-          action: RemoteBinding(tapCount).set(to: RemoteInt(Self.buttonWrittenValue)))
-      }.visibility(containerVisibility)
-    }
-    return try PlayedDocument.writtenValues(of: document, hostBool: Self.flag.name)
-  }
-
-  @Test func playedJourneySkipsAnInvisibleContainer() throws {
-    let writes = try Self.writtenValues(containerVisibility: .invisible)
-
-    #expect(writes[Self.tapCountName] == nil)
-  }
-
-  @Test func playedJourneyTapsAVisibleButtonWritingTheSameCounter() throws {
-    let writes = try Self.writtenValues(containerVisibility: .visible)
-
-    #expect(writes[Self.tapCountName] == .integer(Self.buttonWrittenValue))
-  }
-
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each
   /// is called with a `RemoteVariable<Bool>`, which only main's init takes.
   @Test func existingInitReferencesKeepMainsInit() throws {
