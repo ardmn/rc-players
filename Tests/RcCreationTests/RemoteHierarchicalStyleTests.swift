@@ -1,5 +1,6 @@
 import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import RcWireOperations
 import Testing
 
@@ -14,7 +15,7 @@ import Testing
 
   /// The colour of each text, in order.
   private func textColors(_ session: NativeSwiftDocumentSession) throws -> [UInt32] {
-    try flatten(session.snapshot().root).compactMap(\.text?.colorARGB)
+    try session.snapshot().root.allNodes().compactMap(\.text?.colorARGB)
   }
 
   @Test func secondaryIsTheForegroundDimmed() throws {
@@ -53,7 +54,7 @@ import Testing
       RemoteColor.secondary.frame(width: 10, height: 10).foregroundStyle(.hex(0x0000FF))
     }
     #expect(
-      try flatten(open(document).snapshot().root).contains { $0.backgroundARGB == 0x9900_00FF })
+      try open(document).snapshot().root.allNodes().contains { $0.backgroundARGB == 0x9900_00FF })
   }
 
   /// A foreground the host writes is dimmed on the player, so `.secondary` follows it.

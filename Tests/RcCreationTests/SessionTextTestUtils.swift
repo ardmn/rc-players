@@ -6,7 +6,7 @@ extension NativeSwiftDocumentSession {
   /// The texts of every node in the snapshot, parents before children, nodes that are gone
   /// (not shown) included.
   func allNodeTexts() throws -> [String] {
-    return try flatten(snapshot().root).compactMap(\.text?.value)
+    return try snapshot().root.allNodes().compactMap(\.text?.value)
   }
 
   /// The texts the player shows at the host's `timeSeconds` and `wallClock`: those not under a gone
@@ -36,11 +36,6 @@ extension NativeSwiftDocumentSession {
     #expect(shown == seen, "texts under an invisible node: \(shown.filter { !seen.contains($0) })")
     return shown
   }
-}
-
-/// The node and all its descendants, depth first.
-func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-  [node] + node.children.flatMap(flatten)
 }
 
 /// The nodes a view lays out: the children of `node`, looking through the content nodes that

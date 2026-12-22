@@ -2,6 +2,7 @@ import Foundation
 import RcCreation
 import RcCreationHost
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 /// A host writes the variables its document reads through the same `RemoteVariable`s, checked by
@@ -47,10 +48,7 @@ import Testing
     #expect(session.set(shown, to: .gone))
     #expect(try texts() == ["month", "on", "many", "0.75", "After"])
 
-    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [node] + node.children.flatMap(flatten)
-    }
-    #expect(try flatten(session.snapshot().root).contains { $0.backgroundARGB == 0xFF00_FF00 })
+    #expect(try session.snapshot().root.allNodes().contains { $0.backgroundARGB == 0xFF00_FF00 })
   }
 
   @Test func aVariableTheDocumentDoesNotHaveIsRefused() throws {
