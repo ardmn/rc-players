@@ -751,8 +751,10 @@ import Testing
 
   // MARK: What counts as shown
 
-  /// A text counts as shown only when it and all its ancestors are neither gone nor invisible.
-  @Test func aTextUnderAnInvisibleOrGoneAncestorIsNotShown() throws {
+  /// Gone removes a subtree from layout and semantics; invisible keeps its layout but draws nothing
+  /// (AndroidX `Component.java` visibility). Texts under invisible stay among those the player
+  /// shows and leave those a person sees.
+  @Test func goneAndInvisibleSubtreesAreSkippedByTheirOwnWalks() throws {
     let shownText = "shown"
     let underInvisible = "underInvisible"
     let underGone = "underGone"
@@ -763,6 +765,7 @@ import Testing
         RemoteVStack { RemoteText(underGone) }.visible(if: host.a)
       })
 
+    #expect(try session.shownTexts() == [shownText, underInvisible])
     #expect(try session.seenTexts() == [shownText])
   }
 
