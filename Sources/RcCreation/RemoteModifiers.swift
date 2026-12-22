@@ -69,6 +69,8 @@ public struct RemoteAction: Hashable, Sendable {
     case setDouble(RemoteVariable<Double>, Double)
     case setInt(RemoteVariable<Int>, Int)
     case setString(RemoteVariable<String>, String)
+    /// Writes a text variable from a text computed at play time.
+    case setStringTo(RemoteString.Node, RemoteString)
     case setVisibility(RemoteVariable<RemoteVisibility>, RemoteVisibility)
     case setBool(RemoteVariable<Bool>, Bool)
     case toggle(RemoteVariable<Bool>)
@@ -144,6 +146,21 @@ public struct RemoteAction: Hashable, Sendable {
   /// Flips `variable`: what a switch does when tapped.
   public static func toggle(_ variable: RemoteVariable<Bool>) -> RemoteAction {
     RemoteAction(kind: .toggle(variable))
+  }
+
+  /// Writes `text` to a text `variable`: `.set(status, toText: "Count \(count)")`.
+  ///
+  /// Copies the text as computed at the last frame, as AndroidX does; a tap before the first frame
+  /// may differ between players. See `docs/design/RC_SWIFT_CREATION.md` for `toText:` and the limit.
+  ///
+  /// - Parameters:
+  ///   - variable: The text variable to write.
+  ///   - text: The text to write, built from remote values.
+  @_disfavoredOverload  // an unapplied `RemoteAction.set` with a literal must pick `to: String`
+  public static func set(_ variable: RemoteVariable<String>, toText text: RemoteString)
+    -> RemoteAction
+  {
+    RemoteAction(kind: .setStringTo(RemoteString(variable).node, text))
   }
 
   /// Writes `value`, evaluated when the action runs, to `variable`: `.set(count, to: count + 1)`.

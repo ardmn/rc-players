@@ -102,6 +102,13 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
     { target in set(target, "written") }
   }
 
+  /// `set` with a string literal, for a setter of a `RemoteVariable<String>` and any literal type.
+  private static func writingLiteralToStatus<Value: ExpressibleByStringLiteral>(
+    _ set: @escaping (RemoteVariable<String>, Value) -> RemoteAction
+  ) -> RemoteAction {
+    set(status, "written")
+  }
+
   /// `set` with the literal `"written"` as an interpolation, for a target given later.
   private static func writingInterpolation<Target, Value: ExpressibleByStringInterpolation>(
     _ set: @escaping (Target, Value) -> RemoteAction
@@ -220,6 +227,7 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
     let count = 7
     let constant = RemoteAction.set(Self.status, to: Self.written as String)
 
+    let bareStatusLiteral = Self.writingLiteralToStatus(RemoteAction.set)
     let bareText = Self.settingStatus(RemoteAction.set)
     let labelledText = Self.settingStatus(RemoteAction.set(_:to:))
     let bareTrue = Self.writingTrue(RemoteAction.set)
@@ -238,6 +246,7 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
     let labelledStatus = Self.setting(RemoteAction.set(_:to:), Self.written)
     let flip = RemoteAction.toggle
 
+    #expect(bareStatusLiteral == constant)
     #expect([bareText, labelledText].map { $0(Self.written) } == [constant, constant])
     #expect(
       [bareTrue, labelledTrue, bareFlag, labelledFlag].map { $0(Self.flag) }
@@ -254,6 +263,16 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
       [bareLevel, labelledLevel].map { $0(Self.level) }
         == Array(repeating: .set(Self.level, to: RemoteFloat(count)), count: 2))
     #expect(flip(Self.flag) == .toggle(Self.flag))
+  }
+
+  /// `RemoteAction.set(_:toText:)` as a function value, called from outside the module.
+  @Test func theTextSetterIsUsableAsAFunctionValue() {
+    let write: (RemoteVariable<String>, RemoteString) -> RemoteAction = RemoteAction.set(
+      _:toText:)
+
+    #expect(
+      write(Self.status, RemoteString(Self.written))
+        == .set(Self.status, toText: RemoteString(Self.written)))
   }
 
   /// A target chosen by its return type takes `.init(stringLiteral:)` as a Swift string.

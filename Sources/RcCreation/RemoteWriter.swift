@@ -1304,9 +1304,11 @@ package final class RemoteWriter {
           valueExpressionId: Self.longID(try intExpressionID(value.node)))
       )
     case .setString(let variable, let value):
-      return try stringChange(of: RemoteString(variable).node, to: value)
+      return try stringChange(of: RemoteString(variable).node, to: RemoteString(value))
+    case .setStringTo(let target, let text):
+      return try stringChange(of: target, to: text)
     case .setStringState(let target, let newText):
-      return try stringChange(of: target, to: newText)
+      return try stringChange(of: target, to: RemoteString(newText))
     case .droppedStateWrite:
       return nil
     }
