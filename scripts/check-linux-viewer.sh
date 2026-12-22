@@ -5,8 +5,8 @@
 # draws one frame through Skiko's software raster. `--offline` keeps the check off Google Fonts.
 # With an argument, also checks that the launcher reports that version.
 #
-# Used by ci.yml on every PR and by release.yml before the assets are attached, so the release
-# never meets a packaging failure the pull request did not.
+# Used by ci.yml on PRs that touch the viewer or the build and on every push to main, and by
+# release.yml before the assets are attached, so the release never meets a packaging failure first.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"

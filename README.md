@@ -730,7 +730,12 @@ rather than by what the change touched:
 | Swift package tests (`RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test`, and the same targets on an iOS simulator) | | ✅, path-gated with the row below |
 | XCFramework link, Swift type check, Xcode packaging | | ✅, and **only** when the change can affect them |
 
-The Linux lane runs on every pull request and every push. The macOS lane runs on every push to
+The Linux lane runs on every push to main as two parallel jobs: `JVM and Android suites`, and
+`Wasm, TypeScript and ABI`. A pull request runs only the jobs its files can affect, compared with its
+merge base: docs, renders, Swift and Rust changes need neither, and a change confined to JVM test
+sources or the desktop viewer skips the Wasm job. The `jvm-filter` step of the `apple-changes` job has
+the lists; they name what a job cannot read, so a new or unlisted path runs everything.
+`JVM + Android players`, the required check, reports both. The macOS lane runs on every push to
 main, but on a pull request **only when the change touches the Apple projects** (the `lane` output of
 the `apple-changes` job): `Package.swift`, `Sources`, the native Swift tests, the Apple samples and
 scripts, the Kotlin `apple*`/`ios*`/`macos*`/`native*` source sets, or the CI and release workflows

@@ -365,7 +365,7 @@ jobs:
       - name: Build the viewer
         run: ./gradlew :rc-player-desktop:packageRcDesktopLinux -Prc.desktop.version="${TAG_NAME#v}"
       # The packaged launcher, not the Gradle classpath — what a user unpacks — and the version it
-      # was stamped with. ci.yml runs the same check on every PR.
+      # was stamped with. ci.yml runs the same check on every push to main.
       - name: Smoke-test the packaged viewer
         run: |
           set -euo pipefail
