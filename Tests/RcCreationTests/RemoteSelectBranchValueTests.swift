@@ -13,64 +13,52 @@ import Testing
 
   // MARK: (c) Host writes after load
 
-  private static let hostTrueName = "hostTrueText"
-  private static let hostFalseName = "hostFalseText"
-  private static let hostTrueDefault = "trueDefault"
-  private static let hostFalseDefault = "falseDefault"
-  private static let hostTrueWritten = "trueWritten"
-  private static let hostFalseWritten = "falseWritten"
-
   private func hostTextSelect(_ kind: ConditionKind) throws -> HostedReaders {
-    let ifTrue: RemoteString =
-      "\(RemoteVariable(Self.hostTrueName, default: Self.hostTrueDefault))"
-    let ifFalse: RemoteString =
-      "\(RemoteVariable(Self.hostFalseName, default: Self.hostFalseDefault))"
-    return try ConditionReaders.hosted(
-      RemoteText(kind.condition(host).select(ifTrue: ifTrue, ifFalse: ifFalse)))
+    try ConditionReaders.hosted(ConditionFixtures.hostTextSelectView(kind.condition(host)))
   }
 
   @Test(arguments: ConditionKind.allCases)
   func writingTheConditionSwitchesBetweenTheTwoBranches(kind: ConditionKind) throws {
     let session = try hostTextSelect(kind)
-    #expect(try session.player.shownTexts() == [Self.hostFalseDefault])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostFalseDefault])
 
     session.apply(kind.writes(holding: true, host))
-    #expect(try session.player.shownTexts() == [Self.hostTrueDefault])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostTrueDefault])
 
     session.apply(kind.writes(holding: false, host))
-    #expect(try session.player.shownTexts() == [Self.hostFalseDefault])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostFalseDefault])
   }
 
   @Test(arguments: ConditionKind.allCases)
   func writingTheChosenBranchChangesTheShownText(kind: ConditionKind) throws {
     let session = try hostTextSelect(kind)
 
-    session.apply([.string(Self.hostFalseName, Self.hostFalseWritten)])
+    session.apply([.string(ConditionFixtures.hostFalseName, ConditionFixtures.hostFalseWritten)])
 
-    #expect(try session.player.shownTexts() == [Self.hostFalseWritten])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostFalseWritten])
 
     session.apply(kind.writes(holding: true, host))
-    session.apply([.string(Self.hostTrueName, Self.hostTrueWritten)])
+    session.apply([.string(ConditionFixtures.hostTrueName, ConditionFixtures.hostTrueWritten)])
 
-    #expect(try session.player.shownTexts() == [Self.hostTrueWritten])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostTrueWritten])
   }
 
   @Test(arguments: ConditionKind.allCases)
   func writingTheUnchosenBranchKeepsTheShownTextAndShowsWhenChosen(kind: ConditionKind) throws {
     let session = try hostTextSelect(kind)
 
-    session.apply([.string(Self.hostTrueName, Self.hostTrueWritten)])
+    session.apply([.string(ConditionFixtures.hostTrueName, ConditionFixtures.hostTrueWritten)])
 
-    #expect(try session.player.shownTexts() == [Self.hostFalseDefault])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostFalseDefault])
 
     session.apply(kind.writes(holding: true, host))
 
-    #expect(try session.player.shownTexts() == [Self.hostTrueWritten])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostTrueWritten])
 
-    session.apply([.string(Self.hostFalseName, Self.hostFalseWritten)])
+    session.apply([.string(ConditionFixtures.hostFalseName, ConditionFixtures.hostFalseWritten)])
     session.apply(kind.writes(holding: false, host))
 
-    #expect(try session.player.shownTexts() == [Self.hostFalseWritten])
+    #expect(try session.player.shownTexts() == [ConditionFixtures.hostFalseWritten])
   }
 
   // MARK: (e) Equal branches
@@ -343,24 +331,32 @@ import Testing
     kind: ConditionKind
   ) throws {
     let ifTrue: RemoteString =
-      "\(RemoteVariable(Self.hostTrueName, default: Self.hostTrueDefault))"
+      "\(RemoteVariable(ConditionFixtures.hostTrueName, default: ConditionFixtures.hostTrueDefault))"
     let selected = kind.condition(host).select(
-      ifTrue: ifTrue, ifFalse: RemoteString(Self.hostFalseDefault))
+      ifTrue: ifTrue, ifFalse: RemoteString(ConditionFixtures.hostFalseDefault))
     let session = try ConditionReaders.hosted(RemoteText("\(Self.interpolatedPrefix)\(selected)"))
     #expect(
-      try session.player.shownTexts() == [Self.interpolatedPrefix + Self.hostFalseDefault])
+      try session.player.shownTexts() == [
+        Self.interpolatedPrefix + ConditionFixtures.hostFalseDefault
+      ])
 
     session.apply(kind.writes(holding: true, host))
     #expect(
-      try session.player.shownTexts() == [Self.interpolatedPrefix + Self.hostTrueDefault])
+      try session.player.shownTexts() == [
+        Self.interpolatedPrefix + ConditionFixtures.hostTrueDefault
+      ])
 
-    session.apply([.string(Self.hostTrueName, Self.hostTrueWritten)])
+    session.apply([.string(ConditionFixtures.hostTrueName, ConditionFixtures.hostTrueWritten)])
     #expect(
-      try session.player.shownTexts() == [Self.interpolatedPrefix + Self.hostTrueWritten])
+      try session.player.shownTexts() == [
+        Self.interpolatedPrefix + ConditionFixtures.hostTrueWritten
+      ])
 
     session.apply(kind.writes(holding: false, host))
     #expect(
-      try session.player.shownTexts() == [Self.interpolatedPrefix + Self.hostFalseDefault])
+      try session.player.shownTexts() == [
+        Self.interpolatedPrefix + ConditionFixtures.hostFalseDefault
+      ])
   }
 
   // MARK: (b), (d) need @RemoteState
@@ -681,15 +677,15 @@ import Testing
     /// A host String branch shows the host text's default at load, not the written value.
     @Test func aTextStateStartingAsASelectOfHostTextsShowsTheChosenDefault() throws {
       let ifTrue: RemoteString =
-        "\(RemoteVariable(Self.hostTrueName, default: Self.hostTrueDefault))"
+        "\(RemoteVariable(ConditionFixtures.hostTrueName, default: ConditionFixtures.hostTrueDefault))"
       let ifFalse: RemoteString =
-        "\(RemoteVariable(Self.hostFalseName, default: Self.hostFalseDefault))"
+        "\(RemoteVariable(ConditionFixtures.hostFalseName, default: ConditionFixtures.hostFalseDefault))"
       let select = RemoteBool(RemoteVariable(Self.initialFlagName, default: true)).select(
         ifTrue: ifTrue, ifFalse: ifFalse)
 
       let session = try ConditionReaders.open(InitialLabel(select))
 
-      #expect(try session.shownTexts() == [Self.hostTrueDefault])
+      #expect(try session.shownTexts() == [ConditionFixtures.hostTrueDefault])
     }
 
     @Test(arguments: [true, false], [true, false])

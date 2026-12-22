@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import org.gradle.api.tasks.Optional
 
 plugins {
   id("composeai.base-conventions")
@@ -278,43 +279,60 @@ tasks.withType<Test>().configureEach {
   }
 }
 
-// RcNamedValueDifferentialTest's fixture, outside the test resources, is a tracked input so a
-// hand edit reruns the check; a file collection so a missing fixture still runs (and fails) it.
-abstract class NamedValueDifferentialTestArguments : CommandLineArgumentProvider {
+// A differential test's fixture, outside the test resources, is a tracked input so a hand edit
+// reruns the check; a file collection so a missing fixture still runs (and fails) it.
+abstract class DifferentialTestArguments : CommandLineArgumentProvider {
   @get:InputFiles
   @get:PathSensitive(PathSensitivity.NONE)
   abstract val fixture: ConfigurableFileCollection
 
-  @get:Input abstract val regenerate: Property<Boolean>
+  @get:Input abstract val fixtureProperty: Property<String>
+
+  /** The `-D` argument that tells a test to rewrite its fixture; absent when it only replays it. */
+  @get:Input @get:Optional abstract val updateArgument: Property<String>
 
   override fun asArguments(): List<String> =
-    listOf(
-      "-D$FIXTURE_PROPERTY=${fixture.singleFile.absolutePath}",
-      "-D$UPDATE_PROPERTY=${regenerate.get()}",
+    listOfNotNull(
+      "-D${fixtureProperty.get()}=${fixture.singleFile.absolutePath}",
+      updateArgument.orNull,
     )
-
-  // Read by RcNamedValueDifferentialTest under the same names; a drift fails it as unset.
-  companion object {
-    const val FIXTURE_PROPERTY = "rc.namedValueDifferential.fixture"
-    const val UPDATE_PROPERTY = "rc.namedValueDifferential.update"
-  }
 }
 
+// Read by RcNamedValueDifferentialTest under the same names; a drift fails it as unset.
+val namedValueFixtureProperty = "rc.namedValueDifferential.fixture"
+val namedValueUpdateProperty = "rc.namedValueDifferential.update"
+
+// Read by RcCreationDifferentialTest, which only replays the fixture the Swift suite writes.
+val creationFixtureProperty = "rc.creationDifferential.fixture"
+
 tasks.named<Test>("jvmTest") {
-  val regenerateFixture =
-    providers.gradleProperty(NamedValueDifferentialTestArguments.UPDATE_PROPERTY).orNull == "true"
-  jvmArgumentProviders.add(
-    objects.newInstance<NamedValueDifferentialTestArguments>().apply {
-      fixture.from(
-        rootProject.layout.projectDirectory.file(
-          "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json",
-        ),
-      )
-      regenerate.set(regenerateFixture)
-    },
+  fun addDifferential(
+    fixturePath: String,
+    fixtureProperty: String,
+    updateProperty: String? = null,
+  ): Boolean {
+    val regenerateFixture = updateProperty?.let { providers.gradleProperty(it).orNull == "true" }
+    jvmArgumentProviders.add(
+      objects.newInstance<DifferentialTestArguments>().apply {
+        fixture.from(rootProject.layout.projectDirectory.file(fixturePath))
+        this.fixtureProperty.set(fixtureProperty)
+        regenerateFixture?.let { updateArgument.set("-D$updateProperty=$it") }
+      },
+    )
+    return regenerateFixture == true
+  }
+  val regenerateNamedValues =
+    addDifferential(
+      "Tests/RcComposePlayerSwiftUITests/Fixtures/named-value-differential.json",
+      namedValueFixtureProperty,
+      namedValueUpdateProperty,
+    )
+  addDifferential(
+    "Tests/RcNativePlayerCoreTests/Fixtures/creation-kotlin-differential.json",
+    creationFixtureProperty,
   )
   // The update run writes its own input, so it is never up to date or taken from the cache.
-  if (regenerateFixture) doNotTrackState("rewrites the named-value differential fixture")
+  if (regenerateNamedValues) doNotTrackState("rewrites the named-value differential fixture")
 }
 
 val rcPlayerXcframeworkZip =
