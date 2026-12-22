@@ -9,6 +9,10 @@ import Testing
 /// `.secondary` and the other hierarchical styles are the foreground they are drawn under, dimmed,
 /// as SwiftUI's are, read back through the native player.
 @Suite struct RemoteHierarchicalStyleTests {
+  private let blue: UInt32 = 0x0000FF
+  /// Alpha of `.secondary`: 60% of 255 is 153 (RemoteColor.secondary is `.hierarchical(0.6)`).
+  private let secondaryAlpha: UInt32 = 0x9900_0000
+
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
@@ -51,10 +55,12 @@ import Testing
 
   @Test func aBackgroundInTheSecondaryStyleTakesTheForeground() throws {
     let document = RemoteDocument(width: 100, height: 100) {
-      RemoteColor.secondary.frame(width: 10, height: 10).foregroundStyle(.hex(0x0000FF))
+      RemoteColor.secondary.frame(width: 10, height: 10).foregroundStyle(.hex(blue))
     }
     #expect(
-      try open(document).snapshot().root.allNodes().contains { $0.backgroundARGB == 0x9900_00FF })
+      try open(document).snapshot().root.allNodes().contains {
+        $0.backgroundARGB == secondaryAlpha | blue
+      })
   }
 
   /// A foreground the host writes is dimmed on the player, so `.secondary` follows it.

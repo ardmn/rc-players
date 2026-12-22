@@ -10,6 +10,10 @@ import Testing
 @Suite struct RemoteVariableHostingTests {
   enum Tab: RemoteStateValue { case day, week, month }
 
+  /// The tint the host writes (green, no alpha) and the alpha of an opaque ARGB colour.
+  private let writtenTint: UInt32 = 0x00FF00
+  private let opaqueAlpha: UInt32 = 0xFF00_0000
+
   @Test func everyKindOfVariableIsWrittenByItsTypedHandle() throws {
     let tab = RemoteVariable("tab", default: Tab.week)
     let isOn = RemoteVariable("isOn", default: false)
@@ -44,11 +48,14 @@ import Testing
     #expect(session.set(count, to: 3))
     #expect(session.set(level, to: 0.75))
     #expect(session.set(title, to: "After"))
-    #expect(session.set(tint, to: .hex(0x00FF00)))
+    #expect(session.set(tint, to: .hex(writtenTint)))
     #expect(session.set(shown, to: .gone))
     #expect(try texts() == ["month", "on", "many", "0.75", "After"])
 
-    #expect(try session.snapshot().root.allNodes().contains { $0.backgroundARGB == 0xFF00_FF00 })
+    #expect(
+      try session.snapshot().root.allNodes().contains {
+        $0.backgroundARGB == opaqueAlpha | writtenTint
+      })
   }
 
   @Test func aVariableTheDocumentDoesNotHaveIsRefused() throws {
