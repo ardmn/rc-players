@@ -10,14 +10,15 @@ extension NativeSwiftDocumentSession {
   }
 
   /// The texts the player shows at the host's `timeSeconds` and `wallClock`: those not under a gone
-  /// node.
+  /// node, invisible ones included.
   func shownTexts(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws
     -> [String]
   {
     try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root.shownTexts(skipping: .gone)
   }
 
-  /// The texts a person can see: those not under a gone or an invisible node.
+  /// The texts a person can see at the host's `timeSeconds` and `wallClock`: those not under a gone
+  /// or an invisible node.
   func seenTexts(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws
     -> [String]
   {
