@@ -1072,6 +1072,7 @@ package final class RemoteWriter {
       unwrittenVisibility = nil
     }
     if let operation = try semantics.operation(self) { emit(operation) }
+    try RemoteTapReads.check(modifiers)
   }
 
   /// A rounded background's colour and corner radius, in pixels.

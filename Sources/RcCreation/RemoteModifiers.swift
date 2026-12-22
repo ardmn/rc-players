@@ -151,7 +151,9 @@ public struct RemoteAction: Hashable, Sendable {
   /// Writes `text` to a text `variable`: `.set(status, toText: "Count \(count)")`.
   ///
   /// Copies the text as computed at the last frame, as AndroidX does; a tap before the first frame
-  /// may differ between players. See `docs/design/RC_SWIFT_CREATION.md` for `toText:` and the limit.
+  /// may differ between players. Encoding throws `unsupportedContent` when the text reads,
+  /// directly, a variable or state an earlier action of this tap modifier
+  /// wrote; `onTapGesture` has the other rule.
   ///
   /// - Parameters:
   ///   - variable: The text variable to write.
@@ -463,6 +465,10 @@ extension RemoteView {
 
   /// Runs `actions`, in order, when the view is tapped. For a control, prefer ``RemoteButton``,
   /// which also tells assistive technologies the view is a button.
+  ///
+  /// Encoding throws `unsupportedContent` when a computed text reads, directly, a variable or state
+  /// an earlier action of this modifier wrote, or when one tap modifier of the view writes a key
+  /// another reads or writes.
   public func onTapGesture(_ actions: RemoteAction...) -> RemoteModifiedContent<Self> {
     onTapGesture(actions)
   }

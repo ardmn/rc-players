@@ -98,31 +98,6 @@ private func play(_ view: some RemoteView) throws -> HostedReaders {
   try ConditionReaders.hosted(view)
 }
 
-extension HostedReaders {
-  /// Draws a frame, then taps clickable node `number` at `second`; returns the events.
-  @discardableResult
-  fileprivate func tap(
-    _ number: Int = 0, at second: Double, wallClock: NativeSwiftWallClock? = nil
-  ) throws -> [NativeSwiftEvent] {
-    let boxes = flatten(try player.snapshot(wallClock: wallClock).root).filter(\.isClickable)
-    try #require(boxes.indices.contains(number), "no box \(number)")
-    let componentID = boxes[number].componentID
-    return try #require(try player.click(componentID: componentID, timeSeconds: second))
-  }
-
-  fileprivate func texts(atFrame second: Double, wallClock: NativeSwiftWallClock? = nil) throws
-    -> [String]
-  {
-    try player.shownTexts(timeSeconds: second, wallClock: wallClock)
-  }
-}
-
-private func encoded(_ view: some RemoteView) -> Result<[UInt8], RemoteEncodingError> {
-  Result { () throws(RemoteEncodingError) in
-    try ConditionReaders.document(view).encode()
-  }
-}
-
 private func operations(_ view: some RemoteView) throws -> [WireOperation] {
   try WireDocument.load(from: ConditionReaders.document(view).encode()).operations
 }
@@ -642,12 +617,6 @@ private var doublingView: some RemoteView {
     #expect(afterCopy == ["Count 3", "Count 3!", "Count 3", "label", "Count 3", "Count 3"])
     #expect(accessibility?.contentDescription == "Count 3")
     #expect(accessibility?.stateDescription == "Count 3")
-  }
-}
-
-extension Result where Failure == RemoteEncodingError {
-  fileprivate var refusal: RemoteEncodingError? {
-    if case .failure(let error) = self { error } else { nil }
   }
 }
 

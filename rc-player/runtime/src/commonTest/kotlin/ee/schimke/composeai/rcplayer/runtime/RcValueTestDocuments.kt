@@ -66,6 +66,14 @@ internal fun integerSum(outputId: Int, sourceId: Int, addend: Int) =
     listOf(sourceId, addend, RcIntegerExpression.ADD),
   )
 
+/** `outputId = [sourceId] xor mask`. */
+internal fun integerXor(outputId: Int, sourceId: Int, mask: Int) =
+  RcIntegerExpression(
+    outputId,
+    markedSlots(0, 2),
+    listOf(sourceId, mask, RcIntegerExpression.XOR),
+  )
+
 /** `outputId = left operator right`, both operands literals. */
 internal fun integerOfLiterals(outputId: Int, left: Int, right: Int, operator: Int) =
   RcIntegerExpression(outputId, markedSlots(2), listOf(left, right, operator))
