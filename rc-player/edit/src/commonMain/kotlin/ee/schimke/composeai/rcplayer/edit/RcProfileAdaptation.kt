@@ -4,12 +4,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
 import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
+import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
@@ -22,6 +24,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 
@@ -195,7 +198,7 @@ public fun RcDocument.adaptTo(
           it
         }
       }
-      .foldLiteralFields(target)
+      .foldLiteralFields(target, display)
       .literalTextColors(target)
       .headerFor(target, display, densityViolations)
       .declareMeasureVersion(target)
@@ -297,6 +300,9 @@ public fun RcDocument.needsDisplay(target: RcTargetProfile): Boolean {
       operation.expression.any { it.referencedId in DISPLAY_VARIABLES }
   }
   if (target.readsLiteralFloatFieldsOnly && readsDensity) return true
+  // A dp size, or a field that is the density itself.
+  val onOneDisplay = expanded.foldLiteralFields(target, RcDisplay(density = 1f))
+  if (onOneDisplay != expanded.foldLiteralFields(target, RcDisplay(density = 2f))) return true
   val converted =
     if (target.apiLevel >= 7) !header.modern && modernHeader(header, target, operations).modern
     else legacyHeader(header) != header
@@ -409,7 +415,10 @@ private fun RcDocument.dropRemarks(target: RcTargetProfile): RcDocument =
   if (RcOpcodes.REM in target.supportedOpcodes || operations.none { it is RcRemark }) this
   else copy(operations = operations.filterNot { it is RcRemark })
 
-private fun RcDocument.foldLiteralFields(target: RcTargetProfile): RcDocument {
+private fun RcDocument.foldLiteralFields(
+  target: RcTargetProfile,
+  display: RcDisplay,
+): RcDocument {
   val floats = target.readsLiteralFloatFieldsOnly
   val colors = target.readsLiteralModifierColorsOnly
   if (!floats && !colors) return this
@@ -418,7 +427,24 @@ private fun RcDocument.foldLiteralFields(target: RcTargetProfile): RcDocument {
   fun RcFloatWord.literalAt(index: Int): RcFloatWord {
     if (!floats) return this
     val id = referencedId?.takeIf { isNaNEncoded } ?: return this
+    // A field that is the density itself (a padding of 1 dp): [bakeDensity] writes in expressions.
+    if (id == RcSystemVariables.DENSITY) {
+      changed = true
+      return RcFloatWord.literal(display.density)
+    }
     return values.float(id, at = index)?.also { changed = true } ?: this
+  }
+  // A dp size, a kind Android 16 doesn't have: it leaves the component unmeasured, and what reads
+  // its size fails the document. Its pixels on this display, or the same dp where the header the
+  // target gets has exact sizes in dp.
+  val written = if (target.apiLevel >= 7) header else legacyHeader(header)
+  val unit = if (written.densityBehavior == RcHeader.DENSITY_BEHAVIOR_DP) 1f else display.density
+  fun size(type: Int, value: RcFloatWord, index: Int): Pair<Int, RcFloatWord>? {
+    if (!floats || type != RcDimensionType.EXACT_DP) return null
+    val literal = value.literalAt(index)
+    if (literal.isNaNEncoded) return null
+    changed = true
+    return RcDimensionType.EXACT to RcFloatWord.literal(literal.value * unit)
   }
   // A colour reference Android 16 would read as a rectangle, inlined as the literal RGBA it reads.
   fun literalColor(flags: Int, colorId: Int, index: Int): LiteralColor {
@@ -433,6 +459,14 @@ private fun RcDocument.foldLiteralFields(target: RcTargetProfile): RcDocument {
     when (operation) {
       is RcImageLayout -> operation.copy(alpha = operation.alpha.literalAt(index))
       is RcTextLayout -> operation.copy(fontSize = operation.fontSize.literalAt(index))
+      is RcWidthModifier ->
+        size(operation.type, operation.value, index)?.let { (type, value) ->
+          RcWidthModifier(type, value)
+        } ?: operation
+      is RcHeightModifier ->
+        size(operation.type, operation.value, index)?.let { (type, value) ->
+          RcHeightModifier(type, value)
+        } ?: operation
       is RcPaddingModifier ->
         operation.copy(
           left = operation.left.literalAt(index),

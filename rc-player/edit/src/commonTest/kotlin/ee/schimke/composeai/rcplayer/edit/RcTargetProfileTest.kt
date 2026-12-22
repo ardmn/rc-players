@@ -8,6 +8,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -16,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
+import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMacroCall
@@ -32,6 +34,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,6 +71,47 @@ class RcTargetProfileTest {
         result.document.operations.filterIsInstance<RcPaddingModifier>().single().left.value,
       )
     }
+  }
+
+  @Test
+  fun aDpSizeAndAPaddingOfTheDensityAreWrittenInForAndroid16() {
+    val density = ref(ee.schimke.composeai.rcplayer.protocol.RcSystemVariables.DENSITY)
+    val source =
+      document(
+        RcFloatConstant(70, RcFloatWord.literal(40f)),
+        *box(
+            1,
+            RcWidthModifier(RcDimensionType.EXACT_DP, ref(70)),
+            RcHeightModifier(RcDimensionType.EXACT_DP, RcFloatWord.literal(32f)),
+            padding(density),
+          )
+          .toTypedArray(),
+      )
+    val adapted =
+      source.adaptTo(RcTargetProfiles.WIDGETS_V6, emptySet(), RcDisplay(3f)).document.operations
+    assertTrue(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)) in adapted)
+    assertTrue(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(96f)) in adapted)
+    assertTrue(padding(RcFloatWord.literal(3f)) in adapted)
+
+    // A document with its exact sizes in dp keeps the number.
+    val literalsOnly = RcTargetProfiles.ANDROIDX.without(RcPlayerFeature.VARIABLE_FLOAT_FIELDS)
+    val inDp =
+      androidxDocument(*source.operations.toTypedArray()).let {
+        val behavior = RcHeaderValue.IntValue(RcHeader.DENSITY_BEHAVIOR_DP)
+        val property = RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, behavior)
+        it.copy(header = it.header.copy(properties = it.header.properties + property))
+      }
+    val kept = inDp.adaptTo(literalsOnly, emptySet(), RcDisplay(3f)).document.operations
+    assertTrue(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)) in kept)
+
+    // Each depends on the display alone, and only where it is written in.
+    fun needsDisplay(modifier: RcOperation, target: RcTargetProfile = RcTargetProfiles.WIDGETS_V6) =
+      document(*box(1, modifier).toTypedArray()).needsDisplay(target)
+    val dp = RcWidthModifier(RcDimensionType.EXACT_DP, RcFloatWord.literal(40f))
+    assertTrue(needsDisplay(dp))
+    assertTrue(needsDisplay(padding(density)))
+    assertFalse(needsDisplay(dp, RcTargetProfiles.WIDGETS_V7))
+    assertFalse(needsDisplay(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f))))
   }
 
   /**

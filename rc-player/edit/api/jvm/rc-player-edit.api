@@ -110,6 +110,19 @@ public final class ee/schimke/composeai/rcplayer/edit/RcCombinedDocument {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcComponentSize {
+	public fun <init> (FF)V
+	public final fun component1 ()F
+	public final fun component2 ()F
+	public final fun copy (FF)Lee/schimke/composeai/rcplayer/edit/RcComponentSize;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/edit/RcComponentSize;FFILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcComponentSize;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeight ()F
+	public final fun getWidth ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcDisplay {
 	public static final field Companion Lee/schimke/composeai/rcplayer/edit/RcDisplay$Companion;
 	public fun <init> (FF)V
@@ -142,6 +155,11 @@ public final class ee/schimke/composeai/rcplayer/edit/RcFlattenGraphicsLayersKt 
 public final class ee/schimke/composeai/rcplayer/edit/RcForDisplayKt {
 	public static final fun forDisplay (Lee/schimke/composeai/rcplayer/protocol/RcDocument;FFLjava/util/Set;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static synthetic fun forDisplay$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;FFLjava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcGraphicsLayerImagesKt {
+	public static final fun graphicsLayersAsImages (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcLayerRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/edit/RcLayerImages;
+	public static synthetic fun graphicsLayersAsImages$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcLayerRasterizer;Lee/schimke/composeai/rcplayer/edit/RcDisplay;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcLayerImages;
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcHardcodeComponentSizesKt {
@@ -293,6 +311,43 @@ public final class ee/schimke/composeai/rcplayer/edit/RcKotlinSource {
 public final class ee/schimke/composeai/rcplayer/edit/RcKotlinSourceKt {
 	public static final fun toRemoteComposeKotlin (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcKotlinOptions;)Lee/schimke/composeai/rcplayer/edit/RcKotlinSource;
 	public static synthetic fun toRemoteComposeKotlin$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/edit/RcKotlinOptions;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcKotlinSource;
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcLayerImage {
+	public fun <init> ([BII)V
+	public final fun getData ()[B
+	public final fun getHeight ()I
+	public final fun getWidth ()I
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcLayerImages {
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/List;Ljava/util/List;)Lee/schimke/composeai/rcplayer/edit/RcLayerImages;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/edit/RcLayerImages;Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/edit/RcLayerImages;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDocument ()Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun getImages ()Ljava/util/List;
+	public final fun getSkipped ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcLayerPicture {
+	public final fun getAlpha ()F
+	public final fun getComponentId ()I
+	public final fun getDocument ()Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun getHeight ()I
+	public final fun getImageHeight ()I
+	public final fun getImageWidth ()I
+	public final fun getMatrix ()Ljava/util/List;
+	public final fun getWidth ()I
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/edit/RcLayerRasterizer {
+	public abstract fun rasterize (Lee/schimke/composeai/rcplayer/edit/RcLayerPicture;)Lee/schimke/composeai/rcplayer/edit/RcLayerImage;
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcOperationRewriteKt {

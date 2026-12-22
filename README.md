@@ -190,6 +190,21 @@ writes a themed colour, or as the dark fallback on Wear. The device's palette is
 under
 [`renders/rc-edit-profile-fallbacks/`](renders/rc-edit-profile-fallbacks/).
 
+Android 16's launcher accepts a graphics layer but leaves its component out, and has no operation
+that draws a perspective tilt. `graphicsLayersAsImages()` gives it an equivalent still: each layer
+with constant attributes is drawn, by a player and canvas the host supplies, to an image in the
+component's place, and `images` and `skipped` say which. The document is written with the layer it
+should have; only what is sent to such a target is rewritten, once per change. Evidence is under
+[`renders/rc-edit-graphics-layer-images/`](renders/rc-edit-graphics-layer-images/).
+
+```kotlin
+val still =
+  document.graphicsLayersAsImages(
+    rasterizer = { picture -> /* draw picture.document through picture.matrix at picture.alpha */ },
+    display = RcDisplay(density, fontScale),
+  ) { componentId -> sizeAsLaidOut(componentId) }
+```
+
 Android 16's launcher also reads paddings, and background and border colours and sizes, only as
 literals, and it reads a background or border written as a colour reference as a transparent
 one: `validateFor(WIDGETS_V6)` reports each, and `adaptTo` folds any that are constant. A
