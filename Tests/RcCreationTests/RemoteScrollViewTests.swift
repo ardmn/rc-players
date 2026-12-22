@@ -7,10 +7,6 @@ import Testing
 
 /// `RemoteScrollView` writes AndroidX's scroll modifier, read back through the native player.
 @Suite struct RemoteScrollViewTests {
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
   private func scrolled(_ document: RemoteDocument) throws -> NativeSwiftNodeSnapshot {
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
     return try #require(flatten(session.snapshot().root).first { $0.scrollDirection != nil })

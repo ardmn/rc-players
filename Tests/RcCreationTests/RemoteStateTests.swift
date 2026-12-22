@@ -373,9 +373,6 @@ import Testing
       .buttonStyle(Filled())
     }
     let session = try open(document)
-    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [node] + node.children.flatMap(flatten)
-    }
     let nodes = flatten(try session.snapshot().root)
     #expect(nodes.filter(\.isClickable).count == 1)
     #expect(nodes.compactMap(\.backgroundARGB) == [0xFF00_AA00, 0xFF88_8888])

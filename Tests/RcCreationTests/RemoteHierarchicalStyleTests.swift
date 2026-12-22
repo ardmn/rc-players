@@ -12,10 +12,6 @@ import Testing
     try NativeSwiftDocumentSession.open(data: document.encodedData())
   }
 
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
   /// The colour of each text, in order.
   private func textColors(_ session: NativeSwiftDocumentSession) throws -> [UInt32] {
     try flatten(session.snapshot().root).compactMap(\.text?.colorARGB)
