@@ -299,8 +299,18 @@ name.
   (`TextMerge.java:139-140`); the writer does not refuse such a text, for a setter or a
   `RemoteText`. The label is `toText:` because with `to:` an interpolation literal resolves to the
   `String` overload and writes a constant. A `RemoteBinding` or `@RemoteState` has no computed-text
-  setter yet. A setter reading a value an earlier action of the same tap wrote, and a player that
-  recomputes the source at the tap instead of copying the last frame's text, are tracked separately.
+  setter yet. A computed text that reads a variable or state directly after an earlier action of
+  the same tap wrote it throws `unsupportedContent`: AndroidX copies the text from before the tap. A bare text
+  copy (`.set(status, toText: "\(text)")`) is allowed, because it copies the value just written. An
+  action that reads or writes a key another tap modifier of the view writes also throws, because
+  the players run a view's tap modifiers in a different order than AndroidX; this includes
+  commutative cases (two modifiers adding to one count), refused as the check does not tell them
+  apart. Write it in its own tap, or show the value with `RemoteText`. A number read through a
+  nested expression sees the value from the last frame; a variable read directly sees the value
+  just written, as on AndroidX. A sum the writer splits at the integer word limit into a nested
+  part and a direct last term is read that way too: the nested part is from the last frame and
+  the last term is the written value. A player that recomputes the source at the tap instead of
+  copying the last frame's text is tracked separately.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
   bindings. It also depends on `RcNumerics`, the players' number formatting and arithmetic, which
   a state's initial value folds with. The default SwiftPM trait `RemoteState` adds the C target
