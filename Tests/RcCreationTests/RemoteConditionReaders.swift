@@ -231,6 +231,36 @@ enum ConditionFixtures {
   static let constantFloatPairs = constantFloats.flatMap { first in
     constantFloats.map { second in FloatPair(first: first, second: second) }
   }
+
+  /// A text select over two host text variables: the names the host writes, the defaults the
+  /// document shows before a write, and the texts it writes.
+  static let hostTrueName = "hostTrueText"
+  static let hostFalseName = "hostFalseText"
+  static let hostTrueDefault = "trueDefault"
+  static let hostFalseDefault = "falseDefault"
+  static let hostTrueWritten = "trueWritten"
+  static let hostFalseWritten = "falseWritten"
+
+  /// A text that shows one host text variable when `condition` holds and another when it does not.
+  static func hostTextSelectView(_ condition: RemoteBool) -> RemoteText {
+    let ifTrue: RemoteString = "\(RemoteVariable(hostTrueName, default: hostTrueDefault))"
+    let ifFalse: RemoteString = "\(RemoteVariable(hostFalseName, default: hostFalseDefault))"
+    return RemoteText(condition.select(ifTrue: ifTrue, ifFalse: ifFalse))
+  }
+
+  /// `x < 0` is tried at both Int32 edges, next to zero on each side, and at zero.
+  static let signHostInts = [int32Min, -1, zeroHostInt, oneHostInt, int32Max]
+
+  /// The order the Kotlin differential writes the host floats in. A write equal to the stored
+  /// value (`-0.0 == 0`) keeps the old bits, so no zero (or NaN, written as 0/0) sits next to
+  /// the other zero in this order.
+  static let hostFloatWalk: [Float] = [
+    .nan, .infinity, 0, -.infinity, -0.0, .greatestFiniteMagnitude, -.greatestFiniteMagnitude,
+    .leastNonzeroMagnitude, 1, -1,
+  ]
+  static let hostFloatWalkPairs = hostFloatWalk.flatMap { first in
+    hostFloatWalk.map { second in FloatPair(first: first, second: second) }
+  }
 }
 
 struct IntRule: CustomTestStringConvertible {

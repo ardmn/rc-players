@@ -247,8 +247,9 @@ jobs:
       # JVM-lane overhead the build cache could not remove. Pushes to main always run it.
       #
       # Two exceptions inside `Tests` must run this lane: `Tests/RcNativePlayerCoreTests/Fixtures`,
-      # which `:rc-player-protocol` reads as JVM test resources, and
-      # `Tests/RcComposePlayerSwiftUITests/Fixtures`, which `RcNamedValueDifferentialTest` generates.
+      # which `:rc-player-protocol` reads as JVM test resources and `RcCreationDifferentialTest`
+      # replays, and `Tests/RcComposePlayerSwiftUITests/Fixtures`, which
+      # `RcNamedValueDifferentialTest` generates.
       #
       # Fails open: an unreadable base, an empty diff or any unexpected path all mean `true`.
       - name: Check whether the JVM lane is required
