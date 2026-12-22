@@ -115,6 +115,24 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
 
   static let all: [MainDocument] = [
     MainDocument(
+      "text variable set to a string", .setTextVariableToString,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAANTZXTEAAAAKwAAAAAAAAAA\
+        /wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADZgAAAC0AAAADYWJjiQAAAC0AAAAA\
+        AAAAAVRmAAAALgAAAANkZWbI/////9D////+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf///\
+        /zvVAAAALQAAAC7W+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        """)),
+    MainDocument(
+      "text variable set to an empty string", .setTextVariableToEmptyString,
+      main: .base64(
+        """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAANTZXTEAAAAKwAAAAAAAAAA\
+        /wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADZgAAAC0AAAADYWJjiQAAAC0AAAAA\
+        AAAAAVRmAAAALgAAAADI/////9D////+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////zvV\
+        AAAALQAAAC7W+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        """)),
+    MainDocument(
       "button writing every kind", .buttonWritingEveryKind,
       writesOwnBytes: true,
       main: .base64(
@@ -550,6 +568,7 @@ enum HostComparison: Sendable, CaseIterable {
 enum CompatibilityView: Sendable {
   case buttonWritingEveryKind, modifierAndIncrement, bindingReadBack, conflictingDefaults
   case integerBeyondInt32
+  case setTextVariableToString, setTextVariableToEmptyString
   case action(RemoteFloat)
   case text(RemoteFloat)
   case condition(RemoteFloat)
@@ -566,6 +585,7 @@ enum CompatibilityView: Sendable {
   private static let count = RemoteBinding(RemoteVariable("I", default: 0))
   private static let level = RemoteBinding(RemoteVariable("F", default: 1.5))
   private static let title = RemoteBinding(RemoteVariable("S", default: "abc"))
+  private static let text = RemoteVariable("T", default: "abc")
 
   func encode() throws(RemoteEncodingError) -> [UInt8] {
     try RemoteDocument(width: 360, height: 200) { body }.encode()
@@ -594,6 +614,8 @@ enum CompatibilityView: Sendable {
         RemoteText(Self.title.wrappedValue)
         RemoteText(RemoteVariable("S", default: "xyz"))
       }
+    case .setTextVariableToString: RemoteButton("Set", action: .set(Self.text, to: "def"))
+    case .setTextVariableToEmptyString: RemoteButton("Set", action: .set(Self.text, to: ""))
     case .integerBeyondInt32: RemoteButton("Range", action: Self.count.set(to: RemoteInt(Int.max)))
     case .action(let number): RemoteButton("Zero", action: Self.level.set(to: number))
     case .text(let number): RemoteText(RemoteString(number, decimals: 1))

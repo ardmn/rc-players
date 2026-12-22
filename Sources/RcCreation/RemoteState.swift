@@ -249,13 +249,13 @@ extension RemoteWriter {
   }
 
   /// The action writing the string `newText` to the text `target` reads.
-  func stringChange(of target: RemoteString.Node, to newText: String)
+  func stringChange(of target: RemoteString.Node, to newText: RemoteString)
     throws(RemoteEncodingError) -> WireOperation
   {
     let target = try stringID(RemoteString(node: target))
     return .valueStringChangeActionOperation(
       ValueStringChangeActionOperation(
-        targetValueId: target, valueId: textID(ByteExactText(newText))))
+        targetValueId: target, valueId: try stringID(newText)))
   }
 }
 

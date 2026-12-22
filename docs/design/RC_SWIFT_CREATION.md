@@ -117,7 +117,7 @@ name.
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData`, `TextLookup` |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.set(_:toText:)` (a text variable written with the text as computed at the last frame), `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -292,6 +292,15 @@ name.
   that state and comes back; and SwiftUI starts a child's state when the child first appears,
   but storage starts at load, so a child first shown after its seed changed starts from the
   seed's value at load, as no document operation captures a value at insertion.
+- **Writing a computed text.** `.set(_:toText:)` writes `ValueStringChangeActionOperation`, as
+  AndroidX's `MutableRemoteString.setValueAction`. The action copies the text as computed at the
+  last frame (`AndroidRemoteContext.java:559-563`), so readers of the target follow the copy and
+  not the source. AndroidX throws "Text too long" for a merge past 16384 UTF-16 units
+  (`TextMerge.java:139-140`); the writer does not refuse such a text, for a setter or a
+  `RemoteText`. The label is `toText:` because with `to:` an interpolation literal resolves to the
+  `String` overload and writes a constant. A `RemoteBinding` or `@RemoteState` has no computed-text
+  setter yet. A setter reading a value an earlier action of the same tap wrote, and a player that
+  recomputes the source at the tap instead of copying the last frame's text, are tracked separately.
 - **One wire layer.** RcCreation writes `WireDocument` through `RcWireOperations`, the generated
   bindings. It also depends on `RcNumerics`, the players' number formatting and arithmetic, which
   a state's initial value folds with. The default SwiftPM trait `RemoteState` adds the C target
