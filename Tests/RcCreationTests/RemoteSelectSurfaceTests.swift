@@ -1,4 +1,5 @@
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcCreation
@@ -34,7 +35,7 @@ import Testing
 
   private func accessibilityStrings(_ session: NativeSwiftDocumentSession) throws -> [String?] {
     let node = try #require(
-      flatten(try session.snapshot().root).compactMap(\.accessibility).first)
+      try session.snapshot().root.allNodes().compactMap(\.accessibility).first)
     return [node.contentDescription, node.stateDescription]
   }
 
@@ -97,7 +98,7 @@ import Testing
       // Draws a frame, as a host does between a write and the next tap, then taps the box.
       _ = try session.snapshot(timeSeconds: Double(second))
       let box = try #require(
-        flatten(try session.snapshot().root).first(where: \.isClickable))
+        try session.snapshot().root.allNodes().first(where: \.isClickable))
       sent.append(
         try session.click(componentID: box.componentID, timeSeconds: Double(second))?.first)
     }

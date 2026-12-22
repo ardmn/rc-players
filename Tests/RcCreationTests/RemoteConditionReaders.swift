@@ -1,5 +1,6 @@
 import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 @testable import RcCreation
@@ -145,7 +146,7 @@ enum ConditionReaders {
   static func tapButton(
     number: Int, in session: NativeSwiftDocumentSession, at second: Double
   ) throws {
-    let buttons = flatten(try session.snapshot().root).filter(\.isClickable)
+    let buttons = try session.snapshot().root.allNodes().filter(\.isClickable)
     try #require(buttons.indices.contains(number), "no button \(number)")
     _ = try session.click(componentID: buttons[number].componentID, timeSeconds: second)
   }

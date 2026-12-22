@@ -167,14 +167,14 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// `rhs lhs STEP`: STEP is 1 when its first operand is greater, so NaN gives 0
   /// (FloatRpnLowering.kt:729-737 at be1fd5a015b8).
   public static func < (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
-    if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 < $1 }) { return folded }
+    if let folded = foldedOrdering(lhs, rhs, .less) { return folded }
     if let folded = comparedWithNonFiniteConstant(lhs, rhs, .less) { return folded }
     return rhs.isGreater(than: lhs)
   }
 
   /// `lhs rhs STEP`.
   public static func > (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
-    if let folded = foldedOrdering(lhs, rhs, isStrict: true, { $0 > $1 }) { return folded }
+    if let folded = foldedOrdering(lhs, rhs, .greater) { return folded }
     if let folded = comparedWithNonFiniteConstant(lhs, rhs, .greater) { return folded }
     return lhs.isGreater(than: rhs)
   }
@@ -186,7 +186,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// NaN. AndroidX gives true for NaN (FloatRpnLowering.kt:629-631), its own fold false
   /// (RemoteFloat.kt:905).
   public static func <= (lhs: RemoteFloat, rhs: RemoteFloat) -> RemoteBool {
-    if let folded = foldedOrdering(lhs, rhs, isStrict: false, { $0 <= $1 }) { return folded }
+    if let folded = foldedOrdering(lhs, rhs, .atMost) { return folded }
     if let folded = comparedWithNonFiniteConstant(lhs, rhs, .atMost) { return folded }
     if let limit = rhs.constant?.nextUp, limit.isFinite {
       return RemoteFloat(limit).isGreater(than: lhs)
@@ -215,6 +215,16 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 
     var isUpperBound: Bool { self == .less || self == .atMost }
     var isStrict: Bool { self == .less || self == .greater }
+
+    /// Whether `left self right` holds for these two numbers, by IEEE 754.
+    func holds(_ left: Float, _ right: Float) -> Bool {
+      switch self {
+      case .less: left < right
+      case .atMost: left <= right
+      case .greater: left > right
+      case .atLeast: left >= right
+      }
+    }
   }
 
   /// A comparison with a NaN or infinite constant, built from finite constants only, since the
@@ -254,10 +264,12 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   /// The comparison when both are constants, or a strict one of a value with itself (false); a
   /// non-strict one is false for NaN, so it is not folded.
   private static func foldedOrdering(
-    _ lhs: RemoteFloat, _ rhs: RemoteFloat, isStrict: Bool, _ compare: (Float, Float) -> Bool
+    _ lhs: RemoteFloat, _ rhs: RemoteFloat, _ comparison: Comparison
   ) -> RemoteBool? {
-    if let left = lhs.constant, let right = rhs.constant { return RemoteBool(compare(left, right)) }
-    if isStrict, lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
+    if let left = lhs.constant, let right = rhs.constant {
+      return RemoteBool(comparison.holds(left, right))
+    }
+    if comparison.isStrict, lhs.node.isSameTree(as: rhs.node) { return RemoteBool(false) }
     return nil
   }
 

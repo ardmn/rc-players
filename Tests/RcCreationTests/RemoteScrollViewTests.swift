@@ -1,5 +1,6 @@
 import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import RcWireOperations
 import Testing
 
@@ -7,13 +8,9 @@ import Testing
 
 /// `RemoteScrollView` writes AndroidX's scroll modifier, read back through the native player.
 @Suite struct RemoteScrollViewTests {
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
   private func scrolled(_ document: RemoteDocument) throws -> NativeSwiftNodeSnapshot {
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-    return try #require(flatten(session.snapshot().root).first { $0.scrollDirection != nil })
+    return try #require(session.snapshot().root.allNodes().first { $0.scrollDirection != nil })
   }
 
   private func rows() -> some RemoteView {
@@ -96,10 +93,10 @@ import Testing
     }
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
     func shown() throws -> [String] {
-      try flatten(session.snapshot().root).compactMap(\.text?.value)
+      try session.snapshot().root.allNodes().compactMap(\.text?.value)
     }
     #expect(try shown().first == "0")
-    let node = try #require(flatten(session.snapshot().root).first { $0.scrollDirection != nil })
+    let node = try #require(session.snapshot().root.allNodes().first { $0.scrollDirection != nil })
     let id = try #require(node.scrollPositionID)
     // The player writes pixels; the document reads points.
     #expect(session.setFloat(240, forID: id))

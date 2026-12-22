@@ -29,7 +29,7 @@ import Testing
       Issue.record("\(document) is refused by main, so there is no main document to play")
       return
     }
-    let main = try #require(Data(base64Encoded: mainBase64))
+    let main = try WrappedBase64.bytes(ofBase64: mainBase64)
     let live = Data(try document.view.encode())
 
     #expect(
@@ -44,7 +44,7 @@ import Testing
       Issue.record("\(document) is refused by main, so there is no main document to play")
       return
     }
-    let main = try #require(Data(base64Encoded: mainBase64))
+    let main = try WrappedBase64.bytes(ofBase64: mainBase64)
     let live = Data(try document.view.encode())
 
     for hostValues in comparison.hostValues {
@@ -484,7 +484,8 @@ enum HostComparison: Sendable, CaseIterable {
   }
 
   /// Whether main's Int32 subtraction overflows for these operands: `right - left` for `<` and
-  /// `>=`, `left - right` for `>` and `<=`; `==` and `!=` do not subtract.
+  /// `>=`, `left - right` for `>` and `<=`. Main's `==` and `!=` subtract too, but a wrapped
+  /// difference is 0 only when the operands are equal, so overflow never changes them.
   func isDifferenceOverflowing(_ left: Int, _ right: Int) -> Bool {
     guard let left32 = Int32(exactly: left), let right32 = Int32(exactly: right) else {
       return false

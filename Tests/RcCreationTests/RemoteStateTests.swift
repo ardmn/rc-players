@@ -1,5 +1,6 @@
 import Foundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import RcWireOperations
 import Testing
 
@@ -373,10 +374,7 @@ import Testing
       .buttonStyle(Filled())
     }
     let session = try open(document)
-    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [node] + node.children.flatMap(flatten)
-    }
-    let nodes = flatten(try session.snapshot().root)
+    let nodes = try session.snapshot().root.allNodes()
     #expect(nodes.filter(\.isClickable).count == 1)
     #expect(nodes.compactMap(\.backgroundARGB) == [0xFF00_AA00, 0xFF88_8888])
   }
@@ -401,11 +399,7 @@ import Testing
     }
     let session = try open(document)
     func shown() throws -> [String] {
-      func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
-        if node.visibility == NativeSwiftVisibility.gone { return [] }
-        return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
-      }
-      return walk(try session.snapshot().root)
+      try session.snapshot().root.shownTexts(skipping: .gone)
     }
     // 7: 14 % 3 = 2, 7 / 3 = 2.
     #expect(try shown() == ["r2", "q2", "le7", "ge7"])
@@ -442,11 +436,7 @@ import Testing
     let clock = NativeSwiftWallClock(
       epochMillis: 1_700_000_000_000 - 1_700_000_000_000 % 86_400_000 + 14 * 3_600_000)
     func shown() throws -> [String] {
-      func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
-        if node.visibility == NativeSwiftVisibility.gone { return [] }
-        return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
-      }
-      return walk(try session.snapshot(wallClock: clock).root)
+      try session.snapshot(wallClock: clock).root.shownTexts(skipping: .gone)
     }
     #expect(try shown() == ["band1", "cool", "pm"])
     #expect(session.setFloat(27.25, for: temperature.name))
@@ -522,11 +512,7 @@ import Testing
     }
     let session = try open(document)
     func shown() throws -> [String] {
-      func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
-        if node.visibility == NativeSwiftVisibility.gone { return [] }
-        return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
-      }
-      return walk(try session.snapshot().root)
+      try session.snapshot().root.shownTexts(skipping: .gone)
     }
     #expect(try shown() == ["nonzero"])
     #expect(session.setInteger(0, for: value.name))

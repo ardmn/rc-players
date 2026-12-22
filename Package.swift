@@ -115,7 +115,10 @@ var targets: [Target] = [
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
   .testTarget(
     name: "RcCreationHostTests",
-    dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
+    dependencies: [
+      "RcCreation", "RcCreationHost", "RcNativePlayerCore",  // lint-ok: R13 SwiftPM target names
+      "RcNativePlayerTestDocuments",  // lint-ok: R13 SwiftPM target names
+    ]),
   .testTarget(
     name: "RcCreationAppleUITests",
     dependencies: [

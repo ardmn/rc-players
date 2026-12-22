@@ -40,13 +40,7 @@ public enum PlayedDocument {
     where !session.setFloat(value, for: name) {
       throw HostWriteRefused(name: name)
     }
-    return try shownNodes(session.snapshot().root).compactMap(\.text?.value)
-  }
-
-  /// `node` and its descendants a person can see: those not under a gone or invisible node.
-  private static func shownNodes(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible].contains(node.visibility)
-      ? [] : [node] + node.children.flatMap(shownNodes)
+    return try session.snapshot().root.shownTexts(skipping: .goneOrInvisible)
   }
 
   private struct HostWriteRefused: Error {
@@ -58,13 +52,15 @@ public enum PlayedDocument {
     observe: (NativeSwiftDocumentSession, [NativeSwiftNodeSnapshot], Bool?) -> Observation
   ) throws -> [Observation] {
     let session = try NativeSwiftDocumentSession.open(data: document)
-    let seenNodes = shownNodes
+    func seenNodes() throws -> [NativeSwiftNodeSnapshot] {
+      try session.snapshot().root.shownNodes(skipping: .goneOrInvisible)
+    }
     func observation(isHostWriteAccepted: Bool? = nil) throws -> Observation {
-      observe(session, try seenNodes(session.snapshot().root), isHostWriteAccepted)
+      observe(session, try seenNodes(), isHostWriteAccepted)
     }
     func tapEveryButton() throws {
       var tappedIDs: Set<Int> = []
-      while let button = try seenNodes(session.snapshot().root).first(where: {
+      while let button = try seenNodes().first(where: {
         $0.isClickable && !tappedIDs.contains($0.componentID)
       }) {
         tappedIDs.insert(button.componentID)

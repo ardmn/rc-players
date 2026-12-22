@@ -1,30 +1,29 @@
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 extension NativeSwiftDocumentSession {
   /// The texts of every node in the snapshot, parents before children, nodes that are gone
   /// (not shown) included.
   func allNodeTexts() throws -> [String] {
-    return try flatten(snapshot().root).compactMap(\.text?.value)
+    return try snapshot().root.allNodes().compactMap(\.text?.value)
   }
 
   /// The texts the player shows at the host's `timeSeconds` and `wallClock`: those not under a gone
-  /// node.
+  /// node, invisible ones included.
   func shownTexts(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws
     -> [String]
   {
-    texts(
-      in: try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root,
-      notUnder: [NativeSwiftVisibility.gone])
+    try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root.shownTexts(skipping: .gone)
   }
 
-  /// The texts a person can see: those not under a gone or an invisible node.
+  /// The texts a person can see at the host's `timeSeconds` and `wallClock`: those not under a gone
+  /// or an invisible node.
   func seenTexts(timeSeconds: Double = 0, wallClock: NativeSwiftWallClock? = nil) throws
     -> [String]
   {
-    texts(
-      in: try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root,
-      notUnder: [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible])
+    try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root
+      .shownTexts(skipping: .goneOrInvisible)
   }
 
   /// The texts the player shows, recording an issue when some of them sit under an invisible
@@ -33,25 +32,11 @@ extension NativeSwiftDocumentSession {
     -> [String]
   {
     let root = try snapshot(timeSeconds: timeSeconds, wallClock: wallClock).root
-    let shown = texts(in: root, notUnder: [NativeSwiftVisibility.gone])
-    let seen = texts(
-      in: root, notUnder: [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible])
+    let shown = root.shownTexts(skipping: .gone)
+    let seen = root.shownTexts(skipping: .goneOrInvisible)
     #expect(shown == seen, "texts under an invisible node: \(shown.filter { !seen.contains($0) })")
     return shown
   }
-
-  private func texts(in root: NativeSwiftNodeSnapshot, notUnder hidden: [Int]) -> [String] {
-    func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
-      if hidden.contains(node.visibility) { return [] }
-      return (node.text.map { [$0.value] } ?? []) + node.children.flatMap(walk)
-    }
-    return walk(root)
-  }
-}
-
-/// The node and all its descendants, depth first.
-func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-  [node] + node.children.flatMap(flatten)
 }
 
 /// The nodes a view lays out: the children of `node`, looking through the content nodes that

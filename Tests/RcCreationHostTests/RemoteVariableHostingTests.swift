@@ -2,12 +2,17 @@ import Foundation
 import RcCreation
 import RcCreationHost
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 import Testing
 
 /// A host writes the variables its document reads through the same `RemoteVariable`s, checked by
 /// type, and the native player shows the result.
 @Suite struct RemoteVariableHostingTests {
   enum Tab: RemoteStateValue { case day, week, month }
+
+  /// The tint the host writes (green, no alpha) and the alpha of an opaque ARGB colour.
+  private let writtenTint: UInt32 = 0x00FF00
+  private let opaqueAlpha: UInt32 = 0xFF00_0000
 
   @Test func everyKindOfVariableIsWrittenByItsTypedHandle() throws {
     let tab = RemoteVariable("tab", default: Tab.week)
@@ -43,14 +48,14 @@ import Testing
     #expect(session.set(count, to: 3))
     #expect(session.set(level, to: 0.75))
     #expect(session.set(title, to: "After"))
-    #expect(session.set(tint, to: .hex(0x00FF00)))
+    #expect(session.set(tint, to: .hex(writtenTint)))
     #expect(session.set(shown, to: .gone))
     #expect(try texts() == ["month", "on", "many", "0.75", "After"])
 
-    func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-      [node] + node.children.flatMap(flatten)
-    }
-    #expect(try flatten(session.snapshot().root).contains { $0.backgroundARGB == 0xFF00_FF00 })
+    #expect(
+      try session.snapshot().root.allNodes().contains {
+        $0.backgroundARGB == opaqueAlpha | writtenTint
+      })
   }
 
   @Test func aVariableTheDocumentDoesNotHaveIsRefused() throws {
