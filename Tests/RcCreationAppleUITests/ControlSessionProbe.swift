@@ -22,12 +22,13 @@ struct ControlSessionProbe {
     try session.snapshot().root.shownTexts
   }
 
-  /// Taps the first shown control titled `title`.
-  func tap(_ title: String) throws {
+  /// Taps the first shown control titled `title` and returns the events the tap sent to the host.
+  @discardableResult
+  func tap(_ title: String) throws -> [NativeSwiftEvent]? {
     guard let control = try shownControls().first(where: { self.title(of: $0) == title }) else {
       throw ProbeError.noControl(title: title)
     }
-    _ = try session.click(componentID: control.componentID, timeSeconds: 0)
+    return try session.click(componentID: control.componentID, timeSeconds: 0)
   }
 
   enum ProbeError: Error { case noControl(title: String) }

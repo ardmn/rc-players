@@ -117,7 +117,7 @@ name.
 | Conditions | `RemoteBool` and `RemoteInt`: `== != < <= > >=`, `&&`, `\|\|`, `!`, `+ - * / %` over variables; `RemoteInt(.hour)` and the other player values; `RemoteInt(truncating:)` a float; `< <= > >=` on `RemoteFloat` | `IntegerExpression`, a float read through its integer view |
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt`; `isOn.select(ifTrue: "On", ifFalse: "Off")` | `TextFromFloat` (an integer through its float view), `TextMerge`; `IdListData`, `TextLookup` |
-| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.set(_:toText:)` (a text variable written with the text as computed at the last frame), `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
+| Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.set(_:toText:)` (a text variable written with the text as computed at the last frame), `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)`, `$binding.set(toText:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
 ## Decisions
 
@@ -298,8 +298,8 @@ name.
   not the source. AndroidX throws "Text too long" for a merge past 16384 UTF-16 units
   (`TextMerge.java:139-140`); the writer does not refuse such a text, for a setter or a
   `RemoteText`. The label is `toText:` because with `to:` an interpolation literal resolves to the
-  `String` overload and writes a constant. A `RemoteBinding` or `@RemoteState` has no computed-text
-  setter yet. A computed text that reads a variable or state directly after an earlier action of
+  `String` overload and writes a constant. `$binding.set(toText:)` and `$state.set(toText:)`
+  write the same operation to a variable or a state. A computed text that reads a variable or state directly after an earlier action of
   the same tap wrote it throws `unsupportedContent`: AndroidX copies the text from before the tap. A bare text
   copy (`.set(status, toText: "\(text)")`) is allowed, because it copies the value just written. An
   action that reads or writes a key another tap modifier of the view writes also throws, because

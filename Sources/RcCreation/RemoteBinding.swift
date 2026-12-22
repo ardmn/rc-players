@@ -111,12 +111,24 @@ extension RemoteBinding where Value == RemoteString {
     self.init(RemoteString(variable), owner: .variable(variable))
   }
 
-  /// Writes the Swift string `value` to the owner.
+  /// Writes the Swift string `value` to the owner. For a text computed at play time, use
+  /// ``set(toText:)``.
   public func set(to value: String) -> RemoteAction {
     switch owner {
     case .variable(let variable): .set(variable, to: value)
     case .state: RemoteAction(kind: .setStringState(ownerValue.node, value))
     case .uninstalled: .droppedStateWrite
+    }
+  }
+
+  /// Writes `text`, as computed at the last frame, to the owner.
+  ///
+  /// - Parameter text: The text to write, built from remote values.
+  @_disfavoredOverload  // an unapplied `set` with a literal must pick `set(to: String)`
+  public func set(toText text: RemoteString) -> RemoteAction {
+    switch owner {
+    case .uninstalled: .droppedStateWrite
+    case .variable, .state: RemoteAction(kind: .setStringTo(ownerValue.node, text))
     }
   }
 }
