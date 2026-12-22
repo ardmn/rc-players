@@ -11,7 +11,7 @@ import Testing
   }
 
   @Test func aCharacterOutsideTheAlphabetFailsTheDecode() {
-    #expect(throws: (any Error).self) {
+    #expect(throws: WrappedBase64.NotBase64.self) {
       try WrappedBase64.bytes(ofBase64: "AAEC\nAw!QF")
     }
   }
