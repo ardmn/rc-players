@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.0](https://github.com/yschimke/rc-players/compare/v4.20.0...v4.21.0) (2026-12-22)
+
+
+### Features
+
+* **edit:** draw graphics layers as still images for players that can't ([#1332](https://github.com/yschimke/rc-players/issues/1332)) ([aa64a7a](https://github.com/yschimke/rc-players/commit/aa64a7a2ba2330d58e11a659e759e323fe28501f))
+
 ## [4.20.0](https://github.com/yschimke/rc-players/compare/v4.19.0...v4.20.0) (2026-12-21)
 
 
