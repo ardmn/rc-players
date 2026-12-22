@@ -29,7 +29,7 @@ import Testing
       Issue.record("\(document) is refused by main, so there is no main document to play")
       return
     }
-    let main = try #require(Data(base64Encoded: mainBase64))
+    let main = try WrappedBase64.bytes(ofBase64: mainBase64)
     let live = Data(try document.view.encode())
 
     #expect(
@@ -44,7 +44,7 @@ import Testing
       Issue.record("\(document) is refused by main, so there is no main document to play")
       return
     }
-    let main = try #require(Data(base64Encoded: mainBase64))
+    let main = try WrappedBase64.bytes(ofBase64: mainBase64)
     let live = Data(try document.view.encode())
 
     for hostValues in comparison.hostValues {
