@@ -36,6 +36,7 @@ class RcPlayerSameTapReadTest {
           INTEGER_READS_COUNT_PLUS_ONE,
           INTEGER_READS_COUNT_TIMES_TWO,
           RcTextData(STATUS, INITIAL_STATUS),
+          RcTextData(STATE_TEXT, INITIAL_STATE_TEXT),
           RcTextData(WRITTEN_TEXT, WRITTEN_TEXT_VALUE),
           RcTextData(COPIED_TEXT, INITIAL_STATUS),
           RcTextData(OFF_TEXT, OFF),
@@ -88,6 +89,23 @@ class RcPlayerSameTapReadTest {
 
     assertEquals(INITIAL_COUNT + ADDEND, state.integer(COUNT))
     assertEquals((INITIAL_COUNT + ADDEND).toString(), state.text(STATUS))
+  }
+
+  /**
+   * A `@RemoteState` String is declared as a TextData of its own id, as the variable text is, so
+   * the write must land in that id (ValueStringChangeActionOperation.java:90-91).
+   */
+  @Test
+  fun aTextOfAnExpressionIdCopiedIntoAStateTextShowsTheValueFromTheLastFrame() {
+    val state = playerAfterAFrame()
+
+    state.executeClick(
+      RcClickActionBlock(
+        listOf(incrementCount(), copyText(STATE_TEXT, COUNT_PLUS_ONE_TEXT)),
+      ),
+    )
+
+    assertEquals((INITIAL_COUNT + ADDEND).toString(), state.text(STATE_TEXT))
   }
 
   @Test
@@ -213,7 +231,9 @@ class RcPlayerSameTapReadTest {
     const val TOGGLE_FLAG_ID = 32
     const val COUNT_PLUS_ONE_TEXT = 33
     const val SELECTED_TEXT = 34
+    const val STATE_TEXT = 35
     const val INITIAL_STATUS = "idle"
+    const val INITIAL_STATE_TEXT = "Home"
     const val WRITTEN_TEXT_VALUE = "x"
     const val OFF = "Off"
     const val ON = "On"

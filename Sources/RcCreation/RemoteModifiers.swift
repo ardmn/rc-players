@@ -69,7 +69,7 @@ public struct RemoteAction: Hashable, Sendable {
     case setDouble(RemoteVariable<Double>, Double)
     case setInt(RemoteVariable<Int>, Int)
     case setString(RemoteVariable<String>, String)
-    /// Writes a text variable from a text computed at play time.
+    /// Writes a text variable or a ``RemoteState`` from a text computed at play time.
     case setStringTo(RemoteString.Node, RemoteString)
     case setVisibility(RemoteVariable<RemoteVisibility>, RemoteVisibility)
     case setBool(RemoteVariable<Bool>, Bool)

@@ -109,6 +109,13 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
     set(status, "written")
   }
 
+  /// `set` with a string literal, for a setter of a binding and any literal type.
+  private static func writingLiteralThroughBinding<Value: ExpressibleByStringLiteral>(
+    _ set: @escaping (Value) -> RemoteAction
+  ) -> RemoteAction {
+    set("written")
+  }
+
   /// `set` with the literal `"written"` as an interpolation, for a target given later.
   private static func writingInterpolation<Target, Value: ExpressibleByStringInterpolation>(
     _ set: @escaping (Target, Value) -> RemoteAction
@@ -219,6 +226,14 @@ extension RemoteAction: TogglingAction, TextSettingAction, CountSettingAction, L
     ]
 
     #expect(actions.allSatisfy { $0 == constant })
+  }
+
+  /// An unapplied `binding.set` handed to a client generic over string literals keeps main's
+  /// `String` setter, though `set(toText:)` takes a literal too.
+  @Test func anUnappliedBindingSetWithALiteralKeepsTheStringSetter() {
+    let bareBindingSet = Self.writingLiteralThroughBinding(RemoteBinding(Self.status).set)
+
+    #expect(bareBindingSet == .set(Self.status, to: Self.written as String))
   }
 
   /// `RemoteAction.set` and `RemoteAction.set(_:to:)` as function values, with the target's type
