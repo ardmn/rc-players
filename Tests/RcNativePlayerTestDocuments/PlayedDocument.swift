@@ -58,13 +58,12 @@ public enum PlayedDocument {
     observe: (NativeSwiftDocumentSession, [NativeSwiftNodeSnapshot], Bool?) -> Observation
   ) throws -> [Observation] {
     let session = try NativeSwiftDocumentSession.open(data: document)
-    let seenNodes = shownNodes
     func observation(isHostWriteAccepted: Bool? = nil) throws -> Observation {
-      observe(session, try seenNodes(session.snapshot().root), isHostWriteAccepted)
+      observe(session, try shownNodes(session.snapshot().root), isHostWriteAccepted)
     }
     func tapEveryButton() throws {
       var tappedIDs: Set<Int> = []
-      while let button = try seenNodes(session.snapshot().root).first(where: {
+      while let button = try shownNodes(session.snapshot().root).first(where: {
         $0.isClickable && !tappedIDs.contains($0.componentID)
       }) {
         tappedIDs.insert(button.componentID)
