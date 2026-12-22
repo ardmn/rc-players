@@ -46,7 +46,7 @@ import Testing
   }
 
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
-    try session.snapshot().root.shownTexts
+    try session.snapshot().root.shownTexts(skipping: .gone)
   }
 
   @Test func toggleFlipsWhenItsRowIsTapped() throws {
@@ -54,7 +54,7 @@ import Testing
     let session = try open(
       RemoteDocument(width: 390, height: 100) { RemoteToggle("Wi-Fi", isOn: wifi) })
     func row() throws -> NativeSwiftNodeSnapshot {
-      try #require(try session.snapshot().root.shownNodes.first { $0.isClickable })
+      try #require(try session.snapshot().root.shownNodes(skipping: .gone).first { $0.isClickable })
     }
     // The on state's green track is shown only while the switch is on, and VoiceOver reads the
     // state as the toggle's value.
@@ -134,7 +134,7 @@ import Testing
         RemoteToggle("Wi-Fi", isOn: RemoteBinding(wifi))
       })
     func row() throws -> NativeSwiftNodeSnapshot {
-      try #require(try session.snapshot().root.shownNodes.first { $0.isClickable })
+      try #require(try session.snapshot().root.shownNodes(skipping: .gone).first { $0.isClickable })
     }
     #expect(try shown(Self.systemGreen, in: session) == [initiallyOn])
     #expect(try row().accessibility?.stateDescription == (initiallyOn ? "On" : "Off"))
@@ -157,7 +157,7 @@ import Testing
           RemoteToggle("Wireless", isOn: wifi)
         }
       })
-    let rows = try session.snapshot().root.shownNodes.filter(\.isClickable)
+    let rows = try session.snapshot().root.shownNodes(skipping: .gone).filter(\.isClickable)
     try #require(rows.count == 2)
 
     _ = try session.click(componentID: rows[1].componentID, timeSeconds: 0)

@@ -1,5 +1,6 @@
 import RcCreation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcNativePlayerTestDocuments
 
 /// A document played by the native session and read as a user sees it: the shown texts, the
 /// tappable controls in order, each as "title: state", and taps on a control by its title.
@@ -19,7 +20,7 @@ struct ControlSessionProbe {
 
   /// The shown text runs, top to bottom.
   func texts() throws -> [String] {
-    try session.snapshot().root.shownTexts
+    try session.snapshot().root.shownTexts(skipping: .gone)
   }
 
   /// Taps the first shown control titled `title`.
@@ -35,11 +36,11 @@ struct ControlSessionProbe {
   /// What VoiceOver reads first for `control`: its accessibility label, or the first text inside.
   private func title(of control: NativeSwiftNodeSnapshot) -> String? {
     control.accessibility?.contentDescription
-      ?? control.shownNodes.lazy.compactMap(\.text?.value).first
+      ?? control.shownNodes(skipping: .gone).lazy.compactMap(\.text?.value).first
   }
 
   private func shownControls() throws -> [NativeSwiftNodeSnapshot] {
-    try session.snapshot().root.shownNodes.filter(\.isClickable)
+    try session.snapshot().root.shownNodes(skipping: .gone).filter(\.isClickable)
   }
 }
 
