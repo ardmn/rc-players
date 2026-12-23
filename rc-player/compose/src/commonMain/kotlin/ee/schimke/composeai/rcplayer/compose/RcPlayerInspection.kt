@@ -8,6 +8,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.text.TextLayoutResult
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 
 /**
@@ -96,11 +97,14 @@ public fun interface RcComponentCoordinatesListener {
   /**
    * The component gained a [click] the host can run, as a tap on it would: its click and
    * single-click actions, in document order. Long and double clicks are not included; they have no
-   * single-action equivalent.
+   * single-action equivalent. A [click] that fails does not throw: the player reports one
+   * [RcPlayerEvent.PlaybackFailure] per player state (a child and its host report once each).
    *
    * Paired with [onClickActionRemoved] for the same [click]. A component can be composed more than
    * once at a time — while a new document replaces the old, say — so a component can hold several
    * clicks at once; the most recently added one that has not been removed is the current one.
+   *
+   * Like every click, [click] must be called on the main thread.
    */
   public fun onClickActionAdded(componentId: Int, click: () -> Unit) {}
 

@@ -1,3 +1,6 @@
+public abstract interface annotation class ee/schimke/composeai/rcplayer/runtime/InternalRcPlayerApi : java/lang/annotation/Annotation {
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcAnimatableFloat {
 	public static final field Companion Lee/schimke/composeai/rcplayer/runtime/RcAnimatableFloat$Companion;
 	public static final field DEFAULT_DURATION_SECONDS F
@@ -57,6 +60,15 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcClickActionType : jav
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;
 	public static fun values ()[Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;
+}
+
+public final class ee/schimke/composeai/rcplayer/runtime/RcClickReentrancyKt {
+	public static final field DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH I
+	public static final fun limitClickReentrancy (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;I)V
+	public static final fun performClick (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/util/List;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)V
+	public static synthetic fun performClick$default (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Ljava/util/List;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
+	public static final fun requireClickReentrancyDepth (I)I
+	public static final fun runAccessibilityClick (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;Lkotlin/jvm/functions/Function0;)Z
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcComponentGeometry {
@@ -1018,6 +1030,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun forEachLoopValue (Lee/schimke/composeai/rcplayer/protocol/RcLoopOperation;Lkotlin/jvm/functions/Function1;)V
 	public final fun forEachParticle (Lee/schimke/composeai/rcplayer/protocol/RcParticleLoop;Lkotlin/jvm/functions/Function0;)V
 	public final fun forgetRecentClockReads ()V
+	public final fun forwardHostEvent (Lee/schimke/composeai/rcplayer/runtime/RcPlayerEvent;)V
 	public final fun getAnimationTimeSeconds ()F
 	public final fun getClickAreas ()Ljava/util/List;
 	public final fun getClockReadCount ()J

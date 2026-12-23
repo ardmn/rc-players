@@ -22,6 +22,9 @@ kotlin {
   sourceSets.all {
     languageSettings.optIn("ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi")
     languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
+    languageSettings.optIn(
+      "ee.schimke.composeai.rcplayer.runtime.InternalRcPlayerApi",
+    )
   }
 
   // ABI dump gate. `checkKotlinAbi` (wired into `check` below) diffs the module's real public ABI

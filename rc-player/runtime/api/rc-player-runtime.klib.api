@@ -6,6 +6,10 @@
 // - Show declarations: true
 
 // Library unique name: <ee.schimke.composeai:rc-player-runtime>
+open annotation class ee.schimke.composeai.rcplayer.runtime/InternalRcPlayerApi : kotlin/Annotation { // ee.schimke.composeai.rcplayer.runtime/InternalRcPlayerApi|null[0]
+    constructor <init>() // ee.schimke.composeai.rcplayer.runtime/InternalRcPlayerApi.<init>|<init>(){}[0]
+}
+
 final enum class ee.schimke.composeai.rcplayer.runtime/RcClickActionType : kotlin/Enum<ee.schimke.composeai.rcplayer.runtime/RcClickActionType> { // ee.schimke.composeai.rcplayer.runtime/RcClickActionType|null[0]
     enum entry CLICK // ee.schimke.composeai.rcplayer.runtime/RcClickActionType.CLICK|null[0]
     enum entry DOUBLE // ee.schimke.composeai.rcplayer.runtime/RcClickActionType.DOUBLE|null[0]
@@ -1304,6 +1308,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun forEachLoopValue(ee.schimke.composeai.rcplayer.protocol/RcLoopOperation, kotlin/Function1<kotlin/Float, kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forEachLoopValue|forEachLoopValue(ee.schimke.composeai.rcplayer.protocol.RcLoopOperation;kotlin.Function1<kotlin.Float,kotlin.Unit>){}[0]
     final fun forEachParticle(ee.schimke.composeai.rcplayer.protocol/RcParticleLoop, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forEachParticle|forEachParticle(ee.schimke.composeai.rcplayer.protocol.RcParticleLoop;kotlin.Function0<kotlin.Unit>){}[0]
     final fun forgetRecentClockReads() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forgetRecentClockReads|forgetRecentClockReads(){}[0]
+    final fun forwardHostEvent(ee.schimke.composeai.rcplayer.runtime/RcPlayerEvent) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.forwardHostEvent|forwardHostEvent(ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent){}[0]
     final fun hasComponentValues(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.hasComponentValues|hasComponentValues(kotlin.Int){}[0]
     final fun imageOverride(kotlin/Int): kotlin/ByteArray? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.imageOverride|imageOverride(kotlin.Int){}[0]
     final fun integer(kotlin/Int): kotlin/Int? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.integer|integer(kotlin.Int){}[0]
@@ -1599,6 +1604,8 @@ final object ee.schimke.composeai.rcplayer.runtime/RcToneSynthesizer { // ee.sch
     final fun synthesizeWav(kotlin/Float, kotlin/Float, kotlin/Float): kotlin/ByteArray? // ee.schimke.composeai.rcplayer.runtime/RcToneSynthesizer.synthesizeWav|synthesizeWav(kotlin.Float;kotlin.Float;kotlin.Float){}[0]
 }
 
+final const val ee.schimke.composeai.rcplayer.runtime/DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH // ee.schimke.composeai.rcplayer.runtime/DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH|{}DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH[0]
+    final fun <get-DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH.<get-DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH>|<get-DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH>(){}[0]
 final const val ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT|{}RC_MAX_FONT_WEIGHT[0]
     final fun <get-RC_MAX_FONT_WEIGHT>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RC_MAX_FONT_WEIGHT.<get-RC_MAX_FONT_WEIGHT>|<get-RC_MAX_FONT_WEIGHT>(){}[0]
 final const val ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT // ee.schimke.composeai.rcplayer.runtime/RC_MIN_FONT_WEIGHT|{}RC_MIN_FONT_WEIGHT[0]
@@ -1614,6 +1621,10 @@ final val ee.schimke.composeai.rcplayer.runtime/hostType // ee.schimke.composeai
 final fun (ee.schimke.composeai.rcplayer.protocol/RcAnimationSpec).ee.schimke.composeai.rcplayer.runtime/visibilityTransform(kotlin/Boolean, kotlin/Float): ee.schimke.composeai.rcplayer.runtime/RcVisibilityTransform // ee.schimke.composeai.rcplayer.runtime/visibilityTransform|visibilityTransform@ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec(kotlin.Boolean;kotlin.Float){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcOperation).ee.schimke.composeai.rcplayer.runtime/isLayoutComputeExecutable(): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/isLayoutComputeExecutable|isLayoutComputeExecutable@ee.schimke.composeai.rcplayer.protocol.RcOperation(){}[0]
 final fun (ee.schimke.composeai.rcplayer.runtime/RcNamedValue).ee.schimke.composeai.rcplayer.runtime/fitsWireType(kotlin/Int?): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/fitsWireType|fitsWireType@ee.schimke.composeai.rcplayer.runtime.RcNamedValue(kotlin.Int?){}[0]
+final fun (ee.schimke.composeai.rcplayer.runtime/RcPlayerState).ee.schimke.composeai.rcplayer.runtime/limitClickReentrancy(kotlin/Int) // ee.schimke.composeai.rcplayer.runtime/limitClickReentrancy|limitClickReentrancy@ee.schimke.composeai.rcplayer.runtime.RcPlayerState(kotlin.Int){}[0]
+final fun (ee.schimke.composeai.rcplayer.runtime/RcPlayerState).ee.schimke.composeai.rcplayer.runtime/performClick(kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock>, kotlin/Function0<kotlin/Unit> = ..., kotlin/Function0<kotlin/Unit> = ...) // ee.schimke.composeai.rcplayer.runtime/performClick|performClick@ee.schimke.composeai.rcplayer.runtime.RcPlayerState(kotlin.collections.List<ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock>;kotlin.Function0<kotlin.Unit>;kotlin.Function0<kotlin.Unit>){}[0]
+final fun (ee.schimke.composeai.rcplayer.runtime/RcPlayerState).ee.schimke.composeai.rcplayer.runtime/runAccessibilityClick(kotlin/Function0<kotlin/Unit>): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/runAccessibilityClick|runAccessibilityClick@ee.schimke.composeai.rcplayer.runtime.RcPlayerState(kotlin.Function0<kotlin.Unit>){}[0]
 final fun (kotlin/Float).ee.schimke.composeai.rcplayer.runtime/roundHalfUpToInt(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/roundHalfUpToInt|roundHalfUpToInt@kotlin.Float(){}[0]
 final fun ee.schimke.composeai.rcplayer.runtime/androidXMarqueeOffset(kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float, kotlin/Float): kotlin/Float // ee.schimke.composeai.rcplayer.runtime/androidXMarqueeOffset|androidXMarqueeOffset(kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float;kotlin.Float){}[0]
 final fun ee.schimke.composeai.rcplayer.runtime/rcFontWeight(kotlin/Float): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/rcFontWeight|rcFontWeight(kotlin.Float){}[0]
+final fun ee.schimke.composeai.rcplayer.runtime/requireClickReentrancyDepth(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/requireClickReentrancyDepth|requireClickReentrancyDepth(kotlin.Int){}[0]

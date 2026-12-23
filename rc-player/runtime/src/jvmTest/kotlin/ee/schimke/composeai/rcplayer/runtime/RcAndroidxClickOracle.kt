@@ -334,7 +334,7 @@ private const val NANOS_PER_MILLI = 1_000_000L
 
 /** A clock that moves only when told (`PointerInputTestContext.kt`). */
 // lint-ok: R13 the start time of AndroidX's FakeClock
-private class FakeClock(var nowMillis: Long = 1_000_000L) : RemoteClock {
+internal class FakeClock(var nowMillis: Long = 1_000_000L) : RemoteClock {
   override fun millis(): Long = nowMillis
 
   override fun nanoTime(): Long = nowMillis * NANOS_PER_MILLI
@@ -345,8 +345,14 @@ private class FakeClock(var nowMillis: Long = 1_000_000L) : RemoteClock {
     RemoteClock.SYSTEM.snapshot(millis ?: nowMillis)
 }
 
-/** The smallest [RemoteContext] that routes pointer input (`PointerInputTestContext.kt`). */
-private class PointerInputTestContext(clock: RemoteClock) : RemoteContext(clock) {
+/**
+ * The smallest [RemoteContext] that routes pointer input (`PointerInputTestContext.kt`); a host
+ * action goes to [onHostAction], as `ComposeRemoteContext.runAction` sends it to the document.
+ */
+internal class PointerInputTestContext(
+  clock: RemoteClock,
+  private val onHostAction: (id: Int, metadata: String) -> Unit = { _, _ -> },
+) : RemoteContext(clock) {
   private val floats = HashMap<Int, Float>()
 
   override fun loadFloat(id: Int, value: Float) {
@@ -399,7 +405,7 @@ private class PointerInputTestContext(clock: RemoteClock) : RemoteContext(clock)
 
   override fun getDataMap(id: Int): DataMap? = null
 
-  override fun runAction(id: Int, metadata: String) {}
+  override fun runAction(id: Int, metadata: String) = onHostAction(id, metadata)
 
   override fun runNamedAction(id: Int, value: Any?) {}
 

@@ -11,7 +11,6 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.MarqueeAnimationMode
 import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -338,6 +337,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
+import ee.schimke.composeai.rcplayer.runtime.DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH
 import ee.schimke.composeai.rcplayer.runtime.RC_NORMAL_TEXT_WEIGHT
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
@@ -354,8 +354,10 @@ import ee.schimke.composeai.rcplayer.runtime.RcScrollBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcTouchActionType
 import ee.schimke.composeai.rcplayer.runtime.RcTouchExpressionRuntime
+import ee.schimke.composeai.rcplayer.runtime.performClick
 import ee.schimke.composeai.rcplayer.runtime.rcFontWeight
 import ee.schimke.composeai.rcplayer.runtime.roundHalfUpToInt
+import ee.schimke.composeai.rcplayer.runtime.runAccessibilityClick
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
 import ee.schimke.composeai.rcplayer.trace.RcFrameStats
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
@@ -611,6 +613,7 @@ internal fun RcComposePlayerResolved(
   onStateChanged: ((RcPlayerState) -> Unit)? = null,
   observeNamedValues: Boolean = true,
   drawOperationLimit: IntState? = null,
+  clickReentrancyLimit: Int = DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH,
   valueChanges: RcValueChanges? = null,
 ) {
   val document = prepared.document
@@ -719,6 +722,7 @@ internal fun RcComposePlayerResolved(
           }
         }
     }
+  state.LimitClickReentrancy(clickReentrancyLimit)
   val retained = remember(state) { base.stateIdentity to state }
   SideEffect { keptState[0] = retained }
   // A later version with the same state base: the state takes it in place, before anything reads
@@ -1409,12 +1413,13 @@ internal fun RcComposePlayerResolved(
     val invalidate: () -> Unit = remember(state) { { invalidationVersion += 1 } }
     // Embedded documents are binary data, the same in every version taken in place.
     val embeddedHost =
-      remember(base, drawOperationLimit) {
+      remember(base, drawOperationLimit, clickReentrancyLimit) {
         RcEmbeddedHostContext(
           prepared = base,
           systemColors = { latestSystemColors(it) },
-          onEvent = { latestEventSink(it) },
+          onEvent = state::forwardHostEvent,
           drawOperationLimit = drawOperationLimit,
+          clickReentrancyLimit = clickReentrancyLimit,
         )
       }
     // What a component reads of the version through a composition local, through one object kept
@@ -4515,10 +4520,7 @@ private fun Modifier.applyComponentModifiers(
     } else if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
     } else if (modifiers.clicks.isNotEmpty()) {
-      handled =
-        handled.clickable(interactionSource = pressInteractions, indication = null) {
-          modifiers.clicks.forEach(state::executeClick)
-        }
+      handled = handled.clickableForBlocks(modifiers.clicks, state, pressInteractions)
     }
     if (modifiers.touchActions.isNotEmpty()) {
       handled = handled.applyAndroidXTouchActions(modifiers, state, geometryComponentIds)
@@ -5130,18 +5132,12 @@ private class RcClickAreasNode(
     if (descriptions.isNotEmpty()) contentDescription = descriptions.joinToString(", ")
     role = Role.Button
     areas.firstOrNull()?.let { first ->
-      onClick {
-        state.executeClickArea(first)
-        true
-      }
+      onClick { state.runAccessibilityClick { state.executeClickArea(first) } }
     }
     customActions = areas.map { area ->
       CustomAccessibilityAction(
         label = state.text(area.contentDescriptionId).orEmpty(),
-        action = {
-          state.executeClickArea(area)
-          true
-        },
+        action = { state.runAccessibilityClick { state.executeClickArea(area) } },
       )
     }
   }
@@ -5288,8 +5284,7 @@ private class RcMultiClickNode(
             waitingForSecondClick = false
             singleClickJob?.cancel()
             endPress()
-            dispatch(longActions)
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+            dispatch(longActions, ::performLongHaptic)
           }
         }
       }
@@ -5349,43 +5344,47 @@ private class RcMultiClickNode(
   override fun SemanticsPropertyReceiver.applySemantics() {
     role = Role.Button
     onClick {
-      dispatch(singleActions)
-      performSingleHaptic()
-      true
+      state.runAccessibilityClick {
+        state.performClick(singleActions, haptic = ::performSingleHaptic)
+      }
     }
     if (longActions.isNotEmpty()) {
       onLongClick {
-        dispatch(longActions)
-        hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-        true
+        state.runAccessibilityClick {
+          state.performClick(longActions, haptic = ::performLongHaptic)
+        }
       }
     }
   }
 
   private fun completeClick() {
     if (doubleActions.isEmpty()) {
-      dispatch(singleActions)
-      performSingleHaptic()
+      dispatch(singleActions, ::performSingleHaptic)
     } else if (waitingForSecondClick) {
       waitingForSecondClick = false
       singleClickJob?.cancel()
-      dispatch(doubleActions)
-      hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+      dispatch(doubleActions) {
+        hapticFeedback.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+      }
     } else {
       waitingForSecondClick = true
       singleClickJob = coroutineScope.launch {
         delay(currentValueOf(LocalViewConfiguration).doubleTapTimeoutMillis)
         if (waitingForSecondClick) {
           waitingForSecondClick = false
-          dispatch(singleActions)
-          performSingleHaptic()
+          dispatch(singleActions, ::performSingleHaptic)
         }
       }
     }
   }
 
-  private fun dispatch(actions: List<RcClickActionBlock>) {
+  private fun dispatch(actions: List<RcClickActionBlock>, haptic: () -> Unit) {
     actions.forEach(state::executeClick)
+    haptic()
+  }
+
+  private fun performLongHaptic() {
+    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
   }
 
   private fun performSingleHaptic() {
@@ -6116,13 +6115,7 @@ private fun reportClickAction(
       LocalRcClicksDeclined.current
   if (placed && !hidden) {
     DisposableEffect(listener, componentId, clicks, state, haptics) {
-      // What a tap runs, feedback included: a single-click block taps the keyboard haptic.
-      val click = {
-        clicks.forEach(state::executeClick)
-        if (clicks.any { it.type == RcClickActionType.SINGLE }) {
-          haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
-        }
-      }
+      val click = state.inspectorClick(clicks, haptics)
       listener.onClickActionAdded(componentId, click)
       onDispose { listener.onClickActionRemoved(componentId, click) }
     }
@@ -10948,12 +10941,8 @@ private fun RcFlatContainer(
       clickables.forEach { (node, nodeTexts) ->
         androidx.compose.runtime.key(RcFlatTarget(node.componentId)) {
           val target =
-            Modifier.layoutId(RcFlatTarget(node.componentId)).clickable(
-              interactionSource = null,
-              indication = null,
-            ) {
-              node.modifiers.clicks.forEach(state::executeClick)
-            }
+            Modifier.layoutId(RcFlatTarget(node.componentId))
+              .clickableForBlocks(node.modifiers.clicks, state, interactionSource = null)
           if (nodeTexts.size <= 1) {
             Box(
               target.semantics {

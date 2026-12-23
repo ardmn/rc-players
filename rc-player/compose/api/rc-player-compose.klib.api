@@ -166,12 +166,17 @@ final class ee.schimke.composeai.rcplayer.compose/RcBundledTypefaceLoader : ee.s
 
 final class ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits { // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits|null[0]
     constructor <init>(kotlin/Int = ...) // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.<init>|<init>(kotlin.Int){}[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Int = ...) // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
 
+    final val maximumClickReentrancyDepth // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.maximumClickReentrancyDepth|{}maximumClickReentrancyDepth[0]
+        final fun <get-maximumClickReentrancyDepth>(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.maximumClickReentrancyDepth.<get-maximumClickReentrancyDepth>|<get-maximumClickReentrancyDepth>(){}[0]
     final val maximumDrawOperations // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.maximumDrawOperations|{}maximumDrawOperations[0]
         final fun <get-maximumDrawOperations>(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.maximumDrawOperations.<get-maximumDrawOperations>|<get-maximumDrawOperations>(){}[0]
 
     final fun component1(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.component2|component2(){}[0]
     final fun copy(kotlin/Int = ...): ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.copy|copy(kotlin.Int){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.copy|copy(kotlin.Int;kotlin.Int){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.compose/RcComposeExecutionLimits.toString|toString(){}[0]

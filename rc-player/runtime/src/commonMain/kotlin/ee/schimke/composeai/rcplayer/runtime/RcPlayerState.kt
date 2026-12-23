@@ -1293,7 +1293,8 @@ private constructor(
   /**
    * Tells the host the document asked for something this player won't play, so it drew less than
    * the document describes (a frame past its operation budget, a value it can't use). The host may
-   * treat the document as unplayable and show something else, or throw [cause] to fail fast.
+   * treat the document as unplayable and show something else, or throw [cause] to fail fast; an
+   * accessibility click's failure report drops what the host throws.
    */
   public fun reportPlaybackFailure(reason: String, cause: Throwable? = null) {
     eventSink(RcPlayerEvent.PlaybackFailure(reason, cause))
@@ -2202,7 +2203,13 @@ private constructor(
     )
   }
 
-  /** Dispatches every legacy click area containing the point, matching `CoreDocument.onClick`. */
+  internal val clickGuard = RcClickReentrancyGuard()
+
+  /** Passes an event of an embedded document to this state's host, counting a host action. */
+  @InternalRcPlayerApi
+  public fun forwardHostEvent(event: RcPlayerEvent): Unit = clickGuard.forward(event, eventSink)
+
+  /** Notifies the click areas at the point, uncounted, as `CoreDocument.onClick` (:1816-1825). */
   public fun executeClickAreasAt(x: Float, y: Float): Int =
     rcTrace(RcTraceCategory.INPUT, "rc:clickAreaHitTest") { executeClickAreasAtUnchecked(x, y) }
 
@@ -2215,14 +2222,17 @@ private constructor(
           y >= resolve(area.top) &&
           y < resolve(area.bottom)
       ) {
-        executeClickArea(area)
+        notifyClickArea(area)
         dispatched++
       }
     }
     return dispatched
   }
 
-  public fun executeClickArea(area: RcClickArea) {
+  /** Runs one click area as `CoreDocument.performClick(area.id)` does: counted. */
+  public fun executeClickArea(area: RcClickArea): Unit = runCountedClickArea(area)
+
+  internal fun notifyClickArea(area: RcClickArea) {
     eventSink(RcPlayerEvent.HostActionMetadata(area.id, text(area.metadataId).orEmpty()))
   }
 
@@ -2278,15 +2288,21 @@ private constructor(
     containerName: String,
   ): Unit =
     rcTrace(RcTraceCategory.INPUT, "rc:actions") {
-      executeActionsUnchecked(children, source, containerName)
+      var changed = false
+      // Invalidates even when a host action refuses a click, so the values it wrote redraw.
+      try {
+        executeActionsUnchecked(children, source, containerName) { changed = true }
+      } finally {
+        if (changed && source == ActionSource.Input) onInvalidated()
+      }
     }
 
   private fun executeActionsUnchecked(
     children: List<RcLinkedNode>,
     source: ActionSource,
     containerName: String,
+    valueChanged: () -> Unit,
   ) {
-    var changed = false
     children.forEach { child ->
       val operation =
         (child as? RcLinkedNode.Operation)?.operation
@@ -2301,14 +2317,17 @@ private constructor(
       )
         return@forEach
       when (operation) {
-        is RcHostAction -> eventSink(RcPlayerEvent.HostAction(operation.actionId))
+        is RcHostAction ->
+          clickGuard.runCountedLevel { eventSink(RcPlayerEvent.HostAction(operation.actionId)) }
         is RcHostMetadataAction ->
-          eventSink(
-            RcPlayerEvent.HostActionMetadata(
-              operation.actionId,
-              currentText(operation.metadataTextId).orEmpty(),
-            ),
-          )
+          clickGuard.runCountedLevel {
+            eventSink(
+              RcPlayerEvent.HostActionMetadata(
+                operation.actionId,
+                currentText(operation.metadataTextId).orEmpty(),
+              ),
+            )
+          }
         is RcHostNamedAction ->
           eventSink(
             RcPlayerEvent.HostNamedAction(
@@ -2325,7 +2344,7 @@ private constructor(
         is RcTextData -> Unit
         is RcValueIntegerChangeAction -> {
           overrideInteger(operation.targetValueId, operation.value)
-          changed = true
+          valueChanged()
         }
         is RcValueIntegerExpressionChangeAction -> {
           // `CoreDocument.evaluateIntExpression` overrides the target only when the document
@@ -2336,7 +2355,7 @@ private constructor(
               operation.targetValueId.toInt(),
               RcIntegerExpressionEvaluator.evaluate(expression, ::integerVariable),
             )
-            changed = true
+            valueChanged()
           }
         }
         is RcValueStringChangeAction -> {
@@ -2345,12 +2364,12 @@ private constructor(
           val text = currentText(operation.valueId)
           if (text != null) {
             setText(operation.targetValueId, text)
-            changed = true
+            valueChanged()
           }
         }
         is RcValueFloatChangeAction -> {
           overrideFloat(operation.targetValueId, resolve(operation.value))
-          changed = true
+          valueChanged()
         }
         is RcValueFloatExpressionChangeAction -> {
           val expression =
@@ -2362,12 +2381,11 @@ private constructor(
             operation.targetValueId,
             runtime.evaluate(frameTimeSeconds, ::resolve),
           )
-          changed = true
+          valueChanged()
         }
         else -> error("Opcode ${operation.opcode} cannot execute inside $containerName")
       }
     }
-    if (changed && source == ActionSource.Input) onInvalidated()
   }
 
   /**
@@ -3103,7 +3121,8 @@ public sealed interface RcPlayerEvent {
    * the frame and reports it, possibly once per frame; a host may treat the document as unplayable.
    * [cause] is what the player caught, if it caught something: a host that would rather fail fast
    * (a debug build) can throw it from its event sink, which runs on the frame that failed, and so
-   * crash where AndroidX's player would, with the original stack trace.
+   * crash like AndroidX's player; an accessibility click drops it. A failed accessibility or
+   * inspector click (a refusal or a host exception) is reported too; the document stays playable.
    */
   public data class PlaybackFailure(val reason: String, val cause: Throwable? = null) :
     RcPlayerEvent

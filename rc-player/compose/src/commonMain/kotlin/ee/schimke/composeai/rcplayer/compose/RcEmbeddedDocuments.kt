@@ -20,6 +20,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcMapRcDocVariables
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.runtime.DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
@@ -175,6 +176,7 @@ internal class RcEmbeddedHostContext(
   val systemColors: (name: String) -> Color?,
   val onEvent: (RcPlayerEvent) -> Unit,
   val drawOperationLimit: IntState?,
+  val clickReentrancyLimit: Int,
 )
 
 internal val LocalRcEmbeddedHost: ProvidableCompositionLocal<RcEmbeddedHostContext?> =
@@ -558,6 +560,7 @@ internal fun RenderEmbeddedDoc(
       onStateChanged = onChildStateChanged,
       observeNamedValues = false,
       drawOperationLimit = host?.drawOperationLimit,
+      clickReentrancyLimit = host?.clickReentrancyLimit ?: DEFAULT_MAXIMUM_CLICK_REENTRANCY_DEPTH,
     )
   }
 }
