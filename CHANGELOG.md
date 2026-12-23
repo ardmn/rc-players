@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.21.2](https://github.com/yschimke/rc-players/compare/v4.21.1...v4.21.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **compose:** stop a settled player laying itself out on every frame ([#1343](https://github.com/yschimke/rc-players/issues/1343)) ([ab508f2](https://github.com/yschimke/rc-players/commit/ab508f2032d005a15118c2d0bc195bfbe44dea0a))
+* **deps:** update rust crate thiserror to v2.0.24 ([#1341](https://github.com/yschimke/rc-players/issues/1341)) ([e8d61e6](https://github.com/yschimke/rc-players/commit/e8d61e61a13ea4f2f296c52c64d4483fdedce940))
+* **swift:** draw loaded images whole and give a nested tap one handler ([#1340](https://github.com/yschimke/rc-players/issues/1340)) ([5b50d37](https://github.com/yschimke/rc-players/commit/5b50d374e169e16278d5d782230ada474edbb866))
+
 ## [4.21.1](https://github.com/yschimke/rc-players/compare/v4.21.0...v4.21.1) (2026-12-23)
 
 
