@@ -694,8 +694,9 @@ public struct NativeSwiftImageDrawSnapshot: Sendable, Equatable {
   public let scaleType: Int
   public let scaleFactor: Float
   public let contentDescription: String?
-  /// Set when the bitmap is a component offscreen buffer drawn whole: the source rectangle is the
-  /// buffer's current size, which only the host that sized it knows, rather than the one above.
+  /// Set when the bitmap is a component offscreen buffer, or one the host loaded, drawn whole: the
+  /// source rectangle is the bitmap's current size, which only the host that sized or loaded it
+  /// knows, rather than the one above.
   public let sourceIsWholeBitmap: Bool
 }
 

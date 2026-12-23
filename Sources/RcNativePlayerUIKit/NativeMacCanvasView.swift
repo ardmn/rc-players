@@ -245,10 +245,13 @@ final class NativeMacCanvasView: NSView {
       let bitmap = offscreenTargets.image(draw.imageID)
         ?? images[draw.imageID].flatMap({ Self.cgImage($0) })
     else { return }
-    let source = NSRect(
-      x: CGFloat(draw.sourceLeft), y: CGFloat(draw.sourceTop),
-      width: CGFloat(draw.sourceRight - draw.sourceLeft),
-      height: CGFloat(draw.sourceBottom - draw.sourceTop))
+    let source =
+      draw.sourceIsWholeBitmap
+      ? NSRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height)
+      : NSRect(
+        x: CGFloat(draw.sourceLeft), y: CGFloat(draw.sourceTop),
+        width: CGFloat(draw.sourceRight - draw.sourceLeft),
+        height: CGFloat(draw.sourceBottom - draw.sourceTop))
     let destination = NSRect(
       x: CGFloat(draw.destinationLeft), y: CGFloat(draw.destinationTop),
       width: CGFloat(draw.destinationRight - draw.destinationLeft),

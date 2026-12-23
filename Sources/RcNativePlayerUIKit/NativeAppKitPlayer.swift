@@ -564,6 +564,28 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
     onError: @escaping (String) -> Void = { _ in }
   ) throws -> NSView {
+    try makeView(
+      data: data, resolvedImages: [:], compatibility: compatibility,
+      executionLimits: executionLimits, defaultMeasureVersion: defaultMeasureVersion,
+      soundPlayer: soundPlayer, hapticHandler: hapticHandler, inputs: inputs, onEvent: onEvent,
+      onDiagnostics: onDiagnostics, onError: onError)
+  }
+
+  /// The same view with the bytes of the document's referenced images, by bitmap id, which this
+  /// synchronous call cannot load.
+  static func makeView(
+    data: Data,
+    resolvedImages: [Int: Data],
+    compatibility: NativeMacCompatibility = .compatible,
+    executionLimits: RemoteComposeNativeExecutionLimits = .init(),
+    defaultMeasureVersion: Int = NativeSwiftMeasureVersion.compositional,
+    soundPlayer: any RemoteComposeNativeSoundPlaying = RemoteComposeNativeAVSoundPlayer(),
+    hapticHandler: ((Int) -> Void)? = nil,
+    inputs: NativeSwiftInputConfiguration? = nil,
+    onEvent: @escaping (RemoteComposeNativePlayerEvent) -> Void = { _ in },
+    onDiagnostics: @escaping (RemoteComposeNativePlayerDiagnostics) -> Void = { _ in },
+    onError: @escaping (String) -> Void = { _ in }
+  ) throws -> NSView {
     try NativeMacPolicy.validateDocument(data, executionLimits: executionLimits)
     let session = try NativeSwiftDocumentSession.open(data: data)
     session.setDefaultMeasureVersion(defaultMeasureVersion)
@@ -575,7 +597,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     return try NativeMacDocumentView(
       snapshot: snapshot, resolvedAt: 0, wallClock: wallClock, session: session,
       compatibility: compatibility, executionLimits: executionLimits, report: report,
-      fonts: fonts, inputs: inputs, soundPlayer: soundPlayer, hapticHandler: hapticHandler,
+      fonts: fonts, resolvedImages: resolvedImages, inputs: inputs, soundPlayer: soundPlayer,
+      hapticHandler: hapticHandler,
       onEvent: { event in
         onEvent(nativePlayerEvent(event))
       }, onDiagnostics: onDiagnostics, onError: onError)
@@ -1691,7 +1714,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   func marqueeDemandChanged() {
     DispatchQueue.main.async { [weak self] in self?.updateFrameDriver() }
   }
-  private let images: [Int: NSImage]
+  private var images: [Int: NSImage] = [:]
   private let fonts: NativeMacFontRegistry
   private let conformanceFontName: String?
   private var reportedDiagnostics: RemoteComposeNativePlayerDiagnostics?
@@ -1880,26 +1903,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     snapshotWallClock = wallClock
     self.fonts = fonts
     self.conformanceFontName = conformanceFontName
-    images = try Dictionary(
-      uniqueKeysWithValues: snapshot.images.filter {
-        $0.encoding != NativeSwiftBitmapEncoding.empty
-      }.map { resource in
-        let bytes = resolvedImages[resource.id]
-          ?? (resource.encoding == NativeSwiftBitmapEncoding.inline ? resource.data : nil)
-        guard let bytes, let image = NSImage(data: bytes)
-        else {
-          throw NativeSwiftCoreError.malformed(
-            offset: 0, reason: "Could not decode embedded image \(resource.id)")
-        }
-        if let representation = image.representations.first,
-          representation.pixelsWide != resource.width
-            || representation.pixelsHigh != resource.height
-        {
-          throw NativeSwiftCoreError.malformed(
-            offset: 0, reason: "Embedded image \(resource.id) dimensions do not match its data")
-        }
-        return (resource.id, image)
-      })
     self.session = session
     self.compatibility = compatibility
     self.executionLimits = executionLimits
@@ -1912,6 +1915,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       frame: NSRect(
         x: 0, y: 0, width: CGFloat(snapshot.width),
         height: CGFloat(snapshot.height)))
+    // After `super.init`: a throw before it deallocates a view AppKit never initialised, which
+    // AppKit answers with an exception rather than an error the host can handle.
+    images = try Self.decodedImages(snapshot.images, resolved: resolvedImages)
     timeline.resume(at: Self.now)
     install(snapshot, report: report)
     for event in session.takeFrameEffects() { deliver(event) }
@@ -1931,6 +1937,38 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(accessibilityDisplayOptionsDidChange),
       name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+  }
+
+  private static func decodedImages(
+    _ images: [NativeSwiftImageResourceSnapshot], resolved: [Int: Data]
+  ) throws -> [Int: NSImage] {
+    try Dictionary(
+      uniqueKeysWithValues: images.filter {
+        $0.encoding != NativeSwiftBitmapEncoding.empty
+      }.map { resource in
+        let bytes = resolved[resource.id]
+          ?? (resource.encoding == NativeSwiftBitmapEncoding.inline ? resource.data : nil)
+        guard let bytes, let image = NSImage(data: bytes)
+        else {
+          throw NativeSwiftCoreError.malformed(
+            offset: 0, reason: "Could not decode embedded image \(resource.id)")
+        }
+        guard let representation = image.representations.first else { return (resource.id, image) }
+        let pixels = (width: representation.pixelsWide, height: representation.pixelsHigh)
+        if NativeSwiftBitmapEncoding.isLoadedByHost(resource.encoding) {
+          // The declared size may be a placeholder, so the image is drawn at its own, in pixels as
+          // the reference players measure it. The limits then apply to that size.
+          var total = 0
+          try NativeResourcePolicy.validate(
+            id: resource.id, byteCount: bytes.count, width: pixels.width, height: pixels.height,
+            runningTotal: &total, limits: .default)
+          image.size = NSSize(width: pixels.width, height: pixels.height)
+        } else if pixels != (resource.width, resource.height) {
+          throw NativeSwiftCoreError.malformed(
+            offset: 0, reason: "Embedded image \(resource.id) dimensions do not match its data")
+        }
+        return (resource.id, image)
+      })
   }
 
   @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -3284,6 +3322,39 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     shouldRequireFailureOf otherGestureRecognizer: NSGestureRecognizer
   ) -> Bool {
     gestureRecognizer === tapRecognizer && otherGestureRecognizer === doubleClickRecognizer
+  }
+
+  /// Declines a click a component inside this one takes: the innermost handler consumes it, as in
+  /// the reference players. Recognizers on a view and its ancestors otherwise all see the event.
+  /// A disabled component takes no click (`NativeSwiftDocumentSession.gesture`), so it leaves this
+  /// one's alone. Raw touch handlers still see every press.
+  func gestureRecognizer(
+    _ gestureRecognizer: NSGestureRecognizer, shouldAttemptToRecognizeWith event: NSEvent
+  ) -> Bool {
+    guard let kind = clickKind(of: gestureRecognizer) else { return true }
+    guard let superview else { return true }
+    // The event reaches the view it hits and that view's ancestors, so only those can take it.
+    var view = hitTest(superview.convert(event.locationInWindow, from: nil))
+    while let current = view, current !== self {
+      if let component = current as? NativeMacComponentView,
+        component.semanticClickActionTypes.contains(kind),
+        component.answersPress(kind, at: component.convert(event.locationInWindow, from: nil))
+      {
+        return false
+      }
+      view = current.superview
+    }
+    return true
+  }
+
+  /// The click gesture `recognizer` reports, or nil for the raw touch one.
+  private func clickKind(of recognizer: NSGestureRecognizer) -> NativeSwiftGestureKind? {
+    if recognizer === tapRecognizer { return .tap }
+    if recognizer === doubleClickRecognizer { return .doubleTap }
+    if let press = recognizer as? NSPressGestureRecognizer, press.minimumPressDuration > 0 {
+      return .longPress
+    }
+    return nil
   }
 
   private func isClickPair(

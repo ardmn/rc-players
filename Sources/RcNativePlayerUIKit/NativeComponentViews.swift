@@ -558,7 +558,7 @@
     let scaleFactor: CGFloat
     let contentDescription: String?
     /// The source is the whole bitmap at its current size: a component offscreen buffer's, which
-    /// its host sized when it drew into it.
+    /// its host sized when it drew into it, or a loaded image's.
     var sourceIsWholeBitmap = false
 
     /// The source rectangle within `image`.
@@ -1126,6 +1126,38 @@
       shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
       true
+    }
+
+    /// Declines a click a component inside this one takes: the innermost handler consumes it, as in
+    /// the reference players. Recognizers on a view and its ancestors otherwise all see the touch,
+    /// and `shouldRecognizeSimultaneouslyWith` lets them all fire. A disabled component takes no
+    /// click (`NativeSwiftDocumentSession.gesture`), so it leaves this one's alone. Raw touch
+    /// handlers still see every touch.
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch
+    ) -> Bool {
+      guard let kind = clickKind(of: gestureRecognizer) else { return true }
+      var view = touch.view
+      while let current = view, current !== self {
+        if let component = current as? NativeComponentView,
+          component.node.semanticClickActionTypes.contains(kind)
+        {
+          return false
+        }
+        view = current.superview
+      }
+      return true
+    }
+
+    /// The click gesture `recognizer` reports, or nil for the raw touch one.
+    private func clickKind(of recognizer: UIGestureRecognizer) -> NativeSwiftGestureKind? {
+      if let tap = recognizer as? UITapGestureRecognizer {
+        return tap.numberOfTapsRequired == 1 ? .tap : .doubleTap
+      }
+      if let press = recognizer as? UILongPressGestureRecognizer, press.minimumPressDuration > 0 {
+        return .longPress
+      }
+      return nil
     }
 
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {

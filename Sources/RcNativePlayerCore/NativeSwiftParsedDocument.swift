@@ -200,6 +200,14 @@ struct ParsedImageResource {
     encoding == NativeSwiftBitmapEncoding.componentOffscreenBuffer
   }
 
+  /// Whether a `DrawBitmap` shows whatever bitmap the host holds, whole, rather than the declared
+  /// size of it: a component offscreen buffer, or a bitmap the host loads. A writer that does not
+  /// know a remote image's size declares a 1×1 placeholder, and the reference players draw the
+  /// loaded image whole whatever was declared.
+  var isDrawnWhole: Bool {
+    isComponentOffscreenBuffer || NativeSwiftBitmapEncoding.isLoadedByHost(encoding)
+  }
+
   var snapshot: NativeSwiftImageResourceSnapshot {
     NativeSwiftImageResourceSnapshot(
       id: id, width: width, height: height, type: type, encoding: encoding, data: data)
@@ -641,8 +649,9 @@ struct ParsedImageDraw {
   let scaleType: Int
   let scaleFactor: UInt32
   let contentDescriptionID: Int
-  /// Set for a `DrawBitmap` of a component offscreen buffer: the source is the whole buffer at the
-  /// size it was last drawn at, not the placeholder size it was declared with.
+  /// Set for a `DrawBitmap` of a component offscreen buffer or of a bitmap the host loads: the
+  /// source is the whole bitmap at the size it was last drawn at or loaded with, not the size it was
+  /// declared with, which may be a placeholder.
   var sourceIsWholeBitmap = false
   /// Set when the bitmap id word carried `NativeSwiftPaintOperationID.pointerDereference`: the
   /// integer variable whose value names the bitmap each time the operation paints, as AndroidX
