@@ -14,7 +14,7 @@ without a server-side Robolectric daemon.
 - Repository: <https://github.com/yschimke/remotecompose-experiments> (fork of
   `camaelon/remotecompose-experiments`, which is where changes are filed)
 - Path: `players/typescript/`
-- Commit: `888e4f91065a6213c21749c5718bd89a13c158a6` ("cpp: mad() multiplied the wrong pair" / WebGL2
+- Commit: `888e4f9106c84456e35d25c605eb81da7125113e` ("cpp: mad() multiplied the wrong pair" / WebGL2
   model-space 3D backend and `WebGL3DRenderer.destroy()` context-leak fix, camaelon `main`,
   2026-11-05)
 - License: Apache-2.0 (see `LICENSE`)
