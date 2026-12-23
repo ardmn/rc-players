@@ -190,12 +190,14 @@ internal class TapFlow(
     actions[nodeKey to name] = action
   }
 
+  /** [pointer] is the finger, 0..31; the router takes it from the per-pointer patch (P0b). */
   fun down(
     timeMillis: Long,
     x: Float = INSIDE_X,
     y: Float = INSIDE_Y,
     consumedAt: String? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
+    pointer: Int = 0,
   ): Boolean {
     deliverWakeBefore(timeMillis)
     val result =
@@ -210,7 +212,7 @@ internal class TapFlow(
     return result.isClaimed
   }
 
-  fun move(timeMillis: Long, x: Float, y: Float, consumed: Boolean = false) {
+  fun move(timeMillis: Long, x: Float, y: Float, consumed: Boolean = false, pointer: Int = 0) {
     deliverWakeBefore(timeMillis)
     run(router.move(timeMillis = timeMillis, x = x, y = y, consumed = consumed))
   }
@@ -221,6 +223,7 @@ internal class TapFlow(
     y: Float = INSIDE_Y,
     consumedAt: String? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
+    pointer: Int = 0,
   ) {
     deliverWakeBefore(timeMillis)
     run(
@@ -257,9 +260,10 @@ internal class TapFlow(
     x: Float = INSIDE_X,
     y: Float = INSIDE_Y,
     holdMillis: Long = TAP_HOLD_MILLIS,
+    pointer: Int = 0,
   ) {
-    down(downAt, x, y)
-    up(downAt + holdMillis, x, y)
+    down(downAt, x, y, pointer = pointer)
+    up(downAt + holdMillis, x, y, pointer = pointer)
   }
 
   fun relayout(root: RectNode) = layout.set(root)

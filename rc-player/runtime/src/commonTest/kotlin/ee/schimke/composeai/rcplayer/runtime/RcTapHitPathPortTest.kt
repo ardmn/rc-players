@@ -90,13 +90,14 @@ class RcTapHitPathPortTest {
 
   @Test
   fun hitPathTest_pathOfTwentyComponents_everyComponentGetsTheEventInOrder_atTheUp() {
-    // The main pass goes inner to outer; a missed deadline fires in the up's walk.
+    // AndroidX oracle with a frame painted before the up (F21): every LONG is due, and a frame
+    // fires due LONGs in paint order, outer first, before the up's walk.
     val flow = TapFlow(nestedLongs(PATH_LENGTH))
 
     flow.down(t0, PATH_POINT_PX, PATH_POINT_PX)
     flow.up(t0 + LONG_HOLD_MILLIS, PATH_POINT_PX, PATH_POINT_PX)
 
-    assertEquals((PATH_LENGTH downTo 1).map { "box $it" }, flow.ran)
+    assertEquals((1..PATH_LENGTH).map { "box $it" }, flow.ran)
   }
 
   @Test
@@ -134,9 +135,11 @@ class RcTapHitPathPortTest {
     val flow = TapFlow(differentDepthsDocument())
     pressDifferentDepths(flow)
 
+    // AndroidX oracle with a frame painted before the up (F21): both LONGs are due, and a frame
+    // fires due LONGs in paint order, parent first, before the up's walk.
     flow.up(t0 + LONG_HOLD_MILLIS, x = RIGHT_BOX_X, y = PATH_POINT_PX)
 
-    assertEquals(listOf("right", "parent"), flow.ran)
+    assertEquals(listOf("parent", "right"), flow.ran)
   }
 
   @Test
