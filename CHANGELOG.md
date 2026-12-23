@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.1](https://github.com/yschimke/rc-players/compare/v4.21.0...v4.21.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate thiserror to v2.0.23 ([#1335](https://github.com/yschimke/rc-players/issues/1335)) ([e30a70a](https://github.com/yschimke/rc-players/commit/e30a70a785c80879a6aa51e23dc076084cd1b908))
+
 ## [4.21.0](https://github.com/yschimke/rc-players/compare/v4.20.0...v4.21.0) (2026-12-22)
 
 
