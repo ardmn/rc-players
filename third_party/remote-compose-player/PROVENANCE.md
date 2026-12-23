@@ -346,6 +346,12 @@ await player.loadFromArrayBuffer(rcBytes);
 player.getRemoteContext().setNamedFloatOverride('progress', 0.15);
 player.repaint();
 ```
+- **Graphics layers turned about x or y** (`web/LayerProjection.ts`, `web/CanvasPaintContext.ts`).
+  `endGraphicsLayer` ignored `ROTATION_X`, `ROTATION_Y` and `CAMERA_DISTANCE`, so a tilted layer was
+  drawn flat: a garage door open at 86 degrees looked shut. Canvas2D has no perspective, so such a
+  layer is resampled into an image first, with the matrix `RenderNode` uses. Guarded by
+  `src/layer-projection.test.ts`.
+
 - **Measure pass: a component rendered at a size it was never asked for**
   (`operations/layout/LayoutComponent.ts`, `operations/layout/managers/LayoutManager.ts`,
   `.../RowLayout.ts`, `.../ColumnLayout.ts`). Three related divergences from Compose's measure

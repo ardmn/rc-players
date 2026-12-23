@@ -1,5 +1,6 @@
 import { mapInputPoint } from './InputGeometry';
 import type { InputPoint } from './InputGeometry';
+import { projectLayer } from './LayerProjection';
 // CanvasPaintContext: concrete PaintContext that renders to an HTML5 Canvas 2D.
 
 import { PaintContext } from '../core/PaintContext';
@@ -2529,12 +2530,15 @@ export class CanvasPaintContext extends PaintContext {
     // GraphicsLayer attribute IDs (from GraphicsLayerModifierOperation.java)
     private static readonly GL_SCALE_X = 0;
     private static readonly GL_SCALE_Y = 1;
+    private static readonly GL_ROTATION_X = 2;
+    private static readonly GL_ROTATION_Y = 3;
     private static readonly GL_ROTATION_Z = 4;
     private static readonly GL_TRANSFORM_ORIGIN_X = 5;
     private static readonly GL_TRANSFORM_ORIGIN_Y = 6;
     private static readonly GL_TRANSLATION_X = 7;
     private static readonly GL_TRANSLATION_Y = 8;
     private static readonly GL_ALPHA = 11;
+    private static readonly GL_CAMERA_DISTANCE = 12;
     private static readonly GL_SHAPE = 20;
     private static readonly GL_SHAPE_RADIUS = 21;
 
@@ -2562,6 +2566,20 @@ export class CanvasPaintContext extends PaintContext {
         }
     }
 
+    /** The path of a layer's clip shape: a circle, a rounded rectangle, or its whole rectangle. */
+    private layerShape(
+        ctx: CanvasRenderingContext2D, shape: number, radius: number, width: number, height: number,
+    ): void {
+        ctx.beginPath();
+        if (shape === 2) {
+            ctx.arc(width / 2, height / 2, Math.min(width, height) / 2, 0, Math.PI * 2);
+        } else if (shape === 1 && radius > 0) {
+            ctx.roundRect(0, 0, width, height, [Math.max(0, radius)]);
+        } else {
+            ctx.rect(0, 0, width, height);
+        }
+    }
+
     endGraphicsLayer(): void {
         const layer = this.layerStack.pop();
         if (!layer) {
@@ -2569,14 +2587,17 @@ export class CanvasPaintContext extends PaintContext {
             return;
         }
 
-        const layerCanvas = layer.offscreenCanvas;
+        let layerCanvas = layer.offscreenCanvas;
         this.ctx = layer.previousCtx;
 
         // Apply transforms from layer attributes before compositing
         const attrs = layer.attributes;
         const scaleX = (attrs.get(CanvasPaintContext.GL_SCALE_X) as number) ?? 1;
         const scaleY = (attrs.get(CanvasPaintContext.GL_SCALE_Y) as number) ?? 1;
+        const rotationX = (attrs.get(CanvasPaintContext.GL_ROTATION_X) as number) ?? 0;
+        const rotationY = (attrs.get(CanvasPaintContext.GL_ROTATION_Y) as number) ?? 0;
         const rotationZ = (attrs.get(CanvasPaintContext.GL_ROTATION_Z) as number) ?? 0;
+        const cameraDistance = (attrs.get(CanvasPaintContext.GL_CAMERA_DISTANCE) as number) ?? 8;
         const transX = (attrs.get(CanvasPaintContext.GL_TRANSLATION_X) as number) ?? 0;
         const transY = (attrs.get(CanvasPaintContext.GL_TRANSLATION_Y) as number) ?? 0;
         const originX = (attrs.get(CanvasPaintContext.GL_TRANSFORM_ORIGIN_X) as number) ?? 0.5;
@@ -2588,7 +2609,8 @@ export class CanvasPaintContext extends PaintContext {
         const pivotX = originX * layer.width;
         const pivotY = originY * layer.height;
 
-        const hasTransform = scaleX !== 1 || scaleY !== 1 || rotationZ !== 0 || transX !== 0 || transY !== 0;
+        const turned = rotationX !== 0 || rotationY !== 0;
+        const hasTransform = !turned && (scaleX !== 1 || scaleY !== 1 || rotationZ !== 0 || transX !== 0 || transY !== 0);
 
         if (hasTransform) {
             this.ctx.translate(pivotX + transX, pivotY + transY);
@@ -2602,20 +2624,33 @@ export class CanvasPaintContext extends PaintContext {
         }
 
         // Apply clip shape if specified
-        if (shape !== undefined) {
-            this.ctx.beginPath();
-            if (shape === 2) {
-                // Circle
-                const r = Math.min(layer.width, layer.height) / 2;
-                this.ctx.arc(layer.width / 2, layer.height / 2, r, 0, Math.PI * 2);
-            } else if (shape === 1 && shapeRadius > 0) {
-                // Round rect
-                this.ctx.roundRect(0, 0, layer.width, layer.height, [Math.max(0, shapeRadius)]);
-            } else {
-                // Rect
-                this.ctx.rect(0, 0, layer.width, layer.height);
-            }
+        if (shape !== undefined && !turned) {
+            this.layerShape(this.ctx, shape, shapeRadius, layer.width, layer.height);
             this.ctx.clip();
+        }
+
+        let left = 0;
+        let top = 0;
+        if (turned) {
+            if (shape !== undefined) {
+                // The shape turns with the layer.
+                const shaped = this.createLayerCanvas(layer.width, layer.height);
+                this.layerShape(shaped, shape, shapeRadius, layer.width, layer.height);
+                shaped.clip();
+                shaped.drawImage(layerCanvas, 0, 0);
+                layerCanvas = shaped.canvas;
+            }
+            const seen = projectLayer(layerCanvas, layer.width, layer.height, {
+                scaleX, scaleY, rotationX, rotationY, rotationZ, translationX: transX, translationY: transY,
+                pivotX, pivotY, cameraDistance,
+            }, this.createLayerCanvas);
+            if (!seen) {
+                this.matrixRestore();
+                return;
+            }
+            layerCanvas = seen.canvas;
+            left = seen.left;
+            top = seen.top;
         }
 
         // Set layer alpha
@@ -2624,7 +2659,7 @@ export class CanvasPaintContext extends PaintContext {
         }
 
         // Composite the offscreen layer onto the main canvas
-        this.ctx.drawImage(layerCanvas, 0, 0);
+        this.ctx.drawImage(layerCanvas, left, top);
 
         this.matrixRestore();
     }
