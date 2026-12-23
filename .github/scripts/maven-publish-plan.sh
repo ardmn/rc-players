@@ -37,6 +37,11 @@
 #     artifact. v2.0.3 was a contracts bump and nothing else, and republished every player.
 #   - Release wiring lives in `root-tasks.gradle.kts`, outside the shared set: it decides which
 #     tasks run, not what they build.
+#   - BUILD-ONLY CHANGES ARE NOT INPUTS. The Gradle wrapper and `build-logic/settings.gradle.kts`
+#     choose what runs the build, not what goes in an artifact, and a ktfmt bump only reformats
+#     source. A new entry in a list of modules (`settings.gradle.kts`, `PublishedArtifactIds.kt`)
+#     publishes the module it names, which Central has never seen, and no other; changing or
+#     removing an entry still publishes everything.
 #
 # Dependency scans read code, not comments: a `project(":…")` named in prose is not an edge.
 #
@@ -265,6 +270,15 @@ SIBLING_GROUP = "ee.schimke.composeai"
 
 SHARED = re.compile(r"^(build-logic/|gradle/|gradlew|settings\.gradle\.kts$|build\.gradle\.kts$)")
 NOT_SHARED = re.compile(r"^build-logic/src/(test|testFixtures|functionalTest|integrationTest)/")
+# What runs the build rather than what is built. See "BUILD-ONLY CHANGES" in the header.
+BUILD_ONLY = re.compile(r"^(gradle/wrapper/|gradlew(\.bat)?$|build-logic/settings\.gradle\.kts$)")
+# Files holding a list of modules, and what one entry looks like in each.
+MODULE_TABLE_ROW = re.compile(r'^\s*"(:[^"]+)"\s+to\s+(.+?),?$', re.M)
+MODULE_LISTS = {
+    "settings.gradle.kts": re.compile(
+        r'^(?:include\("(:[^"]+)"\)|project\("(:[^"]+)"\)\.projectDir\s*=\s*file\("([^"]+)"\))$', re.M),
+    "build-logic/src/main/kotlin/ee/schimke/composeai/buildlogic/PublishedArtifactIds.kt": MODULE_TABLE_ROW,
+}
 SHARED_KOTLIN = re.compile(r"^(build-logic/.*\.kts?|settings\.gradle\.kts|build\.gradle\.kts)$")
 CATALOG = "gradle/libs.versions.toml"
 
@@ -288,6 +302,25 @@ def comment_only(tag, path):
     if old is None or new is None or '"""' in old or '"""' in new:
         return False
     return code_lines(old) == code_lines(new)
+
+def only_adds_modules(tag, path):
+    """Did `path` change between `tag` and head only by listing more modules (and in comments)?
+
+    Every entry the file had must still be there unchanged: a moved directory or a renamed artifact
+    is a real change. So is any other line.
+    """
+    entry = MODULE_LISTS.get(path)
+    old, new = show(tag, path), show(head, path)
+    if entry is None or old is None or new is None or '"""' in old or '"""' in new:
+        return False
+    old, new = "\n".join(code_lines(old)), "\n".join(code_lines(new))
+    had, has = set(entry.findall(old)), set(entry.findall(new))
+    # The project path is the first field starting with ":". A new line about a project already
+    # listed, such as a `projectDir` for one that used its default directory, is not a new module.
+    listed = lambda rows: {next(x for x in row if x.startswith(":")) for row in rows}
+    if not had <= has or listed(has - had) & listed(had):
+        return False
+    return code_lines(entry.sub("", old)) == code_lines(entry.sub("", new))
 
 def load_catalog(rev):
     raw = show(rev, CATALOG)
@@ -334,7 +367,21 @@ def catalog_changes(tag):
     for k in set(o) | set(n):
         if o.get(k) != n.get(k) or set(o.get(k) or ()) & moved_libs or set(n.get(k) or ()) & moved_libs:
             changed.add(f"bundles.{k}")
-    return changed - sibling_entries(old, new)
+    return changed - sibling_entries(old, new) - formatter_entries(old, new)
+
+
+def formatter_entries(old, new):
+    """The catalog's ktfmt plugin, and its version unless something else shares it."""
+    entries, refs = set(), collections.defaultdict(list)
+    for cat in (old, new):
+        for section, prefix in (("libraries", ""), ("plugins", "plugins.")):
+            for k, e in cat.get(section, {}).items():
+                ours = section == "plugins" and isinstance(e, dict) and e.get("id") == "com.ncorti.ktfmt.gradle"
+                if ours:
+                    entries.add(prefix + k)
+                if version_ref(e):
+                    refs[version_ref(e)].append(ours)
+    return entries | {f"versions.{r}" for r, ours in refs.items() if all(ours)}
 
 
 def sibling_entries(old, new):
@@ -487,8 +534,14 @@ def shared_verdict(tag, files):
                       file=sys.stderr)
                 return True, None
             continue
+        if BUILD_ONLY.match(f):
+            print(f"  {tag}: {f} is build-only; not a shared input", file=sys.stderr)
+            continue
         if SHARED_KOTLIN.match(f) and comment_only(tag, f):
             print(f"  {tag}: {f} changed only in comments or whitespace", file=sys.stderr)
+            continue
+        if only_adds_modules(tag, f):
+            print(f"  {tag}: {f} only lists new modules; not a shared input", file=sys.stderr)
             continue
         print(f"  {tag}: shared build input {f} changed", file=sys.stderr)
         return True, None
