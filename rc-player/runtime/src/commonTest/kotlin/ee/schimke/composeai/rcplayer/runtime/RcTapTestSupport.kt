@@ -238,9 +238,14 @@ internal class TapFlow(
   }
 
   /** Moves, and returns how many local points each component was asked for during the move. */
-  fun moveCountingLocalPoints(timeMillis: Long, x: Float, y: Float): Map<String, Int> {
+  fun moveCountingLocalPoints(
+    timeMillis: Long,
+    x: Float,
+    y: Float,
+    pointer: Int = 0,
+  ): Map<String, Int> {
     layout.takeLocalPointCalls()
-    move(timeMillis = timeMillis, x = x, y = y)
+    move(timeMillis = timeMillis, x = x, y = y, pointer = pointer)
     return layout.takeLocalPointCalls()
   }
 

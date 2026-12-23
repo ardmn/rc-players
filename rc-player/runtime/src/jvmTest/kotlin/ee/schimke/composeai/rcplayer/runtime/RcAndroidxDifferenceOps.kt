@@ -35,40 +35,52 @@ private val Event.pass: Int
 private val Event.subtype: Int
   get() = MetadataUtil.unpackSubtype(metadata)
 
+/** The finger of a pointer event: `data[0]`, as the operations read it. */
+private val Event.pointerId: Int
+  get() = requireNotNull(data).first().toInt()
+
 private val Event.isMainPass: Boolean
   get() = pass == PointerInputRouter.POINTER_PASS_MAIN
 
 /**
- * The DOUBLEs of one gesture and whether a long press fired. Ours forgets their first taps when a
- * long press fires and at the up, as Compose's detectTapGestures does (`TapGestureDetector.kt:
- * 147-151, :206-210`); AndroidX has no such rule.
+ * The DOUBLEs of each finger's gesture and whether a long press fired on it. Ours forgets their
+ * first taps when a long press fires and at the up, on the path of that finger only, as Compose's
+ * detectTapGestures does (`TapGestureDetector.kt:147-151, :206-210`); AndroidX has no such rule.
  */
 internal class OracleGesture {
-  private val doubles = LinkedHashSet<DoubleTapOnHeldPath>()
-  private var hasLongPressFired = false
+  private val doublesByPointer = HashMap<Int, LinkedHashSet<DoubleTapOnHeldPath>>()
+  private val pointersWithLongPress = HashSet<Int>()
 
-  fun join(double: DoubleTapOnHeldPath) {
-    doubles += double
+  fun join(double: DoubleTapOnHeldPath, pointer: Int) {
+    doublesByPointer.getOrPut(pointer) { LinkedHashSet() } += double
   }
 
-  fun longPressFired() {
-    hasLongPressFired = true
-    forgetFirstTaps()
+  fun longPressFired(pointer: Int) {
+    pointersWithLongPress += pointer
+    forgetFirstTaps(pointer)
   }
 
-  /** The up was routed: the first taps of a gesture with a long press are forgotten. */
-  fun upRouted() {
-    if (hasLongPressFired) forgetFirstTaps()
-    end()
+  /**
+   * The up of [pointer] was routed: the first taps of a gesture with a long press are forgotten.
+   */
+  fun upRouted(pointer: Int) {
+    if (pointer in pointersWithLongPress) forgetFirstTaps(pointer)
+    end(pointer)
   }
 
-  fun end() {
-    doubles.clear()
-    hasLongPressFired = false
+  fun end(pointer: Int) {
+    doublesByPointer.remove(pointer)
+    pointersWithLongPress -= pointer
   }
 
-  private fun forgetFirstTaps() {
-    doubles.forEach { it.forgetFirstTap() }
+  /** A new document: every finger's gesture is over. */
+  fun endAll() {
+    doublesByPointer.clear()
+    pointersWithLongPress.clear()
+  }
+
+  private fun forgetFirstTaps(pointer: Int) {
+    doublesByPointer[pointer]?.forEach { it.forgetFirstTap() }
   }
 }
 
@@ -81,7 +93,7 @@ internal class DoubleTapOnHeldPath(private val gesture: OracleGesture) :
   MultiClickModifierOperation2(CLICK_TYPE_DOUBLE) {
   override fun onEvent(context: RemoteContext, document: CoreDocument, event: Event): Int {
     if (event.isMainPass && event.subtype == PointerInputRouter.POINTER_SUBTYPE_DOWN) {
-      gesture.join(this)
+      gesture.join(this, pointer = event.pointerId)
     }
     return super.onEvent(context, document, event)
   }
@@ -109,19 +121,29 @@ internal class LongPressThatEndsTheGesture(private val gesture: OracleGesture) :
 
   fun markFired() {
     hasFired = true
-    gesture.longPressFired()
+    gesture.longPressFired(PRESSING_POINTER.getInt(this))
   }
 
   override fun onEvent(context: RemoteContext, document: CoreDocument, event: Event): Int {
     if (hasFired && event.subtype == PointerInputRouter.POINTER_SUBTYPE_MOVE) {
       return PointerInputRouter.POINTER_STATUS_NOT_CONSUMED
     }
+    val pressingPointer = PRESSING_POINTER.getInt(this)
     val status = super.onEvent(context, document, event)
     val endsPress =
       event.subtype == PointerInputRouter.POINTER_SUBTYPE_UP ||
         event.subtype == PointerInputRouter.POINTER_SUBTYPE_CANCEL
-    if (event.isMainPass && endsPress) hasFired = false
+    val isPressingPointer = event.pointerId == pressingPointer
+    if (event.isMainPass && endsPress && isPressingPointer) hasFired = false
     return status
+  }
+
+  private companion object {
+    /** The finger whose down pressed this LONG (`MultiClickModifierOperation2.java:121, 380`). */
+    val PRESSING_POINTER =
+      MultiClickModifierOperation2::class.java.getDeclaredField("mPointerId").apply {
+        isAccessible = true
+      }
   }
 }
 

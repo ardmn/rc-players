@@ -17,13 +17,14 @@ package ee.schimke.composeai.rcplayer.runtime
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 // lint-ok: R37 attribution. Ported from AndroidX compose/remote at 6640f95471fa (Apache 2.0), from
 // remote-core/src/test/java/androidx/compose/remote/core/input/, so the hit path of our core is
 // held to the tests of the View player's. Each test keeps its AndroidX name behind a prefix naming
 // its file, and its expected values:
-// - hitPathTest_: HitPathTrackerTest.kt has 12 tests; five are ported. AndroidX counts the events
+// - hitPathTest_: HitPathTrackerTest.kt has 12 tests; all are ported. AndroidX counts the events
 //   each component records (HitPathTrackerTest.kt:362-519); the core runs no events on a
 //   component, so a move is counted as the calls for a local point, one per click modifier held.
 //   `pointer down outside the root` is ported as one pointer: the original holds pointer 0 on the
@@ -33,12 +34,11 @@ import kotlin.test.assertFalse
 //   higher zIndex child wins` is ported with the layout ordering the children as
 //   LayoutComponent.java:217-218 and the core taking the last. `pointers at different depths` and
 //   `child added while another branch is down` are ported twice each (the deadline is the initial
-//   pass, the up the main pass), with the pointers as further downs of the one pointer: each
+//   pass, the up the main pass), with the pointers 0, 1, 2 (and 3): each
 //   joins the held path, and a component hit again still gets each event once.
-//   Not ported, seven tests that need two pointers or a pointer id: `second pointer on another
-//   child`, `pointer up removes its own branch`, the two `two pointers on one child`, `pointer id
-//   31`, `pointer id above 31` and `negative pointer id`. The core routes the primary pointer
-//   only, as the player sends one pointer today.
+//   `second pointer on another child`, `pointer up removes its own branch`, the two `two pointers
+//   on one child`, `pointer id 31`, `pointer id above 31` and `negative pointer id` are ported with
+//   the original pointer ids.
 // - hitPathVisibilityTest_: HitPathTrackerVisibilityTest.kt. `gone component on top` and `invisible
 //   component on top` are one test: a component is shown or not, the layout does not tell GONE from
 //   INVISIBLE.
@@ -57,6 +57,118 @@ class RcTapHitPathPortTest {
   private val t0 = PLAYER_UPTIME_MILLIS
 
   // HitPathTrackerTest.kt
+
+  @Test
+  fun hitPathTest_secondPointerOnAnotherChild_theSharedParentGetsEachEventOnce() {
+    // HitPathTrackerTest.kt:63: pointer 0 on the left box, pointer 1 on the right one; pointer 1
+    // moves, and the left box is under pointer 0 only.
+    val flow = TapFlow(sideBySideDocument())
+    flow.down(t0, x = LEFT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.down(t0 + 1, x = RIGHT_BOX_X, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+
+    val localPointCalls =
+      flow.moveCountingLocalPoints(
+        t0 + MOVE_OFFSET_MILLIS,
+        x = RIGHT_BOX_X,
+        y = PATH_POINT_PX,
+        pointer = SECOND_POINTER,
+      )
+
+    assertEquals(mapOf("parent" to 1, "right" to 1), localPointCalls)
+  }
+
+  @Test
+  fun hitPathTest_pointerUpRemovesItsOwnBranchAndKeepsTheOtherOne() {
+    // HitPathTrackerTest.kt:173: pointer 0 was on the left box and is up; pointer 1 moves on the
+    // right box.
+    val flow = TapFlow(sideBySideDocument())
+    flow.down(t0, x = LEFT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.down(t0 + 1, x = RIGHT_BOX_X, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+    flow.up(t0 + 2, x = LEFT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+
+    val localPointCalls =
+      flow.moveCountingLocalPoints(
+        t0 + MOVE_OFFSET_MILLIS,
+        x = RIGHT_BOX_X,
+        y = PATH_POINT_PX,
+        pointer = SECOND_POINTER,
+      )
+
+    assertEquals(mapOf("parent" to 1, "right" to 1), localPointCalls)
+  }
+
+  @Test
+  fun hitPathTest_twoPointersOnOneChild_theChildStaysWhileOneOfThemIsDown() {
+    // HitPathTrackerTest.kt:236: pointers 0 and 1 went down on the child, and pointer 0 is up.
+    val flow = TapFlow(sideBySideDocument())
+    flow.down(t0, x = TWO_FINGERS_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.down(t0 + 1, x = SECOND_FINGER_X, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+    flow.up(t0 + 2, x = TWO_FINGERS_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+
+    val localPointCalls =
+      flow.moveCountingLocalPoints(
+        t0 + MOVE_OFFSET_MILLIS,
+        x = SECOND_FINGER_X,
+        y = PATH_POINT_PX,
+        pointer = SECOND_POINTER,
+      )
+
+    assertEquals(mapOf("parent" to 1, "left" to 1), localPointCalls)
+  }
+
+  @Test
+  fun hitPathTest_twoPointersOnOneChild_theChildIsRemovedWhenBothAreUp() {
+    // HitPathTrackerTest.kt:293: both pointers went down on the left box and are up; a new pointer
+    // goes down on the right box, and its deadline reaches the parent and the right box only.
+    val flow = TapFlow(sideBySideDocument())
+    flow.down(t0, x = TWO_FINGERS_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.down(t0 + 1, x = SECOND_FINGER_X, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+    flow.up(t0 + 2, x = TWO_FINGERS_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.up(t0 + 3, x = SECOND_FINGER_X, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+    flow.down(t0 + MOVE_OFFSET_MILLIS, x = RIGHT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+
+    flow.wake(t0 + MOVE_OFFSET_MILLIS + LONG_PRESS_TIMEOUT_MILLIS)
+
+    assertEquals(listOf("parent", "right"), flow.ran)
+  }
+
+  @Test
+  fun hitPathTest_pointerId31AndAnotherPointerOnOneComponent_itGetsEachEventOnce() {
+    // HitPathTrackerTest.kt:554: 31 is the largest pointer id.
+    val flow = TapFlow(node("box", boxFrame(), modifier(RcClickActionType.LONG, "box")))
+    flow.down(t0, x = TWO_FINGERS_X, y = PATH_POINT_PX, pointer = LARGEST_POINTER)
+    flow.down(t0 + 1, x = SECOND_FINGER_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+
+    val localPointCalls =
+      flow.moveCountingLocalPoints(
+        t0 + MOVE_OFFSET_MILLIS,
+        x = TWO_FINGERS_X,
+        y = PATH_POINT_PX,
+        pointer = LARGEST_POINTER,
+      )
+
+    assertEquals(mapOf("box" to 1), localPointCalls)
+  }
+
+  @Test
+  fun hitPathTest_pointerIdAbove31IsRejected() {
+    // HitPathTrackerTest.kt:595.
+    val flow = TapFlow(document())
+
+    assertFailsWith<IllegalArgumentException> {
+      flow.down(t0, x = PATH_POINT_PX, y = PATH_POINT_PX, pointer = LARGEST_POINTER + 1)
+    }
+  }
+
+  @Test
+  fun hitPathTest_negativePointerIdIsRejected() {
+    // HitPathTrackerTest.kt:609.
+    val flow = TapFlow(document())
+
+    assertFailsWith<IllegalArgumentException> {
+      flow.down(t0, x = PATH_POINT_PX, y = PATH_POINT_PX, pointer = -1)
+    }
+  }
 
   @Test
   fun hitPathTest_pointerDownOutsideTheRoot_noComponentGetsItsEvents() {
@@ -137,7 +249,7 @@ class RcTapHitPathPortTest {
 
     // AndroidX oracle with a frame painted before the up (F21): both LONGs are due, and a frame
     // fires due LONGs in paint order, parent first, before the up's walk.
-    flow.up(t0 + LONG_HOLD_MILLIS, x = RIGHT_BOX_X, y = PATH_POINT_PX)
+    flow.up(t0 + LONG_HOLD_MILLIS, x = RIGHT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
 
     assertEquals(listOf("parent", "right"), flow.ran)
   }
@@ -148,7 +260,12 @@ class RcTapHitPathPortTest {
     pressDifferentDepths(flow)
 
     val localPointCalls =
-      flow.moveCountingLocalPoints(t0 + MOVE_OFFSET_MILLIS, x = RIGHT_BOX_X, y = PATH_POINT_PX)
+      flow.moveCountingLocalPoints(
+        t0 + MOVE_OFFSET_MILLIS,
+        x = RIGHT_BOX_X,
+        y = PATH_POINT_PX,
+        pointer = FIRST_POINTER,
+      )
 
     // One call per click modifier: parent and right have one LONG each, a node is held once.
     assertEquals(mapOf("parent" to 1, "right" to 1), localPointCalls)
@@ -160,7 +277,12 @@ class RcTapHitPathPortTest {
     pressAddedChild(flow)
 
     val localPointCalls =
-      flow.moveCountingLocalPoints(t0 + MOVE_OFFSET_MILLIS, x = INNER_TWO_X, y = PATH_POINT_PX)
+      flow.moveCountingLocalPoints(
+        t0 + MOVE_OFFSET_MILLIS,
+        x = INNER_TWO_X,
+        y = PATH_POINT_PX,
+        pointer = THIRD_POINTER,
+      )
 
     // One call per click modifier: left and inner 2 have one LONG each, a node is held once.
     assertEquals(mapOf("left" to 1, "inner 2" to 1), localPointCalls)
@@ -181,9 +303,11 @@ class RcTapHitPathPortTest {
     val flow = TapFlow(addedChildDocument())
     pressAddedChild(flow)
 
-    flow.up(t0 + LONG_HOLD_MILLIS, x = INNER_TWO_X, y = PATH_POINT_PX)
+    flow.up(t0 + LONG_HOLD_MILLIS, x = INNER_TWO_X, y = PATH_POINT_PX, pointer = THIRD_POINTER)
 
-    assertEquals(listOf("inner 2", "left"), flow.ran)
+    // AndroidX oracle: `left` is held by pointer 0 and `inner 2` by pointer 2; a frame fires them
+    // in paint order before the up.
+    assertEquals(listOf("left", "inner 2"), flow.ran)
   }
 
   // HitPathTrackerVisibilityTest.kt: Root(100x300) > [bottom Box(100x50), top Box(100x50)].
@@ -232,6 +356,19 @@ class RcTapHitPathPortTest {
       }
       .let { node("root", boxFrame(), children = it) }
 
+  /** Root(200x100) > parent(200x100) > [left(100x100), right(100x100)], each with a LONG. */
+  private fun sideBySideDocument(): RectNode {
+    val left = longBox("left", RectFrame(0f, 0f, BOX_SIZE_PX, BOX_SIZE_PX))
+    val right = longBox("right", RectFrame(BOX_SIZE_PX, 0f, BOX_SIZE_PX, BOX_SIZE_PX))
+    val parent =
+      longBox("parent", RectFrame(0f, 0f, TWO_BOXES_WIDTH_PX, BOX_SIZE_PX), listOf(left, right))
+    return node(
+      "root",
+      RectFrame(0f, 0f, TWO_BOXES_WIDTH_PX, BOX_SIZE_PX),
+      children = listOf(parent),
+    )
+  }
+
   private fun longBox(key: String, frame: RectFrame, children: List<RectNode> = emptyList()) =
     node(key, frame, modifier(RcClickActionType.LONG, key, frame), children = children)
 
@@ -253,9 +390,9 @@ class RcTapHitPathPortTest {
   }
 
   private fun pressDifferentDepths(flow: TapFlow) {
-    flow.down(t0, x = RIGHT_BOX_X, y = PATH_POINT_PX)
-    flow.down(t0 + 1, x = PATH_POINT_PX, y = PATH_POINT_PX)
-    flow.down(t0 + 2, x = RIGHT_BOX_AGAIN_X, y = PATH_POINT_PX)
+    flow.down(t0, x = RIGHT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.down(t0 + 1, x = PATH_POINT_PX, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+    flow.down(t0 + 2, x = RIGHT_BOX_AGAIN_X, y = PATH_POINT_PX, pointer = THIRD_POINTER)
   }
 
   /** `child added while another branch is down`: downs on inner 1, right, inner 2 and inner 2. */
@@ -275,10 +412,15 @@ class RcTapHitPathPortTest {
   }
 
   private fun pressAddedChild(flow: TapFlow) {
-    flow.down(t0, x = PATH_POINT_PX, y = PATH_POINT_PX)
-    flow.down(t0 + 1, x = RIGHT_OF_LEFT_X, y = PATH_POINT_PX)
-    flow.down(t0 + 2, x = INNER_TWO_X, y = PATH_POINT_PX)
-    flow.down(t0 + LAST_DOWN_OFFSET_MILLIS, x = INNER_TWO_AGAIN_X, y = PATH_POINT_PX)
+    flow.down(t0, x = PATH_POINT_PX, y = PATH_POINT_PX, pointer = FIRST_POINTER)
+    flow.down(t0 + 1, x = RIGHT_OF_LEFT_X, y = PATH_POINT_PX, pointer = SECOND_POINTER)
+    flow.down(t0 + 2, x = INNER_TWO_X, y = PATH_POINT_PX, pointer = THIRD_POINTER)
+    flow.down(
+      t0 + LAST_DOWN_OFFSET_MILLIS,
+      x = INNER_TWO_AGAIN_X,
+      y = PATH_POINT_PX,
+      pointer = FOURTH_POINTER,
+    )
   }
 
   private fun overlappingClickBoxes(topVisible: Boolean): RectNode {
@@ -301,6 +443,18 @@ class RcTapHitPathPortTest {
   }
 
   private companion object {
+    /** The pointer ids of the original tests: 0, 1, 2, 3 and the largest, 31. */
+    const val FIRST_POINTER = 0
+    const val SECOND_POINTER = 1
+    const val THIRD_POINTER = 2
+    const val FOURTH_POINTER = 3
+    const val LARGEST_POINTER = 31
+
+    /** `HitPathTrackerTest.kt:63-360`: x of the left box, and the two fingers of one child. */
+    const val LEFT_BOX_X = 50f
+    const val TWO_FINGERS_X = 40f
+    const val SECOND_FINGER_X = 60f
+
     /** `HitPathTrackerTest.kt`: the down is at x=150 outside a root of 100x100. */
     const val OUTSIDE_THE_ROOT_X = 150f
     const val PATH_LENGTH = 20

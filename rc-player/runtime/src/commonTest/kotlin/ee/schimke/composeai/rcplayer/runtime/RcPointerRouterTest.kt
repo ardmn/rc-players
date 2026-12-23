@@ -692,8 +692,8 @@ class RcPointerRouterTest {
     flow.down(t0)
     flow.relayout(document(second))
 
-    flow.down(t0 + TAP_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
-    flow.up(t0 + LONG_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
+    flow.down(t0 + TAP_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
+    flow.up(t0 + LONG_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
 
     assertEquals(listOf("secondSingle"), flow.ran)
   }
@@ -778,8 +778,8 @@ class RcPointerRouterTest {
     val flow = TapFlow(root)
 
     flow.down(t0, x = OVERLAP_START_PX + 1f, y = INSIDE_Y)
-    flow.down(t0 + TAP_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y)
-    flow.up(t0 + LONG_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y)
+    flow.down(t0 + TAP_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y, pointer = 1)
+    flow.up(t0 + LONG_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y, pointer = 1)
 
     assertEquals(listOf("upperLong", "lowerLong"), flow.ran)
   }

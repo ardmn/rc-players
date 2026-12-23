@@ -557,17 +557,18 @@ class RcTapGestureFlowTest {
   }
 
   @Test
-  fun aMissedLongPressDeadlineFiresAtItsPlaceInTheUpsWalkAfterTheDeeperSingle() {
-    // The up visits the deepest component first (`PointerInputRouter.java:290-329`), and a LONG
-    // detects its long press in its own up (`MultiClickModifierOperation2.java:426-431`).
+  fun aMissedLongPressDeadlineFiresBeforeTheUpOfAnotherFingerRunsTheDeeperSingle() {
+    // AndroidX oracle: a frame fires the due LONG (`MultiClickModifierOperation2.java:230-231,
+    // 465-472`) before the up of the other finger runs the SINGLE
+    // (`PointerInputRouter.java:290-329`).
     val flow =
       TapFlow(document(nested(outer = RcClickActionType.LONG, inner = RcClickActionType.SINGLE)))
     flow.down(t0, x = OUTER_ONLY_PX, y = OUTER_ONLY_PX)
-    flow.down(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    flow.down(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 1)
 
-    flow.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    flow.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 1)
 
-    assertEquals(listOf("inner", "outer"), flow.ran)
+    assertEquals(listOf("outer", "inner"), flow.ran)
   }
 
   @Test

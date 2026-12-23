@@ -35,9 +35,9 @@ class RcPointerRouterHeldPressTest {
     flow.down(t0)
     flow.wake(t0 + LONG_PRESS_TIMEOUT_MILLIS)
     flow.relayout(boxWith("single"))
-    flow.down(t0 + LONG_PRESS_TIMEOUT_MILLIS + TAP_HOLD_MILLIS)
+    flow.down(t0 + LONG_PRESS_TIMEOUT_MILLIS + TAP_HOLD_MILLIS, pointer = 1)
 
-    flow.up(t0 + LONG_HOLD_MILLIS, consumedAt = "box", consumerPosition = 1)
+    flow.up(t0 + LONG_HOLD_MILLIS, consumedAt = "box", consumerPosition = 1, pointer = 1)
 
     assertEquals(listOf("long"), flow.ran)
   }
@@ -104,7 +104,7 @@ class RcPointerRouterHeldPressTest {
       node("second", secondFrame, modifier(RcClickActionType.LONG, "secondLong", secondFrame))
     val flow = TapFlow(document(first, second))
     flow.down(t0)
-    flow.down(t0 + 1, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
+    flow.down(t0 + 1, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
     flow.relayout(
       node(
         "document",

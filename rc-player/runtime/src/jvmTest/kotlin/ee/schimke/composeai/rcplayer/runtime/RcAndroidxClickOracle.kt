@@ -90,7 +90,7 @@ internal class RcAndroidxClickOracle(root: RectNode) {
     components.clear()
     operations.clear()
     consumers.clear()
-    gesture.end()
+    gesture.endAll()
     val newRoot =
       RootLayoutComponent(
         0,
@@ -130,11 +130,14 @@ internal class RcAndroidxClickOracle(root: RectNode) {
     clock.nowMillis = timeMillis
   }
 
-  /** Routes one pointer event; whether it reached a handler (`routeEvent`'s status). */
-  fun route(subtype: Int, x: Float, y: Float): Boolean {
-    val status = router.routeEvent(context, document, pointerEvent(subtype, x, y))
-    if (subtype == UP) gesture.upRouted()
-    if (subtype == CANCEL) gesture.end()
+  /**
+   * Routes one event of finger [pointer]; whether it reached a handler (`routeEvent`'s status).
+   * AndroidX cancels one pointer at a time, so a cancel of all is one [CANCEL] per held finger.
+   */
+  fun route(subtype: Int, x: Float, y: Float, pointer: Int = 0): Boolean {
+    val status = router.routeEvent(context, document, pointerEvent(subtype, x, y, pointer))
+    if (subtype == UP) gesture.upRouted(pointer)
+    if (subtype == CANCEL) gesture.end(pointer)
     return status and PointerInputRouter.POINTER_STATUS_DISPATCHED != 0
   }
 
@@ -283,11 +286,11 @@ internal class RcAndroidxClickOracle(root: RectNode) {
     mList.add(child)
   }
 
-  private fun pointerEvent(subtype: Int, x: Float, y: Float): PointerInputEvent =
+  private fun pointerEvent(subtype: Int, x: Float, y: Float, pointer: Int): PointerInputEvent =
     PointerInputEvent.obtain().apply {
       setPass(PointerInputRouter.POINTER_PASS_DISPATCH)
       setSubtype(subtype)
-      data[0] = 0f
+      data[0] = pointer.toFloat()
       data[1] = x
       data[2] = y
     }
