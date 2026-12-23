@@ -143,7 +143,7 @@ class RcPointerRouterHeldPressTest {
         ),
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(modifiers))
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     modifiers[0] =
       RcClickModifier(
         key = "replacement",
@@ -151,7 +151,8 @@ class RcPointerRouterHeldPressTest {
         config = androidxDefaultConfig,
       )
 
-    val clicks = router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    val clicks =
+      router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     assertEquals(emptyList(), clicks.map { it.modifierKey })
   }
@@ -167,14 +168,15 @@ class RcPointerRouterHeldPressTest {
         ),
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(modifiers))
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     modifiers[0] =
       RcClickModifier(
         key = "second",
         type = RcClickActionType.SINGLE,
         config = androidxDefaultConfig,
       )
-    router.down(timeMillis = t0 + QUICK_GAP_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    val secondDownAt = t0 + QUICK_GAP_MILLIS
+    router.down(timeMillis = secondDownAt, x = INSIDE_X, y = INSIDE_Y, pointer = 1)
     modifiers[0] =
       RcClickModifier(
         key = "third",
@@ -182,9 +184,25 @@ class RcPointerRouterHeldPressTest {
         config = androidxDefaultConfig,
       )
 
-    val clicks = router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    val clicksOfSecondFinger =
+      router.up(
+        timeMillis = secondDownAt + TAP_HOLD_MILLIS,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 1,
+      )
+    val clicksOfFirstFinger =
+      router.up(
+        timeMillis = secondDownAt + TAP_HOLD_MILLIS + 1,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+      )
 
-    assertEquals(emptyList(), clicks.map { it.modifierKey })
+    assertEquals(
+      emptyList(),
+      (clicksOfSecondFinger + clicksOfFirstFinger).map { it.modifierKey },
+    )
   }
 
   @Test
@@ -239,13 +257,13 @@ class RcPointerRouterHeldPressTest {
     val first = boxWith("long")
     val root = RectLayout(first).targetOf(first)
     val router = RcPointerRouter(root)
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val other = boxWith("other")
     router.replaceDocument(RectLayout(other).targetOf(other))
     router.replaceDocument(root)
     val nextDownAt = t0 + 2 * LONG_HOLD_MILLIS
 
-    router.down(timeMillis = nextDownAt, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = nextDownAt, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     assertEquals(nextDownAt + LONG_PRESS_TIMEOUT_MILLIS, router.wakeAtMillis)
   }
@@ -304,14 +322,19 @@ class RcPointerRouterHeldPressTest {
         config = androidxDefaultConfig,
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(longs + double))
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     val firedAtDeadline = router.onDeadline(timeMillis = t0 + LONG_PRESS_TIMEOUT_MILLIS)
-    router.up(timeMillis = t0 + LONG_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    router.up(timeMillis = t0 + LONG_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val secondDownMillis = t0 + LONG_HOLD_MILLIS + QUICK_GAP_MILLIS
-    router.down(timeMillis = secondDownMillis, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = secondDownMillis, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val firedAtSecondUp =
-      router.up(timeMillis = secondDownMillis + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+      router.up(
+        timeMillis = secondDownMillis + TAP_HOLD_MILLIS,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+      )
 
     assertEquals(longs.map { it.key }, firedAtDeadline.map { it.modifierKey })
     assertEquals(emptyList(), firedAtSecondUp.map { it.modifierKey })

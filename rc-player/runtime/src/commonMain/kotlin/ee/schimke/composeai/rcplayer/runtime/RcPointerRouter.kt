@@ -108,6 +108,13 @@ internal fun rcHitPath(root: RcClickTarget, x: Float, y: Float): List<RcClickTar
 private val RcClickTarget.isShown: Boolean
   get() = isAttached && isVisible
 
+private fun requireValidPointer(pointer: Int) {
+  require(pointer in 0 until Int.SIZE_BITS) { "pointer: $pointer" }
+}
+
+/** The bit of [pointer] in a pointer bitmask. */
+private fun pointerBit(pointer: Int): Int = 1 shl pointer
+
 /** `consumerPosition` of a consumer listed after every click modifier: it blocks all of them. */
 internal const val LISTED_AFTER_ALL_MODIFIERS = Int.MAX_VALUE
 
@@ -126,13 +133,15 @@ internal class RcFiredClick(
 internal class RcDownResult(val isClaimed: Boolean, val fired: List<RcFiredClick>)
 
 /**
- * Routes the primary pointer to the click modifiers as `PointerInputRouter` does. It runs no
- * action: each call returns the clicks to run; the caller calls [onDeadline] at [wakeAtMillis]. An
- * earlier event time is read as the last. Confined to the caller's thread (main in the player).
+ * Routes every pointer (0..31) to the click modifiers, each along its own path, as
+ * `PointerInputRouter` does. It runs no action: calls return the clicks to run; call [onDeadline]
+ * at [wakeAtMillis]. An earlier event time reads as the last. Confined to the caller's thread.
  */
 internal class RcPointerRouter(private var root: RcClickTarget) {
   private val pressPath = ArrayList<PressedNode>()
-  private var longPressFired = false
+
+  /** The pointers whose path fired a long press; only that path forgets its first taps. */
+  private var longPressFiredPointers = 0
   private var lastEventMillis = Long.MIN_VALUE
 
   /**
@@ -149,34 +158,39 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
    */
   fun replaceDocument(root: RcClickTarget) {
     this.root = root
-    endPress(cancelled = true)
+    endPress()
   }
 
   /**
-   * Starts a press; a down while pressed joins the held path (`HitPathTracker.java:168-181`). A
-   * consumer blocks the modifiers bubbling meets after it. Throws [IllegalArgumentException], with
-   * no change, when [consumedAt] is off the joined path.
+   * Starts a press of [pointer], joining the held path (`HitPathTracker.java:168-181`). A consumer
+   * blocks the modifiers bubbling meets after it. Throws [IllegalArgumentException], with no
+   * change, when [consumedAt] is off the joined path.
    */
   fun down(
     timeMillis: Long,
     x: Float,
     y: Float,
+    pointer: Int,
     consumedAt: Any? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
   ): RcDownResult {
     requireValidConsumerPosition(consumerPosition)
+    requireValidPointer(pointer)
     val hitPath = rcHitPath(root = root, x = x, y = y)
-    requireConsumerOnPath(consumedAt = consumedAt, joinedWith = hitPath)
+    requireConsumerOnPath(consumedAt = consumedAt, joinedWith = hitPath, pointer = pointer)
     val now = advanceClockTo(timeMillis)
     val fired =
       withDeadlineDeliveredAt(now) {
-        if (pressPath.isEmpty()) longPressFired = false
-        join(hitPath)
+        if (pressPath.none { it.hasPointer(pointer) }) {
+          longPressFiredPointers = longPressFiredPointers and pointerBit(pointer).inv()
+        }
+        join(hitPath = hitPath, pointer = pointer)
         var consumed = false
-        walkHeldPath(consumedAt = consumedAt, consumerPosition = consumerPosition) {
-          node,
-          index,
-          isConsumerMet ->
+        walkHeldPath(
+          pointer = pointer,
+          consumedAt = consumedAt,
+          consumerPosition = consumerPosition,
+        ) { node, index, isConsumerMet ->
           if (isConsumerMet) consumed = true
           val point = node.localPointOrNull(modifierIndex = index, x = x, y = y)
           val isPressing =
@@ -187,71 +201,90 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
                   timeMillis = now,
                   point = point,
                   consumed = consumed,
+                  pointer = pointer,
                 )
           if (isPressing) consumed = true
         }
       }
-    return RcDownResult(isClaimed = pressPath.any { it.modifiers.isNotEmpty() }, fired = fired)
+    return RcDownResult(
+      isClaimed = pressPath.any { it.hasPointer(pointer) && it.modifiers.isNotEmpty() },
+      fired = fired,
+    )
   }
 
   /** [consumed] is whether a handler that is not a click modifier consumed the move. */
-  fun move(timeMillis: Long, x: Float, y: Float, consumed: Boolean = false): List<RcFiredClick> =
-    withDeadlineDeliveredAt(advanceClockTo(timeMillis)) {
-      walkHeldPath { node, index, _ ->
+  fun move(
+    timeMillis: Long,
+    x: Float,
+    y: Float,
+    pointer: Int,
+    consumed: Boolean = false,
+  ): List<RcFiredClick> {
+    requireValidPointer(pointer)
+    return withDeadlineDeliveredAt(advanceClockTo(timeMillis)) {
+      walkHeldPath(pointer = pointer) { node, index, _ ->
         val point = node.localPointOrNull(modifierIndex = index, x = x, y = y)
         node.modifiers[index]
           .machine
           .onMove(
             inBounds = point != null && node.isInside(index, point),
             consumed = consumed,
+            pointer = pointer,
           )
       }
     }
+  }
 
   /**
-   * Ends the press. [consumerPosition] is the consumer's index in its component's modifier list
-   * (outer first): it blocks lower indexes and the ancestors. Nothing held: no clicks, no check.
+   * Ends the press of [pointer]. [consumerPosition] is the consumer's index in its component's
+   * modifier list (outer first): it blocks lower indexes and the ancestors. Nothing held: no
+   * clicks, no check.
    */
   fun up(
     timeMillis: Long,
     x: Float,
     y: Float,
+    pointer: Int,
     consumedAt: Any? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
   ): List<RcFiredClick> {
     requireValidConsumerPosition(consumerPosition)
-    if (pressPath.isNotEmpty()) requireConsumerOnPath(consumedAt = consumedAt)
-    val now = advanceClockTo(timeMillis)
-    val fired = FiredClicks()
-    refreshHeldModifiers()
-    var consumed = false
-    walkHeldPath(consumedAt = consumedAt, consumerPosition = consumerPosition) {
-      node,
-      index,
-      isConsumerMet ->
-      if (isConsumerMet) consumed = true
-      val machine = node.modifiers[index].machine
-      val result =
-        machine.onUp(
-          timeMillis = now,
-          point = node.localPointOrNull(modifierIndex = index, x = x, y = y),
-          consumed = consumed,
-          visible = node.isShown,
-        )
-      result.firedAt?.let {
-        fired += firedClick(node = node, index = index, at = it)
-        if (machine.type == RcClickActionType.LONG) longPressFired = true
-      }
-      if (result.consumes) consumed = true
+    requireValidPointer(pointer)
+    if (pressPath.any { it.hasPointer(pointer) }) {
+      requireConsumerOnPath(consumedAt = consumedAt, pointer = pointer)
     }
-    if (longPressFired) forgetFirstTapsOfHeldPath()
-    endPress(cancelled = false)
-    return fired.toList()
+    val now = advanceClockTo(timeMillis)
+    return withDeadlineDeliveredAt(now) { fired ->
+      var consumed = false
+      walkHeldPath(
+        pointer = pointer,
+        consumedAt = consumedAt,
+        consumerPosition = consumerPosition,
+      ) { node, index, isConsumerMet ->
+        if (isConsumerMet) consumed = true
+        val machine = node.modifiers[index].machine
+        val result =
+          machine.onUp(
+            timeMillis = now,
+            point = node.localPointOrNull(modifierIndex = index, x = x, y = y),
+            consumed = consumed,
+            visible = node.isShown,
+            pointer = pointer,
+          )
+        result.firedAt?.let { fired += firedClick(node = node, index = index, at = it) }
+        if (result.consumes) consumed = true
+      }
+      if (longPressFiredPointers and pointerBit(pointer) != 0) {
+        forgetFirstTapsOfHeldPath(pointerBit(pointer))
+      }
+      for (node in pressPath) node.removePointer(pointer)
+      pressPath.removeAll { it.pointers == 0 }
+    }
   }
 
-  /** The platform took the pointer away: every press on the path ends without a click. */
+  /** The platform took every pointer away: every press ends without a click. */
   fun cancel(timeMillis: Long): List<RcFiredClick> =
-    withDeadlineDeliveredAt(advanceClockTo(timeMillis)) { endPress(cancelled = true) }
+    withDeadlineDeliveredAt(advanceClockTo(timeMillis)) { endPress() }
 
   /** Delivers the deadline requested by [wakeAtMillis]; returns nothing when none is due. */
   fun onDeadline(timeMillis: Long): List<RcFiredClick> =
@@ -309,14 +342,18 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
     return lastEventMillis
   }
 
-  /** The consumer, when there is one, is on the held path, or on it joined with [joinedWith]. */
+  /**
+   * The consumer, when there is one, is on [pointer]'s held path, or on it joined with
+   * [joinedWith].
+   */
   private fun requireConsumerOnPath(
     consumedAt: Any?,
+    pointer: Int,
     joinedWith: List<RcClickTarget> = emptyList(),
   ) {
     require(
       consumedAt == null ||
-        pressPath.any { it.key == consumedAt } ||
+        pressPath.any { it.key == consumedAt && it.hasPointer(pointer) } ||
         joinedWith.any { it.key == consumedAt },
     ) {
       "The consumer $consumedAt is not on the held path"
@@ -324,21 +361,23 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
   }
 
   /**
-   * Adds [hitPath] to the held path as `HitPathTracker.java:268-299` does: a node already below its
-   * parent stays, a new one goes right after its parent.
+   * Adds [hitPath] to the held path for [pointer] as `HitPathTracker.java:268-299` does: a node
+   * already below its parent stays, a new one goes right after its parent.
    */
-  private fun join(hitPath: List<RcClickTarget>) {
+  private fun join(hitPath: List<RcClickTarget>, pointer: Int) {
     var parent: PressedNode? = null
     for (target in hitPath) {
       val key = target.key
       val held = pressPath.firstOrNull {
         it.parent === parent && it.key == key // lint-ok: R15 a hit path has a few nodes
       }
-      parent =
+      val node =
         held
           ?: PressedNode(key = key, target = target, parent = parent).also {
             pressPath.add(pressPath.indexOf(parent) + 1, it) // lint-ok: R15 a few held nodes
           }
+      node.addPointer(pointer)
+      parent = node
     }
   }
 
@@ -351,7 +390,9 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
     for (node in pressPath) node.refreshModifiers()
   }
 
-  /** Delivers the due deadline, then runs [event], which may add to the clicks it returns. */
+  /**
+   * Delivers the due deadlines of every pointer, then runs [event], which may add to the clicks.
+   */
   private inline fun withDeadlineDeliveredAt(
     timeMillis: Long,
     event: (FiredClicks) -> Unit,
@@ -371,21 +412,19 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
   private fun deliverDeadline(timeMillis: Long, fired: FiredClicks) {
     val wakeAt = earliestWake()
     if (wakeAt == null || timeMillis < wakeAt) return
-    var isLongPressFiredNow = false
+    var pointers = 0
     for (node in heldPathInPaintOrder()) {
       node.modifiers.indices.forEach { index ->
-        val downPoint =
-          node.modifiers[index].machine.onDeadline(timeMillis = timeMillis, visible = node.isShown)
+        val machine = node.modifiers[index].machine
+        val downPoint = machine.onDeadline(timeMillis = timeMillis, visible = node.isShown)
         if (downPoint != null) {
           fired += firedClick(node = node, index = index, at = downPoint)
-          isLongPressFiredNow = true
+          machine.pointer?.let { pointers = pointers or pointerBit(it) }
         }
       }
     }
-    if (isLongPressFiredNow) {
-      longPressFired = true
-      forgetFirstTapsOfHeldPath()
-    }
+    longPressFiredPointers = longPressFiredPointers or pointers
+    forgetFirstTapsOfHeldPath(pointers)
   }
 
   /** The held nodes parent first, a parent's children in its `paintOrderChildren` order. */
@@ -411,34 +450,40 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
   }
 
   /**
-   * A fired long press ends the first tap of each DOUBLE on its path, so the next tap is not the
-   * second half of a double: Compose's `TapGestureDetector.kt:147-151, :206-210` (AndroidX has no
-   * such rule). Taps elsewhere keep their pairing. Called once per walk, after it.
+   * A fired long press ends the first tap of each DOUBLE on its pointer's path, so the next tap is
+   * not the second half of a double (Compose `TapGestureDetector.kt:147-151, :206-210`; AndroidX
+   * has no such rule). One pass over the nodes of the [pointers] bitmask; taps elsewhere stay.
    */
-  private fun forgetFirstTapsOfHeldPath() {
-    for (node in pressPath) node.modifiers.forEach { it.machine.forgetFirstTap() }
+  private fun forgetFirstTapsOfHeldPath(pointers: Int) {
+    if (pointers == 0) return
+    for (node in pressPath) {
+      if (node.pointers and pointers != 0) node.modifiers.forEach { it.machine.forgetFirstTap() }
+    }
   }
 
-  /** Ends the press; [cancelled] ends each machine's press without a click. */
-  private fun endPress(cancelled: Boolean) {
-    if (cancelled) {
-      pressPath.forEach { node -> node.modifiers.forEach { it.machine.cancelPress() } }
-    }
+  /** Ends every pointer's press without a click. */
+  private fun endPress() {
+    pressPath.forEach { node -> node.modifiers.forEach { it.machine.cancelPress() } }
     pressPath.clear()
   }
 
   /**
-   * Visits each click modifier of the held path, deepest node and last modifier first.
-   * `isConsumerMet`: bubbling met the consumer first (`PointerInputRouter.java:308`).
+   * Visits each click modifier on [pointer]'s path of the held path, deepest node and last modifier
+   * first (`PointerInputRouter.java:189-205`). `isConsumerMet`: bubbling met the consumer first
+   * (`PointerInputRouter.java:308`).
    */
   private inline fun walkHeldPath(
+    pointer: Int,
     consumedAt: Any? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
     visit: (node: PressedNode, modifierIndex: Int, isConsumerMet: Boolean) -> Unit,
   ) {
-    val consumerPathIndex = pressPath.indexOfFirst { consumedAt != null && it.key == consumedAt }
+    val consumerPathIndex = pressPath.indexOfFirst {
+      consumedAt != null && it.key == consumedAt && it.hasPointer(pointer)
+    }
     for (pathIndex in pressPath.indices.reversed()) {
       val node = pressPath[pathIndex]
+      if (!node.hasPointer(pointer)) continue
       for (modifierIndex in node.modifiers.indices.reversed()) {
         val isConsumerMet =
           consumerPathIndex >= 0 &&
@@ -491,6 +536,20 @@ internal class RcPointerRouter(private var root: RcClickTarget) {
   private class PressedNode(val key: Any, val target: RcClickTarget, val parent: PressedNode?) {
     var modifiers: List<RcClickModifier> = target.modifiers.toList()
       private set
+
+    /** The pointers whose hit path holds this node, as [pointerBit]s. */
+    var pointers = 0
+      private set
+
+    fun hasPointer(pointer: Int): Boolean = pointers and pointerBit(pointer) != 0
+
+    fun addPointer(pointer: Int) {
+      pointers = pointers or pointerBit(pointer)
+    }
+
+    fun removePointer(pointer: Int) {
+      pointers = pointers and pointerBit(pointer).inv()
+    }
 
     /**
      * Hidden or dropped components run no action and wait

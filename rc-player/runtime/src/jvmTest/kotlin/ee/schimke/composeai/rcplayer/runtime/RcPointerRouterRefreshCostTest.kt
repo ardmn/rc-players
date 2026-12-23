@@ -20,11 +20,16 @@ class RcPointerRouterRefreshCostTest {
         },
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(modifiers))
-    router.down(timeMillis = PLAYER_UPTIME_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = PLAYER_UPTIME_MILLIS, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val copiesAtTheDown = modifiers.copies
 
     repeat(MOVE_COUNT) {
-      router.move(timeMillis = PLAYER_UPTIME_MILLIS + it + 1, x = INSIDE_X, y = INSIDE_Y)
+      router.move(
+        timeMillis = PLAYER_UPTIME_MILLIS + it + 1,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+      )
     }
 
     assertEquals(copiesAtTheDown, modifiers.copies)
@@ -35,12 +40,17 @@ class RcPointerRouterRefreshCostTest {
     val modifiers = CopyCountingList(singles(MODIFIER_COUNT))
     val target = ReadCountingTarget(modifiers)
     val router = RcPointerRouter(target)
-    router.down(timeMillis = PLAYER_UPTIME_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = PLAYER_UPTIME_MILLIS, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val listReadsAtTheDown = target.listReads
     val elementReadsAtTheDown = modifiers.elementReads
 
     repeat(MOVE_COUNT) {
-      router.move(timeMillis = PLAYER_UPTIME_MILLIS + it + 1, x = INSIDE_X, y = INSIDE_Y)
+      router.move(
+        timeMillis = PLAYER_UPTIME_MILLIS + it + 1,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+      )
     }
 
     assertEquals(MOVE_COUNT, target.listReads - listReadsAtTheDown)

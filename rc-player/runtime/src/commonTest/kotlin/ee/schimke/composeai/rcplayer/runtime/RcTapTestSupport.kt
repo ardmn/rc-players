@@ -190,7 +190,7 @@ internal class TapFlow(
     actions[nodeKey to name] = action
   }
 
-  /** [pointer] is the finger, 0..31; the router takes it from the per-pointer patch (P0b). */
+  /** [pointer] is the finger, 0..31. */
   fun down(
     timeMillis: Long,
     x: Float = INSIDE_X,
@@ -205,6 +205,7 @@ internal class TapFlow(
         timeMillis = timeMillis,
         x = x,
         y = y,
+        pointer = pointer,
         consumedAt = consumedAt,
         consumerPosition = consumerPosition,
       )
@@ -214,7 +215,9 @@ internal class TapFlow(
 
   fun move(timeMillis: Long, x: Float, y: Float, consumed: Boolean = false, pointer: Int = 0) {
     deliverWakeBefore(timeMillis)
-    run(router.move(timeMillis = timeMillis, x = x, y = y, consumed = consumed))
+    run(
+      router.move(timeMillis = timeMillis, x = x, y = y, pointer = pointer, consumed = consumed),
+    )
   }
 
   fun up(
@@ -231,6 +234,7 @@ internal class TapFlow(
         timeMillis = timeMillis,
         x = x,
         y = y,
+        pointer = pointer,
         consumedAt = consumedAt,
         consumerPosition = consumerPosition,
       ),

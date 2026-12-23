@@ -810,8 +810,8 @@ class RcPointerRouterTest {
         document(node("box", boxFrame(), modifier(RcClickActionType.SINGLE, "single"))),
       )
 
-    val down = router.down(t0, INSIDE_X, INSIDE_Y)
-    val up = router.up(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    val down = router.down(t0, INSIDE_X, INSIDE_Y, pointer = 0)
+    val up = router.up(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 0)
 
     assertTrue(down.isClaimed)
     assertEquals(emptyList(), down.fired.map(::describe))
@@ -828,10 +828,10 @@ class RcPointerRouterTest {
         androidxDefaultConfig,
         document(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long"))),
       )
-    router.down(t0, INSIDE_X, INSIDE_Y)
+    router.down(t0, INSIDE_X, INSIDE_Y, pointer = 0)
 
     val atDeadline = router.onDeadline(t0 + LONG_PRESS_TIMEOUT_MILLIS)
-    val onRelease = router.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    val onRelease = router.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 0)
 
     assertEquals(
       listOf(FiredClickShape("box", "long", RcClickActionType.LONG, INSIDE_X, INSIDE_Y)),

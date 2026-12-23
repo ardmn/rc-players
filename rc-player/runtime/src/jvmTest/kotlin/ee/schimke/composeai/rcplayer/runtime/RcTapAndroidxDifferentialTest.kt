@@ -455,6 +455,7 @@ class RcTapAndroidxDifferentialTest {
                     timeMillis = step.timeMillis,
                     x = step.x,
                     y = step.y,
+                    pointer = step.pointer,
                     consumedAt = consumedAt,
                     consumerPosition = consumerPosition,
                   )
@@ -466,6 +467,7 @@ class RcTapAndroidxDifferentialTest {
                   timeMillis = step.timeMillis,
                   x = step.x,
                   y = step.y,
+                  pointer = step.pointer,
                   consumed = consumerKey != null && consumerKey in heldKeys[step.pointer].orEmpty(),
                 )
               RcAndroidxClickOracle.UP ->
@@ -474,6 +476,7 @@ class RcTapAndroidxDifferentialTest {
                     timeMillis = step.timeMillis,
                     x = step.x,
                     y = step.y,
+                    pointer = step.pointer,
                     consumedAt = consumerKey?.takeIf { it in heldKeys[step.pointer].orEmpty() },
                     consumerPosition = consumerPosition,
                   )

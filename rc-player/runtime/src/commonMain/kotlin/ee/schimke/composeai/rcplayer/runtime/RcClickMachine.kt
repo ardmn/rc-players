@@ -77,16 +77,26 @@ internal class RcClickMachine(val type: RcClickActionType, private val config: R
   var wakeAtMillis: Long? = null
     private set
 
+  /** The pointer that pressed, or null when not pressed. */
+  val pointer: Int?
+    get() = press?.pointer
+
   /**
-   * Starts a press unless [consumed] or pressed; CLICK has no pressed guard
+   * Starts a press by [pointer] unless [consumed] or pressed; CLICK has no pressed guard
    * (`MultiClickModifierOperation2.java:375-377` against `ClickModifierOperation2.java:207-211`).
    */
-  fun onDown(timeMillis: Long, point: RcLocalPoint, consumed: Boolean): Boolean {
+  fun onDown(timeMillis: Long, point: RcLocalPoint, consumed: Boolean, pointer: Int): Boolean {
     if (consumed || (isPressed && type != RcClickActionType.CLICK)) return false
     val isSecondTap =
       type == RcClickActionType.DOUBLE &&
         firstTap?.pairsWith(downTimeMillis = timeMillis, point = point) == true
-    press = Press(downTimeMillis = timeMillis, downPoint = point, isSecondTap = isSecondTap)
+    press =
+      Press(
+        downTimeMillis = timeMillis,
+        downPoint = point,
+        isSecondTap = isSecondTap,
+        pointer = pointer,
+      )
     if (type == RcClickActionType.LONG) {
       // A sum that overflows wraps below the down time: no press reaches that deadline.
       wakeAtMillis =
@@ -101,17 +111,19 @@ internal class RcClickMachine(val type: RcClickActionType, private val config: R
   }
 
   /**
-   * Ends the press (`MultiClickModifierOperation2.java:408-457, :546-562`); no click if [consumed]
-   * or not [visible]. A due long press fires here, in the up's walk (`:426-431`), unless hidden; a
-   * null [point] (component gone) clicks nothing.
+   * Ends the press (`MultiClickModifierOperation2.java:408-457`); no click if [consumed] or not
+   * [visible]; a LONG up only consumes. Only the pressing pointer ends a SINGLE, LONG or DOUBLE
+   * (`:415`), any a CLICK. A null [point] (component gone) clicks nothing.
    */
   fun onUp(
     timeMillis: Long,
     point: RcLocalPoint?,
     consumed: Boolean,
     visible: Boolean,
+    pointer: Int,
   ): RcClickStep {
     val current = press ?: return NOTHING
+    if (type != RcClickActionType.CLICK && current.pointer != pointer) return NOTHING
     val isLongPressDue = wakeAtMillis != null && current.isLongPressDue(timeMillis)
     press = null
     wakeAtMillis = null
@@ -119,8 +131,7 @@ internal class RcClickMachine(val type: RcClickActionType, private val config: R
     return when (type) {
       RcClickActionType.SINGLE,
       RcClickActionType.CLICK -> clickAt(clickPoint)
-      RcClickActionType.LONG ->
-        upOfLongPress(press = current, isLongPressDue = isLongPressDue, visible = visible)
+      RcClickActionType.LONG -> upOfLongPress(press = current, isLongPressDue = isLongPressDue)
       RcClickActionType.DOUBLE ->
         if (current.isSecondTap) {
           firstTap = null
@@ -133,13 +144,15 @@ internal class RcClickMachine(val type: RcClickActionType, private val config: R
   }
 
   /**
-   * A move that leaves the frame or that something consumed cancels the press
-   * (`MultiClickModifierOperation2.java:350-355`), unless its long press already fired: that one is
-   * finished and still swallows the up, whatever the pointer does next.
+   * Cancels the press on a [consumed] move of any pointer (`MultiClickModifierOperation2.java:330`)
+   * or a move of its own pointer out of the frame (`:351`; any pointer for a CLICK), unless its
+   * long press already fired.
    */
-  fun onMove(inBounds: Boolean, consumed: Boolean) {
+  fun onMove(inBounds: Boolean, consumed: Boolean, pointer: Int) {
     if (press?.longPressPerformed == true) return
-    if (consumed || !inBounds) cancelPress()
+    if (consumed || (!inBounds && (type == RcClickActionType.CLICK || press?.pointer == pointer))) {
+      cancelPress()
+    }
   }
 
   /**
@@ -169,12 +182,8 @@ internal class RcClickMachine(val type: RcClickActionType, private val config: R
     return current.downPoint
   }
 
-  private fun upOfLongPress(press: Press, isLongPressDue: Boolean, visible: Boolean) =
-    when {
-      press.longPressPerformed -> RcClickStep(consumes = true)
-      isLongPressDue -> RcClickStep(consumes = true, firedAt = press.downPoint.takeIf { visible })
-      else -> NOTHING
-    }
+  private fun upOfLongPress(press: Press, isLongPressDue: Boolean) =
+    if (press.longPressPerformed || isLongPressDue) RcClickStep(consumes = true) else NOTHING
 
   private fun clickAt(point: RcLocalPoint?) =
     if (point == null) NOTHING else RcClickStep(consumes = true, firedAt = point)
@@ -183,6 +192,7 @@ internal class RcClickMachine(val type: RcClickActionType, private val config: R
     val downTimeMillis: Long,
     val downPoint: RcLocalPoint,
     val isSecondTap: Boolean,
+    val pointer: Int,
     var longPressPerformed: Boolean = false,
   ) {
     /** The elapsed time reaches the timeout (`MultiClickModifierOperation2.java:476-478`). */

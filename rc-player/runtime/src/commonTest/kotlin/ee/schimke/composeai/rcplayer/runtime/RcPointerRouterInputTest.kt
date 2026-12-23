@@ -46,33 +46,17 @@ class RcPointerRouterInputTest {
         androidxDefaultConfig,
         document(node("box", boxFrame(), modifier(RcClickActionType.CLICK, "click"))),
       )
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
-
-    val second =
-      router.down(timeMillis = t0 + 1, x = OUTSIDE_EVERY_BOX_PX, y = OUTSIDE_EVERY_BOX_PX)
-
-    assertFalse(second.isClaimed)
-  }
-
-  @Test
-  fun aDownWhoseConsumerIsOnTheHeldPathAndNotOnItsOwnHitPathIsAccepted() {
-    val router =
-      routerOn(
-        androidxDefaultConfig,
-        document(node("box", boxFrame(), modifier(RcClickActionType.CLICK, "click"))),
-      )
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     val second =
       router.down(
         timeMillis = t0 + 1,
         x = OUTSIDE_EVERY_BOX_PX,
         y = OUTSIDE_EVERY_BOX_PX,
-        consumedAt = "box",
-        consumerPosition = 0,
+        pointer = 1,
       )
 
-    assertEquals(emptyList(), second.fired)
+    assertFalse(second.isClaimed)
   }
 
   @Test
@@ -237,10 +221,16 @@ class RcPointerRouterInputTest {
         androidxDefaultConfig,
         document(node("box", boxFrame(), modifier(RcClickActionType.SINGLE, "single"))),
       )
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     assertFailsWith<IllegalArgumentException> {
-      router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y, consumedAt = "ghost")
+      router.up(
+        timeMillis = t0 + TAP_HOLD_MILLIS,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+        consumedAt = "ghost",
+      )
     }
   }
 
@@ -253,7 +243,7 @@ class RcPointerRouterInputTest {
       )
 
     assertFailsWith<IllegalArgumentException> {
-      router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, consumedAt = "ghost")
+      router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0, consumedAt = "ghost")
     }
   }
 
