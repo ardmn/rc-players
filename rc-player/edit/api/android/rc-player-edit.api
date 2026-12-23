@@ -164,6 +164,7 @@ public final class ee/schimke/composeai/rcplayer/edit/RcGraphicsLayerImagesKt {
 
 public final class ee/schimke/composeai/rcplayer/edit/RcHardcodeComponentSizesKt {
 	public static final fun hardcodeComponentSizes (Lee/schimke/composeai/rcplayer/protocol/RcDocument;FF)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public static final fun hardcodeLayoutSizes (Lee/schimke/composeai/rcplayer/protocol/RcDocument;FF)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcHardcodeDensityKt {

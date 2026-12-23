@@ -433,6 +433,25 @@ internal fun RcOperation.mentionedValues(): Set<Int>? {
 }
 
 /**
+ * The ids this operation's floats name: every aligned or unaligned 4-byte NaN box, if it encodes.
+ */
+internal fun RcOperation.namedFloats(): Set<Int>? {
+  if (this is RcTextData || this is RcRemark || this is RcIdMap) return emptySet()
+  if (this is RcBitmapData || this is RcFontData || this is RcSoundData || this is RcBinaryData)
+    return emptySet()
+  val bytes =
+    runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
+      .getOrNull() ?: return null
+  return buildSet {
+    for (offset in 0..bytes.size - 4) {
+      var word = 0
+      for (i in 0 until 4) word = (word shl 8) or (bytes[offset + i].toInt() and 0xff)
+      RcFloatWord(word).referencedId?.let(::add)
+    }
+  }
+}
+
+/**
  * Operations known to only read the ids they mention (beyond any they define themselves): layout,
  * modifiers other than scroll, drawing, and the definitions and producers whose operands they read.
  * Deliberately absent: every action, scroll, touch, text inputs, loops, particles, impulses,
