@@ -196,7 +196,7 @@ composeAiMavenPublishing {
     artifactId = "rc-player-compose",
     displayName = "Remote Compose Player — Compose Multiplatform",
     description =
-      "RcComposePlayer, a Compose Multiplatform renderer for Remote Compose (.rc) documents on Android, JVM, wasmJs, iOS and macOS.",
+      "RcComposePlayer, a Compose Multiplatform renderer for Remote Compose (.rc) documents on Android, JVM, wasmJs and iOS.",
   )
 }
 
