@@ -48,7 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
@@ -180,11 +179,15 @@ import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -227,6 +230,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
@@ -1303,8 +1307,15 @@ internal fun RcComposePlayerResolved(
     state.rootContentDescription?.let { description ->
       modifier.semantics { contentDescription = description }
     } ?: modifier
+  val textInputSession = rcTextInputSession(prepared, state) { invalidationVersion += 1 }
+  val textInputModifier =
+    // An embedded document's inputs share the focus of the player they are in, whose touches end
+    // their editing too.
+    if (textInputSession == null || LocalRcEmbeddedDepth.current > 0) Modifier
+    else Modifier.rcTextInputDismiss(textInputSession.focus, LocalFocusManager.current)
   val interactiveModifier =
     semanticsModifier
+      .then(textInputModifier)
       .then(
         RcTouchPositionElement(
           state = state,
@@ -1452,6 +1463,10 @@ internal fun RcComposePlayerResolved(
           LocalRcExtensionSessions provides extensionSessions,
           LocalRcEmbeddedHost provides embeddedHost,
           LocalRcHostMinimum provides hostMinimum,
+          LocalRcTextInputSession provides textInputSession,
+          LocalRcTextInputFocus provides textInputSession?.focus,
+          // A document embedded in an input is not part of it.
+          LocalRcTextInputScope provides null,
         ) {
           // The root sits at the window's origin at its own size. A root smaller than the window's
           // minimum — one still animating toward a resize, or one the document sizes below the
@@ -2178,9 +2193,18 @@ private fun RenderLayoutNodeContent(
               )
           }
         }
-        is RcLayoutNode.Box ->
+        is RcLayoutNode.Box -> {
+          val textInput =
+            rcTextInputScope(
+              node.componentId,
+              node.modifiers.accessibility,
+              declined = LocalRcClicksDeclined.current,
+            )
+          val boxModifier =
+            if (textInput == null) effectiveModifier
+            else effectiveModifier.rcTextInputTarget(textInput)
           Box(
-            effectiveModifier.applyComponentModifiers(
+            boxModifier.applyComponentModifiers(
               node.modifiers,
               state,
               geometryIds,
@@ -2190,6 +2214,7 @@ private fun RenderLayoutNodeContent(
               images,
               theme,
               nodeModulateAlphaLayer,
+              appliesSemantics = textInput == null,
             ),
             contentAlignment =
               boxAlignment(
@@ -2197,16 +2222,22 @@ private fun RenderLayoutNodeContent(
                 node.operation.verticalPositioning,
               ),
           ) {
-            node.content?.let { content ->
-              RenderLayoutNode(
-                content,
-                state = state,
-                textMeasurer = textMeasurer,
-                images = images,
-                theme = theme,
-              )
+            @Composable
+            fun BoxContent() {
+              node.content?.let { content ->
+                RenderLayoutNode(
+                  content,
+                  state = state,
+                  textMeasurer = textMeasurer,
+                  images = images,
+                  theme = theme,
+                )
+              }
             }
+            if (textInput == null) BoxContent()
+            else CompositionLocalProvider(LocalRcTextInputScope provides textInput) { BoxContent() }
           }
+        }
         is RcLayoutNode.Row ->
           if (compositionalMeasure) {
             RcCompositionalLinearLayout(
@@ -2695,8 +2726,11 @@ private fun RenderLayoutNodeContent(
           val operation = node.operation
           val fontWeight = rcFontWeight(state.resolve(operation.fontWeight))
           val italic = isWireItalic(operation.fontStyle)
-          val lines = remember { RcTextLines() }
-          BasicText(
+          val textInput = rcTextInputOf(operation.textId)
+          // A field lays its text out by itself: the lines of the text it took over from are over.
+          val lines = remember(textInput == null) { RcTextLines() }
+          RcTextOrInput(
+            textInput,
             text = state.text(operation.textId).orEmpty(),
             modifier =
               effectiveModifier
@@ -2793,7 +2827,8 @@ private fun RenderLayoutNodeContent(
             )
           val variations = fontSettings.withoutFeatures()
           val fontFeatures = fontFeatureSettings(fontSettings)
-          val lines = remember { RcTextLines() }
+          val textInput = rcTextInputOf(node.operation.textId)
+          val lines = remember(textInput == null) { RcTextLines() }
           val text = state.text(node.operation.textId).orEmpty()
           val overflow = properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)
           val maxLines = androidXMaxLines(overflow, properties.intProperty(11, Int.MAX_VALUE))
@@ -2814,7 +2849,8 @@ private fun RenderLayoutNodeContent(
                 )
               }
             } else null
-          BasicText(
+          RcTextOrInput(
+            textInput,
             text = text,
             modifier =
               effectiveModifier
@@ -4276,6 +4312,7 @@ private fun Modifier.applyComponentModifiers(
   images: MutableMap<Int, ImageBitmap>,
   theme: Int,
   modulateAlphaLayer: RcModulateAlphaLayer?,
+  appliesSemantics: Boolean = true,
 ): Modifier {
   val density = androidx.compose.ui.platform.LocalDensity.current
   val offscreenTargets = LocalRcOffscreenTargets.current
@@ -4683,14 +4720,15 @@ private fun Modifier.applyComponentModifiers(
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
-  modifiers.accessibility.forEach { semantics ->
-    result =
-      result.applyAccessibilitySemantics(
-        semantics,
-        state,
-        hasClickAction = modifiers.clicks.isNotEmpty(),
-      )
-  }
+  if (appliesSemantics)
+    modifiers.accessibility.forEach { semantics ->
+      result =
+        result.applyAccessibilitySemantics(
+          semantics,
+          state,
+          hasClickAction = modifiers.clicks.isNotEmpty(),
+        )
+    }
   return result
 }
 
@@ -5627,19 +5665,19 @@ private fun Modifier.applyAndroidXScroll(
       ScrollableDefaults.flingBehavior()
     }
 
+  val canScroll = remember(scrollState) { { scrollState.maxValue in 1 until Int.MAX_VALUE } }
   val connection =
-    remember(scrollState, operation.direction) {
-      RcScrollBoundaryConnection(operation.direction) {
-        scrollState.maxValue in 1 until Int.MAX_VALUE
-      }
+    remember(canScroll, operation.direction) {
+      RcScrollBoundaryConnection(operation.direction, canScroll)
     }
   val isVertical = operation.direction == RcScrollModifier.VERTICAL
   val boundary = nestedScroll(connection).boundInfiniteScrollAxis(isVertical)
+  val content = RcScrollContentElement(canScroll)
   val scrolled =
     if (isVertical) {
-      boundary.verticalScroll(scrollState, flingBehavior = flingBehavior)
+      boundary.verticalScroll(scrollState, flingBehavior = flingBehavior).then(content)
     } else {
-      boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior)
+      boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior).then(content)
     }
   if (scrollOffsets == null) return scrolled
   // The offset the children are drawn under, published so the tree reader can take it back out of
@@ -5694,6 +5732,48 @@ internal class RcScrollBoundaryConnection(
     if (!canScroll()) Velocity.Zero
     else if (direction == RcScrollModifier.VERTICAL) Velocity(0f, available.y)
     else Velocity(available.x, 0f)
+}
+
+/**
+ * On the content of a scrollable container that [canScroll]: what is asked to be brought into view,
+ * such as an input being edited, ends where the content does.
+ *
+ * Compose scrolls towards a place past the end until it is told that a scroll got no further, which
+ * it never is by a [RcScrollBoundaryConnection]: it would go on for ever, on every frame.
+ */
+internal data class RcScrollContentElement(private val canScroll: () -> Boolean) :
+  ModifierNodeElement<RcScrollContentNode>() {
+  override fun create() = RcScrollContentNode(canScroll)
+
+  override fun update(node: RcScrollContentNode) {
+    node.canScroll = canScroll
+  }
+}
+
+internal class RcScrollContentNode(var canScroll: () -> Boolean) :
+  Modifier.Node(), BringIntoViewModifierNode {
+  override suspend fun bringIntoView(
+    childCoordinates: LayoutCoordinates,
+    boundsProvider: () -> Rect?,
+  ) {
+    bringIntoView {
+      if (!isAttached || !childCoordinates.isAttached) null
+      else boundsProvider()?.let { inContent(it, childCoordinates) }
+    }
+  }
+
+  private fun inContent(bounds: Rect, child: LayoutCoordinates): Rect {
+    val content = requireLayoutCoordinates()
+    val wanted = bounds.translate(content.localBoundingBoxOf(child, clipBounds = false).topLeft)
+    if (!canScroll()) return wanted
+    val (width, height) = content.size.toSize()
+    return Rect(
+      left = wanted.left.coerceIn(0f, width),
+      top = wanted.top.coerceIn(0f, height),
+      right = wanted.right.coerceIn(0f, width),
+      bottom = wanted.bottom.coerceIn(0f, height),
+    )
+  }
 }
 
 /** Stop modes whose release settles on a stop other than where the fling leaves the value. */

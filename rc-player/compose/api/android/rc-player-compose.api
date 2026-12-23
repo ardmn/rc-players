@@ -98,9 +98,11 @@ public final class ee/schimke/composeai/rcplayer/compose/RcComposeSupportKt {
 	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;Z)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
 	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
 	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static final fun composeSupportReport (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;Z)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
 	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
 	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
 	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
+	public static synthetic fun composeSupportReport$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcOperationProfile;Ljava/util/Set;ZLjava/util/Set;Ljava/util/Set;ZILjava/lang/Object;)Lee/schimke/composeai/rcplayer/compose/RcComposeSupportReport;
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcComposeSupportReport {
@@ -1129,6 +1131,14 @@ public final class ee/schimke/composeai/rcplayer/compose/RcSpannableString {
 public final class ee/schimke/composeai/rcplayer/compose/RcStreamPlayerKt {
 	public static final fun RcStreamPlayer (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;ILee/schimke/composeai/rcplayer/editstream/RcStreamReceiver;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;III)V
 	public static final fun RcStreamPlayer (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcVersionTransition;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;ILee/schimke/composeai/rcplayer/editstream/RcStreamReceiver;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;III)V
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/compose/RcTextInputHost {
+	public abstract fun onTextChanged (Ljava/lang/String;Ljava/lang/String;Z)V
+}
+
+public final class ee/schimke/composeai/rcplayer/compose/RcTextInputKt {
+	public static final fun getLocalRcTextInputHost ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcTextRun {

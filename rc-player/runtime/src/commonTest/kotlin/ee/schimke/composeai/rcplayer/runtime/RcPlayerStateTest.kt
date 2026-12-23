@@ -556,6 +556,50 @@ class RcPlayerStateTest {
   }
 
   @Test
+  fun aHostWritesWhatWasTypedBeforeTheActionsOfAnInputReadIt() {
+    val events = mutableListOf<RcPlayerEvent>()
+    val area =
+      RcClickArea(
+        55,
+        10,
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(20f),
+        RcFloatWord.literal(20f),
+        11,
+      )
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(RcTextData(10, "send"), RcTextData(11, ""), area),
+        ),
+        eventSink = events::add,
+      )
+    val send =
+      listOf(
+        RcLinkedNode.Operation(RcHostNamedAction(10, RcHostNamedActionValue.TextValue(11))),
+      )
+    var typed = 0
+    state.onBeforeActions = { state.setText(11, "typed ${++typed}") }
+
+    state.executeClick(RcClickActionBlock(send))
+    state.executeTouch(RcTouchActionBlock(RcTouchActionType.UP, send))
+    state.executeClickArea(area)
+    state.executeRunAction(send)
+
+    assertEquals(
+      listOf(
+        RcPlayerEvent.HostNamedAction("send", RcHostActionValue.TextValue("typed 1")),
+        RcPlayerEvent.HostNamedAction("send", RcHostActionValue.TextValue("typed 2")),
+        RcPlayerEvent.HostActionMetadata(55, "typed 3"),
+      ),
+      events,
+    )
+    assertEquals(3, typed, "painting is not an input")
+  }
+
+  @Test
   fun multiClickActionsDispatchInWireOrderAndInvalidate() {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0

@@ -435,8 +435,9 @@ internal fun RcOperation.mentionedValues(): Set<Int>? {
 /**
  * Operations known to only read the ids they mention (beyond any they define themselves): layout,
  * modifiers other than scroll, drawing, and the definitions and producers whose operands they read.
- * Deliberately absent: every action, scroll, touch, loops, particles, impulses, functions, macros,
- * named variables — anything that can write an id it mentions or hand it to a host.
+ * Deliberately absent: every action, scroll, touch, text inputs, loops, particles, impulses,
+ * functions, macros, named variables — anything that can write an id it mentions or hand it to a
+ * host.
  */
 internal val READ_ONLY_OPCODES: Set<Int> =
   setOf(
@@ -445,7 +446,6 @@ internal val READ_ONLY_OPCODES: Set<Int> =
     RcOpcodes.COMPONENT_START,
     RcOpcodes.LAYOUT_ROOT,
     RcOpcodes.LAYOUT_BOX,
-    RcOpcodes.LAYOUT_TEXT_INPUT,
     RcOpcodes.LAYOUT_CANVAS,
     RcOpcodes.LAYOUT_CANVAS_CONTENT,
     RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN,

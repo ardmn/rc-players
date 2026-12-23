@@ -272,9 +272,9 @@ private fun inlineChild(
     }
   }
 
-  // Keep forward-mapped child writes isolated from the parent: if any child action or nested
-  // mapping writes to a forward-mapped variable, aliasing it to parentLocalId would leak writes
-  // back into parent state. Leave such children un-inlined.
+  // Keep forward-mapped child writes isolated from the parent: if any child action, text input or
+  // nested mapping writes to a forward-mapped variable, aliasing it to parentLocalId would leak
+  // writes back into parent state. Leave such children un-inlined.
   if (mappedChildVarIds.isNotEmpty()) {
     val writtenChildIds = childWrittenVariableIds(child.operations)
     if (mappedChildVarIds.keys.any { (it and INLINE_ID_MASK) in writtenChildIds }) {
@@ -476,6 +476,7 @@ private fun childWrittenVariableIds(operations: List<RcOperation>): Set<Int> {
       is RcValueIntegerExpressionChangeAction ->
         written += (op.targetValueId and INLINE_ID_MASK.toLong()).toInt()
       is RcTouchExpression -> written += (op.id and INLINE_ID_MASK)
+      is RcTextInputLayout -> written += (op.textId and INLINE_ID_MASK)
       is RcMapRcDocVariables ->
         if (op.mode != RcMapRcDocVariables.MAP_FORWARD) {
           written += (op.localId and INLINE_ID_MASK)

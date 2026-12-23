@@ -185,6 +185,9 @@ internal constructor(
    */
   internal val animatesLayout: Boolean = layout?.let(::rcAnimatesLayout) ?: false
 
+  /** The document's text inputs, looked for only by a player that edits them. */
+  internal val textInputs: RcTextInputs by lazy { RcTextInputs(document) }
+
   /** Components [RcFlatContainer] may lay out and draw itself: see [rcPlainComponents]. */
   internal val plainComponents: Set<Int> =
     rcPlainComponents(layout, document, touchExpressions.isNotEmpty(), capturesComponents)

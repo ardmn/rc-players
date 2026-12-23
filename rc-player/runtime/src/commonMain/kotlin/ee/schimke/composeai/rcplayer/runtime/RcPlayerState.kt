@@ -741,6 +741,13 @@ private constructor(
    */
   public var onValuesChanged: (() -> Unit)? = null
 
+  /**
+   * Called before the actions of a click, a touch or a click area run, however it was made (a
+   * screen reader's activation included): a host that edits the document's text writes what was
+   * typed first, so the actions send it. Null, the default, does nothing.
+   */
+  public var onBeforeActions: (() -> Unit)? = null
+
   /** Whether any of [changed], or anything computed from them, has been read outside painting. */
   private fun reachesLayout(changed: IntArray, count: Int): Boolean {
     val dependents =
@@ -2223,6 +2230,7 @@ private constructor(
   }
 
   public fun executeClickArea(area: RcClickArea) {
+    onBeforeActions?.invoke()
     eventSink(RcPlayerEvent.HostActionMetadata(area.id, text(area.metadataId).orEmpty()))
   }
 
@@ -2278,6 +2286,7 @@ private constructor(
     containerName: String,
   ): Unit =
     rcTrace(RcTraceCategory.INPUT, "rc:actions") {
+      if (source == ActionSource.Input) onBeforeActions?.invoke()
       executeActionsUnchecked(children, source, containerName)
     }
 

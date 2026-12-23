@@ -1,10 +1,12 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatList
@@ -29,6 +31,24 @@ public class RcComposePlayerController {
     onSubmit: (String, Map<String, String>) -> Unit,
   ) {
     inputComponents = rcInputComponents(inputDrafts, editable, onChange, onSubmit)
+  }
+
+  internal var textInputHost: RcTextInputHost? = null
+    private set
+
+  /**
+   * Makes the document's text inputs editable and reports their text: [onChange] gets the name of
+   * the string an input binds, as in [names], and its value, once when the document is first shown
+   * and then on every change. Configure before attaching a controller; without it inputs are drawn
+   * read-only.
+   */
+  public fun configureTextInput(onChange: (String, String) -> Unit) {
+    textInputHost = RcTextInputHost { name, value, edited ->
+      // Kept with the values the host sets: the text outlives the view (another theme, a new
+      // version of the document), and a value the host then sets is a change.
+      if (edited || name in values) store.set(name, RcNamedValue.Text(value))
+      onChange(name, value)
+    }
   }
 
   internal val values = mutableStateMapOf<String, RcNamedValue>()
@@ -326,6 +346,7 @@ private fun createRcComposeViewController(
     controller?.inputComponents
       ?: rcInputComponents(ee.schimke.composeai.rcplayer.runtime.RcInputDrafts())
   warnIfHighRefreshRatePlistEntryIsMissing()
+  val textInputHost = controller?.textInputHost
   val document = runCatching {
     decodeCmpDocument(bytes).also {
       it
@@ -334,6 +355,7 @@ private fun createRcComposeViewController(
           availableFontFamilies = typefaces.families,
           availableCustomComponents = inputs.names,
           allowExternalImagePlaceholders = imageLoader !== RcImageLoader.Empty,
+          editsTextInputs = textInputHost != null,
         )
         .requireRenderable(lenient)
     }
@@ -353,12 +375,12 @@ private fun createRcComposeViewController(
     configure = {
       this.opaque = opaque
       enforceStrictPlistSanityCheck = false
+      // Compose's way moves the whole view, and loses a field focused while the keyboard is open.
+      if (textInputHost != null) onFocusBehavior = OnFocusBehavior.DoNothing
     },
   ) {
-    CompositionLocalProvider(
-      LocalRcSoundHost provides soundHost,
-      LocalRcImageLoader provides imageLoader,
-    ) {
+    @Composable
+    fun Player() {
       RcComposePlayer(
         document,
         Modifier.fillMaxSize(),
@@ -368,6 +390,12 @@ private fun createRcComposeViewController(
         typefaces = typefaces,
         customComponents = inputs,
       )
+    }
+    CompositionLocalProvider(
+      LocalRcSoundHost provides soundHost,
+      LocalRcImageLoader provides imageLoader,
+    ) {
+      if (textInputHost == null) Player() else RcIosTextInputs(textInputHost) { Player() }
     }
   }
 }

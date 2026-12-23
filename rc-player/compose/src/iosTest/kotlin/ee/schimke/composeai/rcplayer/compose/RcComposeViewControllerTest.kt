@@ -201,6 +201,39 @@ class RcComposeViewControllerTest {
   }
 
   @Test
+  fun appleControllerKeepsWhatIsTypedWithTheHostsValues() {
+    val controller = RcComposePlayerController()
+    controller.attach(
+      declaring(
+        RcNamedVariable(id = 1, type = RcNamedVariable.STRING_TYPE, name = "input:first"),
+        RcNamedVariable(id = 2, type = RcNamedVariable.STRING_TYPE, name = "input:second"),
+      ),
+    )
+    val reported = mutableListOf<Pair<String, String>>()
+    controller.configureTextInput { name, value -> reported += name to value }
+    val host = assertNotNull(controller.textInputHost)
+
+    host.onTextChanged("input:first", "the document's", edited = false)
+    host.onTextChanged("input:second", "typed", edited = true)
+    assertEquals(
+      mapOf<String, RcNamedValue>("input:second" to RcNamedValue.Text("typed")),
+      controller.values.toMap(),
+    )
+
+    // An action of the document that clears a field clears what is kept of it too.
+    host.onTextChanged("input:second", "", edited = false)
+    assertEquals(RcNamedValue.Text(""), controller.values["input:second"])
+    assertEquals(
+      listOf(
+        "input:first" to "the document's",
+        "input:second" to "typed",
+        "input:second" to "",
+      ),
+      reported,
+    )
+  }
+
+  @Test
   fun appleControllerDrivesIntegerAndBooleanVariablesIntoTheDocument() {
     val document =
       RcDocument(

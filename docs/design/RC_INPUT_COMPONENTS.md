@@ -184,6 +184,28 @@ The player never performs an HA service request. An authenticated consumer valid
 action and binds draft values as data, then uses its existing authenticated dispatcher. Read-only,
 demo and widget policy must come from that host, not from document properties or opcode support.
 
+## AndroidX's own text input
+
+A document may also hold AndroidX's `TextInputLayout` (60), which is not part of the contract above.
+It is a box, and the text inside that shows the same string is where one types: the border, the
+padding and the label are the document's, and so is what happens to the text, through its actions.
+Without a host that edits it, every player draws it as that box.
+
+| Player/host | Opt-in |
+| --- | --- |
+| CMP Android, desktop, Wasm, macOS | `LocalRcTextInputHost provides RcTextInputHost { name, value, edited -> … }`, and `editsTextInputs = true` in the support report |
+| CMP UIKit controller / Swift overlay | Controller `configureTextInput` before attachment |
+
+- An edit is written into the document's string and then reported, by the name the document declares
+  for that string. With `FLAG_COMMIT_ON_DONE` that happens once editing ends. Either way it comes
+  before the actions of whatever is pressed, so a send button sends what was typed last.
+- What is typed lives as long as the player's state, like any other value a document changes. The
+  UIKit controller keeps it with the values its host sets, so it also outlives the view.
+- The input being edited is scrolled into view, by the document's own scrolling where it has any.
+  On iOS the player also moves the document up when the keyboard would cover the input. The document
+  keeps its size meanwhile if the host leaves the keyboard to the player, in SwiftUI with
+  `.ignoresSafeArea(.keyboard)`.
+
 ## Release order
 
 1. Land/release rc-players with the protocol constants/producer, runtime drafts, CMP renderers and

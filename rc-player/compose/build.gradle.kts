@@ -166,6 +166,8 @@ kotlin {
       implementation(libs.androidx.compose.ui.test.junit4.cmp)
       implementation(libs.androidx.compose.ui.test.manifest.cmp)
     }
+    // `RcIosTextInputTouchTest`: Compose has its own way with a touch on a text field on iOS.
+    iosTest.dependencies { implementation(libs.jetbrains.compose.ui.test) }
     // `RcLiveDocument` is measured on `:rc-player-edit`'s edit-stream sequences, written by
     // AndroidX's writer as a streaming host writes each frame.
     getByName("jvmTest").kotlin.srcDir("../edit/src/jvmTestScenarios/kotlin")
