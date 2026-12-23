@@ -69,6 +69,7 @@ internal class RcAndroidxClickOracle(root: RectNode) {
   private lateinit var document: CoreDocument
   private val components = HashMap<String, Component>()
   private val gesture = OracleGesture()
+  private val heldPathKeys = HashMap<Int, Set<String>>()
   private val operations = HashMap<Pair<String, String>, ModifierOperation>()
   private val consumers = HashMap<String, List<ModifierOperation>>()
   private val paintContext = NoDrawPaintContext(context)
@@ -87,6 +88,7 @@ internal class RcAndroidxClickOracle(root: RectNode) {
 
   /** A new document: the router sees another root, as `PointerInputRouter.java:125-129`. */
   fun replaceDocument(root: RectNode) {
+    heldPathKeys.clear()
     components.clear()
     operations.clear()
     consumers.clear()
@@ -135,10 +137,37 @@ internal class RcAndroidxClickOracle(root: RectNode) {
    * AndroidX cancels one pointer at a time, so a cancel of all is one [CANCEL] per held finger.
    */
   fun route(subtype: Int, x: Float, y: Float, pointer: Int = 0): Boolean {
+    if (subtype == DOWN) {
+      // A repeated down of a held finger adds its path: HitPathTracker keeps both until the up.
+      heldPathKeys[pointer] = heldPathKeys[pointer].orEmpty() + hitPathKeys(x, y)
+    }
     val status = router.routeEvent(context, document, pointerEvent(subtype, x, y, pointer))
     if (subtype == UP) gesture.upRouted(pointer)
     if (subtype == CANCEL) gesture.end(pointer)
+    if (subtype == UP || subtype == CANCEL) heldPathKeys.remove(pointer)
     return status and PointerInputRouter.POINTER_STATUS_DISPATCHED != 0
+  }
+
+  /**
+   * The keys of the components AndroidX's tracker puts on the path of a down at ([x], [y]):
+   * `HitPathTracker.java:168-181` and `isHit` at `:251-254`, from the root through each last drawn
+   * child that holds the point.
+   */
+  private fun hitPathKeys(x: Float, y: Float): Set<String> {
+    val keyOf = components.entries.associate { (key, component) -> component to key }
+    fun isHit(component: Component) =
+      !component.isGone && !component.isInvisible && component.contains(context, x, y)
+    val path =
+      if (!rootComponent.contains(context, x, y)) emptyList()
+      else
+        generateSequence<Component>(rootComponent) { component ->
+            val children =
+              if (component is LayoutComponent) component.getPaintOrderChildren(context)
+              else component.mList.filterIsInstance<Component>()
+            children.lastOrNull(::isHit)
+          }
+          .toList()
+    return path.mapNotNull { keyOf[it] }.toSet()
   }
 
   /**
@@ -149,6 +178,10 @@ internal class RcAndroidxClickOracle(root: RectNode) {
     val component = checkNotNull(components[nodeKey])
     val list = (component as LayoutComponent).componentModifiers
     val operation = operationOf(component, nodeKey, modifier)
+    // A DOUBLE inserted on a held finger's path joins that path's gesture, with no down seen.
+    if (operation is DoubleTapOnHeldPath) {
+      heldPathKeys.filterValues { nodeKey in it }.keys.forEach { gesture.join(operation, it) }
+    }
     list.add(operation)
     list.modifiersList.remove(operation)
     val clickOperations = list.modifiersList.filter { it in operations.values }

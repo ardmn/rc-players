@@ -499,8 +499,9 @@ class RcTapGestureFlowTest {
 
   @Test
   fun aHoldReleasedWithoutTheDeadlineIsALongPressAtTheDownPositionNotTheUpPosition() {
-    // The up's walk fires the due long press (`MultiClickModifierOperation2.java:426-431`), as
-    // AndroidX's `dispatchLongPress` default does (no frame drawn).
+    // The long press due before the up fires ahead of it, in the frame the oracle paints before
+    // every event (the condition this rule is pinned under), at the down position
+    // (`MultiClickModifierOperation2.java:426-431`).
     val flow = TapFlow(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long")))
     flow.down(t0, INSIDE_X, INSIDE_Y)
     flow.move(t0 + 1, FAR_INSIDE_X, FAR_INSIDE_Y)

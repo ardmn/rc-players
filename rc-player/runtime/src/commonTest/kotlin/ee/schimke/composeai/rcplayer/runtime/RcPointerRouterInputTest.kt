@@ -78,7 +78,8 @@ class RcPointerRouterInputTest {
   @Test
   fun aSecondDownIntoAdjacentLongBoxesFiresThemInPaintOrderWhateverTheInsertionOrder() {
     // LayoutComponent.java:849-875 paints children in order, so the first box is checked first.
-    // AndroidX oracle with a frame painted before the up (F21): both fire, the first box first.
+    // The oracle paints a frame before the up and it fires every due LONG: both fire, first box
+    // first (the condition this rule is pinned under).
     val firstFrame = boxFrame()
     val secondFrame = boxFrame(left = SECOND_BOX_LEFT_PX)
     val flow =
@@ -275,7 +276,8 @@ class RcPointerRouterInputTest {
 
   @Test
   fun aLongInsideALongFiresOuterFirstWhenTheDeadlineWasMissed() {
-    // AndroidX oracle with a frame painted before the up (F21): the due LONGs fire in paint order.
+    // The oracle paints a frame before the up and it fires every due LONG, in paint order (the
+    // condition this rule is pinned under).
     val flow =
       TapFlow(document(nested(outer = RcClickActionType.LONG, inner = RcClickActionType.LONG)))
 
@@ -287,8 +289,8 @@ class RcPointerRouterInputTest {
 
   @Test
   fun twoLongsOfOneComponentFireInModifierOrderWhenTheDeadlineWasMissed() {
-    // AndroidX oracle with a frame painted before the up (F21): the component's LONGs fire in
-    // order.
+    // The oracle paints a frame before the up and it fires every due LONG: the component's LONGs
+    // fire in modifier order (the condition this rule is pinned under).
     val flow =
       TapFlow(
         node(

@@ -16,6 +16,8 @@ class RcPointerRouterPointersTest {
   private val secondFingerDownAt = t0 + SECOND_FINGER_DOWN_DELAY_MILLIS
   private val secondFingerUpAt = t0 + SECOND_FINGER_UP_DELAY_MILLIS
   private val firstFingerUpAt = t0 + FIRST_FINGER_UP_DELAY_MILLIS
+  private val secondFingerUpAfterMoveAt = t0 + SECOND_FINGER_UP_AFTER_MOVE_DELAY_MILLIS
+  private val secondFingerLateUpAt = firstFingerUpAt + TAP_HOLD_MILLIS
 
   @Test
   fun twoFingersOnTwoClickTargetsEachClickAtTheirOwnUp() {
@@ -53,8 +55,8 @@ class RcPointerRouterPointersTest {
     flow.down(secondFingerDownAt, pointer = secondFinger)
 
     flow.move(secondFingerUpAt, x = OUTSIDE_X, y = INSIDE_Y, pointer = secondFinger)
-    flow.up(firstFingerUpAt, x = OUTSIDE_X, y = INSIDE_Y, pointer = secondFinger)
-    flow.up(firstFingerUpAt + TAP_HOLD_MILLIS, pointer = firstFinger)
+    flow.up(secondFingerUpAfterMoveAt, x = OUTSIDE_X, y = INSIDE_Y, pointer = secondFinger)
+    flow.up(firstFingerUpAt, pointer = firstFinger)
 
     assertEquals(emptyList(), flow.ran)
   }
@@ -84,6 +86,35 @@ class RcPointerRouterPointersTest {
     flow.down(t0 + SECOND_TAP_OF_B_MILLIS, x = secondBoxX, pointer = secondFinger)
     flow.up(t0 + SECOND_TAP_OF_B_UP_MILLIS, x = secondBoxX, pointer = secondFinger)
     flow.up(t0 + LONG_HOLD_MILLIS, pointer = firstFinger)
+
+    assertEquals(listOf("bSingle", "aLong", "bDouble"), flow.ran)
+  }
+
+  @Test
+  fun aLongOfOneFingerKeepsTheFirstTapOfADoubleWhenAnotherFingersSecondPressIsCancelled() {
+    // A's LONG forgets only A's path, so B's third tap still completes the DOUBLE
+    // (AndroidX oracle).
+    val boxB = boxFrame(left = SECOND_BOX_LEFT_PX)
+    val flow =
+      TapFlow(
+        document(
+          node("a", boxFrame(), modifier(RcClickActionType.LONG, "aLong")),
+          node(
+            "b",
+            boxB,
+            modifier(RcClickActionType.SINGLE, "bSingle", boxB),
+            modifier(RcClickActionType.DOUBLE, "bDouble", boxB),
+          ),
+        ),
+        deliverWakes = true,
+      )
+    flow.down(t0, pointer = firstFinger)
+    flow.tap(t0 + FIRST_TAP_OF_B_MILLIS, x = secondBoxX, pointer = secondFinger)
+    flow.down(t0 + SECOND_TAP_OF_B_MILLIS, x = secondBoxX, pointer = secondFinger)
+    val afterLongDeadline = t0 + LONG_PRESS_TIMEOUT_MILLIS + 1
+    flow.cancel(afterLongDeadline)
+
+    flow.tap(afterLongDeadline + 1, x = secondBoxX, pointer = secondFinger)
 
     assertEquals(listOf("bSingle", "aLong", "bDouble"), flow.ran)
   }
@@ -141,7 +172,7 @@ class RcPointerRouterPointersTest {
 
     flow.move(
       secondFingerUpAt,
-      x = INSIDE_X + 1,
+      x = CHILD_X_OF_THE_SECOND_FINGER_PX,
       y = INSIDE_Y,
       consumed = true,
       pointer = secondFinger,
@@ -209,7 +240,7 @@ class RcPointerRouterPointersTest {
 
     flow.cancel(secondFingerUpAt)
     flow.up(firstFingerUpAt, pointer = firstFinger)
-    flow.up(firstFingerUpAt + TAP_HOLD_MILLIS, x = secondBoxX, pointer = secondFinger)
+    flow.up(secondFingerLateUpAt, x = secondBoxX, pointer = secondFinger)
 
     assertEquals(emptyList(), flow.ran)
   }
@@ -274,7 +305,7 @@ class RcPointerRouterPointersTest {
   }
 
   @Test
-  fun aThirtyThirdFingerIsRejectedAndTheThirtyTwoBeforeItArePressed() {
+  fun aThirtyThirdFingerIsRejectedAndTheThirtySecondFingersUpStillClicks() {
     // Pointer ids are 0..31 (HitPathTrackerTest.kt:595); the adapter hands each finger a slot.
     val flow = TapFlow(clickBox("box"))
     repeat(MAX_FINGERS) { flow.down(t0 + it, pointer = it) }
@@ -331,12 +362,16 @@ class RcPointerRouterPointersTest {
     const val SECOND_TAP_OF_B_MILLIS = 480L
     const val SECOND_TAP_OF_B_UP_MILLIS = 520L
 
+    /** A point inside the child, where the second finger moves; the first finger is outside it. */
+    const val CHILD_X_OF_THE_SECOND_FINGER_PX = INSIDE_X + 1
+
     /** Pointer ids are 0..31, so this many fingers fit. */
     const val MAX_FINGERS = 32
 
     /** The second finger lands, then lifts, and the first lifts last, all within one tap hold. */
     const val SECOND_FINGER_DOWN_DELAY_MILLIS = 5L
     const val SECOND_FINGER_UP_DELAY_MILLIS = 10L
+    const val SECOND_FINGER_UP_AFTER_MOVE_DELAY_MILLIS = 15L
     const val FIRST_FINGER_UP_DELAY_MILLIS = 20L
   }
 }

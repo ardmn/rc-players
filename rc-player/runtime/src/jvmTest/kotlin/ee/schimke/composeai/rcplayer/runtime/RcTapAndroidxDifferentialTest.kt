@@ -229,14 +229,14 @@ class RcTapAndroidxDifferentialTest {
     )
 
   /** The time just past the long-press timeout of a press that went down at [START_MILLIS]. */
-  private fun firedAt() = START_MILLIS + oracleConfig.longPressTimeoutMillis + 1
+  internal fun firedAt() = START_MILLIS + oracleConfig.longPressTimeoutMillis + 1
 
-  private fun forBothWakeModes(check: (deliverWakes: Boolean) -> Unit) {
+  internal fun forBothWakeModes(check: (deliverWakes: Boolean) -> Unit) {
     check(false)
     check(true)
   }
 
-  private fun assertBothRoutersRun(
+  internal fun assertBothRoutersRun(
     sequence: Sequence,
     expected: List<OracleClick>,
     deliverWakes: Boolean,
@@ -291,7 +291,7 @@ class RcTapAndroidxDifferentialTest {
             RcAndroidxClickOracle.DOWN -> {
               if (heldKeys.isNotEmpty()) add(SECOND_DOWN)
               val hitKeys = rcHitPath(currentRoot, step.x, step.y).map { it.key.toString() }
-              heldKeys[step.pointer] = hitKeys.toSet()
+              heldKeys[step.pointer] = heldKeys[step.pointer].orEmpty() + hitKeys
               if (heldKeys.size >= THREE_FINGERS_COUNT) add(THREE_FINGERS)
               val hitNodes = currentRoot.allNodes().filter { it.key in hitKeys }
               if (hitNodes.any { it.consumerPosition != null }) add(CONSUMER)
@@ -345,8 +345,9 @@ class RcTapAndroidxDifferentialTest {
 
   /**
    * Plays [sequence] on both routers, the oracle first (ours is told its consumer's position).
-   * Without [deliverWakes] a frame is painted before every pointer event, the up too (F21: our core
-   * delivers every due deadline before any event); with it, at every long-press deadline.
+   * Without [deliverWakes] the oracle paints a frame before every pointer event, the up too, and
+   * that frame fires every due LONG, so our core delivers every due deadline before any event (the
+   * condition this rule is pinned under); with it, at every long-press deadline.
    */
   private fun play(sequence: Sequence, deliverWakes: Boolean): Run {
     val oracle = RcAndroidxClickOracle(sequence.root)
@@ -446,7 +447,8 @@ class RcTapAndroidxDifferentialTest {
             when (step.subtype) {
               RcAndroidxClickOracle.DOWN -> {
                 heldKeys[step.pointer] =
-                  rcHitPath(root, step.x, step.y).map { it.key.toString() }.toSet()
+                  heldKeys[step.pointer].orEmpty() +
+                    rcHitPath(root, step.x, step.y).map { it.key.toString() }
                 val consumedAt = consumerKey?.takeIf { it in heldKeys.getValue(step.pointer) }
                 val result =
                   router.down(
@@ -735,7 +737,7 @@ class RcTapAndroidxDifferentialTest {
     )
   }
 
-  private companion object {
+  internal companion object {
     const val SEQUENCE_COUNT = 20000
     const val MISMATCHES_SHOWN = 3
     const val MIN_COVERAGE_ONE_IN = 100

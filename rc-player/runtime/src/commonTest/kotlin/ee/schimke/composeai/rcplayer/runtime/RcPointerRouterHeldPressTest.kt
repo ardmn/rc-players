@@ -17,6 +17,19 @@ class RcPointerRouterHeldPressTest {
   }
 
   @Test
+  fun aLongPressWhoseHoldIntervalOverflowsFiresOnceFromTheDeadlineAndTheUpFiresNothing() {
+    // `Long.MAX_VALUE - Long.MIN_VALUE` overflows, so a naive `now - downTime` would look negative.
+    val flow = TapFlow(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long")))
+    flow.down(Long.MIN_VALUE)
+    flow.wake(Long.MAX_VALUE)
+    assertEquals(listOf("long"), flow.ran)
+
+    flow.up(Long.MAX_VALUE)
+
+    assertEquals(listOf("long"), flow.ran)
+  }
+
+  @Test
   fun aFiredLongPressRemovedDuringThePressTakesNoUpSoTheParentsSingleClicks() {
     val withLong = longChildUnderSingleParent(withLong = true)
     val flow = TapFlow(withLong)

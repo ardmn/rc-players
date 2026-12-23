@@ -30,11 +30,13 @@ import kotlin.test.assertFalse
 //   `pointer down outside the root` is ported as one pointer: the original holds pointer 0 on the
 //   box and sends pointer 1 down, move and up outside the root; here the only pointer goes down
 //   outside the root. `path of twenty components` is ported twice (a deadline fires outer first as
-//   the initial pass goes; an up visits inner first as the main pass does). `overlapping children -
+//   the initial pass goes; the up goes inner first as the main pass does, and a LONG due at the
+//   up has fired by then, in the frame painted before the up). `overlapping children -
 //   higher zIndex child wins` is ported with the layout ordering the children as
 //   LayoutComponent.java:217-218 and the core taking the last. `pointers at different depths` and
 //   `child added while another branch is down` are ported twice each (the deadline is the initial
-//   pass, the up the main pass), with the pointers 0, 1, 2 (and 3): each
+//   pass, the up the main pass; a due LONG fires before the up), with the pointers 0, 1, 2
+// (and 3): each
 //   joins the held path, and a component hit again still gets each event once.
 //   `second pointer on another child`, `pointer up removes its own branch`, the two `two pointers
 //   on one child`, `pointer id 31`, `pointer id above 31` and `negative pointer id` are ported with
@@ -202,8 +204,8 @@ class RcTapHitPathPortTest {
 
   @Test
   fun hitPathTest_pathOfTwentyComponents_everyComponentGetsTheEventInOrder_atTheUp() {
-    // AndroidX oracle with a frame painted before the up (F21): every LONG is due, and a frame
-    // fires due LONGs in paint order, outer first, before the up's walk.
+    // The oracle paints a frame before the up: every LONG is due, and that frame fires due LONGs in
+    // paint order, outer first, before the up's walk (the condition this rule is pinned under).
     val flow = TapFlow(nestedLongs(PATH_LENGTH))
 
     flow.down(t0, PATH_POINT_PX, PATH_POINT_PX)
@@ -247,8 +249,9 @@ class RcTapHitPathPortTest {
     val flow = TapFlow(differentDepthsDocument())
     pressDifferentDepths(flow)
 
-    // AndroidX oracle with a frame painted before the up (F21): both LONGs are due, and a frame
-    // fires due LONGs in paint order, parent first, before the up's walk.
+    // The oracle paints a frame before the up: both LONGs are due, and that frame fires due LONGs
+    // in paint order, parent first, before the up's walk (the condition this rule is pinned
+    // under).
     flow.up(t0 + LONG_HOLD_MILLIS, x = RIGHT_BOX_X, y = PATH_POINT_PX, pointer = FIRST_POINTER)
 
     assertEquals(listOf("parent", "right"), flow.ran)
