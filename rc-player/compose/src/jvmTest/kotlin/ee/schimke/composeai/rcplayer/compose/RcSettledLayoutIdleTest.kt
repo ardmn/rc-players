@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
  * `BoxWithConstraints`, a lazy list, a scaffold). Removing the placeholder in the middle of the
  * measure makes Compose lose every state read of that measure, and the player placed itself again
  * on every frame while it waited for a re-measure that never came. See
- * [RcSettledLayoutNode.remeasureNextFrame].
+ * [RcSettledLayoutNode.remeasureWithoutProbes].
  */
 class RcSettledLayoutIdleTest {
 
@@ -35,6 +35,37 @@ class RcSettledLayoutIdleTest {
 
   @Test
   fun aPlayerThatReplacesAPlaceholderGoesIdle() = assertSettlesAndIdles(placeholderFirst = true)
+
+  /**
+   * The settling trees are gone by the end of the frame that composed them. Kept for one more, they
+   * put every text of the document in the semantics tree once per pass beside the kept one.
+   */
+  @Test
+  fun theSettlingTreesAreGoneOnTheFirstFrame() {
+    var probes = 0
+    var probesComposed = 0
+    val settle = RcFirstLayoutSettle()
+    val scene =
+      ImageComposeScene(width = 80, height = 40, density = Density(1f)) {
+        RcSettledLayout(Modifier, IntSize(80, 40), settle, onSettled = {}) { probe ->
+          if (probe != null) {
+            DisposableEffect(Unit) {
+              probes++
+              probesComposed++
+              onDispose { probes-- }
+            }
+          }
+          Spacer(Modifier.size(20.dp))
+        }
+      }
+    try {
+      scene.render(0)
+      assertTrue(probesComposed > 0, "nothing settled, so this tests nothing")
+      assertEquals(0, probes, "a settling tree outlived the first frame")
+    } finally {
+      scene.close()
+    }
+  }
 
   private fun assertSettlesAndIdles(placeholderFirst: Boolean) {
     var shown by mutableStateOf(!placeholderFirst)

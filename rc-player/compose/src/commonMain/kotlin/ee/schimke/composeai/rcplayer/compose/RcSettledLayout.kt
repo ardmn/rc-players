@@ -1,7 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -16,7 +15,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import kotlinx.coroutines.launch
 
 /**
  * How many throwaway passes a first layout may take before the kept one. AndroidX re-measures until
@@ -124,7 +122,7 @@ internal fun RcSettledLayout(
       // Once: this block runs again whenever the player is placed again without being measured.
       if (probed) {
         probed = false
-        settle.host?.remeasureNextFrame()
+        settle.host?.remeasureWithoutProbes()
       }
     }
   }
@@ -140,7 +138,7 @@ internal fun RcSettledLayout(
  * would keep the player collapsed for good.
  *
  * It is also how the layout asks for the measure that disposes its probes
- * ([RcSettledLayoutNode.remeasureNextFrame]).
+ * ([RcSettledLayoutNode.remeasureWithoutProbes]).
  */
 private data class RcSettledLayoutElement(
   val documentSize: IntSize,
@@ -174,19 +172,19 @@ internal class RcSettledLayoutNode(
   }
 
   /**
-   * Measures the player again on the next frame, by asking for it rather than through snapshot
-   * state the measure reads. Compose can lose the reads of a whole measure pass:
-   * `SnapshotStateObserver` drops its record of measure reads when a node is removed while that
-   * record is empty, and a pass already under way goes on writing to the dropped one. A placeholder
-   * giving way to a card inside a `SubcomposeLayout` does exactly that. A state written from
-   * placement then never brought the measure back, only the placement, which wrote it again: the
-   * player laid itself out on every frame for as long as it was shown.
+   * Measures the player again once the placement calling this is done, still within the same frame:
+   * a later frame would leave the probes' nodes in the tree, and so in its semantics, beside the
+   * kept one on the player's first frame.
+   *
+   * It asks for the measure rather than writing snapshot state the measure reads. Compose can lose
+   * the reads of a whole measure pass: `SnapshotStateObserver` drops its record of measure reads
+   * when a node is removed while that record is empty, and a pass already under way goes on writing
+   * to the dropped one. A placeholder giving way to a card inside a `SubcomposeLayout` does exactly
+   * that. A state written from placement then never brought the measure back, only the placement,
+   * which wrote it again: the player laid itself out on every frame for as long as it was shown.
    */
-  fun remeasureNextFrame() {
-    coroutineScope.launch {
-      withFrameNanos {}
-      invalidateMeasurement()
-    }
+  fun remeasureWithoutProbes() {
+    invalidateMeasurement()
   }
 
   override fun MeasureScope.measure(
