@@ -499,8 +499,9 @@ class RcTapGestureFlowTest {
 
   @Test
   fun aHoldReleasedWithoutTheDeadlineIsALongPressAtTheDownPositionNotTheUpPosition() {
-    // The up's walk fires the due long press (`MultiClickModifierOperation2.java:426-431`), as
-    // AndroidX's `dispatchLongPress` default does (no frame drawn).
+    // The long press due before the up fires ahead of it, in the frame the oracle paints before
+    // every event (the condition this rule is pinned under), at the down position
+    // (`MultiClickModifierOperation2.java:426-431`).
     val flow = TapFlow(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long")))
     flow.down(t0, INSIDE_X, INSIDE_Y)
     flow.move(t0 + 1, FAR_INSIDE_X, FAR_INSIDE_Y)
@@ -557,17 +558,18 @@ class RcTapGestureFlowTest {
   }
 
   @Test
-  fun aMissedLongPressDeadlineFiresAtItsPlaceInTheUpsWalkAfterTheDeeperSingle() {
-    // The up visits the deepest component first (`PointerInputRouter.java:290-329`), and a LONG
-    // detects its long press in its own up (`MultiClickModifierOperation2.java:426-431`).
+  fun aMissedLongPressDeadlineFiresBeforeTheUpOfAnotherFingerRunsTheDeeperSingle() {
+    // AndroidX oracle: a frame fires the due LONG (`MultiClickModifierOperation2.java:230-231,
+    // 465-472`) before the up of the other finger runs the SINGLE
+    // (`PointerInputRouter.java:290-329`).
     val flow =
       TapFlow(document(nested(outer = RcClickActionType.LONG, inner = RcClickActionType.SINGLE)))
     flow.down(t0, x = OUTER_ONLY_PX, y = OUTER_ONLY_PX)
-    flow.down(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    flow.down(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 1)
 
-    flow.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    flow.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 1)
 
-    assertEquals(listOf("inner", "outer"), flow.ran)
+    assertEquals(listOf("outer", "inner"), flow.ran)
   }
 
   @Test

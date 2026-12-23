@@ -5,11 +5,13 @@ internal sealed interface Step {
   val timeMillis: Long
 }
 
+/** An event of finger [pointer] (0..31); a [RcAndroidxClickOracle.CANCEL] cancels every finger. */
 internal class PointerStep(
   val subtype: Int,
   override val timeMillis: Long,
   val x: Float,
   val y: Float,
+  val pointer: Int = 0,
 ) : Step
 
 internal class VisibilityStep(

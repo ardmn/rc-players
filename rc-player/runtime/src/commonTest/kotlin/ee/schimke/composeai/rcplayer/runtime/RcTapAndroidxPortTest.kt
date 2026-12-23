@@ -129,7 +129,8 @@ class RcTapAndroidxPortTest {
 
   @Test
   fun multiClickTest_longClickModifier_longPressInsideBox_runsActions() {
-    // dispatchLongPress draws no frame by default: the long press fires in the up's walk.
+    // The frame the oracle paints before the up fires the due long press, ahead of the up (the
+    // condition this rule is pinned under).
     val flow = TapFlow(boxWith(RcClickActionType.LONG, "long"))
 
     driver.longPress(flow)

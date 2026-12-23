@@ -692,8 +692,8 @@ class RcPointerRouterTest {
     flow.down(t0)
     flow.relayout(document(second))
 
-    flow.down(t0 + TAP_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
-    flow.up(t0 + LONG_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
+    flow.down(t0 + TAP_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
+    flow.up(t0 + LONG_HOLD_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
 
     assertEquals(listOf("secondSingle"), flow.ran)
   }
@@ -778,8 +778,8 @@ class RcPointerRouterTest {
     val flow = TapFlow(root)
 
     flow.down(t0, x = OVERLAP_START_PX + 1f, y = INSIDE_Y)
-    flow.down(t0 + TAP_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y)
-    flow.up(t0 + LONG_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y)
+    flow.down(t0 + TAP_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y, pointer = 1)
+    flow.up(t0 + LONG_HOLD_MILLIS, x = LOWER_ONLY_X, y = INSIDE_Y, pointer = 1)
 
     assertEquals(listOf("upperLong", "lowerLong"), flow.ran)
   }
@@ -810,8 +810,8 @@ class RcPointerRouterTest {
         document(node("box", boxFrame(), modifier(RcClickActionType.SINGLE, "single"))),
       )
 
-    val down = router.down(t0, INSIDE_X, INSIDE_Y)
-    val up = router.up(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    val down = router.down(t0, INSIDE_X, INSIDE_Y, pointer = 0)
+    val up = router.up(t0 + TAP_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 0)
 
     assertTrue(down.isClaimed)
     assertEquals(emptyList(), down.fired.map(::describe))
@@ -828,10 +828,10 @@ class RcPointerRouterTest {
         androidxDefaultConfig,
         document(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long"))),
       )
-    router.down(t0, INSIDE_X, INSIDE_Y)
+    router.down(t0, INSIDE_X, INSIDE_Y, pointer = 0)
 
     val atDeadline = router.onDeadline(t0 + LONG_PRESS_TIMEOUT_MILLIS)
-    val onRelease = router.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y)
+    val onRelease = router.up(t0 + LONG_HOLD_MILLIS, INSIDE_X, INSIDE_Y, pointer = 0)
 
     assertEquals(
       listOf(FiredClickShape("box", "long", RcClickActionType.LONG, INSIDE_X, INSIDE_Y)),

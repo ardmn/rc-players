@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  */
 class RcTapAndroidxDifferentialTest {
   @Test
-  fun theActionsRunInTheOrderAndroidxRunsThemWhenAFrameIsPaintedBeforeEveryEventButTheUp() {
+  fun theActionsRunInTheOrderAndroidxRunsThemWhenAFrameIsPaintedBeforeEveryEvent() {
     compareAllSequences(deliverWakes = false)
   }
 
@@ -229,14 +229,14 @@ class RcTapAndroidxDifferentialTest {
     )
 
   /** The time just past the long-press timeout of a press that went down at [START_MILLIS]. */
-  private fun firedAt() = START_MILLIS + oracleConfig.longPressTimeoutMillis + 1
+  internal fun firedAt() = START_MILLIS + oracleConfig.longPressTimeoutMillis + 1
 
-  private fun forBothWakeModes(check: (deliverWakes: Boolean) -> Unit) {
+  internal fun forBothWakeModes(check: (deliverWakes: Boolean) -> Unit) {
     check(false)
     check(true)
   }
 
-  private fun assertBothRoutersRun(
+  internal fun assertBothRoutersRun(
     sequence: Sequence,
     expected: List<OracleClick>,
     deliverWakes: Boolean,
@@ -283,35 +283,45 @@ class RcTapAndroidxDifferentialTest {
     if (oracle.any { it.isClaimed == true }) add(CLAIMED_DOWN)
     if (oracle.any { it.isClaimed == false }) add(UNCLAIMED_DOWN)
     var currentRoot = root
-    var heldKeys: Set<String>? = null
+    val heldKeys = mutableMapOf<Int, Set<String>>()
     for (step in steps) {
       when (step) {
         is PointerStep ->
           when (step.subtype) {
             RcAndroidxClickOracle.DOWN -> {
-              if (heldKeys != null) add(SECOND_DOWN)
+              if (heldKeys.isNotEmpty()) add(SECOND_DOWN)
               val hitKeys = rcHitPath(currentRoot, step.x, step.y).map { it.key.toString() }
-              heldKeys = heldKeys.orEmpty() + hitKeys
+              heldKeys[step.pointer] = heldKeys[step.pointer].orEmpty() + hitKeys
+              if (heldKeys.size >= THREE_FINGERS_COUNT) add(THREE_FINGERS)
               val hitNodes = currentRoot.allNodes().filter { it.key in hitKeys }
               if (hitNodes.any { it.consumerPosition != null }) add(CONSUMER)
             }
-            RcAndroidxClickOracle.UP,
-            RcAndroidxClickOracle.CANCEL -> heldKeys = null
+            RcAndroidxClickOracle.UP -> heldKeys.remove(step.pointer)
+            RcAndroidxClickOracle.CANCEL -> {
+              if (heldKeys.size >= 2) add(CANCEL_WITH_TWO_FINGERS)
+              heldKeys.clear()
+            }
+            RcAndroidxClickOracle.MOVE ->
+              if (
+                heldKeys[step.pointer].orEmpty().any { key -> consumerKeyOf(currentRoot) == key }
+              ) {
+                add(CONSUMED_MOVE)
+              }
           }
         is VisibilityStep -> currentRoot = currentRoot.withVisible(step.key, step.visible)
         is ReplaceStep -> {
           currentRoot = step.root
-          heldKeys = null
+          heldKeys.clear()
         }
         is InsertModifierStep -> {
-          if (heldKeys.orEmpty().contains(step.nodeKey)) add(INSERTED_ON_HELD_PATH)
+          if (heldKeys.values.any { step.nodeKey in it }) add(INSERTED_ON_HELD_PATH)
           currentRoot =
             currentRoot.withModifiers(step.nodeKey) {
               it.toMutableList().apply { add(step.index, step.modifier) }
             }
         }
         is RemoveModifierStep -> {
-          if (heldKeys.orEmpty().contains(step.nodeKey)) add(REMOVED_ON_HELD_PATH)
+          if (heldKeys.values.any { step.nodeKey in it }) add(REMOVED_ON_HELD_PATH)
           currentRoot =
             currentRoot.withModifiers(step.nodeKey) { list ->
               list.filter { it.name != step.modifierName }
@@ -325,6 +335,9 @@ class RcTapAndroidxDifferentialTest {
   }
     .distinct()
 
+  private fun consumerKeyOf(root: RectNode): String? =
+    root.allNodes().firstOrNull { it.consumerPosition != null }?.key
+
   // The runs.
 
   /** The two routers' outcomes for each step of one scenario. */
@@ -332,8 +345,9 @@ class RcTapAndroidxDifferentialTest {
 
   /**
    * Plays [sequence] on both routers, the oracle first (ours is told its consumer's position).
-   * Without [deliverWakes] a frame is painted before each event but an up; with it, at every
-   * long-press deadline.
+   * Without [deliverWakes] the oracle paints a frame before every pointer event, the up too, and
+   * that frame fires every due LONG, so our core delivers every due deadline before any event (the
+   * condition this rule is pinned under); with it, at every long-press deadline.
    */
   private fun play(sequence: Sequence, deliverWakes: Boolean): Run {
     val oracle = RcAndroidxClickOracle(sequence.root)
@@ -349,6 +363,8 @@ class RcTapAndroidxDifferentialTest {
       return oracle.clicks.drop(before)
     }
 
+    val oracleHeld = sortedSetOf<Int>()
+
     fun oracleStep(step: Step): StepOutcome {
       val frames = mutableListOf<FrameClicks>()
       var clicksBeforeStep = emptyList<OracleClick>()
@@ -357,22 +373,35 @@ class RcTapAndroidxDifferentialTest {
           frames.addIfAny(FrameClicks(it, paintFrameAt(it)))
           deadlines.remove(it)
         }
-      } else if (step is PointerStep && step.subtype != RcAndroidxClickOracle.UP) {
+      } else if (step is PointerStep) {
         clicksBeforeStep = paintFrameAt(step.timeMillis)
       }
       oracle.moveClockTo(step.timeMillis)
       val before = oracle.clicks.size
       var isClaimed: Boolean? = null
       when (step) {
-        is PointerStep -> {
-          val reachedHandler = oracle.route(step.subtype, step.x, step.y)
-          if (step.subtype == RcAndroidxClickOracle.DOWN) {
-            isClaimed = reachedHandler
-            deadlines += step.timeMillis + longPressTimeout
+        is PointerStep ->
+          when (step.subtype) {
+            RcAndroidxClickOracle.CANCEL -> {
+              // AndroidX cancels one finger per event; ours ends every finger in one call.
+              oracleHeld.forEach { oracle.route(step.subtype, step.x, step.y, pointer = it) }
+              oracleHeld.clear()
+            }
+            else -> {
+              val reachedHandler = oracle.route(step.subtype, step.x, step.y, step.pointer)
+              if (step.subtype == RcAndroidxClickOracle.DOWN) {
+                oracleHeld += step.pointer
+                isClaimed = reachedHandler
+                deadlines += step.timeMillis + longPressTimeout
+              }
+              if (step.subtype == RcAndroidxClickOracle.UP) oracleHeld -= step.pointer
+            }
           }
-        }
         is VisibilityStep -> oracle.setVisible(step.key, step.visible)
-        is ReplaceStep -> oracle.replaceDocument(step.root)
+        is ReplaceStep -> {
+          oracle.replaceDocument(step.root)
+          oracleHeld.clear()
+        }
         is SemanticStep -> oracle.semanticClick(step.key)
         is InsertModifierStep -> oracle.insertModifier(step.nodeKey, step.index, step.modifier)
         is RemoveModifierStep -> oracle.removeModifier(step.nodeKey, step.modifierName)
@@ -393,7 +422,7 @@ class RcTapAndroidxDifferentialTest {
     var layout = RectLayout(root, oracleConfig)
     val router = RcPointerRouter(layout.targetOf(root))
     var now = Long.MIN_VALUE
-    val heldKeys = mutableSetOf<String>()
+    val heldKeys = mutableMapOf<Int, Set<String>>()
 
     /** Delivers every wake due by [timeMillis], as the player does; a wake is delivered once. */
     fun wakeFramesUpTo(timeMillis: Long, frames: MutableList<FrameClicks>) {
@@ -417,13 +446,16 @@ class RcTapAndroidxDifferentialTest {
           is PointerStep ->
             when (step.subtype) {
               RcAndroidxClickOracle.DOWN -> {
-                heldKeys += rcHitPath(root, step.x, step.y).map { it.key.toString() }
-                val consumedAt = consumerKey?.takeIf { it in heldKeys }
+                heldKeys[step.pointer] =
+                  heldKeys[step.pointer].orEmpty() +
+                    rcHitPath(root, step.x, step.y).map { it.key.toString() }
+                val consumedAt = consumerKey?.takeIf { it in heldKeys.getValue(step.pointer) }
                 val result =
                   router.down(
                     timeMillis = step.timeMillis,
                     x = step.x,
                     y = step.y,
+                    pointer = step.pointer,
                     consumedAt = consumedAt,
                     consumerPosition = consumerPosition,
                   )
@@ -435,7 +467,8 @@ class RcTapAndroidxDifferentialTest {
                   timeMillis = step.timeMillis,
                   x = step.x,
                   y = step.y,
-                  consumed = consumerKey != null && consumerKey in heldKeys,
+                  pointer = step.pointer,
+                  consumed = consumerKey != null && consumerKey in heldKeys[step.pointer].orEmpty(),
                 )
               RcAndroidxClickOracle.UP ->
                 router
@@ -443,10 +476,11 @@ class RcTapAndroidxDifferentialTest {
                     timeMillis = step.timeMillis,
                     x = step.x,
                     y = step.y,
-                    consumedAt = consumerKey?.takeIf { it in heldKeys },
+                    pointer = step.pointer,
+                    consumedAt = consumerKey?.takeIf { it in heldKeys[step.pointer].orEmpty() },
                     consumerPosition = consumerPosition,
                   )
-                  .also { heldKeys.clear() }
+                  .also { heldKeys.remove(step.pointer) }
               else -> router.cancel(timeMillis = step.timeMillis).also { heldKeys.clear() }
             }
           is VisibilityStep -> {
@@ -516,7 +550,8 @@ class RcTapAndroidxDifferentialTest {
   private fun Step.describe() =
     when (this) {
       is PointerStep ->
-        "${listOf("DOWN", "UP", "MOVE", "CANCEL")[subtype]}@$timeMillis(${x.toInt()},${y.toInt()})"
+        "${listOf("DOWN", "UP", "MOVE", "CANCEL")[subtype]}#$pointer@$timeMillis" +
+          "(${x.toInt()},${y.toInt()})"
       is VisibilityStep -> "${if (visible) "show" else "hide"} $key@$timeMillis"
       is ReplaceStep -> "replace@$timeMillis ${root.describe()}"
       is SemanticStep -> "semantic $key@$timeMillis"
@@ -586,23 +621,44 @@ class RcTapAndroidxDifferentialTest {
 
     repeat(random.nextInt(1, MAX_GESTURES + 1)) {
       now += GAPS.random(random)
-      maybeInsertLayoutStep()
-      var point = randomPoint(random, root.allNodes().drop(1))
-      steps += PointerStep(RcAndroidxClickOracle.DOWN, now, point.first, point.second)
-      repeat(random.nextInt(0, MAX_MOVES + 1)) {
-        now += HOLDS.random(random)
+      val unlanded =
+        ArrayDeque(FINGER_IDS.shuffled(random).take(random.nextInt(1, MAX_FINGERS + 1)))
+      val held = mutableMapOf<Int, Pair<Float, Float>>()
+      var movesLeft = MAX_MOVES
+      while (unlanded.isNotEmpty() || held.isNotEmpty()) {
         maybeInsertLayoutStep()
-        point = if (random.nextBoolean()) point else randomPoint(random, root.allNodes().drop(1))
-        val subtype =
-          if (random.nextInt(SECOND_DOWN_ONE_IN) == 0) RcAndroidxClickOracle.DOWN
-          else RcAndroidxClickOracle.MOVE
-        steps += PointerStep(subtype, now, point.first, point.second)
+        val finger = held.keys.randomOrNull(random)
+        when {
+          unlanded.isNotEmpty() && (finger == null || random.nextBoolean()) -> {
+            val landing = unlanded.removeFirst()
+            val point = randomPoint(random, root.allNodes().drop(1))
+            held[landing] = point
+            steps +=
+              PointerStep(RcAndroidxClickOracle.DOWN, now, point.first, point.second, landing)
+          }
+          finger != null && movesLeft > 0 && random.nextInt(MOVE_ONE_IN) == 0 -> {
+            movesLeft--
+            val here = held.getValue(finger)
+            val point =
+              if (random.nextBoolean()) here else randomPoint(random, root.allNodes().drop(1))
+            held[finger] = point
+            steps += PointerStep(RcAndroidxClickOracle.MOVE, now, point.first, point.second, finger)
+          }
+          finger != null && random.nextInt(CANCEL_ONE_IN) == 0 -> {
+            val point = held.getValue(finger)
+            steps +=
+              PointerStep(RcAndroidxClickOracle.CANCEL, now, point.first, point.second, finger)
+            held.clear()
+            unlanded.clear()
+          }
+          finger != null -> {
+            val point = held.getValue(finger)
+            steps += PointerStep(RcAndroidxClickOracle.UP, now, point.first, point.second, finger)
+            held.remove(finger)
+          }
+        }
+        now += HOLDS.random(random)
       }
-      now += HOLDS.random(random)
-      val end =
-        if (random.nextInt(CANCEL_ONE_IN) == 0) RcAndroidxClickOracle.CANCEL
-        else RcAndroidxClickOracle.UP
-      steps += PointerStep(end, now, point.first, point.second)
     }
     return Sequence(seed = seed, root = firstRoot, steps = steps)
   }
@@ -684,13 +740,12 @@ class RcTapAndroidxDifferentialTest {
     )
   }
 
-  private companion object {
+  internal companion object {
     const val SEQUENCE_COUNT = 20000
     const val MISMATCHES_SHOWN = 3
     const val MIN_COVERAGE_ONE_IN = 100
     const val CONSUMER_ONE_IN = 3
     const val SECOND_CLICK_ONE_IN = 40
-    const val SECOND_DOWN_ONE_IN = 10
     const val CANCEL_ONE_IN = 5
     const val HIDDEN_ONE_IN = 8
     const val LAYOUT_STEP_ONE_IN = 12
@@ -703,7 +758,10 @@ class RcTapAndroidxDifferentialTest {
     const val FRAME_CLICKS = "a frame ran a click"
     const val CLAIMED_DOWN = "a claimed down"
     const val UNCLAIMED_DOWN = "an unclaimed down"
-    const val SECOND_DOWN = "a down while a gesture was open"
+    const val SECOND_DOWN = "a down while another finger was down"
+    const val THREE_FINGERS = "three fingers down at once"
+    const val CANCEL_WITH_TWO_FINGERS = "a cancel with two fingers down"
+    const val CONSUMED_MOVE = "a move on a path with a consumer"
     const val CONSUMER = "a down on a path with a consumer"
     const val INSERTED_ON_HELD_PATH = "a modifier inserted on the held path"
     const val REMOVED_ON_HELD_PATH = "a modifier removed on the held path"
@@ -717,6 +775,9 @@ class RcTapAndroidxDifferentialTest {
         CLAIMED_DOWN,
         UNCLAIMED_DOWN,
         SECOND_DOWN,
+        THREE_FINGERS,
+        CANCEL_WITH_TWO_FINGERS,
+        CONSUMED_MOVE,
         CONSUMER,
         INSERTED_ON_HELD_PATH,
         REMOVED_ON_HELD_PATH,
@@ -726,7 +787,13 @@ class RcTapAndroidxDifferentialTest {
       )
     const val START_MILLIS = 9_000L
     const val MAX_GESTURES = 4
-    const val MAX_MOVES = 2
+    const val MAX_MOVES = 3
+    const val MAX_FINGERS = 3
+    const val THREE_FINGERS_COUNT = 3
+    const val MOVE_ONE_IN = 3
+
+    /** Finger ids: the first slots and the last one, 31 (`HitPathTrackerTest.kt:554`). */
+    val FINGER_IDS = listOf(0, 1, 2, 5, 31)
     const val MAX_TOP_LEVEL_BOXES = 3
     const val MAX_CHILDREN = 2
     const val MAX_DEPTH = 2

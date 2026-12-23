@@ -17,6 +17,19 @@ class RcPointerRouterHeldPressTest {
   }
 
   @Test
+  fun aLongPressWhoseHoldIntervalOverflowsFiresOnceFromTheDeadlineAndTheUpFiresNothing() {
+    // `Long.MAX_VALUE - Long.MIN_VALUE` overflows, so a naive `now - downTime` would look negative.
+    val flow = TapFlow(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long")))
+    flow.down(Long.MIN_VALUE)
+    flow.wake(Long.MAX_VALUE)
+    assertEquals(listOf("long"), flow.ran)
+
+    flow.up(Long.MAX_VALUE)
+
+    assertEquals(listOf("long"), flow.ran)
+  }
+
+  @Test
   fun aFiredLongPressRemovedDuringThePressTakesNoUpSoTheParentsSingleClicks() {
     val withLong = longChildUnderSingleParent(withLong = true)
     val flow = TapFlow(withLong)
@@ -35,9 +48,9 @@ class RcPointerRouterHeldPressTest {
     flow.down(t0)
     flow.wake(t0 + LONG_PRESS_TIMEOUT_MILLIS)
     flow.relayout(boxWith("single"))
-    flow.down(t0 + LONG_PRESS_TIMEOUT_MILLIS + TAP_HOLD_MILLIS)
+    flow.down(t0 + LONG_PRESS_TIMEOUT_MILLIS + TAP_HOLD_MILLIS, pointer = 1)
 
-    flow.up(t0 + LONG_HOLD_MILLIS, consumedAt = "box", consumerPosition = 1)
+    flow.up(t0 + LONG_HOLD_MILLIS, consumedAt = "box", consumerPosition = 1, pointer = 1)
 
     assertEquals(listOf("long"), flow.ran)
   }
@@ -104,7 +117,7 @@ class RcPointerRouterHeldPressTest {
       node("second", secondFrame, modifier(RcClickActionType.LONG, "secondLong", secondFrame))
     val flow = TapFlow(document(first, second))
     flow.down(t0)
-    flow.down(t0 + 1, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
+    flow.down(t0 + 1, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
     flow.relayout(
       node(
         "document",
@@ -130,7 +143,7 @@ class RcPointerRouterHeldPressTest {
         ),
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(modifiers))
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     modifiers[0] =
       RcClickModifier(
         key = "replacement",
@@ -138,7 +151,8 @@ class RcPointerRouterHeldPressTest {
         config = androidxDefaultConfig,
       )
 
-    val clicks = router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    val clicks =
+      router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     assertEquals(emptyList(), clicks.map { it.modifierKey })
   }
@@ -154,14 +168,15 @@ class RcPointerRouterHeldPressTest {
         ),
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(modifiers))
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     modifiers[0] =
       RcClickModifier(
         key = "second",
         type = RcClickActionType.SINGLE,
         config = androidxDefaultConfig,
       )
-    router.down(timeMillis = t0 + QUICK_GAP_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    val secondDownAt = t0 + QUICK_GAP_MILLIS
+    router.down(timeMillis = secondDownAt, x = INSIDE_X, y = INSIDE_Y, pointer = 1)
     modifiers[0] =
       RcClickModifier(
         key = "third",
@@ -169,9 +184,25 @@ class RcPointerRouterHeldPressTest {
         config = androidxDefaultConfig,
       )
 
-    val clicks = router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    val clicksOfSecondFinger =
+      router.up(
+        timeMillis = secondDownAt + TAP_HOLD_MILLIS,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 1,
+      )
+    val clicksOfFirstFinger =
+      router.up(
+        timeMillis = secondDownAt + TAP_HOLD_MILLIS + 1,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+      )
 
-    assertEquals(emptyList(), clicks.map { it.modifierKey })
+    assertEquals(
+      emptyList(),
+      (clicksOfSecondFinger + clicksOfFirstFinger).map { it.modifierKey },
+    )
   }
 
   @Test
@@ -226,13 +257,13 @@ class RcPointerRouterHeldPressTest {
     val first = boxWith("long")
     val root = RectLayout(first).targetOf(first)
     val router = RcPointerRouter(root)
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val other = boxWith("other")
     router.replaceDocument(RectLayout(other).targetOf(other))
     router.replaceDocument(root)
     val nextDownAt = t0 + 2 * LONG_HOLD_MILLIS
 
-    router.down(timeMillis = nextDownAt, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = nextDownAt, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     assertEquals(nextDownAt + LONG_PRESS_TIMEOUT_MILLIS, router.wakeAtMillis)
   }
@@ -291,14 +322,19 @@ class RcPointerRouterHeldPressTest {
         config = androidxDefaultConfig,
       )
     val router = RcPointerRouter(InPlaceModifiersTarget(longs + double))
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     val firedAtDeadline = router.onDeadline(timeMillis = t0 + LONG_PRESS_TIMEOUT_MILLIS)
-    router.up(timeMillis = t0 + LONG_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+    router.up(timeMillis = t0 + LONG_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val secondDownMillis = t0 + LONG_HOLD_MILLIS + QUICK_GAP_MILLIS
-    router.down(timeMillis = secondDownMillis, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = secondDownMillis, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
     val firedAtSecondUp =
-      router.up(timeMillis = secondDownMillis + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y)
+      router.up(
+        timeMillis = secondDownMillis + TAP_HOLD_MILLIS,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+      )
 
     assertEquals(longs.map { it.key }, firedAtDeadline.map { it.modifierKey })
     assertEquals(emptyList(), firedAtSecondUp.map { it.modifierKey })

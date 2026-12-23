@@ -190,12 +190,14 @@ internal class TapFlow(
     actions[nodeKey to name] = action
   }
 
+  /** [pointer] is the finger, 0..31. */
   fun down(
     timeMillis: Long,
     x: Float = INSIDE_X,
     y: Float = INSIDE_Y,
     consumedAt: String? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
+    pointer: Int = 0,
   ): Boolean {
     deliverWakeBefore(timeMillis)
     val result =
@@ -203,6 +205,7 @@ internal class TapFlow(
         timeMillis = timeMillis,
         x = x,
         y = y,
+        pointer = pointer,
         consumedAt = consumedAt,
         consumerPosition = consumerPosition,
       )
@@ -210,9 +213,11 @@ internal class TapFlow(
     return result.isClaimed
   }
 
-  fun move(timeMillis: Long, x: Float, y: Float, consumed: Boolean = false) {
+  fun move(timeMillis: Long, x: Float, y: Float, consumed: Boolean = false, pointer: Int = 0) {
     deliverWakeBefore(timeMillis)
-    run(router.move(timeMillis = timeMillis, x = x, y = y, consumed = consumed))
+    run(
+      router.move(timeMillis = timeMillis, x = x, y = y, pointer = pointer, consumed = consumed),
+    )
   }
 
   fun up(
@@ -221,6 +226,7 @@ internal class TapFlow(
     y: Float = INSIDE_Y,
     consumedAt: String? = null,
     consumerPosition: Int = LISTED_AFTER_ALL_MODIFIERS,
+    pointer: Int = 0,
   ) {
     deliverWakeBefore(timeMillis)
     run(
@@ -228,6 +234,7 @@ internal class TapFlow(
         timeMillis = timeMillis,
         x = x,
         y = y,
+        pointer = pointer,
         consumedAt = consumedAt,
         consumerPosition = consumerPosition,
       ),
@@ -235,9 +242,14 @@ internal class TapFlow(
   }
 
   /** Moves, and returns how many local points each component was asked for during the move. */
-  fun moveCountingLocalPoints(timeMillis: Long, x: Float, y: Float): Map<String, Int> {
+  fun moveCountingLocalPoints(
+    timeMillis: Long,
+    x: Float,
+    y: Float,
+    pointer: Int = 0,
+  ): Map<String, Int> {
     layout.takeLocalPointCalls()
-    move(timeMillis = timeMillis, x = x, y = y)
+    move(timeMillis = timeMillis, x = x, y = y, pointer = pointer)
     return layout.takeLocalPointCalls()
   }
 
@@ -257,9 +269,10 @@ internal class TapFlow(
     x: Float = INSIDE_X,
     y: Float = INSIDE_Y,
     holdMillis: Long = TAP_HOLD_MILLIS,
+    pointer: Int = 0,
   ) {
-    down(downAt, x, y)
-    up(downAt + holdMillis, x, y)
+    down(downAt, x, y, pointer = pointer)
+    up(downAt + holdMillis, x, y, pointer = pointer)
   }
 
   fun relayout(root: RectNode) = layout.set(root)

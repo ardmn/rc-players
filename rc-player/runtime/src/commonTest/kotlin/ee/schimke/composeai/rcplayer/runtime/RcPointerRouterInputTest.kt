@@ -3,7 +3,7 @@ package ee.schimke.composeai.rcplayer.runtime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 /**
  * What the router does with a second down while a press is held, with a node that left the layout,
@@ -20,7 +20,7 @@ class RcPointerRouterInputTest {
     flow.down(t0)
     val secondDownAt = t0 + LONG_PRESS_TIMEOUT_MILLIS - TIMEOUT_MARGIN_MILLIS
 
-    flow.down(secondDownAt, x = FAR_INSIDE_X, y = FAR_INSIDE_Y)
+    flow.down(secondDownAt, x = FAR_INSIDE_X, y = FAR_INSIDE_Y, pointer = 1)
     flow.up(t0 + LONG_PRESS_TIMEOUT_MILLIS + TIMEOUT_MARGIN_MILLIS)
 
     assertEquals(
@@ -38,46 +38,32 @@ class RcPointerRouterInputTest {
   }
 
   @Test
-  fun aDownOnTheBackgroundWhileAClickIsHeldIsClaimedByTheHeldClick() {
-    // PointerInputRouter.java:134-151, :188-205 walk the merged path and :383 marks a handler it
-    // reached as dispatched, so the held CLICK claims the second down.
+  fun aDownOfAnotherFingerOnTheBackgroundWhileAClickIsHeldIsNotClaimed() {
+    // AndroidX oracle: the walk of the second finger holds no handler (`PointerInputRouter.java:
+    // 189-205`), so its down is not dispatched.
     val router =
       routerOn(
         androidxDefaultConfig,
         document(node("box", boxFrame(), modifier(RcClickActionType.CLICK, "click"))),
       )
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
-
-    val second =
-      router.down(timeMillis = t0 + 1, x = OUTSIDE_EVERY_BOX_PX, y = OUTSIDE_EVERY_BOX_PX)
-
-    assertTrue(second.isClaimed)
-  }
-
-  @Test
-  fun aDownWhoseConsumerIsOnTheHeldPathAndNotOnItsOwnHitPathIsAccepted() {
-    val router =
-      routerOn(
-        androidxDefaultConfig,
-        document(node("box", boxFrame(), modifier(RcClickActionType.CLICK, "click"))),
-      )
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     val second =
       router.down(
         timeMillis = t0 + 1,
         x = OUTSIDE_EVERY_BOX_PX,
         y = OUTSIDE_EVERY_BOX_PX,
-        consumedAt = "box",
-        consumerPosition = 0,
+        pointer = 1,
       )
 
-    assertEquals(emptyList(), second.fired)
+    assertFalse(second.isClaimed)
   }
 
   @Test
   fun aSecondDownIntoAdjacentLongBoxesFiresThemInPaintOrderWhateverTheInsertionOrder() {
     // LayoutComponent.java:849-875 paints children in order, so the first box is checked first.
+    // The oracle paints a frame before the up and it fires every due LONG: both fire, first box
+    // first (the condition this rule is pinned under).
     val firstFrame = boxFrame()
     val secondFrame = boxFrame(left = SECOND_BOX_LEFT_PX)
     val flow =
@@ -88,7 +74,7 @@ class RcPointerRouterInputTest {
         ),
       )
     flow.down(t0)
-    flow.down(t0 + QUICK_GAP_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y)
+    flow.down(t0 + QUICK_GAP_MILLIS, x = SECOND_BOX_LEFT_PX + INSIDE_X, y = INSIDE_Y, pointer = 1)
 
     flow.up(t0 + LONG_HOLD_MILLIS + QUICK_GAP_MILLIS, x = INSIDE_X, y = INSIDE_Y)
 
@@ -155,7 +141,9 @@ class RcPointerRouterInputTest {
     flow.down(t0)
     val downAfterTimeout = t0 + LONG_HOLD_MILLIS
 
-    assertFailsWith<IllegalArgumentException> { flow.down(downAfterTimeout, consumedAt = "ghost") }
+    assertFailsWith<IllegalArgumentException> {
+      flow.down(downAfterTimeout, consumedAt = "ghost", pointer = 1)
+    }
     flow.up(downAfterTimeout)
 
     assertEquals(listOf("long"), flow.ran)
@@ -177,8 +165,8 @@ class RcPointerRouterInputTest {
       )
     flow.down(t0)
 
-    flow.down(t0 + QUICK_GAP_MILLIS, x = farX, y = INSIDE_Y)
-    flow.up(t0 + QUICK_GAP_MILLIS + TAP_HOLD_MILLIS, x = farX, y = INSIDE_Y)
+    flow.down(t0 + QUICK_GAP_MILLIS, x = farX, y = INSIDE_Y, pointer = 1)
+    flow.up(t0 + QUICK_GAP_MILLIS + TAP_HOLD_MILLIS, x = farX, y = INSIDE_Y, pointer = 1)
 
     assertEquals(listOf("click"), flow.ran)
   }
@@ -189,7 +177,7 @@ class RcPointerRouterInputTest {
     val flow = TapFlow(document(node("box", boxFrame(), modifier(RcClickActionType.LONG, "long"))))
     flow.down(t0)
 
-    flow.down(t0 + LONG_HOLD_MILLIS - TIMEOUT_MARGIN_MILLIS)
+    flow.down(t0 + LONG_HOLD_MILLIS - TIMEOUT_MARGIN_MILLIS, pointer = 1)
     flow.up(t0 + LONG_HOLD_MILLIS)
 
     assertEquals(listOf("long"), flow.ran)
@@ -233,10 +221,16 @@ class RcPointerRouterInputTest {
         androidxDefaultConfig,
         document(node("box", boxFrame(), modifier(RcClickActionType.SINGLE, "single"))),
       )
-    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y)
+    router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0)
 
     assertFailsWith<IllegalArgumentException> {
-      router.up(timeMillis = t0 + TAP_HOLD_MILLIS, x = INSIDE_X, y = INSIDE_Y, consumedAt = "ghost")
+      router.up(
+        timeMillis = t0 + TAP_HOLD_MILLIS,
+        x = INSIDE_X,
+        y = INSIDE_Y,
+        pointer = 0,
+        consumedAt = "ghost",
+      )
     }
   }
 
@@ -249,7 +243,7 @@ class RcPointerRouterInputTest {
       )
 
     assertFailsWith<IllegalArgumentException> {
-      router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, consumedAt = "ghost")
+      router.down(timeMillis = t0, x = INSIDE_X, y = INSIDE_Y, pointer = 0, consumedAt = "ghost")
     }
   }
 
@@ -271,21 +265,22 @@ class RcPointerRouterInputTest {
   }
 
   @Test
-  fun aLongInsideALongFiresInnerFirstWhenTheDeadlineWasMissed() {
-    // No frame: each LONG detects its long press in its own up (`MultiClickModifierOperation2.java:
-    // 426-431`), visited deepest first (`PointerInputRouter.java:290-329`).
+  fun aLongInsideALongFiresOuterFirstWhenTheDeadlineWasMissed() {
+    // The oracle paints a frame before the up and it fires every due LONG, in paint order (the
+    // condition this rule is pinned under).
     val flow =
       TapFlow(document(nested(outer = RcClickActionType.LONG, inner = RcClickActionType.LONG)))
 
     flow.down(t0)
     flow.up(t0 + LONG_HOLD_MILLIS)
 
-    assertEquals(listOf("inner", "outer"), flow.ran)
+    assertEquals(listOf("outer", "inner"), flow.ran)
   }
 
   @Test
-  fun twoLongsOfOneComponentFireLastFirstWhenTheDeadlineWasMissed() {
-    // The up visits a component's modifiers last first (`PointerInputRouter.java:290-329`).
+  fun twoLongsOfOneComponentFireInModifierOrderWhenTheDeadlineWasMissed() {
+    // The oracle paints a frame before the up and it fires every due LONG: the component's LONGs
+    // fire in modifier order (the condition this rule is pinned under).
     val flow =
       TapFlow(
         node(
@@ -299,6 +294,6 @@ class RcPointerRouterInputTest {
     flow.down(t0)
     flow.up(t0 + LONG_HOLD_MILLIS)
 
-    assertEquals(listOf("second", "first"), flow.ran)
+    assertEquals(listOf("first", "second"), flow.ran)
   }
 }
