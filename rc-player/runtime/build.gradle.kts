@@ -59,6 +59,8 @@ kotlin {
       implementation(libs.kotlinx.datetime)
     }
     commonTest.dependencies { implementation(kotlin("test")) }
+    // AndroidX's own pointer router, the oracle of the click differential test.
+    jvmTest.dependencies { implementation(libs.compose.remote.core) }
   }
 }
 
