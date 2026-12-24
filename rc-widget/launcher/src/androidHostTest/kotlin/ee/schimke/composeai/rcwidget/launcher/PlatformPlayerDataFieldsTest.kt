@@ -38,9 +38,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -51,7 +51,7 @@ import org.robolectric.annotation.GraphicsMode
  * writes each as its value, bound by the host or left at its default. API 36 has no fraction: its
  * player fills the whole parent even for a literal one, which `adaptTo` reports as a notice.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36, 37], qualifiers = "mdpi")
 class PlatformPlayerDataFieldsTest {

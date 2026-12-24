@@ -82,6 +82,7 @@ class RcStreamGrpcTest {
         creator.publish(screen(3, "10:$minute"))
       }
       while (player.current?.bytes?.contentEquals(screen(3, "10:46")) != true) delay(5)
+      creator.awaitAcknowledged(screen(3, "10:46"))
       creator.close()
       playing.join()
       assertEquals(RcStreamMessage.END_DONE, player.endReason)
@@ -109,6 +110,7 @@ class RcStreamGrpcTest {
       while (creator.connections < 2) delay(5)
       creator.publish(screen(4, "10:43"))
       while (player.current?.bytes?.contentEquals(screen(4, "10:43")) != true) delay(5)
+      creator.awaitAcknowledged(screen(4, "10:43"))
       creator.close()
       playing.join()
       assertEquals(RcStreamMessage.END_DONE, player.endReason)

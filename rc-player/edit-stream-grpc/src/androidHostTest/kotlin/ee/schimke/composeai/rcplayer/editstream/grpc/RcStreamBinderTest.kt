@@ -18,10 +18,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -57,7 +57,7 @@ class CreatorService : Service() {
  * The stream session over Android's binder (`grpc-binder`): a player binds to a creator's
  * `Service`, follows its document by changesets, and is told when it ends, exactly as over HTTP/2.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35])
 class RcStreamBinderTest {
   @Test
@@ -86,6 +86,7 @@ class RcStreamBinderTest {
               creator.publish(screen(3, "10:$minute"))
             }
             while (player.current?.bytes?.contentEquals(screen(3, "10:44")) != true) delay(5)
+            creator.awaitAcknowledged(screen(3, "10:44"))
             creator.close()
             playing.join()
           }

@@ -112,6 +112,8 @@ android {
 //
 // Absent either property the harness skips, so `check` stays green without a staged catalog.
 tasks.withType<Test>().configureEach {
+    // Upstream's tests, with its JUnit 4 rules and runners.
+    useJUnit()
     for (key in
         listOf(
             "rc.embedded.input",

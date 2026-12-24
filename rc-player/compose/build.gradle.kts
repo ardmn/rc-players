@@ -162,7 +162,9 @@ kotlin {
     wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
     named("androidHostTest").dependencies {
       implementation(libs.robolectric)
+      implementation(libs.robolectric.junit.platform)
       implementation(libs.junit)
+      runtimeOnly(libs.junit.vintage.engine)
       implementation(libs.androidx.compose.ui.test.junit4.cmp)
       implementation(libs.androidx.compose.ui.test.manifest.cmp)
     }

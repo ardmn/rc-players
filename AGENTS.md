@@ -73,6 +73,14 @@ Swift enum or constant namespace for a protocol field, list every known value fr
 wire implementation and replace that field's literals throughout the native Swift core and hosts.
 Keep any unknown-value fallback explicit where the wire contract requires one.
 
+### Tests run on JUnit 6
+
+`build-logic`'s `configureJUnit()` puts every test task on the JUnit Platform. Write tests with
+`kotlin.test`, and Robolectric ones as `@ExtendWith(RobolectricExtension::class)` classes. A class
+that needs a JUnit 4 rule (Compose's `createAndroidComposeRule`, AndroidX's own tests) imports
+`org.junit.Test`, not `kotlin.test.Test`, and its module adds `libs.junit.vintage.engine`; with
+`kotlin.test.Test` the wrong engine picks it up.
+
 ### Never hand-edit `Package.swift`'s `url` or `checksum`
 
 The release job writes both, and they must describe an asset that already exists — SPM verifies the

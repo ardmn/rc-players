@@ -46,6 +46,7 @@ kotlin {
       implementation(kotlin("test"))
       implementation(libs.junit)
       implementation(libs.robolectric)
+      implementation(libs.robolectric.junit.platform)
       implementation(libs.kotlinx.coroutines.test)
     }
   }

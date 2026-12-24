@@ -33,7 +33,7 @@ dependencies {
   implementation(libs.xr.arcore)
 
   testImplementation(libs.junit)
-  testImplementation(kotlin("test-junit"))
+  testImplementation(kotlin("test-junit5"))
 }
 
 kotlin {
