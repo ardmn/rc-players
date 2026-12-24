@@ -29,7 +29,6 @@ dependencies {
   implementation(project(":rc-player-edit"))
   implementation(kotlin("reflect"))
 
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
 }
 

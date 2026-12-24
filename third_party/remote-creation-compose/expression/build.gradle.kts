@@ -88,3 +88,7 @@ composeAiMavenPublishing {
             "AndroidX remote-creation-expression for Compose Multiplatform: the remote state types, their expressions and the creation state, in the package ee.schimke.composeai.rccreation.compose, so it can sit beside AndroidX's own artifacts.",
     )
 }
+
+// AndroidX's tests use a JUnit 4 runner (Test Parameter Injector), so they don't follow the other
+// JVM tests onto JUnit 6.
+tasks.named<Test>("jvmTest") { useJUnit() }

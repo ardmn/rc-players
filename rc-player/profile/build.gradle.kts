@@ -43,7 +43,6 @@ dependencies {
   implementation(libs.composeai.common.io)
   implementation(libs.okio)
 
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
 }
 
