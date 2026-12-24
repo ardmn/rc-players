@@ -77,7 +77,8 @@ public data class RcProfileAdaptation(
   /**
    * What the target plays, but differently from a player that reads the document as written: a
    * header declaring a measure version newer than [RcTargetProfile.measureVersion], which [adaptTo]
-   * keeps rather than rewrites, and which the target lays out under its own. These do not stop the
+   * keeps rather than rewrites, and which the target lays out under its own; and, for Android 16,
+   * each `fillMaxWidth` or `fillMaxHeight` fraction, which it fills whole. These do not stop the
    * document playing ([isPlayable]); check the target's rendering where there are any. Set by
    * [adaptTo]; not part of [equals], and not carried by [copy].
    */
@@ -116,7 +117,11 @@ public data class RcProfileAdaptation(
  * - **A variable image alpha, text size, padding, or background or border colour or size is
  *   replaced by its value** below API level 7, where those fields must be literals, when the
  *   variable is a constant nothing can change. A constant colour reference becomes the literal RGBA
- *   Android 16 reads in its place.
+ *   Android 16 reads in its place, and a text's constant colour id the colour.
+ * - **A variable `fillMaxWidth` or `fillMaxHeight` fraction is replaced by its value** for a
+ *   launcher widget target, whose player fills the whole parent for a variable one, when nothing
+ *   can change it. Android 16 fills the whole parent for any fraction, which is reported in
+ *   [RcProfileAdaptation.notices].
  * - **The header is rewritten** to declare what the target reads: the fixed width/height form for
  *   level 6 (unless the document sizes itself in dp, which that form cannot say); for level 7 and
  *   above, the target's level and profile bits, but only when the header as written would select an
@@ -199,11 +204,14 @@ public fun RcDocument.adaptTo(
         }
       }
       .foldLiteralFields(target, display)
+      .literalFillFractions(target, display)
       .literalTextColors(target)
       .headerFor(target, display, densityViolations)
       .declareMeasureVersion(target)
   return RcProfileAdaptation(adapted, adapted.validateFor(target) + densityViolations, dropped)
-    .apply { notices = listOfNotNull(measureVersionNotice(target)) }
+    .apply {
+      notices = listOfNotNull(measureVersionNotice(target)) + adapted.fillFractionNotices(target)
+    }
 }
 
 /**
@@ -293,7 +301,7 @@ public data class RcDisplay(
 public fun RcDocument.needsDisplay(target: RcTargetProfile): Boolean {
   // Check the same expanded operations that adaptTo bakes for the display.
   val expanded = inlineStructuralOperations(target)
-  if (expanded.spacingReadsDisplay(target)) return true
+  if (expanded.literalsReadDisplay(target)) return true
   val operations = expanded.operations
   val readsDensity = operations.any { operation ->
     operation is RcFloatExpression &&
@@ -362,22 +370,26 @@ internal val RcTargetProfile.isLauncherWidget: Boolean
   get() = apiLevel <= 6 || profiles and RcProfiles.WIDGETS != 0
 
 /**
- * Whether a layout's spacing in this document, on a player that reads spacing only as a literal,
+ * Whether a field [adaptTo] makes a literal for [target], a layout's spacing or a fill fraction,
  * comes out differently on different displays: a variable no display-free reading fixes, which one
  * display's density does.
  */
-private fun RcDocument.spacingReadsDisplay(target: RcTargetProfile): Boolean {
-  if (!target.readsLiteralLayoutSpacingOnly) return false
-  if (operations.none { it.layoutSpacing?.isNaNEncoded == true }) return false
+private fun RcDocument.literalsReadDisplay(target: RcTargetProfile): Boolean {
+  fun RcOperation.variables(): List<Int> =
+    listOfNotNull(
+        layoutSpacing.takeIf { target.readsLiteralLayoutSpacingOnly },
+        fillFraction.takeIf { target.readsLiteralFillFractionsOnly },
+      )
+      .filter { it.isNaNEncoded }
+      .mapNotNull { it.referencedId }
+  if (operations.none { it.variables().isNotEmpty() }) return false
   val fixed = RcValueAnalysis(operations)
   val display = RcDisplay.DEFAULT
-  val baked =
-    RcValueAnalysis(
-      hardcodeDensity(display.density, display.fontScale).operations,
-    )
+  val baked = RcValueAnalysis(hardcodeDensity(display.density, display.fontScale).operations)
   return operations.withIndex().any { (index, operation) ->
-    val id = operation.layoutSpacing?.takeIf { it.isNaNEncoded }?.referencedId
-    id != null && fixed.float(id, at = index) == null && baked.float(id, at = index) != null
+    operation.variables().any { id ->
+      fixed.float(id, at = index) == null && baked.float(id, at = index) != null
+    }
   }
 }
 
@@ -510,11 +522,11 @@ private fun RcDocument.foldLiteralFields(
 
 /**
  * Each `TextLayout` whose colour is an id ([RcTextLayout.FLAG_DYNAMIC_COLOR]) the colour nothing
- * can change, for a target without [RcPlayerFeature.DYNAMIC_TEXT_COLOR]: the colour itself, and the
- * flag cleared.
+ * can change, for a target that [reads only literals][RcTargetProfile.readsLiteralTextColorsOnly]:
+ * the colour itself, and the flag cleared.
  */
 private fun RcDocument.literalTextColors(target: RcTargetProfile): RcDocument {
-  if (RcPlayerFeature.DYNAMIC_TEXT_COLOR !in target.missingFeatures) return this
+  if (!target.readsLiteralTextColorsOnly) return this
   val values = RcValueAnalysis(operations)
   val dynamic = RcTextLayout.FLAG_DYNAMIC_COLOR shl 16
   var changed = false
@@ -528,6 +540,67 @@ private fun RcDocument.literalTextColors(target: RcTargetProfile): RcDocument {
   }
   return if (changed) copy(operations = rewritten) else this
 }
+
+/**
+ * Each `fillMaxWidth(fraction)` and `fillMaxHeight(fraction)` whose fraction is a variable nothing
+ * can change, for a target that
+ * [reads only literals][RcTargetProfile.readsLiteralFillFractionsOnly]: the fraction itself.
+ */
+private fun RcDocument.literalFillFractions(
+  target: RcTargetProfile,
+  display: RcDisplay,
+): RcDocument {
+  if (!target.readsLiteralFillFractionsOnly) return this
+  if (operations.none { it.fillFraction?.isNaNEncoded == true }) return this
+  // Baking only changes expression operands, so each operation keeps its index.
+  val values = RcValueAnalysis(hardcodeDensity(display.density, display.fontScale).operations)
+  var changed = false
+  val rewritten = operations.mapIndexed { index, operation ->
+    val id = operation.fillFraction?.takeIf { it.isNaNEncoded }?.referencedId
+    val literal = id?.let { values.float(it, at = index) }?.takeUnless { it.isNaNEncoded }
+    if (literal == null) return@mapIndexed operation
+    changed = true
+    when (operation) {
+      is RcWidthModifier -> operation.copy(value = literal)
+      is RcHeightModifier -> operation.copy(value = literal)
+      else -> operation
+    }
+  }
+  return if (changed) copy(operations = rewritten) else this
+}
+
+/**
+ * Each size filling a fraction of its parent, for a target that fills the whole of it
+ * ([RcTargetProfile.ignoresFillFractions]). No rewrite says the same there: a weighted row or a
+ * canvas does.
+ */
+private fun RcDocument.fillFractionNotices(target: RcTargetProfile): List<RcProfileViolation> =
+  if (!target.ignoresFillFractions) emptyList()
+  else
+    operations.mapIndexedNotNull { index, operation ->
+      if (operation.fillFraction?.takeUnless { it.value == 1f } == null) {
+        return@mapIndexedNotNull null
+      }
+      RcProfileViolation(
+        RcProfileViolation.Kind.UNSUPPORTED_FEATURE,
+        index,
+        operation.opcode,
+        "${operationName(operation.opcode)}.fraction is ignored on ${target.name}, which fills " +
+          "the whole parent; use a weighted row or column, or a canvas",
+      )
+    }
+
+/**
+ * The fraction of its parent a size fills, or null for anything else, a plain NaN (the whole
+ * parent, with no fraction given) included.
+ */
+internal val RcOperation.fillFraction: RcFloatWord?
+  get() =
+    when (this) {
+      is RcWidthModifier -> value.takeIf { type == RcDimensionType.FILL }
+      is RcHeightModifier -> value.takeIf { type == RcDimensionType.FILL }
+      else -> null
+    }?.takeUnless { it.referencedId == 0 }
 
 private const val COLOR_REFERENCE = RcBackgroundModifier.COLOR_REFERENCE_FLAG
 

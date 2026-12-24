@@ -14,7 +14,11 @@ import ee.schimke.composeai.rcplayer.edit.RcTargetProfile
 import ee.schimke.composeai.rcplayer.edit.adaptTo
 import ee.schimke.composeai.rcplayer.edit.hardcodeLayoutSpacing
 import ee.schimke.composeai.rcplayer.edit.validateFor
+import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcwidget.RcWidgetTarget
 import ee.schimke.composeai.rcwidget.RcWidgetTargets
@@ -110,7 +114,9 @@ public object RcPlatformWidgets {
    *   draws blank on a launcher and in a notification, with no error.
    * - What [target] still can't read ([validateFor]) is then adapted for it ([adaptTo]): on Android
    *   16 the density baked in and the paddings, text sizes and colours folded to the literals its
-   *   level 6 player needs. The adaptation is kept only where it leaves fewer violations.
+   *   level 6 player needs, and on both a `fillMaxWidth` fraction. A `USER:` colour or float still
+   *   named is folded at its default, since nothing binds a name in a `RemoteViews`. The adaptation
+   *   is kept only where it leaves fewer violations.
    *
    * [remoteViews] and [notificationRemoteViews] apply this for the device's own display, so every
    * host that publishes through them is covered; call it directly only to hand the bytes to
@@ -133,10 +139,30 @@ public object RcPlatformWidgets {
       else {
         val widget =
           if (target.apiLevel <= 6) RcWidgetTargets.LauncherAndroid16 else RcWidgetTargets.Launcher
-        val adapted = spaced.adaptTo(target, widget.approximations, RcDisplay(density, fontScale))
+        val adapted =
+          spaced.withoutUnbindableNames().adaptTo(target, widget.approximations, RcDisplay(density, fontScale))
         if (adapted.violations.size < violations.size) adapted.document else spaced
       }
     return if (recovered === decoded) document else RcDocumentCodec.encode(recovered)
+  }
+
+  /**
+   * [this] without the names of its `USER:` colours and floats that have a default: a launcher or
+   * notification host has no way to bind one, so each only ever holds that default, and unnamed it
+   * can be folded. System names, which the platform's player does bind, are kept.
+   */
+  private fun RcDocument.withoutUnbindableNames(): RcDocument {
+    val defaults = operations.mapNotNullTo(mutableSetOf()) {
+      when (it) {
+        is RcColorConstant -> it.id
+        is RcFloatConstant -> it.id
+        else -> null
+      }
+    }
+    val kept = operations.filterNot {
+      it is RcNamedVariable && it.name.startsWith("USER:") && it.id in defaults
+    }
+    return if (kept.size == operations.size) this else copy(operations = kept)
   }
 
   /**

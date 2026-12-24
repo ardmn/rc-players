@@ -1,10 +1,12 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcProfileOperations
+import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 
 /**
@@ -133,6 +135,29 @@ internal constructor(
     get() = apiLevel < 7 || RcPlayerFeature.MODIFIER_COLOR_REFERENCES in missingFeatures
 
   /**
+   * Whether the player reads a `TextLayout`'s colour only as the colour, not by id: below API level
+   * 7, whose player ignores [RcTextLayout.FLAG_DYNAMIC_COLOR] and draws the id as an ARGB value, so
+   * nothing shows; and wherever [RcPlayerFeature.DYNAMIC_TEXT_COLOR] is missing.
+   */
+  internal val readsLiteralTextColorsOnly: Boolean
+    get() = apiLevel < 7 || RcPlayerFeature.DYNAMIC_TEXT_COLOR in missingFeatures
+
+  /**
+   * Whether the player reads the fraction of a [RcDimensionType.FILL] size only as a literal, as
+   * Android 17's platform widget player does: it lays a variable fraction out as the whole of the
+   * parent. Android 16's reads no fraction at all ([ignoresFillFractions]).
+   */
+  internal val readsLiteralFillFractionsOnly: Boolean
+    get() = isLauncherWidget
+
+  /**
+   * Whether the player lays every [RcDimensionType.FILL] size out as the whole of the parent,
+   * whatever its fraction: Android 16's platform widget player, which has no fraction.
+   */
+  internal val ignoresFillFractions: Boolean
+    get() = isLauncherWidget && apiLevel < 7
+
+  /**
    * Whether the player reads a row, column or flow layout's `spacedBy` only as a literal float:
    * launcher widgets, Wear widgets, and any player missing
    * [RcPlayerFeature.VARIABLE_LAYOUT_SPACING] (such as [RcTargetProfiles.ANDROIDX_VIEW]).
@@ -255,8 +280,9 @@ public enum class RcPlayerFeature {
 
   /**
    * A `TextLayout` colour given as a colour id ([RcTextLayout.FLAG_DYNAMIC_COLOR]) rather than as
-   * the colour. A player without it draws the id as an ARGB value, near transparent. [adaptTo]
-   * writes each constant one as the colour, and [validateFor] reports any that change.
+   * the colour. API level 6 has none; a player without it draws the id as an ARGB value, near
+   * transparent. [adaptTo] writes each constant one as the colour, and [validateFor] reports any
+   * that change.
    */
   DYNAMIC_TEXT_COLOR,
 

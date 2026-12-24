@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRemark
 import ee.schimke.composeai.rcplayer.protocol.RcSkip
+import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
@@ -454,6 +455,88 @@ class RcTargetProfileTest {
       listOf("LAYOUT_TEXT.color must be a literal on ${target.name}"),
       bound.adaptTo(target).violations.map { it.message },
     )
+  }
+
+  /** Android 16 draws a text colour id as an ARGB value: nothing. */
+  @Test
+  fun androidSixteenGetsATextColourAsTheColour() {
+    val target = RcTargetProfiles.WIDGETS_V6
+    val constant =
+      androidxDocument(
+        RcColorConstant(61, 0xff1d1b20.toInt()),
+        *text(color = 61, flags = RcTextLayout.FLAG_DYNAMIC_COLOR),
+      )
+    val message = "LAYOUT_TEXT.color must be a literal on ${target.name}"
+    assertTrue(message in constant.validateFor(target).map { it.message })
+    assertEquals(
+      textLayout(color = 0xff1d1b20.toInt(), flags = 0),
+      constant.adaptTo(target).document.operations[1],
+    )
+    val level7 = constant.adaptTo(RcTargetProfiles.WIDGETS_V7)
+    assertEquals(
+      textLayout(color = 61, flags = RcTextLayout.FLAG_DYNAMIC_COLOR),
+      level7.document.operations[1],
+    )
+  }
+
+  /** The platform's widget player fills the whole parent for a fraction given as a variable. */
+  @Test
+  fun aLauncherGetsAFillFractionAsALiteral() {
+    val share = RcFloatWord(0x7f800000 or 61)
+    fun document(vararg definition: RcOperation) =
+      androidxDocument(
+        *definition,
+        RcWidthModifier(RcDimensionType.FILL, share),
+        RcHeightModifier(RcDimensionType.FILL, share),
+        // A whole parent, with no fraction given, is not a variable.
+        RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(Float.NaN)),
+      )
+    val constant = document(RcFloatConstant(61, RcFloatWord.literal(0.25f)))
+    val bound =
+      document(
+        RcFloatConstant(61, RcFloatWord.literal(0.25f)),
+        RcNamedVariable(61, RcNamedVariable.FLOAT_TYPE, "USER:share"),
+      )
+    for (target in listOf(RcTargetProfiles.WIDGETS_V6, RcTargetProfiles.WIDGETS_V7)) {
+      val adaptation = constant.adaptTo(target)
+      assertEquals(emptyList(), adaptation.violations.filter { "fraction" in it.message })
+      assertEquals(
+        listOf(
+          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(0.25f)),
+          RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(0.25f)),
+          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(Float.NaN)),
+        ),
+        adaptation.document.operations.filter { it is RcWidthModifier || it is RcHeightModifier },
+      )
+      assertEquals(
+        listOf("WIDTH", "HEIGHT").map {
+          "MODIFIER_$it.fraction must be a literal on ${target.name}"
+        },
+        bound.adaptTo(target).violations.map { it.message }.filter { "fraction" in it },
+      )
+      // Android 16 fills the whole parent whatever the fraction.
+      assertEquals(
+        if (target == RcTargetProfiles.WIDGETS_V6) 2 else 0,
+        adaptation.notices.count { "fraction is ignored" in it.message },
+      )
+    }
+    assertEquals(constant, constant.adaptTo(RcTargetProfiles.ANDROIDX).document)
+  }
+
+  /** A fraction worked out from the display is right on one display only. */
+  @Test
+  fun aFillFractionFromTheDisplayNeedsTheDisplay() {
+    val share = RcFloatWord(0x7f800000 or 61)
+    fun document(definition: RcOperation) =
+      androidxDocument(definition, RcWidthModifier(RcDimensionType.FILL, share))
+    val constant = document(RcFloatConstant(61, RcFloatWord.literal(0.25f)))
+    for (variable in listOf(RcSystemVariables.DENSITY, RcSystemVariables.FONT_SIZE)) {
+      val scaled =
+        document(RcFloatExpression(61, listOf(RcFloatWord(0x7f800000 or variable)), null))
+      assertTrue(scaled.needsDisplay(RcTargetProfiles.WIDGETS_V7))
+      assertFalse(scaled.needsDisplay(RcTargetProfiles.ANDROIDX))
+    }
+    assertFalse(constant.needsDisplay(RcTargetProfiles.WIDGETS_V7))
   }
 
   @Test

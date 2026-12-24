@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import androidx.compose.remote.core.CoreDocument
 import androidx.compose.remote.core.Operation
 import androidx.compose.remote.core.RemoteComposeBuffer
+import androidx.compose.remote.core.operations.layout.ActionOperation
 import androidx.compose.remote.core.operations.layout.ClickModifierOperation
 import androidx.compose.remote.core.operations.layout.ClickModifierOperation2
 import androidx.compose.remote.core.operations.layout.Component
@@ -20,6 +21,7 @@ import androidx.compose.remote.core.operations.layout.MultiClickModifier
 import androidx.compose.remote.core.operations.layout.MultiClickModifierOperation2
 import androidx.compose.remote.core.operations.layout.modifiers.HostActionMetadataOperation
 import androidx.compose.remote.core.operations.layout.modifiers.HostActionOperation
+import androidx.compose.remote.core.operations.layout.modifiers.RunActionOperation
 import androidx.compose.remote.player.core.RemoteDocument
 import androidx.compose.remote.player.view.RemoteComposePlayer
 import ee.schimke.composeai.rcwidget.launcher.core.R
@@ -124,7 +126,9 @@ internal fun snapshotAction(modifiers: List<Operation>): Operation? {
       }
 
     require(result == null) { "Multiple single-tap modifiers on one component" }
-    result = actions.single()
+    // The writer declares what an action reads (its metadata's text) in the click that first uses
+    // it. RunActionOperation is not an ActionOperation: kept, so the caller refuses it.
+    result = actions.single { it is ActionOperation || it is RunActionOperation }
   }
   return result
 }
