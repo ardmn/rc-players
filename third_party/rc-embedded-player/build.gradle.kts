@@ -39,12 +39,13 @@
 
 plugins {
     id("composeai.base-conventions")
+    // Before the publishing convention, which configures the module's Kotlin.
+    alias(libs.plugins.android.library)
     // Published for TESTING only — see `composeAiMavenPublishing` below. This is the repo's pinned,
     // locally patched AndroidX player, not a supported API. Publishing it lets consumers and parity
     // jobs select the vendored implementation independently from the newer embedded player now
     // shipped inside androidx.dev's `remote-player-compose` snapshot.
     id("composeai.maven-publishing")
-    alias(libs.plugins.android.library)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
 }

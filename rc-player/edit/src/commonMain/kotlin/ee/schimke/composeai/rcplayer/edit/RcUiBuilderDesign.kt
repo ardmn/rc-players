@@ -842,8 +842,9 @@ private class RcUiBuilderWriter(
         null
       }
       else -> {
-        if (operation.opcode == RcOpcodes.MODIFIER_DRAW_CONTENT) return null
-        gap("modifier ${RcDocumentIndex.describe(operation)} has no design modifier")
+        if (operation.opcode != RcOpcodes.MODIFIER_DRAW_CONTENT) {
+          gap("modifier ${RcDocumentIndex.describe(operation)} has no design modifier")
+        }
         null
       }
     }

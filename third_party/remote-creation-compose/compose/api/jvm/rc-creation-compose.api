@@ -395,6 +395,12 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteProfile
 	public static final fun currentProfileSupportsTouchModifiers (Landroidx/compose/runtime/Composer;I)Z
 }
 
+public final class ee/schimke/composeai/rccreation/compose/layout/ComposableSingletons$RemoteCustomComponentKt {
+	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/layout/ComposableSingletons$RemoteCustomComponentKt;
+	public fun <init> ()V
+	public final fun getLambda$-1676283039$ee_schimke_composeai_rc_creation_compose ()Lkotlin/jvm/functions/Function2;
+}
+
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteAbsoluteAlignment {
 	public static final field $stable I
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/layout/RemoteAbsoluteAlignment;
@@ -1069,7 +1075,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteParticle
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern0 : kotlin/jvm/functions/Function1 {
 	public fun invoke ()V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern0$DefaultImpls {
@@ -1079,7 +1084,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern0
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern1 : kotlin/jvm/functions/Function2 {
 	public fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern1$DefaultImpls {
@@ -1089,7 +1093,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern1
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern2 : kotlin/jvm/functions/Function3 {
 	public fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern2$DefaultImpls {
@@ -1099,7 +1102,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern2
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern3 : kotlin/jvm/functions/Function4 {
 	public fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern3$DefaultImpls {
@@ -1109,7 +1111,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern3
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern4 : kotlin/jvm/functions/Function5 {
 	public fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern4$DefaultImpls {
@@ -1119,7 +1120,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern4
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern5 : kotlin/jvm/functions/Function6 {
 	public fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern5$DefaultImpls {
@@ -1129,7 +1129,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern5
 public abstract interface class ee/schimke/composeai/rccreation/compose/layout/RemotePattern6 : kotlin/jvm/functions/Function7 {
 	public fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public abstract fun invoke (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/state/RemoteValue;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;)V
-	public synthetic fun invoke (Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/layout/RemotePattern6$DefaultImpls {

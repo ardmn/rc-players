@@ -38,6 +38,8 @@ class ComposeAiMavenPublishingPlugin : Plugin<Project> {
     project.pluginManager.apply("composeai.android-conventions")
     project.pluginManager.apply("composeai.jvm-conventions")
     project.pluginManager.apply("composeai.kotlin-conventions")
+    // Makes the Kotlin conventions build the module for the catalog's `kotlinCoreLibraries`.
+    project.pluginManager.apply("com.gradleup.tapmoc")
     // Before `maven-publish`: applying that is what makes the Kotlin plugin create a publication for
     // each target as it is declared, so a target has to be excluded by then.
     project.excludeMacosFromPublication()

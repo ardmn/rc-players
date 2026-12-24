@@ -623,7 +623,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun and (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public static fun createNamedRemoteBoolean (Ljava/lang/String;ZLee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Boolean;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun isEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun isNotEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun not ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
@@ -669,9 +668,7 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun getBlue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getBrightness ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getConstantValue ()Ljava/lang/Integer;
-	public synthetic fun getConstantValue ()Ljava/lang/Object;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Integer;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getGreen ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getHue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getRed ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
@@ -781,7 +778,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun div (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public abstract fun div (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Float;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getValue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun isEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun isGreaterThan (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
@@ -849,7 +845,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteEasing$Co
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemoteEnum : ee/schimke/composeai/rccreation/compose/state/RemoteValue {
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteEnum$Companion;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Enum;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getEnumEntries ()Lkotlin/enums/EnumEntries;
 	public abstract fun getOrdinal ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun toRemoteInt (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
@@ -880,7 +875,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun div (F)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun div (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Float;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun isEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun isGreaterThan (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun isGreaterThanOrEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
@@ -926,7 +920,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun get (I)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun get (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun get (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getConstantValueOrNull ()Ljava/util/List;
 }
 
@@ -1082,7 +1075,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun div (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun getAbsoluteValue ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Integer;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun inv ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun isEqualTo (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public abstract fun isGreaterThan (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
@@ -1125,7 +1117,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public abstract fun get (I)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun get (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun get (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getConstantValueOrNull ()Ljava/util/List;
 }
 
@@ -1164,7 +1155,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteLong$Companion;
 	public static fun createNamedRemoteLong (Ljava/lang/String;JLee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteLong;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Long;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun minus (Lee/schimke/composeai/rccreation/compose/state/RemoteLong;)Lee/schimke/composeai/rccreation/compose/state/RemoteLong;
 	public abstract fun plus (Lee/schimke/composeai/rccreation/compose/state/RemoteLong;)Lee/schimke/composeai/rccreation/compose/state/RemoteLong;
 	public abstract fun times (Lee/schimke/composeai/rccreation/compose/state/RemoteLong;)Lee/schimke/composeai/rccreation/compose/state/RemoteLong;
@@ -1349,7 +1339,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteString$Companion;
 	public static fun createForId (I)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
 	public static fun createNamedRemoteString (Ljava/lang/String;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getConstantValueOrNull ()Ljava/lang/String;
 	public abstract fun getLength ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
 	public abstract fun isEmpty ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
@@ -1381,7 +1370,6 @@ public abstract interface class ee/schimke/composeai/rccreation/compose/state/Re
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteStringArray$Companion;
 	public abstract fun get (I)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
 	public abstract fun get (Lee/schimke/composeai/rccreation/compose/state/RemoteInt;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getConstantValueOrNull ()Ljava/util/List;
 }
 
@@ -1414,7 +1402,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteStringKt 
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemoteTextUnit : ee/schimke/composeai/rccreation/compose/state/RemoteValue {
 	public abstract fun getConstantValueOrNull ()Ljava/lang/Float;
-	public synthetic fun getConstantValueOrNull ()Ljava/lang/Object;
 	public abstract fun getType ()Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnitType;
 	public abstract fun getValue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public abstract fun toPx ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;

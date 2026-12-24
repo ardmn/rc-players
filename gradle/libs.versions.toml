@@ -10,20 +10,11 @@ grpc-kotlin = "1.5.0"
 # and leaves the repo's main language unscanned. Bump once the CodeQL bundle catches up (the
 # alternative, disabling Kotlin extraction, would trade away the scan itself).
 kotlin = "2.5.0"
-# Kotlin language/api floor for published modules. Set lower than `kotlin`
-# so consumers on an older Kotlin can still link against our artifacts —
-# tapmoc enforces this and fails the build if a transitive API dep raises
-# the floor. Bump only when the published surface needs a newer feature.
-# 2.0.21 captures consumers on Kotlin 2.0.x (e.g. apps still on Gradle 8.x,
-# whose embedded Kotlin runtime tops out around 2.0.21); we use no 2.1+
-# language features in any published module so dropping to 2.0.21 has zero
-# cost on our source today.
-# Caveat: the 2.3.x compiler emits `Language version 2.0 is deprecated and
-# its support will be removed in a future version of Kotlin`. That warning
-# is silenced via `-Xsuppress-version-warnings` in the modules calling
-# `configureKotlinCompatibility(...)`; remove the flag (and bump this to
-# `2.1.x`) when the removal lands and we're ready to drop 2.0.x consumers.
-kotlinCoreLibraries = "2.0.21"
+# The Kotlin version the published modules are built for, so users aren't made to upgrade with us.
+# `composeai.maven-publishing` applies it, and tapmoc fails `check` when a dependency users would
+# see needs a newer one. It follows AndroidX (Compose 1.13 targets 2.2); Kotlin 2.5 can't target
+# anything older. Wasm and Apple klibs always need the compiler's own version, whatever this says.
+kotlinCoreLibraries = "2.2.21"
 agp = "9.5.3"
 # Android levels for the published CMP player stack (`rc-player/*`). compileSdk follows the SDK the
 # stack's Compose artifacts compile against; minSdk is Compose's own floor, so the player adds none.
