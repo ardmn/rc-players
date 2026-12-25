@@ -3,6 +3,7 @@
   import RcCreation
   @_spi(RemoteComposeController) import RcNativePlayerCore
   import RcNativePlayerUIKit
+  import RcWireOperations
   import Testing
 
   /// The matrix's cells about input and assistive technologies.
@@ -337,6 +338,23 @@
       let found = player.pressedElements()
 
       #expect(found.map(\.events) == [[2]])
+    }
+
+    @Test func f7AButtonAroundAHiddenLabelIsStillWrittenAsAButton() throws {
+      let document = remoteDocument {
+        RemoteButton(action: .host(id: 1)) {
+          child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+        }
+      }
+      let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+      func described(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+        (node.accessibility == nil ? [] : [node]) + node.children.flatMap(described)
+      }
+
+      let found = described(try session.snapshot().root)
+
+      #expect(found.map(\.isClickable) == [true])
+      #expect(found.map(\.accessibility?.role) == [Int(CoreSemantics.roleButton)])
     }
 
     @Test func f7ALabelInsideAButtonsLabelNamesTheButton() throws {
