@@ -45,11 +45,9 @@ import Testing
   private static let textEndingInB = "xb"
   private static let nonAsciiText = "caf\u{E9} \u{1F600}"
 
-  /// Byte lengths around the 8-byte chunk the comparison reads at a time (0, one chunk, a tail, two
-  /// chunks, a long text); the filler letter and the one letter that replaces it in the other text.
+  /// Byte lengths from empty to longer than Swift's 15-byte inline text; the filler letter and the
+  /// one letter that replaces it in the other text.
   private static let comparedLengths = [0, 1, 7, 8, 9, 15, 16, 17, 64, 65]
-  /// The text comparison reads a `UInt64` at a time, so the boundary cells sit at its size.
-  private static let chunkByteCount = MemoryLayout<UInt64>.size
   private static let fillerLetter: Character = "a"
   private static let differingLetter: Character = "b"
 
@@ -60,13 +58,9 @@ import Testing
     var testDescription: String { "length \(length), byte \(position)" }
   }
 
-  /// Every length with the positions that exist in it: the first byte, the last byte of the first
-  /// chunk, the first byte of the tail and the last byte.
+  /// Every length with the positions that exist in it: the first, the middle and the last byte.
   private static let oneByteDifferences: [OneByteDifference] = comparedLengths.flatMap { length in
-    let firstTailByte = length / chunkByteCount * chunkByteCount
-    let positions = Set([0, chunkByteCount - 1, firstTailByte, length - 1]).filter {
-      (0..<length).contains($0)
-    }
+    let positions = Set([0, length / 2, length - 1]).filter { (0..<length).contains($0) }
     return positions.sorted().map { OneByteDifference(length: length, position: $0) }
   }
 
@@ -144,6 +138,19 @@ import Testing
       positiveZero: RemoteFloat(0.0), negativeZero: -RemoteFloat(0.0))
 
     #expect(try open(document).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
+  }
+
+  /// Java's `Math.max` and `Math.min`, and so Kotlin's, order -0 below 0 on either side.
+  @Test func theLargerZeroIsPositiveAndTheSmallerNegativeInEitherOrder() throws {
+    let (zero, negativeZero) = (RemoteFloat(0.0), RemoteFloat(-0.0))
+
+    let given = infinitiesDocument(
+      positiveZero: .max(zero, negativeZero), negativeZero: .min(zero, negativeZero))
+    let swapped = infinitiesDocument(
+      positiveZero: .max(negativeZero, zero), negativeZero: .min(negativeZero, zero))
+
+    #expect(try open(given).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
+    #expect(try open(swapped).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
   }
 
   /// `StringUtils.floatToString` tests `value < 0` (`StringUtils.java:159` at be1fd5a015b8), so

@@ -6,6 +6,7 @@ import Testing
 /// Generated constants: two are equal exactly when they are encoded alike. A float is compared by
 /// its bits (`RemoteStateCacheKey.kt:581-585`), a text by its bytes
 /// (`RemoteComposeWriter.java:3127-3133`, both at be1fd5a015b8), never by Swift's own `==`.
+/// AndroidX keeps NaN out of constants (`RemoteStateCacheKey.kt:572-575`); ours keeps its bits.
 @Suite struct RemoteExactValueSpaceTests {
   private static let seed: UInt64 = 533
   private static let randomFloatCount = 60
@@ -81,33 +82,44 @@ import Testing
 
   /// A text and the same text again, respelled, with another letter, or with one letter more.
   private func textPair(using random: inout SeededGenerator) -> (String, String) {
-    let letters = Self.plainLetters + Self.respelledLetters.map(\.0)
-    let atoms = (0..<Int.random(in: 1...Self.longestAtomCount, using: &random)).map { _ in
+    let respelled = Dictionary(uniqueKeysWithValues: Self.respelledLetters)
+    let letters = Self.plainLetters + respelled.keys.sorted()
+    var atoms = (0..<Int.random(in: 1...Self.longestAtomCount, using: &random)).map { _ in
       letters.randomElement(using: &random) ?? ""
     }
     let changedIndex = Int.random(in: atoms.indices, using: &random)
+    let change = TextChange.allCases.randomElement(using: &random) ?? .none
+    if change == .respelling {
+      atoms[changedIndex] = respelled.keys.sorted().randomElement(using: &random) ?? ""
+    }
     var changed = atoms
-    switch Int.random(in: 0..<4, using: &random) {
-    case 0: break
-    case 1:
-      let respelled = Dictionary(uniqueKeysWithValues: Self.respelledLetters)
-      changed = atoms.map { respelled[$0] ?? $0 }
-    case 2: changed[changedIndex] = letters.randomElement(using: &random) ?? ""
-    default: changed.insert("a", at: changedIndex)
+    switch change {
+    case .none: break
+    case .respelling: changed = atoms.map { respelled[$0] ?? $0 }
+    case .anotherLetter:
+      changed[changedIndex] =
+        letters.filter { $0 != atoms[changedIndex] }.randomElement(using: &random) ?? ""
+    case .oneLetterMore: changed.insert("a", at: changedIndex)
     }
     return (atoms.joined(), changed.joined())
   }
+
+  private enum TextChange: CaseIterable { case none, respelling, anotherLetter, oneLetterMore }
 }
 
-/// SplitMix64: the same scenes on every run.
+/// SplitMix64 with the constants of Steele, Lea and Flood, "Fast splittable pseudorandom number
+/// generators": the same scenes on every run.
 private struct SeededGenerator: RandomNumberGenerator {
+  private static let increment: UInt64 = 0x9E37_79B9_7F4A_7C15
+  private static let firstMix: UInt64 = 0xBF58_476D_1CE4_E5B9
+  private static let secondMix: UInt64 = 0x94D0_49BB_1331_11EB
+
   var state: UInt64
 
   mutating func next() -> UInt64 {
-    state &+= 0x9E37_79B9_7F4A_7C15
-    var mixed = state
-    mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
-    mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
-    return mixed ^ (mixed >> 31)
+    state &+= Self.increment
+    let first = (state ^ (state >> 30)) &* Self.firstMix
+    let second = (first ^ (first >> 27)) &* Self.secondMix
+    return second ^ (second >> 31)
   }
 }

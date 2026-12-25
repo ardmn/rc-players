@@ -143,10 +143,10 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   public static prefix func - (operand: RemoteFloat) -> RemoteFloat { -1 * operand }
 
   public static func min(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.minimum, lhs, rhs, Swift.min)
+    fold(.minimum, lhs, rhs, RcFloatArithmetic.minimum)
   }
   public static func max(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.maximum, lhs, rhs, Swift.max)
+    fold(.maximum, lhs, rhs, RcFloatArithmetic.maximum)
   }
 
   /// The magnitude of this value.
@@ -453,30 +453,8 @@ struct ByteExactText: Hashable, Sendable, ExpressibleByStringLiteral {
 
   init(stringLiteral text: String) { self.init(text) }
 
-  /// Compares UTF-8 bytes a word at a time: 2.4x faster than `elementsEqual` on the buffers and
-  /// 4.2x on the UTF-8 view at 1 MB. The stored text is contiguous, so the `var` copies do not
-  /// allocate.
   static func == (lhs: ByteExactText, rhs: ByteExactText) -> Bool {
-    var lhsText = lhs.text  // lint-ok: withUTF8 is mutating
-    var rhsText = rhs.text  // lint-ok: withUTF8 is mutating
-    return lhsText.withUTF8 { lhsBytes in
-      rhsText.withUTF8 { rhsBytes in wordsAndTailEqual(lhsBytes, rhsBytes) }
-    }
-  }
-
-  private static func wordsAndTailEqual(
-    _ lhs: UnsafeBufferPointer<UInt8>, _ rhs: UnsafeBufferPointer<UInt8>
-  ) -> Bool {
-    guard lhs.count == rhs.count else { return false }
-    let lhsRaw = UnsafeRawBufferPointer(lhs)
-    let rhsRaw = UnsafeRawBufferPointer(rhs)
-    let wordSize = MemoryLayout<UInt64>.size
-    let wordCount = lhsRaw.count / wordSize
-    for chunkIndex in 0..<wordCount
-    where lhsRaw.loadUnaligned(fromByteOffset: chunkIndex * wordSize, as: UInt64.self)
-      != rhsRaw.loadUnaligned(fromByteOffset: chunkIndex * wordSize, as: UInt64.self)
-    { return false }
-    return lhsRaw[(wordCount * wordSize)...].elementsEqual(rhsRaw[(wordCount * wordSize)...])
+    lhs.text.utf8.count == rhs.text.utf8.count && lhs.text.utf8.elementsEqual(rhs.text.utf8)
   }
 
   /// Hashes the byte count and raw UTF-8 bytes, so NFC and NFD forms of one text differ.
