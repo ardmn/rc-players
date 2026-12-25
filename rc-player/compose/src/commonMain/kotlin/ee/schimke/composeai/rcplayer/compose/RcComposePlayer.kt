@@ -4514,6 +4514,8 @@ private fun Modifier.applyComponentModifiers(
     }
   }
 
+  val nestedClicks = modifiers.nestedClicks()
+  val pressedClick = if (nestedClicks.isEmpty()) null else remember { RcPressedClick() }
   var pressHandlersApplied = false
   val pressProbe = LocalRcPressProbe.current?.takeIf { it.modifiers === modifiers }
   val clicksDeclined = LocalRcClicksDeclined.current
@@ -4552,15 +4554,43 @@ private fun Modifier.applyComponentModifiers(
     } else if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
     } else if (modifiers.clicks.isNotEmpty()) {
+      if (pressedClick != null) {
+        // A touch action written before the clicks moves the `clickable` outside all of them.
+        val clickAtClickable =
+          nestedClicks.first().takeIf { it.position == modifiers.pressHandlerPosition }
+        handled =
+          handled.then(
+            RcClickRegionElement(
+              block = clickAtClickable,
+              pressed = pressedClick,
+              isClickable = true,
+            ),
+          )
+      }
       handled =
         handled.clickable(interactionSource = pressInteractions, indication = null) {
-          modifiers.clicks.forEach(state::executeClick)
+          val clicks = pressedClick?.clicksToRun(nestedClicks) ?: modifiers.clicks
+          clicks.forEach(state::executeClick)
         }
     }
     if (modifiers.touchActions.isNotEmpty()) {
       handled = handled.applyAndroidXTouchActions(modifiers, state, geometryComponentIds)
     }
     return handled
+  }
+
+  /** Marks the box of each of [nestedClicks] written at [position], for the one `clickable`. */
+  fun applyNestedClicksAt(position: Int) {
+    if (clicksDeclined || pressedClick == null) return
+    nestedClicks.forEachIndexed { index, click ->
+      // The first click's box is already marked where the `clickable` is.
+      val isMarkedAtClickable = index == 0 && position == modifiers.pressHandlerPosition
+      if (click.position == position && !isMarkedAtClickable) {
+        val region =
+          RcClickRegionElement(block = click, pressed = pressedClick, isClickable = false)
+        result = result.then(region)
+      }
+    }
   }
 
   /** The `ModulateAlpha` layer an offset appended now is drawn into, if any. */
@@ -4605,6 +4635,7 @@ private fun Modifier.applyComponentModifiers(
     if (modifiers.pressHandlerPosition == operationIndex) {
       result = applyPressHandlers(applyPendingGraphicsLayer(result))
     }
+    applyNestedClicksAt(operationIndex)
     val operation = modifiers.ordered[operationIndex]
     if (operation is RcPaddingModifier && modifiers.pressHandlerPosition != null) {
       // The layer goes on outside the component's first padding when it has handlers, where it
@@ -4717,6 +4748,7 @@ private fun Modifier.applyComponentModifiers(
   ) {
     result = applyPressHandlers(applyPendingGraphicsLayer(result))
   }
+  applyNestedClicksAt(modifiers.ordered.size)
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
@@ -4891,7 +4923,9 @@ private fun rcChainOrigin(
  * handlers go on, which sit between the paddings on either side of them.
  */
 internal fun RcLayoutModifiers.breaksPaddingRunAt(index: Int): Boolean =
-  index in scrollPositions || pressHandlerPosition == index
+  index in scrollPositions ||
+    pressHandlerPosition == index ||
+    nestedClicks().any { it.position == index }
 
 /**
  * An interaction source whose presses reach [target] moved by [inset]: the presses of a handler in
@@ -5951,6 +5985,10 @@ internal fun RcLayoutModifiers.removingOrdered(
     scrolls = scrolls,
     scrollPositions = scrollPositions.map(::moved),
     pressHandlerPosition = handler?.minus(ordered.take(handler).count(predicate)),
+    clicks =
+      clicks.map {
+        RcClickActionBlock(children = it.children, type = it.type, position = moved(it.position))
+      },
   )
 }
 
@@ -6178,10 +6216,7 @@ private fun reportClickAction(
   collapse: RcCollapse?,
 ): Modifier {
   if (listener == null) return Modifier
-  val clicks =
-    node.modifiers.clicks.filter {
-      it.type == RcClickActionType.CLICK || it.type == RcClickActionType.SINGLE
-    }
+  val clicks = node.modifiers.clicks.clicksWithoutPoint()
   if (clicks.isEmpty()) return Modifier
   val componentId = node.componentId
   val haptics = LocalHapticFeedback.current

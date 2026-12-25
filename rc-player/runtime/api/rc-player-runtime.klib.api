@@ -890,9 +890,12 @@ final class ee.schimke.composeai.rcplayer.runtime/RcAnimationTimeline { // ee.sc
 
 final class ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock { // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock|null[0]
     constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>, ee.schimke.composeai.rcplayer.runtime/RcClickActionType = ...) // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcplayer.runtime.RcLinkedNode>;ee.schimke.composeai.rcplayer.runtime.RcClickActionType){}[0]
+    constructor <init>(kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode>, ee.schimke.composeai.rcplayer.runtime/RcClickActionType, kotlin/Int) // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rcplayer.runtime.RcLinkedNode>;ee.schimke.composeai.rcplayer.runtime.RcClickActionType;kotlin.Int){}[0]
 
     final val children // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.children|{}children[0]
         final fun <get-children>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.runtime/RcLinkedNode> // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.children.<get-children>|<get-children>(){}[0]
+    final val position // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.position|{}position[0]
+        final fun <get-position>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.position.<get-position>|<get-position>(){}[0]
     final val type // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.type|{}type[0]
         final fun <get-type>(): ee.schimke.composeai.rcplayer.runtime/RcClickActionType // ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock.type.<get-type>|<get-type>(){}[0]
 

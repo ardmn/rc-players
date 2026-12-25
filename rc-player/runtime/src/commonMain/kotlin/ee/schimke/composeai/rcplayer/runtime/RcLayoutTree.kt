@@ -426,10 +426,41 @@ public data class RcLayoutComputeBlock(
   val children: List<RcLinkedNode>,
 )
 
-public data class RcClickActionBlock(
-  val children: List<RcLinkedNode>,
-  val type: RcClickActionType = RcClickActionType.CLICK,
-)
+/**
+ * The actions of one click modifier. A data class written out by hand, so that adding [position]
+ * keeps the binary signatures of its constructor and `copy`.
+ */
+public class RcClickActionBlock(
+  public val children: List<RcLinkedNode>,
+  public val type: RcClickActionType,
+  /** Number of direct operation modifiers preceding this click in wire order. */
+  public val position: Int,
+) {
+  public constructor(
+    children: List<RcLinkedNode>,
+    type: RcClickActionType = RcClickActionType.CLICK,
+  ) : this(children, type, position = 0)
+
+  public operator fun component1(): List<RcLinkedNode> = children
+
+  public operator fun component2(): RcClickActionType = type
+
+  public fun copy(
+    children: List<RcLinkedNode> = this.children,
+    type: RcClickActionType = this.type,
+  ): RcClickActionBlock = RcClickActionBlock(children, type, position)
+
+  override fun equals(other: Any?): Boolean =
+    other is RcClickActionBlock &&
+      children == other.children &&
+      type == other.type &&
+      position == other.position
+
+  override fun hashCode(): Int = 31 * (31 * children.hashCode() + type.hashCode()) + position
+
+  override fun toString(): String =
+    "RcClickActionBlock(children=$children, type=$type, position=$position)"
+}
 
 public enum class RcClickActionType {
   CLICK,
@@ -1047,19 +1078,26 @@ public object RcLayoutTree {
         },
       accessibility = operations.filterIsInstance<RcAccessibilitySemantics>(),
       clicks =
-        container.children.filterIsInstance<RcLinkedNode.Container>().mapNotNull { child ->
-          val type =
-            when (val operation = child.operation) {
-              RcClickModifier -> RcClickActionType.CLICK
-              is RcMultiClickModifier ->
-                when (operation.type) {
-                  RcMultiClickType.SINGLE -> RcClickActionType.SINGLE
-                  RcMultiClickType.LONG -> RcClickActionType.LONG
-                  RcMultiClickType.DOUBLE -> RcClickActionType.DOUBLE
-                }
-              else -> null
+        buildList {
+          var position = 0
+          for (child in container.children) {
+            if (child is RcLinkedNode.Operation) position++
+            if (child !is RcLinkedNode.Container) continue
+            val type =
+              when (val operation = child.operation) {
+                RcClickModifier -> RcClickActionType.CLICK
+                is RcMultiClickModifier ->
+                  when (operation.type) {
+                    RcMultiClickType.SINGLE -> RcClickActionType.SINGLE
+                    RcMultiClickType.LONG -> RcClickActionType.LONG
+                    RcMultiClickType.DOUBLE -> RcClickActionType.DOUBLE
+                  }
+                else -> null
+              }
+            type?.let {
+              add(RcClickActionBlock(children = child.children, type = it, position = position))
             }
-          type?.let { RcClickActionBlock(child.children, it) }
+          }
         },
       touchActions =
         container.children.filterIsInstance<RcLinkedNode.Container>().mapNotNull { child ->

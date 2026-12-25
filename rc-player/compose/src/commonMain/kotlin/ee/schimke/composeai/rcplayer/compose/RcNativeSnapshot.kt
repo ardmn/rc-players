@@ -418,7 +418,10 @@ internal constructor(
     return scheduledSnapshot(timeSeconds)
   }
 
-  /** Apply every ordinary/single-click action attached to [componentId], preserving wire order. */
+  /**
+   * Apply every ordinary/single-click action attached to [componentId], innermost first when every
+   * click is a `CLICK`, else in wire order.
+   */
   @Throws(IllegalArgumentException::class)
   public fun click(
     componentId: Int,
@@ -428,10 +431,7 @@ internal constructor(
     state.beginFrame(timeSeconds = timeSeconds)
     pendingEvents.clear()
     beginScheduledWork()
-    val actions =
-      clickActions[componentId].orEmpty().filter {
-        it.type == RcClickActionType.CLICK || it.type == RcClickActionType.SINGLE
-      }
+    val actions = clickActions[componentId].orEmpty().clicksWithoutPoint()
     actions.forEach(state::executeClick)
     return updateResult(actions.isNotEmpty(), timeSeconds, frameAlreadyBegun = true)
   }
