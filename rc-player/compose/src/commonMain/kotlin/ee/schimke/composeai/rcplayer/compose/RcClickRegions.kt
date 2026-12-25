@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
@@ -62,7 +63,8 @@ internal class RcPressedClick {
 
   /** The pressed one of [clicks], or every one of them for a click without a point. */
   fun clicksToRun(clicks: List<RcClickActionBlock>): List<RcClickActionBlock> =
-    if (releasing) listOfNotNull(index?.let(clicks::getOrNull)) else clicks.clicksWithoutPoint()
+    if (releasing && clicks.size > 1) listOfNotNull(index?.let(clicks::getOrNull))
+    else clicks.clicksWithoutPoint()
 }
 
 /** Tells [pressed] which of [clicks] a press on the component's one `clickable` is in. */
@@ -73,7 +75,8 @@ internal data class RcPressedClickElement(
   override fun create(): RcPressedClickNode = RcPressedClickNode(clicks, pressed)
 
   override fun update(node: RcPressedClickNode) {
-    if (node.clicks != clicks) node.pressed.index = null
+    // The one click of a component runs with its latest actions, as `clickable` does.
+    if (node.clicks != clicks && maxOf(node.clicks.size, clicks.size) > 1) node.forgetPress()
     node.clicks = clicks
     node.pressed = pressed
   }
@@ -91,18 +94,26 @@ internal class RcPressedClickNode(
   /** The first pointer of the press, the only one that chooses a click. */
   private var pointer: PointerId? = null
 
+  /** The press under way chose among clicks that are gone: the next finger to land chooses. */
+  fun forgetPress() {
+    pointer = null
+    pressed.index = null
+  }
+
   override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
     if (pass == PointerEventPass.Final) pressed.releasing = false
     if (pass != PointerEventPass.Initial) return
 
     val changes = pointerEvent.changes
-    if (changes.all { it.changedToDownIgnoreConsumed() }) {
-      val down = changes.first()
+    val down = changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+    if (down != null && (pointer == null || changes.all { it.changedToDownIgnoreConsumed() })) {
       pointer = down.id
       pressed.index = clicks.indices.last { holds(it, down.position) }
     } else {
-      // Not at the up: the box may have moved from under a finger that did not.
-      val moved = changes.firstOrNull { it.id == pointer && it.pressed }
+      // Only when the finger moves: the box may move from under one that rests.
+      val moved = changes.firstOrNull {
+        it.id == pointer && it.pressed && it.positionChangedIgnoreConsumed()
+      }
       if (moved != null && pressed.index?.let { holds(it, moved.position) } == false) {
         pressed.index = null
       }

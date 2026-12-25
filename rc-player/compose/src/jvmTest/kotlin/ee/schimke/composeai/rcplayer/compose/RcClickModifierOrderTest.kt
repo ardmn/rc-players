@@ -48,11 +48,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A press runs only the innermost `CLICK` that holds it, as Compose does and AndroidX's unified
- * input path (ClickModifierOperation2.java:207-216). That path is off unless the header sets
- * FEATURE_UNIFIED_POINTER_INPUT (CoreDocument.java:129 at 6640f95471fa); the legacy path runs every
- * click, last first. A click without a point runs every one (ComponentModifiers.java:812-850);
- * regions follow Compose padding (§27).
+ * A press runs only the innermost `CLICK` that holds it, as in Compose and AndroidX's unified input
+ * path (ClickModifierOperation2.java:207-216); the legacy path, still the default there, runs every
+ * click, last first (ComponentModifiers.java:812-850).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 class RcClickModifierOrderTest : RcClickChainTestBase() {

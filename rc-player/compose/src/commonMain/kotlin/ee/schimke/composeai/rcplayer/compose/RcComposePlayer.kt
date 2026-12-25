@@ -4515,7 +4515,7 @@ private fun Modifier.applyComponentModifiers(
   }
 
   val nestedClicks = modifiers.nestedClicks()
-  val pressedClick = if (nestedClicks.isEmpty()) null else remember { RcPressedClick() }
+  val pressedClick = if (modifiers.clicks.isEmpty()) null else remember { RcPressedClick() }
   var pressHandlersApplied = false
   val pressProbe = LocalRcPressProbe.current?.takeIf { it.modifiers === modifiers }
   val clicksDeclined = LocalRcClicksDeclined.current
@@ -4553,14 +4553,14 @@ private fun Modifier.applyComponentModifiers(
       // press on to the next sibling down rather than stopping at a disabled one.
     } else if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
-    } else if (modifiers.clicks.isNotEmpty()) {
-      if (pressedClick != null) {
-        handled = handled.then(RcPressedClickElement(nestedClicks, pressedClick))
-      }
+    } else if (pressedClick != null) {
+      // One click is observed too: a new document may give it an inner one under the finger.
       handled =
-        handled.clickable(interactionSource = pressInteractions, indication = null) {
-          val clicks = pressedClick?.clicksToRun(nestedClicks) ?: modifiers.clicks
-          clicks.forEach(state::executeClick)
+        handled.then(RcPressedClickElement(modifiers.clicks, pressedClick)).clickable(
+          interactionSource = pressInteractions,
+          indication = null,
+        ) {
+          pressedClick.clicksToRun(modifiers.clicks).forEach(state::executeClick)
         }
     }
     if (modifiers.touchActions.isNotEmpty()) {
