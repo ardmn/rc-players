@@ -49,6 +49,17 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     case state(RemoteStateSlot)
     case unary(Operator, Node)
     case binary(Operator, Node, Node)
+
+    /// This condition with each host Bool read as 0 or 1: a host may write any integer, and
+    /// `select` indexes its two texts with the result (TextLookup.java:166).
+    var index: Node {
+      switch self {
+      case .variable(_, .bool): RemoteInt(node: self).signum().magnitude.node
+      case .unary(let operation, let operand): .unary(operation, operand.index)
+      case .binary(let operation, let lhs, let rhs): .binary(operation, lhs.index, rhs.index)
+      case .constant, .variable, .floatView, .state: self
+      }
+    }
   }
 
   /// The `IntegerExpression` operators this API writes.
@@ -232,11 +243,33 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
   public static func || (lhs: RemoteBool, rhs: RemoteBool) -> RemoteBool {
     RemoteBool(int: .max(lhs.int, rhs.int))
   }
+
+  /// A text that shows one of two texts, chosen by this condition.
+  ///
+  /// - Parameters:
+  ///   - ifTrue: The text shown while this condition is true.
+  ///   - ifFalse: The text shown otherwise.
+  /// - Returns: A text that follows the condition and the chosen text as the document plays.
+  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
+    if case .constant(let constant) = int.node { return constant != 0 ? ifTrue : ifFalse }
+    if ifTrue.node == ifFalse.node { return ifTrue }
+    // `!c` is `1 - c`: select on `c` with the texts swapped (RemoteBoolean.kt:343-345).
+    if case .binary(.subtract, .constant(1), let negated) = int.node {
+      return RemoteBool(int: RemoteInt(node: negated)).select(ifTrue: ifFalse, ifFalse: ifTrue)
+    }
+    return RemoteString(
+      node: .select(condition: int.node.index, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
+  }
 }
 
 extension RemoteVariable where Value == Bool {
   /// The variable's live value, negated: `!isOn`.
   public static prefix func ! (operand: Self) -> RemoteBool { !RemoteBool(operand) }
+
+  /// A text chosen by the variable's live value; see ``RemoteBool/select(ifTrue:ifFalse:)``.
+  public func select(ifTrue: RemoteString, ifFalse: RemoteString) -> RemoteString {
+    RemoteBool(self).select(ifTrue: ifTrue, ifFalse: ifFalse)
+  }
 }
 
 /// A value the player supplies as it plays: the clock, the calendar, the display.
