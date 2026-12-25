@@ -203,6 +203,25 @@ public fun RcDocument.composeSupportReport(
   allowExternalImagePlaceholders: Boolean = false,
   availableCustomComponents: Set<String> = emptySet(),
   availableImageIds: Set<Int>,
+): RcComposeSupportReport =
+  composeSupportReport(
+    profile,
+    availableFontFamilies,
+    allowExternalImagePlaceholders,
+    availableCustomComponents,
+    availableImageIds,
+    editsTextInputs = false,
+  )
+
+/** As above, for a host that [editsTextInputs] with a [RcTextInputHost]: it plays all of them. */
+@ExperimentalRcPlayerApi
+public fun RcDocument.composeSupportReport(
+  profile: RcOperationProfile? = null,
+  availableFontFamilies: Set<String> = emptySet(),
+  allowExternalImagePlaceholders: Boolean = false,
+  availableCustomComponents: Set<String> = emptySet(),
+  availableImageIds: Set<Int> = emptySet(),
+  editsTextInputs: Boolean,
 ): RcComposeSupportReport {
   val issues = mutableListOf<RcComposeSupportIssue>()
   val bitmapIds = operations.filterIsInstance<RcBitmapData>().mapTo(mutableSetOf()) { it.imageId }
@@ -309,10 +328,10 @@ public fun RcDocument.composeSupportReport(
     }
   }
   operations.forEachIndexed { index, operation ->
-    if (operation is RcTextInputLayout && !operation.isPlainSingleLine()) {
+    if (operation is RcTextInputLayout && !editsTextInputs && !operation.isPlainSingleLine()) {
       // Played as the box it extends, which is all AndroidX does without text input support, but
-      // AndroidX also paints the hint and the other attributes shape an editor this player does not
-      // have. The native Swift player refuses these (#1170); a lenient host plays the box.
+      // AndroidX also paints the hint and the other attributes shape an editor this host does not
+      // ask for. The native Swift player refuses these (#1170); a lenient host plays the box.
       issues +=
         RcComposeSupportIssue(
           index,

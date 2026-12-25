@@ -28,15 +28,15 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.annotation.Config
 
 /**
  * `rc-widget-launcher-core` on its own: no creation API on its classpath, so everything here is
  * what either capture entry point gets.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35])
 class RcPlatformWidgetsTest {
   @Test

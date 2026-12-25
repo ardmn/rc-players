@@ -1,5 +1,6 @@
 package ee.schimke.composeai.buildlogic
 
+import com.gradleup.tapmoc.Severity
 import com.gradleup.tapmoc.TapmocExtension
 import com.gradleup.tapmoc.configureKotlinCompatibility
 import org.gradle.api.Plugin
@@ -30,6 +31,22 @@ private fun Project.configureCommonKotlin() {
     tasks.withType<KotlinCompilationTask<*>>().configureEach {
       compilerOptions.freeCompilerArgs.add("-Xsuppress-version-warnings")
     }
-    extensions.configure<TapmocExtension> { checkDependencies() }
+    extensions.configure<TapmocExtension> {
+      if (!pluginManager.hasPlugin("com.android.kotlin.multiplatform.library")) {
+        checkDependencies()
+      } else {
+        // tapmoc 0.5.0 can't resolve this plugin's Android variants when they depend on another
+        // module here (they are ambiguous without an artifact type), so check the JVM ones, which
+        // share the common dependencies.
+        val error = provider { Severity.ERROR }
+        afterEvaluate {
+          if ("jvmApiElements" in configurations.names) {
+            checkKotlinMetadata("jvmApiElements", error)
+            checkJavaClassFiles("jvmApiElements", error)
+            checkJavaClassFiles("jvmRuntimeElements", error)
+          }
+        }
+      }
+    }
   }
 }

@@ -25,7 +25,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcFontData
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdMap
-import ee.schimke.composeai.rcplayer.protocol.RcIdRemapper
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
@@ -46,7 +45,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
-import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
 /** Two documents as the two branches of one `StateLayout` — see [combineAsStates]. */
@@ -289,15 +287,7 @@ private fun idMapping(base: Map<Int, Int>, shared: Map<Int, Int>): Map<Int, Int>
 
 /** [operations] re-read with [mapping] applied to every id field, as the codec knows them. */
 private fun remap(operations: List<RcOperation>, mapping: Map<Int, Int>): List<RcOperation> {
-  val writer = RcWireWriter()
-  operations.forEach { RcDocumentCodec.encodeOperation(writer, it) }
-  val bytes = writer.toByteArray()
-  val reserved = mapping.values.toSet()
-  return RcDocumentCodec.decodeOperations(
-    bytes,
-    RcWireLimits(maxBlobBytes = maxOf(bytes.size, RcWireLimits().maxBlobBytes)),
-    RcIdRemapper.expanding(mapping, reserved),
-  )
+  return remapDocumentOperations(operations, mapping, mapping.values.toSet())
 }
 
 /**

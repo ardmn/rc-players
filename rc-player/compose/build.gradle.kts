@@ -162,10 +162,14 @@ kotlin {
     wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
     named("androidHostTest").dependencies {
       implementation(libs.robolectric)
+      implementation(libs.robolectric.junit.platform)
       implementation(libs.junit)
+      runtimeOnly(libs.junit.vintage.engine)
       implementation(libs.androidx.compose.ui.test.junit4.cmp)
       implementation(libs.androidx.compose.ui.test.manifest.cmp)
     }
+    // `RcIosTextInputTouchTest`: Compose has its own way with a touch on a text field on iOS.
+    iosTest.dependencies { implementation(libs.jetbrains.compose.ui.test) }
     // `RcLiveDocument` is measured on `:rc-player-edit`'s edit-stream sequences, written by
     // AndroidX's writer as a streaming host writes each frame.
     getByName("jvmTest").kotlin.srcDir("../edit/src/jvmTestScenarios/kotlin")
@@ -194,7 +198,7 @@ composeAiMavenPublishing {
     artifactId = "rc-player-compose",
     displayName = "Remote Compose Player — Compose Multiplatform",
     description =
-      "RcComposePlayer, a Compose Multiplatform renderer for Remote Compose (.rc) documents on Android, JVM, wasmJs, iOS and macOS.",
+      "RcComposePlayer, a Compose Multiplatform renderer for Remote Compose (.rc) documents on Android, JVM, wasmJs and iOS.",
   )
 }
 

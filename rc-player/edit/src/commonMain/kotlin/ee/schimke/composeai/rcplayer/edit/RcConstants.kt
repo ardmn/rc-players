@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -12,10 +13,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
+import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerExpression
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcRemark
 import ee.schimke.composeai.rcplayer.protocol.RcSoundData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
@@ -388,15 +392,25 @@ internal class RcValueAnalysis(private val operations: List<RcOperation>) {
  * their own id is one.
  */
 internal fun RcOperation.mentionedValues(): Set<Int>? {
-  // A text's length and bytes name no id. Scanned, a text of 132 bytes "mentions" id 132, and as
-  // it is written ahead of the layout, whatever produces that id looks read before it runs and is
-  // never folded.
+  // A text's, variable name's, remark's, or map key's length and UTF-8 bytes name no id. Scanned,
+  // a 53-byte named variable (e.g. `USER:cover.garage_door_garage_door_2.current_position`)
+  // "mentions" id 53 — and because `RcNamedVariable` is not read-only, whatever constant expression
+  // happens to have id 53 (such as a `10.rdp` layout spacing) looks host-writable and never folds.
   if (this is RcTextData) return setOf(id)
-  // Nor do a bitmap's, font's or sound's bytes. Scanned, a 1.4 MB image "mentions" nearly every
-  // value below 65536, so ids moved clear of it land above the 16 bits a draw operation reads.
+  if (this is RcNamedVariable) return setOf(id)
+  if (this is RcRemark) return emptySet()
+  if (this is RcIdMap)
+    return buildSet(entries.size + 1) {
+      add(id)
+      entries.forEach { add(it.id) }
+    }
+  // Nor do a bitmap's, font's, sound's or binary blob's bytes. Scanned, a 1.4 MB image "mentions"
+  // nearly every value below 65536, so ids moved clear of it land above the 16 bits a draw
+  // operation reads.
   if (this is RcBitmapData) return setOf(imageId)
   if (this is RcFontData) return setOf(fontId)
   if (this is RcSoundData) return setOf(soundId)
+  if (this is RcBinaryData) return setOf(id)
   val bytes =
     runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
       .getOrNull() ?: return null
@@ -419,10 +433,30 @@ internal fun RcOperation.mentionedValues(): Set<Int>? {
 }
 
 /**
+ * The ids this operation's floats name: every aligned or unaligned 4-byte NaN box, if it encodes.
+ */
+internal fun RcOperation.namedFloats(): Set<Int>? {
+  if (this is RcTextData || this is RcRemark || this is RcIdMap) return emptySet()
+  if (this is RcBitmapData || this is RcFontData || this is RcSoundData || this is RcBinaryData)
+    return emptySet()
+  val bytes =
+    runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
+      .getOrNull() ?: return null
+  return buildSet {
+    for (offset in 0..bytes.size - 4) {
+      var word = 0
+      for (i in 0 until 4) word = (word shl 8) or (bytes[offset + i].toInt() and 0xff)
+      RcFloatWord(word).referencedId?.let(::add)
+    }
+  }
+}
+
+/**
  * Operations known to only read the ids they mention (beyond any they define themselves): layout,
  * modifiers other than scroll, drawing, and the definitions and producers whose operands they read.
- * Deliberately absent: every action, scroll, touch, loops, particles, impulses, functions, macros,
- * named variables — anything that can write an id it mentions or hand it to a host.
+ * Deliberately absent: every action, scroll, touch, text inputs, loops, particles, impulses,
+ * functions, macros, named variables — anything that can write an id it mentions or hand it to a
+ * host.
  */
 internal val READ_ONLY_OPCODES: Set<Int> =
   setOf(
@@ -431,7 +465,6 @@ internal val READ_ONLY_OPCODES: Set<Int> =
     RcOpcodes.COMPONENT_START,
     RcOpcodes.LAYOUT_ROOT,
     RcOpcodes.LAYOUT_BOX,
-    RcOpcodes.LAYOUT_TEXT_INPUT,
     RcOpcodes.LAYOUT_CANVAS,
     RcOpcodes.LAYOUT_CANVAS_CONTENT,
     RcOpcodes.LAYOUT_COLLAPSIBLE_COLUMN,

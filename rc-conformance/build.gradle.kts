@@ -41,7 +41,7 @@ dependencies {
 
   implementation(libs.kotlinx.serialization.json)
 
-  testImplementation(libs.junit)
+  testImplementation(project(":rc-player-3d"))
   testImplementation(kotlin("test"))
   // The Compose test API drives a player the same way on every Compose target — `runComposeUiTest`
   // owns a composition, `mainClock` advances animation deterministically, semantics exposes the

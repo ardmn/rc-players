@@ -82,8 +82,8 @@
       "title": "3D operations in the core profile",
       "golds": "`matrix_3d_pipeline_operations`",
       "asserts": "3D operations (opcodes 110–116) in the core profile.",
-      "androidx": "Rejects opcode 110.",
-      "proposal": "Move it to the extended profile. (Its failures are already §1's: the document is TypeScript-written.)"
+      "androidx": "The original JVM run rejected opcode 110. Alpha26 plays the regenerated document with PROFILE_EXPERIMENTAL.",
+      "proposal": "Declare the experimental profile requirement or move it to extended. The CMP harness opts into the 3D extension (§3)."
     },
     {
       "id": "pb-4",
@@ -158,7 +158,7 @@
       "kind": "pushback",
       "section": "20",
       "title": "What a StateLayout reports for panes that are not shown",
-      "golds": "`state_layout_shared_element_across_states`, the three `animation_state_*` golds",
+      "golds": "`state_layout_shared_element_across_states`, the three `animation_state_*` golds and the final trees of `lean_state_transition_first` and `lean_state_transition_multi`",
       "asserts": "Before the first switch, a shared element in a hidden pane is `GONE` at its own box; after any switch, `VISIBLE` at the active element's box. Neither is on screen.",
       "androidx": "GPUI ports remote-core's bookkeeping and passes. CMP reports `GONE` both times.",
       "proposal": "A component in a state that is not shown reports `GONE` with no geometry, or is left out of the tree.",
@@ -252,6 +252,15 @@
       "proposal": "Make it a declared host input."
     },
     {
+      "id": "rule-29",
+      "kind": "rule",
+      "section": "29",
+      "title": "Initial scroll position",
+      "golds": "`modifier_scroll` at `initial` and `resize_0`",
+      "asserts": "The expected tree omits the vertical scroll offset. CMP translates the content by −40 px for a starting position of 40.",
+      "proposal": "Specify whether the initial position applies. Use a visible marker to distinguish the offsets."
+    },
+    {
       "id": "rule-25",
       "kind": "rule",
       "section": "25",
@@ -314,7 +323,7 @@
       "player": "cmp",
       "title": "Layout is in whole pixels",
       "golds": "`lean_box`, `lean_linear_*`, `lean_flow_*`, `lean_density_*`, `lean_mod_chain_*`, `lean_collapsible_column`",
-      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Settled frames are exact.",
+      "why": "Compose measures and places in integer pixels: 38 where the oracle expects 37.5. Rounding can accumulate across layout boundaries (§28) and when retargeting from a rounded position (§20).",
       "exempt": [
         {
           "players": ["cmp"],
@@ -450,19 +459,19 @@
       "id": "gap-bounds-animation",
       "kind": "gap",
       "players": ["cmp", "native-appkit"],
-      "title": "Layout bounds don't animate mid-flight",
+      "title": "Mid-flight geometry differs from the recorded samples",
       "golds": "`lean_animated_decorators`, `lean_state_transition_*`, `lean_depth3_tree_anim`, `lean_animation_geom`, `lean_easing_*`, `animation_state_*`, `animation_measure_transition`",
       "why": "remote-core animates a component's measured size and position between layouts (`AnimateMeasure`).",
-      "status": "In progress by its author (#1068)"
+      "status": "Open for other cases. In CMP, exact timing cleared 354 of 548 float failures in lean_animation_geom and lean_state_transition_{first,multi}. The remaining 194 reflect integer layout. See §20 for the replay and final hidden slots. Bounce and overshoot differ only by whole-pixel placement and measurement (§28)."
     },
     {
       "id": "gap-cmp-presence",
       "kind": "gap",
       "players": ["cmp"],
       "title": "Presence timing",
-      "golds": "`lean_custom_visibility_seq` (30 checks)",
-      "why": "What remains is the sibling's position while a GONE exit closes its space, which is bounds animation.",
-      "status": "Fixed in #1261, except the bounds part (#1068)"
+      "golds": "`lean_custom_visibility_seq` (30 sibling checks)",
+      "why": "A sibling with animation ID 0 followed the disappearing component as its space shrank. It now snaps to its own lookahead position (§11).",
+      "status": "Fixed. The presence fix in #1261 and sibling placement correction together pass all 264 checks."
     },
     {
       "id": "gap-appkit-visibility",
@@ -495,10 +504,10 @@
       "id": "gap-cmp-3d",
       "kind": "gap",
       "players": ["cmp"],
-      "title": "The 3D module is not installed in the lane",
+      "title": "3D operations require an opt-in extension",
       "golds": "`matrix_3d_pipeline_operations`",
-      "why": "Opcode 110 is refused. alpha26 plays it under the experimental profile.",
-      "status": "Open"
+      "why": "The CMP harness registers the 3D codecs and uses the same extension during playback (§3).",
+      "status": "Fixed. Both the original and regenerated pipeline checks pass."
     },
     {
       "id": "gap-appkit-probes",

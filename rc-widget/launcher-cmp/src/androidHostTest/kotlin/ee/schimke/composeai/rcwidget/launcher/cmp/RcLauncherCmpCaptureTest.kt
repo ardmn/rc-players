@@ -27,8 +27,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.annotation.Config
 
 /**
@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
  * (`:rc-widget-launcher`'s `EitherApiParityTest` holds what it writes to what AndroidX's entry
  * point writes, and plays both.)
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @Config(sdk = [35])
 class RcLauncherCmpCaptureTest {
   private fun capture(widthDp: Int) = runBlocking {

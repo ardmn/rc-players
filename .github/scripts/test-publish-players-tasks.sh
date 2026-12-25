@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dry-runs the real `publishPlayers` for the three shapes of `-Pcomposeai.publishSet` the release job
 # passes, and checks which `publishToMavenCentral` tasks each schedules. Run from the repository
-# root; ci.yml runs it in the `jvm` job.
+# root; ci.yml runs it in the `jvm-players` job.
 #
 #   absent       no plan ran (a recovery run): every module AND the BOM
 #   empty        the plan ran and found nothing: NO uploads, not even `:bom` — an identical BOM at a

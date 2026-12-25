@@ -12,6 +12,11 @@ import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.Property
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.kotlin.dsl.configure
+import org.gradle.kotlin.dsl.withType
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinVariant
+import org.jetbrains.kotlin.konan.target.Family
 
 abstract class ComposeAiMavenPublishingExtension
 @Inject
@@ -33,6 +38,11 @@ class ComposeAiMavenPublishingPlugin : Plugin<Project> {
     project.pluginManager.apply("composeai.android-conventions")
     project.pluginManager.apply("composeai.jvm-conventions")
     project.pluginManager.apply("composeai.kotlin-conventions")
+    // Makes the Kotlin conventions build the module for the catalog's `kotlinCoreLibraries`.
+    project.pluginManager.apply("com.gradleup.tapmoc")
+    // Before `maven-publish`: applying that is what makes the Kotlin plugin create a publication for
+    // each target as it is declared, so a target has to be excluded by then.
+    project.excludeMacosFromPublication()
     project.pluginManager.apply("maven-publish")
     project.pluginManager.apply("com.vanniktech.maven.publish")
 
@@ -158,6 +168,30 @@ private fun Project.configureAndroidLibraryPublication() {
           variant = "release",
         )
       )
+    }
+  }
+}
+
+/**
+ * Build the native macOS target, but publish nothing for it.
+ *
+ * `macosArm64` exists for `RcComposeWindow`, which this repository ships inside the XCFramework and
+ * its Mac app; no consumer resolves the klibs. A Compose Desktop app on a Mac uses the `jvm`
+ * artifacts. Each klib is another coordinate per module per release against the Maven Central file
+ * limit all of yschimke's repositories share (yschimke/compose-ai-tools#4772).
+ *
+ * The switch is on the target's component, not its publish tasks, so the root module's Gradle
+ * metadata leaves the variant out too. Disabling only the tasks would publish metadata pointing at a
+ * coordinate that was never uploaded. To publish macOS again, delete this function.
+ */
+private fun Project.excludeMacosFromPublication() {
+  pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
+    extensions.configure<KotlinMultiplatformExtension> {
+      targets.withType<KotlinNativeTarget>().all {
+        if (konanTarget.family == Family.OSX) {
+          kotlinComponents.forEach { (it as KotlinVariant).publishable = false }
+        }
+      }
     }
   }
 }

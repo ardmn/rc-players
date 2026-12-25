@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose.perf
 
 import ee.schimke.composeai.rcplayer.compose.RcFrameScheduleTrace
+import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -23,6 +24,27 @@ class RcPerfBudgetTest {
   @Test fun complicationUpdate() = RcIdleBudgets.complication.assertMet()
 
   @Test fun wakeIn() = RcIdleBudgets.wakeIn.assertMet()
+
+  @Test
+  fun aShorterIntervalOnlyReplacesAnEarlierRequestIfItExpiresFirst() {
+    // The first wake is due at 10 s. At 8.992 s, a 5 s request must keep it, a 0.5 s one advances
+    // it.
+    for ((seconds, expected) in listOf(5f to 10000L, 0.5f to 9492L)) {
+      val run =
+        RcIdleHarness.run(
+          RcIdleFixtures.dynamicWake,
+          durationMillis = 10500,
+          steps =
+            listOf(
+              RcIdleHarness.Step(8992) {
+                it[RcIdleFixtures.COMPLICATION_NAME] = RcNamedValue.FloatValue(seconds)
+              },
+            ),
+        )
+      val wake = run.wakesIn(9000, 10500).first { it.name == "rc:wake/wakeInterval" }
+      assertEquals(expected, wake.startNanos / 1_000_000L, run.summary())
+    }
+  }
 
   @Test fun impulse() = RcIdleBudgets.impulse.assertMet()
 

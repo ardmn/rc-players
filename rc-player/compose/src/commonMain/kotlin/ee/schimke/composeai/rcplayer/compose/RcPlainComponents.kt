@@ -11,6 +11,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
@@ -24,7 +25,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
  * and whose only clicks are plain `CLICK`s (the flat layout gives each a tap target: see
  * `RcFlatContainer`), with no other click, touch, scroll, marquee, layout computation,
  * accessibility semantics or animation spec, and whose geometry no `ComponentValue` reads.
- * Everything else stays a component of its own.
+ * Everything else stays a component of its own, as does a text input with what is inside it: a text
+ * field may take the place of its text.
  *
  * A visibility is read as the flat layout measures, which it only does while the document has
  * deferred the lookahead pass: a host value that could change it switches the pass on first, and
@@ -43,8 +45,11 @@ internal fun rcPlainComponents(
   if (document.operations.any { it is RcStateLayout }) return emptySet()
   val measured =
     document.operations.filterIsInstance<RcComponentValue>().mapTo(HashSet()) { it.componentId }
+  val inputs =
+    document.operations.filterIsInstance<RcTextInputLayout>().mapTo(HashSet()) { it.componentId }
   val plain = HashSet<Int>()
   fun visit(node: RcLayoutNode) {
+    if (node.componentId in inputs) return
     if (
       node.isPlainKind() &&
         node.hasPlainModifiers() &&

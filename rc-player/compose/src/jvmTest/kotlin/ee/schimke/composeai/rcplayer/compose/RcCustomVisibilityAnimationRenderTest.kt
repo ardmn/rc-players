@@ -213,6 +213,20 @@ class RcCustomVisibilityAnimationRenderTest {
     }
 
   @Test
+  fun aSiblingWithMotionDisabledSnapsWhileTheExitKeepsDrawing() =
+    runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
+      start(exitDocument(sibling = true, siblingSpec = spec(duration = 0f).copy(animationId = 0)))
+      val frames = listOf(capture(), frame(150), frame(200))
+      System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let { directory ->
+        File(directory).apply { mkdirs() }.resolve("snap.png").writeBytes(strip(frames, zoom = 4))
+      }
+      val halfway = frames[1].toPixelMap()
+      assertTrue(halfway.isBlue(12), "the sibling snaps into the gap: ${halfway.row()}")
+      assertTrue(halfway[35, 10].alpha in 0.2f..0.8f, "exit still fading at full width")
+      assertTrue(frames.last().toPixelMap().isBlue(12))
+    }
+
+  @Test
   fun aConcurrentExitFadesAtItsOwnSizeWhileItsSpaceCloses() =
     runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
       start(exitDocument(exit = RcLayoutAnimation.FadeOut, sibling = true))
@@ -376,6 +390,7 @@ class RcCustomVisibilityAnimationRenderTest {
     enterFunctionId: Int = -1,
     exitFunctionId: Int = -1,
     sibling: Boolean = false,
+    siblingSpec: RcAnimationSpec = spec(),
     showButton: Boolean = false,
     prelude: List<RcOperation> = emptyList(),
   ): RcDocument {
@@ -409,7 +424,7 @@ class RcCustomVisibilityAnimationRenderTest {
           RcVisibilityModifier(VISIBILITY),
         ),
       )
-    if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(spec(duration = 300f)))
+    if (sibling) operations += canvas(SIBLING, 20f, BLUE, listOf(siblingSpec))
     if (showButton) {
       operations +=
         canvas(

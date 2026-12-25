@@ -1,5 +1,6 @@
 plugins {
   id("composeai.base-conventions")
+  id("composeai.jvm-conventions")
   alias(libs.plugins.android.library)
   alias(libs.plugins.compose.compiler)
 }
@@ -29,6 +30,7 @@ dependencies {
   testImplementation(libs.compose.remote.creation)
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
+  testImplementation(libs.robolectric.junit.platform)
 }
 
 tasks.withType<Test>().configureEach {

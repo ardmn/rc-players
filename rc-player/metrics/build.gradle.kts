@@ -18,7 +18,6 @@ dependencies {
   implementation(project(":rc-player-runtime"))
 
   testImplementation(project(":rc-player-runtime"))
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
 }
 

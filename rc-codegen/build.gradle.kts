@@ -16,7 +16,7 @@ plugins {
 
 dependencies {
   implementation(project(":third-party-remote-generator"))
-  testImplementation(libs.junit)
+  testImplementation(kotlin("test"))
 }
 
 val codegenMain = "ee.schimke.composeai.rccodegen.RcCodegenMain"

@@ -5,9 +5,9 @@ import androidx.compose.ui.graphics.asAndroidPath
 import kotlin.math.abs
 import kotlin.math.sqrt
 import org.junit.Assert.assertTrue
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -19,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode
  * about (20, 20), so how far its points stray from that circle is how far the path is from exact.
  * `PathMeasure.length` is no use here: it measures to its own coarse tolerance either way.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RcAndroidConicTest {
   @Test

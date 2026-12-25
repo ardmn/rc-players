@@ -29,6 +29,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
@@ -187,6 +188,7 @@ internal fun rcChangesLayoutOnItsOwn(operations: List<RcOperation>): Boolean {
       // A host-rendered component (a text field, say) holds state of its own, which rebuilding the
       // tree when the pass switches on would lose: focus, selection, an IME composition.
       is RcCustomLayout,
+      is RcTextInputLayout,
       is RcLoopOperation,
       // A tap that writes the document's own state changes it there and then; one that only tells
       // the host (Livery's actions) changes it through a host value, which the player sees coming.

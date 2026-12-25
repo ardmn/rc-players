@@ -14,6 +14,8 @@ class ComposeAiAndroidConventionsPlugin : Plugin<Project> {
 }
 
 private fun Project.configureCommonAndroid() {
+  configureJUnit()
+
   pluginManager.withPlugin("com.android.library") {
     extensions.configure<LibraryExtension> { configureLibraryDefaults() }
   }

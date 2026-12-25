@@ -15,6 +15,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
@@ -57,11 +58,22 @@ class TestCreator {
   @Volatile var connections = 0
   @Volatile var documents = 0
   @Volatile var changesets = 0
+  /** The content hash of the last version a player acknowledged, once its sender has read it. */
+  @Volatile private var acknowledged = 0L
 
   suspend fun publish(document: ByteArray) =
     withContext(thread) {
       if (source.update(RcWireIndex.of(document))) wakes.values.forEach { it.trySend(Unit) }
     }
+
+  /**
+   * Waits until a player has acknowledged [document]. A stream that ends sooner sends its last
+   * version again, whole, because it can't know that the player holds it.
+   */
+  suspend fun awaitAcknowledged(document: ByteArray) {
+    val hash = RcWireIndex.of(document).contentHash64
+    while (acknowledged != hash) delay(5)
+  }
 
   suspend fun close() =
     withContext(thread) {
@@ -95,6 +107,7 @@ class TestCreator {
       val reader = launch {
         upstream.collect { message ->
           if (!deliver { sender.onUpstream(message) }) wake.close()
+          if (message is RcStreamMessage.Ack) acknowledged = message.version
         }
       }
       if (deliver { sender.start() }) {

@@ -13,14 +13,19 @@ import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
+import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostNamedAction
+import ee.schimke.composeai.rcplayer.protocol.RcIdList
+import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMacroCall
 import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcMacroForEach
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickModifier
+import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -29,7 +34,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextMeasure
+import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
@@ -73,16 +81,42 @@ import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
  * Right only at that size. A document using macros is returned unchanged, since an expanded macro
  * can write any id.
  */
-public fun RcDocument.hardcodeComponentSizes(widthPx: Float, heightPx: Float): RcDocument {
+public fun RcDocument.hardcodeComponentSizes(widthPx: Float, heightPx: Float): RcDocument =
+  hardcodeSizes(widthPx, heightPx, keepDrawn = false)
+
+/**
+ * [hardcodeComponentSizes], but only for the sizes that decide the layout: one that nothing but
+ * drawing reads stays a `ComponentValue`, which the player measures wherever it plays the document.
+ *
+ * For a host that may draw the document at a size other than the one it reports: Wear OS 7's widget
+ * page draws a container over the size it reports and its padding again. A background or an outline
+ * drawn to its canvas's own size still reaches the edges there, while the size breakpoint is
+ * decided once, here: a player may draw a state layout, or a branch picked from a size that is zero
+ * until it is measured, blank.
+ *
+ * Drawing is a canvas's draw, clip, transform and paint operations, and the float expressions and
+ * paths made for them. A size read by anything else (a modifier, a state layout's index, a
+ * visibility, a text, an integer or animated expression, a condition, a matrix, or the paint of a
+ * document that measures text) is fixed as [hardcodeComponentSizes] fixes it.
+ */
+public fun RcDocument.hardcodeLayoutSizes(widthPx: Float, heightPx: Float): RcDocument =
+  hardcodeSizes(widthPx, heightPx, keepDrawn = true)
+
+private fun RcDocument.hardcodeSizes(
+  widthPx: Float,
+  heightPx: Float,
+  keepDrawn: Boolean,
+): RcDocument {
   if (operations.none { it is RcComponentValue }) return this
   if (operations.any { it is RcMacroDefine || it is RcMacroCall || it is RcMacroForEach }) {
     return this
   }
   // In passes: a size made constant can make a state layout's index constant (a breakpoint's
   // comparison), and only then is its selected branch's size known.
+  val measured = if (keepDrawn) onlyDrawnSizes() else emptySet()
   var document = this
   repeat(MAX_PASSES) {
-    document = document.componentSizesPass(widthPx, heightPx) ?: return document
+    document = document.componentSizesPass(widthPx, heightPx, measured) ?: return document
   }
   return document
 }
@@ -90,8 +124,15 @@ public fun RcDocument.hardcodeComponentSizes(widthPx: Float, heightPx: Float): R
 /** Nested breakpoints resolve one level per pass; more than this many levels stay measured. */
 private const val MAX_PASSES = 8
 
-/** One pass of [hardcodeComponentSizes]: the document with the sizes it can now fix, or null. */
-private fun RcDocument.componentSizesPass(widthPx: Float, heightPx: Float): RcDocument? {
+/**
+ * One pass of [hardcodeSizes]: the document with the sizes it can now fix, or null. The values in
+ * [measured] are left as they are.
+ */
+private fun RcDocument.componentSizesPass(
+  widthPx: Float,
+  heightPx: Float,
+  measured: Set<Int>,
+): RcDocument? {
   val tree = operationTree(operations) ?: return null
   val values = RcValueAnalysis(operations)
   val sizes = mutableMapOf<Int, Pair<Float?, Float?>>()
@@ -173,7 +214,7 @@ private fun RcDocument.componentSizesPass(widthPx: Float, heightPx: Float): RcDo
 
   var changed = false
   val rewritten = operations.map { operation ->
-    if (operation !is RcComponentValue) return@map operation
+    if (operation !is RcComponentValue || operation.valueId in measured) return@map operation
     val (width, height) = sizes[operation.componentId] ?: return@map operation
     val value =
       when (operation.type) {
@@ -186,6 +227,108 @@ private fun RcDocument.componentSizesPass(widthPx: Float, heightPx: Float): RcDo
   }
   return if (changed) copy(operations = rewritten) else null
 }
+
+/** The ids of the component sizes that only drawing reads, itself or through what it computes. */
+private fun RcDocument.onlyDrawnSizes(): Set<Int> {
+  val readers = mutableMapOf<Int, MutableList<RcOperation>>()
+  for (operation in operations) {
+    // One that can't be encoded could read anything.
+    val read = operation.readValues() ?: return emptySet()
+    read.forEach { readers.getOrPut(it) { mutableListOf() } += operation }
+  }
+  // A text is measured in the paint in force, which no id says: its size may then lay out.
+  val measuresText = operations.any { it is RcTextMeasure || it is RcTextAttribute }
+  fun draws(reader: RcOperation) =
+    reader.isDrawing() && !(measuresText && reader.opcode == RcOpcodes.PAINT_VALUES)
+  fun onlyDrawn(size: Int): Boolean {
+    if (size !in readers) return false // Nothing reads it: fixed, it can be dropped.
+    val seen = mutableSetOf(size)
+    val pending = ArrayDeque(seen)
+    while (pending.isNotEmpty()) {
+      for (reader in readers[pending.removeFirst()].orEmpty()) {
+        if (!draws(reader)) return false
+        reader.definedIds().orEmpty().forEach { if (seen.add(it)) pending += it }
+      }
+    }
+    return true
+  }
+  return operations
+    .filterIsInstance<RcComponentValue>()
+    .map { it.valueId }
+    .distinct()
+    .filterTo(mutableSetOf(), ::onlyDrawn)
+}
+
+/**
+ * The floats this operation reads, as far as a layout can depend on them. A float is read by a word
+ * that names it, except by the operations here, which name theirs by the id alone. An integer
+ * expression or lookup does so among other numbers, so all that it mentions counts.
+ */
+private fun RcOperation.readValues(): Set<Int>? =
+  when (this) {
+    is RcStateLayout -> setOf(indexId)
+    is RcVisibilityModifier -> setOf(visibilityId)
+    // What a lookup finds in one of these is the value itself.
+    is RcIdMap -> entries.mapTo(mutableSetOf()) { it.id }
+    is RcIdList -> ids.toSet()
+    // The host reads these.
+    is RcNamedVariable -> setOf(id)
+    is RcHostNamedAction -> setOf(value.valueId)
+    is RcValueFloatExpressionChangeAction -> setOf(expressionId)
+    else ->
+      if (opcode in READS_BY_ID_OPCODES) mentionedValues()?.minus(definedIds().orEmpty().toSet())
+      else namedFloats()
+  }
+
+private val READS_BY_ID_OPCODES: Set<Int> =
+  setOf(
+    RcOpcodes.INTEGER_EXPRESSION,
+    RcOpcodes.ID_LOOKUP,
+    RcOpcodes.TEXT_LOOKUP,
+    RcOpcodes.TEXT_LOOKUP_INT,
+    RcOpcodes.DATA_MAP_LOOKUP,
+    RcOpcodes.VALUE_INTEGER_EXPRESSION_CHANGE_ACTION,
+  )
+
+/** Whether this operation only draws, or only computes a value for what reads it. */
+private fun RcOperation.isDrawing(): Boolean =
+  if (this is RcFloatExpression) animation == null else opcode in DRAWING_OPCODES
+
+// Not a matrix: matrix math reads one by its plain id, and what it computes may lay out.
+private val DRAWING_OPCODES: Set<Int> =
+  setOf(
+    RcOpcodes.PAINT_VALUES,
+    RcOpcodes.CLIP_PATH,
+    RcOpcodes.CLIP_RECT,
+    RcOpcodes.MATRIX_ROTATE,
+    RcOpcodes.MATRIX_SCALE,
+    RcOpcodes.MATRIX_SKEW,
+    RcOpcodes.MATRIX_TRANSLATE,
+    RcOpcodes.DRAW_ARC,
+    RcOpcodes.DRAW_BITMAP,
+    RcOpcodes.DRAW_BITMAP_FONT_TEXT_RUN,
+    RcOpcodes.DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH,
+    RcOpcodes.DRAW_BITMAP_INT,
+    RcOpcodes.DRAW_BITMAP_SCALED,
+    RcOpcodes.DRAW_BITMAP_TEXT_ANCHORED,
+    RcOpcodes.DRAW_CIRCLE,
+    RcOpcodes.DRAW_LINE,
+    RcOpcodes.DRAW_OVAL,
+    RcOpcodes.DRAW_PATH,
+    RcOpcodes.DRAW_RECT,
+    RcOpcodes.DRAW_ROUND_RECT,
+    RcOpcodes.DRAW_SECTOR,
+    RcOpcodes.DRAW_TEXT_ANCHOR,
+    RcOpcodes.DRAW_TEXT_ON_CIRCLE,
+    RcOpcodes.DRAW_TEXT_ON_PATH,
+    RcOpcodes.DRAW_TEXT_RUN,
+    RcOpcodes.DRAW_TWEEN_PATH,
+    RcOpcodes.DATA_FLOAT,
+    RcOpcodes.DATA_PATH,
+    RcOpcodes.PATH_CREATE,
+    RcOpcodes.PATH_ADD,
+    RcOpcodes.PATH_COMBINE,
+  )
 
 private class Measured(
   val width: Float?,

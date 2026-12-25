@@ -65,8 +65,8 @@ caller in this repository is `:rc-player-profile`'s `main`.
 ./gradlew :rc-player-profile:rcPlayerProfile
 ```
 
-It runs headless: `ImageComposeScene` rasterizes through skiko's software path with no `DISPLAY`
-(see [AGENT_GUIDE.md](../AGENT_GUIDE.md)). Output lands in `rc-player/profile/build/profile/`:
+`ImageComposeScene` renders headlessly through Skiko. Find the generated files under
+`rc-player/profile/build/profile/`.
 
 - `profile.md` — the tables reproduced below.
 - `<scenario>.json` — Chrome Trace Event timelines, openable at
@@ -75,9 +75,8 @@ It runs headless: `ImageComposeScene` rasterizes through skiko's software path w
 - `perfetto/*.perfetto-trace` — the same spans as Perfetto `TracePacket`s, written by
   `androidx.tracing:tracing-wire`'s `TraceDriver`.
 
-If the run dies with `UnsatisfiedLinkError: … libskiko-linux-x64.so: libGL.so.1`, that is the
-sandbox's missing desktop natives, not the profile — see
-[DESKTOP_NATIVE_DEPS.md](../DESKTOP_NATIVE_DEPS.md).
+If Skiko reports a missing `libGL.so.1`, install the system OpenGL runtime even on a headless
+machine.
 
 ## The four documents
 
@@ -85,12 +84,14 @@ Small and typical rather than a stress test: the first question a profile has to
 time goes for the shapes of document people actually ship. All four are 320×180 and are defined in
 [`RcProfileDocuments`](../../rc-player/profile/src/main/kotlin/ee/schimke/composeai/rcplayer/profile/RcProfileDocuments.kt).
 
-| | |
+Open each generated `<scenario>.png` alongside the matching trace.
+
+| Scenario | Path exercised |
 | --- | --- |
-| **`static-button-text`** — a rounded, filled box with a centred text label. The layout-tree path, no canvas operations. | ![static-button-text](../renders/rc-player-profile/static-button-text.png) |
-| **`static-canvas`** — fill, plate, circle, two strokes and a drawn text run. No layout root, so the player takes its raw draw path. | ![static-canvas](../renders/rc-player-profile/static-canvas.png) |
-| **`animated-canvas`** — the same canvas plus a document-load clock sweeping a highlight (visible at the left edge). | ![animated-canvas](../renders/rc-player-profile/animated-canvas.png) |
-| **`interactive-button`** — the button made clickable: ripple, host action, and a float the canvas below reads back. Captured after a tap, so the ripple and the confirmation dot are both showing. | ![interactive-button](../renders/rc-player-profile/interactive-button.png) |
+| `static-button-text` | Layout tree with rounded box and centered label |
+| `static-canvas` | Raw canvas with fills, strokes and text |
+| `animated-canvas` | Canvas highlight driven by the document clock |
+| `interactive-button` | Tap, ripple, host action and updated float read by the canvas |
 
 Each scenario runs 12 fresh loads × 30 frames, after an untraced warm-up. Loads and frames are
 separate knobs because they answer separate questions: a document is decoded, linked and turned into

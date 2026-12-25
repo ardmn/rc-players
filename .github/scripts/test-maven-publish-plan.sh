@@ -84,6 +84,7 @@ cat >"${fixture}/repo/gradle/libs.versions.toml" <<'EOF'
 [versions]
 kotlinCore = "2.1.0"
 okio = "3.9.0"
+ktfmt = "0.28.0"
 composeai-contracts = "3.0.0"
 unused = "1.0"
 
@@ -91,11 +92,28 @@ unused = "1.0"
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlinCore" }
 composeai-daemon-protocol = { module = "ee.schimke.composeai:daemon-protocol", version.ref = "composeai-contracts" }
+
+[plugins]
+ktfmt = { id = "com.ncorti.ktfmt.gradle", version.ref = "ktfmt" }
 EOF
 cat >"${fixture}/repo/build-logic/src/main/kotlin/Conventions.kt" <<'EOF'
 // Reads the Kotlin version off the catalog.
 fun kotlinVersion(libs: Any) = find(libs, "kotlinCore")
+fun ktfmtVersion(libs: Any) = find(libs, "ktfmt")
 EOF
+ids="${fixture}/repo/build-logic/src/main/kotlin/ee/schimke/composeai/buildlogic"
+mkdir -p "${ids}"
+cat >"${ids}/PublishedArtifactIds.kt" <<'EOF'
+object PublishedArtifactIds {
+  val byProjectPath = mapOf(
+      ":lib" to "lib",
+      ":other" to "other",
+  )
+}
+EOF
+mkdir -p "${fixture}/repo/gradle/wrapper"
+echo 'distributionUrl=gradle-9.9.3' >"${fixture}/repo/gradle/wrapper/gradle-wrapper.properties"
+echo 'rootProject.name = "build-logic"' >"${fixture}/repo/build-logic/settings.gradle.kts"
 echo 'class ConventionsTest' >"${fixture}/repo/build-logic/src/test/kotlin/ConventionsTest.kt"
 cat >"${fixture}/repo/build.gradle.kts" <<'EOF'
 // The root build.
@@ -181,6 +199,43 @@ check "a comment-only root build edit publishes nothing" "" \
   sed -i 's|// The root build.|// The root build, reworded.|' build.gradle.kts
 check "release wiring in root-tasks.gradle.kts publishes nothing" "" \
   sh -c 'echo "tasks.register(\"printPublishSet\")" >>root-tasks.gradle.kts'
+
+# Build-only changes: what runs the build, and lists of modules that gained an entry.
+all="app-dist lib literal-dist other remote-compose-player-js-dist"
+ids_file=build-logic/src/main/kotlin/ee/schimke/composeai/buildlogic/PublishedArtifactIds.kt
+check "a Gradle wrapper bump publishes nothing" "" \
+  sed -i 's/9.9.3/9.9.4/' gradle/wrapper/gradle-wrapper.properties
+check "build-logic's settings publish nothing" "" \
+  sh -c 'echo "// x
+include(\":y\")" >>build-logic/settings.gradle.kts'
+check "a ktfmt bump publishes nothing" "" \
+  sed -i 's/ktfmt = "0.28.0"/ktfmt = "0.29.0"/' gradle/libs.versions.toml
+check "a new published module publishes only itself" "fresh" \
+  sh -c "mkdir fresh && printf '%s\n' 'plugins { id(\"composeai.maven-publishing\") }' 'x(artifactId = \"fresh\")' >fresh/build.gradle.kts &&
+    printf '%s\n' 'include(\":fresh\")' '' 'project(\":fresh\").projectDir =' '  file(\"fresh\")' >>settings.gradle.kts &&
+    sed -i 's/      \":other\" to \"other\",/&\n      \":fresh\" to \"fresh\",/' ${ids_file}"
+check "a changed artifact id publishes everything" "${all}" \
+  sed -i 's/":other" to "other"/":other" to "renamed"/' "${ids_file}"
+check "a removed artifact id publishes everything" "${all}" \
+  sed -i '/":other" to "other"/d' "${ids_file}"
+check "other code beside the artifact ids publishes everything" "${all}" \
+  sh -c "echo 'val x = 1' >>${ids_file}"
+check "a moved project directory publishes everything" "${all}" \
+  sh -c 'git mv other moved && sed -i "s/file(\"other\")/file(\"moved\")/" settings.gradle.kts'
+
+# `:plain` uses its default directory; giving it one that already existed redirects its inputs.
+redirect() {
+  mkdir -p plain elsewhere
+  echo 'include(":plain")' >>settings.gradle.kts
+  echo '// plain' | tee plain/build.gradle.kts >elsewhere/build.gradle.kts
+  git add -A && git -c user.name=f -c user.email=f@example.invalid commit -q -m plain && git tag -f v1.0.1 >/dev/null
+  echo 'project(":plain").projectDir = file("elsewhere")' >>settings.gradle.kts
+}
+sed 's/1\.0\.0/1.0.1/g' "${fixture}/manifest.json" >"${fixture}/manifest-1.0.1.json"
+mv "${fixture}/manifest.json" "${fixture}/manifest-1.0.0.json"
+cp "${fixture}/manifest-1.0.1.json" "${fixture}/manifest.json"
+check "a directory given to an existing project publishes everything" "${all}" redirect
+cp "${fixture}/manifest-1.0.0.json" "${fixture}/manifest.json"
 
 # A test-only change publishes nothing: no artifact carries a test source set. Covers the JVM
 # `src/test` and the KMP `…Test` source sets, in published and unpublished projects alike.

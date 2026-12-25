@@ -75,8 +75,8 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -160,8 +160,8 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -249,8 +249,8 @@ jobs:
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -373,14 +373,10 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          # The subject lane comes first, and that ordering is what the cross-lane split is computed
-          # from. `--reference` says which of the others that split may use: `native-appkit` is
-          # scored beside them but is not a credible reference for it, because a lane that fails
-          # nearly every frame marks every subject failure as shared and leaves nothing to act on.
+          # CMP is the subject. Only the selected reference participates in the comparison.
           spec="$GITHUB_WORKSPACE/conformance-spec/third_party/rc-conformance-spec/compose/remote/specification/conformance"
-          # `typescript` is upstream's own run, shipped with the corpus. It is the best reference
-          # this repository has: an independent implementation, scored by the runner that generated
-          # the golds, so a gold it passes and `cmp` fails cannot be blamed on the expectation.
+          # The bundled TypeScript run can predate the golds and shares a writer with
+          # some of them. Treat its verdicts as a comparison, never an oracle.
           node scripts/conformance-report/render-report.mjs \
             --out report \
             --reference typescript \
@@ -425,8 +421,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}

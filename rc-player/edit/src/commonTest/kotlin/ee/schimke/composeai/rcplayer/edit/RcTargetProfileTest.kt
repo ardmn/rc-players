@@ -8,6 +8,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -16,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
+import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcMacroCall
@@ -27,11 +29,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRemark
 import ee.schimke.composeai.rcplayer.protocol.RcSkip
+import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,6 +43,78 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RcTargetProfileTest {
+  @Test
+  fun densityInsideAMacroRequiresPerDisplayAdaptation() {
+    val body = RcWireWriter()
+    fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
+    val zero = RcFloatWord.literal(0f)
+    RcDocumentCodec.encodeOperation(
+      body,
+      RcFloatExpression(
+        70,
+        listOf(ref(ee.schimke.composeai.rcplayer.protocol.RcSystemVariables.DENSITY)),
+        null,
+      ),
+    )
+    RcDocumentCodec.encodeOperation(body, RcPaddingModifier(ref(70), zero, zero, zero))
+    val source =
+      document(
+        RcMacroDefine(500, emptyList(), body.toByteArray()),
+        RcMacroCall(500, emptyList()),
+        END,
+      )
+    val target = RcTargetProfiles.WIDGETS_V6
+    assertTrue(source.needsDisplay(target))
+    for (density in listOf(1f, 3f)) {
+      val result = source.adaptTo(target, emptySet(), RcDisplay(density))
+      assertEquals(
+        density,
+        result.document.operations.filterIsInstance<RcPaddingModifier>().single().left.value,
+      )
+    }
+  }
+
+  @Test
+  fun aDpSizeAndAPaddingOfTheDensityAreWrittenInForAndroid16() {
+    val density = ref(ee.schimke.composeai.rcplayer.protocol.RcSystemVariables.DENSITY)
+    val source =
+      document(
+        RcFloatConstant(70, RcFloatWord.literal(40f)),
+        *box(
+            1,
+            RcWidthModifier(RcDimensionType.EXACT_DP, ref(70)),
+            RcHeightModifier(RcDimensionType.EXACT_DP, RcFloatWord.literal(32f)),
+            padding(density),
+          )
+          .toTypedArray(),
+      )
+    val adapted =
+      source.adaptTo(RcTargetProfiles.WIDGETS_V6, emptySet(), RcDisplay(3f)).document.operations
+    assertTrue(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)) in adapted)
+    assertTrue(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(96f)) in adapted)
+    assertTrue(padding(RcFloatWord.literal(3f)) in adapted)
+
+    // A document with its exact sizes in dp keeps the number.
+    val literalsOnly = RcTargetProfiles.ANDROIDX.without(RcPlayerFeature.VARIABLE_FLOAT_FIELDS)
+    val inDp =
+      androidxDocument(*source.operations.toTypedArray()).let {
+        val behavior = RcHeaderValue.IntValue(RcHeader.DENSITY_BEHAVIOR_DP)
+        val property = RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, behavior)
+        it.copy(header = it.header.copy(properties = it.header.properties + property))
+      }
+    val kept = inDp.adaptTo(literalsOnly, emptySet(), RcDisplay(3f)).document.operations
+    assertTrue(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)) in kept)
+
+    // Each depends on the display alone, and only where it is written in.
+    fun needsDisplay(modifier: RcOperation, target: RcTargetProfile = RcTargetProfiles.WIDGETS_V6) =
+      document(*box(1, modifier).toTypedArray()).needsDisplay(target)
+    val dp = RcWidthModifier(RcDimensionType.EXACT_DP, RcFloatWord.literal(40f))
+    assertTrue(needsDisplay(dp))
+    assertTrue(needsDisplay(padding(density)))
+    assertFalse(needsDisplay(dp, RcTargetProfiles.WIDGETS_V7))
+    assertFalse(needsDisplay(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f))))
+  }
+
   /**
    * A level 8 AndroidX header, as `RcPlatformProfiles.ANDROIDX` writes one, with the measure
    * version this repository's writer declares (which [adaptTo] would otherwise add).
@@ -379,6 +455,88 @@ class RcTargetProfileTest {
       listOf("LAYOUT_TEXT.color must be a literal on ${target.name}"),
       bound.adaptTo(target).violations.map { it.message },
     )
+  }
+
+  /** Android 16 draws a text colour id as an ARGB value: nothing. */
+  @Test
+  fun androidSixteenGetsATextColourAsTheColour() {
+    val target = RcTargetProfiles.WIDGETS_V6
+    val constant =
+      androidxDocument(
+        RcColorConstant(61, 0xff1d1b20.toInt()),
+        *text(color = 61, flags = RcTextLayout.FLAG_DYNAMIC_COLOR),
+      )
+    val message = "LAYOUT_TEXT.color must be a literal on ${target.name}"
+    assertTrue(message in constant.validateFor(target).map { it.message })
+    assertEquals(
+      textLayout(color = 0xff1d1b20.toInt(), flags = 0),
+      constant.adaptTo(target).document.operations[1],
+    )
+    val level7 = constant.adaptTo(RcTargetProfiles.WIDGETS_V7)
+    assertEquals(
+      textLayout(color = 61, flags = RcTextLayout.FLAG_DYNAMIC_COLOR),
+      level7.document.operations[1],
+    )
+  }
+
+  /** The platform's widget player fills the whole parent for a fraction given as a variable. */
+  @Test
+  fun aLauncherGetsAFillFractionAsALiteral() {
+    val share = RcFloatWord(0x7f800000 or 61)
+    fun document(vararg definition: RcOperation) =
+      androidxDocument(
+        *definition,
+        RcWidthModifier(RcDimensionType.FILL, share),
+        RcHeightModifier(RcDimensionType.FILL, share),
+        // A whole parent, with no fraction given, is not a variable.
+        RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(Float.NaN)),
+      )
+    val constant = document(RcFloatConstant(61, RcFloatWord.literal(0.25f)))
+    val bound =
+      document(
+        RcFloatConstant(61, RcFloatWord.literal(0.25f)),
+        RcNamedVariable(61, RcNamedVariable.FLOAT_TYPE, "USER:share"),
+      )
+    for (target in listOf(RcTargetProfiles.WIDGETS_V6, RcTargetProfiles.WIDGETS_V7)) {
+      val adaptation = constant.adaptTo(target)
+      assertEquals(emptyList(), adaptation.violations.filter { "fraction" in it.message })
+      assertEquals(
+        listOf(
+          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(0.25f)),
+          RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(0.25f)),
+          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(Float.NaN)),
+        ),
+        adaptation.document.operations.filter { it is RcWidthModifier || it is RcHeightModifier },
+      )
+      assertEquals(
+        listOf("WIDTH", "HEIGHT").map {
+          "MODIFIER_$it.fraction must be a literal on ${target.name}"
+        },
+        bound.adaptTo(target).violations.map { it.message }.filter { "fraction" in it },
+      )
+      // Android 16 fills the whole parent whatever the fraction.
+      assertEquals(
+        if (target == RcTargetProfiles.WIDGETS_V6) 2 else 0,
+        adaptation.notices.count { "fraction is ignored" in it.message },
+      )
+    }
+    assertEquals(constant, constant.adaptTo(RcTargetProfiles.ANDROIDX).document)
+  }
+
+  /** A fraction worked out from the display is right on one display only. */
+  @Test
+  fun aFillFractionFromTheDisplayNeedsTheDisplay() {
+    val share = RcFloatWord(0x7f800000 or 61)
+    fun document(definition: RcOperation) =
+      androidxDocument(definition, RcWidthModifier(RcDimensionType.FILL, share))
+    val constant = document(RcFloatConstant(61, RcFloatWord.literal(0.25f)))
+    for (variable in listOf(RcSystemVariables.DENSITY, RcSystemVariables.FONT_SIZE)) {
+      val scaled =
+        document(RcFloatExpression(61, listOf(RcFloatWord(0x7f800000 or variable)), null))
+      assertTrue(scaled.needsDisplay(RcTargetProfiles.WIDGETS_V7))
+      assertFalse(scaled.needsDisplay(RcTargetProfiles.ANDROIDX))
+    }
+    assertFalse(constant.needsDisplay(RcTargetProfiles.WIDGETS_V7))
   }
 
   @Test

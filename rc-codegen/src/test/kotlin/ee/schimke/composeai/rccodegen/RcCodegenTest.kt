@@ -2,10 +2,10 @@ package ee.schimke.composeai.rccodegen
 
 import androidx.compose.remote.generator.RemoteSerializationCodeGenerator
 import java.nio.file.Path
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class RcCodegenTest {
   private val schema = RemoteSerializationCodeGenerator.loadBundledSchema()
@@ -42,11 +42,11 @@ class RcCodegenTest {
         }
     val literal = Regex("""(?<![\w.])(?:0x[0-9A-Fa-f]+|[1-9][0-9]*)(?![\w.])""")
     val offending = conditions.filter { literal.containsMatchIn(it) }
-    assertTrue("conditions with bare numbers: $offending", offending.isEmpty())
+    assertTrue(offending.isEmpty(), "conditions with bare numbers: $offending")
     val names =
       Regex("""\b[A-Z][A-Z0-9_]+\b""").findAll(conditions.joinToString(" ")).map { it.value }
     val unknown = names.toSet() - schema.conditionConstants.keys
-    assertTrue("conditions name unknown constants: $unknown", unknown.isEmpty())
+    assertTrue(unknown.isEmpty(), "conditions name unknown constants: $unknown")
   }
 
   /** Every value RcCreation writes comes from the schema, through the bindings: none by hand. */
@@ -65,7 +65,7 @@ class RcCodegenTest {
         "public enum FloatExpressionOperator",
         "public enum IntegerExpressionOperator",
       )) {
-      assertTrue("missing: $declaration", declaration in swift)
+      assertTrue(declaration in swift, "missing: $declaration")
     }
   }
 
@@ -78,15 +78,15 @@ class RcCodegenTest {
   fun swiftUsesNoFoundation() {
     val target = RcCodegenMain.allTargets().first { it.id == "swift" }
     val swift = target.generate(schema).values.single()
-    assertFalse("imports Foundation", "import Foundation" in swift)
-    assertFalse("throws NSError", "NSError(" in swift)
+    assertFalse("import Foundation" in swift, "imports Foundation")
+    assertFalse("NSError(" in swift, "throws NSError")
     val code = swift.lines().filterNot { it.trim().startsWith("//") }.joinToString("\n")
-    assertFalse("uses Data", Regex("""\bData\b""").containsMatchIn(code))
+    assertFalse(Regex("""\bData\b""").containsMatchIn(code), "uses Data")
     assertTrue(
-      "defines the typed error",
       "enum WireError: Error, Equatable, Hashable, Sendable" in swift,
+      "defines the typed error",
     )
-    assertFalse("untyped throws", Regex("""throws(?!\(WireError\))""").containsMatchIn(swift))
+    assertFalse(Regex("""throws(?!\(WireError\))""").containsMatchIn(swift), "untyped throws")
   }
 
   /**
@@ -110,8 +110,8 @@ class RcCodegenTest {
         number.findAll(code).any { it.value != "0" && it.value != "1" }
       }
     assertTrue(
-      "numbers in generated Swift: ${offending.take(5).map { "${it.index + 1}: ${it.value.trim()}" }}",
       offending.isEmpty(),
+      "numbers in generated Swift: ${offending.take(5).map { "${it.index + 1}: ${it.value.trim()}" }}",
     )
   }
 
@@ -121,8 +121,8 @@ class RcCodegenTest {
       RcCodegenMain.allTargets().first { it.id == "swift" }.generate(schema).values.single()
     assertTrue("public enum WireOperation: Equatable, Hashable, Sendable" in swift)
     assertTrue("public var operations: [WireOperation]" in swift)
-    assertFalse("existential operations", "[RemoteOperation]" in swift)
-    assertFalse("SCREAMING_SNAKE document limits", "MAX_OPERATION_COUNT" in swift)
+    assertFalse("[RemoteOperation]" in swift, "existential operations")
+    assertFalse("MAX_OPERATION_COUNT" in swift, "SCREAMING_SNAKE document limits")
   }
 
   @Test

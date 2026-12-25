@@ -48,6 +48,7 @@ kotlin {
       implementation(kotlin("test"))
       implementation(libs.junit)
       implementation(libs.robolectric)
+      implementation(libs.robolectric.junit.platform)
     }
   }
 }
@@ -55,6 +56,11 @@ kotlin {
 tasks.named("check") { dependsOn("checkKotlinAbi") }
 
 apply(from = rootProject.file("gradle/robolectric-platforms.gradle.kts"))
+
+// Include the failed assertion and actual region values in the CI log.
+tasks.withType<Test>().configureEach {
+  testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+}
 
 // What a consumer of this module must not be made to take along: see the script.
 extra["forbidCreationApi"] = "cmp"

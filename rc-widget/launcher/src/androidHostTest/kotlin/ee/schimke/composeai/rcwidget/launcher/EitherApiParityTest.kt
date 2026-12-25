@@ -24,9 +24,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -43,7 +43,7 @@ import org.robolectric.annotation.GraphicsMode
  * (`docs/design/VERSION_QUIRKS.md`): a canvas that reads its measured width (the `ComponentValue`
  * fix, rc-players#875), a border, text, a canvas's paint, a size breakpoint and a numeric tap.
  */
-@RunWith(RobolectricTestRunner::class)
+@ExtendWith(RobolectricExtension::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36, 37], qualifiers = "mdpi")
 class EitherApiParityTest {

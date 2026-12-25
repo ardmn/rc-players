@@ -15,6 +15,10 @@ kotlin {
   // surface. See docs/API_STABILITY.md and #4062.
   explicitApi()
 
+  // `kotlin.time.Instant` and `Clock` are only stable from Kotlin 2.3, and this module is built for
+  // the catalog's older `kotlinCoreLibraries`, which already has both.
+  sourceSets.all { languageSettings.optIn("kotlin.time.ExperimentalTime") }
+
   // ABI dump gate. `checkKotlinAbi` (wired into `check` below) diffs the module's real public ABI
   // against the committed dumps in `api/`, so a change to the published surface shows up as a diff
   // in review rather than as a surprise after release. Kotlin's own ABI validation ships in the

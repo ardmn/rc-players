@@ -285,6 +285,17 @@ private fun primeFixed(view: RemoteComposePlayer, wPx: Int, hPx: Int) {
   warmupBmp.recycle()
 }
 
+/** The unattached snapshot player never receives the layout pass requested by its first draw. */
+internal fun layoutSnapshot(view: RemoteComposePlayer, width: Int, height: Int) {
+  val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
+  val heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+  primeFixed(view, width, height)
+  view.document.document.invalidateMeasure()
+  forceLayoutTree(view)
+  view.measure(widthSpec, heightSpec)
+  view.layout(0, 0, width, height)
+}
+
 private fun clampWarmupDimension(measuredPx: Int, constraintMaxPx: Int): Int {
   val boundedByConstraint =
     if (constraintMaxPx == Constraints.Infinity) {

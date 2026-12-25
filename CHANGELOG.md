@@ -1,5 +1,79 @@
 # Changelog
 
+## [4.21.2](https://github.com/yschimke/rc-players/compare/v4.21.1...v4.21.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* **compose:** stop a settled player laying itself out on every frame ([#1343](https://github.com/yschimke/rc-players/issues/1343)) ([ab508f2](https://github.com/yschimke/rc-players/commit/ab508f2032d005a15118c2d0bc195bfbe44dea0a))
+* **deps:** update rust crate thiserror to v2.0.24 ([#1341](https://github.com/yschimke/rc-players/issues/1341)) ([e8d61e6](https://github.com/yschimke/rc-players/commit/e8d61e61a13ea4f2f296c52c64d4483fdedce940))
+* **swift:** draw loaded images whole and give a nested tap one handler ([#1340](https://github.com/yschimke/rc-players/issues/1340)) ([5b50d37](https://github.com/yschimke/rc-players/commit/5b50d374e169e16278d5d782230ada474edbb866))
+
+## [4.21.1](https://github.com/yschimke/rc-players/compare/v4.21.0...v4.21.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** update rust crate thiserror to v2.0.23 ([#1335](https://github.com/yschimke/rc-players/issues/1335)) ([e30a70a](https://github.com/yschimke/rc-players/commit/e30a70a785c80879a6aa51e23dc076084cd1b908))
+
+## [4.21.0](https://github.com/yschimke/rc-players/compare/v4.20.0...v4.21.0) (2026-12-22)
+
+
+### Features
+
+* **edit:** draw graphics layers as still images for players that can't ([#1332](https://github.com/yschimke/rc-players/issues/1332)) ([aa64a7a](https://github.com/yschimke/rc-players/commit/aa64a7a2ba2330d58e11a659e759e323fe28501f))
+
+## [4.20.0](https://github.com/yschimke/rc-players/compare/v4.19.0...v4.20.0) (2026-12-21)
+
+
+### Features
+
+* **edit:** add withoutExpressionAnimations and flattenGraphicsLayers passes ([#1327](https://github.com/yschimke/rc-players/issues/1327)) ([f7010c3](https://github.com/yschimke/rc-players/commit/f7010c364c9c0b504b74f7aa51b582ab7838c12a))
+* **edit:** rasterize static labels selected by resolved text style ([#1331](https://github.com/yschimke/rc-players/issues/1331)) ([bdb547d](https://github.com/yschimke/rc-players/commit/bdb547d6f0dffcd9bdc7e69443c859f430ae58d2))
+
+
+### Bug Fixes
+
+* **compose:** snap siblings with motion disabled and exercise 3D in conformance ([#1324](https://github.com/yschimke/rc-players/issues/1324)) ([912ffc9](https://github.com/yschimke/rc-players/commit/912ffc9ff8afc0fec736e6c8783aa0930d2b4af6))
+* **edit:** exclude string and blob payloads from mentionedValues scan ([#1328](https://github.com/yschimke/rc-players/issues/1328)) ([dc8777e](https://github.com/yschimke/rc-players/commit/dc8777e99b8961dfefb6b898a638087cd803efaf))
+* **edit:** omit disabled root animation specs for Wear widgets ([#1329](https://github.com/yschimke/rc-players/issues/1329)) ([e1bf6a9](https://github.com/yschimke/rc-players/commit/e1bf6a9366d927f72936eb2455bc0a90fba14482))
+* **runtime:** match AndroidX RunAction handling during paint ([#1326](https://github.com/yschimke/rc-players/issues/1326)) ([4c0a621](https://github.com/yschimke/rc-players/commit/4c0a621ba9b9aab675a0ca09208e8bfe432bb952))
+
+## [4.19.0](https://github.com/yschimke/rc-players/compare/v4.18.2...v4.19.0) (2026-12-21)
+
+
+### Features
+
+* **widgets:** render launcher snapshots with clickable regions ([#1321](https://github.com/yschimke/rc-players/issues/1321)) ([1203ed2](https://github.com/yschimke/rc-players/commit/1203ed217388accadaeccfd593585240d7133901))
+
+
+### Bug Fixes
+
+* **conformance:** compare implicit scroll offsets and report reference coverage ([#1322](https://github.com/yschimke/rc-players/issues/1322)) ([7347338](https://github.com/yschimke/rc-players/commit/73473388d66784e9af3c382b6bd89f90aa76da63))
+* **conformance:** sample Compose animations at requested millisecond offsets ([#1323](https://github.com/yschimke/rc-players/issues/1323)) ([f0bc52d](https://github.com/yschimke/rc-players/commit/f0bc52db3ec5c40a428eea30c673019bbb6fc3e7))
+* **deps:** update dependency org.jspecify:jspecify to v1.0.1 ([#1230](https://github.com/yschimke/rc-players/issues/1230)) ([0eeb5fa](https://github.com/yschimke/rc-players/commit/0eeb5fa2f32b1e3d82c049197bbd3e70f1317223))
+* **deps:** update rune to 30687b4 ([#1311](https://github.com/yschimke/rc-players/issues/1311)) ([714f8b5](https://github.com/yschimke/rc-players/commit/714f8b509f62d7331f262a72135220c8554cfbd1))
+* **edit:** preserve embedded links and detect display reads in macros ([#1317](https://github.com/yschimke/rc-players/issues/1317)) ([874f1af](https://github.com/yschimke/rc-players/commit/874f1afde5f7f45c6ee601cf28af7eb9cc11fc53))
+* **player:** keep the earliest pending WakeIn deadline ([#1315](https://github.com/yschimke/rc-players/issues/1315)) ([e065068](https://github.com/yschimke/rc-players/commit/e065068f9c71fc05c5cd7b54a8652ad0d8cc4c72))
+* **player:** publish coherent live versions and preserve declaration order ([#1319](https://github.com/yschimke/rc-players/issues/1319)) ([67b4886](https://github.com/yschimke/rc-players/commit/67b48869131dd4de429210191885519a5085555a))
+* **player:** restart frame loops when a live stream replaces its state ([#1314](https://github.com/yschimke/rc-players/issues/1314)) ([20a6d27](https://github.com/yschimke/rc-players/commit/20a6d2758ee47a9f627ca867ae27487f7791dc8c))
+* **runtime:** restore document dimensions after clearing a host image ([#1313](https://github.com/yschimke/rc-players/issues/1313)) ([118ddbd](https://github.com/yschimke/rc-players/commit/118ddbd9b285df47d8b04a053866cea4be00b725))
+* **stream:** recover missed final updates and escalate failed replays ([#1318](https://github.com/yschimke/rc-players/issues/1318)) ([4484473](https://github.com/yschimke/rc-players/commit/448447386eb6de0d214b37cfa609ffdaa48f43e2))
+
+## [4.18.2](https://github.com/yschimke/rc-players/compare/v4.18.1...v4.18.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **player:** drop the wasted startup frame; add wasted-frame detection and the idle budget DSL ([#1300](https://github.com/yschimke/rc-players/issues/1300)) ([a71876f](https://github.com/yschimke/rc-players/commit/a71876f3d0385c6f211d40bbde0236c5458ed67b))
+* prevent font-scan crash on undecodable docs and decode TextInputLayout ([#1310](https://github.com/yschimke/rc-players/issues/1310)) ([ff805a6](https://github.com/yschimke/rc-players/commit/ff805a6f98758b16dc5d07a82bf1645797343160))
+
+
+### Performance Improvements
+
+* **baseline-profile:** refresh Android baseline profiles ([#1308](https://github.com/yschimke/rc-players/issues/1308)) ([de488a3](https://github.com/yschimke/rc-players/commit/de488a3406ac6d765c053047d0b192ca2ea672d1))
+* **baseline-profile:** refresh profiles and schedule weekly updates ([#1306](https://github.com/yschimke/rc-players/issues/1306)) ([3a7b638](https://github.com/yschimke/rc-players/commit/3a7b638c375119f96156b9c8eea7e017613d3364))
+
 ## [4.18.1](https://github.com/yschimke/rc-players/compare/v4.18.0...v4.18.1) (2026-12-19)
 
 

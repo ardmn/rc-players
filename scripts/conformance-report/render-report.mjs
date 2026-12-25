@@ -94,7 +94,7 @@ function readLane({ name, file }) {
 function profiles(results) {
   const counts = { core: [0, 0], extended: [0, 0] };
   for (const result of results.results) {
-    if (result.suspicious) continue;
+    if (result.suspicious || result.status === "SKIP") continue;
     const bucket = counts[result.profile] ?? (counts[result.profile] = [0, 0]);
     bucket[0] += 1;
     if (result.status === "PASS") bucket[1] += 1;
@@ -113,26 +113,51 @@ function rasterFailures(results) {
   return failures;
 }
 
-/**
- * How the two lanes divide the corpus at gold granularity.
- *
- * `referenceOnly` is the only row that is a work list: the reference reproduces what the gold
- * asserts and the subject does not, so the disagreement cannot be blamed on the expectation. It
- * carries each gold's failing probes, because "which gold" without "which probe" is not yet a bug
- * report.
- *
- * Suspicious golds are excluded on both sides -- the corpus itself disputes them, and a lane
- * "passing" one says nothing.
- */
+// A missing raster diff is not evidence of a pass. Require a measured frame at the
+// same step with the same baseline and budget before comparing two verdicts.
+function measuredFrames(results) {
+  const frames = new Map();
+  for (const result of results.results) {
+    for (const frame of result.rasterComparisons ?? []) {
+      if (Number.isFinite(frame.aaPixels) && frame.goldImageBase64 && Number.isFinite(frame.rasterTolerance)) {
+        frames.set(`${result.name}\0${frame.at}`, frame);
+      }
+    }
+  }
+  return frames;
+}
+
+function compareFrames(subject, references) {
+  const frames = measuredFrames(subject);
+  const others = references.map((lane) => measuredFrames(lane.results));
+  const unique = new Set();
+  let shared = 0;
+  let unmatched = 0;
+  for (const key of rasterFailures(subject)) {
+    const frame = frames.get(key);
+    const comparable = others.map((map) => map.get(key)).filter((other) =>
+      frame && other && frame.goldImageBase64 === other.goldImageBase64 &&
+      frame.rasterTolerance === other.rasterTolerance
+    );
+    if (comparable.some((other) => other.aaPixels > other.rasterTolerance)) shared++;
+    else if (!comparable.length || comparable.length !== others.length) unmatched++;
+    else unique.add(key);
+  }
+  return { unique, shared, unmatched };
+}
+
 const UNOBSERVED = new Set(["PROBE_NOT_IMPLEMENTED", "STEP_NOT_RUN", "PROBE_ERROR"]);
 
 function goldVerdicts(subjectResults, referenceResults) {
   const reference = new Map(referenceResults.results.map((result) => [result.name, result]));
-  const verdicts = { bothPass: 0, subjectOnly: 0, bothFail: 0, referenceOnly: [] };
+  const verdicts = { bothPass: 0, subjectOnly: 0, bothFail: 0, referenceOnly: [], unmatched: [] };
   for (const result of subjectResults.results) {
-    if (result.suspicious) continue;
+    if (result.suspicious || result.status === "SKIP") continue;
     const other = reference.get(result.name);
-    if (!other || other.suspicious) continue;
+    if (!other || other.suspicious || other.status === "SKIP") {
+      verdicts.unmatched.push(result);
+      continue;
+    }
     const subjectPassed = result.status === "PASS";
     const referencePassed = other.status === "PASS";
     if (subjectPassed && referencePassed) verdicts.bothPass += 1;
@@ -141,11 +166,8 @@ function goldVerdicts(subjectResults, referenceResults) {
     else {
       const probes = {};
       for (const diff of result.diffs ?? []) probes[diff.probe] = (probes[diff.probe] ?? 0) + 1;
-      // A gold whose every disagreement is this runner admitting it cannot look is *our* gap, not
-      // the player's. Both belong in the report and they are opposite findings: one is a bug to
-      // fix in the player, the other a probe to implement in the lane. Folding them together is
-      // how a work list stops being a work list.
-      const unobservable = (result.diffs ?? []).every((diff) => UNOBSERVED.has(diff.property));
+      const unobservable = result.diffs?.length > 0 &&
+        result.diffs.every((diff) => UNOBSERVED.has(diff.property));
       verdicts.referenceOnly.push({ name: result.name, probes, unobservable });
     }
   }
@@ -156,7 +178,7 @@ function goldVerdicts(subjectResults, referenceResults) {
 function subsystems(results) {
   const rows = new Map();
   for (const result of results.results) {
-    if (result.suspicious) continue;
+    if (result.suspicious || result.status === "SKIP") continue;
     const row = rows.get(result.category) ?? { total: 0, passed: 0 };
     row.total += 1;
     if (result.status === "PASS") row.passed += 1;
@@ -230,13 +252,13 @@ function referenceLanes(options, present) {
 
 function renderRun(options, lanes) {
   const present = lanes.filter((lane) => !lane.missing);
-  const subject = present[0];
+  const subject = lanes[0].missing ? null : lanes[0];
   const out = [];
 
   out.push(`# Conformance run — ${options.runId}`);
   out.push("");
   out.push(
-    "Every player in this repository, scored against the AndroidX RemoteCompose conformance " +
+    "Results for the selected players against the AndroidX RemoteCompose conformance " +
       "corpus. The corpus comes from an unmerged AOSP Gerrit change and is held on " +
       "`vendor/androidx-rc-conformance`; it is deliberately not in the main line.",
   );
@@ -250,24 +272,6 @@ function renderRun(options, lanes) {
   // ---- lanes
   out.push("## Lanes");
   out.push("");
-  // Named rather than asserted of every reference lane: a reference that observes `tree` does pass
-  // golds, so a blanket claim would be false for it and would read as a bug in the table.
-  const rasterOnly = present
-    .filter((lane) => {
-      const counts = profiles(lane.results);
-      const [coreTotal, corePassed] = counts.core ?? [0, 0];
-      return coreTotal > 0 && corePassed === 0;
-    })
-    .map((lane) => `\`${lane.name}\``);
-  if (rasterOnly.length > 0) {
-    out.push(
-      `**A zero here is not a verdict.** ${rasterOnly.join(", ")} ` +
-        `${rasterOnly.length === 1 ? "observes" : "observe"} only \`raster\`, and no gold in the ` +
-        "corpus asserts raster alone — so such a lane passes none by construction. Its raster " +
-        "column is the number it exists for.",
-    );
-    out.push("");
-  }
   out.push(
     table(
       ["lane", "core golds", "pass rate", "extended", "raster disagreements", "errored"],
@@ -298,35 +302,20 @@ function renderRun(options, lanes) {
   // which is the behaviour this had before a lane existed that should not be one.
   const references = referenceLanes(options, present);
   if (subject && references.length > 0) {
-    out.push("## Where the subject lane stands alone");
-    out.push("");
-    const excluded = present
-      .slice(1)
-      .filter((lane) => !references.includes(lane))
-      .map((lane) => `\`${lane.name}\``);
-    if (excluded.length > 0) {
-      out.push(
-        `Scored above but not compared here: ${excluded.join(", ")}. A lane only counts as a ` +
-          "reference if disagreeing with it is evidence; one that fails nearly every frame would " +
-          "mark every subject failure as shared and leave nothing to act on.",
-      );
-      out.push("");
+    out.push("## Cross-lane comparison", "");
+    const excluded = present.slice(1).filter((lane) => !references.includes(lane));
+    if (excluded.length) {
+      out.push("Scored above but not compared here: " + excluded.map((lane) => `\`${lane.name}\``).join(", ") + ".", "");
     }
     out.push(
-      "The corpus was generated *by* AndroidX, from its own player. So a gold both lanes fail is " +
-        "most likely the harness failing to observe something, or the reference asserting behaviour " +
-        "no independent player would reproduce — while a gold only the subject lane fails is a " +
-        "finding about the subject lane.",
+      "Golds are matched by name. A reference can cover an older corpus or use different expectations. " +
+      "Check the underlying observations and documented divergences before attributing a failure to a player.",
+      "",
     );
-    out.push("");
-
-    // Golds first, then frames. A gold is the unit the corpus scores and the unit a reader can act
-    // on, and this split is only meaningful once a reference lane can actually pass one -- before
-    // the reference observed `tree` it passed none by construction and every row would have read
-    // "only the subject passes".
     for (const reference of references) {
       const verdicts = goldVerdicts(subject.results, reference.results);
-      if (verdicts.referenceOnly.length + verdicts.bothPass === 0) continue;
+      const uncovered = verdicts.unmatched.filter((result) => result.status !== "PASS");
+      const failedChecks = uncovered.reduce((sum, result) => sum + result.checks_failed, 0);
       out.push(`### Golds, against \`${reference.name}\``);
       out.push("");
       out.push(
@@ -334,46 +323,53 @@ function renderRun(options, lanes) {
           ["outcome", "golds", "what it means"],
           ["l", "r", "l"],
           [
-            ["both pass", String(verdicts.bothPass), "Settled. Neither lane disagrees."],
+            ["both pass", String(verdicts.bothPass), "Both lanes passed their checks."],
             [
               `only \`${reference.name}\` passes`,
               `**${verdicts.referenceOnly.length}**`,
-              "**The work list**, split below into the player's gaps and this runner's.",
+              "Inspect the differences below.",
             ],
             [
               `only \`${subject.name}\` passes`,
               String(verdicts.subjectOnly),
-              "The subject is ahead here, or the reference cannot drive the timeline.",
+              "Check the reference observations.",
             ],
             [
               "both fail",
               String(verdicts.bothFail),
-              "An expectation that survives neither implementation, or a probe neither lane has.",
+              "The causes may differ.",
+            ],
+            [
+              "no scored reference",
+              String(verdicts.unmatched.length),
+              `${uncovered.length} failed or errored, with ${failedChecks} failed binding checks.`,
             ],
           ],
         ),
       );
       out.push("");
-      const players = verdicts.referenceOnly.filter((gold) => !gold.unobservable);
+      if (uncovered.length) {
+        out.push("**Failures and errors without a scored reference**", "");
+        for (const result of uncovered) {
+          out.push(`- \`${result.name}\` — ${result.status} (${result.checks_failed} failed binding checks)`);
+        }
+        out.push("");
+      }
+      const differences = verdicts.referenceOnly.filter((gold) => !gold.unobservable);
       const lane = verdicts.referenceOnly.filter((gold) => gold.unobservable);
       const describe = (gold) =>
         `- \`${gold.name}\` — ` +
-        Object.entries(gold.probes)
+        (Object.entries(gold.probes)
           .map(([probe, count]) => `${probe} ×${count}`)
-          .join(", ");
-      if (players.length > 0 && players.length <= 40) {
-        out.push(`**${players.length} the player: the reference draws or reports it and this one does not.**`);
+          .join(", ") || "no probe diffs");
+      if (differences.length) {
+        out.push(`**Results to investigate (${differences.length})**`);
         out.push("");
-        players.forEach((gold) => out.push(describe(gold)));
+        differences.forEach((gold) => out.push(describe(gold)));
         out.push("");
       }
-      if (lane.length > 0 && lane.length <= 40) {
-        out.push(
-          `**${lane.length} this runner: every disagreement is a probe it cannot observe.** Not a ` +
-            "player finding — the lane has no seam for these channels and says so rather than " +
-            "scoring them as passes.",
-        );
-        out.push("");
+      if (lane.length) {
+        out.push(`**Missing or failed probes and steps (${lane.length})**`, "");
         lane.forEach((gold) => out.push(describe(gold)));
         out.push("");
       }
@@ -381,29 +377,19 @@ function renderRun(options, lanes) {
 
     out.push("### Frames");
     out.push("");
-    const subjectFailures = rasterFailures(subject.results);
+    out.push("Frames require matching reference images and tolerances at the same step.", "");
     out.push(
       table(
-        ["compared against", "shared failures", "unique to " + `\`${subject.name}\``],
-        ["l", "r", "r"],
+        ["compared against", "shared failures", "unique to " + `\`${subject.name}\``, "unmatched"],
+        ["l", "r", "r", "r"],
         references.map((reference) => {
-          const referenceFailures = rasterFailures(reference.results);
-          const shared = [...subjectFailures].filter((key) => referenceFailures.has(key));
-          return [
-            `\`${reference.name}\``,
-            String(shared.length),
-            String(subjectFailures.size - shared.length),
-          ];
+          const { shared, unique, unmatched } = compareFrames(subject.results, [reference]);
+          return [`\`${reference.name}\``, String(shared), String(unique.size), String(unmatched)];
         }),
       ),
+      "",
     );
-    out.push("");
-
-    // Name them. A count of one is only actionable if the reader can see which one.
-    const unique = new Set(subjectFailures);
-    for (const reference of references) {
-      for (const key of rasterFailures(reference.results)) unique.delete(key);
-    }
+    const { unique } = compareFrames(subject.results, references);
     if (unique.size > 0 && unique.size <= 25) {
       out.push(`Unique to \`${subject.name}\`, in full:`);
       out.push("");
@@ -457,13 +443,13 @@ function renderRun(options, lanes) {
     );
     out.push("");
 
-    const crashes = errors(subject.results);
-    if (crashes.length > 0) {
-      out.push("## Crashes");
+    const errored = errors(subject.results);
+    if (errored.length > 0) {
+      out.push("## Errors");
       out.push("");
-      out.push("A crash is not a conformance gap. These are player bugs on their own terms.");
+      out.push("Check the document, supported profile and runner before attributing a load or playback error.");
       out.push("");
-      for (const crash of crashes) out.push(`- \`${crash.name}\` — ${crash.message}`);
+      for (const error of errored) out.push(`- \`${error.name}\` — ${error.message}`);
       out.push("");
     }
 
@@ -554,7 +540,7 @@ function writeHistory(file, rows) {
 
 function renderLanding(options, lanes, history) {
   const present = lanes.filter((lane) => !lane.missing);
-  const subject = present[0];
+  const subject = lanes[0].missing ? null : lanes[0];
   const out = [];
 
   out.push("# Conformance reports");
@@ -572,12 +558,8 @@ function renderLanding(options, lanes, history) {
     const counts = profiles(subject.results);
     const [coreTotal, corePassed] = counts.core ?? [0, 0];
     const subjectFailures = rasterFailures(subject.results);
-    const unique = new Set(subjectFailures);
-    // The same reference set the run page uses. Computing it differently here would let the landing
-    // page and the run it links to disagree about the one number both lead with.
-    for (const reference of referenceLanes(options, present)) {
-      for (const key of rasterFailures(reference.results)) unique.delete(key);
-    }
+    const references = referenceLanes(options, present);
+    const { unique, unmatched } = compareFrames(subject.results, references);
     out.push(
       table(
         ["", `\`${subject.name}\``],
@@ -586,21 +568,15 @@ function renderLanding(options, lanes, history) {
           ["Core golds passed", `**${corePassed} / ${coreTotal}** (${percent(corePassed, coreTotal)})`],
           ["Raster disagreements", String(subjectFailures.size)],
           [
-            "…not shared with a reference lane",
-            present.length > 1 ? `**${unique.size}**` : "*no reference lane in this run*",
+            "…passed by all selected references",
+            references.length ? `**${unique.size}**` : "*no reference lane in this run*",
           ],
         ],
       ),
     );
     out.push("");
-    if (present.length > 1) {
-      out.push(
-        `Of ${subjectFailures.size} frames where \`${subject.name}\` disagrees with the reference ` +
-          `image, ${subjectFailures.size - unique.size} are frames a reference lane fails too. ` +
-          `${unique.size} ${unique.size === 1 ? "is" : "are"} the subject lane's alone — and that ` +
-          "is the number worth acting on.",
-      );
-      out.push("");
+    if (references.length) {
+      out.push(`Frames without a comparable verdict across the selected references: ${unmatched}.`, "");
     }
   }
 

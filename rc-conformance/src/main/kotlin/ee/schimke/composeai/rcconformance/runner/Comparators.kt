@@ -100,10 +100,15 @@ public object Comparators {
           }
 
       val gone = node["isGone"]?.let { (it as? JsonPrimitive)?.booleanOrNull } ?: false
-      for ((property, expectedValue) in node) {
+      // §4.3 omits zero scroll offsets. Compare either direction, including a player that
+      // scrolled a visible node when the gold omitted the field.
+      val properties = node.keys + SCROLL.filter { it in observed }
+      for (property in properties) {
         if (property == "id") continue
         if (gone && property in GEOMETRY) continue
-        val actualValue = observed[property] ?: JsonNull
+        val absent = if (property in SCROLL) JsonPrimitive(0) else JsonNull
+        val expectedValue = node[property] ?: absent
+        val actualValue = observed[property] ?: absent
         val mismatch =
           when (property) {
             "kind" ->
@@ -120,7 +125,8 @@ public object Comparators {
     return diffs
   }
 
-  private val GEOMETRY = setOf("x", "y", "width", "height", "scroll_x", "scroll_y")
+  private val SCROLL = setOf("scroll_x", "scroll_y")
+  private val GEOMETRY = setOf("x", "y", "width", "height") + SCROLL
   private val NUMERIC_NODE_FIELDS = GEOMETRY + "depth"
 
   /** `_BoxLayout` and `BoxLayout` are the same class (§4.2). */

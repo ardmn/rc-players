@@ -10,20 +10,11 @@ grpc-kotlin = "1.5.0"
 # and leaves the repo's main language unscanned. Bump once the CodeQL bundle catches up (the
 # alternative, disabling Kotlin extraction, would trade away the scan itself).
 kotlin = "2.5.0"
-# Kotlin language/api floor for published modules. Set lower than `kotlin`
-# so consumers on an older Kotlin can still link against our artifacts —
-# tapmoc enforces this and fails the build if a transitive API dep raises
-# the floor. Bump only when the published surface needs a newer feature.
-# 2.0.21 captures consumers on Kotlin 2.0.x (e.g. apps still on Gradle 8.x,
-# whose embedded Kotlin runtime tops out around 2.0.21); we use no 2.1+
-# language features in any published module so dropping to 2.0.21 has zero
-# cost on our source today.
-# Caveat: the 2.3.x compiler emits `Language version 2.0 is deprecated and
-# its support will be removed in a future version of Kotlin`. That warning
-# is silenced via `-Xsuppress-version-warnings` in the modules calling
-# `configureKotlinCompatibility(...)`; remove the flag (and bump this to
-# `2.1.x`) when the removal lands and we're ready to drop 2.0.x consumers.
-kotlinCoreLibraries = "2.0.21"
+# The Kotlin version the published modules are built for, so users aren't made to upgrade with us.
+# `composeai.maven-publishing` applies it, and tapmoc fails `check` when a dependency users would
+# see needs a newer one. It follows AndroidX (Compose 1.13 targets 2.2); Kotlin 2.5 can't target
+# anything older. Wasm and Apple klibs always need the compiler's own version, whatever this says.
+kotlinCoreLibraries = "2.2.21"
 agp = "9.5.3"
 # Android levels for the published CMP player stack (`rc-player/*`). compileSdk follows the SDK the
 # stack's Compose artifacts compile against; minSdk is Compose's own floor, so the player adds none.
@@ -51,7 +42,10 @@ tapmoc = "0.5.0"
 # `:daemon:android` draws held frames with those timestamps untranslated, which restores beta-2
 # behaviour inside the daemon sandbox; those two tests are the acceptance check for any bump here,
 # not just a green build.
-robolectric = "4.18.1"
+#
+# 4.19-beta-1 is the first release that runs JUnit Jupiter classes (`org.robolectric:junit-platform`,
+# experimental). Only tests use Robolectric here; nothing published depends on it.
+robolectric = "4.19-beta-1"
 # Robolectric's Android 15, 16 and 17 platforms: the launcher tests play on the platform's own player.
 robolectric-sdk35 = "15-robolectric-14663667-2-i7"
 robolectric-sdk36 = "16-robolectric-13921718-2-i7"
@@ -197,7 +191,11 @@ androidx-lifecycle = "2.11.1"
 kotlinx-datetime = "0.8.0"
 kotlinx-serialization = "1.13.0"
 okio = "3.18.2"
+# JUnit 4: what the tests built on its rules (Compose's `createAndroidComposeRule`, AndroidX's own)
+# compile against. They run on JUnit 6's vintage engine.
 junit = "4.13.2"
+junit-jupiter = "6.1.3"
+testballoon = "1.2.1"
 truth = "1.4.5"
 maven-publish = "0.37.0"
 
@@ -262,6 +260,7 @@ composeai-data-fonts-google = { module = "ee.schimke.composeai:data-fonts-google
 composeai-data-layoutinspector-connector = { module = "ee.schimke.composeai:data-layoutinspector-connector" }
 
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-junit-platform = { module = "org.robolectric:junit-platform", version.ref = "robolectric" }
 robolectric-sdk35 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk35" }
 robolectric-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk36" }
 robolectric-sdk37 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk37" }
@@ -336,6 +335,11 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version = "1.3.0
 androidx-test-runner = { module = "androidx.test:runner", version = "1.7.0" }
 androidx-test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version = "2.4.1" }
 junit = { module = "junit:junit", version.ref = "junit" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-jupiter" }
+junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine" }
+junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
+testballoon-framework-core = { module = "de.infix.testBalloon:testBalloon-framework-core", version.ref = "testballoon" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }
 # AndroidX's own tests of `remote-creation-expression`, carried in
 # `third_party/remote-creation-compose/expression`.
@@ -358,4 +362,5 @@ compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "maven-publish" }
 ktfmt = { id = "com.ncorti.ktfmt.gradle", version.ref = "ktfmt" }
+testballoon = { id = "de.infix.testBalloon", version.ref = "testballoon" }
 tapmoc = { id = "com.gradleup.tapmoc", version.ref = "tapmoc" }

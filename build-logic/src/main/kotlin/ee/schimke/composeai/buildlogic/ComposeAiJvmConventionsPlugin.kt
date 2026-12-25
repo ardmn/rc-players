@@ -3,10 +3,8 @@ package ee.schimke.composeai.buildlogic
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaPluginExtension
-import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.kotlin.dsl.configure
-import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 class ComposeAiJvmConventionsPlugin : Plugin<Project> {
@@ -16,11 +14,12 @@ class ComposeAiJvmConventionsPlugin : Plugin<Project> {
 }
 
 private fun Project.configureCommonJvm() {
+  configureJUnit()
+
   pluginManager.withPlugin("java") {
     extensions.configure<JavaPluginExtension> {
       toolchain { languageVersion.set(JavaLanguageVersion.of(17)) }
     }
-    tasks.withType<Test>().configureEach { useJUnit() }
   }
 
   // Kotlin Multiplatform applies `java-base`, not `java`, so the block above never runs for a KMP

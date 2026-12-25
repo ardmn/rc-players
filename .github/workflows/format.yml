@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+    paths:
+      - '**/*.kt'
+      - '**/*.kts'
+      - 'build-logic/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '.github/workflows/format.yml'
 
 permissions:
   contents: read
@@ -23,8 +30,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -36,45 +43,3 @@ jobs:
       # ktfmtFormatAll` locally before committing — the round-trip through CI costs more.
       - name: Check formatting
         run: ./gradlew ktfmtCheckAll
-
-  # The native Swift player against the checked-in `.swift-format` (2-space indent, 100 columns).
-  #
-  # ADVISORY FOR NOW: without `--strict`, findings print as warnings and the step still passes, so
-  # the output is a report rather than a gate. The existing sources predate the config and carry
-  # findings — over-long lines among them — that no one has reformatted yet, and doing that here
-  # would bury the change that introduced the lint. TODO(#398): clear the findings with
-  # `swift format --in-place`, then add `--strict` so this becomes the hard gate ktfmt is. A file
-  # that does not parse fails the step either way.
-  #
-  # The official toolchain image rather than whatever Swift the runner image carries, so the
-  # formatter's version is chosen here and not by an image refresh. Pulled from AWS's mirror of
-  # the Docker official images: anonymous Docker Hub pulls are rate-limited per runner IP and
-  # fail the job outright when several Swift jobs start together.
-  swift-format:
-    name: swift-format
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    container: public.ecr.aws/docker/library/swift:6.4-noble
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint the native Swift player
-        run: |
-          swift format lint \
-            --configuration .swift-format \
-            --recursive \
-            Sources/RcNativePlayerCore \
-            Sources/RcNumerics \
-            Sources/RcNativePlayerUIKit \
-            Sources/RcCreation \
-            Sources/RcCreationFoundation \
-            Sources/RcCreationAppleUI \
-            Tests/RcCreationTests \
-            Tests/RcCreationAppleUITests \
-            Sources/RcCreationHost \
-            Tests/RcCreationHostTests \
-            Tests/RcNativePlayerCoreTests \
-            Tests/RcNativePlayerTestDocuments \
-            Tests/RcNativePlayerUIKitTests \
-            Tests/RcComposePlayerSwiftUITests

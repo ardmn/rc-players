@@ -36,6 +36,7 @@ dependencies {
   testImplementation(kotlin("test"))
   testImplementation(libs.junit)
   testImplementation(libs.robolectric)
+  testImplementation(libs.robolectric.junit.platform)
 }
 
 apply(from = rootProject.file("gradle/robolectric-platforms.gradle.kts"))

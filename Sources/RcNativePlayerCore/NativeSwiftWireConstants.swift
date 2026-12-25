@@ -1050,6 +1050,12 @@ public enum NativeSwiftBitmapEncoding {
   /// `ENCODING_COMPONENT_OFFSCREEN_BUFFER` (remote-core 1.0.0-alpha22): an offscreen buffer sized
   /// to a component each time it is drawn into; see `NativeSwiftComponentOffscreenBuffer`.
   public static let componentOffscreenBuffer = 4
+
+  /// Whether the bitmap's data is a reference the host loads, so its declared size may be a
+  /// placeholder and the loaded image's own size is the one to draw.
+  public static func isLoadedByHost(_ encoding: Int) -> Bool {
+    encoding == url || encoding == file
+  }
 }
 
 /// `RcBitmapData`'s pixel types, from AndroidX `BitmapData` (`TYPE_*`): the high half of the

@@ -832,42 +832,11 @@ input-produced frame passes the same typed validation before view reconciliation
 Custom components require an explicit host registry; documents never instantiate arbitrary
 Objective-C classes by name.
 
-## Evolution plan
+## Verification and release
 
-The detailed, PR-sized implementation sequence and acceptance gates live in
-[`RC_NATIVE_UIKIT_PLAYER_PLAN.md`](RC_NATIVE_UIKIT_PLAYER_PLAN.md). The phases below describe the
-product maturity boundaries; the plan describes how to reach them.
-
-### Phase 0: architecture POC (this change)
-
-Separate product and sample toggle; pure-Swift static session; recursive `UIView` hierarchy; a small
-Box/Row/Column layout profile; `UILabel` and semantic `UIButton` promotion; primitive drawing;
-visible diagnostics. Exit when the bundled Morning Run card is clearly recognizable in Native POC
-mode without a Compose view beneath it and incomplete behavior is reported.
-
-### Phase 1: stable static profile
-
-Translate resolved layout geometry, modifiers, and root behavior; add paths, bitmaps, gradients,
-and Core Text in clusters; add strict/compatible gates and simulator evidence. Exit when a declared
-static profile has no unsupported diagnostics and reviewed A/B evidence.
-
-### Phase 2: state and interaction
-
-Build on the retained session with a named-value controller, action dispatch, remaining semantic
-control mappings, haptics, sound, and component-local invalidation. Exit when selected-profile
-state/interaction tests pass against CMP.
-
-### Phase 3: animation and advanced graphics
-
-Add display-link scheduling, runtime wakeups, layout transitions, shaders/offscreen rendering, font
-variation, profiling, and resource budgets. Exit when device/simulator correctness and performance
-budgets pass.
-
-### Phase 4: pure Swift core (in progress)
-
-The runtime dependency and fallback are removed. Continue extending the bounded wire reader, typed
-protocol operations, link/evaluation state, and actor-isolated session. Validate each family against
-the independent CMP oracle before adding it to the released profile. No phase replaces CMP.
+See the [migration milestones and verification ladder](RC_NATIVE_UIKIT_PLAYER_PLAN.md) for the
+evidence needed for a new operation family. The
+[distribution guide](RC_NATIVE_UIKIT_DISTRIBUTION.md) describes the public compatibility boundary.
 
 ## Alternatives considered
 

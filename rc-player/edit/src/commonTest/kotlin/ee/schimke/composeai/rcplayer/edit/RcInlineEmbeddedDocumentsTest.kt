@@ -23,6 +23,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
@@ -289,6 +290,23 @@ class RcInlineEmbeddedDocumentsTest {
       result.operations.any { it is RcDocLayout },
       "Expected child writing a MAP_FORWARD variable to remain un-inlined",
     )
+  }
+
+  @Test
+  fun leavesChildUninlinedWhenATextInputEditsAForwardMappedVariable() {
+    val editing =
+      childDoc().let { child ->
+        child.copy(
+          operations =
+            child.operations.map {
+              if (it is RcBoxLayout) RcTextInputLayout(it.componentId, it.animationId, textId = 42)
+              else it
+            },
+        )
+      }
+
+    val result = parentDoc(RcDocumentCodec.encode(editing)).inlineEmbeddedDocuments()
+    assertTrue(result.operations.any { it is RcDocLayout })
   }
 
   @Test

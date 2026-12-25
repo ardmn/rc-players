@@ -55,6 +55,10 @@ final enum class ee.schimke.composeai.rcplayer.edit/RcPlayerFeature : kotlin/Enu
     final fun values(): kotlin/Array<ee.schimke.composeai.rcplayer.edit/RcPlayerFeature> // ee.schimke.composeai.rcplayer.edit/RcPlayerFeature.values|values#static(){}[0]
 }
 
+abstract fun interface ee.schimke.composeai.rcplayer.edit/RcLayerRasterizer { // ee.schimke.composeai.rcplayer.edit/RcLayerRasterizer|null[0]
+    abstract fun rasterize(ee.schimke.composeai.rcplayer.edit/RcLayerPicture): ee.schimke.composeai.rcplayer.edit/RcLayerImage? // ee.schimke.composeai.rcplayer.edit/RcLayerRasterizer.rasterize|rasterize(ee.schimke.composeai.rcplayer.edit.RcLayerPicture){}[0]
+}
+
 abstract fun interface ee.schimke.composeai.rcplayer.edit/RcUnsupportedOperations { // ee.schimke.composeai.rcplayer.edit/RcUnsupportedOperations|null[0]
     abstract fun rewrite(ee.schimke.composeai.rcplayer.protocol/RcOperation): ee.schimke.composeai.rcplayer.edit/RcRewrite // ee.schimke.composeai.rcplayer.edit/RcUnsupportedOperations.rewrite|rewrite(ee.schimke.composeai.rcplayer.protocol.RcOperation){}[0]
 
@@ -271,6 +275,22 @@ final class ee.schimke.composeai.rcplayer.edit/RcCombinedDocument { // ee.schimk
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.edit/RcCombinedDocument.toString|toString(){}[0]
 }
 
+final class ee.schimke.composeai.rcplayer.edit/RcComponentSize { // ee.schimke.composeai.rcplayer.edit/RcComponentSize|null[0]
+    constructor <init>(kotlin/Float, kotlin/Float) // ee.schimke.composeai.rcplayer.edit/RcComponentSize.<init>|<init>(kotlin.Float;kotlin.Float){}[0]
+
+    final val height // ee.schimke.composeai.rcplayer.edit/RcComponentSize.height|{}height[0]
+        final fun <get-height>(): kotlin/Float // ee.schimke.composeai.rcplayer.edit/RcComponentSize.height.<get-height>|<get-height>(){}[0]
+    final val width // ee.schimke.composeai.rcplayer.edit/RcComponentSize.width|{}width[0]
+        final fun <get-width>(): kotlin/Float // ee.schimke.composeai.rcplayer.edit/RcComponentSize.width.<get-width>|<get-width>(){}[0]
+
+    final fun component1(): kotlin/Float // ee.schimke.composeai.rcplayer.edit/RcComponentSize.component1|component1(){}[0]
+    final fun component2(): kotlin/Float // ee.schimke.composeai.rcplayer.edit/RcComponentSize.component2|component2(){}[0]
+    final fun copy(kotlin/Float = ..., kotlin/Float = ...): ee.schimke.composeai.rcplayer.edit/RcComponentSize // ee.schimke.composeai.rcplayer.edit/RcComponentSize.copy|copy(kotlin.Float;kotlin.Float){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.edit/RcComponentSize.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcComponentSize.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.edit/RcComponentSize.toString|toString(){}[0]
+}
+
 final class ee.schimke.composeai.rcplayer.edit/RcDisplay { // ee.schimke.composeai.rcplayer.edit/RcDisplay|null[0]
     constructor <init>(kotlin/Float, kotlin/Float = ...) // ee.schimke.composeai.rcplayer.edit/RcDisplay.<init>|<init>(kotlin.Float;kotlin.Float){}[0]
 
@@ -333,6 +353,55 @@ final class ee.schimke.composeai.rcplayer.edit/RcKotlinSource { // ee.schimke.co
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.edit/RcKotlinSource.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcKotlinSource.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.edit/RcKotlinSource.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcplayer.edit/RcLayerImage { // ee.schimke.composeai.rcplayer.edit/RcLayerImage|null[0]
+    constructor <init>(kotlin/ByteArray, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcplayer.edit/RcLayerImage.<init>|<init>(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+
+    final val data // ee.schimke.composeai.rcplayer.edit/RcLayerImage.data|{}data[0]
+        final fun <get-data>(): kotlin/ByteArray // ee.schimke.composeai.rcplayer.edit/RcLayerImage.data.<get-data>|<get-data>(){}[0]
+    final val height // ee.schimke.composeai.rcplayer.edit/RcLayerImage.height|{}height[0]
+        final fun <get-height>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerImage.height.<get-height>|<get-height>(){}[0]
+    final val width // ee.schimke.composeai.rcplayer.edit/RcLayerImage.width|{}width[0]
+        final fun <get-width>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerImage.width.<get-width>|<get-width>(){}[0]
+}
+
+final class ee.schimke.composeai.rcplayer.edit/RcLayerImages { // ee.schimke.composeai.rcplayer.edit/RcLayerImages|null[0]
+    constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin.collections/List<kotlin/Int>, kotlin.collections/List<kotlin/Int>) // ee.schimke.composeai.rcplayer.edit/RcLayerImages.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.collections.List<kotlin.Int>;kotlin.collections.List<kotlin.Int>){}[0]
+
+    final val document // ee.schimke.composeai.rcplayer.edit/RcLayerImages.document|{}document[0]
+        final fun <get-document>(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/RcLayerImages.document.<get-document>|<get-document>(){}[0]
+    final val images // ee.schimke.composeai.rcplayer.edit/RcLayerImages.images|{}images[0]
+        final fun <get-images>(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rcplayer.edit/RcLayerImages.images.<get-images>|<get-images>(){}[0]
+    final val skipped // ee.schimke.composeai.rcplayer.edit/RcLayerImages.skipped|{}skipped[0]
+        final fun <get-skipped>(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rcplayer.edit/RcLayerImages.skipped.<get-skipped>|<get-skipped>(){}[0]
+
+    final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/RcLayerImages.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rcplayer.edit/RcLayerImages.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rcplayer.edit/RcLayerImages.component3|component3(){}[0]
+    final fun copy(ee.schimke.composeai.rcplayer.protocol/RcDocument = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin.collections/List<kotlin/Int> = ...): ee.schimke.composeai.rcplayer.edit/RcLayerImages // ee.schimke.composeai.rcplayer.edit/RcLayerImages.copy|copy(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.collections.List<kotlin.Int>;kotlin.collections.List<kotlin.Int>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.edit/RcLayerImages.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerImages.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.edit/RcLayerImages.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcplayer.edit/RcLayerPicture { // ee.schimke.composeai.rcplayer.edit/RcLayerPicture|null[0]
+    final val alpha // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.alpha|{}alpha[0]
+        final fun <get-alpha>(): kotlin/Float // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.alpha.<get-alpha>|<get-alpha>(){}[0]
+    final val componentId // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.componentId|{}componentId[0]
+        final fun <get-componentId>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.componentId.<get-componentId>|<get-componentId>(){}[0]
+    final val document // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.document|{}document[0]
+        final fun <get-document>(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.document.<get-document>|<get-document>(){}[0]
+    final val height // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.height|{}height[0]
+        final fun <get-height>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.height.<get-height>|<get-height>(){}[0]
+    final val imageHeight // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.imageHeight|{}imageHeight[0]
+        final fun <get-imageHeight>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.imageHeight.<get-imageHeight>|<get-imageHeight>(){}[0]
+    final val imageWidth // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.imageWidth|{}imageWidth[0]
+        final fun <get-imageWidth>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.imageWidth.<get-imageWidth>|<get-imageWidth>(){}[0]
+    final val matrix // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.matrix|{}matrix[0]
+        final fun <get-matrix>(): kotlin.collections/List<kotlin/Float> // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.matrix.<get-matrix>|<get-matrix>(){}[0]
+    final val width // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.width|{}width[0]
+        final fun <get-width>(): kotlin/Int // ee.schimke.composeai.rcplayer.edit/RcLayerPicture.width.<get-width>|<get-width>(){}[0]
 }
 
 final class ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation { // ee.schimke.composeai.rcplayer.edit/RcProfileAdaptation|null[0]
@@ -627,10 +696,13 @@ final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.compose
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/coreTextAsBitmapFonts(ee.schimke.composeai.rcplayer.edit/RcTargetProfile, kotlin.collections/Set<kotlin/String>, ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer, ee.schimke.composeai.rcplayer.edit/RcDisplay = ..., kotlin/Boolean = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/Function1<kotlin/Int, kotlin/Float?> = ..., kotlin/Function1<kotlin/Int, ee.schimke.composeai.rcplayer.edit/RcBitmapFontGlyphs?> = ..., kotlin/Boolean = ...): ee.schimke.composeai.rcplayer.edit/RcBitmapFontTexts // ee.schimke.composeai.rcplayer.edit/coreTextAsBitmapFonts|coreTextAsBitmapFonts@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcTargetProfile;kotlin.collections.Set<kotlin.String>;ee.schimke.composeai.rcplayer.runtime.RcTextRasterizer;ee.schimke.composeai.rcplayer.edit.RcDisplay;kotlin.Boolean;kotlin.collections.Set<kotlin.String>;kotlin.Function1<kotlin.Int,kotlin.Float?>;kotlin.Function1<kotlin.Int,ee.schimke.composeai.rcplayer.edit.RcBitmapFontGlyphs?>;kotlin.Boolean){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/coreTextAsImages(ee.schimke.composeai.rcplayer.edit/RcTargetProfile, ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer, ee.schimke.composeai.rcplayer.edit/RcDisplay = ..., kotlin/Function1<kotlin/Int, kotlin/Float?> = ...): ee.schimke.composeai.rcplayer.edit/RcTextImages // ee.schimke.composeai.rcplayer.edit/coreTextAsImages|coreTextAsImages@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcTargetProfile;ee.schimke.composeai.rcplayer.runtime.RcTextRasterizer;ee.schimke.composeai.rcplayer.edit.RcDisplay;kotlin.Function1<kotlin.Int,kotlin.Float?>){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/embedBitmapUrls(kotlin.collections/Map<kotlin/String, kotlin/ByteArray>): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/embedBitmapUrls|embedBitmapUrls@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.collections.Map<kotlin.String,kotlin.ByteArray>){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/flattenGraphicsLayers(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/flattenGraphicsLayers|flattenGraphicsLayers@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/foldConstantExpressions(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/foldConstantExpressions|foldConstantExpressions@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/forDisplay(kotlin/Float, kotlin/Float = ..., kotlin.collections/Set<kotlin/String> = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/forDisplay|forDisplay@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Float;kotlin.Float;kotlin.collections.Set<kotlin.String>){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/graphicsLayersAsImages(ee.schimke.composeai.rcplayer.edit/RcLayerRasterizer, ee.schimke.composeai.rcplayer.edit/RcDisplay = ..., kotlin/Function1<kotlin/Int, ee.schimke.composeai.rcplayer.edit/RcComponentSize?>): ee.schimke.composeai.rcplayer.edit/RcLayerImages // ee.schimke.composeai.rcplayer.edit/graphicsLayersAsImages|graphicsLayersAsImages@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcLayerRasterizer;ee.schimke.composeai.rcplayer.edit.RcDisplay;kotlin.Function1<kotlin.Int,ee.schimke.composeai.rcplayer.edit.RcComponentSize?>){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/hardcodeComponentSizes(kotlin/Float, kotlin/Float): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/hardcodeComponentSizes|hardcodeComponentSizes@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Float;kotlin.Float){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/hardcodeDensity(kotlin/Float, kotlin/Float = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/hardcodeDensity|hardcodeDensity@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Float;kotlin.Float){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/hardcodeLayoutSizes(kotlin/Float, kotlin/Float): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/hardcodeLayoutSizes|hardcodeLayoutSizes@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Float;kotlin.Float){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/hardcodeLayoutSpacing(kotlin/Float, kotlin/Float = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/hardcodeLayoutSpacing|hardcodeLayoutSpacing@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Float;kotlin.Float){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/hardcodeNamedValues(kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rcplayer.edit/RcHardcodedValue>): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/hardcodeNamedValues|hardcodeNamedValues@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rcplayer.edit.RcHardcodedValue>){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/hardcodeUnboundNamedValues(kotlin.collections/Set<kotlin/String> = ...): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/hardcodeUnboundNamedValues|hardcodeUnboundNamedValues@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.collections.Set<kotlin.String>){}[0]
@@ -644,6 +716,7 @@ final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.compose
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/sizeReport(): ee.schimke.composeai.rcplayer.edit/RcSizeReport // ee.schimke.composeai.rcplayer.edit/sizeReport|sizeReport@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/stripDebugOperations(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/stripDebugOperations|stripDebugOperations@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/structuralDiff(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin/String = ..., kotlin/String = ..., kotlin/Int = ...): ee.schimke.composeai.rcplayer.edit/RcStructuralDiff // ee.schimke.composeai.rcplayer.edit/structuralDiff|structuralDiff@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.String;kotlin.String;kotlin.Int){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/styledTextAsImages(ee.schimke.composeai.rcplayer.edit/RcTargetProfile, ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer, ee.schimke.composeai.rcplayer.edit/RcDisplay = ..., kotlin/Function1<kotlin/Int, kotlin/Float?> = ..., kotlin/Function1<ee.schimke.composeai.rcplayer.runtime/RcStyledText, kotlin/Boolean> = ...): ee.schimke.composeai.rcplayer.edit/RcTextImages // ee.schimke.composeai.rcplayer.edit/styledTextAsImages|styledTextAsImages@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcTargetProfile;ee.schimke.composeai.rcplayer.runtime.RcTextRasterizer;ee.schimke.composeai.rcplayer.edit.RcDisplay;kotlin.Function1<kotlin.Int,kotlin.Float?>;kotlin.Function1<ee.schimke.composeai.rcplayer.runtime.RcStyledText,kotlin.Boolean>){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/textOnCircleAsGlyphs(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/textOnCircleAsGlyphs|textOnCircleAsGlyphs@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/toRemoteComposeKotlin(ee.schimke.composeai.rcplayer.edit/RcKotlinOptions = ...): ee.schimke.composeai.rcplayer.edit/RcKotlinSource // ee.schimke.composeai.rcplayer.edit/toRemoteComposeKotlin|toRemoteComposeKotlin@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcKotlinOptions){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/toStructuralText(): kotlin/String // ee.schimke.composeai.rcplayer.edit/toStructuralText|toStructuralText@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
@@ -651,4 +724,6 @@ final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.compose
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/unwrapSingleBranchStateLayouts(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/unwrapSingleBranchStateLayouts|unwrapSingleBranchStateLayouts@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/validateFor(ee.schimke.composeai.rcplayer.edit/RcTargetProfile): kotlin.collections/List<ee.schimke.composeai.rcplayer.edit/RcProfileViolation> // ee.schimke.composeai.rcplayer.edit/validateFor|validateFor@ee.schimke.composeai.rcplayer.protocol.RcDocument(ee.schimke.composeai.rcplayer.edit.RcTargetProfile){}[0]
 final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/withoutDefaultAnimations(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/withoutDefaultAnimations|withoutDefaultAnimations@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
+final fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/withoutExpressionAnimations(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/withoutExpressionAnimations|withoutExpressionAnimations@ee.schimke.composeai.rcplayer.protocol.RcDocument(){}[0]
+final fun (ee.schimke.composeai.rcplayer.runtime/RcStyledText).ee.schimke.composeai.rcplayer.edit/hasCustomFamily(): kotlin/Boolean // ee.schimke.composeai.rcplayer.edit/hasCustomFamily|hasCustomFamily@ee.schimke.composeai.rcplayer.runtime.RcStyledText(){}[0]
 final inline fun (ee.schimke.composeai.rcplayer.protocol/RcDocument).ee.schimke.composeai.rcplayer.edit/embedBitmapUrls(kotlin/Function1<kotlin/String, kotlin/ByteArray?>): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.edit/embedBitmapUrls|embedBitmapUrls@ee.schimke.composeai.rcplayer.protocol.RcDocument(kotlin.Function1<kotlin.String,kotlin.ByteArray?>){}[0]

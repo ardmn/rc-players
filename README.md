@@ -7,6 +7,8 @@ wire format: a compact, versioned operation stream that describes a piece of UI 
 code. This repository holds the players that interpret one, on every surface this stack targets, plus
 the vendored AndroidX player they are all measured against.
 
+[Design guides](docs/design/README.md) · [Conformance results and reproduction](docs/design/RC_CONFORMANCE.md)
+
 ## The players
 
 Seven lanes are listed because implementation, packaging, hosting, and comparison answer different
@@ -14,7 +16,7 @@ questions. The supported renderer remains CMP; UIKit is an explicitly experiment
 
 | Player | Target | Language / runtime | Supported? | Why it exists |
 | --- | --- | --- | --- | --- |
-| **CMP player** (`rc-player/compose`) | JVM · Android · iOS (`iosArm64`, `iosSimulatorArm64`) · macOS (`macosArm64`) · `wasmJs` | Kotlin Multiplatform + Compose Multiplatform | **Yes** — the one supported API here | The player written here. One implementation that draws a document natively on every surface this stack targets, with a platform-neutral wire model underneath it. This is what a consumer should depend on. |
+| **CMP player** (`rc-player/compose`) | JVM · Android · iOS (`iosArm64`, `iosSimulatorArm64`) · macOS (`macosArm64`, in the XCFramework only; not on Maven Central) · `wasmJs` | Kotlin Multiplatform + Compose Multiplatform | **Yes** — the one supported API here | The player written here. One implementation that draws a document natively on every surface this stack targets, with a platform-neutral wire model underneath it. This is what a consumer should depend on. |
 | **Wasm host** (`rc-player/wasm`) | Browser | The CMP player compiled to WebAssembly | Yes, as an embed contract | Makes the CMP player renderable in a page with no server: an iframe driven by query parameters and `window.rcPlayerLoad` / `window.rcPlayerLoadBytes`, or by `postMessage` from another origin. It is the CMP player, not a second implementation — same pixels, different host. |
 | **Apple XCFramework** (`Package.swift`) | iOS + Apple-silicon macOS, from Swift | The CMP player's native Apple targets, packaged for SwiftPM | Yes | Same code again, reachable from a Swift app that does not build Kotlin. Distribution, not implementation. |
 | **Native UIKit POC** (`Sources/RcNativePlayerUIKit`) | iOS | Pure Swift + UIKit/Core Graphics/Core Text | **Experimental** | A second renderer beside CMP. It explores an idiomatic native component tree and reports unsupported operations explicitly; it is not a replacement or compatibility claim. |
@@ -187,6 +189,21 @@ fallbacks (`colorThemesAsFallbacks()`): in theme sections, the way AndroidX's le
 writes a themed colour, or as the dark fallback on Wear. The device's palette is lost. Evidence is
 under
 [`renders/rc-edit-profile-fallbacks/`](renders/rc-edit-profile-fallbacks/).
+
+Android 16's launcher accepts a graphics layer but leaves its component out, and has no operation
+that draws a perspective tilt. `graphicsLayersAsImages()` gives it an equivalent still: each layer
+with constant attributes is drawn, by a player and canvas the host supplies, to an image in the
+component's place, and `images` and `skipped` say which. The document is written with the layer it
+should have; only what is sent to such a target is rewritten, once per change. Evidence is under
+[`renders/rc-edit-graphics-layer-images/`](renders/rc-edit-graphics-layer-images/).
+
+```kotlin
+val still =
+  document.graphicsLayersAsImages(
+    rasterizer = { picture -> /* draw picture.document through picture.matrix at picture.alpha */ },
+    display = RcDisplay(density, fontScale),
+  ) { componentId -> sizeAsLaidOut(componentId) }
+```
 
 Android 16's launcher also reads paddings, and background and border colours and sizes, only as
 literals, and it reads a background or border written as a colour reference as a transparent
@@ -462,13 +479,10 @@ it is stale. See
 For an Apple-only, simulator-oriented CMP/UIKit comparison, see
 [`docs/design/APPLE_PLAYER_BENCHMARKS.md`](docs/design/APPLE_PLAYER_BENCHMARKS.md).
 
-`rc-conformance` scores a player against AndroidX's own **conformance corpus** — 252 golds over 18
-subsystems, each carrying its own compiled document — and writes `conformance-results.json` plus a
-scorecard. It is how *"how conformant is this player?"* gets a number attached to it, against one
-published reference rather than against the other lanes here. The corpus is upstream-unmerged and
-therefore lives on the long-lived `vendor/androidx-rc-conformance` branch rather than on `main`; the
-module resolves it as configuration, never by path. The design, the current CMP score and the work
-list are in [`docs/design/RC_CONFORMANCE.md`](docs/design/RC_CONFORMANCE.md).
+`rc-conformance` plays compiled documents from the AndroidX corpus and writes a scorecard
+and per-step results. See the [conformance guide](docs/design/RC_CONFORMANCE.md) to reproduce
+a run and the [published reports](https://github.com/yschimke/rc-players/tree/reports/conformance)
+for dated measurements.
 
 `rc-player/demos` is the host half of a custom component, which is the one part of the stack the
 published API cannot show on its own: the player draws a `Custom` component only if the host
@@ -682,6 +696,21 @@ the default `release` line is what CI and published consumers see. What has to b
 differently on the two lines lives in per-lane source directories (`src/remoteRelease`,
 `src/remoteSnapshot`) that the module compiles according to the same property.
 
+### Reproduce JVM rendering tests on Linux
+
+Desktop font settings can change italic widths, bitmap font comparisons and the measured
+height of a scrolling list. To run with a consistent set of system fonts on Debian or Ubuntu,
+install `fonts-dejavu-core` and `fonts-dejavu-extra` and run from the repository root.
+
+```sh
+FONTCONFIG_FILE="$PWD/scripts/jvm-test-fonts.conf" \
+  build-brief ./gradlew :rc-player-compose:jvmTest --rerun
+```
+
+This limits Fontconfig to the DejaVu directory for that command. Use the normal environment
+to test system font fallback. Use `--rerun` when switching font configurations so Gradle
+executes the tests again.
+
 ### What CI runs, and where
 
 Two lanes in [`.github/workflows/ci.yml`](.github/workflows/ci.yml), split by what the host can do
@@ -701,7 +730,12 @@ rather than by what the change touched:
 | Swift package tests (`RC_COMPOSE_PLAYER_NATIVE_ONLY=1 swift test`, and the same targets on an iOS simulator) | | ✅, path-gated with the row below |
 | XCFramework link, Swift type check, Xcode packaging | | ✅, and **only** when the change can affect them |
 
-The Linux lane runs on every pull request and every push. The macOS lane runs on every push to
+The Linux lane runs on every push to main as two parallel jobs: `JVM and Android suites`, and
+`Wasm, TypeScript and ABI`. A pull request runs only the jobs its files can affect, compared with its
+merge base: docs, renders, Swift and Rust changes need neither, and a change confined to JVM test
+sources or the desktop viewer skips the Wasm job. The `jvm-filter` step of the `apple-changes` job has
+the lists; they name what a job cannot read, so a new or unlisted path runs everything.
+`JVM + Android players`, the required check, reports both. The macOS lane runs on every push to
 main, but on a pull request **only when the change touches the Apple projects** (the `lane` output of
 the `apple-changes` job): `Package.swift`, `Sources`, the native Swift tests, the Apple samples and
 scripts, the Kotlin `apple*`/`ios*`/`macos*`/`native*` source sets, or the CI and release workflows

@@ -7,8 +7,8 @@ import ee.schimke.composeai.rcplayer.edit.RcProfileAdaptation
 import ee.schimke.composeai.rcplayer.edit.RcTargetProfiles
 import ee.schimke.composeai.rcplayer.edit.adaptTo
 import ee.schimke.composeai.rcplayer.edit.collapseConstantStateLayouts
-import ee.schimke.composeai.rcplayer.edit.hardcodeComponentSizes
 import ee.schimke.composeai.rcplayer.edit.hardcodeDensity
+import ee.schimke.composeai.rcplayer.edit.hardcodeLayoutSizes
 import ee.schimke.composeai.rcplayer.edit.hardcodeNamedValues
 import ee.schimke.composeai.rcplayer.edit.hardcodeUnboundNamedValues
 import ee.schimke.composeai.rcplayer.edit.namedVariables
@@ -31,12 +31,13 @@ public object RcWearTemplates {
    * template's own), the watch's density and font scale folded in, and everything the Wear widget
    * player can't read rewritten into what it can ([adaptTo] with [approximations]).
    *
-   * The document is also made for this container's size alone: the frame fixes the root at
-   * [RcWearFrame.widthDp] × [RcWearFrame.heightDp], so the sizes components read from it
-   * ([hardcodeComponentSizes]) become constants, and the size breakpoints (`RcSizeBreakpoint`) and
+   * The document is also laid out for this container's size alone: the frame fixes the root at
+   * [RcWearFrame.widthDp] × [RcWearFrame.heightDp], so the sizes its layout reads
+   * ([hardcodeLayoutSizes]) become constants, and the size breakpoints (`RcSizeBreakpoint`) and
    * corner radii and paddings they and the frame's values decide fold away
-   * ([collapseConstantStateLayouts], [optimize]). The widget draws exactly as before in this
-   * container, from a document that holds only this container's layout.
+   * ([collapseConstantStateLayouts], [optimize]), leaving only this container's layout. What a
+   * canvas draws to its own size, such as a background, is still measured by the player: Wear OS
+   * 7's widget page draws a container 8 dp larger on each side than the size it reports.
    *
    * [header], when given, replaces the result's header: the one Glance Wear writes for this
    * widget's params (canvas, density, profile), which `rc-widget-wear` takes from Glance Wear's own
@@ -64,7 +65,7 @@ public object RcWearTemplates {
         .hardcodeUnboundNamedValues(bound)
         .hardcodeDensity(display.density, display.fontScale)
         .optimize()
-        .hardcodeComponentSizes(frame.widthDp * display.density, frame.heightDp * display.density)
+        .hardcodeLayoutSizes(frame.widthDp * display.density, frame.heightDp * display.density)
         .collapseConstantStateLayouts()
         .optimize()
     val adapted = filled.adaptTo(RcTargetProfiles.WEAR_WIDGETS, approximations, display)

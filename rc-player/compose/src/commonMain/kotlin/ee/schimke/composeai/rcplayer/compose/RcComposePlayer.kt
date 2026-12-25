@@ -48,7 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
@@ -180,11 +179,15 @@ import androidx.compose.ui.node.SemanticsModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.invalidateSemantics
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
@@ -227,6 +230,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
@@ -368,6 +372,9 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -635,6 +642,10 @@ internal fun RcComposePlayerResolved(
   // A draw's requests for a later frame, read only by the loops that schedule it, never by
   // composition: held in snapshot state, a request made while drawing recomposed the player and
   // drew the frame a second time.
+  val wakeClock =
+    remember(base) {
+      (latestTimeSource as? RcWakeClockProvider)?.wakeClock ?: TimeSource.Monotonic
+    }
   val wakeRequests = remember(base) { MutableStateFlow<RcWakeRequest?>(null) }
   val nextFrameRequests = remember(base) { Channel<Unit>(Channel.CONFLATED) }
   // Keyed on the document alone. `namedValues` is deliberately *not* in the key: a host rebuilding
@@ -648,7 +659,7 @@ internal fun RcComposePlayerResolved(
   // before the state's, so both see the same snapshot of `namedValues`.
   val seededNamedValues = remember(base) { namedValues.toMap() }
   // The state of the version last shown, unkeyed, for the next version of a stream to carry from.
-  val keptState = remember { arrayOfNulls<RcPlayerState>(1) }
+  val keptState = remember { arrayOfNulls<Pair<Any, RcPlayerState>>(1) }
   val state =
     remember(base) {
       RcPlayerState(
@@ -668,9 +679,16 @@ internal fun RcComposePlayerResolved(
               is RcPlayerEffect.HapticFeedback ->
                 latestHapticFeedback.performAndroidXHaptic(effect.type)
               is RcPlayerEffect.WakeIn -> {
-                val current = wakeRequests.value?.seconds
-                if (!effect.seconds.isNaN() && (current == null || effect.seconds < current)) {
-                  wakeRequests.value = RcWakeRequest(effect.seconds)
+                val seconds = effect.seconds
+                if (!seconds.isNaN()) {
+                  val millis =
+                    if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
+                    else (seconds * 1_000f).toLong().coerceIn(0L, Int.MAX_VALUE.toLong())
+                  val deadline = wakeClock.markNow() + millis.milliseconds
+                  val current = wakeRequests.value
+                  if (current == null || deadline < current.deadline) {
+                    wakeRequests.value = RcWakeRequest(deadline)
+                  }
                 }
               }
               RcPlayerEffect.NextFrame -> nextFrameRequests.trySend(Unit)
@@ -696,12 +714,17 @@ internal fun RcComposePlayerResolved(
         )
         .also { next ->
           // The next version of a stream's document keeps what the last one's actions changed.
-          val continues = prepared.continues
+          // Several updates can land before a composition. Never apply a remap to an unrelated
+          // state or across a skipped base. In-place edits share their base's original remap.
+          val continues = base.continues
           val last = keptState[0]
-          if (continues != null && last != null) next.carryFrom(last, continues::map)
+          if (continues != null && last != null && base.previousStateIdentity === last.first) {
+            next.carryFrom(last.second, continues::map)
+          }
         }
     }
-  SideEffect { keptState[0] = state }
+  val retained = remember(state) { base.stateIdentity to state }
+  SideEffect { keptState[0] = retained }
   // A later version with the same state base: the state takes it in place, before anything reads
   // it below, and keeps everything it holds. What reads a value the version changed is invalidated
   // in this composition, as for [valueChanges].
@@ -964,9 +987,9 @@ internal fun RcComposePlayerResolved(
   }
   // The loops below follow `clockReads` through `snapshotFlow`; composition never reads it. The
   // first draw raises it from none, and a composition that read it would then recompose the player
-  // and draw the same frame again before the first tick. A new document lineage remembers a new
-  // `clockReads`, so each loop is keyed on the lineage too: a collector started for the previous
-  // document would follow the old holder and never see the new document's reads.
+  // and draw the same frame again before the first tick. A stream can keep its clock across a remap
+  // while replacing the player state. Restart the loops so they inspect the new state's reads
+  // and animations while preserving the stream's time origin.
   val documentReadsContinuousClock: () -> Boolean = { clockReads == CLOCK_READS_CONTINUOUS }
   LaunchedEffect(prepared.lineage) {
     snapshotFlow { clockReads }.collect(scheduleTrace::clockReads)
@@ -1030,7 +1053,7 @@ internal fun RcComposePlayerResolved(
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
   val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
   LaunchedEffect(
-    prepared.lineage,
+    state,
     infiniteAnimationPolicy,
     animationClock,
     documentDeclaresFloatAnimation,
@@ -1083,7 +1106,7 @@ internal fun RcComposePlayerResolved(
     }
   }
   LaunchedEffect(
-    prepared.lineage,
+    state,
     floatAnimationLoop.wake,
     animationClock,
     documentDeclaresFloatAnimation,
@@ -1122,7 +1145,7 @@ internal fun RcComposePlayerResolved(
     wakeFloatAnimations()
   }
   LaunchedEffect(
-    prepared.lineage,
+    state,
     infiniteAnimationPolicy,
     animationClock,
     documentDeclaresFloatAnimation,
@@ -1185,13 +1208,12 @@ internal fun RcComposePlayerResolved(
       }
     }
   }
-  // The latest request wins: a sooner one replaces the wait (see the effect sink above).
+  // Only an earlier deadline can replace a pending wake. Count time already spent dispatching.
   LaunchedEffect(wakeRequests) {
     wakeRequests.collectLatest { request ->
-      val seconds = request?.seconds ?: return@collectLatest
+      val deadline = request?.deadline ?: return@collectLatest
       val delayMillis =
-        if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
-        else (seconds * 1_000f).toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong())
+        ceil((-deadline.elapsedNow()).toDouble(kotlin.time.DurationUnit.MILLISECONDS)).toLong()
       if (delayMillis > 0L) {
         scheduleTrace.nextWake(
           RcFrameScheduleTrace.WAKE_INTERVAL,
@@ -1285,8 +1307,15 @@ internal fun RcComposePlayerResolved(
     state.rootContentDescription?.let { description ->
       modifier.semantics { contentDescription = description }
     } ?: modifier
+  val textInputSession = rcTextInputSession(prepared, state) { invalidationVersion += 1 }
+  val textInputModifier =
+    // An embedded document's inputs share the focus of the player they are in, whose touches end
+    // their editing too.
+    if (textInputSession == null || LocalRcEmbeddedDepth.current > 0) Modifier
+    else Modifier.rcTextInputDismiss(textInputSession.focus, LocalFocusManager.current)
   val interactiveModifier =
     semanticsModifier
+      .then(textInputModifier)
       .then(
         RcTouchPositionElement(
           state = state,
@@ -1434,6 +1463,10 @@ internal fun RcComposePlayerResolved(
           LocalRcExtensionSessions provides extensionSessions,
           LocalRcEmbeddedHost provides embeddedHost,
           LocalRcHostMinimum provides hostMinimum,
+          LocalRcTextInputSession provides textInputSession,
+          LocalRcTextInputFocus provides textInputSession?.focus,
+          // A document embedded in an input is not part of it.
+          LocalRcTextInputScope provides null,
         ) {
           // The root sits at the window's origin at its own size. A root smaller than the window's
           // minimum — one still animating toward a resize, or one the document sizes below the
@@ -2160,9 +2193,18 @@ private fun RenderLayoutNodeContent(
               )
           }
         }
-        is RcLayoutNode.Box ->
+        is RcLayoutNode.Box -> {
+          val textInput =
+            rcTextInputScope(
+              node.componentId,
+              node.modifiers.accessibility,
+              declined = LocalRcClicksDeclined.current,
+            )
+          val boxModifier =
+            if (textInput == null) effectiveModifier
+            else effectiveModifier.rcTextInputTarget(textInput)
           Box(
-            effectiveModifier.applyComponentModifiers(
+            boxModifier.applyComponentModifiers(
               node.modifiers,
               state,
               geometryIds,
@@ -2172,6 +2214,7 @@ private fun RenderLayoutNodeContent(
               images,
               theme,
               nodeModulateAlphaLayer,
+              appliesSemantics = textInput == null,
             ),
             contentAlignment =
               boxAlignment(
@@ -2179,16 +2222,22 @@ private fun RenderLayoutNodeContent(
                 node.operation.verticalPositioning,
               ),
           ) {
-            node.content?.let { content ->
-              RenderLayoutNode(
-                content,
-                state = state,
-                textMeasurer = textMeasurer,
-                images = images,
-                theme = theme,
-              )
+            @Composable
+            fun BoxContent() {
+              node.content?.let { content ->
+                RenderLayoutNode(
+                  content,
+                  state = state,
+                  textMeasurer = textMeasurer,
+                  images = images,
+                  theme = theme,
+                )
+              }
             }
+            if (textInput == null) BoxContent()
+            else CompositionLocalProvider(LocalRcTextInputScope provides textInput) { BoxContent() }
           }
+        }
         is RcLayoutNode.Row ->
           if (compositionalMeasure) {
             RcCompositionalLinearLayout(
@@ -2677,8 +2726,11 @@ private fun RenderLayoutNodeContent(
           val operation = node.operation
           val fontWeight = rcFontWeight(state.resolve(operation.fontWeight))
           val italic = isWireItalic(operation.fontStyle)
-          val lines = remember { RcTextLines() }
-          BasicText(
+          val textInput = rcTextInputOf(operation.textId)
+          // A field lays its text out by itself: the lines of the text it took over from are over.
+          val lines = remember(textInput == null) { RcTextLines() }
+          RcTextOrInput(
+            textInput,
             text = state.text(operation.textId).orEmpty(),
             modifier =
               effectiveModifier
@@ -2775,7 +2827,8 @@ private fun RenderLayoutNodeContent(
             )
           val variations = fontSettings.withoutFeatures()
           val fontFeatures = fontFeatureSettings(fontSettings)
-          val lines = remember { RcTextLines() }
+          val textInput = rcTextInputOf(node.operation.textId)
+          val lines = remember(textInput == null) { RcTextLines() }
           val text = state.text(node.operation.textId).orEmpty()
           val overflow = properties.intProperty(10, RcTextLayout.OVERFLOW_CLIP)
           val maxLines = androidXMaxLines(overflow, properties.intProperty(11, Int.MAX_VALUE))
@@ -2796,7 +2849,8 @@ private fun RenderLayoutNodeContent(
                 )
               }
             } else null
-          BasicText(
+          RcTextOrInput(
+            textInput,
             text = text,
             modifier =
               effectiveModifier
@@ -4258,6 +4312,7 @@ private fun Modifier.applyComponentModifiers(
   images: MutableMap<Int, ImageBitmap>,
   theme: Int,
   modulateAlphaLayer: RcModulateAlphaLayer?,
+  appliesSemantics: Boolean = true,
 ): Modifier {
   val density = androidx.compose.ui.platform.LocalDensity.current
   val offscreenTargets = LocalRcOffscreenTargets.current
@@ -4665,14 +4720,15 @@ private fun Modifier.applyComponentModifiers(
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
-  modifiers.accessibility.forEach { semantics ->
-    result =
-      result.applyAccessibilitySemantics(
-        semantics,
-        state,
-        hasClickAction = modifiers.clicks.isNotEmpty(),
-      )
-  }
+  if (appliesSemantics)
+    modifiers.accessibility.forEach { semantics ->
+      result =
+        result.applyAccessibilitySemantics(
+          semantics,
+          state,
+          hasClickAction = modifiers.clicks.isNotEmpty(),
+        )
+    }
   return result
 }
 
@@ -5609,19 +5665,19 @@ private fun Modifier.applyAndroidXScroll(
       ScrollableDefaults.flingBehavior()
     }
 
+  val canScroll = remember(scrollState) { { scrollState.maxValue in 1 until Int.MAX_VALUE } }
   val connection =
-    remember(scrollState, operation.direction) {
-      RcScrollBoundaryConnection(operation.direction) {
-        scrollState.maxValue in 1 until Int.MAX_VALUE
-      }
+    remember(canScroll, operation.direction) {
+      RcScrollBoundaryConnection(operation.direction, canScroll)
     }
   val isVertical = operation.direction == RcScrollModifier.VERTICAL
   val boundary = nestedScroll(connection).boundInfiniteScrollAxis(isVertical)
+  val content = RcScrollContentElement(canScroll)
   val scrolled =
     if (isVertical) {
-      boundary.verticalScroll(scrollState, flingBehavior = flingBehavior)
+      boundary.verticalScroll(scrollState, flingBehavior = flingBehavior).then(content)
     } else {
-      boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior)
+      boundary.horizontalScroll(scrollState, flingBehavior = flingBehavior).then(content)
     }
   if (scrollOffsets == null) return scrolled
   // The offset the children are drawn under, published so the tree reader can take it back out of
@@ -5676,6 +5732,48 @@ internal class RcScrollBoundaryConnection(
     if (!canScroll()) Velocity.Zero
     else if (direction == RcScrollModifier.VERTICAL) Velocity(0f, available.y)
     else Velocity(available.x, 0f)
+}
+
+/**
+ * On the content of a scrollable container that [canScroll]: what is asked to be brought into view,
+ * such as an input being edited, ends where the content does.
+ *
+ * Compose scrolls towards a place past the end until it is told that a scroll got no further, which
+ * it never is by a [RcScrollBoundaryConnection]: it would go on for ever, on every frame.
+ */
+internal data class RcScrollContentElement(private val canScroll: () -> Boolean) :
+  ModifierNodeElement<RcScrollContentNode>() {
+  override fun create() = RcScrollContentNode(canScroll)
+
+  override fun update(node: RcScrollContentNode) {
+    node.canScroll = canScroll
+  }
+}
+
+internal class RcScrollContentNode(var canScroll: () -> Boolean) :
+  Modifier.Node(), BringIntoViewModifierNode {
+  override suspend fun bringIntoView(
+    childCoordinates: LayoutCoordinates,
+    boundsProvider: () -> Rect?,
+  ) {
+    bringIntoView {
+      if (!isAttached || !childCoordinates.isAttached) null
+      else boundsProvider()?.let { inContent(it, childCoordinates) }
+    }
+  }
+
+  private fun inContent(bounds: Rect, child: LayoutCoordinates): Rect {
+    val content = requireLayoutCoordinates()
+    val wanted = bounds.translate(content.localBoundingBoxOf(child, clipBounds = false).topLeft)
+    if (!canScroll()) return wanted
+    val (width, height) = content.size.toSize()
+    return Rect(
+      left = wanted.left.coerceIn(0f, width),
+      top = wanted.top.coerceIn(0f, height),
+      right = wanted.right.coerceIn(0f, width),
+      bottom = wanted.bottom.coerceIn(0f, height),
+    )
+  }
 }
 
 /** Stop modes whose release settles on a stop other than where the fling leaves the value. */
@@ -11819,4 +11917,11 @@ private val DRAW_COMMAND_OPCODES: Set<Int> =
  * One [RcPlayerEffect.WakeIn] the player will honour. Compared by identity, so a draw that asks
  * again for the same interval is a new request even if the loop never saw the one before end.
  */
-private class RcWakeRequest(val seconds: Float)
+private class RcWakeRequest(val deadline: ComparableTimeMark)
+
+/**
+ * A monotonic clock for relative waits, driven by the coroutine scheduler in virtual-time tests.
+ */
+internal interface RcWakeClockProvider {
+  val wakeClock: TimeSource.WithComparableMarks
+}

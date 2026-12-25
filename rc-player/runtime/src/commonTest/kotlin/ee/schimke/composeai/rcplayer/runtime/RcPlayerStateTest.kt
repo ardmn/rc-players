@@ -1,6 +1,8 @@
 package ee.schimke.composeai.rcplayer.runtime
 
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
+import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -556,6 +558,50 @@ class RcPlayerStateTest {
   }
 
   @Test
+  fun aHostWritesWhatWasTypedBeforeTheActionsOfAnInputReadIt() {
+    val events = mutableListOf<RcPlayerEvent>()
+    val area =
+      RcClickArea(
+        55,
+        10,
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(20f),
+        RcFloatWord.literal(20f),
+        11,
+      )
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(1, 0, 0)),
+          listOf(RcTextData(10, "send"), RcTextData(11, ""), area),
+        ),
+        eventSink = events::add,
+      )
+    val send =
+      listOf(
+        RcLinkedNode.Operation(RcHostNamedAction(10, RcHostNamedActionValue.TextValue(11))),
+      )
+    var typed = 0
+    state.onBeforeActions = { state.setText(11, "typed ${++typed}") }
+
+    state.executeClick(RcClickActionBlock(send))
+    state.executeTouch(RcTouchActionBlock(RcTouchActionType.UP, send))
+    state.executeClickArea(area)
+    state.executeRunAction(send)
+
+    assertEquals(
+      listOf(
+        RcPlayerEvent.HostNamedAction("send", RcHostActionValue.TextValue("typed 1")),
+        RcPlayerEvent.HostNamedAction("send", RcHostActionValue.TextValue("typed 2")),
+        RcPlayerEvent.HostActionMetadata(55, "typed 3"),
+      ),
+      events,
+    )
+    assertEquals(3, typed, "painting is not an input")
+  }
+
+  @Test
   fun multiClickActionsDispatchInWireOrderAndInvalidate() {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
@@ -801,7 +847,7 @@ class RcPlayerStateTest {
   }
 
   @Test
-  fun runActionExecutesInWireOrderWithoutSchedulingClickInvalidation() {
+  fun runActionSkipsHostCallbacksAndContinuesLocalChangesWithoutInvalidation() {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
     val state =
@@ -814,17 +860,16 @@ class RcPlayerStateTest {
     state.executeRunAction(
       listOf(
         RcLinkedNode.Operation(RcValueIntegerChangeAction(20, 4)),
+        RcLinkedNode.Operation(RcHostAction(77)),
+        RcLinkedNode.Operation(RcHostMetadataAction(78, 10)),
         RcLinkedNode.Operation(RcHostNamedAction(10, RcHostNamedActionValue.IntegerValue(20))),
+        RcLinkedNode.Operation(RcValueIntegerChangeAction(21, 5)),
       ),
     )
 
     assertEquals(4, state.integer(20))
-    assertEquals(
-      listOf<RcPlayerEvent>(
-        RcPlayerEvent.HostNamedAction("paint-action", RcHostActionValue.IntegerValue(4)),
-      ),
-      events,
-    )
+    assertEquals(5, state.integer(21))
+    assertTrue(events.isEmpty())
     assertEquals(0, invalidations)
   }
 
@@ -1461,6 +1506,57 @@ class RcPlayerStateTest {
     state.applyLayoutContentStateOperations(tree)
 
     assertEquals(0.5019608f, state.resolve(RcFloatWord(0x7fc00000 or 30)))
+    assertEquals(0.5019608f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
+  }
+
+  @Test
+  fun replaysTheValuesACanvasContentPublishesForItsLaterSiblings() {
+    // The shape of a disabled button written for API level 7: the icon's canvas holds its drawing
+    // in a `CanvasContent`, the label's alpha is computed there, and the label comes after it.
+    val state =
+      RcPlayerState(
+        RcDocument(
+          RcHeader(RcVersion(0, 1, 0)),
+          listOf(RcColorConstant(7, 0x80ffffff.toInt())),
+        ),
+      )
+    val tree =
+      listOf(
+        RcLinkedNode.Container(
+          RcRootLayout(1),
+          listOf(
+            RcLinkedNode.Container(
+              RcLayoutContent(2),
+              listOf(
+                RcLinkedNode.Container(
+                  RcCanvasLayout(3, -1),
+                  listOf(
+                    RcLinkedNode.Container(
+                      RcLayoutContent(4),
+                      listOf(
+                        RcLinkedNode.Container(
+                          RcCanvasContent(5),
+                          listOf(
+                            RcLinkedNode.Operation(
+                              RcColorAttribute(30, 7, RcColorAttribute.COLOR_ALPHA),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                RcLinkedNode.Operation(
+                  RcFloatExpression(31, listOf(RcFloatWord(0x7fc00000 or 30)), null),
+                ),
+              ),
+            ),
+          ),
+        ),
+      )
+
+    state.applyLayoutContentStateOperations(tree)
+
     assertEquals(0.5019608f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
   }
 

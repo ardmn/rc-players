@@ -1268,14 +1268,13 @@ private object PropertyBundleModifierCodec : RcOperationCodec<RcPropertyBundleMo
 
   override fun decode(input: RcWireReader): RcPropertyBundleModifier {
     val version = input.readInt("version")
-    require(version == RcPropertyBundleModifier.VERSION) {
-      "Unsupported PropertyBundleModifierOperation version: $version"
-    }
+    if (version != RcPropertyBundleModifier.VERSION)
+      input.fail("version", "Unsupported version $version")
     val bundleId = input.readInt("bundleId")
     val parentBundleId = input.readInt("parentBundleId")
     val count = input.readInt("count")
-    require(count in 0..RcPropertyBundleModifier.MAX_ENTRIES) {
-      "Invalid PropertyBundle entry count: $count"
+    if (count !in 0..RcPropertyBundleModifier.MAX_ENTRIES) {
+      input.fail("count", "Invalid entry count $count")
     }
     val properties = LinkedHashMap<Int, Int>(count)
     repeat(count) {
@@ -1307,9 +1306,8 @@ private object PropertyBundleLookupCodec : RcOperationCodec<RcPropertyBundleLook
 
   override fun decode(input: RcWireReader): RcPropertyBundleLookup {
     val version = input.readInt("version")
-    require(version == RcPropertyBundleLookup.VERSION) {
-      "Unsupported PropertyBundleLookupOperation version: $version"
-    }
+    if (version != RcPropertyBundleLookup.VERSION)
+      input.fail("version", "Unsupported version $version")
     return RcPropertyBundleLookup(
       valueId = input.readDeclaredId("valueId"),
       componentId = input.readId("componentId"),
@@ -1355,8 +1353,13 @@ private object ClickAreaCodec : RcOperationCodec<RcClickArea> {
 private object MultiClickModifierCodec : RcOperationCodec<RcMultiClickModifier> {
   override val spec = RcOperationSpec(RcOpcodes.MODIFIER_MULTI_CLICK, "MultiClickModifier")
 
-  override fun decode(input: RcWireReader): RcMultiClickModifier =
-    RcMultiClickModifier(RcMultiClickType.fromWire(input.readInt("clickType")))
+  override fun decode(input: RcWireReader): RcMultiClickModifier {
+    val wireValue = input.readInt("clickType")
+    val type =
+      RcMultiClickType.entries.firstOrNull { it.wireValue == wireValue }
+        ?: input.fail("clickType", "Unknown click type $wireValue")
+    return RcMultiClickModifier(type)
+  }
 
   override fun encode(output: RcWireWriter, value: RcMultiClickModifier) =
     output.writeInt(value.type.wireValue)

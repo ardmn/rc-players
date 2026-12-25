@@ -1,7 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
@@ -11,6 +10,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
@@ -38,11 +38,11 @@ internal class RcFirstLayoutSettle {
   /** Whether the kept tree has had its first layout. */
   var settled: Boolean = false
   /**
-   * Written after a pass that composed probes, so the next measure runs without them and the
-   * subcomposition disposes them rather than keeping a second tree alive until something else
-   * happens to relayout the player.
+   * The player's own modifier node while it is attached. A pass that composed probes asks it for
+   * the measure that runs without them, so the subcomposition disposes them rather than keeping a
+   * second tree alive until something else happens to relayout the player.
    */
-  val probeGeneration = mutableIntStateOf(0)
+  var host: RcSettledLayoutNode? = null
 
   /**
    * Whether the settle moved a value. A player handed a new document recomposes the tree it kept
@@ -94,9 +94,7 @@ internal fun RcSettledLayout(
   onSettled: () -> Unit,
   tree: @Composable (probe: RcGeometryProbe?) -> Unit,
 ) {
-  SubcomposeLayout(modifier.then(RcDocumentSizeIntrinsicsElement(documentSize))) { constraints ->
-    // Read so a pass that composed probes can schedule the measure that disposes them.
-    settle.probeGeneration.intValue
+  SubcomposeLayout(modifier.then(RcSettledLayoutElement(documentSize, settle))) { constraints ->
     var probed = false
     if (!settle.settled) {
       var changed = false
@@ -121,7 +119,11 @@ internal fun RcSettledLayout(
       constraints.constrainHeight(placeables.maxOfOrNull { it.height } ?: constraints.minHeight)
     layout(width, height) {
       placeables.forEach { it.place(0, 0) }
-      if (probed) settle.probeGeneration.intValue += 1
+      // Once: this block runs again whenever the player is placed again without being measured.
+      if (probed) {
+        probed = false
+        settle.host?.remeasureWithoutProbes()
+      }
     }
   }
 }
@@ -134,18 +136,57 @@ internal fun RcSettledLayout(
  * and on the first query it has not been. It is deliberately not the last measured size: a parent
  * that sizes the player from its intrinsics would feed that back in, and a first answer of zero
  * would keep the player collapsed for good.
+ *
+ * It is also how the layout asks for the measure that disposes its probes
+ * ([RcSettledLayoutNode.remeasureWithoutProbes]).
  */
-private data class RcDocumentSizeIntrinsicsElement(val documentSize: IntSize) :
-  ModifierNodeElement<RcDocumentSizeIntrinsicsNode>() {
-  override fun create() = RcDocumentSizeIntrinsicsNode(documentSize)
+private data class RcSettledLayoutElement(
+  val documentSize: IntSize,
+  val settle: RcFirstLayoutSettle,
+) : ModifierNodeElement<RcSettledLayoutNode>() {
+  override fun create() = RcSettledLayoutNode(documentSize, settle)
 
-  override fun update(node: RcDocumentSizeIntrinsicsNode) {
+  override fun update(node: RcSettledLayoutNode) {
     node.documentSize = documentSize
+    node.follow(settle)
   }
 }
 
-private class RcDocumentSizeIntrinsicsNode(var documentSize: IntSize) :
-  Modifier.Node(), LayoutModifierNode {
+internal class RcSettledLayoutNode(
+  var documentSize: IntSize,
+  private var settle: RcFirstLayoutSettle,
+) : Modifier.Node(), LayoutModifierNode {
+  override fun onAttach() {
+    settle.host = this
+  }
+
+  override fun onDetach() {
+    if (settle.host === this) settle.host = null
+  }
+
+  fun follow(next: RcFirstLayoutSettle) {
+    if (next === settle) return
+    if (settle.host === this) settle.host = null
+    settle = next
+    settle.host = this
+  }
+
+  /**
+   * Measures the player again once the placement calling this is done, still within the same frame:
+   * a later frame would leave the probes' nodes in the tree, and so in its semantics, beside the
+   * kept one on the player's first frame.
+   *
+   * It asks for the measure rather than writing snapshot state the measure reads. Compose can lose
+   * the reads of a whole measure pass: `SnapshotStateObserver` drops its record of measure reads
+   * when a node is removed while that record is empty, and a pass already under way goes on writing
+   * to the dropped one. A placeholder giving way to a card inside a `SubcomposeLayout` does exactly
+   * that. A state written from placement then never brought the measure back, only the placement,
+   * which wrote it again: the player laid itself out on every frame for as long as it was shown.
+   */
+  fun remeasureWithoutProbes() {
+    invalidateMeasurement()
+  }
+
   override fun MeasureScope.measure(
     measurable: Measurable,
     constraints: Constraints,

@@ -195,7 +195,7 @@ private fun RcDocument.violationsFor(target: RcTargetProfile): List<RcProfileVio
       addAll(levelFeatureViolations(index, operation, target))
       if (target.apiLevel <= 6) addAll(levelSixOperatorViolations(index, operation))
       if (
-        RcPlayerFeature.DYNAMIC_TEXT_COLOR in target.missingFeatures &&
+        target.readsLiteralTextColorsOnly &&
           operation is RcTextLayout &&
           operation.flags and RcTextLayout.FLAG_DYNAMIC_COLOR != 0
       ) {
@@ -205,6 +205,17 @@ private fun RcDocument.violationsFor(target: RcTargetProfile): List<RcProfileVio
             index,
             opcode,
             "${operationName(opcode)}.color must be a literal on ${target.name}",
+          ),
+        )
+      }
+      // The platform's widget player fills the whole parent for a fraction given as a variable.
+      if (target.readsLiteralFillFractionsOnly && operation.fillFraction?.isNaNEncoded == true) {
+        add(
+          RcProfileViolation(
+            RcProfileViolation.Kind.DYNAMIC_VALUE,
+            index,
+            opcode,
+            "${operationName(opcode)}.fraction must be a literal on ${target.name}",
           ),
         )
       }

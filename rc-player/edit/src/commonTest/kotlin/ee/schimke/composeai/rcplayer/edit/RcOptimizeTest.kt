@@ -19,6 +19,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcRemark
 import ee.schimke.composeai.rcplayer.protocol.RcRootContentDescription
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
+import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLookupInt
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
@@ -216,6 +217,13 @@ class RcOptimizeTest {
         document(
           RcFloatExpression(61, listOf(f(3f)), animation = null),
           RcValueFloatExpressionChangeAction(targetValueId = 62, expressionId = 61),
+        ),
+        // Typed by the user.
+        document(
+          RcTextData(60, "Hello, "),
+          RcTextData(61, "you"),
+          RcTextMerge(62, 60, 61),
+          RcTextInputLayout(componentId = 1, animationId = -1, textId = 61),
         ),
         // Written only under a condition.
         document(

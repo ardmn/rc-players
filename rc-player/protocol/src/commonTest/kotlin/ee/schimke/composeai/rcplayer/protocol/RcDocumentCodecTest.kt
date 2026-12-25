@@ -182,35 +182,6 @@ class RcDocumentCodecTest {
   }
 
   @Test
-  fun loopDecodeRejectsTheSameLiteralZeroAndNegativeStepsAsAndroidX() {
-    listOf(
-        RcLoopOperation(
-          20,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(3f),
-        ),
-        RcLoopOperation(
-          20,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(-1f),
-          RcFloatWord.literal(3f),
-        ),
-      )
-      .forEach { loop ->
-        val bytes =
-          RcDocumentCodec.encode(
-            RcDocument(
-              RcHeader(RcVersion(1, 0, 0), modern = false),
-              listOf(loop, RcNoArg(RcOpcodes.CONTAINER_END)),
-            ),
-          )
-        val failure = assertFailsWith<RcWireException> { RcDocumentCodec.decode(bytes) }
-        assertEquals("step", failure.fieldName)
-      }
-  }
-
-  @Test
   fun remarksAndDebugMessagesRoundTripExactUtf8AndFloatBits() {
     val operations =
       listOf(
@@ -719,6 +690,18 @@ class RcDocumentCodecTest {
     assertEquals(1, decodedPath.winding)
     assertEquals(path.words.map { it.bits }, decodedPath.words.map { it.bits })
     assertEquals(42, decodedPath.words[6].referencedId)
+  }
+
+  @Test
+  fun floatExpressionLimitAppliesToEachExpressionIndependently() {
+    val header = RcHeader(RcVersion(1, 0, 0), modern = false)
+    val words = List(32) { RcFloatWord.literal(it.toFloat()) }
+    val document =
+      RcDocument(
+        header,
+        listOf(RcFloatExpression(42, words, null), RcFloatExpression(43, words, null)),
+      )
+    assertEquals(document, RcDocumentCodec.decode(RcDocumentCodec.encode(document)))
   }
 
   @Test

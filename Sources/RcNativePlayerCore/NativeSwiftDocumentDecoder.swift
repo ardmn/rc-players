@@ -1495,7 +1495,7 @@ enum NativeSwiftDocumentDecoder {
               destination: destination, scaleType: NativeSwiftImageScaleType.fillBounds,
               scaleFactor: Float(1).bitPattern,
               contentDescriptionID: descriptionID,
-              sourceIsWholeBitmap: bitmap.isComponentOffscreenBuffer)))
+              sourceIsWholeBitmap: bitmap.isDrawnWhole)))
       case NativeSwiftWireOpcode.drawBitmapScaled:
         // Draw bitmap with explicit source, destination and scale mode.
         let imageID = try input.int("scaled bitmap image id")

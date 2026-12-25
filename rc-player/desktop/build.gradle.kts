@@ -40,7 +40,6 @@ dependencies {
   @Suppress("DEPRECATION") implementation(compose.foundation)
   @Suppress("DEPRECATION") implementation(compose.ui)
 
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
   testImplementation(libs.jetbrains.compose.ui.test)
 }

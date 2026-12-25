@@ -35,7 +35,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether the macOS lane runs at all, and what in it is worth its minutes. Three outputs:
+  # Which jobs this change needs. The outputs up to `native-swift` are about the macOS lane: whether
+  # it runs at all, and what in it is worth its minutes.
   #
   # `lane` decides whether the macOS jobs (`apple-tests` and the packaging/validation jobs) run. On
   # a pull request they run only when the change touches the Apple projects themselves: the Swift
@@ -73,14 +74,20 @@ jobs:
   # `Tests/RcPlayerAppleFontsTests` is excluded: it is not a `Package.swift` target and no step of
   # this lane compiles it, so it would start the packaging for nothing.
   apple-changes:
-    name: Apple packaging changes
+    name: CI changes
     runs-on: ubuntu-latest
     outputs:
       required: ${{ steps.filter.outputs.required }}
       lane: ${{ steps.filter.outputs.lane }}
       native-swift: ${{ steps.filter.outputs.native-swift }}
       kotlin-version: ${{ steps.filter.outputs.kotlin-version }}
+      native-core: ${{ steps.native-core-filter.outputs.native-core }}
       jvm: ${{ steps.jvm-filter.outputs.jvm }}
+      players: ${{ steps.jvm-filter.outputs.players }}
+      web: ${{ steps.jvm-filter.outputs.web }}
+      ci-helpers: ${{ steps.jvm-filter.outputs.ci-helpers }}
+      publishing: ${{ steps.jvm-filter.outputs.publishing }}
+      viewer: ${{ steps.jvm-filter.outputs.viewer }}
       three-d: ${{ steps.three-d-filter.outputs.three-d }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,11 +99,27 @@ jobs:
       # into the macOS lane.
       - name: Check the Apple sample app lists every package source
         run: scripts/check-apple-player-sources.sh
+      # What the filters below compare against. For a pull request that is the merge base, not the
+      # tip of main: a branch that is behind main would otherwise also be charged for every change
+      # main has made since. Empty when it cannot be found, which makes every filter answer `true`.
+      - name: Find the commit to compare with
+        id: range
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          base="$BASE_SHA"
+          if [ "$EVENT_NAME" = pull_request ]; then
+            base="$(git merge-base "$BASE_SHA" "$HEAD_SHA" || true)"
+          fi
+          echo "base=$base" | tee -a "$GITHUB_OUTPUT"
       - name: Check whether the Apple lane is required
         id: filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ steps.range.outputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
@@ -239,42 +262,118 @@ jobs:
           fi
           echo "kotlin-version=$kotlin_version" | tee -a "$GITHUB_OUTPUT"
 
-      # `jvm` decides whether the JVM + Android lane runs. It is the opposite kind of list from the
-      # two above: not what the lane covers, but what it provably cannot read, so anything new or
-      # unlisted runs it. A pull request skips the lane only when every changed file is Swift
-      # (`Sources`, `Tests`, the two Apple samples), docs, renders or the root README/CHANGELOG —
-      # over Sep–Oct that was about one merged PR in five, each paying ~6 minutes of
-      # JVM-lane overhead the build cache could not remove. Pushes to main always run it.
+      # `native-core` gates `native-core-linux`. It used to be a step of that job, where it never
+      # skipped anything: git refuses the workspace inside a container job (its owner differs), so
+      # the base always looked unreadable. Here it also saves the runner.
+      - name: Check whether the native core changed
+        id: native-core-filter
+        env:
+          BASE_SHA: ${{ steps.range.outputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          native_core=true
+          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
+              .github/workflows/ci.yml \
+              Package.swift \
+              Sources/RcNativePlayerCore \
+              Sources/RcNumerics \
+              Tests/RcNativePlayerCoreTests \
+              Sources/RcCreation \
+              Sources/RcSwiftRuntime \
+              Tests/RcCreationTests \
+              Sources/RcCreationFoundation \
+              Sources/RcCreationAppleUI \
+              Tests/RcCreationAppleUITests \
+              Sources/RcCreationHost \
+              Tests/RcCreationHostTests \
+              Sources/RcWireOperations \
+              Tests/RcWireOperationsTests \
+              distribution/rc-swift \
+              scripts/stage-rc-swift-repo.sh \
+              scripts/check-rc-swift-traits.py \
+              scripts/rc-catalog-corpus/corpus
+          then
+            native_core=false
+          fi
+          echo "native-core=$native_core" | tee -a "$GITHUB_OUTPUT"
+
+      # `jvm` decides whether the JVM + Android lane runs, and `players` and `web` which of its two
+      # jobs do. They are the opposite kind of list from the two above: not what a job covers, but
+      # what it provably cannot read, so anything new or unlisted runs it. Pushes to main always
+      # run everything.
+      #
+      #   neither   Swift (`Sources`, `Tests`, the two Apple samples), docs, renders, the root
+      #             README/CHANGELOG, the Rust players (rust-gpui.yml tests theirs), the conformance
+      #             runner's sources (conformance.yml runs those) and every workflow but this one.
+      #   players   not for a change confined to the browser smoke scripts and wasm-only sources.
+      #   web       not for a change confined to JVM or Android test sources and to modules the Wasm
+      #             bundle, the wasm browser suites and the ABI gate do not build. A module that
+      #             `checkKotlinAbi` names in `jvm-web` must not be listed here.
       #
       # Two exceptions inside `Tests` must run this lane: `Tests/RcNativePlayerCoreTests/Fixtures`,
       # which `:rc-player-protocol` reads as JVM test resources, and
       # `Tests/RcComposePlayerSwiftUITests/Fixtures`, which `RcNamedValueDifferentialTest` generates.
       #
+      # The last three gate single steps, each around 45 s, to the files they are about:
+      # `ci-helpers` the simulator boot and lane progress suites, `publishing` the `publishPlayers`
+      # dry run, `viewer` the packaged Linux viewer.
+      #
       # Fails open: an unreadable base, an empty diff or any unexpected path all mean `true`.
-      - name: Check whether the JVM lane is required
+      - name: Check which JVM lane jobs are required
         id: jvm-filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ steps.range.outputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           jvm=true
+          players=true
+          web=true
+          ci_helpers=true
+          publishing=true
+          viewer=true
           if [ "$EVENT_NAME" = pull_request ] && \
             git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
-            changed="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")" && \
+            changed="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA")" && \
             [ -n "$changed" ]; then
-            outside="$(printf '%s\n' "$changed" | grep -vE \
-              '^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$)' \
-              || true)"
-            fixtures="$(printf '%s\n' "$changed" | grep -E \
-              '^Tests/(RcNativePlayerCoreTests|RcComposePlayerSwiftUITests)/Fixtures/' \
-              || true)"
-            if [ -z "$outside" ] && [ -z "$fixtures" ]; then
+            touches() { grep -qE "$1" <<< "$changed"; }
+
+            unread='^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$|rc-player-gpui/|rc-player-rune/|rc-conformance/src/|\.github/workflows/)'
+            needed='^(Tests/(RcNativePlayerCoreTests|RcComposePlayerSwiftUITests)/Fixtures/|\.github/workflows/ci\.yml$)'
+            relevant="$({ grep -vE "$unread" <<< "$changed"; grep -E "$needed" <<< "$changed"; } || true)"
+            if [ -z "$relevant" ]; then
               jvm=false
+              players=false
+              web=false
+            else
+              if ! grep -qvE \
+                '^(scripts/(wasm-smoke|rc-input-message)/|samples/web-compare/|rc-player/(compose|three-d|wasm)/src/wasmJs(Main|Test)/)' \
+                <<< "$relevant"; then
+                players=false
+              fi
+              if ! grep -qvE \
+                '^([^:]+/src/(jvmTest|androidHostTest|androidDeviceTest)/kotlin/|rc-player/(aot|aot-benchmark|aot-gradle-plugin|aot-sample|baselineprofile|demos|desktop|metrics|profile|stream-sample|xr-sample)/|third_party/rc-embedded-player/|scripts/[a-z-]+-androidx-goldens/)' \
+                <<< "$relevant"; then
+                web=false
+              fi
             fi
+
+            build='\.gradle\.kts$|^(gradle|build-logic)/|^gradle\.properties$|^\.github/workflows/ci\.yml$'
+            touches '^scripts/(simulator-boot|lane-progress)|^\.github/workflows/ci\.yml$' || ci_helpers=false
+            touches "$build|^\.github/scripts/" || publishing=false
+            touches "$build|^rc-player/desktop/|^scripts/check-linux-viewer\.sh$" || viewer=false
           fi
-          echo "jvm=$jvm" | tee -a "$GITHUB_OUTPUT"
+          {
+            echo "jvm=$jvm"
+            echo "players=$players"
+            echo "web=$web"
+            echo "ci-helpers=$ci_helpers"
+            echo "publishing=$publishing"
+            echo "viewer=$viewer"
+          } | tee -a "$GITHUB_OUTPUT"
 
       # `three-d` gates the XR sample's build and lint inside the JVM lane, and the 3D WebGL2
       # browser test: an Android app build and its lint are minutes that only a change to the 3D
@@ -284,7 +383,7 @@ jobs:
         id: three-d-filter
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ steps.range.outputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
@@ -320,67 +419,32 @@ jobs:
   # bindings (`RcWireOperations`, Foundation-free), so both run here too. The fuzz suite is skipped for the same reason the
   # macOS lane skips it: its elapsed-time budget was calibrated against an optimized build.
   #
-  # The official toolchain image, as in format.yml's swift-format job, so the Swift version is
+  # The official toolchain image, as in swift-format.yml, so the Swift version is
   # chosen here rather than by an image refresh.
   native-core-linux:
     name: Native Swift core (Linux)
+    needs: apple-changes
+    # Not skipped because its gate failed: only a successful gate saying `false` skips it.
+    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-core != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container: public.ecr.aws/docker/library/swift:6.4-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Check whether the native core changed
-        id: filter
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          set -eu
-          required=true
-          if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
-            git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
-              Package.swift \
-              Sources/RcNativePlayerCore \
-              Sources/RcNumerics \
-              Tests/RcNativePlayerCoreTests \
-              Sources/RcCreation \
-              Sources/RcSwiftRuntime \
-              Tests/RcCreationTests \
-              Sources/RcCreationFoundation \
-              Sources/RcCreationAppleUI \
-              Tests/RcCreationAppleUITests \
-              Sources/RcCreationHost \
-              Tests/RcCreationHostTests \
-              Sources/RcWireOperations \
-              Tests/RcWireOperationsTests \
-              distribution/rc-swift \
-              scripts/stage-rc-swift-repo.sh \
-              scripts/check-rc-swift-traits.py \
-              scripts/rc-catalog-corpus/corpus
-          then
-            required=false
-          fi
-          echo "required=$required" | tee -a "$GITHUB_OUTPUT"
       - name: Test the native Swift core, the creation API and the generated wire operations
-        if: steps.filter.outputs.required == 'true'
         run: >-
           swift test
           --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationHostTests|RcWireOperationsTests'
           --skip NativeSwiftFuzzTests
       - name: Test Swift authoring with RemoteState disabled
-        if: steps.filter.outputs.required == 'true'
         run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
       - name: Install Python for the SwiftPM consumer check
-        if: steps.filter.outputs.required == 'true'
         run: |
           apt-get update
           apt-get install -y --no-install-recommends python3
       - name: Build the staged rc-swift mirror package on Linux
-        if: steps.filter.outputs.required == 'true'
         run: |
           set -eu
           work="$(mktemp -d)"
@@ -389,10 +453,12 @@ jobs:
           swift build --package-path "$work/rc-swift"
           python3 scripts/check-rc-swift-traits.py "$work/rc-swift"
 
-  # The Linux lane: everything that does not need a Mac. The JVM cuts of the whole player stack,
-  # both vendored players, and the build-only fixture generators.
+  # The Linux lane: everything that does not need a Mac, in two jobs that run side by side.
+  # `jvm-players` has the JVM and Android cuts of the whole player stack, the vendored Android player
+  # and the build-only fixture generators; `jvm-web` has the wasm browser suites, the Wasm bundle, the
+  # vendored TypeScript player and the ABI gate. `jvm` below reports both as the one required check.
   #
-  # `checkKotlinAbi` runs here as well as in `apple-tests`. The committed `.klib.api` dumps cover
+  # `checkKotlinAbi` runs in `jvm-web` as well as in `apple-tests`. The committed `.klib.api` dumps cover
   # the Apple and wasmJs targets, and Kotlin/Native cross-compiles Apple klibs on Linux (it cannot
   # link them, which is the macOS lane's job), so this sees the whole surface: an edited
   # `// Targets: [apple]` declaration in a dump fails it here. Since the macOS lane now skips pull
@@ -403,14 +469,12 @@ jobs:
   # dispatched run, the actor) must be the bot, because branch names are contributor-controlled. A
   # job skipped by `if:` reports "skipped", which satisfies this required check. Same guard on the
   # macOS lane jobs; see yschimke/compose-ui-builder#700.
-  jvm:
-    name: JVM + Android players
-    # `needs` only for the `jvm` output, which is computed in the seconds-long `apple-changes`
-    # job. A skipped required check reports as passing, so this job must not be skipped because
-    # its gate failed: `!cancelled()` keeps it alive when `apple-changes` fails, and anything but a
-    # successful gate saying `false` runs the lane.
+  jvm-players:
+    name: JVM and Android suites
+    # A skipped job must never mean a broken gate: `!cancelled()` keeps this alive when
+    # `apple-changes` fails, and only a successful gate saying `false` skips it.
     needs: apple-changes
-    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.jvm != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.players != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -432,6 +496,7 @@ jobs:
       # own `mktemp -d`. They run here, before Gradle starts, rather than in the background beside
       # it, because their deadlines are a few seconds wide and a busy runner would make them flaky.
       - name: Test the simulator boot and lane progress helpers
+        if: needs.apple-changes.outputs.ci-helpers != 'false'
         run: |
           scripts/simulator-boot.test.sh > "$RUNNER_TEMP/simulator-boot.log" 2>&1 &
           boot=$!
@@ -454,8 +519,8 @@ jobs:
         run: .github/scripts/test-maven-publish-plan.sh
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -466,30 +531,9 @@ jobs:
         with:
           rw-token: ${{ github.event_name == 'push' && secrets.BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN || '' }}
           ro-token: ${{ secrets.BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN_RO }}
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
-      - name: Run the vendored JS player conformance test
-        working-directory: third_party/remote-compose-player
-        run: |
-          # These tests stub Canvas2D and never load node-canvas's native binding.
-          npm ci --ignore-scripts
-          npm test
-
-      - name: Verify the published TypeScript bundle matches its source
-        run: bash scripts/check-typescript-dist.sh
-
-      # Chromium only, without `--with-deps`: the runner image already ships Chrome and the system
-      # libraries it needs, and the extra packages (mostly CJK and fallback fonts, plus Xvfb) came
-      # from the Ubuntu mirror, which at times served them at under 100 kB/s and cost this step
-      # 5-8 minutes instead of ~30 s.
-      - name: Test browser input values, nested identities and clipped hit testing
-        run: |
-          npm --prefix scripts/wasm-smoke ci
-          (cd scripts/wasm-smoke && npx playwright install chromium)
-          third_party/remote-compose-player/node_modules/.bin/esbuild third_party/remote-compose-player/src/input.browser-harness.ts --bundle --format=iife --global-name=InputTest --outfile=/tmp/rc-input-harness.js
-          PLAYWRIGHT_MODULE="$PWD/scripts/wasm-smoke/node_modules/playwright/index.mjs" RC_INPUT_HARNESS_JS=/tmp/rc-input-harness.js node --test scripts/rc-input-message/input.browser.test.mjs
 
       # No dependencies and no corpus: the report generator is pure Node over a results file, so its
       # test runs anywhere. It is here rather than beside the lane because the lane is scheduled and
@@ -501,6 +545,7 @@ jobs:
       # plan. An empty plan must upload nothing — not even the BOM (compose-ai-tools#5532) — and a
       # recovery run with no plan must upload everything. Needs Gradle (and so the Android SDK).
       - name: Test publishPlayers against the publish plan
+        if: needs.apple-changes.outputs.publishing != 'false'
         run: .github/scripts/test-publish-players-tasks.sh
 
       # `:third-party-rc-embedded-player` is an Android library, and the four published modules
@@ -563,8 +608,6 @@ jobs:
             :rc-widget-wear-live:testAndroidHostTest \
             :third-party-rc-embedded-player:testDebugUnitTest
 
-      # The XR sample: an Android app, so its build and lint are skipped on pull requests that
-      # cannot affect it (see `three-d` above).
       # The browser's half of the stream: `:rc-player-edit:jvmTest` (above) writes every scenario
       # as stream frames and documents, and the Wasm build of the receiver must turn the one into
       # the other byte for byte, as a page beside the TypeScript player runs it.
@@ -572,6 +615,9 @@ jobs:
         run: |
           ./gradlew :rc-player-edit-stream-js:wasmEditsDist
           node --test scripts/rc-edit-stream/replay.test.mjs
+
+      # The XR sample: an Android app, so its build and lint are skipped on pull requests that
+      # cannot affect it (see `three-d` above).
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
         run: |
@@ -579,6 +625,101 @@ jobs:
             :rc-player-xr-sample:testDebugUnitTest \
             :rc-player-xr-sample:assembleDebug \
             :rc-player-xr-sample:lintDebug
+
+      # A test task that resolves to nothing still goes green. See the script's header.
+      - name: Assert the JVM and Android suites executed
+        run: |
+          scripts/assert-test-execution.sh \
+            rc-player/trace:jvmTest,testAndroidHostTest \
+            rc-player/protocol:jvmTest,testAndroidHostTest \
+            rc-player/runtime:jvmTest,testAndroidHostTest \
+            rc-player/compose:jvmTest,testAndroidHostTest \
+            rc-player/edit:jvmTest,testAndroidHostTest \
+            rc-player/edit-stream:jvmTest \
+            third_party/remote-creation-writer:jvmTest \
+            third_party/remote-creation-compose/expression:jvmTest \
+            rc-player/embedded:jvmTest \
+            rc-player/wasm:jvmTest \
+            rc-player/compat-tests:test \
+            rc-player/metrics:test \
+            rc-player/profile:test \
+            rc-player/desktop:test \
+            rc-widget/core:jvmTest,testAndroidHostTest \
+            rc-widget/launcher:testAndroidHostTest \
+            rc-widget/wear:testAndroidHostTest \
+            rc-widget/wear-live:testAndroidHostTest \
+            third_party/rc-embedded-player:testDebugUnitTest
+
+      # The Linux desktop viewer's release assets, built and opened exactly as release.yml's
+      # `attach-linux-viewer` does, so a packaging break shows up on the PR rather than on a tag. A pull request runs it
+      # when it touches the viewer or the build; pushes to main always do.
+      - name: Package and smoke-test the Linux desktop viewer
+        if: needs.apple-changes.outputs.viewer != 'false'
+        run: |
+          sudo apt-get install -y --no-install-recommends fakeroot
+          ./gradlew :rc-player-desktop:packageRcDesktopLinux
+          scripts/check-linux-viewer.sh
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jvm-test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**
+          retention-days: 7
+
+  jvm-web:
+    name: Wasm, TypeScript and ABI
+    # A skipped job must never mean a broken gate: `!cancelled()` keeps this alive when
+    # `apple-changes` fails, and only a successful gate saying `false` skips it.
+    needs: apple-changes
+    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.web != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: "17"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: ./.github/actions/buildfetch-cache
+        with:
+          rw-token: ${{ github.event_name == 'push' && secrets.BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN || '' }}
+          ro-token: ${{ secrets.BUILDFETCH_GRADLE_REMOTE_CACHE_TOKEN_RO }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+
+      - name: Run the vendored JS player conformance test
+        working-directory: third_party/remote-compose-player
+        run: |
+          # These tests stub Canvas2D and never load node-canvas's native binding.
+          npm ci --ignore-scripts
+          npm test
+
+      - name: Verify the published TypeScript bundle matches its source
+        run: bash scripts/check-typescript-dist.sh
+
+      # Chromium only, without `--with-deps`: the runner image already ships Chrome and the system
+      # libraries it needs, and the extra packages (mostly CJK and fallback fonts, plus Xvfb) came
+      # from the Ubuntu mirror, which at times served them at under 100 kB/s and cost this step
+      # 5-8 minutes instead of ~30 s.
+      - name: Test browser input values, nested identities and clipped hit testing
+        run: |
+          npm --prefix scripts/wasm-smoke ci
+          (cd scripts/wasm-smoke && npx playwright install chromium)
+          third_party/remote-compose-player/node_modules/.bin/esbuild third_party/remote-compose-player/src/input.browser-harness.ts --bundle --format=iife --global-name=InputTest --outfile=/tmp/rc-input-harness.js
+          PLAYWRIGHT_MODULE="$PWD/scripts/wasm-smoke/node_modules/playwright/index.mjs" RC_INPUT_HARNESS_JS=/tmp/rc-input-harness.js node --test scripts/rc-input-message/input.browser.test.mjs
 
       # The wasm browser suites and the ABI gate, which until the macOS lane started skipping
       # non-Apple PRs ran only there. Both work on Linux: wasmJs tests drive the runner's headless
@@ -629,36 +770,15 @@ jobs:
             :rc-player-edit:wasmJsBrowserTest
 
       # A test task that resolves to nothing still goes green. See the script's header.
-      - name: Assert the JVM and Android suites executed
+      - name: Assert the wasm browser suites executed
         run: |
           scripts/assert-test-execution.sh \
-            rc-player/trace:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
-            rc-player/protocol:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
-            rc-player/runtime:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
-            rc-player/compose:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
-            rc-player/edit:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
-            rc-player/edit-stream:jvmTest \
-            third_party/remote-creation-writer:jvmTest \
-            third_party/remote-creation-compose/expression:jvmTest \
-            rc-player/embedded:jvmTest \
-            rc-player/wasm:jvmTest \
-            rc-player/compat-tests:test \
-            rc-player/metrics:test \
-            rc-player/profile:test \
-            rc-player/desktop:test \
-            rc-widget/core:jvmTest,testAndroidHostTest,wasmJsBrowserTest \
-            rc-widget/launcher:testAndroidHostTest \
-            rc-widget/wear:testAndroidHostTest \
-            rc-widget/wear-live:testAndroidHostTest \
-            third_party/rc-embedded-player:testDebugUnitTest
-
-      # The Linux desktop viewer's release assets, built and opened exactly as release.yml's
-      # `attach-linux-viewer` does, so a packaging break shows up on the PR rather than on a tag.
-      - name: Package and smoke-test the Linux desktop viewer
-        run: |
-          sudo apt-get install -y --no-install-recommends fakeroot
-          ./gradlew :rc-player-desktop:packageRcDesktopLinux
-          scripts/check-linux-viewer.sh
+            rc-player/trace:wasmJsBrowserTest \
+            rc-player/protocol:wasmJsBrowserTest \
+            rc-player/runtime:wasmJsBrowserTest \
+            rc-player/compose:wasmJsBrowserTest \
+            rc-player/edit:wasmJsBrowserTest \
+            rc-widget/core:wasmJsBrowserTest
 
       # The Wasm distribution and its size ratchet. `wasmPlayerTestDist` also stages the AndroidX
       # generated fixtures next to the bundle, so the browser smoke input is built from the real
@@ -696,11 +816,40 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: jvm-test-reports
+          name: web-test-reports
           path: |
             **/build/reports/tests/**
             **/build/test-results/**
           retention-days: 7
+
+  # The required check: green only when both jobs are, or when `apple-changes` said the change needs
+  # neither. Its name is what the ruleset on main requires, so it stays put when the jobs change.
+  jvm:
+    name: JVM + Android players
+    needs: [apple-changes, jvm-players, jvm-web]
+    if: ${{ always() && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every required JVM lane job passed
+        env:
+          CHANGES: ${{ needs.apple-changes.result }}
+          PLAYERS_NEEDED: ${{ needs.apple-changes.outputs.players }}
+          PLAYERS: ${{ needs.jvm-players.result }}
+          WEB_NEEDED: ${{ needs.apple-changes.outputs.web }}
+          WEB: ${{ needs.jvm-web.result }}
+        run: |
+          set -euo pipefail
+          status=0
+          check() {
+            echo "$1: $2 (changes=$CHANGES, needed=$3)"
+            if [ "$2" = success ]; then return; fi
+            if [ "$2" = skipped ] && [ "$CHANGES" = success ] && [ "$3" = false ]; then return; fi
+            status=1
+          }
+          check jvm-players "$PLAYERS" "$PLAYERS_NEEDED"
+          check jvm-web "$WEB" "$WEB_NEEDED"
+          exit "$status"
 
   # The macOS lane, split into parallel jobs (#958) so the same checks finish in ~35-50 minutes
   # instead of running serially up to the old 150-minute ceiling:
@@ -731,8 +880,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Temurin macOS arm64 release asset repeatedly returned HTTP 504. Use the
-      # CDN-backed Zulu distribution for this runner while keeping the Java 17 toolchain.
+      # Azul's Zulu, as in every workflow: Temurin's macOS arm64 asset repeatedly returned HTTP
+      # 504, and Adoptium's API went offline on 2026-12-24, which failed every job that asked it.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu

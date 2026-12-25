@@ -68,6 +68,24 @@ internal constructor(
    */
   internal var stateBase: RcPreparedDocument = this
 
+  // Tokens identify the exact base a remap expects without retaining a chain of documents.
+  internal val stateIdentity: Any = Any()
+  internal var previousStateIdentity: Any? = null
+
+  // An edit to an earlier definition need not change the effective value. Let the seed replay
+  // the declarations in wire order for these ids, including mixed integer and float writers.
+  // Named variables also require full preparation because the host may override them.
+  internal val nonRedeclarableIds: Set<Int> by lazy {
+    val seen = HashSet<Int>()
+    buildSet {
+      for (operation in document.operations) {
+        if (operation is RcNamedVariable) add(operation.id)
+        val id = valueId(operation) ?: continue
+        if (!seen.add(id)) add(id)
+      }
+    }
+  }
+
   /**
    * The key each component is composed under, by component id: what a child keeps its composition
    * (its scroll position, what a custom component remembered) by. A document that continues none
@@ -96,14 +114,6 @@ internal constructor(
       keys[id] = if (id.toLong() in taken) lineage.freshKey() else id.toLong()
     }
     stableKeys = keys
-  }
-
-  /**
-   * The ids of the document's named variables: a host may set them, so a stream never redeclares
-   * them in place ([RcLiveDocument.values]).
-   */
-  internal val namedVariableIds: Set<Int> by lazy {
-    document.operations.filterIsInstance<RcNamedVariable>().mapTo(HashSet()) { it.id }
   }
 
   internal val linked: RcLinkedDocument = RcDocumentLinker.link(document)
@@ -174,6 +184,9 @@ internal constructor(
    * animations.
    */
   internal val animatesLayout: Boolean = layout?.let(::rcAnimatesLayout) ?: false
+
+  /** The document's text inputs, looked for only by a player that edits them. */
+  internal val textInputs: RcTextInputs by lazy { RcTextInputs(document) }
 
   /** Components [RcFlatContainer] may lay out and draw itself: see [rcPlainComponents]. */
   internal val plainComponents: Set<Int> =

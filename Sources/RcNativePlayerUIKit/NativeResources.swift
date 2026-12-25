@@ -574,7 +574,8 @@ final class NativeFontRegistry {
         type: resource.type,
         encoding: 0,
         data: data)
-      let image = try Self.decode(resource: resolved, data: data, limits: limits)
+      let image = try Self.decode(
+        resource: resolved, data: data, limits: limits, requiresDeclaredSize: false)
       try retain(image, id: request.id)
       cache.insert(image, for: request)
       totalBytes = nextTotal
@@ -600,10 +601,15 @@ final class NativeFontRegistry {
       images[id] = image
     }
 
+    /// `requiresDeclaredSize`: whether an image of another size than the document declares is an
+    /// error. It is for embedded data, whose writer had the pixels. A loaded image's declared size
+    /// may be a placeholder, so it is drawn at its own size, as the reference players draw it; the
+    /// limits apply to that size either way.
     private static func decode(
       resource: NativeImageResource,
       data: Data,
-      limits: RemoteComposeNativeResourceLimits
+      limits: RemoteComposeNativeResourceLimits,
+      requiresDeclaredSize: Bool = true
     ) throws -> UIImage {
       let image: UIImage?
       switch resource.type {
@@ -630,7 +636,10 @@ final class NativeFontRegistry {
         height: cgImage.height,
         runningTotal: &ignoredTotal,
         limits: limits)
-      guard cgImage.width == resource.width, cgImage.height == resource.height else {
+      guard
+        !requiresDeclaredSize
+          || (cgImage.width == resource.width && cgImage.height == resource.height)
+      else {
         throw RemoteComposeNativeResourceError.dimensionMismatch(
           id: resource.id,
           declaredWidth: resource.width,

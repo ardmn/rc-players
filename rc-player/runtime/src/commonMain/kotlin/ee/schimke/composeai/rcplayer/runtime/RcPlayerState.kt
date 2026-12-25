@@ -529,6 +529,8 @@ private constructor(
    * and part of [valueSignature], so whatever draws the bitmap is redrawn when the host swaps it.
    */
   private val imageOverrides = RcObservedValues<ByteArray>(noteMapRead)
+  // Keep the underlying document image's decoded size intact while a host image is shown.
+  private val overrideImageSizes = mutableMapOf<Int, Long>()
 
   /** Colour ids the host overrides by name; document writes to them are ignored ([setColor]). */
   private val colorOverrides = mutableSetOf<Int>()
@@ -738,6 +740,13 @@ private constructor(
    * invalidation callback.
    */
   public var onValuesChanged: (() -> Unit)? = null
+
+  /**
+   * Called before the actions of a click, a touch or a click area run, however it was made (a
+   * screen reader's activation included): a host that edits the document's text writes what was
+   * typed first, so the actions send it. Null, the default, does nothing.
+   */
+  public var onBeforeActions: (() -> Unit)? = null
 
   /** Whether any of [changed], or anything computed from them, has been read outside painting. */
   private fun reachesLayout(changed: IntArray, count: Int): Boolean {
@@ -1552,8 +1561,10 @@ private constructor(
     // A host image (`RcNamedValue.Image`) replaces the bitmap whatever size the document declared,
     // as AndroidX's `overrideData` resizes the `BitmapData` to the bitmap it is given.
     val loaded =
-      loadedImageSizes[operation.imageId]?.takeIf {
-        bitmap.hasPlaceholderSize() || operation.imageId in imageOverrides
+      when {
+        operation.imageId in imageOverrides -> overrideImageSizes[operation.imageId]
+        bitmap.hasPlaceholderSize() -> loadedImageSizes[operation.imageId]
+        else -> null
       }
     updateFloat(
       id = operation.outId,
@@ -1576,7 +1587,8 @@ private constructor(
    * own size too, whatever the document declared.
    */
   public fun setLoadedImageSize(imageId: Int, width: Int, height: Int) {
-    loadedImageSizes[imageId] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
+    val sizes = if (imageOverrides.peek(imageId) != null) overrideImageSizes else loadedImageSizes
+    sizes[imageId] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
   }
 
   private fun RcBitmapData.hasPlaceholderSize(): Boolean =
@@ -1813,18 +1825,22 @@ private constructor(
             // `onSurface`'s channels at 38% alpha — the alpha resolved to 0 and the label rendered
             // fully transparent, over a container the same expression chain painted correctly.
             //
+            // A `CanvasContent` is the same: up to API level 7 a canvas's drawing is written in
+            // one,
+            // and a text beside an icon reads the colour the icon's canvas defines there.
+            //
             // Replaying is safe to do twice: everything `applyContentStateOperation` handles is a
             // pure function of its inputs, and the draw pass re-runs the block in order anyway.
             val isContentScope =
               node.operation is RcRootLayout ||
                 node.operation is RcLayoutContent ||
+                node.operation is RcCanvasContent ||
                 node.operation.opcode == RcOpcodes.CANVAS_OPERATIONS
             val layoutId = node.operation.layoutComponentIdOrNull()
             // Only layout/content scopes eagerly replay property-bundle lookups; conditional,
             // loop, function and action containers must NOT bypass their predicates.
             val isPropertyLookupScope =
-              allowPropertyBundleLookup &&
-                (isContentScope || node.operation is RcCanvasContent || layoutId != null)
+              allowPropertyBundleLookup && (isContentScope || layoutId != null)
             applyScope(
               node.children,
               currentTheme,
@@ -2192,7 +2208,7 @@ private constructor(
   public fun executeClick(block: RcClickActionBlock) {
     executeActions(
       block.children,
-      invalidateAfterChanges = true,
+      source = ActionSource.Input,
       containerName = "ClickModifier(${block.type})",
     )
   }
@@ -2218,6 +2234,7 @@ private constructor(
   }
 
   public fun executeClickArea(area: RcClickArea) {
+    onBeforeActions?.invoke()
     eventSink(RcPlayerEvent.HostActionMetadata(area.id, text(area.metadataId).orEmpty()))
   }
 
@@ -2251,29 +2268,35 @@ private constructor(
   public fun executeTouch(block: RcTouchActionBlock) {
     executeActions(
       block.children,
-      invalidateAfterChanges = true,
+      source = ActionSource.Input,
       containerName =
         "Touch${block.type.name.lowercase().replaceFirstChar(Char::uppercase)}Modifier",
     )
   }
 
-  /** AndroidX runs these during paint; values affect later paint operations in the same frame. */
+  private enum class ActionSource {
+    Input,
+    Paint,
+  }
+
+  /** Paint can update document values in wire order, but cannot invoke host actions. */
   public fun executeRunAction(children: List<RcLinkedNode>) {
-    executeActions(children, invalidateAfterChanges = false, containerName = "RunAction")
+    executeActions(children, source = ActionSource.Paint, containerName = "RunAction")
   }
 
   private fun executeActions(
     children: List<RcLinkedNode>,
-    invalidateAfterChanges: Boolean,
+    source: ActionSource,
     containerName: String,
   ): Unit =
     rcTrace(RcTraceCategory.INPUT, "rc:actions") {
-      executeActionsUnchecked(children, invalidateAfterChanges, containerName)
+      if (source == ActionSource.Input) onBeforeActions?.invoke()
+      executeActionsUnchecked(children, source, containerName)
     }
 
   private fun executeActionsUnchecked(
     children: List<RcLinkedNode>,
-    invalidateAfterChanges: Boolean,
+    source: ActionSource,
     containerName: String,
   ) {
     var changed = false
@@ -2281,6 +2304,15 @@ private constructor(
       val operation =
         (child as? RcLinkedNode.Operation)?.operation
           ?: error("Nested containers are not supported inside $containerName")
+      // Match AndroidX's default ENABLE_RUN_ACTION_HOST_ACTIONS policy. Skip before
+      // resolving names or payloads, and keep running subsequent value changes.
+      if (
+        source == ActionSource.Paint &&
+          (operation is RcHostAction ||
+            operation is RcHostMetadataAction ||
+            operation is RcHostNamedAction)
+      )
+        return@forEach
       when (operation) {
         is RcHostAction -> eventSink(RcPlayerEvent.HostAction(operation.actionId))
         is RcHostMetadataAction ->
@@ -2348,7 +2380,7 @@ private constructor(
         else -> error("Opcode ${operation.opcode} cannot execute inside $containerName")
       }
     }
-    if (changed && invalidateAfterChanges) onInvalidated()
+    if (changed && source == ActionSource.Input) onInvalidated()
   }
 
   /**
@@ -2816,7 +2848,10 @@ private constructor(
       // The override sits on top of whatever list the document keeps; removing it is the restore.
       RcNamedVariable.FLOAT_ARRAY_TYPE -> floatArrayOverrides.remove(variable.id)
       // Likewise the document's own bitmap is untouched beneath an image override.
-      RcNamedVariable.IMAGE_TYPE -> imageOverrides.remove(variable.id)
+      RcNamedVariable.IMAGE_TYPE -> {
+        imageOverrides.remove(variable.id)
+        overrideImageSizes.remove(variable.id)
+      }
       RcNamedVariable.STRING_TYPE -> {
         // A text override outlives the frame it was set in: `beginFrame` rebuilds `texts` from
         // `baseTexts` and then re-applies `textOverrides` on top, every frame. So clearing one
@@ -2938,7 +2973,10 @@ private constructor(
         setNamedValue(name, RcNamedValue.Integer(if (value.value) 1 else 0))
       is RcNamedValue.FloatArrayValue ->
         floatArrayOverrides[variable.id] = value.values.toFloatArray()
-      is RcNamedValue.Image -> imageOverrides[variable.id] = value.encodedUnsafe()
+      is RcNamedValue.Image -> {
+        val bytes = value.encodedUnsafe()
+        if (imageOverrides.put(variable.id, bytes) !== bytes) overrideImageSizes.remove(variable.id)
+      }
     }
   }
 

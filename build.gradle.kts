@@ -14,6 +14,8 @@ plugins {
   // plugin's ClassLoader. Without it, each sibling instantiates its own MavenCentralBuildService
   // class and Gradle refuses to share the build service across them.
   alias(libs.plugins.maven.publish) apply false
+  // Likewise: tapmoc's checks share one build service.
+  alias(libs.plugins.tapmoc) apply false
 }
 
 // The root's aggregate and release tasks (ktfmt, build-logic's tests under `check`,

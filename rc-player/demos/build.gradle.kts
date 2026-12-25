@@ -34,7 +34,6 @@ dependencies {
 
   // Two captured screens combined into one switcher (`combineAsStates`), as a deck's edits are.
   testImplementation(project(":rc-player-edit"))
-  testImplementation(libs.junit)
   testImplementation(kotlin("test"))
   testImplementation(libs.jetbrains.compose.ui.test)
 }

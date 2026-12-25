@@ -1,10 +1,16 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
+import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
+import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcIdMap
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -13,6 +19,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
+import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,6 +28,85 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class RcCombineStatesTest {
+  @Test
+  fun documentUrlFromMapTracksRemappedBlob() {
+    val ops =
+      listOf(
+        RcBinaryData(
+          150,
+          RcBinaryData.TYPE_RC_DOC,
+          0,
+          RcDocumentCodec.encode(document(RcTextData(60, "child"))),
+        ),
+        RcTextData(151, "rc:embedded/150"),
+        RcTextData(152, "key"),
+        RcIdMap(153, listOf(RcDataMapEntry("key", RcIdMap.TYPE_STRING, 151))),
+        RcDataMapLookup(154, 153, 152),
+        RcDocLayout(-4, -1, 154),
+        END,
+      )
+    val result = remapDocumentOperations(ops, mapOf(150 to 250), emptySet())
+    assertEquals(
+      listOf("rc:embedded/250", "key"),
+      result.filterIsInstance<RcTextData>().map { it.text },
+    )
+  }
+
+  @Test
+  fun mergedDocumentUrlTracksRemappedBlob() {
+    val ops =
+      listOf(
+        RcBinaryData(
+          150,
+          RcBinaryData.TYPE_RC_DOC,
+          0,
+          RcDocumentCodec.encode(document(RcTextData(60, "child"))),
+        ),
+        RcTextData(151, "rc:embedded/150"),
+        RcTextData(152, ""),
+        RcTextMerge(153, 151, 152),
+        RcTextMerge(154, 152, 153),
+        RcTextData(155, "rc:embedded/150"),
+        RcValueStringChangeAction(154, 155),
+        RcDocLayout(-4, -1, 154),
+        END,
+      )
+    val result = remapDocumentOperations(ops, mapOf(150 to 250), emptySet())
+    assertEquals(
+      listOf("rc:embedded/250", "", "rc:embedded/250"),
+      result.filterIsInstance<RcTextData>().map { it.text },
+    )
+  }
+
+  @Test
+  fun eachEmbeddedUrlStillNamesItsOwnDocument() {
+    fun page(label: String) =
+      screen(
+        RcBinaryData(
+          150,
+          RcBinaryData.TYPE_RC_DOC,
+          0,
+          RcDocumentCodec.encode(document(RcTextData(60, label))),
+        ),
+        RcTextData(151, "rc:embedded/150"),
+        RcTextData(152, "rc:embedded/150"),
+        content = listOf(RcDocLayout(-4, -1, 151), END) + text(-5, 152),
+      )
+    val ops = page("first").combineAsStates(page("second")).document.operations
+    val texts = ops.filterIsInstance<RcTextData>().associate { it.id to it.text }
+    val blobs = ops.filterIsInstance<RcBinaryData>().associateBy { it.id }
+    val labels =
+      ops.filterIsInstance<RcDocLayout>().map {
+        val id = texts.getValue(it.urlId).removePrefix(RcDocLayout.EMBEDDED_URL_PREFIX).toInt()
+        (RcDocumentCodec.decode(blobs.getValue(id).data).operations.single() as RcTextData).text
+      }
+    assertEquals(listOf("first", "second"), labels)
+    for (text in ops.filterIsInstance<RcTextLayout>()) assertEquals(
+      "rc:embedded/150",
+      texts[text.textId],
+    )
+  }
+
   private fun text(componentId: Int, textId: Int) =
     listOf(
       RcTextLayout(

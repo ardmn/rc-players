@@ -1,3 +1,9 @@
+public final class ee/schimke/composeai/rcwidget/wear/live/ComposableSingletons$RcLiveWearWidgetKt {
+	public static final field INSTANCE Lee/schimke/composeai/rcwidget/wear/live/ComposableSingletons$RcLiveWearWidgetKt;
+	public fun <init> ()V
+	public final fun getLambda$-1183385537$ee_schimke_composeai_rc_widget_wear_live ()Lkotlin/jvm/functions/Function2;
+}
+
 public final class ee/schimke/composeai/rcwidget/wear/live/RcLivePolicy {
 	public static final field $stable I
 	public fun <init> ()V

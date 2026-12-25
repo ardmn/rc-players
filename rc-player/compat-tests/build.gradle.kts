@@ -9,7 +9,6 @@ dependencies {
   testImplementation(project(":rc-player-runtime"))
   implementation(libs.compose.remote.core)
   testImplementation(kotlin("test"))
-  testImplementation(libs.junit)
 }
 
 tasks.register<JavaExec>("generateBaselineFixture") {
