@@ -303,6 +303,26 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
   }
 
   @Test
+  fun aPressHeldWhileItsClickIsRemovedRunsNothingAndTheNextTapRunsTheClickLeft() {
+    var shown by mutableStateOf(document(listOf(TWO_CLICK_CHAIN)))
+
+    playing({ shown }) { events ->
+      pressDown(BOX_CENTER)
+      shown = document(listOf(listOf(click(THIRD_HANDLER))))
+      waitForIdle()
+      release()
+      settle()
+
+      assertEquals(hostActions(), events)
+
+      tap(BOX_CENTER)
+      settle()
+
+      assertEquals(hostActions(THIRD_HANDLER), events)
+    }
+  }
+
+  @Test
   fun aStateLayoutThatDropsItsSizeStillRunsTheInnerClick() {
     // The state layout ignores its own width and height, which stand before both clicks.
     val body =

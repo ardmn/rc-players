@@ -686,8 +686,8 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   @Test
   fun aNewDocumentMovesAClickBetweenPaddingsOfTheSameSum() {
-    val narrow = BOX_SIDE * 0.1f
-    val wide = BOX_SIDE * 0.3f
+    val narrow = PADDING_INSET
+    val wide = WIDE_INSET
     fun documentWith(before: Float, after: Float) =
       document(
         listOf(
@@ -710,16 +710,17 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
       shown = documentWith(before = wide, after = narrow)
       waitForIdle()
       tap(betweenBothEdges)
+      tap(BOX_CENTER)
       waitForIdle()
     }
 
-    assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER), events)
+    assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER, SECOND_HANDLER), events)
   }
 
   @Test
   fun aClickBetweenPaddingsIsMirroredFromRightToLeft() {
     // The left padding of the wire is Compose's start: the ring is on the right here.
-    val ring = BOX_SIDE * 0.3f
+    val ring = WIDE_INSET
     val chain =
       listOf(
         click(FIRST_HANDLER),
@@ -747,11 +748,12 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   @Test
   fun clicksBetweenUnevenPaddingsDoNotMoveTheContent() {
     // Four rounded sums on the right in turn: 11, 10, 11, 10 px. Only the last one counts.
-    val first = horizontalPadding(left = 10.25f, right = 10.375f)
-    val later = horizontalPadding(left = 10.5f, right = 0f)
-    val left = (10.25f + 3 * 10.5f).roundToInt()
-    val bothSides = (10.25f + 3 * 10.5f + 10.375f).roundToInt()
+    val first = horizontalPadding(left = UNEVEN_LEFT, right = UNEVEN_RIGHT)
+    val later = horizontalPadding(left = LATER_LEFT, right = 0f)
     val paddings = listOf(first, later, later, later)
+    val leftSum = UNEVEN_LEFT + paddings.drop(1).size * LATER_LEFT
+    val left = leftSum.roundToInt()
+    val bothSides = (leftSum + UNEVEN_RIGHT).roundToInt()
     val chain = paddings.flatMapIndexed { index, inset ->
       listOf(click(FIRST_HANDLER + index), inset)
     }
@@ -870,6 +872,12 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     /** Less than a box, so the moved box overlaps its own place. */
     val LAYER_SHIFT = Offset(x = BOX_SIDE / 2, y = 0f)
     val ZERO = RcFloatWord.literal(0f)
+    const val WIDE_INSET = 30f
+
+    /** Parts of a pixel, so that every further padding rounds the other way. */
+    const val UNEVEN_LEFT = 10.25f
+    const val UNEVEN_RIGHT = 10.375f
+    const val LATER_LEFT = 10.5f
     const val RIPPLE_FRAME_MILLIS = 48L
     const val RIPPLE_TOLERANCE_PX = 2f
     const val OFFSET_X = 20f
