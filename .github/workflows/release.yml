@@ -86,8 +86,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -229,8 +229,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -302,8 +302,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -348,8 +348,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -422,8 +422,8 @@ jobs:
           persist-credentials: true
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}

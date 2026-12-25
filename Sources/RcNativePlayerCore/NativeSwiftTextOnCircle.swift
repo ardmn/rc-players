@@ -37,7 +37,7 @@ public struct NativeSwiftCircleGlyph: Sendable, Equatable {
 
 /// The resolved circle of one `DrawTextOnCircle`, and the layout of a string along it.
 ///
-/// Mirrors the Kotlin player's `arcForCircleText` and glyph walk (`RcComposePlayer.kt`), which
+/// Mirrors the Kotlin player's `arcForCircleText` and glyph walk (`RcDocumentDrawing.kt`), which
 /// follow AndroidX `AndroidPaintContext.drawTextOnCircle`. Hosts draw; angles are decided here.
 public struct NativeSwiftTextOnCircle: Sendable, Equatable {
   /// The x of the circle's centre.

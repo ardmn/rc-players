@@ -1,20 +1,14 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
-import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
-import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
-import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
-import ee.schimke.composeai.rccreation.compose.capture.wireValue
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rcplayer.editstream.RcCapturedChanges
@@ -36,7 +30,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -179,23 +172,10 @@ internal suspend fun compose(
   // throws that error from here, as a composition or render that throws does. Built on the
   // caller's job instead, the effect would cancel the caller, and the caller would see only a
   // cancellation: a host would end its players' streams without `End(error)`, as if it had gone.
-  val scope = this
-  var frameTime = 0L
-  lateinit var clock: BroadcastFrameClock
-  clock = BroadcastFrameClock {
-    scope.launch {
-      frameTime += FRAME_NANOS
-      clock.sendFrame(frameTime)
-    }
-  }
-  val recomposer = Recomposer(scope.coroutineContext + clock)
-  val session = RemoteDocumentSession(display, recomposer, profile = profile, encodePng = encodePng)
-  // A version that changed one keyed component of many renders that component and copies the
-  // rest (`RemoteDocumentSession.reuseUnchangedComponents`).
-  session.reuseUnchangedComponents = keyed
+  val driver = RcCompositionDriver(this, display, profile, encodePng, keyed)
   val renders = Channel<Unit>(Channel.CONFLATED)
-  session.onChangesApplied = { renders.trySend(Unit) }
-  session.onRenderInputsChanged = { renders.trySend(Unit) }
+  driver.onChangesApplied = { renders.trySend(Unit) }
+  driver.onRenderInputsChanged = { renders.trySend(Unit) }
   // Flushes waiting for the next render; only the render loop and the flush reader touch it, and
   // both run in this composition's scope, which a host keeps on one thread.
   val waiting = ArrayList<CompletableDeferred<Unit>>()
@@ -213,23 +193,18 @@ internal suspend fun compose(
     launch {
       var last: ByteArray? = null
       for (render in renders) {
-        recomposer.currentState.first { it <= Recomposer.State.Idle }
+        driver.awaitIdle()
         val flushed = waiting.toList()
         waiting.clear()
         // Completed however the render ends, so whoever waits on a flush (`finish`) does not wait
         // for ever; a render that throws fails it with the error, so `finish` ends the stream
         // with END_ERROR, never END_DONE on the version before.
         try {
-          val bytes = session.render(writerFor(display, profile)).encodeToByteArray()
           // What Compose touched since the last render, which wrote the version last published
           // or the same bytes: the changeset from it compares only those components.
-          val captured =
-            if (keyed) {
-              RcCapturedChanges(session.keyedComponentIds, session.changedComponentIds)
-            } else {
-              null
-            }
-          if (last?.contentEquals(bytes) != true) publish(bytes, captured)
+          val rendered = driver.render()
+          val bytes = rendered.bytes
+          if (last?.contentEquals(bytes) != true) publish(bytes, rendered.captured)
           last = bytes
           flushed.forEach { it.complete(Unit) }
         } catch (cancelled: CancellationException) {
@@ -244,28 +219,15 @@ internal suspend fun compose(
     // The recomposer runs before the content is set: content composed before it started was
     // composed again as soon as it did, and rendered twice. Started undispatched, it is running
     // before the content's launch, queued behind it on this one thread, sets the content.
-    launch(clock, start = CoroutineStart.UNDISPATCHED) { recomposer.runRecomposeAndApplyChanges() }
-    launch { session.setContent(content) }
+    launch(start = CoroutineStart.UNDISPATCHED) { driver.recompose() }
+    launch { driver.setContent(content) }
     awaitCancellation()
   } finally {
     waiting.forEach { it.complete(Unit) }
     renders.close()
-    session.dispose()
-    recomposer.cancel()
+    driver.dispose()
   }
 }
-
-private fun writerFor(display: RemoteCreationDisplayInfo, profile: Profile): RemoteDocumentWriter =
-  RemoteDocumentWriter(
-    CreationDisplayInfo(
-      display.width,
-      display.height,
-      (display.density * 160f).toInt(),
-      display.densityBehavior.wireValue,
-    ),
-    null,
-    profile,
-  )
 
 /**
  * [content] as a stream composes it: with keyed component ids as asked, the display the player
@@ -311,5 +273,3 @@ internal fun RcStreamMessage.Display.toDisplayInfo(
     isInspectionMode = base.isInspectionMode,
     densityBehavior = base.densityBehavior,
   )
-
-private const val FRAME_NANOS = 16_666_667L

@@ -27,7 +27,7 @@ public struct NativeSwiftFontFeature: Hashable, Sendable {
 ///
 /// Remote Compose writes `fontFeatureSettings` into the same tag/value list as
 /// `fontVariationSettings`, so the tag is all that tells them apart. The rules are the Compose
-/// player's (`RcComposePlayer.kt`, `isFontFeatureTag`):
+/// player's (`RcDocumentDrawing.kt`, `isFontFeatureTag`):
 ///
 /// - OpenType registers five axes, all lowercase: `wght`, `wdth`, `opsz`, `ital`, `slnt`. Every
 ///   other axis is foundry-defined and its tag begins with an uppercase letter (`GRAD`). So any

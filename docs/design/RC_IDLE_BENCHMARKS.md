@@ -23,7 +23,7 @@ worked**. It builds on what already exists:
 
 ## 1. What the player does today, and what we cannot see
 
-The CMP player (`RcComposePlayer.kt`) already tries to idle. Frames come from a small set of
+The CMP player (`RcFrameScheduler.kt`) already tries to idle. Frames come from a small set of
 `LaunchedEffect` loops:
 
 | Source | Code | Cadence |
