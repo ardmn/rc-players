@@ -168,7 +168,8 @@ name.
   with the reader's setting while the document plays; `.system(size:)` is fixed, as in SwiftUI.
   Text styling is environment, so `.font(.caption)` on a stack styles every text inside it. An
   adaptive colour is a `ColorTheme` with no colour group, so a player takes the fallback for its
-  appearance.
+  appearance. AndroidX reads a `ColorTheme` only under its own profile, so such a document, which
+  is any with a text of the default colour, declares `DOC_PROFILES` 0x200 in its header.
 - **Declarations come first.** Every value a view reads is declared between the header and the
   root, once per distinct value. Ids are therefore defined before any reader, and the body is only
   layout.
