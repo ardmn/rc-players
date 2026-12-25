@@ -24,18 +24,25 @@ public struct RemoteRectangle: RemoteShape, Hashable {
 /// A rectangle with every corner rounded by one radius. The corners are circular arcs, where
 /// SwiftUI's default style is continuous.
 public struct RemoteRoundedRectangle: RemoteShape, Hashable {
-  /// In points. Below 0 the corners are square; from `largestRadius` up they are a capsule's.
+  /// In points. Below 0 the corners are square; a radius longer than half the shorter side makes
+  /// them a capsule's.
   public var cornerRadius: Double
 
-  /// Longer than any view, and within the players' limit of 1 000 000 pixels up to a display scale
-  /// of 100 (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
-  static let largestRadius = 1e4
+  /// A longer radius is written as the shorter of it and half the side, as the players refuse
+  /// 1 000 000 pixels (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
+  static let longestPlainRadius = 1e3
+  /// Longer than any view, for an infinite radius to be written as.
+  static let longerThanAnyView = 1e9
 
   public init(cornerRadius: Double) { self.cornerRadius = cornerRadius }
 
   public func outline(in rect: RemoteRect) -> RemoteDrawShape {
-    if cornerRadius >= Self.largestRadius {
-      RemoteCapsule().outline(in: rect)
+    if cornerRadius > Self.longestPlainRadius {
+      RemoteDrawShape(
+        kind: .roundedRect(
+          rect,
+          cornerRadius: .min(
+            rect.halfShortSide, RemoteFloat(min(cornerRadius, Self.longerThanAnyView)))))
     } else {
       // `max` keeps a NaN in this order, for the encoder to refuse.
       .roundedRect(rect, cornerRadius: max(cornerRadius, 0))

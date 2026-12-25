@@ -202,6 +202,23 @@ import Testing
     }
   }
 
+  /// A fill's corners are its radius, or half the side where that is shorter, at any size and scale.
+  @Test(arguments: [
+    (side: 30_000.0, radius: 12_000.0, scale: 0.1), (side: 60, radius: 9999, scale: 101),
+    (side: 60, radius: 1001, scale: 1), (side: 4000, radius: 1001, scale: 1),
+  ])
+  func aFillsLongRadiusIsAtMostHalfTheSide(side: Double, radius: Double, scale: Double) throws {
+    let document = RemoteDocument(width: side, height: side, displayScale: scale) {
+      RemoteRoundedRectangle(cornerRadius: radius).fill(Self.red)
+    }
+
+    let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
+
+    let sidePixels = Float(side) * Float(scale)
+    let radiusPixels = Float(min(radius, side / 2)) * Float(scale)
+    #expect(drawn == [[0, 0, sidePixels, sidePixels, radiusPixels, radiusPixels]])
+  }
+
   @Test(arguments: hugeRadii, displayScales)
   func aClipsRadiusBeyondAnyViewStaysWithinThePlayersLimit(
     radius: Double, scale: Double
