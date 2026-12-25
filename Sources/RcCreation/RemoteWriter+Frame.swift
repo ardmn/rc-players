@@ -70,15 +70,14 @@ extension RemoteWriter {
     let boxEnd = max(buttonEnd ?? 0, tappedBackground.map { $0 + 1 } ?? 0)
 
     let bare = outer[boxEnd...]
-    let box = outer[..<boxEnd] + bare.filter { !isTap($0) && !describesView($0) }
-    let view = bare.filter { isTap($0) || describesView($0) } + inner
-    let keepsDescription = view.contains { modifier in
-      isTap(modifier) || RemoteComponentVisibility.mayHide(modifier)
+    if boxEnd == 0 || (bare + inner).contains(where: isTap) {
+      let box = outer[..<boxEnd] + bare.filter { !isTap($0) && !describesView($0) }
+      return (Array(box), bare.filter { isTap($0) || describesView($0) } + inner)
     }
-    if boxEnd == 0 || keepsDescription { return (Array(box), view) }
 
-    // Only the box acts, so what describes the view describes it, as on a plain frame.
-    let descriptions = view.filter(describesView)
-    return (box + descriptions, view.filter { !describesView($0) })
+    // Only the box acts, so it is described as a plain frame is, but not by a view that may hide.
+    if inner.contains(where: RemoteComponentVisibility.mayHide) { return (outer, inner) }
+    let descriptions = inner.filter(describesView)
+    return (outer + descriptions, inner.filter { !describesView($0) })
   }
 }

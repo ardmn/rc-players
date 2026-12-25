@@ -347,9 +347,6 @@
         }
       }
       let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
-      func described(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-        (node.accessibility == nil ? [] : [node]) + node.children.flatMap(described)
-      }
 
       let found = described(try session.snapshot().root)
 
@@ -357,17 +354,54 @@
       #expect(found.map(\.accessibility?.role) == [Int(CoreSemantics.roleButton)])
     }
 
-    @Test func f7AButtonDoesNotReadTheValueOfItsHiddenLabel() throws {
-      let player = try LivePlayer {
-        RemoteButton(action: .host(id: 1)) {
-          child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
-            .accessibilityValue("on")
+    /// Read from SwiftUI's accessibility tree: "Row" with the frame's value, without the view's.
+    @Test func f7AButtonReadsTheValueOfItsLabelsFrameAndNotOfAHiddenViewInIt() throws {
+      func value(onTheView: Bool) throws -> [LivePlayer.Element] {
+        let player = try LivePlayer {
+          RemoteButton(action: .host(id: 1)) {
+            if onTheView {
+              child.accessibilityValue("on").visibility(.invisible)
+                .frame(width: 100, height: 60, alignment: .trailing)
+            } else {
+              child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+                .accessibilityValue("on")
+            }
+          }
+          .accessibilityLabel("Row")
         }
-        .accessibilityLabel("Row")
+        defer { player.close() }
+        return player.pressedElements()
       }
-      defer { player.close() }
 
-      #expect(player.pressedElements() == [actingButton("Row")])
+      let onTheView = try value(onTheView: true)
+      let onTheFrame = try value(onTheView: false)
+
+      #expect(onTheView == [actingButton("Row")])
+      #expect(onTheFrame.map(\.stateValue) == ["on"])
+      #expect(onTheFrame.map(\.label) == ["Row"])
+    }
+
+    @Test func f7AButtonKeepsItsRoleOverAGestureInItsLabel() throws {
+      let document = remoteDocument {
+        RemoteButton(action: .host(id: 2)) {
+          child.frame(width: 100, height: 60, alignment: .trailing).onTapGesture(.host(id: 1))
+        }
+      }
+      let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+
+      let clickable = clickable(try session.snapshot().root)
+
+      // The button's box, then the view with the gesture.
+      #expect(
+        clickable.map { $0.accessibility?.role } == [Int(CoreSemantics.roleButton), nil])
+    }
+
+    private func clickable(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      (node.isClickable ? [node] : []) + node.children.flatMap(clickable)
+    }
+
+    private func described(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
+      (node.accessibility == nil ? [] : [node]) + node.children.flatMap(described)
     }
 
     @Test func f7ALabelInsideAButtonsLabelNamesTheButton() throws {
@@ -417,6 +451,35 @@
       #expect(found.map(\.events) == [[1]])
       #expect(found.map(\.label) == [""])
       #expect(found.map(\.stateValue) == [nil])
+    }
+
+    /// SwiftUI reads "Row" here: the frame is described, and only its view is hidden.
+    @Test(arguments: [RemoteVisibility.invisible, .visible])
+    func f7WhatDescribesTheFrameIsReadWhateverItsViewShows(visibility: RemoteVisibility) throws {
+      let shown = RemoteVariable<RemoteVisibility>("shown", default: visibility)
+      let player = try LivePlayer {
+        child.visibility(shown).frame(width: 100, height: 60, alignment: .trailing)
+          .accessibilityLabel("Row").accessibilityValue("on").accessibilityRole(.toggle)
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1))
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.events) == [[1]])
+      #expect(found.map(\.label) == ["Row"])
+      #expect(found.map(\.stateValue) == ["on"])
+      #expect(found.map(\.role) == [NSAccessibility.Role.checkBox.rawValue])
+    }
+
+    @Test func f7TheOutermostLabelOfAPaintedFrameWins() throws {
+      let found = try elements(of: RemoteText("X").accessibilityLabel("Inner")) {
+        $0.accessibilityLabel("Middle").background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1)).accessibilityLabel("Outer")
+      }
+
+      #expect(found.aligned == [actingButton("Outer")])
     }
 
     private func tappedPaintedFrame(_ view: some RemoteView) -> some RemoteView {
