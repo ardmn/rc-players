@@ -61,9 +61,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A press runs only the innermost `CLICK` that holds it, as in Compose and AndroidX's unified input
- * path (ClickModifierOperation2.java:207-216); the legacy path, still the default there, runs every
- * click, last first (ComponentModifiers.java:812-850).
+ * A press runs only the innermost `CLICK` whose box holds it, as in Compose; how AndroidX's two
+ * input paths differ is in RC_CONFORMANCE_PUSHBACK.md, section 27.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 class RcClickModifierOrderTest : RcClickChainTestBase() {
