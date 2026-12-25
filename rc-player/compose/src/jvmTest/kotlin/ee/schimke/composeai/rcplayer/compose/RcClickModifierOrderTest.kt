@@ -674,8 +674,14 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     /** Leaves a 20 px inner click, below Compose's 48 dp minimum touch target. */
     const val SMALL_TARGET_INSET = 40f
 
-    /** 30, 10 and 1 px left of the small click's box; its touch target reaches 14 px out. */
-    val OUTSIDE_SMALL_CLICK = listOf(10f, 30f, 39f).map { Offset(x = it, y = BOX_SIDE / 2) }
+    /** The small click's touch target reaches 14 px past its box, which starts at x=40. */
+    const val BEYOND_THE_TOUCH_MARGIN = 10f
+    const val INSIDE_THE_TOUCH_MARGIN = 30f
+    const val BESIDE_THE_BOX_EDGE = 39f
+    val OUTSIDE_SMALL_CLICK =
+      listOf(BEYOND_THE_TOUCH_MARGIN, INSIDE_THE_TOUCH_MARGIN, BESIDE_THE_BOX_EDGE).map {
+        Offset(x = it, y = BOX_SIDE / 2)
+      }
 
     const val CORNER_RADIUS = 40f
     const val CLIPPED_INSET = 5f
