@@ -451,6 +451,7 @@ export class PaddingModifier extends Operation implements VariableSupport {
         if (isNaNBits(this.mBottom)) context.listensTo(idFromBits(this.mBottom), this);
     }
     updateVariables(context: RemoteContext): void {
+        const before = [this.mLeftValue, this.mTopValue, this.mRightValue, this.mBottomValue];
         // Reassign from the source bits every time rather than only in the NaN branch, which
         // is what Java does. It matters now that density scaling follows: leaving a literal
         // in place and scaling it again on the next call would multiply the density in.
@@ -474,6 +475,13 @@ export class PaddingModifier extends Operation implements VariableSupport {
                 this.mRightValue *= density;
                 this.mBottomValue *= density;
             }
+        }
+        // LOCAL (rc-players): padding is part of the layout, so a changed one is measured again, as
+        // a changed width is. A switch whose thumb is moved by its padding was drawn at the new
+        // place with the size measured at the old one.
+        const after = [this.mLeftValue, this.mTopValue, this.mRightValue, this.mBottomValue];
+        if (after.some((value, side) => value !== before[side])) {
+            context.getDocument?.()?.invalidateMeasure();
         }
     }
     write(_buffer: WireBuffer): void { /* stub */ }

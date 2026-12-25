@@ -8833,6 +8833,7 @@ void main() {
       defaults.set(key, component.text(Input.VALUE));
       const context = pc.getCanvas();
       const matrix = context.getTransform();
+      const density = pc.getContext()?.getDensity() || 1;
       let polygon = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }].map((p) => mapInputPoint(matrix, p));
       const clip = pc.getInputClip();
       for (const rectangle of clip.rectangles) polygon = intersectInputClip(polygon, rectangle);
@@ -8842,9 +8843,10 @@ void main() {
         this.entries.get(identity2)?.root.remove();
         this.entries.delete(identity2);
         context.save();
+        context.scale(density, density);
         context.font = "14px system-ui";
         context.fillStyle = "#555";
-        context.fillText(`${component.text(Input.LABEL)} \xB7 Open in app to edit`, 4, 20, Math.max(1, w - 8));
+        context.fillText(`${component.text(Input.LABEL)} \xB7 Open in app to edit`, 4, 20, Math.max(1, w / density - 8));
         context.restore();
         return true;
       }
@@ -8967,7 +8969,12 @@ void main() {
         if (entry.control.value !== value) entry.control.value = value;
         if (component.text(Input.VALUE) !== value) component.returnText(Input.VALUE_RETURN, value);
       } else entry.root.textContent = `${component.text(Input.LABEL)}: ${value} \xB7 ${component.integer(Input.ENABLED, 1) !== 1 ? "Unavailable" : "Open in app to edit"}`;
-      if (!plain || this.canvasExport) this.paintControl(context, component, config2, value, writable, w, h);
+      if (!plain || this.canvasExport) {
+        context.save();
+        context.scale(density, density);
+        this.paintControl(context, component, config2, value, writable, w / density, h / density);
+        context.restore();
+      }
       if (restoreFocus) entry.control?.focus();
       const m = matrix;
       entry.root.hidden = !polygon.length || context.globalAlpha <= 0;
@@ -8975,14 +8982,15 @@ void main() {
       if (entry.root.hidden) entry.control?.blur();
       entry.root.style.clipPath = polygon.length ? `polygon(${polygon.map((p) => {
         const local = inverseInputPoint(m, p);
-        return `${local.x}px ${local.y}px`;
+        return `${local.x / density}px ${local.y / density}px`;
       }).join(",")})` : "inset(100%)";
       const sx = this.canvas.clientWidth / this.canvas.width, sy = this.canvas.clientHeight / this.canvas.height;
+      const scaleX = sx * density, scaleY = sy * density;
       entry.root.style.left = `${this.canvas.offsetLeft}px`;
       entry.root.style.top = `${this.canvas.offsetTop}px`;
-      entry.root.style.width = `${w}px`;
-      entry.root.style.height = `${h}px`;
-      entry.root.style.transform = `matrix(${m.a * sx},${m.b * sy},${m.c * sx},${m.d * sy},${m.e * sx},${m.f * sy})`;
+      entry.root.style.width = `${w / density}px`;
+      entry.root.style.height = `${h / density}px`;
+      entry.root.style.transform = `matrix(${m.a * scaleX},${m.b * scaleY},${m.c * scaleX},${m.d * scaleY},${m.e * sx},${m.f * sy})`;
       return true;
     }
   };
@@ -9703,6 +9711,7 @@ void main() {
   };
 
   // third_party/remote-compose-player/src/core/operations/utilities/easing/SpringStopEngine.ts
+  var MAX_STEPS = 1e3;
   var SpringStopEngine = class {
     constructor(parameters) {
       this.mDamping = 0.5;
@@ -9746,6 +9755,35 @@ void main() {
       this.mBoundaryMode = boundaryMode;
       this.mLastTime = 0;
     }
+    /**
+     * LOCAL (rc-players): at rest on [value], with the clock at [time]. A spring's first value is
+     * where it starts, not something it springs to from 0.
+     */
+    settleAt(value, time) {
+      this.mTargetPos = value;
+      this.mPos = value;
+      this.mV = 0;
+      this.mLastTime = time;
+    }
+    /**
+     * LOCAL (rc-players): move the target at [time]. A spring at rest asks for no frames, so its
+     * clock stopped with its last one; left there, the next step would cover the whole idle gap.
+     */
+    retarget(value, time) {
+      if (!this.isFinite()) {
+        this.settleAt(value, time);
+        return;
+      }
+      if (this.isStopped()) this.get(time);
+      this.mTargetPos = value;
+    }
+    /** LOCAL (rc-players): whether it needs another frame; one that is not finite never settles. */
+    isRunning() {
+      return !this.isStopped() && this.isFinite() && !Number.isNaN(this.mTargetPos);
+    }
+    isFinite() {
+      return Number.isFinite(this.mPos) && Number.isFinite(this.mV);
+    }
     getVelocity(_time) {
       return this.mV;
     }
@@ -9767,7 +9805,9 @@ void main() {
       if (dt <= 0) return;
       const k = this.mStiffness;
       const c = this.mDamping;
-      const overSample = Math.trunc(1 + 9 / (Math.sqrt(this.mStiffness / this.mMass) * dt * 4));
+      const perSecond = 36 * Math.sqrt(k / this.mMass);
+      dt = Math.min(dt, (MAX_STEPS - 1) / perSecond);
+      const overSample = Math.trunc(1 + perSecond * dt);
       dt /= overSample;
       for (let i = 0; i < overSample; i++) {
         const x = this.mPos - this.mTargetPos;
@@ -9840,6 +9880,7 @@ void main() {
       let valueChanged = v !== this.mLastCalculatedValue;
       if (valueChanged) {
         if (v !== this.mLastCalculatedValue) {
+          if (Number.isNaN(this.mLastCalculatedValue)) this.mSpring?.settleAt(v, context.getAnimationTime());
           this.mLastChange = context.getAnimationTime();
           this.mLastCalculatedValue = v;
         } else {
@@ -9854,7 +9895,7 @@ void main() {
         }
         this.mFloatAnimation.setTargetValue(v);
       } else if (valueChanged && this.mSpring) {
-        this.mSpring.setTargetValue(v);
+        this.mSpring.retarget(v, context.getAnimationTime());
       }
     }
     static isMathOperatorBits(b) {
@@ -9875,6 +9916,7 @@ void main() {
       if (!context.isAnimationEnabled() && (this.mFloatAnimation || this.mSpring)) {
         const target = this.evaluate(context);
         this.mLastCalculatedValue = this.mLastAnimatedValue = target;
+        this.mSpring?.settleAt(target, t);
         context.loadFloat(this.mId, target);
       } else if (this.mFloatAnimation) {
         if (Number.isNaN(this.mLastCalculatedValue)) {
@@ -9891,8 +9933,12 @@ void main() {
           context.needsRepaint();
         }
       } else if (this.mSpring) {
+        if (Number.isNaN(this.mLastCalculatedValue)) {
+          this.mLastCalculatedValue = this.evaluate(context);
+          this.mSpring.settleAt(this.mLastCalculatedValue, t);
+        }
         const lastComputedValue = this.mSpring.get(t);
-        if (lastComputedValue !== this.mLastAnimatedValue || Math.abs(this.mSpring.getTargetValue() - lastComputedValue) > 0.01) {
+        if (lastComputedValue !== this.mLastAnimatedValue || this.mSpring.isRunning()) {
           this.mLastAnimatedValue = lastComputedValue;
           context.loadFloat(this.mId, lastComputedValue);
           context.needsRepaint();
@@ -13060,6 +13106,7 @@ void main() {
       if (isNaNBits(this.mBottom)) context.listensTo(idFromBits(this.mBottom), this);
     }
     updateVariables(context) {
+      const before = [this.mLeftValue, this.mTopValue, this.mRightValue, this.mBottomValue];
       this.mLeftValue = isNaNBits(this.mLeft) ? context.getFloat(idFromBits(this.mLeft)) : intBitsToFloat2(this.mLeft);
       this.mTopValue = isNaNBits(this.mTop) ? context.getFloat(idFromBits(this.mTop)) : intBitsToFloat2(this.mTop);
       this.mRightValue = isNaNBits(this.mRight) ? context.getFloat(idFromBits(this.mRight)) : intBitsToFloat2(this.mRight);
@@ -13072,6 +13119,10 @@ void main() {
           this.mRightValue *= density;
           this.mBottomValue *= density;
         }
+      }
+      const after = [this.mLeftValue, this.mTopValue, this.mRightValue, this.mBottomValue];
+      if (after.some((value, side) => value !== before[side])) {
+        context.getDocument?.()?.invalidateMeasure();
       }
     }
     write(_buffer) {
@@ -33422,7 +33473,7 @@ ${inner}`;
         b.writeInt(value);
       }
       dim(16, 1, 1);
-      dim(67, 0, height(f));
+      dim(67, HeightModifier.EXACT_DP, height(f));
       op(214);
     });
     for (let i = 0; i < 3; i++) op(214);

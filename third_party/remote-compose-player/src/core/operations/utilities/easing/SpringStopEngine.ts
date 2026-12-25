@@ -2,6 +2,9 @@
 
 import { intBitsToFloat } from '../../Utils';
 
+/** The most steps one frame is worked out in. */
+const MAX_STEPS = 1000;
+
 export class SpringStopEngine {
     private mDamping = 0.5;
     private mStiffness = 0;
@@ -45,6 +48,34 @@ export class SpringStopEngine {
         this.mLastTime = 0;
     }
 
+    /**
+     * LOCAL (rc-players): at rest on [value], with the clock at [time]. A spring's first value is
+     * where it starts, not something it springs to from 0.
+     */
+    settleAt(value: number, time: number): void {
+        this.mTargetPos = value;
+        this.mPos = value;
+        this.mV = 0;
+        this.mLastTime = time;
+    }
+
+    /**
+     * LOCAL (rc-players): move the target at [time]. A spring at rest asks for no frames, so its
+     * clock stopped with its last one; left there, the next step would cover the whole idle gap.
+     */
+    retarget(value: number, time: number): void {
+        if (!this.isFinite()) { this.settleAt(value, time); return; }
+        if (this.isStopped()) this.get(time);
+        this.mTargetPos = value;
+    }
+
+    /** LOCAL (rc-players): whether it needs another frame; one that is not finite never settles. */
+    isRunning(): boolean {
+        return !this.isStopped() && this.isFinite() && !Number.isNaN(this.mTargetPos);
+    }
+
+    private isFinite(): boolean { return Number.isFinite(this.mPos) && Number.isFinite(this.mV); }
+
     getVelocity(_time?: number): number { return this.mV; }
 
     get(time: number): number {
@@ -67,7 +98,12 @@ export class SpringStopEngine {
         if (dt <= 0) return;
         const k = this.mStiffness;
         const c = this.mDamping;
-        const overSample = Math.trunc(1 + 9 / (Math.sqrt(this.mStiffness / this.mMass) * dt * 4));
+        // LOCAL (rc-players): more steps for a longer frame. Upstream divides 9 by the frame's
+        // length, so a long frame got one step and a stiff spring flew off instead of settling. A
+        // gap past the most steps (a page in the background) runs on for only that long.
+        const perSecond = 36 * Math.sqrt(k / this.mMass);
+        dt = Math.min(dt, (MAX_STEPS - 1) / perSecond);
+        const overSample = Math.trunc(1 + perSecond * dt);
         dt /= overSample;
 
         for (let i = 0; i < overSample; i++) {

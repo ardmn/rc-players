@@ -76,6 +76,8 @@ export class FloatExpression extends Operation implements VariableSupport {
         let valueChanged = (v !== this.mLastCalculatedValue);
         if (valueChanged) {
             if (v !== this.mLastCalculatedValue) {
+                // LOCAL (rc-players): a spring starts at rest on its first value, as Java's does.
+                if (Number.isNaN(this.mLastCalculatedValue)) this.mSpring?.settleAt(v, context.getAnimationTime());
                 this.mLastChange = context.getAnimationTime();
                 this.mLastCalculatedValue = v;
             } else {
@@ -90,7 +92,7 @@ export class FloatExpression extends Operation implements VariableSupport {
             }
             this.mFloatAnimation.setTargetValue(v);
         } else if (valueChanged && this.mSpring) {
-            this.mSpring.setTargetValue(v);
+            this.mSpring.retarget(v, context.getAnimationTime());
         }
     }
 
@@ -117,6 +119,7 @@ export class FloatExpression extends Operation implements VariableSupport {
             // drawn from a shared document does not start from the card drawn before it.
             const target = this.evaluate(context);
             this.mLastCalculatedValue = this.mLastAnimatedValue = target;
+            this.mSpring?.settleAt(target, t);
             context.loadFloat(this.mId, target);
         } else if (this.mFloatAnimation) {
             // Animated expression
@@ -136,9 +139,12 @@ export class FloatExpression extends Operation implements VariableSupport {
             }
         } else if (this.mSpring) {
             // Spring animation
+            if (Number.isNaN(this.mLastCalculatedValue)) {
+                this.mLastCalculatedValue = this.evaluate(context);
+                this.mSpring.settleAt(this.mLastCalculatedValue, t);
+            }
             const lastComputedValue = this.mSpring.get(t);
-            if (lastComputedValue !== this.mLastAnimatedValue
-                || Math.abs(this.mSpring.getTargetValue() - lastComputedValue) > 0.01) {
+            if (lastComputedValue !== this.mLastAnimatedValue || this.mSpring.isRunning()) {
                 this.mLastAnimatedValue = lastComputedValue;
                 context.loadFloat(this.mId, lastComputedValue);
                 context.needsRepaint();
