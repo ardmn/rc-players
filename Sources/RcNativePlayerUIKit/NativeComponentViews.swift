@@ -2040,8 +2040,7 @@
     ) -> UIFont {
       let weightValue = command.textWeight
       let size = max(command.textSize * scale, 1)
-      let weight = UIFont.Weight(
-        rawValue: NativeSystemFontWeight.rawValue(cssWeight: weightValue))
+      let weight = NativeSystemFontWeight.nearest(cssWeight: weightValue)
       let base = UIFont.systemFont(ofSize: size, weight: weight)
       var descriptor = base.fontDescriptor
       let familyName = command.textStyle.fontFamilyName

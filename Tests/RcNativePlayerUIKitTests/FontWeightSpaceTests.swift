@@ -15,29 +15,19 @@
     private typealias AppleFont = NSFont
   #endif
 
-  /// Apple's weight for each CSS weight the document can name.
-  private let namedWeights: [(css: Float, apple: AppleFont.Weight)] = [
-    (100, .ultraLight), (200, .thin), (300, .light), (400, .regular), (500, .medium),
-    (600, .semibold), (700, .bold), (800, .heavy), (900, .black),
+  /// Apple's name for each tested CSS weight: both ends of the 1...1000 range, the named weights,
+  /// the halves between them and their neighbours.
+  let namedWeightsOfCSSWeights: [(css: Float, apple: SystemFontWeight)] = [
+    (1, .ultraLight), (50, .ultraLight), (100, .ultraLight), (150, .thin), (200, .thin),
+    (250, .light), (300, .light), (350, .regular), (400, .regular), (449, .regular),
+    (450, .medium), (500, .medium), (550, .semibold), (600, .semibold), (625, .semibold),
+    (649, .semibold), (650, .bold), (675, .bold), (700, .bold), (750, .heavy), (800, .heavy),
+    (850, .black), (900, .black), (950, .black), (1000, .black),
   ]
 
-  /// Every named weight, the midpoints between them, and the ends of the 1...1000 range.
-  private let allWeights: [Float] = [
-    1, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900,
-    950, 1000,
-  ]
-
-  /// Apple's weight for `cssWeight`: linear between two named raw values, held at the ends.
-  private func appleWeight(_ cssWeight: Float) -> AppleFont.Weight {
-    let lightest = namedWeights[0]
-    let heaviest = namedWeights[namedWeights.count - 1]
-    if cssWeight <= lightest.css { return lightest.apple }
-    for (lower, upper) in zip(namedWeights, namedWeights.dropFirst()) where cssWeight <= upper.css {
-      let fraction = CGFloat((cssWeight - lower.css) / (upper.css - lower.css))
-      let span = upper.apple.rawValue - lower.apple.rawValue
-      return AppleFont.Weight(rawValue: lower.apple.rawValue + span * fraction)
-    }
-    return heaviest.apple
+  /// Apple's name for a tested CSS weight.
+  private func appleWeight(_ cssWeight: Float) throws -> AppleFont.Weight {
+    try #require(namedWeightsOfCSSWeights.first { $0.css == cssWeight }).apple
   }
 
   /// What tells one system face from another.
@@ -45,13 +35,18 @@
     let pointSize: CGFloat
     let weight: Double
     let isItalic: Bool
+    /// Differs between the system, serif, rounded and monospaced designs.
+    let familyName: String
 
-    var description: String { "\(pointSize) pt, weight \(weight), italic \(isItalic)" }
+    var description: String {
+      "\(familyName) \(pointSize) pt, weight \(weight), italic \(isItalic)"
+    }
 
-    init(pointSize: CGFloat, weight: Double, isItalic: Bool) {
+    init(pointSize: CGFloat, weight: Double, isItalic: Bool, familyName: String) {
       self.pointSize = pointSize
       self.weight = weight
       self.isItalic = isItalic
+      self.familyName = familyName
     }
 
     init(_ font: AppleFont) throws {
@@ -59,15 +54,45 @@
       let weight = try #require(traits[kCTFontWeightTrait] as? NSNumber)
       self.init(
         pointSize: font.pointSize, weight: weight.doubleValue,
-        isItalic: CTFontGetSymbolicTraits(font as CTFont).contains(.traitItalic))
+        isItalic: CTFontGetSymbolicTraits(font as CTFont).contains(.traitItalic),
+        familyName: CTFontCopyFamilyName(font as CTFont) as String)
     }
 
-    /// The face of Apple's system font of `size` at `cssWeight`.
-    static func system(size: CGFloat, cssWeight: Float, italic: Bool) throws -> Face {
-      let upright = try Face(AppleFont.systemFont(ofSize: size, weight: appleWeight(cssWeight)))
-      return Face(pointSize: size, weight: upright.weight, isItalic: italic)
-    }
+    #if canImport(UIKit)
+      /// The face of Apple's system font of `design` at `cssWeight`, scaled for Dynamic Type as
+      /// the player's label is.
+      static func system(
+        size: CGFloat, cssWeight: Float, italic: Bool,
+        design: UIFontDescriptor.SystemDesign = .default
+      ) throws -> Face {
+        let system = UIFont.systemFont(ofSize: size, weight: try appleWeight(cssWeight))
+        let descriptor = try #require(system.fontDescriptor.withDesign(design))
+        let designed = UIFont(descriptor: descriptor, size: size)
+        let upright = try Face(designed)
+        return Face(
+          pointSize: UIFontMetrics.default.scaledFont(for: designed).pointSize,
+          weight: upright.weight, isItalic: italic, familyName: upright.familyName)
+      }
+    #else
+      /// The face of Apple's system font of `size` at `cssWeight`.
+      static func system(size: CGFloat, cssWeight: Float, italic: Bool) throws -> Face {
+        let upright = try Face(
+          AppleFont.systemFont(ofSize: size, weight: try appleWeight(cssWeight)))
+        return Face(
+          pointSize: size, weight: upright.weight, isItalic: italic, familyName: upright.familyName)
+      }
+    #endif
   }
+
+  private let testedWeights = namedWeightsOfCSSWeights.map(\.css)
+
+  /// The point sizes of Apple's caption, body and large title text styles.
+  private let captionSize: Float = 11
+  private let bodySize: Float = 17
+  private let largeTitleSize: Float = 34
+
+  /// The weights a host's change goes from and to.
+  private let weightChange: (before: Float, after: Float) = (400, 600)
 
   /// A size and slant every weight is drawn in.
   struct FontWeightTextStyle: Sendable, CustomTestStringConvertible {
@@ -76,7 +101,7 @@
 
     var testDescription: String { "\(size) pt\(italic ? " italic" : "")" }
 
-    static let all = [Float(11), 17, 34].flatMap { size in
+    static let all = [captionSize, bodySize, largeTitleSize].flatMap { size in
       [false, true].map { FontWeightTextStyle(size: size, italic: $0) }
     }
   }
@@ -93,14 +118,22 @@
     private static let columnContentID = 31
     private static let noAnimation = -1
     private static let noFamily = -1
+    private static let familyID = 62
+    private static let playerWidthID = 63
     private static let oneLine = 1
 
-    static func textID(_ index: Int) -> Int { 100 + index }
-    static func boxID(_ index: Int) -> Int { 200 + index }
-    private static func boxContentID(_ index: Int) -> Int { 300 + index }
+    private static let firstTextID = 100
+    private static let firstBoxID = 200
+    private static let firstBoxContentID = 300
 
-    static func data(weights: [Float], style: FontWeightTextStyle) -> Data {
-      document(style: style, weightWords: weights.map { Int(Int32(bitPattern: $0.bitPattern)) })
+    static func textID(_ index: Int) -> Int { firstTextID + index }
+    static func boxID(_ index: Int) -> Int { firstBoxID + index }
+    private static func boxContentID(_ index: Int) -> Int { firstBoxContentID + index }
+
+    /// - Parameter family: the font family every text names, or nil to name none.
+    static func data(weights: [Float], style: FontWeightTextStyle, family: String? = nil) -> Data {
+      let words = weights.map { Int(Int32(bitPattern: $0.bitPattern)) }
+      return document(style: style, weightWords: words, family: family)
     }
 
     /// One text whose weight is the float a host names `weightName`, `initial` until then.
@@ -111,16 +144,27 @@
       }
     }
 
+    /// One text whose weight is the player's width.
+    static func dataWithPlayerWidthAsWeight(style: FontWeightTextStyle) -> Data {
+      document(style: style, weightWords: [NativeTestWire.reference(playerWidthID)]) { wire in
+        wire.u8(NativeSwiftWireOpcode.componentValue)
+          .int(NativeTestWire.ComponentValueType.width).int(NativeTestWire.rootComponentID)
+          .int(playerWidthID)
+      }
+    }
+
     private static func document(
-      style: FontWeightTextStyle, weightWords: [Int], variables: (NativeTestWire) -> Void = { _ in }
+      style: FontWeightTextStyle, weightWords: [Int], family: String? = nil,
+      variables: (NativeTestWire) -> Void = { _ in }
     ) -> Data {
       typealias Op = NativeSwiftWireOpcode
       let slant = style.italic ? NativeSwiftFontStyle.italic : NativeSwiftFontStyle.normal
       let wire = NativeTestWire()
       wire.header(width: side, height: side)
       wire.u8(Op.dataText).int(stringID).utf8(sample)
+      if let family { wire.u8(Op.dataText).int(familyID).utf8(family) }
       variables(wire)
-      wire.u8(Op.layoutRoot).int(1)
+      wire.u8(Op.layoutRoot).int(NativeTestWire.rootComponentID)
       wire.u8(Op.layoutColumn).int(columnID).int(noAnimation)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).float(0)
       wire.u8(Op.layoutContent).int(columnContentID)
@@ -130,7 +174,7 @@
         wire.u8(Op.layoutContent).int(boxContentID(index))
         wire.u8(Op.layoutText).int(textID(index)).int(noAnimation).int(stringID)
           .int(NativeTestDocuments.opaqueBlack).float(style.size).int(slant).int(weightWord)
-          .int(noFamily).int(NativeSwiftTextAlignment.left.rawValue)
+          .int(family == nil ? noFamily : familyID).int(NativeSwiftTextAlignment.left.rawValue)
           .int(NativeSwiftTextOverflow.clip).int(oneLine)
         // Closes the text, the box's content and the box.
         for _ in 0..<3 { wire.u8(Op.containerEnd) }
@@ -164,9 +208,9 @@
 
       @Test(arguments: FontWeightTextStyle.all)
       func aTextIsDrawnInApplesSystemFontOfItsWeight(style: FontWeightTextStyle) throws {
-        let view = try player(WeightDocument.data(weights: allWeights, style: style))
+        let view = try player(WeightDocument.data(weights: testedWeights, style: style))
 
-        for (index, weight) in allWeights.enumerated() {
+        for (index, weight) in testedWeights.enumerated() {
           let expected = try Face.system(
             size: CGFloat(style.size), cssWeight: weight, italic: style.italic)
           let drawn = try drawnFace(at: index, in: view)
@@ -176,10 +220,11 @@
 
       @Test(arguments: FontWeightTextStyle.all)
       func aBoxHugsItsTextAsWideAsApplesFontOfThatWeight(style: FontWeightTextStyle) throws {
-        let view = try player(WeightDocument.data(weights: allWeights, style: style))
+        let view = try player(WeightDocument.data(weights: testedWeights, style: style))
 
-        for (index, weight) in allWeights.enumerated() {
-          let upright = NSFont.systemFont(ofSize: CGFloat(style.size), weight: appleWeight(weight))
+        for (index, weight) in testedWeights.enumerated() {
+          let upright = NSFont.systemFont(
+            ofSize: CGFloat(style.size), weight: try appleWeight(weight))
           let font =
             style.italic
             ? NSFontManager.shared.convert(upright, toHaveTrait: .italicFontMask) : upright
@@ -191,34 +236,67 @@
         }
       }
 
-      @Test func aSecondDocumentThatChangesOnlyTheWeightChangesTheLabelsFont() throws {
-        let style = FontWeightTextStyle(size: 17, italic: false)
-        let (before, after): (Float, Float) = (400, 600)
-        let adapter = RemoteComposeNativePlayerRepresentable(
-          data: WeightDocument.data(weights: [before], style: style), executionLimits: .init())
-        let host = NativeMacRepresentableHost()
-        host.frame = NSRect(x: 0, y: 0, width: WeightDocument.side, height: WeightDocument.side)
-        host.load(
-          data: adapter.data, policy: adapter.compatibilityPolicy,
-          executionLimits: adapter.executionLimits)
-        host.layoutSubtreeIfNeeded()
+      /// The AppKit player takes no host writes, so the document's weight follows its width.
+      @Test func aWeightThatChangesInsideTheDocumentChangesTheSameLabelsFont() throws {
+        let style = FontWeightTextStyle(size: bodySize, italic: false)
+        let view = try NativeAppKitWindowController.makeView(
+          data: WeightDocument.dataWithPlayerWidthAsWeight(style: style))
+        layOut(view, width: CGFloat(weightChange.before))
+        let shown = try label(at: 0, in: view)
         try #require(
-          try drawnFace(at: 0, in: host)
-            == Face.system(size: CGFloat(style.size), cssWeight: before, italic: false))
+          try drawnFace(at: 0, in: view)
+            == Face.system(size: CGFloat(style.size), cssWeight: weightChange.before, italic: false)
+        )
 
-        host.load(
-          data: WeightDocument.data(weights: [after], style: style),
-          policy: adapter.compatibilityPolicy, executionLimits: adapter.executionLimits)
-        host.layoutSubtreeIfNeeded()
+        layOut(view, width: CGFloat(weightChange.after))
 
-        let expected = try Face.system(size: CGFloat(style.size), cssWeight: after, italic: false)
-        #expect(try drawnFace(at: 0, in: host) == expected)
+        let expected = try Face.system(
+          size: CGFloat(style.size), cssWeight: weightChange.after, italic: false)
+        #expect(try label(at: 0, in: view) === shown)
+        #expect(try drawnFace(at: 0, in: view) == expected)
+      }
+
+      /// Lays the player out at `width`, then once more for the pass that reads that width.
+      private func layOut(_ view: NSView, width: CGFloat) {
+        view.frame = NSRect(x: 0, y: 0, width: width, height: CGFloat(WeightDocument.side))
+        for _ in 0..<2 {
+          view.needsLayout = true
+          view.layoutSubtreeIfNeeded()
+        }
       }
     }
   #endif
 
   #if canImport(UIKit)
+    /// A font family as a document names it, and the system design Apple draws it with.
+    struct FontWeightFamily: Sendable, CustomTestStringConvertible {
+      let name: String?
+      let design: UIFontDescriptor.SystemDesign
+
+      var testDescription: String { name ?? "no family" }
+      /// SF Rounded ships no italic face, so its italic text stays upright.
+      var hasItalicFace: Bool { design != .rounded }
+      /// UIKit gives the regular face for these designs' medium italic when the italic trait is
+      /// applied after the design.
+      var losesMediumWeightWhenSlanted: Bool { design == .serif || design == .monospaced }
+
+      static let all = [
+        FontWeightFamily(name: nil, design: .default),
+        FontWeightFamily(name: "serif", design: .serif),
+        FontWeightFamily(name: "apple:rounded", design: .rounded),
+        FontWeightFamily(name: "monospace", design: .monospaced),
+      ]
+    }
+
+    /// Every named weight, and four of the halves between names.
+    private let weightsDrawnInEachFamily: [Float] = [
+      100, 200, 300, 400, 450, 500, 550, 600, 700, 750, 800, 850, 900,
+    ]
+
     @MainActor @Suite(.serialized) struct FontWeightSpaceTests {
+      /// Layout rounds a text's width up to a whole point.
+      private static let widthTolerance: CGFloat = 1
+
       private func openedPlayer(_ data: Data) async throws -> RemoteComposeNativePlayerView {
         let view = RemoteComposeNativePlayerView(
           data: data, resourceResolver: nil, onError: { Issue.record("\($0)") })
@@ -230,21 +308,19 @@
         return view
       }
 
+      private func viewAndDescendants(of view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { viewAndDescendants(of: $0) }
+      }
+
       private func drawnFace(in view: UIView) throws -> Face {
-        var pending: [UIView] = [view]
-        while !pending.isEmpty {
-          let next = pending.removeFirst()
-          if let label = next as? UILabel, label.text == WeightDocument.sample {
-            return try Face(label.font)
-          }
-          pending.append(contentsOf: next.subviews)
-        }
-        return try #require(nil as Face?, "no label shows the text")
+        let label = viewAndDescendants(of: view).lazy.compactMap { $0 as? UILabel }
+          .first { $0.text == WeightDocument.sample }
+        return try Face(try #require(label, "no label shows the text").font)
       }
 
       @Test(arguments: FontWeightTextStyle.all)
       func aTextIsDrawnInApplesSystemFontOfItsWeight(style: FontWeightTextStyle) async throws {
-        for weight in allWeights {
+        for weight in testedWeights {
           let view = try await openedPlayer(
             WeightDocument.data(weights: [weight], style: style))
 
@@ -255,18 +331,55 @@
         }
       }
 
-      @Test func aHostThatChangesOnlyTheWeightChangesTheLabelsFont() async throws {
-        let style = FontWeightTextStyle(size: 17, italic: false)
-        let (before, after): (Float, Float) = (400, 600)
-        let view = try await openedPlayer(
-          WeightDocument.data(namedWeight: before, style: style))
+      @Test(arguments: FontWeightFamily.all, [false, true])
+      func aFamilyKeepsItsDesignAtEveryWeight(family: FontWeightFamily, italic: Bool) async throws {
+        let style = FontWeightTextStyle(size: bodySize, italic: italic)
 
-        #expect(await view.submit(.float(after), for: WeightDocument.weightName) == .accepted)
+        for weight in weightsDrawnInEachFamily {
+          let view = try await openedPlayer(
+            WeightDocument.data(weights: [weight], style: style, family: family.name))
+
+          let expected = try Face.system(
+            size: CGFloat(style.size), cssWeight: weight, italic: italic && family.hasItalicFace,
+            design: family.design)
+          let drawn = try drawnFace(in: view)
+          let isMedium = try appleWeight(weight) == .medium
+          withKnownIssue("A medium italic is drawn regular") {
+            #expect(drawn == expected, "weight \(weight)")
+          } when: {
+            italic && isMedium && family.losesMediumWeightWhenSlanted
+          }
+        }
+      }
+
+      @Test func aHostThatChangesOnlyTheWeightChangesTheLabelsFontAndItsBoxsWidth() async throws {
+        let style = FontWeightTextStyle(size: bodySize, italic: false)
+        let view = try await openedPlayer(
+          WeightDocument.data(namedWeight: weightChange.before, style: style))
+
+        #expect(
+          await view.submit(.float(weightChange.after), for: WeightDocument.weightName) == .accepted
+        )
         try await waitUntil("the write is drawn", within: 120) { !view.isBusy }
         view.layoutIfNeeded()
 
-        let expected = try Face.system(size: CGFloat(style.size), cssWeight: after, italic: false)
+        let expected = try Face.system(
+          size: CGFloat(style.size), cssWeight: weightChange.after, italic: false)
         #expect(try drawnFace(in: view) == expected)
+
+        let font = UIFontMetrics.default.scaledFont(
+          for: .systemFont(
+            ofSize: CGFloat(style.size), weight: try appleWeight(weightChange.after)))
+        // The document's letter spacing is zero, which the player states as an explicit kern.
+        let textWidth = (WeightDocument.sample as NSString)
+          .size(withAttributes: [.font: font, .kern: 0]).width
+        let identifier = nativeComponentAccessibilityIdentifier(
+          componentID: WeightDocument.boxID(0))
+        let box = try #require(
+          viewAndDescendants(of: view).first { $0.accessibilityIdentifier == identifier })
+        #expect(
+          abs(box.frame.width - textWidth) <= Self.widthTolerance,
+          "box \(box.frame.width), Apple's text \(textWidth)")
       }
     }
   #endif
