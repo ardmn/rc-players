@@ -8,7 +8,9 @@ import Testing
   /// What stands in the frame, between two squares.
   enum Member: CaseIterable {
     case square, rowEndingInSpacer, rowOfASpacer, emptyRow, columnOfASpacer, canvas, roundedSquare
-    case button, buttonOfAnEmptyLabel, buttonOfAnAlignedSquare, buttonOfAnEmptyRowAndASquare
+    case scrollViewOfASpacer, scrolledColumn
+    case button, buttonOfAnEmptyLabel, buttonOfAnEmptyRow, buttonOfAnAlignedSquare,
+      buttonOfAnEmptyRowAndASquare
     case hiddenSquare, goneSquare, squareShownWhilePlaying
 
     @RemoteViewBuilder var view: some RemoteView {
@@ -28,7 +30,10 @@ import Testing
         RemoteCanvas { context, size in context.fill(.rect(size.bounds), with: .black) }
       case .roundedSquare: square.background(.black, in: .roundedRectangle(cornerRadius: 2))
       case .button: RemoteButton(action: .host(id: 1)) { square }
-      case .buttonOfAnEmptyLabel: RemoteButton(action: .host(id: 1)) { RemoteHStack {} }
+      case .scrollViewOfASpacer: RemoteScrollView(.horizontal) { RemoteSpacer() }
+      case .scrolledColumn: RemoteScrollView { square }
+      case .buttonOfAnEmptyLabel: RemoteButton(action: .host(id: 1)) {}
+      case .buttonOfAnEmptyRow: RemoteButton(action: .host(id: 1)) { RemoteHStack {} }
       case .buttonOfAnAlignedSquare:
         RemoteButton(action: .host(id: 1)) { square.frame(width: 30, alignment: .leading) }
       case .buttonOfAnEmptyRowAndASquare:

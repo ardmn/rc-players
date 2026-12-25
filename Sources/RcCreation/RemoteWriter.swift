@@ -662,10 +662,12 @@ package final class RemoteWriter {
       startingAt: bodyIndex)
   }
 
-  /// `modifiers` without those of the button whose label is being written; none in the box of an
-  /// aligned frame, which applies them itself.
+  /// `modifiers` without those of the button whose label is being written. In the box of an aligned
+  /// frame, which applies them itself, only the scroll: a scroll view adds it inside its frames.
   private func childModifiers(_ modifiers: [RemoteModifierElement]) -> [RemoteModifierElement] {
-    if parents.last?.isAlignedFrame == true { return [] }
+    if parents.last?.isAlignedFrame == true {
+      return modifiers.filter { if case .scroll = $0 { true } else { false } }
+    }
     return Array(modifiers.dropFirst(parents.last?.buttonModifiers ?? 0))
   }
 
