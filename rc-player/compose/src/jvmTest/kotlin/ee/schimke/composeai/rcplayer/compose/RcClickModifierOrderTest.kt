@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onRoot
@@ -29,7 +30,10 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
@@ -39,8 +43,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
+import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
+import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.math.abs
@@ -225,7 +231,7 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aTouchDownObserverNeverStopsTheClicksAfterIt() {
+  fun aTouchDownBeforeTheClicksLeavesItsRingToTheFirstClick() {
     val chain =
       listOf(
         listOf(RcTouchDownModifier, RcHostAction(FIRST_HANDLER), END),
@@ -237,7 +243,119 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
     assertEquals(hostActions(FIRST_HANDLER, THIRD_HANDLER), tapAt(BOX_CENTER, chain), "inner")
     assertEquals(hostActions(FIRST_HANDLER, SECOND_HANDLER), tapAt(MIDDLE_RING, chain), "middle")
-    assertEquals(hostActions(FIRST_HANDLER), tapAt(RING, chain), "ring")
+    assertEquals(hostActions(FIRST_HANDLER, SECOND_HANDLER), tapAt(RING, chain), "ring")
+  }
+
+  @Test
+  fun aRoundedClipBetweenTwoClicksLeavesItsCornerToTheInnerClick() {
+    // AndroidX tests the rectangle: ComponentModifiers.resolveInteractiveLocalCoords, 6640f95471fa.
+    val radius = RcFloatWord.literal(CORNER_RADIUS)
+    val chain =
+      listOf(
+        click(FIRST_HANDLER),
+        listOf(RcRoundedClipRectModifier(radius, radius, radius, radius)),
+        padding(CLIPPED_INSET),
+        click(SECOND_HANDLER),
+      )
+
+    assertEquals(hostActions(SECOND_HANDLER), tapAt(CLIPPED_CORNER, chain), "corner")
+    assertEquals(hostActions(SECOND_HANDLER), tapAt(BOX_CENTER, chain), "centre")
+  }
+
+  @Test
+  fun anInnerClickDrawnOutsideTheFirstOneLeavesThePressToTheSiblingBelow() {
+    val offset =
+      listOf<RcOperation>(RcOffsetModifier(RcFloatWord.literal(OFFSET_X), RcFloatWord.literal(0f)))
+    val document = overClickableSibling(listOf(click(FIRST_HANDLER), offset, click(SECOND_HANDLER)))
+
+    val events = playDocument(document) { tap(PAST_THE_OUTER_BOX) }
+
+    assertEquals(hostActions(THIRD_HANDLER), events)
+  }
+
+  @Test
+  fun aRowAndAColumnWithDirectChildrenRunOneClickWhenFlattened() {
+    val spacing = RcFloatWord.literal(0f)
+    val layouts =
+      listOf(
+        RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, spacing),
+        RcColumnLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, spacing),
+      )
+
+    for (layout in layouts) {
+      val document = withDirectChild(layout, listOf(click(FIRST_HANDLER), click(SECOND_HANDLER)))
+
+      val events = playDocument(document, flatten = true) { tap(BOX_CENTER) }
+
+      assertEquals(hostActions(SECOND_HANDLER), events, "$layout")
+    }
+  }
+
+  @Test
+  fun aSecondFingerDoesNotChangeTheChosenClick() {
+    val chain = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
+    val gestures =
+      listOf<Triple<String, Int, TouchInjectionScope.() -> Unit>>(
+        Triple("second moves out", SECOND_HANDLER) {
+          down(0, BOX_CENTER)
+          down(1, BOX_CENTER)
+          moveTo(1, RING)
+          up(1)
+          up(0)
+        },
+        Triple("second presses in the ring", SECOND_HANDLER) {
+          down(0, BOX_CENTER)
+          down(1, RING)
+          up(1)
+          up(0)
+        },
+        Triple("second presses in the inner click", FIRST_HANDLER) {
+          down(0, RING)
+          down(1, BOX_CENTER)
+          up(1)
+          up(0)
+        },
+      )
+
+    for ((name, expected, gesture) in gestures) {
+      val events = play(chain) { onRoot().performTouchInput(gesture) }
+
+      assertEquals(hostActions(expected), events, name)
+    }
+  }
+
+  @Test
+  fun aBoxThatMovesFromUnderARestingFingerStillClicks() {
+    val shift = RcFloatWord(NAN_VARIABLE_BITS or SHIFT_ID)
+    val moveOnTouchDown =
+      listOf(
+        RcTouchDownModifier,
+        RcValueFloatChangeAction(SHIFT_ID, RcFloatWord.literal(FAR_SHIFT)),
+        END,
+      )
+    val offset = listOf<RcOperation>(RcOffsetModifier(shift, RcFloatWord.literal(0f)))
+    val chain = listOf(moveOnTouchDown, click(FIRST_HANDLER), offset, click(SECOND_HANDLER))
+    val document =
+      document(listOf(chain), data = listOf(RcFloatConstant(SHIFT_ID, RcFloatWord.literal(0f))))
+
+    val events =
+      playDocument(document) {
+        pressDown(NEAR_LEFT_EDGE)
+        waitForIdle()
+        release()
+      }
+
+    assertEquals(hostActions(SECOND_HANDLER), events)
+  }
+
+  @Test
+  fun aPressJustOutsideASmallComponentRunsTheClickNearestToIt() {
+    val document =
+      document(listOf(listOf(click(FIRST_HANDLER), click(SECOND_HANDLER))), boxSide = SMALL_SIDE)
+
+    val events = playDocument(document) { tap(JUST_OUTSIDE_SMALL_COMPONENT) }
+
+    assertEquals(hostActions(SECOND_HANDLER), events)
   }
 
   @Test
@@ -573,6 +691,34 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     )
   }
 
+  /** A box carrying [chain] over a clickable box twice its size that sends [THIRD_HANDLER]. */
+  private fun overClickableSibling(chain: List<List<RcOperation>>): RcDocument {
+    val stack = listOf<RcOperation>(RcBoxLayout(STACK_ID, NO_ANIMATION, START, TOP))
+    val sibling =
+      listOf(RcBoxLayout(SIBLING_BOX_ID, NO_ANIMATION, START, TOP)) +
+        blackBox(SCENE) +
+        click(THIRD_HANDLER) +
+        END
+    val top =
+      listOf(RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP)) +
+        blackBox() +
+        chain.flatten() +
+        END
+    return documentOf(stack + RcLayoutContent(STACK_ID + 1) + sibling + top + END + END)
+  }
+
+  /** A [layout] carrying [chain] whose child is written with no content component. */
+  private fun withDirectChild(layout: RcOperation, chain: List<List<RcOperation>>): RcDocument =
+    documentOf(
+      listOf(layout) +
+        blackBox() +
+        chain.flatten() +
+        RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+        blackBox(CHILD_SIDE) +
+        END +
+        END,
+    )
+
   private companion object {
     const val RIPPLE_FRAME_MILLIS = 48L
     const val RIPPLE_TOLERANCE_PX = 2.0
@@ -586,6 +732,28 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
     /** 10 px left of the small click's box: inside that margin. */
     val JUST_OUTSIDE_SMALL_CLICK = Offset(x = 30f, y = BOX_SIDE / 2)
+
+    const val CORNER_RADIUS = 40f
+    const val CLIPPED_INSET = 5f
+
+    /** Inside the inner rectangle, 45 px from the corner circle's centre: outside the clip. */
+    val CLIPPED_CORNER = Offset(8f, 8f)
+
+    const val CONTAINER_ID = 13
+    const val CHILD_ID = 14
+    const val CHILD_SIDE = 20f
+
+    /** A float word with this NaN payload and an id reads the float variable of that id. */
+    const val NAN_VARIABLE_BITS = 0x7fc00000
+    const val SHIFT_ID = 40
+
+    /** Moves the inner box from under [NEAR_LEFT_EDGE]. */
+    const val FAR_SHIFT = 60f
+    val NEAR_LEFT_EDGE = Offset(x = 2f, y = BOX_SIDE / 2)
+
+    /** A component smaller than the 48 dp touch target, and a press 3 px to its right. */
+    const val SMALL_SIDE = 20f
+    val JUST_OUTSIDE_SMALL_COMPONENT = Offset(x = 23f, y = 10f)
 
     /** 10 px right of the outer box, inside an inner box moved by [OFFSET_X]. */
     val PAST_THE_OUTER_BOX = Offset(x = 110f, y = BOX_SIDE / 2)

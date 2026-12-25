@@ -219,10 +219,10 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aTapOutsideEveryClickRunsOnlyTheTouchDown() {
+  fun aTapOutsideEveryClickBoxRunsTheTouchDownAndTheOuterClick() {
     val events = tapAt(at(TOUCH_DOWN_ONLY), TOUCH_DOWN_CHAIN)
 
-    assertEquals(hostActions(THIRD_HANDLER), events)
+    assertEquals(hostActions(THIRD_HANDLER, FIRST_HANDLER), events)
   }
 
   @Test

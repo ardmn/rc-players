@@ -4555,17 +4555,7 @@ private fun Modifier.applyComponentModifiers(
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
     } else if (modifiers.clicks.isNotEmpty()) {
       if (pressedClick != null) {
-        // A touch action written before the clicks moves the `clickable` outside all of them.
-        val clickAtClickable =
-          nestedClicks.first().takeIf { it.position == modifiers.pressHandlerPosition }
-        handled =
-          handled.then(
-            RcClickRegionElement(
-              block = clickAtClickable,
-              pressed = pressedClick,
-              isClickable = true,
-            ),
-          )
+        handled = handled.then(RcPressedClickElement(nestedClicks, pressedClick))
       }
       handled =
         handled.clickable(interactionSource = pressInteractions, indication = null) {
@@ -4579,17 +4569,15 @@ private fun Modifier.applyComponentModifiers(
     return handled
   }
 
-  /** Marks the box of each of [nestedClicks] written at [position], for the one `clickable`. */
-  fun applyNestedClicksAt(position: Int) {
+  // The first click's box is the `clickable`'s.
+  var nestedClicksPlaced = 1
+
+  /** Reports the box of each inner one of [nestedClicks] written at [position]. */
+  fun placeNestedClicksAt(position: Int) {
     if (clicksDeclined || pressedClick == null) return
-    nestedClicks.forEachIndexed { index, click ->
-      // The first click's box is already marked where the `clickable` is.
-      val isMarkedAtClickable = index == 0 && position == modifiers.pressHandlerPosition
-      if (click.position == position && !isMarkedAtClickable) {
-        val region =
-          RcClickRegionElement(block = click, pressed = pressedClick, isClickable = false)
-        result = result.then(region)
-      }
+    while (nestedClicks.getOrNull(nestedClicksPlaced)?.position == position) {
+      val index = nestedClicksPlaced++
+      result = result.onPlaced { pressedClick.place(index, box = it) }
     }
   }
 
@@ -4635,7 +4623,7 @@ private fun Modifier.applyComponentModifiers(
     if (modifiers.pressHandlerPosition == operationIndex) {
       result = applyPressHandlers(applyPendingGraphicsLayer(result))
     }
-    applyNestedClicksAt(operationIndex)
+    placeNestedClicksAt(operationIndex)
     val operation = modifiers.ordered[operationIndex]
     if (operation is RcPaddingModifier && modifiers.pressHandlerPosition != null) {
       // The layer goes on outside the component's first padding when it has handlers, where it
@@ -4748,7 +4736,7 @@ private fun Modifier.applyComponentModifiers(
   ) {
     result = applyPressHandlers(applyPendingGraphicsLayer(result))
   }
-  applyNestedClicksAt(modifiers.ordered.size)
+  placeNestedClicksAt(modifiers.ordered.size)
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }

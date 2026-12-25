@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -22,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
-import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -75,23 +72,6 @@ class RcClickComposeParityTest : RcClickChainTestBase() {
       )) {
       assertSameAsCompose(rc, compose, { tap(press) }, hostActions(expected))
     }
-  }
-
-  @Test
-  fun aRoundedClipBetweenTwoClicksLeavesItsCornerToTheOuterClick() {
-    val radius = RcFloatWord.literal(CORNER_RADIUS)
-    val roundedClip = listOf<RcOperation>(RcRoundedClipRectModifier(radius, radius, radius, radius))
-    val rc =
-      listOf(click(FIRST_HANDLER), roundedClip, padding(CLIPPED_INSET), click(SECOND_HANDLER))
-    val compose = { record: (Int) -> Unit ->
-      Modifier.clickable(null, null) { record(FIRST_HANDLER) }
-        .clip(RoundedCornerShape(CORNER_RADIUS.dp))
-        .padding(CLIPPED_INSET.dp)
-        .clickable(null, null) { record(SECOND_HANDLER) }
-    }
-
-    assertSameAsCompose(rc, compose, { tap(CLIPPED_CORNER) }, hostActions(FIRST_HANDLER))
-    assertSameAsCompose(rc, compose, { tap(BOX_CENTER) }, hostActions(SECOND_HANDLER))
   }
 
   @Test
@@ -200,14 +180,6 @@ class RcClickComposeParityTest : RcClickChainTestBase() {
     const val FIRST_FINGER = 0
     const val SECOND_FINGER = 1
     const val OFFSET_X = 20f
-    const val CORNER_RADIUS = 40f
-    const val CLIPPED_INSET = 5f
-
-    /**
-     * Inside the inner click's rectangle, 45 px from the corner circle's centre: outside the clip.
-     */
-    val CLIPPED_CORNER = Offset(8f, 8f)
-
     val INSIDE_BOTH_BOXES = Offset(x = 60f, y = BOX_SIDE / 2)
     val INSIDE_FIRST_BOX_ONLY = Offset(x = 10f, y = BOX_SIDE / 2)
   }

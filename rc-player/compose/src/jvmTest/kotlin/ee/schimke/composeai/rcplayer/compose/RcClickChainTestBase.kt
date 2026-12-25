@@ -61,6 +61,15 @@ abstract class RcClickChainTestBase {
     flatten: Boolean = false,
     manualClock: Boolean = false,
     gesture: SkikoComposeUiTest.() -> Unit,
+  ): List<RcPlayerEvent> =
+    playDocument(document(componentChains = listOf(chain)), flatten, manualClock, gesture)
+
+  /** [play] on a whole [document]. */
+  protected fun playDocument(
+    document: RcDocument,
+    flatten: Boolean = false,
+    manualClock: Boolean = false,
+    gesture: SkikoComposeUiTest.() -> Unit,
   ): List<RcPlayerEvent> {
     val events = mutableListOf<RcPlayerEvent>()
     runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
@@ -70,7 +79,7 @@ abstract class RcClickChainTestBase {
           LocalRcFlattenLayout provides flatten,
           LocalRcDeferLayoutAnimations provides flatten,
         ) {
-          RcComposePlayer(document(componentChains = listOf(chain)), onEvent = events::add)
+          RcComposePlayer(document, onEvent = events::add)
         }
       }
       waitForIdle()
