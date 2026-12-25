@@ -86,7 +86,7 @@ public enum RemoteLineJoin: Hashable, Sendable {
 public struct RemoteDrawShape: Hashable, Sendable {
   enum Kind: Hashable, Sendable {
     case rect(RemoteRect)
-    case roundedRect(RemoteRect, cornerRadius: Double)
+    case roundedRect(RemoteRect, cornerRadius: RemoteFloat)
     case ellipse(RemoteRect)
     case circle(center: RemotePoint, radius: RemoteFloat)
     case line(from: RemotePoint, to: RemotePoint)
@@ -101,7 +101,7 @@ public struct RemoteDrawShape: Hashable, Sendable {
   }
 
   public static func roundedRect(_ rect: RemoteRect, cornerRadius: Double) -> RemoteDrawShape {
-    RemoteDrawShape(kind: .roundedRect(rect, cornerRadius: cornerRadius))
+    RemoteDrawShape(kind: .roundedRect(rect, cornerRadius: RemoteFloat(cornerRadius)))
   }
 
   public static func ellipse(in rect: RemoteRect) -> RemoteDrawShape {

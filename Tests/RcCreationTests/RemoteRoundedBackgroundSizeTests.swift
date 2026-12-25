@@ -361,7 +361,7 @@ import Testing
     [roundRect[0], roundRect[1], roundRect[4], roundRect[5]]
   }
 
-  private static var shape: RemoteShape {
+  private static var shape: RemoteRoundedRectangle {
     .roundedRectangle(cornerRadius: Double(cornerRadius))
   }
 

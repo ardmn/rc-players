@@ -109,6 +109,7 @@ name.
 | Environment | `RemoteEnvironmentKey`, `RemoteEnvironmentValues`, `environment(_:_:)`, `RemoteEnvironmentReader`, `tint` | nothing: read while writing |
 | Images and paths | `RemoteImage` (a view), `RemotePath` (SVG path data) that a canvas fills or strokes | `BitmapData`, `PathData`, draw ops |
 | Drawing | `RemoteCanvas { context, size in … }` with `fill` and `stroke` of rects, rounded rects, ellipses, circles and lines | `CanvasLayout`, `CanvasContent`, `ComponentValue`, `PaintData`, draw ops |
+| Shapes | `RemoteRectangle`, `RemoteRoundedRectangle(cornerRadius:)`, `RemoteCircle`, `RemoteCapsule` as views, with `fill(_:)`; your own as a `RemoteShape` | `CanvasLayout`, `DrawRect`, `DrawRoundRect`, `DrawCircle` |
 | Colour | `RemoteColorValue` (literal), `RemoteColor.fixed`, `.adaptive(light:dark:)`, `.variable`; the hierarchical `.primary`, `.secondary`, `.tertiary`, `.quaternary`; a colour is also a view | `ColorTheme`, `ColorConstant`, `NamedVariable`; for a variable foreground dimmed, `ColorAttribute` and `ColorExpression` |
 | Modifiers | `frame`, `flexWeight`, `padding`, `offset`, `zIndex`, `background`, `clipShape`, `border`, `visibility`, `hidden`, `visible(if:)`, `onTapGesture`; `RemoteButton`; your own with `RemoteViewModifier` and `modifier(_:)` | the matching modifier ops; a rounded `background` as `DrawContentOperation` + `CanvasOperations` |
 | Accessibility | `accessibilityLabel`, `accessibilityValue`, `accessibilityRole`, `accessibilityElement(children:)` | one `CoreSemantics` per view |
@@ -118,6 +119,38 @@ name.
 | Expressions | `+ - * /`, `min`, `max`, `magnitude`, `clamped(to:)` on `RemoteFloat` and on `Double` variables | one `FloatExpression` per expression, in reverse-Polish order |
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
+
+What differs from SwiftUI's shapes today:
+
+- A padding on a filled shape is ignored by the AppKit player.
+- A `.frame` around a `.frame` stretches the shape to the outer one.
+- A shape without a frame along a stack's axis takes the whole length and leaves none for the
+  views after it.
+- A circle or a capsule without a frame on an axis takes all the space offered on that axis. A
+  circle centres itself in it, where SwiftUI's takes a square.
+- On a scroll view's axis, no shape is drawn without a frame.
+- A background rounded rectangle whose radius is over half its shorter side has
+  elliptical corners on the AppKit player.
+- `background(_:in:)` takes no capsule or circle yet.
+
+## Moving from the `RemoteShape` enum
+
+`RemoteShape` is now a protocol, as SwiftUI's `Shape`. `.background(color, in: .roundedRectangle(…))`
+and `.clipShape(…)` read as before; code that named the enum changes:
+
+- A stored value is `RemoteRoundedRectangle(cornerRadius: 8)`, not `RemoteShape.roundedRectangle(…)`.
+- A choice between a rectangle and a rounded one is two branches. A radius of 0 in place of the
+  rectangle loses the clip on the UIKit player.
+
+  ```swift
+  if isRound {
+    content.clipShape(.roundedRectangle(cornerRadius: 8))
+  } else {
+    content.clipShape(.rectangle)
+  }
+  ```
+
+- A helper that takes corners takes `RemoteUnevenRoundedRectangle`.
 
 ## Decisions
 
