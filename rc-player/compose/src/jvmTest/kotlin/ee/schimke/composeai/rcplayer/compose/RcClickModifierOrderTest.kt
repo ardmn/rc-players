@@ -1,6 +1,9 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -8,6 +11,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -678,6 +683,86 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
     assertEquals(Rect(OFFSET_X, 0f, OFFSET_X + BOX_SIDE, BOX_SIDE), facts.bounds)
   }
+
+  @Test
+  fun aNewDocumentMovesAClickBetweenPaddingsOfTheSameSum() {
+    val narrow = BOX_SIDE * 0.1f
+    val wide = BOX_SIDE * 0.3f
+    fun documentWith(before: Float, after: Float) =
+      document(
+        listOf(
+          listOf(
+            click(FIRST_HANDLER),
+            horizontalPadding(left = before, right = 0f),
+            click(SECOND_HANDLER),
+            horizontalPadding(left = after, right = 0f),
+          ),
+        ),
+      )
+    val betweenBothEdges = Offset((narrow + wide) / 2, BOX_SIDE / 2)
+    var shown by mutableStateOf(documentWith(before = narrow, after = wide))
+    val events = mutableListOf<RcPlayerEvent>()
+
+    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+      setContent { RcComposePlayer(shown, onEvent = events::add) }
+      waitForIdle()
+      tap(betweenBothEdges)
+      shown = documentWith(before = wide, after = narrow)
+      waitForIdle()
+      tap(betweenBothEdges)
+      waitForIdle()
+    }
+
+    assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER), events)
+  }
+
+  @Test
+  fun aClickBetweenPaddingsIsMirroredFromRightToLeft() {
+    // The left padding of the wire is Compose's start: the ring is on the right here.
+    val ring = BOX_SIDE * 0.3f
+    val chain =
+      listOf(
+        click(FIRST_HANDLER),
+        horizontalPadding(left = ring, right = 0f),
+        click(SECOND_HANDLER),
+        padding(),
+      )
+    val events = mutableListOf<RcPlayerEvent>()
+
+    runSkikoComposeUiTest(size = Size(BOX_SIDE, BOX_SIDE), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          RcComposePlayer(document(listOf(chain), sceneSide = BOX_SIDE), onEvent = events::add)
+        }
+      }
+      waitForIdle()
+      tap(Offset(ring / 2, BOX_SIDE / 2))
+      tap(Offset(BOX_SIDE - ring / 2, BOX_SIDE / 2))
+      waitForIdle()
+    }
+
+    assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER), events)
+  }
+
+  @Test
+  fun clicksBetweenUnevenPaddingsDoNotMoveTheContent() {
+    // Four rounded sums on the right in turn: 11, 10, 11, 10 px. Only the last one counts.
+    val first = horizontalPadding(left = 10.25f, right = 10.375f)
+    val later = horizontalPadding(left = 10.5f, right = 0f)
+    val left = (10.25f + 3 * 10.5f).roundToInt()
+    val bothSides = (10.25f + 3 * 10.5f + 10.375f).roundToInt()
+    val paddings = listOf(first, later, later, later)
+    val chain = paddings.flatMapIndexed { index, inset ->
+      listOf(click(FIRST_HANDLER + index), inset)
+    }
+
+    val drawn = redPixelsAcross(chain + listOf(redBackground()))
+
+    assertEquals(left until left + (BOX_SIDE.toInt() - bothSides), drawn)
+  }
+
+  private fun horizontalPadding(left: Float, right: Float): List<RcOperation> =
+    listOf(RcPaddingModifier(RcFloatWord.literal(left), ZERO, RcFloatWord.literal(right), ZERO))
 
   private fun movedLayer(): List<RcOperation> =
     listOf(

@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -20,7 +21,10 @@ import androidx.compose.ui.node.requireDensity
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.toOffset
+import androidx.compose.ui.unit.toSize
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers
@@ -39,8 +43,8 @@ internal fun List<RcClickActionBlock>.clicksWithoutPoint(): List<RcClickActionBl
 
 /** Which of a component's nested clicks a press is in, told by the box each is written around. */
 internal class RcPressedClick {
-  /** The boxes of the clicks written inside the first one, by their index among the clicks. */
-  private val innerBoxes = HashMap<Int, LayoutCoordinates>()
+  /** The clicks written inside the first one, by their index among the clicks. */
+  val innerClicks = HashMap<Int, RcInnerClickNode>()
 
   /** The index of the click the press started in, until its pointer leaves that click's box. */
   var index: Int? = null
@@ -48,24 +52,22 @@ internal class RcPressedClick {
   /** Only while an up event is dispatched: a click from a key or a service has no point. */
   var releasing = false
 
-  fun place(index: Int, box: LayoutCoordinates) {
-    innerBoxes[index] = box
-  }
-
   /**
    * Whether the click at [index] is under [position], in the space of the [clickable]. All of the
    * `clickable` is the first click's, as it is the only click's of a component with one.
    */
   fun holds(index: Int, position: Offset, clickable: LayoutCoordinates): Boolean {
     if (index == 0) return true
-    val box = placedBox(index) ?: return false
+    val inner = innerClicks[index] ?: return false
     // A press the touch target takes from outside belongs to the nearest edge.
     val nearest =
       Offset(
         x = position.x.coerceIn(0f, (clickable.size.width - 1f).coerceAtLeast(0f)),
         y = position.y.coerceIn(0f, (clickable.size.height - 1f).coerceAtLeast(0f)),
       )
-    return nearest in clickable.localBoundingBoxOf(box)
+    val visible = clickable.localBoundingBoxOf(inner.requireLayoutCoordinates())
+    return nearest in visible &&
+      inner.positionInBox(nearest, clickable) in Rect(Offset.Zero, inner.boxSize().toSize())
   }
 
   /**
@@ -79,22 +81,75 @@ internal class RcPressedClick {
     leastTarget: Size,
   ): Boolean {
     if (index == 0) return true
-    val box = placedBox(index) ?: return false
+    val inner = innerClicks[index] ?: return false
+    val size = inner.boxSize()
     val touchPadding =
       Size(
-        width = ((leastTarget.width - box.size.width) / 2).coerceAtLeast(0f),
-        height = ((leastTarget.height - box.size.height) / 2).coerceAtLeast(0f),
+        width = ((leastTarget.width - size.width) / 2).coerceAtLeast(0f),
+        height = ((leastTarget.height - size.height) / 2).coerceAtLeast(0f),
       )
-    val changeInBox = change.copy(currentPosition = box.localPositionOf(clickable, change.position))
-    return !changeInBox.isOutOfBounds(size = box.size, extendedTouchPadding = touchPadding)
+    val changeInBox = change.copy(currentPosition = inner.positionInBox(change.position, clickable))
+    return !changeInBox.isOutOfBounds(size = size, extendedTouchPadding = touchPadding)
   }
-
-  private fun placedBox(index: Int): LayoutCoordinates? =
-    innerBoxes[index]?.takeIf { it.isAttached }
 
   /** The pressed one of [clicks], or every one of them for a click without a point. */
   fun clicksToRun(clicks: List<RcClickActionBlock>): List<RcClickActionBlock> =
     if (releasing) listOfNotNull(index?.let(clicks::getOrNull)) else clicks.clicksWithoutPoint()
+}
+
+/**
+ * Marks where the click at [index] is in the chain, its box [inset] from what is laid out there.
+ */
+internal data class RcInnerClickElement(
+  val index: Int,
+  val inset: IntRect,
+  val pressed: RcPressedClick,
+) : ModifierNodeElement<RcInnerClickNode>() {
+  override fun create(): RcInnerClickNode = RcInnerClickNode(index, inset, pressed)
+
+  override fun update(node: RcInnerClickNode) {
+    node.leave()
+    node.index = index
+    node.inset = inset
+    node.pressed = pressed
+    node.enter()
+  }
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "androidXInnerClick"
+  }
+}
+
+/** The box of one inner click, for [RcPressedClick]; it lays nothing out. */
+internal class RcInnerClickNode(
+  var index: Int,
+  var inset: IntRect,
+  var pressed: RcPressedClick,
+) : Modifier.Node() {
+  override fun onAttach() = enter()
+
+  override fun onDetach() = leave()
+
+  fun enter() {
+    pressed.innerClicks[index] = this
+  }
+
+  /** Only its own entry: another click may have taken the index already. */
+  fun leave() {
+    if (pressed.innerClicks[index] === this) pressed.innerClicks.remove(index)
+  }
+
+  fun boxSize(): IntSize {
+    val laidOut = requireLayoutCoordinates().size
+    return IntSize(
+      width = (laidOut.width - inset.left - inset.right).coerceAtLeast(0),
+      height = (laidOut.height - inset.top - inset.bottom).coerceAtLeast(0),
+    )
+  }
+
+  /** [position], in the space of [clickable], from the top left corner of the box. */
+  fun positionInBox(position: Offset, clickable: LayoutCoordinates): Offset =
+    requireLayoutCoordinates().localPositionOf(clickable, position) - inset.topLeft.toOffset()
 }
 
 /** Tells [pressed] which of [clicks] a press on the component's one `clickable` is in. */
