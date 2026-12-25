@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
-import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -50,7 +49,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
-import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
@@ -317,89 +315,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     val events = playDocument(document) { tap(PAST_THE_OUTER_BOX) }
 
     assertEquals(hostActions(THIRD_HANDLER), events)
-  }
-
-  @Test
-  fun aRowAndAColumnWithDirectChildrenRunOneClickWhenFlattened() {
-    val spacing = RcFloatWord.literal(0f)
-    val layouts =
-      listOf(
-        RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, spacing),
-        RcColumnLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, spacing),
-      )
-
-    for (layout in layouts) {
-      val document = withDirectChild(layout, listOf(click(FIRST_HANDLER), click(SECOND_HANDLER)))
-
-      val events = playDocument(document, flatten = true) { tap(BOX_CENTER) }
-
-      assertEquals(hostActions(SECOND_HANDLER), events, "$layout")
-    }
-  }
-
-  @Test
-  fun aPressInTheFlatLayoutOutlivesAChangeOfTheClickCount() {
-    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
-    val oneClick = listOf(click(FIRST_HANDLER))
-    val twoClicks = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
-    val oneNewClick = listOf(click(THIRD_HANDLER))
-    val twoNewClicks = listOf(click(THIRD_HANDLER), padding(), click(FOURTH_HANDLER))
-    val components =
-      mapOf<String, (List<List<RcOperation>>) -> RcDocument>(
-        "box" to { chain -> document(listOf(chain)) },
-        "row with a direct child" to { chain -> withDirectChild(row, chain) },
-      )
-
-    for ((name, documentWith) in components) {
-      assertEquals(
-        hostActions(THIRD_HANDLER),
-        holdInTheRingWhileFlattened(documentWith(oneClick), documentWith(twoNewClicks)),
-        "$name, one click to two",
-      )
-      assertEquals(
-        hostActions(THIRD_HANDLER),
-        holdInTheRingWhileFlattened(documentWith(twoClicks), documentWith(oneNewClick)),
-        "$name, two clicks to one",
-      )
-    }
-  }
-
-  @Test
-  fun aPressOnAFlattenedRowWithADirectChildOutlivesAnOffsetItGains() {
-    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
-    val offset = listOf<RcOperation>(RcOffsetModifier(ZERO, ZERO))
-
-    val events =
-      holdInTheRingWhileFlattened(
-        before = withDirectChild(row, listOf(click(FIRST_HANDLER))),
-        after = withDirectChild(row, listOf(click(THIRD_HANDLER), offset)),
-      )
-
-    assertEquals(hostActions(THIRD_HANDLER), events)
-  }
-
-  @Test
-  fun aPressOnAFlattenedRowWithADirectChildOutlivesASiblingAddedBelowIt() {
-    val layout = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
-    val row = directChildOf(layout, listOf(click(FIRST_HANDLER)))
-    val sibling = listOf(RcBoxLayout(SIBLING_BOX_ID, NO_ANIMATION, START, TOP)) + blackBox() + END
-
-    val events =
-      holdInTheRingWhileFlattened(before = documentOf(row), after = documentOf(row + sibling))
-
-    assertEquals(hostActions(FIRST_HANDLER), events)
-  }
-
-  @Test
-  fun aTapRunsNoLongClickOfARowWithADirectChildWhenFlattened() {
-    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
-
-    val events =
-      playDocument(withDirectChild(row, listOf(long(FIRST_HANDLER))), flatten = true) {
-        tap(BOX_CENTER)
-      }
-
-    assertEquals(hostActions(), events)
   }
 
   @Test
@@ -816,33 +731,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     assertEquals(left until left + (BOX_SIDE.toInt() - bothSides), drawn)
   }
 
-  /** What a press in [RING] runs when [before] is replaced by [after] while it is held. */
-  private fun holdInTheRingWhileFlattened(
-    before: RcDocument,
-    after: RcDocument,
-  ): List<RcPlayerEvent> {
-    var shown by mutableStateOf(before)
-    val events = mutableListOf<RcPlayerEvent>()
-
-    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
-      setContent {
-        CompositionLocalProvider(
-          LocalRcFlattenLayout provides true,
-          LocalRcDeferLayoutAnimations provides true,
-        ) {
-          RcComposePlayer(shown, onEvent = events::add)
-        }
-      }
-      waitForIdle()
-      pressDown(RING)
-      shown = after
-      waitForIdle()
-      release()
-      waitForIdle()
-    }
-    return events
-  }
-
   private fun horizontalPadding(left: Float, right: Float): List<RcOperation> =
     listOf(RcPaddingModifier(RcFloatWord.literal(left), ZERO, RcFloatWord.literal(right), ZERO))
 
@@ -937,22 +825,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   /** A [layout] carrying [chain] whose child is written with no content component. */
-  private fun withDirectChild(layout: RcOperation, chain: List<List<RcOperation>>): RcDocument =
-    documentOf(directChildOf(layout, chain))
-
-  /** A component of [layout] carrying [chain] whose child has no content component around it. */
-  private fun directChildOf(
-    layout: RcOperation,
-    chain: List<List<RcOperation>>,
-  ): List<RcOperation> =
-    listOf(layout) +
-      blackBox() +
-      chain.flatten() +
-      RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
-      blackBox(CHILD_SIDE) +
-      END +
-      END
-
   private companion object {
     /** Less than a box, so the moved box overlaps its own place. */
     val LAYER_SHIFT = Offset(x = BOX_SIDE / 2, y = 0f)
@@ -984,10 +856,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
     /** Inside the inner rectangle, 45 px from the corner circle's centre: outside the clip. */
     val CLIPPED_CORNER = Offset(8f, 8f)
-
-    const val CONTAINER_ID = 13
-    const val CHILD_ID = 14
-    const val CHILD_SIDE = 20f
 
     /** A float word with this NaN payload and an id reads the float variable of that id. */
     const val NAN_VARIABLE_BITS = 0x7fc00000

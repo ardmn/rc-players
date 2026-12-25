@@ -1,0 +1,163 @@
+package ee.schimke.composeai.rcplayer.compose
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
+import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
+import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Clicks in the flat layout ([LocalRcFlattenLayout]): the innermost one runs, and a press outlives
+ * a new document. "With a direct child" is a container whose child has no content component around
+ * it.
+ */
+@OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
+class RcFlatNestedClickTest : RcClickChainTestBase() {
+
+  @Test
+  fun aRowAndAColumnWithDirectChildrenRunOneClickWhenFlattened() {
+    val layouts =
+      listOf(
+        RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO),
+        RcColumnLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO),
+      )
+
+    for (layout in layouts) {
+      val document = withDirectChild(layout, listOf(click(FIRST_HANDLER), click(SECOND_HANDLER)))
+
+      val events = playDocument(document, flatten = true) { tap(BOX_CENTER) }
+
+      assertEquals(hostActions(SECOND_HANDLER), events, "$layout")
+    }
+  }
+
+  @Test
+  fun aPressInTheFlatLayoutOutlivesAChangeOfTheClickCount() {
+    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
+    val oneClick = listOf(click(FIRST_HANDLER))
+    val twoClicks = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
+    val oneNewClick = listOf(click(THIRD_HANDLER))
+    val twoNewClicks = listOf(click(THIRD_HANDLER), padding(), click(FOURTH_HANDLER))
+    val components =
+      mapOf<String, (List<List<RcOperation>>) -> RcDocument>(
+        "box" to { chain -> document(listOf(chain)) },
+        "row with a direct child" to { chain -> withDirectChild(row, chain) },
+      )
+
+    for ((name, documentWith) in components) {
+      assertEquals(
+        hostActions(THIRD_HANDLER),
+        holdInTheRingWhileFlattened(documentWith(oneClick), documentWith(twoNewClicks)),
+        "$name, one click to two",
+      )
+      assertEquals(
+        hostActions(THIRD_HANDLER),
+        holdInTheRingWhileFlattened(documentWith(twoClicks), documentWith(oneNewClick)),
+        "$name, two clicks to one",
+      )
+    }
+  }
+
+  @Test
+  fun aPressOnAFlattenedRowWithADirectChildOutlivesAnOffsetItGains() {
+    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
+    val offset = listOf<RcOperation>(RcOffsetModifier(ZERO, ZERO))
+
+    val events =
+      holdInTheRingWhileFlattened(
+        before = withDirectChild(row, listOf(click(FIRST_HANDLER))),
+        after = withDirectChild(row, listOf(click(THIRD_HANDLER), offset)),
+      )
+
+    assertEquals(hostActions(THIRD_HANDLER), events)
+  }
+
+  @Test
+  fun aPressOnAFlattenedRowWithADirectChildOutlivesASiblingAddedBelowIt() {
+    val layout = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
+    val row = directChildOf(layout, listOf(click(FIRST_HANDLER)))
+    val sibling = listOf(RcBoxLayout(SIBLING_BOX_ID, NO_ANIMATION, START, TOP)) + blackBox() + END
+
+    val events =
+      holdInTheRingWhileFlattened(before = documentOf(row), after = documentOf(row + sibling))
+
+    assertEquals(hostActions(FIRST_HANDLER), events)
+  }
+
+  @Test
+  fun aTapRunsNoLongClickOfARowWithADirectChildWhenFlattened() {
+    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
+
+    val events =
+      playDocument(withDirectChild(row, listOf(long(FIRST_HANDLER))), flatten = true) {
+        tap(BOX_CENTER)
+      }
+
+    assertEquals(hostActions(), events)
+  }
+
+  /** What a press in [RING] runs when [before] is replaced by [after] while it is held. */
+  private fun holdInTheRingWhileFlattened(
+    before: RcDocument,
+    after: RcDocument,
+  ): List<RcPlayerEvent> {
+    var shown by mutableStateOf(before)
+    val events = mutableListOf<RcPlayerEvent>()
+
+    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(
+          LocalRcFlattenLayout provides true,
+          LocalRcDeferLayoutAnimations provides true,
+        ) {
+          RcComposePlayer(shown, onEvent = events::add)
+        }
+      }
+      waitForIdle()
+      pressDown(RING)
+      shown = after
+      waitForIdle()
+      release()
+      waitForIdle()
+    }
+    return events
+  }
+
+  private fun withDirectChild(layout: RcOperation, chain: List<List<RcOperation>>): RcDocument =
+    documentOf(directChildOf(layout, chain))
+
+  /** A component of [layout] carrying [chain] whose child has no content component around it. */
+  private fun directChildOf(
+    layout: RcOperation,
+    chain: List<List<RcOperation>>,
+  ): List<RcOperation> =
+    listOf(layout) +
+      blackBox() +
+      chain.flatten() +
+      RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+      blackBox(CHILD_SIDE) +
+      END +
+      END
+
+  private companion object {
+    val ZERO = RcFloatWord.literal(0f)
+    const val SIBLING_BOX_ID = 11
+    const val CONTAINER_ID = 13
+    const val CHILD_ID = 14
+    const val CHILD_SIDE = 20f
+  }
+}
