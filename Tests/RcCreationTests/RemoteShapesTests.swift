@@ -302,7 +302,7 @@ import Testing
 
   @Test func aCustomShapeDrawsItsOwnOutline() throws {
     let document = Self.document(scale: 2) {
-      Inset().fill(Self.red)
+      FixedCornerOutline().fill(Self.red)
         .frame(width: RemoteFloat(Self.long), height: RemoteFloat(Self.short))
     }
     let radius = Float(Self.outlineRadius) * 2
@@ -466,11 +466,12 @@ import Testing
 
   // MARK: Uneven corners
 
-  /// AndroidX's `MODIFIER_ROUNDED_CLIP_RECT` (Operations.java:425).
+  /// AndroidX's `MODIFIER_ROUNDED_CLIP_RECT` (Operations.java:427, at 81a15b38f0c7).
   private static let roundedClipOpcode: UInt8 = 54
 
   /// AndroidX reads topStart, topEnd, bottomStart, bottomEnd
-  /// (RoundedClipRectModifierOperation.java:107-110, AndroidPaintContext.java:1521-1540).
+  /// (RoundedClipRectModifierOperation.java:107-110, AndroidPaintContext.java:1530-1552,
+  /// at 81a15b38f0c7).
   @Test(arguments: [true, false])
   func unevenCornersAreWrittenInAndroidXsOrder(isClip: Bool) throws {
     let corners = RemoteUnevenRoundedRectangle.roundedCorners(
@@ -543,7 +544,7 @@ import Testing
     }  // lint-ok: the table's
   }
 
-  private struct Inset: RemoteShape {
+  private struct FixedCornerOutline: RemoteShape {
     func outline(in rect: RemoteRect) -> RemoteDrawShape {
       .roundedRect(rect, cornerRadius: RemoteShapesTests.outlineRadius)
     }

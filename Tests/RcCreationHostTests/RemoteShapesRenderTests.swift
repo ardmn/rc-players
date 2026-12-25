@@ -201,7 +201,7 @@
     }
 
     /// Unlike SwiftUI, which takes only the outline: AndroidX's tap area is the component's
-    /// rectangle (Component.java:881-890).
+    /// rectangle (Component.java:1562-1570, at 81a15b38f0c7).
     @Test(arguments: [
       CGPoint(x: 30, y: 20), CGPoint(x: 12, y: 2), CGPoint(x: 3, y: 20),
     ])
