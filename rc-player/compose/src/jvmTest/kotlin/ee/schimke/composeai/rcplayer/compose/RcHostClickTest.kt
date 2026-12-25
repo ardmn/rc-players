@@ -38,7 +38,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTouchUpModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * A click the host makes from an action of a gesture has no point, so it runs every click of its
@@ -48,36 +47,40 @@ val RcHostClickTest by testSuite {
   for (flatten in listOf(false, true)) {
     for (gesture in HostedGesture.entries) {
       test("a host click from an action of $gesture runs every click, flat=$flatten") {
-        var hostClicks = 0
-        for (touchUpBoxes in subsetsOf(NestedBox.entries)) {
-          val document = nestedBoxes(touchUpBoxes)
-          val gestureAlone = actionsOf(gesture, document, flatten)
-          val clicksRun = gestureAlone.filter { action ->
-            NestedBox.entries.none { it.touchUp == action }
-          }
-          assertEquals(listOfNotNull(gesture.chosenClick), clicksRun, "touch up: $touchUpBoxes")
+        val mismatches =
+          subsetsOf(NestedBox.entries).flatMap { mismatchesOf(gesture, flatten, touchUpBoxes = it) }
 
-          for (actionIndex in gestureAlone.indices) {
-            for (clicked in NestedBox.entries) {
-              val actions =
-                actionsOf(gesture, document, flatten, HostClick(clicked, during = actionIndex))
-              hostClicks++
-
-              val expected =
-                gestureAlone.take(actionIndex + 1) +
-                  listOf(clicked.innerClick, clicked.outerClick) +
-                  gestureAlone.drop(actionIndex + 1)
-              assertEquals(
-                expected,
-                actions,
-                "touch up: $touchUpBoxes, $clicked clicked during action $actionIndex",
-              )
-            }
-          }
-        }
-
-        assertTrue(hostClicks > 0, "the host clicked during $gesture")
+        assertEquals(emptyList(), mismatches)
       }
+    }
+  }
+}
+
+/**
+ * Every way [gesture] goes wrong when [touchUpBoxes] have a touch up, without and with the host.
+ */
+private fun mismatchesOf(
+  gesture: HostedGesture,
+  flatten: Boolean,
+  touchUpBoxes: Set<NestedBox>,
+): List<String> {
+  val document = nestedBoxes(touchUpBoxes)
+  val gestureAlone = actionsOf(gesture, document, flatten)
+  val touchUps = gesture.pressedBoxes.intersect(touchUpBoxes).map { it.touchUp }
+  val expectedAlone = listOfNotNull(gesture.chosenClick) + touchUps
+  if (gestureAlone.sorted() != expectedAlone.sorted()) {
+    return listOf("touch up $touchUpBoxes, no host: $gestureAlone, expected $expectedAlone")
+  }
+
+  return gestureAlone.indices.flatMap { actionIndex ->
+    NestedBox.entries.mapNotNull { clicked ->
+      val actions = actionsOf(gesture, document, flatten, HostClick(clicked, during = actionIndex))
+      val expected =
+        gestureAlone.take(actionIndex + 1) +
+          listOf(clicked.innerClick, clicked.outerClick) +
+          gestureAlone.drop(actionIndex + 1)
+      "touch up $touchUpBoxes, $clicked during action $actionIndex: $actions, expected $expected"
+        .takeIf { actions != expected }
     }
   }
 }
@@ -96,13 +99,15 @@ private enum class NestedBox(
 
 private class HostClick(val box: NestedBox, val during: Int)
 
-/** What the fingers do, and the click they choose without the host. */
+/** What the fingers do, the click they choose and the boxes the first one goes down in. */
 private enum class HostedGesture(
   val chosenClick: Int?,
+  val pressedBoxes: Set<NestedBox>,
   val perform: TouchInjectionScope.() -> Unit,
 ) {
   TAP_IN_SMALL(
     NestedBox.SMALL.innerClick,
+    NestedBox.entries.toSet(),
     {
       down(IN_SMALL)
       up()
@@ -110,6 +115,7 @@ private enum class HostedGesture(
   ),
   TAP_IN_RING_OF_SMALL(
     NestedBox.SMALL.outerClick,
+    NestedBox.entries.toSet(),
     {
       down(IN_RING_OF_SMALL)
       up()
@@ -117,6 +123,7 @@ private enum class HostedGesture(
   ),
   TAP_IN_MIDDLE(
     NestedBox.MIDDLE.innerClick,
+    setOf(NestedBox.LARGE, NestedBox.MIDDLE),
     {
       down(IN_MIDDLE)
       up()
@@ -124,6 +131,7 @@ private enum class HostedGesture(
   ),
   TAP_IN_LARGE(
     NestedBox.LARGE.innerClick,
+    setOf(NestedBox.LARGE),
     {
       down(IN_LARGE)
       up()
@@ -131,6 +139,7 @@ private enum class HostedGesture(
   ),
   DRAG_FROM_SMALL_TO_MIDDLE(
     null,
+    NestedBox.entries.toSet(),
     {
       down(IN_SMALL)
       moveTo(IN_MIDDLE)
@@ -139,6 +148,7 @@ private enum class HostedGesture(
   ),
   DRAG_OUT_OF_ALL(
     null,
+    NestedBox.entries.toSet(),
     {
       down(IN_SMALL)
       moveTo(OUTSIDE)
@@ -147,6 +157,7 @@ private enum class HostedGesture(
   ),
   TWO_FINGERS_IN_SMALL(
     NestedBox.SMALL.innerClick,
+    NestedBox.entries.toSet(),
     {
       down(pointerId = 0, position = IN_SMALL)
       down(pointerId = 1, position = IN_RING_OF_SMALL)
