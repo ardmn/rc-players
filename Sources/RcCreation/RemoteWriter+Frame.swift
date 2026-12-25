@@ -80,6 +80,7 @@ extension RemoteWriter {
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
     // that one keeps what the box does not say itself.
     if inner.contains(where: RemoteComponentVisibility.mayHide) {
+      // lint-ok: R15 a view has a handful of modifiers
       let view = inner.filter { modifier in !outer.contains { Self.describesSame($0, modifier) } }
       return (outer, view)
     }
