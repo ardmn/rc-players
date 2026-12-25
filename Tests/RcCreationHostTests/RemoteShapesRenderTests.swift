@@ -30,8 +30,8 @@
     private static let halfShort = 20.0
     private static let negativeRadius = -5.0
     private static let hugeRadius = 100.0
-    private static let redValue = RemoteColorValue.hex(0xFF0000)
-    private static let darkValue = RemoteColorValue.hex(0x0000FF)
+    private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
+    private static let darkValue = RemoteColorValue.hex(0x0000FF)  // lint-ok: a primary
 
     enum Cell: CaseIterable {
       case rectangle, circleWide, circleTall, circleUnframed, capsuleWide, capsuleTall

@@ -170,9 +170,9 @@
       private static let thinSide = 1.0
       static let thinEndIssue = "N2, an elliptical end fades out on a one point side"
       private static let foreground = ShapePaint.red
-      private static let lightValue = RemoteColorValue.hex(0xFF0000)
+      private static let lightValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
       /// Drawn only if a light scene took the dark colour.
-      private static let darkValue = RemoteColorValue.hex(0x0000FF)
+      private static let darkValue = RemoteColorValue.hex(0x0000FF)  // lint-ok: a primary
 
       let shape: Shape
       let radius: Radius

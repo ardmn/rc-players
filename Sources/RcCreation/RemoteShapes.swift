@@ -1,11 +1,5 @@
-/// An outline that fits any rectangle, as SwiftUI's `Shape`: a view that fills it, and that
-/// a canvas draws.
-///
-/// ```swift
-/// RemoteCircle().fill(.red).frame(width: 24, height: 24)
-/// ```
-///
-/// A shape takes the space it is offered on any axis its frame does not fix.
+/// An outline that fits any rectangle, as SwiftUI's `Shape`: a view that fills it, and that a
+/// canvas draws. It takes the space it is offered on any axis its frame does not fix.
 public protocol RemoteShape: RemoteView {
   /// The outline inside `rect`, whose size is live: it follows the view as it resizes.
   func outline(in rect: RemoteRect) -> RemoteDrawShape

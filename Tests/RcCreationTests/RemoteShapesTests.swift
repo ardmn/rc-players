@@ -117,12 +117,12 @@ import Testing
   private static let roomyDocumentSide = 200.0
   private static let outlineRadius = 3.0
   private static let documentSide = 100.0
-  private static let greenValue = RemoteColorValue.hex(0x00FF00)
-  private static let green = RemoteColor.hex(0x00FF00)
-  private static let redValue = RemoteColorValue.hex(0xFF0000)
-  private static let blueValue = RemoteColorValue.hex(0x0000FF)
-  private static let red = RemoteColor.hex(0xFF0000)
-  private static let blue = RemoteColor.hex(0x0000FF)
+  private static let greenValue = RemoteColorValue.hex(0x00FF00)  // lint-ok: a primary
+  private static let green = RemoteColor.hex(0x00FF00)  // lint-ok: a primary
+  private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
+  private static let blueValue = RemoteColorValue.hex(0x0000FF)  // lint-ok: a primary
+  private static let red = RemoteColor.hex(0xFF0000)  // lint-ok: a primary
+  private static let blue = RemoteColor.hex(0x0000FF)  // lint-ok: a primary
 
   // MARK: Draw operations
 
@@ -163,9 +163,10 @@ import Testing
 
     var color: RemoteColor {
       switch self {
-      case .literal: .hex(0x336699)
-      case .adaptive: .adaptive(light: .hex(0xF5F5F7), dark: .hex(0x1C1C1E))
-      case .variable: .variable(RemoteVariable("tint", default: RemoteColorValue.hex(0x00AA44)))
+      case .literal: .hex(0x336699)  // lint-ok: any colour
+      case .adaptive: .adaptive(light: .hex(0xF5F5F7), dark: .hex(0x1C1C1E))  // lint-ok: any colour
+      case .variable:
+        .variable(RemoteVariable("tint", default: RemoteColorValue.hex(0x00AA44)))  // lint-ok: any colour
       case .secondary: .secondary
       }
     }
@@ -251,8 +252,8 @@ import Testing
 
     @RemoteViewBuilder var view: some RemoteView {
       switch self {
-      case .circle: RemoteCircle().fill(.hex(0xFF0000))
-      case .capsule: RemoteCapsule().fill(.hex(0xFF0000))
+      case .circle: RemoteCircle().fill(RemoteShapesTests.red)
+      case .capsule: RemoteCapsule().fill(RemoteShapesTests.red)
       }
     }
   }
@@ -339,23 +340,23 @@ import Testing
     @RemoteViewBuilder func background(_ isSmall: Bool) -> some RemoteView {
       let content = RemoteZStack {}.frame(width: 60, height: 40)  // lint-ok: any size
       switch self {
-      case .rectangle: content.background(.hex(0xFF0000), in: .rectangle)
+      case .rectangle: content.background(RemoteShapesTests.red, in: .rectangle)
       case .roundedRectangle:
-        content.background(.hex(0xFF0000), in: .roundedRectangle(cornerRadius: 8))
+        content.background(RemoteShapesTests.red, in: .roundedRectangle(cornerRadius: 8))
       case .roundedCorners:
         content.background(
-          .hex(0xFF0000),
+          RemoteShapesTests.red,
           in: .roundedCorners(topLeading: 1, topTrailing: 2, bottomLeading: 3, bottomTrailing: 4))
       case .ternary:
         content.background(
-          .hex(0xFF0000),
+          RemoteShapesTests.red,
           in: isSmall
             ? .roundedRectangle(cornerRadius: 4) : .roundedRectangle(cornerRadius: 8))
       }
     }
 
     @RemoteViewBuilder func clip(_ isSmall: Bool) -> some RemoteView {
-      let content = RemoteColor.hex(0xFF0000).frame(width: 60, height: 40)  // lint-ok: any size
+      let content = RemoteShapesTests.red.frame(width: 60, height: 40)  // lint-ok: any size
       switch self {
       case .rectangle: content.clipShape(.rectangle)
       case .roundedRectangle: content.clipShape(.roundedRectangle(cornerRadius: 8))
