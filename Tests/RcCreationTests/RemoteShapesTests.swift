@@ -117,6 +117,7 @@ import Testing
   private static let roomyDocumentSide = 200.0
   private static let outlineRadius = 3.0
   private static let documentSide = 100.0
+  private static let tintValue = RemoteColorValue.hex(0x00AA44)  // lint-ok: any colour
   private static let greenValue = RemoteColorValue.hex(0x00FF00)  // lint-ok: a primary
   private static let green = RemoteColor.hex(0x00FF00)  // lint-ok: a primary
   private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
@@ -165,8 +166,7 @@ import Testing
       switch self {
       case .literal: .hex(0x336699)  // lint-ok: any colour
       case .adaptive: .adaptive(light: .hex(0xF5F5F7), dark: .hex(0x1C1C1E))  // lint-ok: any colour
-      case .variable:
-        .variable(RemoteVariable("tint", default: RemoteColorValue.hex(0x00AA44)))  // lint-ok: any colour
+      case .variable: .variable(RemoteVariable("tint", default: RemoteShapesTests.tintValue))
       case .secondary: .secondary
       }
     }
