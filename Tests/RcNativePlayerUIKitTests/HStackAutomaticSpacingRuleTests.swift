@@ -707,6 +707,60 @@
       #expect(painted.mismatches(units: members, gaps: gaps) == [])
     }
 
+    @available(macOS 13.0, *)
+    @Test func aZStackHoldingAnEmptyRowIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ZStack {
+          Palette.square(1)
+          HStack {}
+        }
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteZStack {
+            Palette.remoteSquare(1)
+            RemoteHStack {}
+          }
+          Palette.remoteSquare(2)
+        }
+      }
+
+      withKnownIssue("An empty container in a z-stack takes away its gaps") {
+        #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
+      }
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aZStackHoldingAFramedSpacerIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ZStack {
+          Palette.square(1)
+          Spacer().frame(width: SpacingMember.fixedSpacerLength)
+        }
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteZStack {
+            Palette.remoteSquare(1)
+            RemoteSpacer(length: RemoteFloat(Float(SpacingMember.fixedSpacerLength)))
+          }
+          Palette.remoteSquare(2)
+        }
+      }
+
+      withKnownIssue("A framed spacer in a z-stack keeps the gaps SwiftUI drops") {
+        #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
+      }
+    }
+
     private func units(_ colours: [Int]...) -> [SpacingUnit] {
       colours.map { SpacingUnit(colours: $0) }
     }

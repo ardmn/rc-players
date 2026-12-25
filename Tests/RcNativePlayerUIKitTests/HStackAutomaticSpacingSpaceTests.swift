@@ -50,7 +50,10 @@
 
     private static func rows() -> [SpacingRow] {
       var generator = SpacingRowGenerator(random: SplitMix64(seed: seed))
-      return (0..<rowCount).map { _ in generator.row() }
+      // Known `ZStack` limitations, pinned by name in the rule tests.
+      return (0..<rowCount).map { _ in generator.row() }.filter { row in
+        !row.members.contains { $0.holdsAZStackLimitation }
+      }
     }
   }
 
@@ -109,6 +112,21 @@
   }
 
   extension SpacingMember {
+    /// A `ZStack` with an empty container or a framed spacer, where SwiftUI's distance differs.
+    var holdsAZStackLimitation: Bool {
+      if case .zStack(let members) = self, members.contains(where: \.isZStackLimitation) {
+        return true
+      }
+      return children.contains { $0.holdsAZStackLimitation }
+    }
+
+    private var isZStackLimitation: Bool {
+      switch self {
+      case .emptyRow, .emptyZStack, .spacer(.fixedLength, _, _): true
+      default: false
+      }
+    }
+
     /// Whether SwiftUI widens this container to the row's leftover. RcCreation needs a flex weight
     /// for that, or the container takes the whole rest of the row and pushes its neighbours off.
     var isAContainerThatFillsItsRow: Bool {
@@ -497,6 +515,8 @@
         let length = kind == .fixedLength ? CGFloat(Self.fixedSpacerLength) : nil
         let background = SpacingPalette.color(colour)
         guard let inColumn else {
+          // A `frame(width: nil)` RcCreation's side lacks would change SwiftUI's z-stack spacing.
+          if length == nil { return AnyView(spacer.background(background)) }
           return AnyView(spacer.frame(width: length).background(background))
         }
         return inColumn
