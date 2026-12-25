@@ -690,8 +690,9 @@ Of several `CLICK` modifiers on one component this player runs only one, chosen 
 Compose `clickable`s are: the innermost one holding the press. Unlike Compose, an inner click moved
 past the outer one is not pressed outside it, and a press that leaves the outer one is cancelled; a
 small inner click gets no 48 dp touch target: a finger just outside it presses the outer click; a
-second finger never moves the press to a deeper click; and a touch-down before the first click takes
-its box, so a tap in the padding between them runs both. A component that also has a single, long or
+second finger never moves the press to a deeper click, and one that leaves the inner click does not
+cancel it; and a touch-down before the first click takes its box, so a tap in the padding between
+them runs both. A component that also has a single, long or
 double click still runs every `CLICK`. AndroidX's unified input path runs one click too, but always
 the last one written, in the outer ring as well (`ClickModifierOperation2.java:207-212` accepts the
 press with no bounds check). That path is on only when the header sets
