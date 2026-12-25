@@ -93,33 +93,13 @@ import Testing
         }
       }
     }
-    func pairs(_ scene: Scene) -> Set<String> {
-      let axes = [
-        "\(scene.container)", "\(scene.frame)", "\(scene.padding)", "\(scene.reads)",
-        "\(scene.neighbour)",
+    return SceneSpace.pairwiseAndRandom(
+      all, randomCount: randomSceneCount, seed: seed
+    ) {
+      [
+        "\($0.container)", "\($0.frame)", "\($0.padding)", "\($0.reads)", "\($0.neighbour)",
       ]
-      var found: Set<String> = []
-      for first in axes.indices {
-        for second in axes.indices where second > first {
-          found.insert("\(first):\(axes[first])+\(second):\(axes[second])")
-        }
-      }
-      return found
     }
-    let candidates = all.map { (scene: $0, pairs: pairs($0)) }
-    var missing = candidates.reduce(into: Set<String>()) { $0.formUnion($1.pairs) }
-    var chosen: [Scene] = []
-    while !missing.isEmpty,
-      let best = candidates.max(by: {
-        $0.pairs.intersection(missing).count < $1.pairs.intersection(missing).count
-      })
-    {
-      chosen.append(best.scene)
-      missing.subtract(best.pairs)
-    }
-    var generator = SeededGenerator(state: seed)
-    chosen += (0..<randomSceneCount).compactMap { _ in all.randomElement(using: &generator) }
-    return chosen
   }()
 
   private static func document(_ scene: Scene) -> RemoteDocument {
@@ -181,18 +161,5 @@ import Testing
     case .beforeFrame: canvas.padding(paddingLength).frame(width: width, height: height)
     case .afterFrame: canvas.frame(width: width, height: height).padding(paddingLength)
     }
-  }
-}
-
-/// SplitMix64, so the random scenes are the same on every run.
-private struct SeededGenerator: RandomNumberGenerator {
-  var state: UInt64
-
-  mutating func next() -> UInt64 {
-    state &+= 0x9E37_79B9_7F4A_7C15  // lint-ok: SplitMix64
-    var mixed = state
-    mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9  // lint-ok: SplitMix64
-    mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB  // lint-ok: SplitMix64
-    return mixed ^ (mixed >> 31)  // lint-ok: SplitMix64
   }
 }

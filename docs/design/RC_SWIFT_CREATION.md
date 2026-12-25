@@ -150,7 +150,10 @@ name.
   behind the content and content that overflows still shows. It is written as AndroidX's
   `drawWithContent`: a box whose modifiers are only the `DrawContentOperation` marker, drawing a
   `DrawRoundRect` over its size bound from `LayoutContent`, then `DrawContent`. Modifiers outside
-  the background go on a box around it, so nothing moves or shrinks what the background covers.
+  the background go on a box around it, so nothing moves or shrinks what the background covers. A `border`
+  after the background, with nothing between them that moves, resizes or clips the view, is written on
+  a box of its own inside, so it paints over the background. It paints under the content, which SwiftUI's
+  covers: an opaque view, or a plain `background(_:)`, hides its border in AndroidX.
 
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
@@ -171,7 +174,8 @@ name.
   appearance.
 - **Declarations come first.** Every value a view reads is declared between the header and the
   root, once per distinct value, so ids are defined before any reader and the body is only layout.
-  A canvas's size is the exception: bound in the body, after any expression over it (`size.center`).
+  The size of a canvas or of a rounded background is the exception: bound in the body, after any
+  expression over it (`size.center`).
 - **Operation shapes follow AndroidX's writer.** A layout is its operation, its modifiers,
   `LayoutContent` and two `ContainerEnd`s; a canvas adds `CanvasContent`, and binds its size
   inside it, since AndroidX finds only a component it has already read. `TextLayout` is used

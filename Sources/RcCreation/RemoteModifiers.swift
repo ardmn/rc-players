@@ -238,6 +238,20 @@ enum RemoteModifierElement: Sendable {
   case scroll(RemoteScrollConfiguration)
 }
 
+extension RemoteModifierElement {
+  var isBorder: Bool { if case .border = self { true } else { false } }
+
+  /// Whether the view keeps its size, place and outline, so that a border fits either side of it.
+  var keepsBox: Bool {
+    switch self {
+    case .tap, .zIndex, .visibility, .visibilityVariable, .visibleIf, .accessibilityLabel,
+      .accessibilityValue, .accessibilityRole, .accessibilityChildren:
+      true
+    default: false
+    }
+  }
+}
+
 /// A view and one built-in modifier: what `padding`, `frame`, `background` and the other
 /// built-in modifiers return, as SwiftUI's return `ModifiedContent`. Modifiers nest
 /// outermost-first, as SwiftUI's do: `.padding(16).background(.blue)` paints the padding blue.
@@ -293,6 +307,22 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeLayout(
       .boxLayout(writer.centeredBox()), kind: .wrapper, content: content, drawBehind: drawBehind)
+  }
+}
+
+/// The one box that carries a rounded background's borders around its content, however many views
+/// the content is; without borders, the content alone.
+struct RoundedBackgroundBorderBox<Content: RemoteView>: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
+  let borders: [RemoteModifierElement]
+  let content: Content
+
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    guard !borders.isEmpty else { return try writer.write(content) }
+    try writer.withModifiers(borders) { () throws(RemoteEncodingError) in
+      try writer.writeAlignedBox(alignment: .center, kind: .wrapper, content: content)
+    }
   }
 }
 
@@ -393,8 +423,9 @@ extension RemoteView {
 
   /// Fills `shape` behind the content, without clipping the content, as SwiftUI's does. A rounded
   /// shape is drawn on a box around the content (AndroidX's `drawWithContent`), so content that
-  /// overflows, through an offset say, still shows; the modifiers applied after the background
-  /// go on a box around that one. A shape with uneven corners clips the content, as one radius
+  /// overflows, through an offset say, still shows. The modifiers applied after it go on a box
+  /// around that one, except a border that no padding, frame, offset or clip separates from it: that
+  /// goes inside, over the background. A shape with uneven corners clips the content, as one radius
   /// is all the wire's rounded rectangle takes.
   public func background(_ color: RemoteColor, in shape: RemoteShape) -> RemoteModifiedContent<Self>
   {
