@@ -567,7 +567,8 @@ package final class RemoteWriter {
     emit(.containerEnd(ContainerEnd()))
     try addChild(
       // `saved` leaves out the row's gap padding, which is not the author's.
-      edges: .spacingEdges(of: kind, childEdges: closed.childEdges, modifiedBy: childModifiers(saved)),
+      edges: .spacingEdges(
+        of: kind, childEdges: closed.childEdges, modifiedBy: childModifiers(saved)),
       startingAt: bodyIndex)
   }
 
