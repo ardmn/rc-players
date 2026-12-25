@@ -29,12 +29,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
@@ -49,6 +51,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
+import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.math.roundToInt
 import kotlin.test.Test
@@ -218,11 +221,26 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   @Test
   fun aLayerMovesAClickWrittenRightBeforeAScroll() {
+    // No background: it would put the layer on before the scroll is reached.
+    val boxWithoutBackground =
+      listOf(
+        RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(BOX_SIDE)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(BOX_SIDE)),
+      )
     val scroll = listOf(RcScrollModifier(RcScrollModifier.VERTICAL, ZERO, ZERO, ZERO), END)
-    val chain = listOf(movedLayer(), click(FIRST_HANDLER), click(SECOND_HANDLER), scroll)
+    val body =
+      boxWithoutBackground +
+        movedLayer() +
+        click(FIRST_HANDLER) +
+        click(SECOND_HANDLER) +
+        scroll +
+        END
     val onlyInTheMovedBox = Offset(BOX_SIDE + LAYER_SHIFT.x / 2, BOX_SIDE / 2)
 
-    assertEquals(hostActions(SECOND_HANDLER), tapAt(onlyInTheMovedBox, chain))
+    val events = playDocument(documentOf(body)) { tap(onlyInTheMovedBox) }
+
+    assertEquals(hostActions(SECOND_HANDLER), events)
   }
 
   @Test
@@ -765,7 +783,7 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   private companion object {
     /** Less than a box, so the moved box overlaps its own place. */
-    val LAYER_SHIFT = Offset(x = BOX_SIDE * 0.6f, y = 0f)
+    val LAYER_SHIFT = Offset(x = BOX_SIDE / 2, y = 0f)
     val ZERO = RcFloatWord.literal(0f)
     const val RIPPLE_FRAME_MILLIS = 48L
     const val RIPPLE_TOLERANCE_PX = 2f
