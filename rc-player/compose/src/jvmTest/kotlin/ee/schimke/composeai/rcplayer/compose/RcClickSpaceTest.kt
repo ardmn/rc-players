@@ -262,20 +262,20 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     val moved = scene.change == Change.BOX_MOVES
     val kept = if (scene.change == Change.THREE_CLICKS_TO_TWO) scene.clicks - 1 else scene.clicks
     return reference.flatMap { event ->
-      val id = event.id() % REPLACED
-      val component = id / HANDLERS
-      if (id != handler(component, 0)) return@flatMap listOf(event)
-      val firstSurvives = !replaced && alone?.any { it.id() % REPLACED == id } != false
+      val actionId = event.id() % REPLACED
+      val component = actionId / HANDLERS
+      if (actionId != handler(component, 0)) return@flatMap listOf(event)
+      val firstSurvives = !replaced && alone?.any { it.id() % REPLACED == actionId } != false
       val press = pressOn(scene, component, firstSurvives)
       // A replaced component's earlier press runs nothing; a later finger's new actions stay.
-      if (replaced && (press.downBeforeChange || event.id() == id)) return@flatMap emptyList()
+      if (replaced && (press.downBeforeChange || event.id() == actionId)) return@flatMap emptyList()
       // A finger landing after the change chooses in the moved layout.
       val chosen = scene.chosenClick(press.path.first(), kept, moved && !press.downBeforeChange)
       // Later moves are judged against the box where it is now (S4).
       val box = scene.clickBoxes(moved = moved)[chosen]
       val componentBox = scene.componentBox(moved = moved)
       val left = chosen > 0 && press.path.drop(1).any { !box.holds(it.inside(componentBox)) }
-      val newIds = if (scene.change == Change.THREE_CLICKS_TO_TWO) 0 else event.id() - id
+      val newIds = if (scene.change == Change.THREE_CLICKS_TO_TWO) 0 else event.id() - actionId
       if (left) emptyList() else hostActions(handler(component, chosen) + newIds)
     }
   }
@@ -503,13 +503,15 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     }
     val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document))
     for (component in 0 until scene.components) {
-      val id = COMPONENT_ID + component * HANDLERS
+      val componentId = COMPONENT_ID + component * HANDLERS
       // A host listener switches flattening off, so only this way has one.
       listening = true
-      record("host listener $component") { registered[id]?.toList()?.forEach { it() } }
+      record("host listener $component") { registered[componentId]?.toList()?.forEach { it() } }
       listening = false
       results["snapshot $component"] =
-        session.click(componentId = id).events.map { RcPlayerEvent.HostAction(it.actionId) }
+        session.click(componentId = componentId).events.map {
+          RcPlayerEvent.HostAction(it.actionId)
+        }
     }
     return results
   }
