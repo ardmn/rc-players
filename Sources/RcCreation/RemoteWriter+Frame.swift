@@ -40,8 +40,8 @@ extension RemoteWriter {
 
   /// The modifiers waiting around an aligned frame, for its box and for the view in it.
   ///
-  /// A bare frame paints nothing, so SwiftUI taps only the view: what acts and what describes it
-  /// goes there. A button's label, or a tap on a background around the frame, acts on all of it.
+  /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
+  /// outside a background, or as a button's, which takes its whole label. Any other is the view's.
   private static func splittingAroundFrame(
     outer: [RemoteModifierElement], inner: [RemoteModifierElement]
   ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
@@ -54,9 +54,6 @@ extension RemoteWriter {
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
     }
-    let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
-    let boxActs =
-      outer.contains(where: isButton) || outer[outermostTap...].contains(where: isBackground)
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
       case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
@@ -64,16 +61,17 @@ extension RemoteWriter {
       default: false
       }
     }
-    if boxActs {
-      return (
-        box: outer + inner.filter(describesView), view: inner.filter { !describesView($0) }
-      )
-    }
-    let standsOnView = { (modifier: RemoteModifierElement) in
-      isTap(modifier) || describesView(modifier)
-    }
-    return (
-      box: outer.filter { !standsOnView($0) }, view: outer.filter(standsOnView) + inner
-    )
+    let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
+    let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
+    let boxEnd =
+      outer.contains(where: isButton) ? outer.endIndex : tappedBackground.map { $0 + 1 } ?? 0
+
+    let bare = outer[boxEnd...]
+    let box = outer[..<boxEnd] + bare.filter { !isTap($0) && !describesView($0) }
+    let view = bare.filter { isTap($0) || describesView($0) } + inner
+    if boxEnd == 0 || view.contains(where: isTap) { return (Array(box), view) }
+
+    // Only the box acts, so what describes the view describes it, as on a plain frame.
+    return (box + view.filter(describesView), view.filter { !describesView($0) })
   }
 }

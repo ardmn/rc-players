@@ -282,6 +282,45 @@
       #expect(receivers > 0)
     }
 
+    /// The first tap is under the background, so only the second one acts on it.
+    @Test(arguments: [RemoteVisibility.visible, .invisible])
+    func f3TapsOnBothSidesOfABackgroundActOnWhatEachCovers(visibility: RemoteVisibility) throws {
+      func scene() -> some RemoteView {
+        child.visibility(visibility).accessibilityLabel("Inner")
+          .frame(width: 100, height: 60, alignment: .trailing)
+          .onTapGesture(.host(id: 1))
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 2))
+          .accessibilityLabel("Row")
+      }
+      let player = try LivePlayer(scene)
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      let row = found.filter { $0.label.hasPrefix("Row") }
+      let inner = found.filter { $0.label.hasPrefix("Inner") }
+      #expect(row.map(\.events) == [[2]])
+      #expect(inner.map(\.events) == (visibility == .visible ? [[1]] : []))
+      #expect(try tapReceivers(at: Self.emptyPartOfTheFrame, scene) == 1)
+    }
+
+    @Test func f7AButtonInATappedPaintedFrameKeepsItsRoleAndAction() throws {
+      let player = try LivePlayer {
+        deleteButton.accessibilityValue("on").accessibilityRole(.toggle)
+          .frame(width: 100, alignment: .trailing)
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 2))
+          .accessibilityLabel("Row")
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.contains { $0.stateValue == "on" && $0.events == [1] })
+      #expect(found.contains { $0.label.hasPrefix("Row") && $0.events == [2] })
+    }
+
     /// SwiftUI's default button takes a press anywhere in its label's frame.
     @Test func f3AButtonRunsOnTheEmptyPartOfItsLabelsFrame() throws {
       let receivers = try tapReceivers(at: Self.emptyPartOfTheFrame) {
