@@ -473,6 +473,42 @@
       #expect(found.map(\.role) == [NSAccessibility.Role.checkBox.rawValue])
     }
 
+    /// One element, described from outside, however the view's visibility is given.
+    @Test(arguments: [RemoteVisibility.invisible, .visible])
+    func f7WhatDescribesTheFrameWinsOverItsViewsOwn(visibility: RemoteVisibility) throws {
+      let shown = RemoteVariable<RemoteVisibility>("shown", default: visibility)
+      let player = try LivePlayer {
+        child.accessibilityLabel("Inner").accessibilityValue("off").visibility(shown)
+          .frame(width: 100, height: 60, alignment: .trailing)
+          .accessibilityLabel("Row").accessibilityValue("on")
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1))
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.label) == ["Row"])
+      #expect(found.map(\.stateValue) == ["on"])
+      #expect(found.map(\.events) == [[1]])
+    }
+
+    @Test(arguments: [RemoteVisibility.invisible, .visible])
+    func f7AViewInAnUnlabelledFrameIsReadWhileItShows(visibility: RemoteVisibility) throws {
+      let shown = RemoteVariable<RemoteVisibility>("shown", default: visibility)
+      let player = try LivePlayer {
+        child.accessibilityLabel("Inner").visibility(shown)
+          .frame(width: 100, height: 60, alignment: .trailing)
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1))
+      }
+      defer { player.close() }
+
+      let labels = player.pressedElements().map(\.label)
+
+      #expect(labels.contains("Inner") == (visibility == .visible))
+    }
+
     @Test func f7TheOutermostLabelOfAPaintedFrameWins() throws {
       let found = try elements(of: RemoteText("X").accessibilityLabel("Inner")) {
         $0.accessibilityLabel("Middle").background(Paint.blue.remote)

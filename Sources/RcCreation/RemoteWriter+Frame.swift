@@ -57,6 +57,9 @@ extension RemoteWriter {
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
     }
+    let isLabel = { (modifier: RemoteModifierElement) in
+      if case .accessibilityLabel = modifier { true } else { false }
+    }
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
       case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
@@ -75,9 +78,12 @@ extension RemoteWriter {
       return (Array(box), bare.filter { isTap($0) || describesView($0) } + inner)
     }
 
-    // Only the box acts, so it is described as a plain frame is, but not by a view that may hide.
-    if inner.contains(where: RemoteComponentVisibility.mayHide) { return (outer, inner) }
-    let descriptions = inner.filter(describesView)
-    return (outer + descriptions, inner.filter { !describesView($0) })
+    // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
+    // that one describes itself unless the box has a label.
+    let undescribed = inner.filter { !describesView($0) }
+    if inner.contains(where: RemoteComponentVisibility.mayHide) {
+      return (outer, outer.contains(where: isLabel) ? undescribed : inner)
+    }
+    return (outer + inner.filter(describesView), undescribed)
   }
 }
