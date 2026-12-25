@@ -15,13 +15,24 @@
     @available(macOS 13.0, *)
     @Test func aGeneratedRowPaintsSwiftUIsGaps() throws {
       var mismatches: [String] = []
+      var limitationMismatches: [String] = []
       for (number, row) in Self.rows().enumerated() {
         let painted = try SpacingPixels.remoteDocument { row.remote() }
-        mismatches += try row.mismatches(in: painted).map { "row \(number) \(row): \($0)" }
+        for difference in try row.differences(in: painted) {
+          let message = "row \(number) \(row): \(difference.message)"
+          if difference.isKnownLimitation {
+            limitationMismatches.append(message)
+          } else {
+            mismatches.append(message)
+          }
+        }
       }
 
       let report = mismatches.prefix(Self.reportedMismatches).joined(separator: "\n")
       #expect(mismatches.isEmpty, "\(mismatches.count) wrong gaps\n\(report)")
+      withKnownIssue("The specification's limitations keep gaps that differ from SwiftUI's") {
+        #expect(limitationMismatches.isEmpty)
+      }
     }
 
     /// The harness's control: SwiftUI's own `HStack`, read by the same pixel reader, has the
@@ -34,8 +45,8 @@
         let painted = try SpacingPixels.swiftUI {
           HStack(spacing: row.spacing.map { CGFloat($0) }) { row.swiftUIMembers() }
         }
-        mismatches += try row.mismatches(in: painted, limitations: false)
-          .map { "row \(number) \(row): \($0)" }
+        mismatches += try row.differences(in: painted)
+          .map { "row \(number) \(row): \($0.message)" }
       }
 
       let report = mismatches.prefix(Self.reportedMismatches).joined(separator: "\n")
@@ -50,10 +61,7 @@
 
     private static func rows() -> [SpacingRow] {
       var generator = SpacingRowGenerator(random: SplitMix64(seed: seed))
-      // Known `ZStack` limitations, pinned by name in the rule tests.
-      return (0..<rowCount).map { _ in generator.row() }.filter { row in
-        !row.members.contains { $0.holdsAZStackLimitation }
-      }
+      return (0..<rowCount).map { _ in generator.row() }
     }
   }
 
@@ -89,25 +97,26 @@
       ForEach(members.indices, id: \.self) { members[$0].swiftUI() }
     }
 
-    /// What differs between `painted` and SwiftUI, in this row and the rows nested in it.
-    /// `limitations` applies the specification's rows that keep a gap of 0.
+    /// Where `painted` differs from SwiftUI, in this row and the rows nested in it. A difference
+    /// across a pair the specification's limitations name is marked as known.
     @available(macOS 13.0, *)
-    @MainActor func mismatches(in painted: SpacingPixels, limitations: Bool = true) throws
-      -> [String]
+    @MainActor func differences(in painted: SpacingPixels) throws
+      -> [(isKnownLimitation: Bool, message: String)]
     {
       let units = members.flatMap(\.units)
       let distances = try SpacingPixels.swiftUIDistances { swiftUIMembers() }
       try #require(distances.count == max(units.count - 1, 0), "probe subviews of \(self)")
-      let gaps = distances.indices.map { index -> CGFloat in
-        let keptAtZero = units[index].zeroTrailing || units[index + 1].zeroLeading
-        if limitations && keptAtZero { return 0 }
-        return spacing.map { CGFloat($0) } ?? distances[index]
+      let gaps = distances.indices.map { spacing.map { CGFloat($0) } ?? distances[$0] }
+      var differences = painted.differences(units: units, gaps: gaps).map { difference in
+        let isKnownLimitation = difference.pairs.contains { pair in
+          units[pair].limitationAfter || units[pair + 1].limitationBefore
+        }
+        return (isKnownLimitation: isKnownLimitation, message: difference.message)
       }
-      var mismatches = painted.mismatches(units: units, gaps: gaps)
       for nested in members.flatMap(\.nestedRows) {
-        mismatches += try nested.mismatches(in: painted, limitations: limitations)
+        differences += try nested.differences(in: painted)
       }
-      return mismatches
+      return differences
     }
   }
 
@@ -123,6 +132,7 @@
     private var isZStackLimitation: Bool {
       switch self {
       case .emptyRow, .emptyZStack, .spacer(.fixedLength, _, _): true
+      case .conditionalSpacer(let spacer): spacer.isZStackLimitation
       default: false
       }
     }
@@ -135,6 +145,23 @@
         .filledRowEndingInSpacer:
         holdsAHorizontallyFlexibleView
       default: false
+      }
+    }
+
+    /// The same along a column's height, for a member of a `VStack`.
+    var isAContainerThatFillsItsColumn: Bool {
+      switch self {
+      case .column, .zStack: holdsAVerticallyFlexibleView
+      default: false
+      }
+    }
+
+    private var holdsAVerticallyFlexibleView: Bool {
+      switch self {
+      case .spacer(let kind, _, let inColumn): kind != .fixedLength && inColumn != false
+      // A scroll view here has a frame.
+      case .scrollingRow: false
+      default: children.contains { $0.holdsAVerticallyFlexibleView }
       }
     }
 
@@ -161,9 +188,9 @@
     var inset: CGFloat = 0
     /// Its width when it paints nothing, which the gap around it then includes.
     var unpaintedWidth: CGFloat?
-    /// Whether the specification's limitations keep the gap before, or after, it at 0.
-    var zeroLeading = false
-    var zeroTrailing = false
+    /// Whether a limitation of the specification makes the gap before, or after, it differ.
+    var limitationBefore = false
+    var limitationAfter = false
   }
 
   /// A described view; every painted leaf has its own palette colour.
@@ -175,7 +202,8 @@
     enum Kind: CaseIterable {
       case square, canvas, image, text, paddedText, roundedText, hidden, spacer, flexible
       case row, column, zStack, customPair, forEach, emptyRow, emptyZStack, ifFalse, ifElse
-      case visibleIf, ifWithoutElse, paddedSpacer, paddedRowEndingInSpacer, spacerColumn
+      case visibleIf, ifWithoutElse, conditionalSpacer, paddedSpacer, paddedRowEndingInSpacer,
+        spacerColumn
       case roundedRow, button, titleColumn, scrollView, scrollingRow, filledRowEndingInSpacer
     }
 
@@ -199,6 +227,8 @@
     case ifElse(Int, Int)
     case visibleIf(Int)
     case ifWithoutElse(Int)
+    /// A spacer under a play-time `if` with no `else`.
+    case conditionalSpacer(SpacingMember)
     case paddedSpacer(Int)
     case paddedRowEndingInSpacer(Int, Int)
     case spacerColumn(Int)
@@ -242,6 +272,7 @@
       case .ifElse: "RemoteIf-else"
       case .visibleIf: "visible(if:)"
       case .ifWithoutElse: "RemoteIf"
+      case .conditionalSpacer(let spacer): "RemoteIf{\(spacer)}"
       case .paddedSpacer: "Spacer().padding"
       case .paddedRowEndingInSpacer: "HStack{sq; Spacer}.padding"
       case .spacerColumn: "VStack{Spacer}"
@@ -277,6 +308,7 @@
       case .ifElse: .ifElse
       case .visibleIf: .visibleIf
       case .ifWithoutElse: .ifWithoutElse
+      case .conditionalSpacer: .conditionalSpacer
       case .paddedSpacer: .paddedSpacer
       case .paddedRowEndingInSpacer: .paddedRowEndingInSpacer
       case .spacerColumn: .spacerColumn
@@ -293,6 +325,7 @@
       switch self {
       case .row(let row), .roundedRow(let row, _), .scrollingRow(let row, _): row.members
       case .button(let label): [label]
+      case .conditionalSpacer(let spacer): [spacer]
       case .column(let members), .zStack(let members), .customPair(let members),
         .forEach(let members):
         members
@@ -325,7 +358,7 @@
       case .roundedRow(_, let colour), .scrollingRow(_, let colour):
         [colour] + children.flatMap(\.colours)
       case .filledRowEndingInSpacer(let text, let spacer): [text, spacer]
-      case .button: children.flatMap(\.colours)
+      case .button, .conditionalSpacer: children.flatMap(\.colours)
       case .paddedRowEndingInSpacer(let square, let spacer): [square, spacer]
       case .hidden, .emptyRow, .emptyZStack, .ifFalse: []
       case .row, .column, .zStack, .customPair, .forEach: children.flatMap(\.colours)
@@ -339,13 +372,17 @@
       case .hidden: [SpacingUnit(unpaintedWidth: CGFloat(Self.side))]
       case .emptyRow, .emptyZStack: [SpacingUnit(unpaintedWidth: 0)]
       case .visibleIf, .ifWithoutElse, .paddedSpacer, .spacerColumn:
-        [SpacingUnit(colours: colours, zeroLeading: true, zeroTrailing: true)]
+        [SpacingUnit(colours: colours, limitationBefore: true, limitationAfter: true)]
       // Only its trailing edge is the spacer's: its leading edge is the square's.
       case .paddedRowEndingInSpacer:
-        [SpacingUnit(colours: colours, inset: CGFloat(Self.padding), zeroTrailing: true)]
-      case .filledRowEndingInSpacer: [SpacingUnit(colours: colours, zeroTrailing: true)]
+        [SpacingUnit(colours: colours, inset: CGFloat(Self.padding), limitationAfter: true)]
+      case .filledRowEndingInSpacer: [SpacingUnit(colours: colours, limitationAfter: true)]
       default:
-        [SpacingUnit(colours: colours, unpaintedWidth: colours.isEmpty ? 0 : nil)]
+        [
+          SpacingUnit(
+            colours: colours, unpaintedWidth: colours.isEmpty ? 0 : nil,
+            limitationBefore: holdsAZStackLimitation, limitationAfter: holdsAZStackLimitation)
+        ]
       }
     }
 
@@ -399,8 +436,14 @@
       case .row(let row):
         return row.remote()
       case .column(let members):
-        return AnyRemoteView(
-          RemoteVStack { RemoteForEach(0..<members.count) { members[$0].remote() } })
+        let content = RemoteForEach(0..<members.count) { index in
+          if members[index].isAContainerThatFillsItsColumn {
+            members[index].remote().flexWeight(1)
+          } else {
+            members[index].remote()
+          }
+        }
+        return AnyRemoteView(RemoteVStack { content })
       case .zStack(let members):
         return AnyRemoteView(
           RemoteZStack { RemoteForEach(0..<members.count) { members[$0].remote() } })
@@ -428,6 +471,9 @@
       case .ifWithoutElse(let colour):
         let flag = RemoteVariable("only\(colour)", default: true)
         return AnyRemoteView(RemoteIf(RemoteBool(flag)) { SpacingPalette.remoteSquare(colour) })
+      case .conditionalSpacer(let spacer):
+        let flag = RemoteVariable("spacer\(spacer.colours)", default: true)
+        return AnyRemoteView(RemoteIf(RemoteBool(flag)) { spacer.remote() })
       case .paddedSpacer(let colour):
         return AnyRemoteView(
           RemoteSpacer().padding(.horizontal, padding).frame(height: side)
@@ -539,6 +585,8 @@
         return AnyView(HStack {})
       case .emptyZStack:
         return AnyView(ZStack {})
+      case .conditionalSpacer(let spacer):
+        return spacer.swiftUI()
       case .ifFalse:
         return AnyView(EmptyView())
       case .paddedSpacer(let colour):
@@ -658,8 +706,8 @@
     }
   }
 
-  /// Rows of 1–6 members, containers of containers nested up to 3 deep. Limitation rows are generated only in the outer
-  /// row, where the specification says which gap stays 0.
+  /// Rows of 1–6 members, containers of containers nested up to 3 deep. Limitation members stand
+  /// in the outer row, where the specification names their gaps; a play-time `if` also in stacks.
   struct SpacingRowGenerator {
     var random: SplitMix64
     private var nextColour = 0
@@ -675,6 +723,7 @@
     private static let leadingSpacerPercent = 20
     private static let explicitSpacings: [Double] = [0, 6]
     private static let explicitRowPercent = 25
+    private static let conditionalPercent = 50
     private static let flexibleWeights = [1, 3]
 
     /// Members of fixed size: all an explicit row holds, as gaps beside a flexible member in one
@@ -812,6 +861,8 @@
       case .ifElse: return .ifElse(colour(), colour())
       case .visibleIf: return .visibleIf(colour())
       case .ifWithoutElse: return .ifWithoutElse(colour())
+      case .conditionalSpacer:
+        return .conditionalSpacer(member(of: .spacer, depth: depth, inColumn: inColumn))
       case .paddedSpacer: return .paddedSpacer(colour())
       case .paddedRowEndingInSpacer: return .paddedRowEndingInSpacer(colour(), colour())
       case .spacerColumn: return .spacerColumn(colour())
@@ -845,12 +896,16 @@
         kinds = [.square, .text]
       }
       var members = [member(of: random.element(of: kinds), depth: depth, inColumn: false)]
+      // A later member may be absent: a stack of absent members alone is a limitation.
       for _ in 0..<random.int(in: 0...2) {
         if random.chance(Self.trailingSpacerPercent) {
           let spacer = random.element(of: SpacingMember.SpacerKind.allCases)
-          members.append(.spacer(spacer, colour(), inColumn: inColumn))
+          let absentable = SpacingMember.spacer(spacer, colour(), inColumn: inColumn)
+          members.append(
+            random.chance(Self.conditionalPercent) ? .conditionalSpacer(absentable) : absentable)
         } else {
-          members.append(member(of: random.element(of: kinds), depth: depth, inColumn: false))
+          let kind = random.element(of: kinds + [.ifWithoutElse])
+          members.append(member(of: kind, depth: depth, inColumn: false))
         }
       }
       guard inColumn == nil else { return members }

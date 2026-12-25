@@ -1,6 +1,7 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
   import RcCreation
+  import RcNativePlayerCore
   import SwiftUI
   import Testing
 
@@ -591,7 +592,16 @@
 
     /// The specification's known limitation: the framed row's spacer edge stays at 0.
     @available(macOS 13.0, *)
-    @Test func aFilledRowEndingInASpacerHasNoGapAfterIt() throws {
+    @Test func aFilledRowEndingInASpacerIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        HStack {
+          SwiftUIText(colour: 0)
+          Spacer().frame(height: Self.side).background(Palette.color(1))
+        }
+        .frame(maxWidth: .infinity)
+        Palette.square(2)
+      }
+
       let painted = try SpacingPixels.remoteDocument {
         RemoteHStack {
           RemoteHStack {
@@ -605,7 +615,9 @@
         }
       }
 
-      #expect(painted.mismatches(units: units([0, 1], [2]), gaps: [0]) == [])
+      withKnownIssue("A framed row ending in a spacer loses the gap after it") {
+        #expect(painted.mismatches(units: units([0, 1], [2]), gaps: gaps) == [])
+      }
     }
 
     @available(macOS 13.0, *)
@@ -764,25 +776,13 @@
     @available(macOS 13.0, *)
     @Test(arguments: [true, false])
     func aColumnWithASquareUnderAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
-      let gaps = try SpacingPixels.swiftUIDistances {
-        Palette.square(0)
-        VStack {
-          Palette.square(2)
-          if isShown { Palette.square(3) }
-        }
-        Palette.square(1)
+      let gaps = try SpacingPixels.swiftUIDistancesAroundColumn {
+        if isShown { Palette.square(3) }
       }
 
-      let painted = try SpacingPixels.remoteDocument {
-        RemoteHStack {
-          Palette.remoteSquare(0)
-          RemoteVStack {
-            Palette.remoteSquare(2)
-            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
-              Palette.remoteSquare(3)
-            }
-          }
-          Palette.remoteSquare(1)
+      let painted = try SpacingPixels.remoteColumnBetweenSquares {
+        RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+          Palette.remoteSquare(3)
         }
       }
 
@@ -792,25 +792,13 @@
     @available(macOS 13.0, *)
     @Test(arguments: [true, false])
     func aColumnWithATextUnderAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
-      let gaps = try SpacingPixels.swiftUIDistances {
-        Palette.square(0)
-        VStack {
-          Palette.square(2)
-          if isShown { SwiftUIText(colour: 3) }
-        }
-        Palette.square(1)
+      let gaps = try SpacingPixels.swiftUIDistancesAroundColumn {
+        if isShown { SwiftUIText(colour: 3) }
       }
 
-      let painted = try SpacingPixels.remoteDocument {
-        RemoteHStack {
-          Palette.remoteSquare(0)
-          RemoteVStack {
-            Palette.remoteSquare(2)
-            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
-              RemoteSolidText(colour: 3)
-            }
-          }
-          Palette.remoteSquare(1)
+      let painted = try SpacingPixels.remoteColumnBetweenSquares {
+        RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+          RemoteSolidText(colour: 3)
         }
       }
 
@@ -820,33 +808,21 @@
     @available(macOS 13.0, *)
     @Test(arguments: [true, false])
     func aColumnWithASpacerInEachBranchOfAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
-      let gaps = try SpacingPixels.swiftUIDistances {
-        Palette.square(0)
-        VStack {
-          Palette.square(2)
-          if isShown {
-            Spacer().frame(width: Self.side).background(Palette.color(3))
-          } else {
-            Spacer().frame(width: Self.side).background(Palette.color(4))
-          }
+      let gaps = try SpacingPixels.swiftUIDistancesAroundColumn {
+        if isShown {
+          Spacer().frame(width: Self.side).background(Palette.color(3))
+        } else {
+          Spacer().frame(width: Self.side).background(Palette.color(4))
         }
-        Palette.square(1)
       }
 
-      let painted = try SpacingPixels.remoteDocument {
-        RemoteHStack {
-          Palette.remoteSquare(0)
-          RemoteVStack {
-            Palette.remoteSquare(2)
-            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
-              RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
-                .background(.hex(Palette.rgb(3)))
-            } else: {
-              RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
-                .background(.hex(Palette.rgb(4)))
-            }
-          }
-          Palette.remoteSquare(1)
+      let painted = try SpacingPixels.remoteColumnBetweenSquares {
+        RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+          RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(3)))
+        } else: {
+          RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(4)))
         }
       }
 
@@ -856,26 +832,14 @@
     @available(macOS 13.0, *)
     @Test(arguments: [true, false])
     func aColumnWithASpacerUnderAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
-      let gaps = try SpacingPixels.swiftUIDistances {
-        Palette.square(0)
-        VStack {
-          Palette.square(2)
-          if isShown { Spacer().frame(width: Self.side).background(Palette.color(3)) }
-        }
-        Palette.square(1)
+      let gaps = try SpacingPixels.swiftUIDistancesAroundColumn {
+        if isShown { Spacer().frame(width: Self.side).background(Palette.color(3)) }
       }
 
-      let painted = try SpacingPixels.remoteDocument {
-        RemoteHStack {
-          Palette.remoteSquare(0)
-          RemoteVStack {
-            Palette.remoteSquare(2)
-            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
-              RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
-                .background(.hex(Palette.rgb(3)))
-            }
-          }
-          Palette.remoteSquare(1)
+      let painted = try SpacingPixels.remoteColumnBetweenSquares {
+        RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+          RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(3)))
         }
       }
 
@@ -885,24 +849,86 @@
     @available(macOS 13.0, *)
     @Test(arguments: [true, false])
     func aColumnWithASpacerShownByAPlayTimeConditionKeepsItsGaps(isShown: Bool) throws {
+      let gaps = try SpacingPixels.swiftUIDistancesAroundColumn {
+        if isShown { Spacer().frame(width: Self.side).background(Palette.color(3)) }
+      }
+
+      let painted = try SpacingPixels.remoteColumnBetweenSquares {
+        RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+          .background(.hex(Palette.rgb(3)))
+          .visible(if: RemoteBool(RemoteVariable("isShown", default: isShown)))
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    /// AndroidX's `RowLayout` takes the fixed members and gaps off the width before the weights
+    /// share the rest: 200 - 40 - 8 - 8 = 144, so 36 and 108.
+    @available(macOS 13.0, *)
+    @Test(arguments: [
+      NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
+    ])
+    func weightedMembersShareWhatTheGapsLeave(measureVersion: Int) throws {
+      let rowWidth: Float = 200
+      let lastWidth: Float = 40
       let gaps = try SpacingPixels.swiftUIDistances {
         Palette.square(0)
-        VStack {
-          Palette.square(2)
-          if isShown { Spacer().frame(width: Self.side).background(Palette.color(3)) }
+        Palette.square(1)
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument(measureVersion: measureVersion) {
+        RemoteHStack {
+          Palette.remoteBar(0).flexWeight(1)
+          Palette.remoteBar(1).flexWeight(3)
+          RemoteColor.hex(Palette.rgb(2))
+            .frame(width: RemoteFloat(lastWidth), height: RemoteFloat(SpacingMember.side))
         }
+        .frame(width: RemoteFloat(rowWidth))
+      }
+
+      let widths = (0...2).map { painted.extent(of: [$0]).map { $0.maxX - $0.minX } }
+      #expect(widths == [36, 108, CGFloat(lastWidth)])
+      #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func displayScaleThreeWritesAGapOfThreePixelsAPoint() throws {
+      let displayScale = 3
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+      }
+      let gap = try #require(gaps.first)
+
+      let painted = try SpacingPixels.remoteDocument(scale: displayScale) {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      let first = try #require(painted.extent(of: [0]))
+      let second = try #require(painted.extent(of: [1]))
+      #expect(second.minX - first.maxX == gap * CGFloat(displayScale))
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aPagedHorizontalScrollViewIsSpacedOnBothSides() throws {
+      let pageCount = 2
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ScrollView(.horizontal) { Palette.square(3) }
+          .frame(width: Self.side, height: Self.side).background(Palette.color(2))
         Palette.square(1)
       }
 
       let painted = try SpacingPixels.remoteDocument {
         RemoteHStack {
           Palette.remoteSquare(0)
-          RemoteVStack {
-            Palette.remoteSquare(2)
-            RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
-              .background(.hex(Palette.rgb(3)))
-              .visible(if: RemoteBool(RemoteVariable("isShown", default: isShown)))
-          }
+          RemoteScrollView(.horizontal, pageCount: pageCount) { Palette.remoteSquare(3) }
+            .frame(width: RemoteFloat(SpacingMember.side), height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
           Palette.remoteSquare(1)
         }
       }

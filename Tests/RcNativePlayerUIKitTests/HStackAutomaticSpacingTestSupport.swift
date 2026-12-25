@@ -5,6 +5,8 @@
   import SwiftUI
   import Testing
 
+  import RcNativePlayerCore
+
   @testable import RcNativePlayerUIKit
 
   /// The solid colour of each painted leaf, as SwiftUI, RcCreation and pixel values.
@@ -157,7 +159,14 @@
     /// Where the painted gaps between `units` differ from `gaps`, one for each neighbouring pair;
     /// an unpainted unit's width and both its gaps lie between its painted neighbours.
     func mismatches(units: [SpacingUnit], gaps: [CGFloat], scale: CGFloat = 1) -> [String] {
-      var mismatches: [String] = []
+      differences(units: units, gaps: gaps, scale: scale).map(\.message)
+    }
+
+    /// ``mismatches(units:gaps:scale:)``, each with the indices of the `gaps` it spans.
+    func differences(units: [SpacingUnit], gaps: [CGFloat], scale: CGFloat = 1) -> [(
+      pairs: Range<Int>, message: String
+    )] {
+      var differences: [(pairs: Range<Int>, message: String)] = []
       var previous: (index: Int, maxX: CGFloat)?
       var expected: CGFloat = 0
       for (index, unit) in units.enumerated() {
@@ -168,31 +177,69 @@
           continue
         }
         guard let painted = extent(of: unit.colours) else {
-          mismatches.append("member \(index) is not painted")
-          return mismatches
+          differences.append((index..<index, "member \(index) is not painted"))
+          return differences
         }
         if let previous {
           let gap = painted.minX - previous.maxX
           if abs(gap - expected) > Self.tolerance * scale {
-            mismatches.append("gap \(previous.index)-\(index) painted \(gap), expected \(expected)")
+            differences.append(
+              (
+                previous.index..<index,
+                "gap \(previous.index)-\(index) painted \(gap), expected \(expected)"
+              ))
           }
         }
         previous = (index, painted.maxX)
         expected = unit.inset * scale
       }
-      return mismatches
+      return differences
+    }
+
+    /// An automatic row of a square, a column of a square and `member`, and a square.
+    @MainActor static func remoteColumnBetweenSquares(
+      @RemoteViewBuilder member: () -> some RemoteView
+    ) throws -> SpacingPixels {
+      let content = member()
+      return try remoteDocument {
+        RemoteHStack {
+          SpacingPalette.remoteSquare(0)
+          RemoteVStack {
+            SpacingPalette.remoteSquare(2)
+            content
+          }
+          SpacingPalette.remoteSquare(1)
+        }
+      }
+    }
+
+    /// SwiftUI's distances in the row of ``remoteColumnBetweenSquares(member:)``.
+    @available(macOS 13.0, *)
+    @MainActor static func swiftUIDistancesAroundColumn(@ViewBuilder member: () -> some View) throws
+      -> [CGFloat]
+    {
+      let content = member()
+      return try swiftUIDistances {
+        SpacingPalette.square(0)
+        VStack {
+          SpacingPalette.square(2)
+          content
+        }
+        SpacingPalette.square(1)
+      }
     }
 
     /// The document of `content`, painted by the AppKit player.
     @MainActor static func remoteDocument(
-      scale: Int = 1, @RemoteViewBuilder content: () -> some RemoteView
+      scale: Int = 1, measureVersion: Int = NativeSwiftMeasureVersion.compositional,
+      @RemoteViewBuilder content: () -> some RemoteView
     ) throws -> SpacingPixels {
       let document = RemoteDocument(
         width: Double(width), height: Double(height), displayScale: Double(scale),
         content: content)
       let png = try NativeAppKitWindowController.renderPNG(
         data: document.encodedData(), pixelWidth: width * scale, pixelHeight: height * scale,
-        density: 1)
+        density: 1, defaultMeasureVersion: measureVersion)
       let bitmap = try #require(NSBitmapImageRep(data: png))
       return try SpacingPixels(#require(bitmap.cgImage))
     }

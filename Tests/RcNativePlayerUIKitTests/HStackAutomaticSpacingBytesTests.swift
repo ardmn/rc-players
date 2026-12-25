@@ -83,6 +83,17 @@
       }
     }
 
+    /// The same limitation for `RemoteIf` without `else`, directly in the row.
+    @Test func aPlayTimeIfWithoutElseInARowHasNoGapBesideIt() throws {
+      let isShown = RemoteBool(RemoteVariable("isShown", default: true))
+
+      try Self.expectNoGapBox {
+        Self.square()
+        RemoteIf(isShown) { Self.square() }
+        Self.square()
+      }
+    }
+
     @Test func aGoneMemberHasNoGapBesideIt() throws {
       try Self.expectNoGapBox {
         Self.square()
