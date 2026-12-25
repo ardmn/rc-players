@@ -10,7 +10,7 @@ import Testing
   private static let randomFloatCount = 60
   private static let randomTextCount = 400
   private static let playedTextCount = 120
-  /// Past two of the eight-byte words the comparison reads.
+  /// Longer than the 15 bytes Swift stores inline.
   private static let longestAtomCount = 20
 
   /// Zeros, infinities, the ends of the finite range and NaNs that differ in sign or payload.
