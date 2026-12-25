@@ -1,8 +1,8 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -11,14 +11,8 @@ import kotlin.test.assertTrue
  * writes is lexically balanced, and every gap it leaves is marked in the source as well as listed.
  * Whether the source compiles and re-captures is `rc-creation-bridge`'s round trip.
  */
-class RcCorpusKotlinSourceTest {
-  private val corpus =
-    File("../../scripts/rc-catalog-corpus/corpus")
-      .listFiles { file -> file.extension == "rc" }!!
-      .sortedBy { it.name }
-
-  @Test
-  fun everyCorpusDocumentBecomesABalancedSourceFile() {
+val RcCorpusKotlinSourceTest by testSuite {
+  test("every corpus document becomes a balanced source file") {
     assertTrue(corpus.size > 100, "Corpus not found at ${File(".").absolutePath}")
     val gaps = mutableMapOf<String, Int>()
     var complete = 0
@@ -42,8 +36,7 @@ class RcCorpusKotlinSourceTest {
       .forEach { (gap, documents) -> println("$documents\t$gap") }
   }
 
-  @Test
-  fun everyCorpusDocumentBecomesAUiBuilderDesign() {
+  test("every corpus document becomes a ui builder design") {
     val out = File("build/rc-to-uid").apply { mkdirs() }
     val gaps = mutableMapOf<String, Int>()
     var complete = 0
@@ -63,32 +56,37 @@ class RcCorpusKotlinSourceTest {
       .sortedByDescending { it.value }
       .forEach { (gap, documents) -> println("$documents\t$gap") }
   }
+}
 
-  /** Brackets balance outside string literals and comments. */
-  private fun assertBalanced(code: String, name: String) {
-    val stack = ArrayDeque<Char>()
-    var index = 0
-    while (index < code.length) {
-      val char = code[index]
-      when {
-        code.startsWith("//", index) ->
-          index = code.indexOf('\n', index).let { if (it < 0) code.length else it }
-        char == '"' -> {
-          index++
-          while (code[index] != '"') index += if (code[index] == '\\') 2 else 1
-        }
-        char in "({[" -> stack.addLast(char)
-        char in ")}]" -> {
-          val open = stack.removeLastOrNull()
-          assertEquals(
-            "({[".indexOf(open ?: ' '),
-            ")}]".indexOf(char),
-            "$name: unbalanced at $index",
-          )
-        }
+private val corpus =
+  File("../../scripts/rc-catalog-corpus/corpus")
+    .listFiles { file -> file.extension == "rc" }!!
+    .sortedBy { it.name }
+
+/** Brackets balance outside string literals and comments. */
+private fun assertBalanced(code: String, name: String) {
+  val stack = ArrayDeque<Char>()
+  var index = 0
+  while (index < code.length) {
+    val char = code[index]
+    when {
+      code.startsWith("//", index) ->
+        index = code.indexOf('\n', index).let { if (it < 0) code.length else it }
+      char == '"' -> {
+        index++
+        while (code[index] != '"') index += if (code[index] == '\\') 2 else 1
       }
-      index++
+      char in "({[" -> stack.addLast(char)
+      char in ")}]" -> {
+        val open = stack.removeLastOrNull()
+        assertEquals(
+          "({[".indexOf(open ?: ' '),
+          ")}]".indexOf(char),
+          "$name: unbalanced at $index",
+        )
+      }
     }
-    assertTrue(stack.isEmpty(), "$name: unclosed $stack")
+    index++
   }
+  assertTrue(stack.isEmpty(), "$name: unclosed $stack")
 }

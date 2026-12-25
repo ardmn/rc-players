@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
@@ -19,7 +22,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootContentDescription
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import kotlin.test.Test
 
 /**
  * A named text can back the root content description, which means a host edit has to reach the
@@ -32,11 +34,8 @@ import kotlin.test.Test
  * the new one. Silent, and invisible to a pixel test, which is why this one asserts through the
  * semantics tree instead.
  */
-class RcNamedValueSemanticsTest {
-
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun aNamedTextChangeUpdatesTheRootContentDescription() =
+val RcNamedValueSemanticsTest by testSuite {
+  test("a named text change updates the root content description") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
       val document =
@@ -58,6 +57,7 @@ class RcNamedValueSemanticsTest {
       onNodeWithContentDescription("Sixty-four degrees").assertExists()
       onNodeWithContentDescription("Seventy-two degrees").assertDoesNotExist()
     }
+  }
 
   /**
    * A parent may hand the same document a *different* holder — hoisting the map, or rebuilding it
@@ -69,9 +69,7 @@ class RcNamedValueSemanticsTest {
    * is cleared rather than left applied — which only works because the effect tracks what the state
    * holds rather than re-reading whichever map it happens to be looking at.
    */
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun replacingTheHolderForTheSameDocumentIsFollowed() =
+  test("replacing the holder for the same document is followed") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val first =
         mutableStateMapOf<String, RcNamedValue>(
@@ -100,14 +98,15 @@ class RcNamedValueSemanticsTest {
       onNodeWithContentDescription("Detached").assertDoesNotExist()
       onNodeWithContentDescription("From the second holder").assertExists()
     }
-
-  private fun document(): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
-      listOf(
-        RcTextData(10, "Seventy-two degrees"),
-        RcNamedVariable(10, RcNamedVariable.STRING_TYPE, "USER:summary"),
-        RcRootContentDescription(10),
-      ),
-    )
+  }
 }
+
+private fun document(): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+    listOf(
+      RcTextData(10, "Seventy-two degrees"),
+      RcNamedVariable(10, RcNamedVariable.STRING_TYPE, "USER:summary"),
+      RcRootContentDescription(10),
+    ),
+  )

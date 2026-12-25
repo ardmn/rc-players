@@ -110,7 +110,7 @@ name.
 | Images and paths | `RemoteImage` (a view), `RemotePath` (SVG path data) that a canvas fills or strokes | `BitmapData`, `PathData`, draw ops |
 | Drawing | `RemoteCanvas { context, size in … }` with `fill` and `stroke` of rects, rounded rects, ellipses, circles and lines | `CanvasLayout`, `CanvasContent`, `ComponentValue`, `PaintData`, draw ops |
 | Colour | `RemoteColorValue` (literal), `RemoteColor.fixed`, `.adaptive(light:dark:)`, `.variable`; the hierarchical `.primary`, `.secondary`, `.tertiary`, `.quaternary`; a colour is also a view | `ColorTheme`, `ColorConstant`, `NamedVariable`; for a variable foreground dimmed, `ColorAttribute` and `ColorExpression` |
-| Modifiers | `frame`, `flexWeight`, `padding`, `offset`, `zIndex`, `background`, `clipShape`, `border`, `visibility`, `hidden`, `visible(if:)`, `onTapGesture`; `RemoteButton`; your own with `RemoteViewModifier` and `modifier(_:)` | the matching modifier ops; a rounded `background` as `DrawContentOperation` + `CanvasOperations` |
+| Modifiers | `frame` (with `alignment:` a box around the view), `flexWeight`, `padding`, `offset`, `zIndex`, `background`, `clipShape`, `border`, `visibility`, `hidden`, `visible(if:)`, `onTapGesture`; `RemoteButton`; your own with `RemoteViewModifier` and `modifier(_:)` | the matching modifier ops; an aligned `frame` as a `BoxLayout`; a rounded `background` as `DrawContentOperation` + `CanvasOperations` |
 | Accessibility | `accessibilityLabel`, `accessibilityValue`, `accessibilityRole`, `accessibilityElement(children:)` | one `CoreSemantics` per view |
 | State | `RemoteVariable<Double / Int / Bool / String / RemoteColorValue / RemoteVisibility / some RemoteStateValue>` | `FloatConstant`, `IntegerConstant`, `TextData`, `ColorConstant`, `NamedVariable` |
 | Local state | `@RemoteState private var isOn = false` (`RemoteBool`, `RemoteInt`, `RemoteFloat`, `RemoteString`) in a view, a `RemoteViewModifier`, a `RemoteButtonStyle` or an enum view's payload; `$isOn` and `@RemoteBinding` | one unnamed `IntegerConstant`, `FloatConstant` or `TextData` per insertion |
@@ -155,10 +155,14 @@ name.
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
+- **An aligned frame is a box.** `frame(width:height:alignment:)` and
+  `frame(maxWidth:maxHeight:alignment:)` put a `BoxLayout` around the view, around each view for a
+  modifier on several; a spacer, and an image whose frame sets both axes, take the frame's size
+  themselves.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
-  or through a `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour
-  (`RemoteColorValue`) is the only one with `opacity(_:)`.
+  or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`
+  multiplies the opacity of every colour, as SwiftUI's does.
   Visibility is an enum. What only encoding can check (two variables with one name and different
   defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
   `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
@@ -172,12 +176,12 @@ name.
   widgets profile. A document with one, which is any with a text of the default colour, declares the
   AndroidX profile (`DOC_PROFILES` 0x200) in its header.
 - **Declarations come first.** Every value a view reads is declared between the header and the
-  root, once per distinct value. Ids are therefore defined before any reader, and the body is only
-  layout.
+  root, once per distinct value, so ids are defined before any reader and the body is only layout.
+  A canvas's size is the exception: bound in the body, after any expression over it (`size.center`).
 - **Operation shapes follow AndroidX's writer.** A layout is its operation, its modifiers,
-  `LayoutContent` and two `ContainerEnd`s; a canvas adds `CanvasContent`, and binds its size to its
-  `LayoutContent`, as AndroidX binds a component's size. `TextLayout` is used rather than
-  `CoreText` because every player profile reads it.
+  `LayoutContent` and two `ContainerEnd`s; a canvas adds `CanvasContent`, and binds its size
+  inside it, since AndroidX finds only a component it has already read. `TextLayout` is used
+  rather than `CoreText` because every player profile reads it.
 - **`.secondary` is hierarchical.** As SwiftUI's, `.primary`, `.secondary`, `.tertiary` and
   `.quaternary` are the foreground a view is drawn under at 100%, 60%, 30% and 18% (Apple's
   label opacities), so secondary text under a red foreground is red at 60%, and under an

@@ -1,11 +1,10 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcImageScalingTest {
-  @Test
-  fun matchesAndroidXScaleModes() {
+val RcImageScalingTest by testSuite {
+  test("matches AndroidX scale modes") {
     fun scale(type: Int, factor: Float = 1f) =
       computeImageScaling(0f, 0f, 40f, 20f, 10f, 20f, 110f, 120f, type, factor)
 

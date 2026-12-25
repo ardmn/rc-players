@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -9,13 +10,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcPathCreate
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class RcPathTweenTest {
-  @Test
-  fun interpolatesCoordinatesButPreservesAndroidXPathCommandWords() {
+val RcPathTweenTest by testSuite {
+  test("interpolates coordinates but preserves AndroidX path command words") {
     val move = RcFloatWord(0x7fc00000 or RcPathCommands.MOVE)
     val done = RcFloatWord(0x7fc00000 or RcPathCommands.DONE)
     val first = RcPathData(1, listOf(move, RcFloatWord.literal(0f), RcFloatWord.literal(10f), done))
@@ -35,8 +34,7 @@ class RcPathTweenTest {
    * AndroidPaintContext.getPathArray tweens word by word and never parses the commands, so paths of
    * plain numbers tween rather than failing the document.
    */
-  @Test
-  fun tweensPathsWhoseWordsAreNotCommandsWordByWord() {
+  test("tweens paths whose words are not commands word by word") {
     val first = RcPathData(1, List(3) { RcFloatWord.literal(0f) })
     val second = RcPathData(2, listOf(0f, 20f, 20f).map(RcFloatWord::literal))
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(first, second)))
@@ -47,8 +45,7 @@ class RcPathTweenTest {
   }
 
   /** A NaN marker on either side keeps the first path's word, as `getPathArray` does. */
-  @Test
-  fun aCommandWordInTheSecondPathKeepsTheFirstPathsWord() {
+  test("a command word in the second path keeps the first paths word") {
     val move = RcFloatWord(0x7fc00000 or RcPathCommands.MOVE)
     val first = RcPathData(1, listOf(RcFloatWord.literal(4f), RcFloatWord.literal(8f)))
     val second = RcPathData(2, listOf(move, RcFloatWord.literal(16f)))
@@ -59,15 +56,13 @@ class RcPathTweenTest {
     assertEquals(listOf(4f, 12f), result.words.map { it.value })
   }
 
-  @Test
-  fun aTweenWithMissingSourcesResolvesToNothingRatherThanThrowing() {
+  test("a tween with missing sources resolves to nothing rather than throwing") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
 
     assertNull(tweenPathData(3, 10, 11, 0.5f, state))
   }
 
-  @Test
-  fun dynamicPathOperationsAreRebuiltDeterministicallyEachFrame() {
+  test("dynamic path operations are rebuilt deterministically each frame") {
     val line = RcFloatWord(0x7fc00000 or RcPathCommands.LINE)
     val document =
       RcDocument(

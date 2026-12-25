@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -37,7 +38,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import org.jetbrains.skia.Bitmap
@@ -48,9 +48,8 @@ import org.jetbrains.skia.Bitmap
  * its paint loop without measuring them: a component paints at its origin and zero size with no
  * clip of its own, so its canvas operations still draw, while event modifiers never run.
  */
-class RcUnrootedLayoutContainerRenderTest {
-  @Test
-  fun unrootedComponentsAndModifiersDrawNothingAndTheCanvasStillDraws() {
+val RcUnrootedLayoutContainerRenderTest by testSuite {
+  test("unrooted components and modifiers draw nothing and the canvas still draws") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
       RcDocument(
@@ -106,8 +105,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * `LayoutComponent.paintingComponent` translates to the unmeasured origin and applies its
    * `CanvasOperations` and content in wire order, unclipped: a rootless canvas still draws.
    */
-  @Test
-  fun anUnrootedComponentStillDrawsItsCanvasOperations() {
+  test("an unrooted component still draws its canvas operations") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -143,8 +141,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * A zero-size clip suppresses pixels, not execution: AndroidX still applies the clipped
    * component's content, so a paint change inside it carries over to what is drawn after it.
    */
-  @Test
-  fun aClippedUnrootedComponentStillAppliesItsPaintChanges() {
+  test("a clipped unrooted component still applies its paint changes") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -167,8 +164,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * AndroidX saves and restores the canvas around a component's paint, so a transform its content
    * applies stays inside it.
    */
-  @Test
-  fun anUnrootedComponentsTransformDoesNotLeakIntoLaterDrawing() {
+  test("an unrooted components transform does not leak into later drawing") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -190,8 +186,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * `internalPaintingComponent` lays its decorators out to that size as it paints: a rootless 50 x
    * 50 canvas clips to 50 x 50, not to nothing.
    */
-  @Test
-  fun anUnrootedComponentClipsToItsModifierDefinedSize() {
+  test("an unrooted component clips to its modifier defined size") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -211,8 +206,7 @@ class RcUnrootedLayoutContainerRenderTest {
   }
 
   /** `ComponentModifiers.paint` applies an offset, which translates what the component draws. */
-  @Test
-  fun anUnrootedComponentAppliesItsOffset() {
+  test("an unrooted component applies its offset") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -237,8 +231,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * component's own operations or inside its `LayoutComponentContent`, and paints it at the
    * component's full bounds: the padding insets only the content it draws through `DrawContent`.
    */
-  @Test
-  fun aCanvasBlockInsideTheContentWrapperDrawsAtTheComponentsBounds() {
+  test("a canvas block inside the content wrapper draws at the components bounds") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -264,8 +257,7 @@ class RcUnrootedLayoutContainerRenderTest {
   }
 
   /** A content draw the block never asks for with `DrawContent` stays undrawn. */
-  @Test
-  fun aCanvasBlockWithoutDrawContentLeavesTheContentUndrawn() {
+  test("a canvas block without draw content leaves the content undrawn") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -288,8 +280,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * `ImageLayout.paintingComponent` scales the bitmap into the component's modifier-defined size,
    * less its padding, rather than painting a `CanvasOperations` block.
    */
-  @Test
-  fun anUnrootedImageLayoutPaintsItsBitmapAtItsModifierDefinedSize() {
+  test("an unrooted image layout paints its bitmap at its modifier defined size") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -323,8 +314,7 @@ class RcUnrootedLayoutContainerRenderTest {
   }
 
   /** `Component.paint` returns before anything when visibility makes a component gone. */
-  @Test
-  fun aGoneUnrootedComponentPaintsNothing() {
+  test("a gone unrooted component paints nothing") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -353,8 +343,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * `inflate()` takes a horizontal or vertical `DimensionConstraints` minimum as the width or
    * height modifier's `widthIn` / `heightIn` minimum.
    */
-  @Test
-  fun dimensionConstraintsRaiseAnUnrootedComponentsSize() {
+  test("dimension constraints raise an unrooted components size") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -385,8 +374,7 @@ class RcUnrootedLayoutContainerRenderTest {
   }
 
   /** The component's graphics layer translates and scales what it paints. */
-  @Test
-  fun anUnrootedComponentAppliesItsGraphicsLayer() {
+  test("an unrooted component applies its graphics layer") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -420,8 +408,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * An unmeasured text paints its modifiers but no glyphs: AndroidX only takes up its string in a
    * measure pass.
    */
-  @Test
-  fun anUnrootedTextPaintsItsModifiersButNoGlyphs() {
+  test("an unrooted text paints its modifiers but no glyphs") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -464,8 +451,7 @@ class RcUnrootedLayoutContainerRenderTest {
    * The operations an unrooted component holds that are not modifiers are its content: a rootless
    * `CanvasContent` and a component's own draw operations still draw.
    */
-  @Test
-  fun anUnrootedComponentsOwnDrawOperationsStillDraw() {
+  test("an unrooted components own draw operations still draw") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val bitmap =
       render(
@@ -483,32 +469,30 @@ class RcUnrootedLayoutContainerRenderTest {
     assertNotEquals(0, bitmap.getColor(55, 75))
     assertEquals(0, bitmap.getColor(5, 75))
   }
+}
 
-  private fun lit(value: Float) = RcFloatWord.literal(value)
+private const val RED = 0xffff0000.toInt()
 
-  private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
-    RcDraw4(RcOpcodes.DRAW_RECT, lit(left), lit(top), lit(right), lit(bottom))
+private fun lit(value: Float) = RcFloatWord.literal(value)
 
-  private companion object {
-    const val RED = 0xffff0000.toInt()
-  }
+private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
+  RcDraw4(RcOpcodes.DRAW_RECT, lit(left), lit(top), lit(right), lit(bottom))
 
-  private fun render(operations: List<RcOperation>): Bitmap {
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
-        operations,
-      )
-    val scene =
-      ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(100, 100) }
-      check(scene.render(0L).readPixels(bitmap))
-      return bitmap
-    } finally {
-      scene.close()
+private fun render(operations: List<RcOperation>): Bitmap {
+  val document =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+      operations,
+    )
+  val scene =
+    ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
+      RcComposePlayer(document)
     }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(100, 100) }
+    check(scene.render(0L).readPixels(bitmap))
+    return bitmap
+  } finally {
+    scene.close()
   }
 }

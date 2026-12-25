@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.threed
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.threed.Rc3DShaderMeshData.Companion.CENTROID
 import ee.schimke.composeai.rcplayer.threed.Rc3DShaderMeshData.Companion.EDGE1
 import ee.schimke.composeai.rcplayer.threed.Rc3DShaderMeshData.Companion.EDGE2
@@ -10,22 +11,12 @@ import ee.schimke.composeai.rcplayer.threed.engine.Rc3DMeshData
 import ee.schimke.composeai.rcplayer.threed.engine.RcMatrix4
 import ee.schimke.composeai.rcplayer.threed.engine.RcPrimitive3D
 import ee.schimke.composeai.rcplayer.threed.engine.RcSoftware3D
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class Rc3DShaderMeshDataTest {
-  private val triangle =
-    Rc3DMeshData(
-      verts = floatArrayOf(0f, 0f, 0f, 3f, 0f, 0f, 0f, 3f, 0f),
-      normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
-      indices = intArrayOf(0, 1, 2, 0, 1, 9),
-      uv = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
-    )
-
-  @Test
-  fun eachVertexCarriesItsFacesEdgesAndCentroid() {
+val Rc3DShaderMeshDataTest by testSuite {
+  test("each vertex carries its faces edges and centroid") {
     val data = Rc3DShaderMeshData(triangle)
     // The second triangle names a vertex that does not exist: dropped, as the engine drops it.
     assertEquals(3, data.vertexCount)
@@ -47,8 +38,7 @@ class Rc3DShaderMeshDataTest {
     )
   }
 
-  @Test
-  fun aMeshBehindTheNearPlaneIsLeftToTheCpuPath() {
+  test("a mesh behind the near plane is left to the cpu path") {
     val data = Rc3DShaderMeshData(triangle)
     val proj = FloatArray(16)
     val view = FloatArray(16)
@@ -63,8 +53,7 @@ class Rc3DShaderMeshDataTest {
     assertFalse(data.inFrontOfNearPlane(mvp))
   }
 
-  @Test
-  fun theScreenRectHoldsEveryPixelTheRasterizerDraws() {
+  test("the screen rect holds every pixel the rasterizer draws") {
     val engine =
       RcSoftware3D().apply {
         setSize(200, 120)
@@ -103,3 +92,11 @@ class Rc3DShaderMeshDataTest {
     assertTrue((rect[2] - rect[0]) * (rect[3] - rect[1]) < 200 * 120 / 2, "${rect.toList()}")
   }
 }
+
+private val triangle =
+  Rc3DMeshData(
+    verts = floatArrayOf(0f, 0f, 0f, 3f, 0f, 0f, 0f, 3f, 0f),
+    normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+    indices = intArrayOf(0, 1, 2, 0, 1, 9),
+    uv = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+  )

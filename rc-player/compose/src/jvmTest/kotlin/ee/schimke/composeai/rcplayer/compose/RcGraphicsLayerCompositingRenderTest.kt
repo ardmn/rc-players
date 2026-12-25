@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -43,7 +44,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -66,10 +66,8 @@ import org.jetbrains.skia.Surface
  *   behind it. A `BlendMode.Clear` rectangle then cuts a hole in the layer alone, and the parent's
  *   background shows through it; under `Auto` it erases the background too.
  */
-class RcGraphicsLayerCompositingRenderTest {
-
-  @Test
-  fun modulateAlphaFadesEachDrawRatherThanTheLayer() {
+val RcGraphicsLayerCompositingRenderTest by testSuite {
+  test("modulate alpha fades each draw rather than the layer") {
     val auto = render(overlapDocument(RcGraphicsLayerModifier.COMPOSITING_STRATEGY_AUTO))
     val absent = render(overlapDocument(strategy = null))
     val modulated =
@@ -93,8 +91,7 @@ class RcGraphicsLayerCompositingRenderTest {
     )
   }
 
-  @Test
-  fun offscreenKeepsAClearCutOutInsideTheLayer() {
+  test("offscreen keeps a clear cut out inside the layer") {
     val auto = render(cutOutDocument(RcGraphicsLayerModifier.COMPOSITING_STRATEGY_AUTO))
     val offscreen = render(cutOutDocument(RcGraphicsLayerModifier.COMPOSITING_STRATEGY_OFFSCREEN))
 
@@ -121,26 +118,27 @@ class RcGraphicsLayerCompositingRenderTest {
    * `Auto` and `Offscreen` fade the layer as one image and were never affected; they are here as
    * parity guards, so that placing the child differently cannot break them.
    */
-  @Test
-  fun anOffsetChildIsFadedWithItsParentLayer() {
+  testSuite("an offset child is faded with its parent layer") {
     for (strategy in
       listOf(
         RcGraphicsLayerModifier.COMPOSITING_STRATEGY_AUTO,
         RcGraphicsLayerModifier.COMPOSITING_STRATEGY_OFFSCREEN,
         RcGraphicsLayerModifier.COMPOSITING_STRATEGY_MODULATE_ALPHA,
       )) {
-      val image = render(offsetChildDocument(strategy))
-      // The child without an offset, for comparison, then the offset one beside it.
-      assertEquals(
-        HALF_BLUE,
-        image.getColor(STILL_CHILD_X, MID_Y),
-        "strategy $strategy: still child",
-      )
-      assertEquals(
-        HALF_RED,
-        image.getColor(OFFSET_CHILD_X, MID_Y),
-        "strategy $strategy: offset child",
-      )
+      test("strategy $strategy") {
+        val image = render(offsetChildDocument(strategy))
+        // The child without an offset, for comparison, then the offset one beside it.
+        assertEquals(
+          HALF_BLUE,
+          image.getColor(STILL_CHILD_X, MID_Y),
+          "strategy $strategy: still child",
+        )
+        assertEquals(
+          HALF_RED,
+          image.getColor(OFFSET_CHILD_X, MID_Y),
+          "strategy $strategy: offset child",
+        )
+      }
     }
   }
 
@@ -154,8 +152,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * AndroidX draws it at a half. That is Compose Multiplatform's `SkiaGraphicsLayer`, not this
    * player, and it is pinned here so that a fix upstream shows up.
    */
-  @Test
-  fun anOffsetChildOfABlurredModulateAlphaLayerIsFadedOnce() {
+  test("an offset child of a blurred modulate alpha layer is faded once") {
     val image =
       render(
         offsetChildDocument(
@@ -177,8 +174,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * decided each time it is placed. A blur a host turns on mid-way keeps the offset child at a half
    * in every frame of the tween, and the offset keeps fading once the blur is gone again.
    */
-  @Test
-  fun anOffsetChildStaysFadedOnceWhileTheBlurChanges() {
+  test("an offset child stays faded once while the blur changes") {
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     val document =
       offsetChildDocument(
@@ -211,8 +207,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * the document. The still child is drawn into the probe and faded, which shows there is no layer
    * of the player's own in between; the offset child stays opaque only if the offset has a layer.
    */
-  @Test
-  fun anOffsetKeepsItsLayerOutsideAModulateAlphaLayer() {
+  test("an offset keeps its layer outside a modulate alpha layer") {
     scene(offsetChildDocument(strategy = null, alpha = null), probe = true) {
       assertEquals(HALF_BLUE, pixel(0L, STILL_CHILD_X), "the probe reaches the player's draws")
       assertEquals(RED, pixel(0L, OFFSET_CHILD_X), "the offset is placed with a layer")
@@ -224,8 +219,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * that move them with it and back (see `applyComponentModifiers`). That pair is inside the layer
    * too, so it is placed without a layer as the offset is, or the child would still be opaque.
    */
-  @Test
-  fun thePressHandlerOffsetsOfAModulateAlphaChildAreFaded() {
+  test("the press handler offsets of a modulate alpha child are faded") {
     val image =
       render(
         offsetChildDocument(
@@ -238,8 +232,7 @@ class RcGraphicsLayerCompositingRenderTest {
   }
 
   /** An offset a host moves after the first frame is placed afresh, and still faded. */
-  @Test
-  fun anOffsetThatMovesAfterTheFirstFrameIsStillFaded() {
+  test("an offset that moves after the first frame is still faded") {
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     val document =
       offsetChildDocument(
@@ -263,8 +256,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * the last document's stays at 1. The offset follows the new alpha only if the next chain finds
    * the kept holder and binds the new reader to it.
    */
-  @Test
-  fun anOffsetChildFollowsTheNextDocumentsAlpha() {
+  test("an offset child follows the next documents alpha") {
     val strategy = RcGraphicsLayerModifier.COMPOSITING_STRATEGY_MODULATE_ALPHA
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     var document by mutableStateOf(offsetChildDocument(strategy, alpha = variable(ALPHA_ID)))
@@ -291,8 +283,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * on Skiko it misses the outer alpha (a known limitation, see the README), and an offset in it is
    * faded by the inner layer alone, once. AndroidX fades it by both, to a quarter.
    */
-  @Test
-  fun anOffsetChildOfANestedModulateAlphaLayerIsFadedByTheInnerOne() {
+  test("an offset child of a nested modulate alpha layer is faded by the inner one") {
     val image =
       render(
         offsetChildDocument(
@@ -314,8 +305,7 @@ class RcGraphicsLayerCompositingRenderTest {
    * pins the clip case as it is drawn today, opaque, where AndroidX fades it; when it is fixed,
    * flip the expectation to [HALF_RED].
    */
-  @Test
-  fun aClippedChildOfAModulateAlphaLayerStillMissesItsAlpha() {
+  test("a clipped child of a modulate alpha layer still misses its alpha") {
     val image =
       render(
         offsetChildDocument(
@@ -332,9 +322,8 @@ class RcGraphicsLayerCompositingRenderTest {
    * set: `Auto`, `ModulateAlpha` (the overlap document) and `Auto`, `Offscreen` (the cut-out
    * document), left to right, at 6x on a checkerboard so transparency reads.
    */
-  @Test
-  fun writeCompositingStrategyEvidence() {
-    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return
+  test("write compositing strategy evidence") {
+    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return@test
     directory.mkdirs()
     val cells =
       listOf(
@@ -370,319 +359,341 @@ class RcGraphicsLayerCompositingRenderTest {
       .resolve("auto-modulate-alpha-auto-offscreen.png")
       .writeBytes(surface.makeImageSnapshot().encodeToData()!!.bytes)
   }
+}
 
-  private fun renderImage(document: RcDocument): Image {
-    val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      return scene.render(0L)
-    } finally {
-      scene.close()
+private const val WIDTH = 60
+
+private const val HEIGHT = 20
+
+private const val MID_Y = 10
+
+private const val RED_ONLY_X = 10
+
+private const val OVERLAP_X = 30
+
+private const val HOLE_X = 30
+
+private const val OFFSET_CHILD_SHIFT = 40f
+
+private const val OFFSET_CHILD_X = 50
+
+private const val STILL_CHILD_X = 10
+
+private const val MOVED_CHILD_X = 30
+
+private const val OFFSET_ID = 42
+
+private const val BLUR_ID = 43
+
+private const val ALPHA_ID = 61
+
+private const val FRAME = 16_000_000L
+
+private const val STEPS = 30
+
+private const val HALF_ALPHA = 0x80
+
+private const val QUARTER_ALPHA = 0x40
+
+private const val RED = 0xffff0000.toInt()
+
+private const val HALF_RED = 0x80ff0000.toInt()
+
+private const val HALF_BLUE = 0x800000ff.toInt()
+
+private const val HALF_GREEN = 0x8000ff00.toInt()
+
+private const val BLUE = 0xff0000ff.toInt()
+
+/** `PaintBundle` tags: a colour word follows 4; 18 packs the blend mode in its high bits. */
+private const val PAINT_COLOR = 4
+
+private const val PAINT_BLEND_MODE = 18
+
+private const val BLEND_MODE_CLEAR = 0
+
+private const val SCALE = 6
+
+private const val GAP = 12
+
+private const val CHECK = 12
+
+private fun renderImage(document: RcDocument): Image {
+  val scene =
+    ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
+      RcComposePlayer(document)
     }
-  }
-
-  private fun render(document: RcDocument): Bitmap =
-    Bitmap().apply {
-      allocN32Pixels(WIDTH, HEIGHT)
-      check(renderImage(document).readPixels(this))
-    }
-
-  /** A half-alpha layer drawing an opaque red rectangle, then an opaque blue one over its end. */
-  private fun overlapDocument(strategy: Int?): RcDocument =
-    document(
-      parentBackground = false,
-      layer =
-        listOfNotNull(
-          RcGraphicsLayerAttribute.FloatValue(
-            RcGraphicsLayerModifier.ALPHA,
-            RcFloatWord.literal(0.5f),
-          ),
-          strategy?.let {
-            RcGraphicsLayerAttribute.IntValue(RcGraphicsLayerModifier.COMPOSITING_STRATEGY, it)
-          },
-        ),
-      draws =
-        listOf(
-          RcPaintData(listOf(PAINT_COLOR, RED)),
-          rect(0f, 40f),
-          RcPaintData(listOf(PAINT_COLOR, BLUE)),
-          rect(20f, 60f),
-        ),
-    )
-
-  /** A full-alpha layer over a blue parent: an opaque red rectangle with a cleared middle. */
-  private fun cutOutDocument(strategy: Int): RcDocument =
-    document(
-      parentBackground = true,
-      layer =
-        listOf(
-          RcGraphicsLayerAttribute.IntValue(RcGraphicsLayerModifier.COMPOSITING_STRATEGY, strategy),
-        ),
-      draws =
-        listOf(
-          RcPaintData(listOf(PAINT_COLOR, RED)),
-          rect(0f, 60f),
-          RcPaintData(listOf(PAINT_BLEND_MODE or (BLEND_MODE_CLEAR shl 16))),
-          rect(20f, 40f),
-        ),
-    )
-
-  /**
-   * A 60x20 box with a graphics layer of [strategy], [alpha] and [blur], and two 20x20 children: a
-   * blue one where the box puts it, and a red one the box puts there too and `offset` moves
-   * [offsetX] to the right, clipped to its bounds when [clipOffsetChild] is set. With
-   * [pressHandlers] the red one has a padding before its offset and a click, so its press handlers
-   * are wrapped in offsets of their own. The box has no layer when [strategy], [alpha] and [blur]
-   * are all null. The blue child is green instead with [stillChildGreen], and the box sits in a
-   * half-alpha `ModulateAlpha` box of the same size with [outerModulateAlpha]. `USER:offset`
-   * ([OFFSET_ID], 40), `USER:blur` ([BLUR_ID], 0) and `USER:alpha` ([ALPHA_ID], 1) are declared for
-   * [variable].
-   */
-  private fun offsetChildDocument(
-    strategy: Int?,
-    clipOffsetChild: Boolean = false,
-    alpha: RcFloatWord? = RcFloatWord.literal(0.5f),
-    blur: RcFloatWord? = null,
-    offsetX: RcFloatWord = RcFloatWord.literal(OFFSET_CHILD_SHIFT),
-    pressHandlers: Boolean = false,
-    stillChildGreen: Boolean = false,
-    outerModulateAlpha: Boolean = false,
-  ): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    fun child(id: Int, red: Float, blue: Float, offset: Boolean, green: Float = 0f) = buildList {
-      add(RcBoxLayout(id, 30 + id, 1, 1))
-      if (offset) {
-        if (pressHandlers) {
-          val zero = RcFloatWord.literal(0f)
-          add(RcPaddingModifier(zero, zero, zero, zero))
-        }
-        add(RcOffsetModifier(offsetX, RcFloatWord.literal(0f)))
-        if (clipOffsetChild) add(RcClipRectModifier)
-      }
-      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-      add(
-        RcBackgroundModifier(
-          flags = 0,
-          colorId = 0,
-          reserved1 = 0,
-          reserved2 = 0,
-          red = RcFloatWord.literal(red),
-          green = RcFloatWord.literal(green),
-          blue = RcFloatWord.literal(blue),
-          alpha = RcFloatWord.literal(1f),
-          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-        ),
-      )
-      if (offset && pressHandlers) {
-        add(RcClickModifier)
-        add(RcHostAction(77))
-        add(end)
-      }
-      add(RcLayoutContent(id + 1))
-      add(end)
-      add(end)
-    }
-    val layer = buildList {
-      alpha?.let { add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.ALPHA, it)) }
-      strategy?.let {
-        add(RcGraphicsLayerAttribute.IntValue(RcGraphicsLayerModifier.COMPOSITING_STRATEGY, it))
-      }
-      blur?.let {
-        add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_X, it))
-        add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_Y, it))
-      }
-    }
-    val operations =
-      buildList<RcOperation> {
-        add(RcFloatConstant(OFFSET_ID, RcFloatWord.literal(OFFSET_CHILD_SHIFT)))
-        add(RcNamedVariable(OFFSET_ID, RcNamedVariable.FLOAT_TYPE, "USER:offset"))
-        add(RcFloatConstant(BLUR_ID, RcFloatWord.literal(0f)))
-        add(RcNamedVariable(BLUR_ID, RcNamedVariable.FLOAT_TYPE, "USER:blur"))
-        add(RcFloatConstant(ALPHA_ID, RcFloatWord.literal(1f)))
-        add(RcNamedVariable(ALPHA_ID, RcNamedVariable.FLOAT_TYPE, "USER:alpha"))
-        add(RcRootLayout(1))
-        add(RcLayoutContent(2))
-        if (outerModulateAlpha) {
-          add(RcBoxLayout(5, 35, 1, 1))
-          add(
-            RcGraphicsLayerModifier(
-              listOf(
-                RcGraphicsLayerAttribute.FloatValue(
-                  RcGraphicsLayerModifier.ALPHA,
-                  RcFloatWord.literal(0.5f),
-                ),
-                RcGraphicsLayerAttribute.IntValue(
-                  RcGraphicsLayerModifier.COMPOSITING_STRATEGY,
-                  RcGraphicsLayerModifier.COMPOSITING_STRATEGY_MODULATE_ALPHA,
-                ),
-              ),
-            ),
-          )
-          add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
-          add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-          add(RcLayoutContent(6))
-        }
-        add(RcBoxLayout(3, 30, 1, 1))
-        if (layer.isNotEmpty()) add(RcGraphicsLayerModifier(layer))
-        add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
-        add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-        add(RcLayoutContent(4))
-        if (stillChildGreen) addAll(child(10, red = 0f, blue = 0f, offset = false, green = 1f))
-        else addAll(child(10, red = 0f, blue = 1f, offset = false))
-        addAll(child(20, red = 1f, blue = 0f, offset = true))
-        repeat(4) { add(end) }
-        if (outerModulateAlpha) repeat(2) { add(end) }
-      }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      operations,
-    )
-  }
-
-  /** A float the document reads from the variable [id] declares. */
-  private fun variable(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  /**
-   * Runs [block] on a scene of the player drawing [document] with [namedValues], inside a plain
-   * Compose half-alpha `ModulateAlpha` layer when [probe] is set.
-   */
-  private fun <T> scene(
-    document: RcDocument,
-    namedValues: SnapshotStateMap<String, RcNamedValue> = mutableStateMapOf(),
-    probe: Boolean = false,
-    block: ImageComposeScene.() -> T,
-  ): T {
-    val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        if (probe) {
-          Box(
-            Modifier.size(WIDTH.dp, HEIGHT.dp).graphicsLayer {
-              alpha = 0.5f
-              compositingStrategy = CompositingStrategy.ModulateAlpha
-            },
-          ) {
-            RcComposePlayer(document, namedValues = namedValues)
-          }
-        } else {
-          RcComposePlayer(document, namedValues = namedValues)
-        }
-      }
-    try {
-      return scene.block()
-    } finally {
-      scene.close()
-    }
-  }
-
-  /** The colour at ([x], [MID_Y]) of the frame at [nanos]. */
-  private fun ImageComposeScene.pixel(nanos: Long, x: Int): Int {
-    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-    check(render(nanos).readPixels(bitmap))
-    return bitmap.getColor(x, MID_Y)
-  }
-
-  /**
-   * [color] is the opaque [rgb] at [alpha], give or take one step of rounding in the alpha and two
-   * in each colour channel (they are unpremultiplied from a fainter pixel).
-   */
-  private fun assertFaded(rgb: Int, alpha: Int, color: Int, message: String) {
-    val channels =
-      listOf(Color::getA, Color::getR, Color::getG, Color::getB).map { it(color) to it(rgb) }
-    val (actualAlpha, _) = channels[0]
-    val colourMatches = channels.drop(1).all { (actual, expected) -> abs(actual - expected) <= 2 }
-    assertTrue(
-      abs(actualAlpha - alpha) <= 1 && colourMatches,
-      "$message: ${color.toUInt().toString(16)}, expected ${rgb.toUInt().toString(16)} at alpha " +
-        alpha.toString(16),
-    )
-  }
-
-  private fun document(
-    parentBackground: Boolean,
-    layer: List<RcGraphicsLayerAttribute>,
-    draws: List<RcOperation>,
-  ): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val operations =
-      buildList<RcOperation> {
-        add(RcRootLayout(1))
-        add(RcLayoutContent(2))
-        add(RcBoxLayout(3, 30, 1, 1))
-        add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
-        add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-        if (parentBackground) {
-          add(
-            RcBackgroundModifier(
-              flags = 0,
-              colorId = 0,
-              reserved1 = 0,
-              reserved2 = 0,
-              red = RcFloatWord.literal(0f),
-              green = RcFloatWord.literal(0f),
-              blue = RcFloatWord.literal(1f),
-              alpha = RcFloatWord.literal(1f),
-              shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-            ),
-          )
-        }
-        add(RcLayoutContent(4))
-        add(RcCanvasLayout(5, 50))
-        add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
-        add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-        add(RcGraphicsLayerModifier(layer))
-        add(RcNoArg(RcOpcodes.CANVAS_OPERATIONS))
-        addAll(draws)
-        repeat(6) { add(end) }
-      }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      operations,
-    )
-  }
-
-  private fun rect(left: Float, right: Float) =
-    RcDraw4(
-      RcOpcodes.DRAW_RECT,
-      RcFloatWord.literal(left),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(right),
-      RcFloatWord.literal(HEIGHT.toFloat()),
-    )
-
-  private companion object {
-    const val WIDTH = 60
-    const val HEIGHT = 20
-    const val MID_Y = 10
-    const val RED_ONLY_X = 10
-    const val OVERLAP_X = 30
-    const val HOLE_X = 30
-    const val OFFSET_CHILD_SHIFT = 40f
-    const val OFFSET_CHILD_X = 50
-    const val STILL_CHILD_X = 10
-    const val MOVED_CHILD_X = 30
-    const val OFFSET_ID = 42
-    const val BLUR_ID = 43
-    const val ALPHA_ID = 61
-    const val FRAME = 16_000_000L
-    const val STEPS = 30
-    const val HALF_ALPHA = 0x80
-    const val QUARTER_ALPHA = 0x40
-    const val RED = 0xffff0000.toInt()
-    const val HALF_RED = 0x80ff0000.toInt()
-    const val HALF_BLUE = 0x800000ff.toInt()
-    const val HALF_GREEN = 0x8000ff00.toInt()
-    const val BLUE = 0xff0000ff.toInt()
-
-    /** `PaintBundle` tags: a colour word follows 4; 18 packs the blend mode in its high bits. */
-    const val PAINT_COLOR = 4
-    const val PAINT_BLEND_MODE = 18
-    const val BLEND_MODE_CLEAR = 0
-
-    const val SCALE = 6
-    const val GAP = 12
-    const val CHECK = 12
+  try {
+    return scene.render(0L)
+  } finally {
+    scene.close()
   }
 }
+
+private fun render(document: RcDocument): Bitmap =
+  Bitmap().apply {
+    allocN32Pixels(WIDTH, HEIGHT)
+    check(renderImage(document).readPixels(this))
+  }
+
+/** A half-alpha layer drawing an opaque red rectangle, then an opaque blue one over its end. */
+private fun overlapDocument(strategy: Int?): RcDocument =
+  document(
+    parentBackground = false,
+    layer =
+      listOfNotNull(
+        RcGraphicsLayerAttribute.FloatValue(
+          RcGraphicsLayerModifier.ALPHA,
+          RcFloatWord.literal(0.5f),
+        ),
+        strategy?.let {
+          RcGraphicsLayerAttribute.IntValue(RcGraphicsLayerModifier.COMPOSITING_STRATEGY, it)
+        },
+      ),
+    draws =
+      listOf(
+        RcPaintData(listOf(PAINT_COLOR, RED)),
+        rect(0f, 40f),
+        RcPaintData(listOf(PAINT_COLOR, BLUE)),
+        rect(20f, 60f),
+      ),
+  )
+
+/** A full-alpha layer over a blue parent: an opaque red rectangle with a cleared middle. */
+private fun cutOutDocument(strategy: Int): RcDocument =
+  document(
+    parentBackground = true,
+    layer =
+      listOf(
+        RcGraphicsLayerAttribute.IntValue(RcGraphicsLayerModifier.COMPOSITING_STRATEGY, strategy),
+      ),
+    draws =
+      listOf(
+        RcPaintData(listOf(PAINT_COLOR, RED)),
+        rect(0f, 60f),
+        RcPaintData(listOf(PAINT_BLEND_MODE or (BLEND_MODE_CLEAR shl 16))),
+        rect(20f, 40f),
+      ),
+  )
+
+/**
+ * A 60x20 box with a graphics layer of [strategy], [alpha] and [blur], and two 20x20 children: a
+ * blue one where the box puts it, and a red one the box puts there too and `offset` moves [offsetX]
+ * to the right, clipped to its bounds when [clipOffsetChild] is set. With [pressHandlers] the red
+ * one has a padding before its offset and a click, so its press handlers are wrapped in offsets of
+ * their own. The box has no layer when [strategy], [alpha] and [blur] are all null. The blue child
+ * is green instead with [stillChildGreen], and the box sits in a half-alpha `ModulateAlpha` box of
+ * the same size with [outerModulateAlpha]. `USER:offset` ([OFFSET_ID], 40), `USER:blur`
+ * ([BLUR_ID], 0) and `USER:alpha` ([ALPHA_ID], 1) are declared for [variable].
+ */
+private fun offsetChildDocument(
+  strategy: Int?,
+  clipOffsetChild: Boolean = false,
+  alpha: RcFloatWord? = RcFloatWord.literal(0.5f),
+  blur: RcFloatWord? = null,
+  offsetX: RcFloatWord = RcFloatWord.literal(OFFSET_CHILD_SHIFT),
+  pressHandlers: Boolean = false,
+  stillChildGreen: Boolean = false,
+  outerModulateAlpha: Boolean = false,
+): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  fun child(id: Int, red: Float, blue: Float, offset: Boolean, green: Float = 0f) = buildList {
+    add(RcBoxLayout(id, 30 + id, 1, 1))
+    if (offset) {
+      if (pressHandlers) {
+        val zero = RcFloatWord.literal(0f)
+        add(RcPaddingModifier(zero, zero, zero, zero))
+      }
+      add(RcOffsetModifier(offsetX, RcFloatWord.literal(0f)))
+      if (clipOffsetChild) add(RcClipRectModifier)
+    }
+    add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+    add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+    add(
+      RcBackgroundModifier(
+        flags = 0,
+        colorId = 0,
+        reserved1 = 0,
+        reserved2 = 0,
+        red = RcFloatWord.literal(red),
+        green = RcFloatWord.literal(green),
+        blue = RcFloatWord.literal(blue),
+        alpha = RcFloatWord.literal(1f),
+        shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+      ),
+    )
+    if (offset && pressHandlers) {
+      add(RcClickModifier)
+      add(RcHostAction(77))
+      add(end)
+    }
+    add(RcLayoutContent(id + 1))
+    add(end)
+    add(end)
+  }
+  val layer = buildList {
+    alpha?.let { add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.ALPHA, it)) }
+    strategy?.let {
+      add(RcGraphicsLayerAttribute.IntValue(RcGraphicsLayerModifier.COMPOSITING_STRATEGY, it))
+    }
+    blur?.let {
+      add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_X, it))
+      add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_Y, it))
+    }
+  }
+  val operations =
+    buildList<RcOperation> {
+      add(RcFloatConstant(OFFSET_ID, RcFloatWord.literal(OFFSET_CHILD_SHIFT)))
+      add(RcNamedVariable(OFFSET_ID, RcNamedVariable.FLOAT_TYPE, "USER:offset"))
+      add(RcFloatConstant(BLUR_ID, RcFloatWord.literal(0f)))
+      add(RcNamedVariable(BLUR_ID, RcNamedVariable.FLOAT_TYPE, "USER:blur"))
+      add(RcFloatConstant(ALPHA_ID, RcFloatWord.literal(1f)))
+      add(RcNamedVariable(ALPHA_ID, RcNamedVariable.FLOAT_TYPE, "USER:alpha"))
+      add(RcRootLayout(1))
+      add(RcLayoutContent(2))
+      if (outerModulateAlpha) {
+        add(RcBoxLayout(5, 35, 1, 1))
+        add(
+          RcGraphicsLayerModifier(
+            listOf(
+              RcGraphicsLayerAttribute.FloatValue(
+                RcGraphicsLayerModifier.ALPHA,
+                RcFloatWord.literal(0.5f),
+              ),
+              RcGraphicsLayerAttribute.IntValue(
+                RcGraphicsLayerModifier.COMPOSITING_STRATEGY,
+                RcGraphicsLayerModifier.COMPOSITING_STRATEGY_MODULATE_ALPHA,
+              ),
+            ),
+          ),
+        )
+        add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
+        add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+        add(RcLayoutContent(6))
+      }
+      add(RcBoxLayout(3, 30, 1, 1))
+      if (layer.isNotEmpty()) add(RcGraphicsLayerModifier(layer))
+      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+      add(RcLayoutContent(4))
+      if (stillChildGreen) addAll(child(10, red = 0f, blue = 0f, offset = false, green = 1f))
+      else addAll(child(10, red = 0f, blue = 1f, offset = false))
+      addAll(child(20, red = 1f, blue = 0f, offset = true))
+      repeat(4) { add(end) }
+      if (outerModulateAlpha) repeat(2) { add(end) }
+    }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    operations,
+  )
+}
+
+/** A float the document reads from the variable [id] declares. */
+private fun variable(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+/**
+ * Runs [block] on a scene of the player drawing [document] with [namedValues], inside a plain
+ * Compose half-alpha `ModulateAlpha` layer when [probe] is set.
+ */
+private fun <T> scene(
+  document: RcDocument,
+  namedValues: SnapshotStateMap<String, RcNamedValue> = mutableStateMapOf(),
+  probe: Boolean = false,
+  block: ImageComposeScene.() -> T,
+): T {
+  val scene =
+    ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
+      if (probe) {
+        Box(
+          Modifier.size(WIDTH.dp, HEIGHT.dp).graphicsLayer {
+            alpha = 0.5f
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+          },
+        ) {
+          RcComposePlayer(document, namedValues = namedValues)
+        }
+      } else {
+        RcComposePlayer(document, namedValues = namedValues)
+      }
+    }
+  try {
+    return scene.block()
+  } finally {
+    scene.close()
+  }
+}
+
+/** The colour at ([x], [MID_Y]) of the frame at [nanos]. */
+private fun ImageComposeScene.pixel(nanos: Long, x: Int): Int {
+  val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+  check(render(nanos).readPixels(bitmap))
+  return bitmap.getColor(x, MID_Y)
+}
+
+/**
+ * [color] is the opaque [rgb] at [alpha], give or take one step of rounding in the alpha and two in
+ * each colour channel (they are unpremultiplied from a fainter pixel).
+ */
+private fun assertFaded(rgb: Int, alpha: Int, color: Int, message: String) {
+  val channels =
+    listOf(Color::getA, Color::getR, Color::getG, Color::getB).map { it(color) to it(rgb) }
+  val (actualAlpha, _) = channels[0]
+  val colourMatches = channels.drop(1).all { (actual, expected) -> abs(actual - expected) <= 2 }
+  assertTrue(
+    abs(actualAlpha - alpha) <= 1 && colourMatches,
+    "$message: ${color.toUInt().toString(16)}, expected ${rgb.toUInt().toString(16)} at alpha " +
+      alpha.toString(16),
+  )
+}
+
+private fun document(
+  parentBackground: Boolean,
+  layer: List<RcGraphicsLayerAttribute>,
+  draws: List<RcOperation>,
+): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val operations =
+    buildList<RcOperation> {
+      add(RcRootLayout(1))
+      add(RcLayoutContent(2))
+      add(RcBoxLayout(3, 30, 1, 1))
+      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+      if (parentBackground) {
+        add(
+          RcBackgroundModifier(
+            flags = 0,
+            colorId = 0,
+            reserved1 = 0,
+            reserved2 = 0,
+            red = RcFloatWord.literal(0f),
+            green = RcFloatWord.literal(0f),
+            blue = RcFloatWord.literal(1f),
+            alpha = RcFloatWord.literal(1f),
+            shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+          ),
+        )
+      }
+      add(RcLayoutContent(4))
+      add(RcCanvasLayout(5, 50))
+      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+      add(RcGraphicsLayerModifier(layer))
+      add(RcNoArg(RcOpcodes.CANVAS_OPERATIONS))
+      addAll(draws)
+      repeat(6) { add(end) }
+    }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    operations,
+  )
+}
+
+private fun rect(left: Float, right: Float) =
+  RcDraw4(
+    RcOpcodes.DRAW_RECT,
+    RcFloatWord.literal(left),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(right),
+    RcFloatWord.literal(HEIGHT.toFloat()),
+  )

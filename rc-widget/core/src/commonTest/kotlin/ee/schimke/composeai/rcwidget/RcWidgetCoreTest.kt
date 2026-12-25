@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcwidget
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.RcDisplay
 import ee.schimke.composeai.rcplayer.edit.RcHardcodedValue
 import ee.schimke.composeai.rcplayer.edit.RcProfiles
@@ -29,7 +30,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -49,16 +49,14 @@ private fun document(vararg operations: RcOperation): RcDocument =
 private fun roundTrip(document: RcDocument): RcDocument =
   RcDocumentCodec.decode(RcDocumentCodec.encode(document))
 
-class RcPlayerCapabilitiesTest {
-  @Test
-  fun headerValueRoundTrips() {
+val RcPlayerCapabilitiesTest by testSuite {
+  test("header value round trips") {
     val caps = RcPlayerCapabilities(7, RcProfiles.WIDGETS, density = 2.625f, fontScale = 1.15f)
     assertEquals("api=7; profiles=0x100; density=2.625; font-scale=1.15", caps.headerValue())
     assertEquals(caps, RcPlayerCapabilities.parse(caps.headerValue()))
   }
 
-  @Test
-  fun parseIgnoresUnknownFieldsAndDefaultsProfiles() {
+  test("parse ignores unknown fields and defaults profiles") {
     assertEquals(
       RcPlayerCapabilities(6, RcProfiles.BASELINE),
       RcPlayerCapabilities.parse(" API=6 ; colour=blue"),
@@ -67,8 +65,7 @@ class RcPlayerCapabilitiesTest {
     assertNull(RcPlayerCapabilities.parse("profiles=0x100"))
   }
 
-  @Test
-  fun negotiatePicksTheHighestLevelThePlayerDraws() {
+  test("negotiate picks the highest level the player draws") {
     assertSame(
       RcWidgetTargets.LauncherAndroid16,
       RcPlayerCapabilities.of(RcTargetProfiles.WIDGETS_V6).negotiate(),
@@ -88,23 +85,15 @@ class RcPlayerCapabilitiesTest {
     assertNull(RcPlayerCapabilities(5, 0).negotiate())
   }
 
-  @Test
-  fun targetsAreFoundById() {
-    RcWidgetTargets.All.forEach { assertSame(it, RcWidgetTargets.byId(it.id)) }
+  testSuite("targets are found by id") {
+    for (it in RcWidgetTargets.All) {
+      test("$it") { assertSame(it, RcWidgetTargets.byId(it.id)) }
+    }
   }
 }
 
-class RcWidgetDocumentsTest {
-  private val template =
-    document(
-      RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:progress"),
-      RcFloatConstant(52, RcFloatWord.literal(0.6f)),
-      RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
-      RcTextData(65, "On"),
-    )
-
-  @Test
-  fun bakeWritesEveryValueIn() {
+val RcWidgetDocumentsTest by testSuite {
+  test("bake writes every value in") {
     val baked =
       RcWidgetDocuments.bake(
         template,
@@ -115,16 +104,14 @@ class RcWidgetDocumentsTest {
     assertEquals(baked, roundTrip(baked))
   }
 
-  @Test
-  fun bakeLeavesAnUnboundValueBound() {
+  test("bake leaves an unbound value bound") {
     val baked =
       RcWidgetDocuments.bake(template, mapOf("label" to RcHardcodedValue.Text("Off")), { null })
     assertNotNull(baked)
     assertEquals(listOf("USER:progress"), baked.namedVariables.map { it.name })
   }
 
-  @Test
-  fun serveKeepsBindingsForAnAppAndBakesThemForAWidget() {
+  test("serve keeps bindings for an app and bakes them for a widget") {
     val values = mapOf("label" to RcHardcodedValue.Text("Off"))
     val app = RcWidgetDocuments.serve(template, RcWidgetTargets.App, values = values)
     assertEquals(2, app.document.namedVariables.size)
@@ -132,25 +119,23 @@ class RcWidgetDocumentsTest {
     assertEquals(listOf("USER:progress"), wear.document.namedVariables.map { it.name })
   }
 
-  @Test
-  fun namedValuesMerge() {
+  test("named values merge") {
     val merged = RcNamedValues(ints = mapOf("a" to 1)) + RcNamedValues(ints = mapOf("a" to 2))
     assertEquals(mapOf("a" to RcHardcodedValue.Integer(2)), merged.toHardcoded())
   }
 }
 
-class RcBindingContractTest {
-  private val template =
-    document(
-      RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:progress"),
-      RcFloatConstant(52, RcFloatWord.literal(0.6f)),
-      RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
-      RcTextData(65, "On"),
-    )
+private val template =
+  document(
+    RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:progress"),
+    RcFloatConstant(52, RcFloatWord.literal(0.6f)),
+    RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
+    RcTextData(65, "On"),
+  )
 
-  @Test
-  fun contractIsReadFromTheDocument() {
-    val contract = RcBindingContract.of(template)
+val RcBindingContractTest by testSuite {
+  test("contract is read from the document") {
+    val contract = RcBindingContract.of(rcBindingContractTemplate)
     assertEquals(
       listOf(RcBinding("progress", RcBindingType.FLOAT), RcBinding("label", RcBindingType.TEXT)),
       contract.bindings,
@@ -158,17 +143,15 @@ class RcBindingContractTest {
     assertEquals(contract, RcBindingContract.decode(contract.encode()))
   }
 
-  @Test
-  fun missingAndMistypedValues() {
-    val contract = RcBindingContract.of(template)
+  test("missing and mistyped values") {
+    val contract = RcBindingContract.of(rcBindingContractTemplate)
     val values = mapOf("label" to RcHardcodedValue.FloatValue(1f))
     assertEquals(listOf(RcBinding("progress", RcBindingType.FLOAT)), contract.missing(values))
     assertEquals(emptyList(), contract.missing(values, ignoredPrefixes = setOf("prog")))
     assertEquals(listOf("label"), contract.mistyped(values))
   }
 
-  @Test
-  fun aTemplateReadingAnUnknownValueIsRejected() {
+  test("a rcBindingContractTemplate reading an unknown value is rejected") {
     val candidate =
       document(
         RcNamedVariable(52, RcNamedVariable.STRING_TYPE, "USER:progress"),
@@ -181,7 +164,7 @@ class RcBindingContractTest {
     val problems =
       RcTemplateCheck.problems(
         candidate,
-        template,
+        rcBindingContractTemplate,
         RcTargetProfiles.ANDROIDX_EXPERIMENTAL,
         allowedPrefixes = setOf("wear.container."),
       )
@@ -194,12 +177,15 @@ class RcBindingContractTest {
     )
     assertEquals(
       emptyList(),
-      RcTemplateCheck.problems(template, template, RcTargetProfiles.ANDROIDX_EXPERIMENTAL),
+      RcTemplateCheck.problems(
+        rcBindingContractTemplate,
+        rcBindingContractTemplate,
+        RcTargetProfiles.ANDROIDX_EXPERIMENTAL,
+      ),
     )
   }
 
-  @Test
-  fun aViolationTheBaseHasIsToleratedWhereverItMoves() {
+  test("a violation the base has is tolerated wherever it moves") {
     // Macros are experimental: the plain AndroidX player doesn't decode them.
     val macro =
       arrayOf<RcOperation>(
@@ -214,34 +200,26 @@ class RcBindingContractTest {
   }
 }
 
-class RcWearTemplatesTest {
-  private fun named(id: Int, name: String, value: Float): List<RcOperation> =
-    listOf(
-      RcNamedVariable(id, RcNamedVariable.FLOAT_TYPE, "USER:$name"),
-      RcFloatConstant(id, RcFloatWord.literal(value)),
-    )
+private val rcBindingContractTemplate =
+  document(
+    RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:progress"),
+    RcFloatConstant(52, RcFloatWord.literal(0.6f)),
+    RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
+    RcTextData(65, "On"),
+  )
 
-  private val template =
-    document(
-      *named(40, RcWearContainer.HORIZONTAL_PADDING, 8f).toTypedArray(),
-      *named(41, RcWearContainer.VERTICAL_PADDING, 8f).toTypedArray(),
-      *named(42, RcWearContainer.CORNER_RADIUS, 26f).toTypedArray(),
-      RcNamedVariable(43, RcNamedVariable.STRING_TYPE, "USER:label"),
-      RcTextData(43, "On"),
-    )
-
-  @Test
-  fun aTemplateNamesItsFrame() {
-    assertTrue(RcWearContainer.namesFrame(template))
+val RcWearTemplatesTest by testSuite {
+  test("a rcWearTemplatesTemplate names its frame") {
+    assertTrue(RcWearContainer.namesFrame(rcWearTemplatesTemplate))
     assertFalse(RcWearContainer.namesFrame(document(RcTextData(1, "x"))))
   }
 
-  @Test
-  fun aTemplatesOwnFillStaysWithoutATint() {
-    // The container's fill, read by its background as a template's container reads it.
+  test("a templates own fill stays without a tint") {
+    // The container's fill, read by its background as a rcWearTemplatesTemplate's container reads
+    // it.
     val withFill =
       document(
-        *template.operations.toTypedArray(),
+        *rcWearTemplatesTemplate.operations.toTypedArray(),
         RcColorConstant(44, 0xFF101820.toInt()),
         RcNamedVariable(44, RcNamedVariable.COLOR_TYPE, "USER:${RcWearContainer.COLOR}"),
         RcRootLayout(1),
@@ -291,18 +269,16 @@ class RcWearTemplatesTest {
     )
   }
 
-  @Test
-  fun forAppWritesTheFrameAndKeepsOtherBindings() {
+  test("for app writes the frame and keeps other bindings") {
     val frame = RcWearHost.Galaxy.large
-    val app = RcWearTemplates.forApp(template, frame)
+    val app = RcWearTemplates.forApp(rcWearTemplatesTemplate, frame)
     assertEquals(listOf("USER:label"), app.namedVariables.map { it.name })
     assertTrue(app.operations.contains(RcFloatConstant(40, RcFloatWord.literal(35f))))
     assertTrue(app.operations.contains(RcFloatConstant(41, RcFloatWord.literal(16f))))
     assertTrue(app.operations.contains(RcFloatConstant(42, RcFloatWord.literal(999f))))
   }
 
-  @Test
-  fun frameSizes() {
+  test("frame sizes") {
     val frame = RcWearHost.Pixel.large
     assertEquals(216f, frame.outerWidthDp)
     assertEquals(124f, frame.outerHeightDp)
@@ -310,8 +286,7 @@ class RcWearTemplatesTest {
     assertEquals(RcWearContainerType.SMALL, RcWearContainerType.ofGlance(2))
   }
 
-  @Test
-  fun aCardDesignsSurfaceBecomesTheContainer() {
+  test("a card designs surface becomes the container") {
     val design =
       document(
         RcRootLayout(1),
@@ -360,17 +335,30 @@ class RcWearTemplatesTest {
     assertEquals(reframed, roundTrip(reframed))
   }
 
-  @Test
-  fun aDesignWithNoCardBoxHasNoTemplate() {
+  test("a design with no card box has no rcWearTemplatesTemplate") {
     assertNull(
       RcWearTemplates.fromCardDesign(document(RcRootLayout(1), RcLayoutContent(2), END, END)),
     )
   }
 }
 
-class RcHostActionRewritesTest {
-  @Test
-  fun namedTapsSendThePendingIntent() {
+private fun named(id: Int, name: String, value: Float): List<RcOperation> =
+  listOf(
+    RcNamedVariable(id, RcNamedVariable.FLOAT_TYPE, "USER:$name"),
+    RcFloatConstant(id, RcFloatWord.literal(value)),
+  )
+
+private val rcWearTemplatesTemplate =
+  document(
+    *named(40, RcWearContainer.HORIZONTAL_PADDING, 8f).toTypedArray(),
+    *named(41, RcWearContainer.VERTICAL_PADDING, 8f).toTypedArray(),
+    *named(42, RcWearContainer.CORNER_RADIUS, 26f).toTypedArray(),
+    RcNamedVariable(43, RcNamedVariable.STRING_TYPE, "USER:label"),
+    RcTextData(43, "On"),
+  )
+
+val RcHostActionRewritesTest by testSuite {
+  test("named taps send the pending intent") {
     val source =
       document(
         RcTextData(10, "ha"),
@@ -402,9 +390,8 @@ class RcHostActionRewritesTest {
   }
 }
 
-class RcWidgetActionsTest {
-  @Test
-  fun idsAreStableAndNeverZero() {
+val RcWidgetActionsTest by testSuite {
+  test("ids are stable and never zero") {
     val first = RcWidgetActionIds()
     val second = RcWidgetActionIds()
     val a = first.register("a")
@@ -415,8 +402,7 @@ class RcWidgetActionsTest {
     assertEquals(listOf("a", "b"), first.entries.values.toList())
   }
 
-  @Test
-  fun metadataRoundTrips() {
+  test("metadata round trips") {
     val metadata = RcWidgetActionMetadata("{}", "lock.front", "locked", "12:00:01")
     assertEquals(metadata, RcWidgetActionMetadata.decode(RcWidgetActionMetadata.encode(metadata)))
     assertEquals(RcWidgetActionMetadata("raw"), RcWidgetActionMetadata.decode("raw"))
@@ -427,9 +413,8 @@ class RcWidgetActionsTest {
   }
 }
 
-class RcDocumentCacheTest {
-  @Test
-  fun evictsTheLeastRecentlyUsed() {
+val RcDocumentCacheTest by testSuite {
+  test("evicts the least recently used") {
     val cache = RcDocumentCache<String>(maxBytes = 10)
     cache.put("a", ByteArray(4))
     cache.put("b", ByteArray(4))
@@ -445,58 +430,43 @@ class RcDocumentCacheTest {
   }
 }
 
-class RcTemplateLibraryTest {
-  private class MemoryStore : RcTemplateStore {
-    val map = HashMap<String, ByteArray>()
-
-    override fun read(key: String): ByteArray? = map[key]
-
-    override fun write(key: String, bytes: ByteArray) {
-      map[key] = bytes
-    }
+val RcTemplateLibraryTest by testSuite {
+  test("captures once on a miss and persists") {
+    val store = MemoryStore()
+    var captures = 0
+    val library =
+      RcTemplateLibrary(listOf(store)) { key ->
+        captures++
+        key.encodeToByteArray()
+      }
+    assertEquals("a", library.get("a")?.decodeToString())
+    assertEquals("a", library.get("a")?.decodeToString())
+    assertEquals(1, captures)
+    assertEquals("a", store.map["a"]?.decodeToString())
+    // A new process reads the store instead of capturing.
+    val restarted = RcTemplateLibrary(listOf(store)) { error("captured") }
+    assertEquals("a", restarted.get("a")?.decodeToString())
   }
 
-  @Test
-  fun capturesOnceOnAMissAndPersists() =
-    kotlinx.coroutines.test.runTest {
-      val store = MemoryStore()
-      var captures = 0
-      val library =
-        RcTemplateLibrary(listOf(store)) { key ->
-          captures++
-          key.encodeToByteArray()
-        }
-      assertEquals("a", library.get("a")?.decodeToString())
-      assertEquals("a", library.get("a")?.decodeToString())
-      assertEquals(1, captures)
-      assertEquals("a", store.map["a"]?.decodeToString())
-      // A new process reads the store instead of capturing.
-      val restarted = RcTemplateLibrary(listOf(store)) { error("captured") }
-      assertEquals("a", restarted.get("a")?.decodeToString())
-    }
+  test("a failed capture is reported once and not retried") {
+    val failures = mutableListOf<String>()
+    var captures = 0
+    val library =
+      RcTemplateLibrary(onCaptureFailure = { key, _ -> failures += key }) {
+        captures++
+        error("no")
+      }
+    assertNull(library.get("a"))
+    assertNull(library.get("a"))
+    assertEquals(listOf("a"), failures)
+    assertEquals(1, captures)
+    library.invalidate("a")
+    assertNull(library.get("a"))
+    assertEquals(2, captures)
+  }
 
-  @Test
-  fun aFailedCaptureIsReportedOnceAndNotRetried() =
-    kotlinx.coroutines.test.runTest {
-      val failures = mutableListOf<String>()
-      var captures = 0
-      val library =
-        RcTemplateLibrary(onCaptureFailure = { key, _ -> failures += key }) {
-          captures++
-          error("no")
-        }
-      assertNull(library.get("a"))
-      assertNull(library.get("a"))
-      assertEquals(listOf("a"), failures)
-      assertEquals(1, captures)
-      library.invalidate("a")
-      assertNull(library.get("a"))
-      assertEquals(2, captures)
-    }
-
-  @Test
-  fun callersQueuedBehindAFailedCaptureDoNotRetryIt() =
-    kotlinx.coroutines.test.runTest {
+  test("callers queued behind a failed capture do not retry it") {
+    testScope.run {
       var captures = 0
       val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
       val library = RcTemplateLibrary { _ ->
@@ -510,9 +480,9 @@ class RcTemplateLibraryTest {
       assertTrue(callers.awaitAll().all { it == null })
       assertEquals(1, captures)
     }
+  }
 
-  @Test
-  fun bundledTemplatesAreCheckedAgainstTheirIndex() {
+  test("bundled templates are checked against their index") {
     val files =
       RcBundledTemplates.layout(
         mapOf("tile:large" to byteArrayOf(1, 2), "tile:small" to byteArrayOf(3)),
@@ -527,8 +497,7 @@ class RcTemplateLibraryTest {
     assertNull(RcBundledTemplates { null }.read("tile:large"))
   }
 
-  @Test
-  fun sha256MatchesTheStandard() {
+  test("sha256 matches the standard") {
     assertEquals(
       "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       RcSha256.hex(ByteArray(0)),
@@ -537,5 +506,15 @@ class RcTemplateLibraryTest {
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
       RcSha256.hex("abc".encodeToByteArray()),
     )
+  }
+}
+
+private class MemoryStore : RcTemplateStore {
+  val map = HashMap<String, ByteArray>()
+
+  override fun read(key: String): ByteArray? = map[key]
+
+  override fun write(key: String, bytes: ByteArray) {
+    map[key] = bytes
   }
 }

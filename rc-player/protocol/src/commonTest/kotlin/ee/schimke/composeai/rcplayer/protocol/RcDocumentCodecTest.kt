@@ -1,15 +1,14 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-class RcDocumentCodecTest {
-  @Test
-  fun customLayoutRoundTripsPropertiesWithoutLosingRawWireBits() {
+val RcDocumentCodecTest by testSuite {
+  test("custom layout round trips properties without losing raw wire bits") {
     val custom =
       RcCustomLayout(
         componentId = 7,
@@ -38,8 +37,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun customLayoutRoundTripsTheIdBackedAndColourPropertyTypes() {
+  test("custom layout round trips the id backed and colour property types") {
     // The four types AndroidX added after `TEXT_RETURN`. Three of them are odd-numbered and
     // int-valued, which is what the old `dataType and 1` float test got wrong; the values here are
     // ids and packed ARGB, so a float round trip would be the wrong reading even where the bits
@@ -73,8 +71,7 @@ class RcDocumentCodecTest {
     assertEquals(0xff1a73e8.toInt(), custom.properties[3].intValue)
   }
 
-  @Test
-  fun stateLayoutRoundTripsAlpha16Fields() {
+  test("state layout round trips alpha16 fields") {
     val operation = RcStateLayout(7, 8, 1, 4, 51)
     val document =
       RcDocument(
@@ -88,8 +85,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun headerExposesDensityBehaviorWithAndroidXLegacyDefault() {
+  test("header exposes density behavior with AndroidX legacy default") {
     assertEquals(
       RcHeader.DENSITY_BEHAVIOR_LEGACY,
       RcHeader(RcVersion(1, 1, 0), modern = false).densityBehavior,
@@ -110,8 +106,7 @@ class RcDocumentCodecTest {
     )
   }
 
-  @Test
-  fun embeddedFontRoundTripsAlpha16PayloadExactly() {
+  test("embedded font round trips alpha16 payload exactly") {
     val font = RcFontData(fontId = 42, type = 7, data = byteArrayOf(0, 1, -1, 127))
     val document = RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), listOf(font))
 
@@ -123,8 +118,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun modifierDrawContentIsAZeroPayloadAlpha16Operation() {
+  test("modifier draw content is a zero payload alpha16 operation") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -137,8 +131,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun componentValuesRoundTripEveryAlpha16GeometryKindAndSignedIds() {
+  test("component values round trip every alpha16 geometry kind and signed ids") {
     val values =
       RcComponentValue.VALID_TYPES.map { type ->
         RcComponentValue(
@@ -155,8 +148,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun controlFlowContainersRoundTripSignedTypesAndFloatReferenceBits() {
+  test("control flow containers round trip signed types and float reference bits") {
     val operations =
       listOf(
         RcConditionalOperations(-1, RcFloatWord(0x7fc0002a), RcFloatWord.literal(4f)),
@@ -181,8 +173,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun remarksAndDebugMessagesRoundTripExactUtf8AndFloatBits() {
+  test("remarks and debug messages round trip exact utf8 and float bits") {
     val operations =
       listOf(
         RcRemark("CMP diagnostic: λ"),
@@ -198,16 +189,14 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun remarkRejectsTheAndroidXFourThousandByteBoundary() {
+  test("remark rejects the AndroidX four thousand byte boundary") {
     val document =
       RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), listOf(RcRemark("x".repeat(4_001))))
 
     assertFailsWith<IllegalArgumentException> { RcDocumentCodec.encode(document) }
   }
 
-  @Test
-  fun animationSpecRoundTripsExactFloatBitsAndFutureAnimationValues() {
+  test("animation spec round trips exact float bits and future animation values") {
     val spec =
       RcAnimationSpec(
         animationId = 42,
@@ -232,8 +221,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun customAnimationSpecCarriesItsFunctionIdsAndSequences() {
+  test("custom animation spec carries its function ids and sequences") {
     val spec =
       RcAnimationSpec(
         animationId = -1,
@@ -264,8 +252,7 @@ class RcDocumentCodecTest {
     assertEquals(77, decodedSpec.exitFunctionId)
   }
 
-  @Test
-  fun aSequencedAnimationWithoutCustomHasNoFunctionIds() {
+  test("a sequenced animation without custom has no function ids") {
     val spec =
       RcAnimationSpec(
         animationId = 3,
@@ -284,8 +271,7 @@ class RcDocumentCodecTest {
     assertEquals(RcLayoutAnimation.SlideBottom.wireValue, spec.exitAnimation.androidXValue)
   }
 
-  @Test
-  fun rippleModifierRoundTripsAsTheAndroidXPayloadFreeOperation() {
+  test("ripple modifier round trips as the AndroidX payload free operation") {
     val document =
       RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), listOf(RcRippleModifier))
 
@@ -295,8 +281,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun runActionRoundTripsAsARealPayloadFreeContainerStart() {
+  test("run action round trips as a real payload free container start") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -309,8 +294,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun namedHostActionsRoundTripEveryClosedPayloadType() {
+  test("named host actions round trip every closed payload type") {
     val actions =
       listOf(
         RcHostNamedAction(10, RcHostNamedActionValue.None),
@@ -327,8 +311,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun clickActionsRoundTripWithoutLosingFloatReferenceBits() {
+  test("click actions round trip without losing float reference bits") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -362,8 +345,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun accessibilitySemanticsPreservesSignedRoleAndEveryField() {
+  test("accessibility semantics preserves signed role and every field") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -387,8 +369,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun layoutComputeRoundTripsItsExactImmutableHeader() {
+  test("layout compute round trips its exact immutable header") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -405,8 +386,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun alignByPreservesBaselineAndDynamicAnchorBits() {
+  test("align by preserves baseline and dynamic anchor bits") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -428,8 +408,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun collapsibleLayoutsAndPriorityRoundTripWithoutLosingVariableBits() {
+  test("collapsible layouts and priority round trip without losing variable bits") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -455,8 +434,7 @@ class RcDocumentCodecTest {
     )
   }
 
-  @Test
-  fun foundationalLayoutOperationsRoundTripWithoutLosingFloatReferenceBits() {
+  test("foundational layout operations round trip without losing float reference bits") {
     val operations =
       listOf(
         RcRootLayout(1),
@@ -487,8 +465,7 @@ class RcDocumentCodecTest {
     assertEquals(43, assertIs<RcFlowLayout>(decoded.operations[6]).spacedBy.referencedId)
   }
 
-  @Test
-  fun foundationalLayoutModifiersRoundTripWithoutLosingFloatReferenceBits() {
+  test("foundational layout modifiers round trip without losing float reference bits") {
     val operations =
       listOf(
         RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(80f)),
@@ -511,8 +488,7 @@ class RcDocumentCodecTest {
     assertEquals(43, assertIs<RcPaddingModifier>(decoded.operations[2]).right.referencedId)
   }
 
-  @Test
-  fun layoutDimensionModifierRejectsUnknownAndroidXType() {
+  test("layout dimension modifier rejects unknown AndroidX type") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -527,8 +503,7 @@ class RcDocumentCodecTest {
     assertEquals("type", failure.fieldName)
   }
 
-  @Test
-  fun textAttributePreservesItsReservedWireField() {
+  test("text attribute preserves its reserved wire field") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0), modern = false),
@@ -542,8 +517,7 @@ class RcDocumentCodecTest {
     assertContentEquals(encoded, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun legacyHeaderAndBaselineOperationsRoundTripExactly() {
+  test("legacy header and baseline operations round trip exactly") {
     val document =
       RcDocument(
         header =
@@ -578,8 +552,7 @@ class RcDocumentCodecTest {
     assertEquals(42, rect.first.referencedId)
   }
 
-  @Test
-  fun modernHeaderPropertiesRoundTripExactly() {
+  test("modern header properties round trip exactly") {
     val document =
       RcDocument(
         RcHeader(
@@ -608,8 +581,7 @@ class RcDocumentCodecTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun drawTextOnCircleRoundTripsIncludingItsNanEncodedGeometry() {
+  test("draw text on circle round trips including its nan encoded geometry") {
     val operation =
       RcDrawTextOnCircle(
         textId = 7,
@@ -639,8 +611,7 @@ class RcDocumentCodecTest {
     )
   }
 
-  @Test
-  fun unsupportedOpcodeReportsItsExactOffset() {
+  test("unsupported opcode reports its exact offset") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val bytes = header + byteArrayOf(99)
@@ -652,8 +623,7 @@ class RcDocumentCodecTest {
     assertTrue(failure.message!!.contains("Unsupported operation"))
   }
 
-  @Test
-  fun truncatedFieldNamesTheOperationAndField() {
+  test("truncated field names the operation and field") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val bytes = header + byteArrayOf(RcOpcodes.DRAW_RECT.toByte(), 0, 0)
@@ -664,8 +634,7 @@ class RcDocumentCodecTest {
     assertEquals("first", failure.fieldName)
   }
 
-  @Test
-  fun pathCommandsPaddingAndVariableWordsPreserveTheirRawBits() {
+  test("path commands padding and variable words preserve their raw bits") {
     val path =
       RcPathData(
         idAndWinding = (1 shl 24) or 77,
@@ -692,8 +661,7 @@ class RcDocumentCodecTest {
     assertEquals(42, decodedPath.words[6].referencedId)
   }
 
-  @Test
-  fun floatExpressionLimitAppliesToEachExpressionIndependently() {
+  test("float expression limit applies to each expression independently") {
     val header = RcHeader(RcVersion(1, 0, 0), modern = false)
     val words = List(32) { RcFloatWord.literal(it.toFloat()) }
     val document =
@@ -704,8 +672,7 @@ class RcDocumentCodecTest {
     assertEquals(document, RcDocumentCodec.decode(RcDocumentCodec.encode(document)))
   }
 
-  @Test
-  fun pathWordLimitFailsBeforeAllocating() {
+  test("path word limit fails before allocating") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -720,8 +687,7 @@ class RcDocumentCodecTest {
     assertEquals("words.count", failure.fieldName)
   }
 
-  @Test
-  fun integerExpressionCountLimitFailsBeforeAllocating() {
+  test("integer expression count limit fails before allocating") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -737,8 +703,7 @@ class RcDocumentCodecTest {
     assertEquals("values.count", failure.fieldName)
   }
 
-  @Test
-  fun integerExpressionEncoderEnforcesTheAndroidXLimit() {
+  test("integer expression encoder enforces the AndroidX limit") {
     val expression = RcIntegerExpression(7, 0, List(321) { it })
 
     assertFailsWith<IllegalArgumentException> {
@@ -748,8 +713,7 @@ class RcDocumentCodecTest {
     }
   }
 
-  @Test
-  fun dynamicFloatListRejectsAnOversizedLiteralLength() {
+  test("dynamic float list rejects an oversized literal length") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -769,8 +733,7 @@ class RcDocumentCodecTest {
    * (`DataListFloat.java:115`) even when a reader's collection limit is higher, so a decoded list
    * is always one the encoder would write back and the native Swift decoder accepts.
    */
-  @Test
-  fun floatListRejectsMoreValuesThanAndroidXHoldsWhateverTheCollectionLimit() {
+  test("float list rejects more values than AndroidX holds whatever the collection limit") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -791,8 +754,7 @@ class RcDocumentCodecTest {
     assertEquals("values.count", failure.fieldName)
   }
 
-  @Test
-  fun floatFunctionDefinitionRejectsTooManyParameters() {
+  test("float function definition rejects too many parameters") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -807,8 +769,7 @@ class RcDocumentCodecTest {
     assertEquals("parameterIds.count", failure.fieldName)
   }
 
-  @Test
-  fun floatFunctionCallRejectsTooManyArguments() {
+  test("float function call rejects too many arguments") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val writer = RcWireWriter()
@@ -823,8 +784,7 @@ class RcDocumentCodecTest {
     assertEquals("arguments.count", failure.fieldName)
   }
 
-  @Test
-  fun documentOperationLimitFailsDuringDecode() {
+  test("document operation limit fails during decode") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), modern = false),
@@ -843,8 +803,7 @@ class RcDocumentCodecTest {
     assertEquals("opcode", failure.fieldName)
   }
 
-  @Test
-  fun copiedWireLimitsPreserveOperationBudget() {
+  test("copied wire limits preserve operation budget") {
     val limits = RcWireLimits(maxOperations = 10)
 
     val copied = limits.copy(maxBlobBytes = 123)
@@ -855,8 +814,7 @@ class RcDocumentCodecTest {
     assertTrue(limits != RcWireLimits(maxOperations = 11))
   }
 
-  @Test
-  fun operationBodyLimitCountsSkippedOperations() {
+  test("operation body limit counts skipped operations") {
     val writer = RcWireWriter()
     repeat(2) { RcDocumentCodec.encodeOperation(writer, RcSkip(0, 0, 0)) }
 
@@ -871,8 +829,7 @@ class RcDocumentCodecTest {
     assertTrue(failure.message.orEmpty().contains("exceeds 1 operations"))
   }
 
-  @Test
-  fun operationBodyBudgetIsSharedAcrossExpansions() {
+  test("operation body budget is shared across expansions") {
     val writer = RcWireWriter()
     RcDocumentCodec.encodeOperation(writer, RcSkip(0, 0, 0))
     val budget = RcOperationBudget(maximum = 1)

@@ -5,27 +5,20 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
-import kotlin.test.Test
 
 /**
  * A canvas that draws a bitmap at the bitmap's own size reads the image's width and height, which
  * the creation writer declares ahead of the layout. The player evaluates them there.
  */
-class RcCanvasBitmapSizePlaybackTest {
-  private val red: ImageBitmap by lazy {
-    ImageBitmap(8, 8).also { bitmap ->
-      Canvas(bitmap).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Red })
-    }
-  }
-
-  @Test
-  fun aBitmapIsDrawnAtItsOwnSize() {
+val RcCanvasBitmapSizePlaybackTest by testSuite {
+  test("a bitmap is drawn at its own size") {
     val pixels =
       playCanvas(40, 40) {
         drawRect(RemotePaint { color = RemoteColor(Color.Blue) })
@@ -44,8 +37,7 @@ class RcCanvasBitmapSizePlaybackTest {
   }
 
   /** `drawImage(bitmap, topLeft)` draws the bitmap at its size from there, not into (0, 0). */
-  @Test
-  fun aBitmapDrawnAtAnOffsetKeepsItsSize() {
+  test("a bitmap drawn at an offset keeps its size") {
     val pixels =
       playCanvas(40, 40) {
         drawRect(RemotePaint { color = RemoteColor(Color.Blue) })
@@ -56,5 +48,11 @@ class RcCanvasBitmapSizePlaybackTest {
     assertColor(Color.Blue, pixels[29, 14], "past its width")
     assertColor(Color.Blue, pixels[24, 19], "past its height")
     assertColor(Color.Blue, pixels[4, 4], "nothing at the origin")
+  }
+}
+
+private val red: ImageBitmap by lazy {
+  ImageBitmap(8, 8).also { bitmap ->
+    Canvas(bitmap).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { color = Color.Red })
   }
 }

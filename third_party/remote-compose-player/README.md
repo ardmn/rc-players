@@ -66,6 +66,30 @@ and its listeners move over. The MCP server's published pages run an app script 
 in a sandboxed iframe (`mcp/lib/app-script.mjs`); `tests/host_api_test.mjs` checks it
 headless.
 
+## Drawing many cards of one document: `prepareDocument`
+
+A grid whose cards differ only in their values and pictures can share one parsed document
+(`src/web/PreparedDocument.ts`), which draws each card in turn on its own canvas:
+
+```ts
+const prepared = RC.prepareDocument(bytes);
+const card = prepared.createCard(canvas, { onAction: (name, value) => { … } });
+await card.show({
+  values: { "USER:name": "Jane Doe" },          // by the names prepared.variables() gives
+  bitmaps: { "livery:value/photo": image },     // by the URL a URL bitmap names
+  width: 720, height: 400, density: 2,          // physical pixels
+  fitHeight: true,                              // take the content's own height when it has one
+});
+card.destroy();
+prepared.destroy();
+```
+
+A card gets a `RcdPlayer` of its own (`card.player`) when it is pressed, when its document moves and
+the card is on screen, or when the document holds an embed, an input, a sound or a GIF. Until then a
+value that animates to its place is drawn there at once. Cards should set the
+same names: each other set of names is another parsed document, and four are kept. On a player,
+`player.setBitmaps(bitmaps)` supplies the same pictures.
+
 ## Layout
 
 ```

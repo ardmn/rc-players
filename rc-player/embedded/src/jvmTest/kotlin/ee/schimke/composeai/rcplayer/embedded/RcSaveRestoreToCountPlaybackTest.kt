@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.embedded
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
@@ -25,7 +28,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
@@ -33,38 +35,8 @@ import kotlinx.coroutines.runBlocking
  * `val count = canvas.save(); …; canvas.restoreToCount(count)` balances the save, as
  * `android.graphics.Canvas` has it: what is drawn after it is not transformed.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-class RcSaveRestoreToCountPlaybackTest {
-  private val red
-    get() = RemotePaint { color = RemoteColor(Color.Red) }
-
-  private val blue
-    get() = RemotePaint { color = RemoteColor(Color.Blue) }
-
-  private fun play(onDraw: RemoteDrawScope.() -> Unit): PixelMap {
-    val bytes = runBlocking {
-      captureCommonRemoteDocument(
-        RemoteCreationDisplayInfo(120, 40, 160),
-        profile = RcEmbeddedPlayerProfile,
-      ) {
-        RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
-      }
-    }
-    val document = RcDocumentCodec.decode(bytes)
-    lateinit var pixels: PixelMap
-    runSkikoComposeUiTest(Size(120f, 40f), Density(1f)) {
-      setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
-      waitForIdle()
-      pixels = onRoot().captureToImage().toPixelMap()
-    }
-    return pixels
-  }
-
-  private val origin = RemoteOffset(10f.rf, 20f.rf)
-  private val background = Color.Transparent
-
-  @Test
-  fun restoreToCountUndoesTheSaveItWasReturnedFrom() {
+val RcSaveRestoreToCountPlaybackTest by testSuite {
+  test("restore to count undoes the save it was returned from") {
     val counts = mutableListOf<Int>()
     val pixels = play {
       val canvas = remoteCanvas
@@ -82,8 +54,7 @@ class RcSaveRestoreToCountPlaybackTest {
   }
 
   /** Nested saves: restoring to the outer save's count undoes both. */
-  @Test
-  fun restoreToCountUndoesEverySaveSince() {
+  test("restore to count undoes every save since") {
     val pixels = play {
       val canvas = remoteCanvas
       val outer = canvas.save()
@@ -104,8 +75,7 @@ class RcSaveRestoreToCountPlaybackTest {
   }
 
   /** Inside a child block, where a save left open is an error. */
-  @Test
-  fun restoreToCountBalancesASaveInsideAConditionalBlock() {
+  test("restore to count balances a save inside a conditional block") {
     val shown = RemoteBoolean.createNamedRemoteBoolean("shown", true)
     val pixels = play {
       drawConditionally(shown) {
@@ -123,3 +93,32 @@ class RcSaveRestoreToCountPlaybackTest {
     assertEquals(background, pixels[70, 20])
   }
 }
+
+private val red
+  get() = RemotePaint { color = RemoteColor(Color.Red) }
+
+private val blue
+  get() = RemotePaint { color = RemoteColor(Color.Blue) }
+
+private fun play(onDraw: RemoteDrawScope.() -> Unit): PixelMap {
+  val bytes = runBlocking {
+    captureCommonRemoteDocument(
+      RemoteCreationDisplayInfo(120, 40, 160),
+      profile = RcEmbeddedPlayerProfile,
+    ) {
+      RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
+    }
+  }
+  val document = RcDocumentCodec.decode(bytes)
+  lateinit var pixels: PixelMap
+  runSkikoComposeUiTest(Size(120f, 40f), Density(1f)) {
+    setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
+    waitForIdle()
+    pixels = onRoot().captureToImage().toPixelMap()
+  }
+  return pixels
+}
+
+private val origin = RemoteOffset(10f.rf, 20f.rf)
+
+private val background = Color.Transparent

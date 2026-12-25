@@ -1,11 +1,11 @@
 package ee.schimke.composeai.rcplayer.demos
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -22,10 +22,8 @@ import kotlin.test.assertTrue
  * So this asserts the resolved number, at two different host densities, rather than that the
  * document merely decodes.
  */
-class RcHostDensityFixtureTest {
-
-  @Test
-  fun theFixtureReadsBothDensityBuiltIns() {
+val RcHostDensityFixtureTest by testSuite {
+  test("the fixture reads both density built ins") {
     val document = RcDocumentCodec.decode(RcDocumentCodec.encode(RcDemoDocuments.hostDensityText()))
     val referenced =
       document.operations.filterIsInstance<RcFloatExpression>().flatMap { expression ->
@@ -46,8 +44,7 @@ class RcHostDensityFixtureTest {
     )
   }
 
-  @Test
-  fun theDeferredTextSizeResolvesAgainstWhateverDensityTheHostSupplies() {
+  test("the deferred text size resolves against whatever density the host supplies") {
     val document = RcDocumentCodec.decode(RcDocumentCodec.encode(RcDemoDocuments.hostDensityText()))
     val expression = document.operations.filterIsInstance<RcFloatExpression>().single()
     val text = document.operations.filterIsInstance<RcTextLayout>().single()

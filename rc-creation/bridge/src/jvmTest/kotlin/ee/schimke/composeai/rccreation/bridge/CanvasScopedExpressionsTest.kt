@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocumentInto
@@ -13,7 +14,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
@@ -23,11 +23,8 @@ import kotlinx.coroutines.runBlocking
  * expression declares it again rather than reading the first canvas's paint-only id; see the canvas
  * scope frames in `RemoteComposeCreationState`.
  */
-class CanvasScopedExpressionsTest {
-  private val level = RemoteFloat.createNamedRemoteFloat("level", 2f)
-
-  @Test
-  fun anExpressionFirstDrawnInACanvasIsDeclaredAgainInTheNext() {
+val CanvasScopedExpressionsTest by testSuite {
+  test("an expression first drawn in a canvas is declared again in the next") {
     val bytes = runBlocking {
       val display = RemoteCreationDisplayInfo(200, 200, 160)
       val writer = RemoteDocumentWriter(200, 200, profiles = ProfileAndroidx or ProfileExperimental)
@@ -48,3 +45,5 @@ class CanvasScopedExpressionsTest {
     assertEquals(2, radius.map { it.id }.distinct().size)
   }
 }
+
+private val level = RemoteFloat.createNamedRemoteFloat("level", 2f)

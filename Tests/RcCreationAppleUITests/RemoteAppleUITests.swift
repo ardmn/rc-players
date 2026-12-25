@@ -285,6 +285,32 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     #expect(try drawnColors(try open(document)).contains(0xFF12_3456))
   }
 
+  /// An opaque tint.
+  private static let tintRGB: UInt32 = 0x123456
+  /// ``tintRGB`` under a bordered button's 15% fill: 0.15 of 255 is 0x26.
+  private static let tintedFill: UInt32 = 0x2612_3456
+  /// ``tintRGB`` as the host writes it, 128/255 opaque.
+  private static let writtenTint: UInt32 = 0x8012_3456
+  /// ``writtenTint`` under the 15% fill: 0.15 of 128 is 0x13.
+  private static let writtenTintFill: UInt32 = 0x1312_3456
+
+  @Test func aBorderedButtonIsFilledWithItsHostVariableTint() throws {
+    let accent = RemoteVariable("accent", default: RemoteColorValue.hex(Self.tintRGB))
+    let document = RemoteDocument(width: 390, height: 100) {
+      RemoteButton("Go", action: .host("go"))
+        .buttonStyle(.bordered)
+        .tint(RemoteColor(accent))
+    }
+
+    let session = try open(document)
+    #expect(try drawnColors(session).contains(Self.tintedFill))
+
+    #expect(session.setColor(Self.writtenTint, for: accent.name))
+
+    #expect(try drawnColors(session).contains(Self.writtenTintFill))
+    #expect(try nodes(session).compactMap(\.text?.colorARGB) == [Self.writtenTint])
+  }
+
   @Test func widgetFamiliesHaveTheirSizes() throws {
     for family in RemoteWidgetFamily.allCases {
       let widget = RemoteWidget(family: family, displayScale: 2) { RemoteText("Hi") }

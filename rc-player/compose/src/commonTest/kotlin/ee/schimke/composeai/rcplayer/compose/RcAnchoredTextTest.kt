@@ -1,11 +1,10 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcAnchoredTextTest {
-  @Test
-  fun matchesAndroidXPanAndInkBoundsFormula() {
+val RcAnchoredTextTest by testSuite {
+  test("matches AndroidX pan and ink bounds formula") {
     val centered = computeAnchoredTextPosition(100f, 80f, 0f, 0f, -2f, -12f, 38f, 4f, false)
     assertEquals(82f, centered.x)
     assertEquals(84f, centered.baselineY)
@@ -19,8 +18,7 @@ class RcAnchoredTextTest {
     assertEquals(80f, baseline.baselineY)
   }
 
-  @Test
-  fun nanPanYUsesAnchorAsBaseline() {
+  test("nan pan y uses anchor as baseline") {
     val position = computeAnchoredTextPosition(10f, 20f, 0f, Float.NaN, 0f, -8f, 12f, 2f, false)
     assertEquals(20f, position.baselineY)
   }

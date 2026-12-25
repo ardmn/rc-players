@@ -38,6 +38,7 @@ import androidx.compose.remote.core.operations.loom.PatternDefine
 import androidx.compose.remote.core.operations.loom.PatternForEach
 import androidx.compose.remote.core.operations.loom.PatternInflation
 import androidx.compose.remote.core.operations.utilities.AnimatedFloatExpression
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
@@ -69,7 +70,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcSkip
 import ee.schimke.composeai.rcplayer.protocol.RcSoundData
 import ee.schimke.composeai.rcplayer.protocol.RcSoundExpression
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -80,9 +80,8 @@ import kotlin.test.assertTrue
  * encoder. These are deliberately separate from renderer snapshots: a renderer can ignore an
  * operation and still produce plausible pixels, while these tests pin every field on the wire.
  */
-class AndroidxExperimentalOperationCompatibilityTest {
-  @Test
-  fun structuralAndReferenceOperationsUseAndroidxWriterBytes() {
+val AndroidxExperimentalOperationCompatibilityTest by testSuite {
+  test("structural and reference operations use AndroidX writer bytes") {
     val buffer = header()
     ComponentStart.apply(buffer, ComponentStart.LAYOUT_BOX, 41, 120f, 80f)
     ContainerEnd.apply(buffer)
@@ -104,8 +103,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertTrue(operations.none { it is RcSkip })
   }
 
-  @Test
-  fun loomMacroOperationsUseAndroidxWriterBytes() {
+  test("loom macro operations use AndroidX writer bytes") {
     val buffer = header()
     val definitionOffset = PatternDefine.apply(buffer, 50, intArrayOf(60, 61))
     PatternArgument.apply(buffer, 0)
@@ -130,8 +128,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun bitmapFontOperationsUseAndroidxWriterBytes() {
+  test("bitmap font operations use AndroidX writer bytes") {
     val buffer = header()
     val glyphs =
       arrayOf(
@@ -162,8 +159,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun soundOperationsUseAndroidxWriterBytes() {
+  test("sound operations use AndroidX writer bytes") {
     val buffer = header()
     SoundData.apply(buffer, 110, byteArrayOf(0x53, 0x43, 1, 16))
     SoundExpression.apply(
@@ -186,8 +182,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun graphicsResourceOperationsUseAndroidxWriterBytes() {
+  test("graphics resource operations use AndroidX writer bytes") {
     val buffer = header()
     ShaderData.apply(
       buffer,
@@ -218,8 +213,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
    * `createOffscreenBitmap` with and without a component id, and the `DrawToBitmap` that
    * `drawComponentToBitmap(componentId, bitmapId)` starts with.
    */
-  @Test
-  fun componentOffscreenBuffersUseAndroidxWriterBytes() {
+  test("component offscreen buffers use AndroidX writer bytes") {
     val buffer = RemoteComposeBuffer()
     buffer.addHeader(
       shortArrayOf(Header.DOC_WIDTH, Header.DOC_HEIGHT, Header.DOC_PROFILES),
@@ -249,8 +243,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun particleOperationsUseAndroidxWriterBytes() {
+  test("particle operations use AndroidX writer bytes") {
     val buffer = header()
     val variables = intArrayOf(131, 132)
     val references =
@@ -295,8 +288,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
    * its expressions), an antialiased one carrying its skirt width, literal 32-bit and half-float
    * meshes, a spline strip, and the draw and matrix operations that reference them.
    */
-  @Test
-  fun mesh2DOperationsUseAndroidxWriterBytes() {
+  test("mesh2 d operations use AndroidX writer bytes") {
     val buffer = header()
     val time = Utils.asNan(30)
     val expressions =
@@ -413,8 +405,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun embeddedDocumentOperationsUseAndroidxWriterBytes() {
+  test("embedded document operations use AndroidX writer bytes") {
     val buffer = header()
     val payload = byteArrayOf(0x04, 0x8c.toByte(), 0x00, 0x00, 0x01, 0x02)
     BinaryData.apply(buffer, 50, BinaryData.TYPE_RC_DOC, 0, payload)
@@ -443,8 +434,7 @@ class AndroidxExperimentalOperationCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
 
-  @Test
-  fun textInputLayoutUsesAndroidxWriterBytes() {
+  test("text input layout uses AndroidX writer bytes") {
     val buffer = header()
     AndroidxTextInputLayout.apply(
       buffer,
@@ -478,26 +468,24 @@ class AndroidxExperimentalOperationCompatibilityTest {
     )
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocumentCodec.decode(bytes)))
   }
-
-  private fun header(): WireBuffer =
-    WireBuffer().also {
-      Header.apply(
-        it,
-        8,
-        shortArrayOf(
-          Header.DOC_WIDTH,
-          Header.DOC_HEIGHT,
-          Header.DOC_DENSITY_AT_GENERATION,
-          Header.DOC_PROFILES,
-        ),
-        arrayOf<Any>(120, 80, 1f, ANDROIDX_EXPERIMENTAL_PROFILE),
-      )
-    }
-
-  private fun bytes(buffer: WireBuffer): ByteArray = buffer.buffer.copyOf(buffer.size())
-
-  private companion object {
-    /** AndroidX namespace (0x200) plus its experimental bit (0x1). */
-    const val ANDROIDX_EXPERIMENTAL_PROFILE = 0x201
-  }
 }
+
+/** AndroidX namespace (0x200) plus its experimental bit (0x1). */
+private const val ANDROIDX_EXPERIMENTAL_PROFILE = 0x201
+
+private fun header(): WireBuffer =
+  WireBuffer().also {
+    Header.apply(
+      it,
+      8,
+      shortArrayOf(
+        Header.DOC_WIDTH,
+        Header.DOC_HEIGHT,
+        Header.DOC_DENSITY_AT_GENERATION,
+        Header.DOC_PROFILES,
+      ),
+      arrayOf<Any>(120, 80, 1f, ANDROIDX_EXPERIMENTAL_PROFILE),
+    )
+  }
+
+private fun bytes(buffer: WireBuffer): ByteArray = buffer.buffer.copyOf(buffer.size())

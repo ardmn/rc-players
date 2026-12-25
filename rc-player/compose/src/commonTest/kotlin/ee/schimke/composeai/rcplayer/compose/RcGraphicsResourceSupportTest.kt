@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawToBitmap
@@ -13,16 +14,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcReferencedOperations
 import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcGraphicsResourceSupportTest {
-  private val header = RcHeader(RcVersion(1, 0, 0), modern = false)
-
-  @Test
-  fun acceptsDeclaredShaderAndBitmapTargetResources() {
+val RcGraphicsResourceSupportTest by testSuite {
+  test("accepts declared shader and bitmap target resources") {
     val document =
       RcDocument(
         header,
@@ -39,8 +36,7 @@ class RcGraphicsResourceSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun reportsMissingShaderTextBitmapUniformAndDrawTarget() {
+  test("reports missing shader text bitmap uniform and draw target") {
     val issues =
       RcDocument(
           header,
@@ -64,8 +60,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun refusesAShaderSourceTheRuntimeRejectsWhenAPaintInstallsIt() {
+  test("refuses a shader source the runtime rejects when a paint installs it") {
     // BLOCKING rather than SKIPPABLE, per this enum's own definition. SKIPPABLE promises a lenient
     // host plays the document with the operation skipped; nothing skips an unbuildable shader —
     // `applyPaint` reaches `buildRuntimeShader`, whose catch rethrows — so the frame dies on a
@@ -90,8 +85,7 @@ class RcGraphicsResourceSupportTest {
     assertFalse(report.playable)
   }
 
-  @Test
-  fun refusesMoreMutableTargetsThanTheRendererWillAllocate() {
+  test("refuses more mutable targets than the renderer will allocate") {
     // Both ceilings belong to the whole document, so no per-operation check can see them, and
     // `RcOffscreenTargetPool` `require`s them mid-draw. 65 distinct declared targets.
     val operations =
@@ -110,8 +104,7 @@ class RcGraphicsResourceSupportTest {
     assertFalse(report.playable)
   }
 
-  @Test
-  fun refusesMutableTargetsThatExceedTheAggregatePixelBudget() {
+  test("refuses mutable targets that exceed the aggregate pixel budget") {
     // Two 4096x2048 targets are 16,777,216 pixels exactly — the whole budget — so a third of any
     // size is one too many.
     val operations =
@@ -130,8 +123,7 @@ class RcGraphicsResourceSupportTest {
     assertFalse(report.playable)
   }
 
-  @Test
-  fun countsOneTargetPerDistinctBitmapHoweverOftenItIsDrawnTo() {
+  test("counts one target per distinct bitmap however often it is drawn to") {
     // The pool allocates on a target's FIRST use and reuses it afterwards, so a document that draws
     // to one target a hundred times allocates one target. A preflight that counted operations
     // instead would refuse a document the renderer draws perfectly well.
@@ -147,8 +139,7 @@ class RcGraphicsResourceSupportTest {
     assertTrue(RcDocument(header, operations).composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun sizesAnEncodedTargetByThePixelsItsPayloadDeclares() {
+  test("sizes an encoded target by the pixels its payload declares") {
     // The pool charges `source.width * source.height` of the DECODED image, so a PNG whose IHDR is
     // larger than its `RcBitmapData` fields blows the ceiling the declared fields fit inside. One
     // target claiming 1x1 and carrying a 4096x4097 header is over the aggregate budget on its own.
@@ -164,8 +155,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun countsTargetsInAReferencedBlockNothingIncludes() {
+  test("counts targets in a referenced block nothing includes") {
     // Another deliberate over-refusal. `RcDocumentLinker` drops a definition no
     // `IncludeReferencedOperations` names, so these 65 targets never allocate — but the wire stream
     // is half of what is scanned, and it is the half that catches a macro body the linked tree
@@ -186,8 +176,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun refusesASupersededShaderToo() {
+  test("refuses a superseded shader too") {
     // A KNOWN over-refusal, asserted so it stays deliberate. The paint installs the second, valid
     // declaration of id 3, so the renderer draws this; the walk records only that some reachable
     // paint names id 3, and condemns the invalid declaration under it.
@@ -212,8 +201,7 @@ class RcGraphicsResourceSupportTest {
     assertEquals(listOf(RcComposeSupportSeverity.BLOCKING), report.issues.map { it.severity })
   }
 
-  @Test
-  fun refusesAShaderThePaintPicksUpFromALaterDeclaration() {
+  test("refuses a shader the paint picks up from a later declaration") {
     // `buildRuntimeShader` falls back to the LAST declaration of the id in the wire document when
     // none is live yet, so a paint that precedes its own shader still installs one and still
     // throws. Forward-only bookkeeping called that skippable.
@@ -232,8 +220,7 @@ class RcGraphicsResourceSupportTest {
     assertFalse(report.playable)
   }
 
-  @Test
-  fun countsATargetWhoseBitmapIsDeclaredInsideAnUnusedBlock() {
+  test("counts a target whose bitmap is declared inside an unused block") {
     // `decodeInlineImagesUncounted` walks the WIRE stream, so a bitmap parked in a
     // `ReferencedOperations` block nothing includes is still decoded and still usable by an active
     // `DrawToBitmap`. Taking declarations from the linked stream dropped the id, and with it the
@@ -250,8 +237,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun countsTargetsInAFunctionBodyNothingCalls() {
+  test("counts targets in a function body nothing calls") {
     // The same trade once more: `drawOperations` steps over a `FloatFunctionDefine` and draws its
     // children only where a call reaches them, so an uncalled body allocates nothing. Deciding
     // which bodies are called is reachability, and the walk does not do reachability.
@@ -273,8 +259,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun refusesAShaderAConditionalOnlyMightSupersede() {
+  test("refuses a shader a conditional only might supersede") {
     // The valid redeclaration sits inside a `ConditionalOperations`, so the renderer may skip it
     // and
     // still be holding the invalid one at the paint. A redeclaration only supersedes when it is
@@ -300,8 +285,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun countsTargetsInAFunctionBodyThatIsCalled() {
+  test("counts targets in a function body that is called") {
     // The mirror of the uncalled case: `RcFloatFunctionCall` draws `definition.children`, so a
     // called body's targets do reach the pool and must be counted where the call is.
     val operations =
@@ -322,8 +306,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun sizesADuplicateIdByItsLargestDeclaration() {
+  test("sizes a duplicate id by its largest declaration") {
     // Which declaration of a repeated id the renderer keeps depends on which payload DECODES, and a
     // decoder is what this check does not have: a readable IHDR says nothing about the body behind
     // it. So the largest is taken — the one that can refuse the document rather than the one that
@@ -342,8 +325,7 @@ class RcGraphicsResourceSupportTest {
     )
   }
 
-  @Test
-  fun refusesTargetsWhoseTotalPixelsOverflowALong() {
+  test("refuses targets whose total pixels overflow a long") {
     // Three targets of Int.MAX_VALUE square: each product fits in a Long and their sum does not.
     // A wrapped total compares below the ceiling, so an unsaturated sum called this renderable.
     val operations =
@@ -366,24 +348,7 @@ class RcGraphicsResourceSupportTest {
     assertFalse(report.playable)
   }
 
-  /** A PNG header just long enough for the preflight to read its IHDR dimensions. */
-  private fun pngHeaderFor(width: Int, height: Int): ByteArray =
-    byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10) +
-      byteArrayOf(0, 0, 0, 13) +
-      byteArrayOf(73, 72, 68, 82) +
-      bigEndianBytes(width) +
-      bigEndianBytes(height)
-
-  private fun bigEndianBytes(value: Int): ByteArray =
-    byteArrayOf(
-      (value ushr 24).toByte(),
-      (value ushr 16).toByte(),
-      (value ushr 8).toByte(),
-      value.toByte(),
-    )
-
-  @Test
-  fun reportsBackendIntegerUniformVectorLimit() {
+  test("reports backend integer uniform vector limit") {
     val issue =
       RcDocument(
           header,
@@ -399,8 +364,7 @@ class RcGraphicsResourceSupportTest {
     assertEquals("integer uniform must contain 1..4 values on the Skia backend", issue.detail)
   }
 
-  @Test
-  fun reportsUnsupportedShaderDialectAsSkippableEvidence() {
+  test("reports unsupported shader dialect as skippable evidence") {
     val issue =
       RcDocument(header, listOf(RcTextData(1, "not a runtime shader"), RcShaderData(3, 1)))
         .composeSupportReport()
@@ -411,3 +375,21 @@ class RcGraphicsResourceSupportTest {
     assertEquals(RcComposeSupportSeverity.SKIPPABLE, issue.severity)
   }
 }
+
+private val header = RcHeader(RcVersion(1, 0, 0), modern = false)
+
+/** A PNG header just long enough for the preflight to read its IHDR dimensions. */
+private fun pngHeaderFor(width: Int, height: Int): ByteArray =
+  byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10) +
+    byteArrayOf(0, 0, 0, 13) +
+    byteArrayOf(73, 72, 68, 82) +
+    bigEndianBytes(width) +
+    bigEndianBytes(height)
+
+private fun bigEndianBytes(value: Int): ByteArray =
+  byteArrayOf(
+    (value ushr 24).toByte(),
+    (value ushr 16).toByte(),
+    (value ushr 8).toByte(),
+    value.toByte(),
+  )

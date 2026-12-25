@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.RcTargetProfiles
 import ee.schimke.composeai.rcplayer.edit.adaptTo
 import ee.schimke.composeai.rcplayer.edit.textOnCircleAsGlyphs
@@ -26,7 +27,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import kotlin.math.PI
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -40,10 +40,8 @@ import org.jetbrains.skia.Bitmap
  * unwarped radius all still draw glyphs, just in the wrong place, and a "did anything draw?" check
  * would pass for every one of them.
  */
-class RcTextOnCircleRenderTest {
-
-  @Test
-  fun glyphsLandOnTheNamedRingAndNowhereElse() {
+val RcTextOnCircleRenderTest by testSuite {
+  test("glyphs land on the named ring and nowhere else") {
     val bitmap = render(document(alignment = RcDrawTextOnCircle.ALIGN_CENTER))
 
     assertTrue(inkOnRing(bitmap) > 0, "nothing drew on the ring the operation names")
@@ -51,8 +49,7 @@ class RcTextOnCircleRenderTest {
     assertEquals(0, inkOutsideDisc(bitmap, RADIUS + 24f), "ink landed well outside the ring")
   }
 
-  @Test
-  fun alignmentMovesTheStringAroundTheRingWithoutLeavingIt() {
+  test("alignment moves the string around the ring without leaving it") {
     // START pins the string's leading edge at the start angle and END its trailing edge, so the
     // two cannot put ink in the same places — that difference is the whole of the alignment
     // arithmetic. Both must still sit on the ring.
@@ -68,8 +65,7 @@ class RcTextOnCircleRenderTest {
     assertEquals(0, inkInDisc(end, RADIUS - 24f))
   }
 
-  @Test
-  fun insidePlacementRunsTheOtherWayRoundTheRing() {
+  test("inside placement runs the other way round the ring") {
     // Deliberately not ALIGN_CENTER: a centred string straddles the start angle whichever way it
     // travels, so it covers the same arc under both placements and this comparison would pass on a
     // renderer that ignored placement entirely. Pinned at its start, the two run opposite ways.
@@ -95,8 +91,7 @@ class RcTextOnCircleRenderTest {
     )
   }
 
-  @Test
-  fun aNonPositiveRadiusDrawsNothingRatherThanThrowing() {
+  test("a non positive radius draws nothing rather than throwing") {
     // The radius is a NaN-encoded word, so a live document can animate it through zero. Dividing
     // the text width by it would produce an infinite sweep; the renderer has to decline instead.
     val bitmap = render(document(radius = 0f, warpRadiusOffset = 0f))
@@ -109,8 +104,7 @@ class RcTextOnCircleRenderTest {
    * literal. AndroidX's embedded player read them raw until androidx-main `6de498aec`, and threw on
    * the NaN ids; this player resolves each through the document's floats.
    */
-  @Test
-  fun variableGeometryDrawsWhatTheSameLiteralsDraw() {
+  test("variable geometry draws what the same literals draw") {
     val literal = render(document())
     val variable =
       render(
@@ -135,8 +129,7 @@ class RcTextOnCircleRenderTest {
   }
 
   /** A variable nothing has written yet is not a number; the draw is skipped, as upstream's is. */
-  @Test
-  fun anUnresolvedCentreDrawsNothingRatherThanThrowing() {
+  test("an unresolved centre draws nothing rather than throwing") {
     assertEquals(0, inkAnywhere(render(document(center = variable(CENTER_ID)))))
   }
 
@@ -146,8 +139,7 @@ class RcTextOnCircleRenderTest {
    * ink of one is within two pixels of the ink of the other almost everywhere. Kerning between
    * neighbours is all a glyph at a time cannot carry.
    */
-  @Test
-  fun glyphsLoweredForAPlayerWithoutTheOperationLandWhereItPutsThem() {
+  test("glyphs lowered for a player without the operation land where it puts them") {
     val alignments =
       listOf(
         RcDrawTextOnCircle.ALIGN_START,
@@ -186,8 +178,7 @@ class RcTextOnCircleRenderTest {
   }
 
   /** The released AndroidX player's profile has no op 57, so [adaptTo] lowers it and it plays. */
-  @Test
-  fun adaptingForTheAndroidXPlayerLowersTheOperation() {
+  test("adapting for the AndroidX player lowers the operation") {
     val adapted = document().adaptTo(RcTargetProfiles.ANDROIDX)
     assertTrue(adapted.document.operations.none { it is RcDrawTextOnCircle })
     assertTrue(adapted.violations.none { "57" in it.toString() || "TextOnCircle" in it.toString() })
@@ -198,8 +189,7 @@ class RcTextOnCircleRenderTest {
    * The operation draws nothing at a radius that is not positive, and neither do its glyphs: a
    * literal one drops the draw, and a variable one, which can cross zero, scales the glyphs away.
    */
-  @Test
-  fun loweredGlyphsDrawNothingWhereTheRadiusIsNotPositive() {
+  test("lowered glyphs draw nothing where the radius is not positive") {
     val literal = document(radius = -RADIUS - WARP).textOnCircleAsGlyphs()
     assertTrue(literal.operations.none { it is RcDrawTextOnCircle || it is RcDrawTextAnchored })
     assertEquals(0, inkAnywhere(render(literal)))
@@ -220,8 +210,7 @@ class RcTextOnCircleRenderTest {
   }
 
   /** An empty constant string is a draw of nothing: dropped, not left for a player without it. */
-  @Test
-  fun anEmptyStringOnACircleIsDropped() {
+  test("an empty string on a circle is dropped") {
     val lowered = document(text = "").textOnCircleAsGlyphs()
     assertTrue(lowered.operations.none { it is RcDrawTextOnCircle || it is RcDrawTextAnchored })
     val adapted = document(text = "").adaptTo(RcTargetProfiles.ANDROIDX)
@@ -229,8 +218,7 @@ class RcTextOnCircleRenderTest {
   }
 
   /** A string the document computes has no glyphs to split ahead of time: left as it was. */
-  @Test
-  fun aComputedStringIsLeftForTheOperation() {
+  test("a computed string is left for the operation") {
     val computed =
       document().let { doc ->
         doc.copy(
@@ -244,42 +232,9 @@ class RcTextOnCircleRenderTest {
     assertEquals(computed, computed.textOnCircleAsGlyphs())
   }
 
-  private fun assertInkMatches(expected: Bitmap, actual: Bitmap, label: String) {
-    val expectedInk = inkAnywhere(expected)
-    assertTrue(expectedInk > 0, "$label: the operation drew nothing")
-    val stray = strayInk(actual, expected)
-    val missing = strayInk(expected, actual)
-    assertTrue(
-      stray <= expectedInk / 10 && missing <= expectedInk / 10,
-      "$label: $stray of the lowered ink is off the operation's, and $missing of its ink is not " +
-        "covered, of $expectedInk",
-    )
-  }
-
-  /** Ink in [bitmap] with no ink in [reference] within two pixels of it. */
-  private fun strayInk(bitmap: Bitmap, reference: Bitmap): Int {
-    var count = 0
-    for (y in 0 until SIZE) {
-      for (x in 0 until SIZE) {
-        if (!isInk(bitmap, x, y)) continue
-        var near = false
-        for (dy in -2..2) {
-          for (dx in -2..2) {
-            val nx = x + dx
-            val ny = y + dy
-            if (nx in 0 until SIZE && ny in 0 until SIZE && isInk(reference, nx, ny)) near = true
-          }
-        }
-        if (!near) count++
-      }
-    }
-    return count
-  }
-
-  @Test
-  fun writesTheGlyphLoweringEvidenceStrip() {
+  test("writes the glyph lowering evidence strip") {
     // Opt-in like the strip below: -Drc.textOnCircle.out=<abs dir>.
-    val out = System.getProperty("rc.textOnCircle.out") ?: return
+    val out = System.getProperty("rc.textOnCircle.out") ?: return@test
     val directory = java.io.File(out).also { it.mkdirs() }
     val panels =
       listOf(
@@ -306,14 +261,13 @@ class RcTextOnCircleRenderTest {
     java.io.File(directory, "text-on-circle-as-glyphs.png").writeBytes(encoded.bytes)
   }
 
-  @Test
-  fun writesTheBeforeAfterEvidenceStrip() {
+  test("writes the before after evidence strip") {
     // Opt-in, on the `rc.embedded.input` pattern this repo already uses: skipped (as a pass) unless
     // an output path is named, so CI does not write files while `scripts/` can produce the PR's
     // evidence on demand. Run with:
     //   ./gradlew :rc-player-compose:jvmTest --rerun \
     //     --tests '*RcTextOnCircleRenderTest*' -Drc.textOnCircle.out=<abs dir>
-    val out = System.getProperty("rc.textOnCircle.out") ?: return
+    val out = System.getProperty("rc.textOnCircle.out") ?: return@test
     val directory = java.io.File(out).also { it.mkdirs() }
 
     // "Before" is the same dial with the operation deleted — which is exactly what the player drew
@@ -334,175 +288,213 @@ class RcTextOnCircleRenderTest {
       }
     java.io.File(directory, "text-on-circle-before-after.png").writeBytes(encoded.bytes)
   }
+}
 
-  /** A dial that draws with or without its curved label, so the pair is a real before/after. */
-  private fun dial(withCurvedText: Boolean): RcDocument {
-    val operations = mutableListOf<RcOperation>()
-    operations += RcTextData(7, "REMOTE COMPOSE")
-    operations += RcRootLayout(1)
-    operations += RcLayoutContent(2)
-    operations += RcCanvasLayout(3, 30)
-    operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
-    operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
-    operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
-    // The dial itself: a stroked circle, so the "before" panel is a picture rather than a blank.
-    operations +=
-      RcPaintData(listOf(8 or (1 shl 16), 5, RcFloatWord.literal(2f).bits, 4, 0xff9aa0a6.toInt()))
-    operations +=
-      RcDraw3(
-        RcOpcodes.DRAW_CIRCLE,
-        RcFloatWord.literal(CENTER),
-        RcFloatWord.literal(CENTER),
-        RcFloatWord.literal(RADIUS),
-      )
-    if (withCurvedText) {
-      operations += RcPaintData(listOf(8, 1, RcFloatWord.literal(18f).bits, 4, 0xff1a73e8.toInt()))
-      operations +=
-        RcDrawTextOnCircle(
-          textId = 7,
-          centerX = RcFloatWord.literal(CENTER),
-          centerY = RcFloatWord.literal(CENTER),
-          radius = RcFloatWord.literal(RADIUS - WARP),
-          startAngle = RcFloatWord.literal(-90f),
-          warpRadiusOffset = RcFloatWord.literal(WARP),
-          alignment = RcDrawTextOnCircle.ALIGN_CENTER,
-          placement = RcDrawTextOnCircle.PLACEMENT_OUTSIDE,
-        )
+private const val SIZE = 240
+
+private const val CENTER = 120f
+
+private const val RADIUS = 90f
+
+/** Non-zero so a renderer that ignored the warp offset would draw on the wrong ring. */
+private const val WARP = 10f
+
+private const val GAP = 16
+
+private const val CENTER_ID = 50
+
+private const val RADIUS_ID = 51
+
+private const val ANGLE_ID = 52
+
+private const val WARP_ID = 53
+
+private fun assertInkMatches(expected: Bitmap, actual: Bitmap, label: String) {
+  val expectedInk = inkAnywhere(expected)
+  assertTrue(expectedInk > 0, "$label: the operation drew nothing")
+  val stray = strayInk(actual, expected)
+  val missing = strayInk(expected, actual)
+  assertTrue(
+    stray <= expectedInk / 10 && missing <= expectedInk / 10,
+    "$label: $stray of the lowered ink is off the operation's, and $missing of its ink is not " +
+      "covered, of $expectedInk",
+  )
+}
+
+/** Ink in [bitmap] with no ink in [reference] within two pixels of it. */
+private fun strayInk(bitmap: Bitmap, reference: Bitmap): Int {
+  var count = 0
+  for (y in 0 until SIZE) {
+    for (x in 0 until SIZE) {
+      if (!isInk(bitmap, x, y)) continue
+      var near = false
+      for (dy in -2..2) {
+        for (dx in -2..2) {
+          val nx = x + dx
+          val ny = y + dy
+          if (nx in 0 until SIZE && ny in 0 until SIZE && isInk(reference, nx, ny)) near = true
+        }
+      }
+      if (!near) count++
     }
-    repeat(4) { operations += RcNoArg(RcOpcodes.CONTAINER_END) }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
-      operations,
-    )
   }
+  return count
+}
 
-  private fun document(
-    alignment: Int = RcDrawTextOnCircle.ALIGN_CENTER,
-    placement: Int = RcDrawTextOnCircle.PLACEMENT_OUTSIDE,
-    radius: Float = RADIUS - WARP,
-    warpRadiusOffset: Float = WARP,
-    definitions: List<RcOperation> = emptyList(),
-    center: RcFloatWord = RcFloatWord.literal(CENTER),
-    radiusWord: RcFloatWord = RcFloatWord.literal(radius),
-    startAngle: RcFloatWord = RcFloatWord.literal(-90f),
-    warpWord: RcFloatWord = RcFloatWord.literal(warpRadiusOffset),
-    text: String = "REMOTE COMPOSE",
-  ): RcDocument {
-    val operations = mutableListOf<RcOperation>()
-    operations += definitions
-    operations += RcTextData(7, text)
-    operations += RcRootLayout(1)
-    operations += RcLayoutContent(2)
-    operations += RcCanvasLayout(3, 30)
-    operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
-    operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
-    operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
-    // Command 1 is text size, command 4 is colour: opaque black on the default white ground, so
-    // "is there ink here" is a plain darkness test.
-    operations += RcPaintData(listOf(1, RcFloatWord.literal(18f).bits, 4, 0xff000000.toInt()))
+/** A dial that draws with or without its curved label, so the pair is a real before/after. */
+private fun dial(withCurvedText: Boolean): RcDocument {
+  val operations = mutableListOf<RcOperation>()
+  operations += RcTextData(7, "REMOTE COMPOSE")
+  operations += RcRootLayout(1)
+  operations += RcLayoutContent(2)
+  operations += RcCanvasLayout(3, 30)
+  operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
+  operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
+  operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
+  // The dial itself: a stroked circle, so the "before" panel is a picture rather than a blank.
+  operations +=
+    RcPaintData(listOf(8 or (1 shl 16), 5, RcFloatWord.literal(2f).bits, 4, 0xff9aa0a6.toInt()))
+  operations +=
+    RcDraw3(
+      RcOpcodes.DRAW_CIRCLE,
+      RcFloatWord.literal(CENTER),
+      RcFloatWord.literal(CENTER),
+      RcFloatWord.literal(RADIUS),
+    )
+  if (withCurvedText) {
+    operations += RcPaintData(listOf(8, 1, RcFloatWord.literal(18f).bits, 4, 0xff1a73e8.toInt()))
     operations +=
       RcDrawTextOnCircle(
         textId = 7,
-        centerX = center,
-        centerY = center,
-        radius = radiusWord,
-        startAngle = startAngle,
-        warpRadiusOffset = warpWord,
-        alignment = alignment,
-        placement = placement,
+        centerX = RcFloatWord.literal(CENTER),
+        centerY = RcFloatWord.literal(CENTER),
+        radius = RcFloatWord.literal(RADIUS - WARP),
+        startAngle = RcFloatWord.literal(-90f),
+        warpRadiusOffset = RcFloatWord.literal(WARP),
+        alignment = RcDrawTextOnCircle.ALIGN_CENTER,
+        placement = RcDrawTextOnCircle.PLACEMENT_OUTSIDE,
       )
-    // Four opens above — root, content, the canvas layout and its operation block — so four ends.
-    repeat(4) { operations += RcNoArg(RcOpcodes.CONTAINER_END) }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
-      operations,
+  }
+  repeat(4) { operations += RcNoArg(RcOpcodes.CONTAINER_END) }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
+    operations,
+  )
+}
+
+private fun document(
+  alignment: Int = RcDrawTextOnCircle.ALIGN_CENTER,
+  placement: Int = RcDrawTextOnCircle.PLACEMENT_OUTSIDE,
+  radius: Float = RADIUS - WARP,
+  warpRadiusOffset: Float = WARP,
+  definitions: List<RcOperation> = emptyList(),
+  center: RcFloatWord = RcFloatWord.literal(CENTER),
+  radiusWord: RcFloatWord = RcFloatWord.literal(radius),
+  startAngle: RcFloatWord = RcFloatWord.literal(-90f),
+  warpWord: RcFloatWord = RcFloatWord.literal(warpRadiusOffset),
+  text: String = "REMOTE COMPOSE",
+): RcDocument {
+  val operations = mutableListOf<RcOperation>()
+  operations += definitions
+  operations += RcTextData(7, text)
+  operations += RcRootLayout(1)
+  operations += RcLayoutContent(2)
+  operations += RcCanvasLayout(3, 30)
+  operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
+  operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat()))
+  operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
+  // Command 1 is text size, command 4 is colour: opaque black on the default white ground, so
+  // "is there ink here" is a plain darkness test.
+  operations += RcPaintData(listOf(1, RcFloatWord.literal(18f).bits, 4, 0xff000000.toInt()))
+  operations +=
+    RcDrawTextOnCircle(
+      textId = 7,
+      centerX = center,
+      centerY = center,
+      radius = radiusWord,
+      startAngle = startAngle,
+      warpRadiusOffset = warpWord,
+      alignment = alignment,
+      placement = placement,
     )
-  }
+  // Four opens above — root, content, the canvas layout and its operation block — so four ends.
+  repeat(4) { operations += RcNoArg(RcOpcodes.CONTAINER_END) }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
+    operations,
+  )
+}
 
-  private fun render(document: RcDocument): Bitmap {
-    // Through the codec, not straight from the model: op 57 decoding correctly is half of what
-    // this test is for, and building the document in memory would skip it.
-    val decoded = RcDocumentCodec.decode(RcDocumentCodec.encode(document))
-    val support = decoded.composeSupportReport()
-    assertTrue(support.fullyRenderable, "document is not renderable: ${support.issues}")
-    val scene =
-      ImageComposeScene(width = SIZE, height = SIZE, density = Density(1f)) {
-        RcComposePlayer(decoded)
-      }
-    return try {
-      Bitmap()
-        .apply { allocN32Pixels(SIZE, SIZE) }
-        .also { assertTrue(scene.render(0L).readPixels(it)) }
-    } finally {
-      scene.close()
+private fun render(document: RcDocument): Bitmap {
+  // Through the codec, not straight from the model: op 57 decoding correctly is half of what
+  // this test is for, and building the document in memory would skip it.
+  val decoded = RcDocumentCodec.decode(RcDocumentCodec.encode(document))
+  val support = decoded.composeSupportReport()
+  assertTrue(support.fullyRenderable, "document is not renderable: ${support.issues}")
+  val scene =
+    ImageComposeScene(width = SIZE, height = SIZE, density = Density(1f)) {
+      RcComposePlayer(decoded)
+    }
+  return try {
+    Bitmap()
+      .apply { allocN32Pixels(SIZE, SIZE) }
+      .also { assertTrue(scene.render(0L).readPixels(it)) }
+  } finally {
+    scene.close()
+  }
+}
+
+/** Dark pixels within a few points of the ring's own radius. */
+/** A float variable id, NaN-encoded as the wire does. */
+private fun variable(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private fun inkOnRing(bitmap: Bitmap): Int =
+  countInk(bitmap) { distance -> distance in (RADIUS - 16f)..(RADIUS + 16f) }
+
+private fun inkInDisc(bitmap: Bitmap, radius: Float): Int =
+  countInk(bitmap) { distance -> distance < radius }
+
+private fun inkOutsideDisc(bitmap: Bitmap, radius: Float): Int =
+  countInk(bitmap) { distance -> distance > radius }
+
+private fun inkAnywhere(bitmap: Bitmap): Int = countInk(bitmap) { true }
+
+private fun countInk(bitmap: Bitmap, accept: (Float) -> Boolean): Int {
+  var count = 0
+  for (y in 0 until SIZE) {
+    for (x in 0 until SIZE) {
+      if (!isInk(bitmap, x, y)) continue
+      val dx = x - CENTER
+      val dy = y - CENTER
+      if (accept(kotlin.math.sqrt(dx * dx + dy * dy))) count++
     }
   }
+  return count
+}
 
-  /** Dark pixels within a few points of the ring's own radius. */
-  /** A float variable id, NaN-encoded as the wire does. */
-  private fun variable(id: Int) = RcFloatWord(0x7fc00000 or id)
+private fun isInk(bitmap: Bitmap, x: Int, y: Int): Boolean {
+  val colour = bitmap.getColor(x, y)
+  if ((colour ushr 24) and 0xff < 0x40) return false
+  val luminance =
+    ((colour shr 16) and 0xff) * 0.299 +
+      ((colour shr 8) and 0xff) * 0.587 +
+      (colour and 0xff) * 0.114
+  return luminance < 128
+}
 
-  private fun inkOnRing(bitmap: Bitmap): Int =
-    countInk(bitmap) { distance -> distance in (RADIUS - 16f)..(RADIUS + 16f) }
-
-  private fun inkInDisc(bitmap: Bitmap, radius: Float): Int =
-    countInk(bitmap) { distance -> distance < radius }
-
-  private fun inkOutsideDisc(bitmap: Bitmap, radius: Float): Int =
-    countInk(bitmap) { distance -> distance > radius }
-
-  private fun inkAnywhere(bitmap: Bitmap): Int = countInk(bitmap) { true }
-
-  private fun countInk(bitmap: Bitmap, accept: (Float) -> Boolean): Int {
-    var count = 0
-    for (y in 0 until SIZE) {
-      for (x in 0 until SIZE) {
-        if (!isInk(bitmap, x, y)) continue
-        val dx = x - CENTER
-        val dy = y - CENTER
-        if (accept(kotlin.math.sqrt(dx * dx + dy * dy))) count++
-      }
+/**
+ * Where the ink sits *around* the ring, as 36 ten-degree buckets. Two layouts of the same string on
+ * the same ring differ here and nowhere a pixel count would notice.
+ */
+private fun ringSignature(bitmap: Bitmap): List<Boolean> {
+  val buckets = BooleanArray(36)
+  for (y in 0 until SIZE) {
+    for (x in 0 until SIZE) {
+      if (!isInk(bitmap, x, y)) continue
+      val angle = kotlin.math.atan2((y - CENTER).toDouble(), (x - CENTER).toDouble())
+      val degrees = (angle * 180.0 / PI + 360.0) % 360.0
+      buckets[(degrees / 10.0).toInt().coerceIn(0, 35)] = true
     }
-    return count
   }
-
-  private fun isInk(bitmap: Bitmap, x: Int, y: Int): Boolean {
-    val colour = bitmap.getColor(x, y)
-    if ((colour ushr 24) and 0xff < 0x40) return false
-    val luminance =
-      ((colour shr 16) and 0xff) * 0.299 +
-        ((colour shr 8) and 0xff) * 0.587 +
-        (colour and 0xff) * 0.114
-    return luminance < 128
-  }
-
-  /**
-   * Where the ink sits *around* the ring, as 36 ten-degree buckets. Two layouts of the same string
-   * on the same ring differ here and nowhere a pixel count would notice.
-   */
-  private fun ringSignature(bitmap: Bitmap): List<Boolean> {
-    val buckets = BooleanArray(36)
-    for (y in 0 until SIZE) {
-      for (x in 0 until SIZE) {
-        if (!isInk(bitmap, x, y)) continue
-        val angle = kotlin.math.atan2((y - CENTER).toDouble(), (x - CENTER).toDouble())
-        val degrees = (angle * 180.0 / PI + 360.0) % 360.0
-        buckets[(degrees / 10.0).toInt().coerceIn(0, 35)] = true
-      }
-    }
-    return buckets.toList()
-  }
-
-  private companion object {
-    const val SIZE = 240
-    const val CENTER = 120f
-    const val RADIUS = 90f
-    /** Non-zero so a renderer that ignored the warp offset would draw on the wrong ring. */
-    const val WARP = 10f
-    const val GAP = 16
-    const val CENTER_ID = 50
-    const val RADIUS_ID = 51
-    const val ANGLE_ID = 52
-    const val WARP_ID = 53
-  }
+  return buckets.toList()
 }

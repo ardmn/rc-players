@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcconformance.engine
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcconformance.corpus.parseGold
 import ee.schimke.composeai.rcconformance.runner.ConformanceRunner
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
@@ -14,15 +15,13 @@ import ee.schimke.composeai.rcplayer.threed.Rc3DExtension
 import ee.schimke.composeai.rcplayer.threed.RcMatrix3DOp
 import ee.schimke.composeai.rcplayer.threed.RcVectorExpression
 import kotlin.io.encoding.Base64
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 
-class CmpExtensionTest {
-  @Test
-  @OptIn(ExperimentalRcWireExtension::class)
-  fun extensionOperationsAreCountedOnceAndRunDuringPaint() {
+@OptIn(ExperimentalRcWireExtension::class)
+val CmpExtensionTest by testSuite {
+  test("extension operations are counted once and run during paint") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 16, legacyHeight = 16, modern = false),

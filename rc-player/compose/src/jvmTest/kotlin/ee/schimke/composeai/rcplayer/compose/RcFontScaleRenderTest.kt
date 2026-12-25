@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -14,7 +15,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -80,8 +80,7 @@ import org.jetbrains.skia.Bitmap
  * Measured off the ink rather than a layout report, for the reason [RcLetterSpacingRenderTest]
  * records: a font size that never reached the rasterizer still reports correctly.
  */
-class RcFontScaleRenderTest {
-
+val RcFontScaleRenderTest by testSuite {
   /**
    * The invariant the two operations must share: the same wire pixels through either one draw the
    * same glyphs, at any host font scale.
@@ -93,18 +92,19 @@ class RcFontScaleRenderTest {
    * Before the fix this failed from 1.1 upward — [RcTextLayout] tracked `fontScale` linearly (349,
    * 383, 452, 523, 697) while [RcCoreText] held at 349.
    */
-  @Test
-  fun theTwoTextOperationsAgreeAtEveryFontScale() {
+  testSuite("the two text operations agree at every font scale") {
     for (fontScale in listOf(1f, 1.1f, 1.3f, 1.5f, 2f)) {
-      val coreText = inkWidth(coreTextDocument(), fontScale)
-      val textLayout = inkWidth(textLayoutDocument(), fontScale)
-      assertTrue(coreText > 0, "CoreText drew no ink at fontScale $fontScale")
-      assertEquals(
-        coreText.toFloat(),
-        textLayout.toFloat(),
-        TOLERANCE_PX,
-        "CoreText drew ${coreText}px and TextLayout ${textLayout}px at fontScale $fontScale",
-      )
+      test("font scale $fontScale") {
+        val coreText = inkWidth(coreTextDocument(), fontScale)
+        val textLayout = inkWidth(textLayoutDocument(), fontScale)
+        assertTrue(coreText > 0, "CoreText drew no ink at fontScale $fontScale")
+        assertEquals(
+          coreText.toFloat(),
+          textLayout.toFloat(),
+          TOLERANCE_PX,
+          "CoreText drew ${coreText}px and TextLayout ${textLayout}px at fontScale $fontScale",
+        )
+      }
     }
   }
 
@@ -117,8 +117,7 @@ class RcFontScaleRenderTest {
    * density to `FONT_SIZE` does, and is a property of those documents rather than of either
    * operation. So a literal `fontSize` is invariant in `fontScale`, on both paths.
    */
-  @Test
-  fun aLiteralFontSizeIsInvariantInTheHostFontScale() {
+  test("a literal font size is invariant in the host font scale") {
     for (document in listOf(coreTextDocument(), textLayoutDocument())) {
       val baseline = inkWidth(document, fontScale = 1f)
       assertTrue(baseline > 0, "the baseline drew no ink at all")
@@ -132,96 +131,98 @@ class RcFontScaleRenderTest {
       }
     }
   }
+}
 
-  /** Width of the drawn run in pixels, measured from the ink. */
-  private fun inkWidth(document: RcDocument, fontScale: Float): Int {
-    val scene =
-      ImageComposeScene(
-        width = WIDTH,
-        height = HEIGHT,
-        density = Density(DENSITY, fontScale),
-      ) {
-        RcComposePlayer(document)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-      check(scene.render(0L).readPixels(bitmap))
-      var minX = WIDTH
-      var maxX = -1
-      for (y in 0 until HEIGHT) {
-        for (x in 0 until WIDTH) {
-          if (bitmap.getColor(x, y) != 0) {
-            if (x < minX) minX = x
-            if (x > maxX) maxX = x
-          }
+private const val WIDTH = 900
+
+private const val HEIGHT = 200
+
+private const val DENSITY = 2f
+
+private const val FONT_SIZE = 40f
+
+private const val TEXT = "Remote Compose"
+
+/**
+ * Hinting and anti-aliasing can move an ink edge by a pixel between two runs that laid out
+ * identically. The failures this guards against are multiplicative — 1.3x and 2x — so a pixel of
+ * slack cannot hide one.
+ */
+private const val TOLERANCE_PX = 1f
+
+/** Width of the drawn run in pixels, measured from the ink. */
+private fun inkWidth(document: RcDocument, fontScale: Float): Int {
+  val scene =
+    ImageComposeScene(
+      width = WIDTH,
+      height = HEIGHT,
+      density = Density(DENSITY, fontScale),
+    ) {
+      RcComposePlayer(document)
+    }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+    check(scene.render(0L).readPixels(bitmap))
+    var minX = WIDTH
+    var maxX = -1
+    for (y in 0 until HEIGHT) {
+      for (x in 0 until WIDTH) {
+        if (bitmap.getColor(x, y) != 0) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
         }
       }
-      return if (maxX < minX) 0 else maxX - minX + 1
-    } finally {
-      scene.close()
     }
-  }
-
-  /** One `CoreText` run and nothing else to measure. Property 5 is the font size. */
-  private fun coreTextDocument(): RcDocument =
-    RcDocument(
-      header(),
-      listOf(
-        RcRootLayout(-2),
-        RcLayoutContent(-3),
-        RcTextData(42, TEXT),
-        RcCoreText(
-          textId = 42,
-          properties =
-            listOf(
-              RcTextStyleProperty.IntValue(3, 0xff101828.toInt()),
-              RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(FONT_SIZE)),
-            ),
-        ),
-        RcLayoutContent(-4),
-      ) + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
-    )
-
-  /** The same string at the same wire font size, through the other operation. */
-  private fun textLayoutDocument(): RcDocument =
-    RcDocument(
-      header(),
-      listOf(
-        RcTextData(42, TEXT),
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcTextLayout(
-          componentId = 3,
-          animationId = 30,
-          textId = 42,
-          color = 0xff101828.toInt(),
-          fontSize = RcFloatWord.literal(FONT_SIZE),
-          fontStyle = 0,
-          fontWeight = RcFloatWord.literal(400f),
-          fontFamilyId = -1,
-          textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
-          overflow = RcTextLayout.OVERFLOW_CLIP,
-          maxLines = 1,
-        ),
-        RcLayoutContent(4),
-      ) + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
-    )
-
-  private fun header() =
-    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false)
-
-  private companion object {
-    const val WIDTH = 900
-    const val HEIGHT = 200
-    const val DENSITY = 2f
-    const val FONT_SIZE = 40f
-    const val TEXT = "Remote Compose"
-
-    /**
-     * Hinting and anti-aliasing can move an ink edge by a pixel between two runs that laid out
-     * identically. The failures this guards against are multiplicative — 1.3x and 2x — so a pixel
-     * of slack cannot hide one.
-     */
-    const val TOLERANCE_PX = 1f
+    return if (maxX < minX) 0 else maxX - minX + 1
+  } finally {
+    scene.close()
   }
 }
+
+/** One `CoreText` run and nothing else to measure. Property 5 is the font size. */
+private fun coreTextDocument(): RcDocument =
+  RcDocument(
+    header(),
+    listOf(
+      RcRootLayout(-2),
+      RcLayoutContent(-3),
+      RcTextData(42, TEXT),
+      RcCoreText(
+        textId = 42,
+        properties =
+          listOf(
+            RcTextStyleProperty.IntValue(3, 0xff101828.toInt()),
+            RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(FONT_SIZE)),
+          ),
+      ),
+      RcLayoutContent(-4),
+    ) + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
+  )
+
+/** The same string at the same wire font size, through the other operation. */
+private fun textLayoutDocument(): RcDocument =
+  RcDocument(
+    header(),
+    listOf(
+      RcTextData(42, TEXT),
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcTextLayout(
+        componentId = 3,
+        animationId = 30,
+        textId = 42,
+        color = 0xff101828.toInt(),
+        fontSize = RcFloatWord.literal(FONT_SIZE),
+        fontStyle = 0,
+        fontWeight = RcFloatWord.literal(400f),
+        fontFamilyId = -1,
+        textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
+        overflow = RcTextLayout.OVERFLOW_CLIP,
+        maxLines = 1,
+      ),
+      RcLayoutContent(4),
+    ) + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
+  )
+
+private fun header() =
+  RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false)

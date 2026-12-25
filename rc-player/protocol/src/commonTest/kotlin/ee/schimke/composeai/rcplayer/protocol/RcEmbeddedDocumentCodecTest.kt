@@ -1,16 +1,14 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcEmbeddedDocumentCodecTest {
-
-  @Test
-  fun binaryDataRoundTrips() {
+val RcEmbeddedDocumentCodecTest by testSuite {
+  test("binary data round trips") {
     val payload = byteArrayOf(1, 2, 3, 4, 5, 6)
     val doc =
       RcDocument(
@@ -31,8 +29,7 @@ class RcEmbeddedDocumentCodecTest {
     assertContentEquals(payload, first.data)
   }
 
-  @Test
-  fun binaryDataRejectsPayloadAboveLimit() {
+  test("binary data rejects payload above limit") {
     val oversized = ByteArray(RcBinaryData.MAX_BYTES + 1)
     val doc =
       RcDocument(
@@ -45,8 +42,7 @@ class RcEmbeddedDocumentCodecTest {
     assertFailsWith<IllegalArgumentException> { RcDocumentCodec.encode(doc) }
   }
 
-  @Test
-  fun rcDocLayoutAndMapVariablesRoundTrip() {
+  test("rc doc layout and map variables round trip") {
     val doc =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 200, legacyHeight = 120),
@@ -95,25 +91,26 @@ class RcEmbeddedDocumentCodecTest {
     assertTrue(RcOpcodes.LAYOUT_RC_DOC in RcOpcodes.CONTAINER_STARTS)
   }
 
-  @Test
-  fun inventoryAndProfilesClassifyEmbeddedDocOpsAsExperimental() {
+  testSuite("inventory and profiles classify embedded doc ops as experimental") {
     val opcodes =
       listOf(RcOpcodes.BINARY_DATA, RcOpcodes.LAYOUT_RC_DOC, RcOpcodes.MAP_RC_DOC_VARIABLES)
-    opcodes.forEach { opcode ->
-      val entry = RcOperationInventory.byOpcode[opcode]
-      assertEquals(RcOperationStatus.IMPLEMENTED, entry?.status, "opcode $opcode status")
-      assertFalse(
-        RcOperationProfiles.ANDROIDX_JAVA_ALPHA18.supports(opcode),
-        "baseline alpha18 should not advertise experimental opcode $opcode",
-      )
-      assertTrue(
-        RcOperationProfiles.ANDROIDX_EMBEDDED_EXPERIMENTAL_ALPHA18.supports(opcode),
-        "experimental profile should include opcode $opcode",
-      )
-      assertTrue(
-        RcOperationProfiles.CMP_DESKTOP_ALPHA18.supports(opcode),
-        "CMP profile should include opcode $opcode",
-      )
+    for (opcode in opcodes) {
+      test("opcode $opcode") {
+        val entry = RcOperationInventory.byOpcode[opcode]
+        assertEquals(RcOperationStatus.IMPLEMENTED, entry?.status, "opcode $opcode status")
+        assertFalse(
+          RcOperationProfiles.ANDROIDX_JAVA_ALPHA18.supports(opcode),
+          "baseline alpha18 should not advertise experimental opcode $opcode",
+        )
+        assertTrue(
+          RcOperationProfiles.ANDROIDX_EMBEDDED_EXPERIMENTAL_ALPHA18.supports(opcode),
+          "experimental profile should include opcode $opcode",
+        )
+        assertTrue(
+          RcOperationProfiles.CMP_DESKTOP_ALPHA18.supports(opcode),
+          "CMP profile should include opcode $opcode",
+        )
+      }
     }
   }
 }

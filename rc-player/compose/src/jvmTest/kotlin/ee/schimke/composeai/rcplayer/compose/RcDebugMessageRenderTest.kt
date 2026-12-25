@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runSkikoComposeUiTest
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDebugMessage
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -15,13 +16,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RcDebugMessageRenderTest {
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun rootDiagnosticIsDeliveredForALayoutDocument() =
+@OptIn(ExperimentalTestApi::class)
+val RcDebugMessageRenderTest by testSuite {
+  test("root diagnostic is delivered for a layout document") {
     runSkikoComposeUiTest(size = Size(20f, 20f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val end = RcNoArg(RcOpcodes.CONTAINER_END)
@@ -44,4 +43,5 @@ class RcDebugMessageRenderTest {
 
       assertEquals(listOf<RcPlayerEvent>(RcPlayerEvent.DebugMessage("layout", 20f, 0)), events)
     }
+  }
 }

@@ -1,16 +1,17 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class RcNativeImageResourceTest {
-  @Test
-  fun publishedImageButtonExportsNativeImages() {
+val RcNativeImageResourceTest by testSuite {
+  test("published image button exports native images") {
     val bytes =
       checkNotNull(
-          javaClass.getResourceAsStream("/rc-fixtures/ImageBackgroundRemoteButton-454x200.rc"),
+          object {}
+            .javaClass
+            .getResourceAsStream("/rc-fixtures/ImageBackgroundRemoteButton-454x200.rc"),
         )
         .use { it.readBytes() }
     val snapshot = RcNativeSnapshotBridge.decode(bytes)
@@ -33,7 +34,7 @@ class RcNativeImageResourceTest {
     )
     assertTrue(RcOpcodes.CANVAS_OPERATIONS !in snapshot.unsupportedOpcodes)
   }
-
-  private fun RcNativeNodeSnapshot.descendants(): Sequence<RcNativeNodeSnapshot> =
-    sequenceOf(this) + children.asSequence().flatMap { it.descendants() }
 }
+
+private fun RcNativeNodeSnapshot.descendants(): Sequence<RcNativeNodeSnapshot> =
+  sequenceOf(this) + children.asSequence().flatMap { it.descendants() }

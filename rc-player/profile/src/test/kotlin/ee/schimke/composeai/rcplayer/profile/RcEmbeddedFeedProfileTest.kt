@@ -1,17 +1,15 @@
 package ee.schimke.composeai.rcplayer.profile
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class RcEmbeddedFeedProfileTest {
-
-  @Test
-  fun embeddedFeedDocumentsRoundTripAndBuildLayout() {
+val RcEmbeddedFeedProfileTest by testSuite {
+  test("embedded feed documents round trip and build layout") {
     val bundle = RcEmbeddedFeedDocuments.build()
     listOf(
         "child" to bundle.childBytes,
@@ -26,8 +24,7 @@ class RcEmbeddedFeedProfileTest {
       }
   }
 
-  @Test
-  fun embeddedFeedProfileRunsAllModes() {
+  test("embedded feed profile runs all modes") {
     val profile =
       RcEmbeddedFeedProfile(visible = 2, arrivalsPerFrame = 1, frames = 4, warmupFrames = 1)
     val results = profile.run(rounds = 2)

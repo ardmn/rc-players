@@ -362,5 +362,4 @@ compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }
 maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "maven-publish" }
 ktfmt = { id = "com.ncorti.ktfmt.gradle", version.ref = "ktfmt" }
-testballoon = { id = "de.infix.testBalloon", version.ref = "testballoon" }
 tapmoc = { id = "com.gradleup.tapmoc", version.ref = "tapmoc" }

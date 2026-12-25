@@ -22,6 +22,7 @@ import androidx.compose.remote.core.operations.layout.managers.StateLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.Operations
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
@@ -68,7 +69,6 @@ import ee.schimke.composeai.rccreation.compose.vector.RemoteKeyframe
 import ee.schimke.composeai.rccreation.compose.vector.RemotePropertyAnimator
 import ee.schimke.composeai.rccreation.compose.vector.defaultProgress
 import ee.schimke.composeai.rccreation.compose.vector.painterRemoteAnimatedVector
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -78,44 +78,8 @@ import kotlinx.coroutines.runBlocking
  * The creation API carried in realignment step 4, captured and read back by AndroidX's own reader
  * (`remote-core` 1.0.0-alpha23, the release this repository depends on).
  */
-class CarriedCreationApiTest {
-  /**
-   * Captured into a writer that declares the AndroidX and experimental profiles: AndroidX's reader
-   * takes text, id lookups, bitmap fonts on a path and the pattern operations under no other.
-   */
-  private fun captureBytes(
-    profile: Profile = ExperimentalProfile,
-    content: @Composable @RemoteComposable () -> Unit,
-  ): ByteArray = runBlocking {
-    val display = RemoteCreationDisplayInfo(200, 100, 160)
-    val writer =
-      RemoteDocumentWriter(
-        display.width,
-        display.height,
-        display.densityBehavior.wireValue,
-        profiles = ProfileAndroidx or ProfileExperimental,
-      )
-    captureCommonRemoteDocumentInto(
-      writer,
-      display,
-      profile = profile,
-      content = content,
-    )
-    writer.encodeToByteArray()
-  }
-
-  private fun capture(content: @Composable @RemoteComposable () -> Unit): List<Operation> =
-    androidxOperations(captureBytes(content = content))
-
-  private fun draw(onDraw: RemoteDrawScope.() -> Unit): List<Operation> = capture {
-    RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
-  }
-
-  private val paint
-    get() = RemotePaint { color = RemoteColor(Color.Red) }
-
-  @Test
-  fun skew() {
+val CarriedCreationApiTest by testSuite {
+  test("skew") {
     val skew = draw {
       remoteCanvas.skew(0.5f.rf, 0.25f.rf)
       drawRect(paint)
@@ -126,8 +90,7 @@ class CarriedCreationApiTest {
   }
 
   /** `save` returns what `restoreToCount` takes back, and every save written is restored. */
-  @Test
-  fun saveCountAndRestoreToCount() {
+  test("save count and restore to count") {
     val counts = mutableListOf<Int>()
     val operations = draw {
       val canvas = remoteCanvas
@@ -156,8 +119,7 @@ class CarriedCreationApiTest {
     assertEquals(listOf("save", "save", "rect", "restore", "restore", "circle"), order)
   }
 
-  @Test
-  fun bitmapFontTextRuns() {
+  test("bitmap font text runs") {
     val font = RemoteBitmapFont(emptyList())
     val path =
       RemotePath().apply {
@@ -181,8 +143,7 @@ class CarriedCreationApiTest {
   }
 
   /** A state layout written from a canvas takes the modifier data and the state's id as given. */
-  @Test
-  fun startAndEndStateLayout() {
+  test("start and end state layout") {
     val operations = draw {
       remoteCanvas.startStateLayout(RemoteModifierData(), 77)
       remoteCanvas.endStateLayout()
@@ -195,8 +156,7 @@ class CarriedCreationApiTest {
    * (The fork's writer puts every declaration ahead of the layout, so a state is there with or
    * without it; what `Hoist` adds is that the state is written at all.)
    */
-  @Test
-  fun hoistWritesItsStates() {
+  test("hoist writes its states") {
     fun order(hoist: Boolean, read: Boolean): List<String> = capture {
       val flag = remember { RemoteBoolean.createNamedRemoteBoolean("flag", true) }
       val level = remember { RemoteFloat.createNamedRemoteFloat("level", 1f) }
@@ -226,8 +186,7 @@ class CarriedCreationApiTest {
   }
 
   /** Each measurement sets the text paint, then asks the player for one attribute of the text. */
-  @Test
-  fun textMeasurer() {
+  test("text measurer") {
     val operations = capture {
       val measurer = rememberRemoteTextMeasurer()
       RemoteCanvas(RemoteModifier.fillMaxSize()) {
@@ -257,43 +216,8 @@ class CarriedCreationApiTest {
     }
   }
 
-  /** A triangle whose fill fades in over 100 ms. */
-  private val fadingTriangle =
-    RemoteAnimatedVector(
-      name = "v",
-      width = 48f,
-      height = 48f,
-      viewportWidth = 24f,
-      viewportHeight = 24f,
-      rootGroup =
-        RemoteAnimatedVectorGroup(
-          children =
-            listOf(
-              RemoteAnimatedVectorPath(
-                name = "p",
-                pathData = "M0,0 L24,0 L12,24 Z",
-                fillColor = 0xFF0000FF.toInt(),
-              ),
-            ),
-        ),
-      targets =
-        listOf(
-          RemoteAnimatedVectorTarget(
-            "p",
-            listOf(
-              RemotePropertyAnimator(
-                "fillAlpha",
-                duration = 100,
-                keyframes = listOf(RemoteKeyframe(0f, 0f), RemoteKeyframe(1f, 1f)),
-              ),
-            ),
-          ),
-        ),
-    )
-
   /** One frame of an animated vector, drawn straight into a writer. */
-  @Test
-  fun animatedVector() {
+  test("animated vector") {
     val vector = fadingTriangle
     assertEquals(100, vector.totalDuration)
     val writer = RemoteDocumentWriter(48, 48)
@@ -314,8 +238,7 @@ class CarriedCreationApiTest {
   }
 
   /** The painter draws the vector's path with its animation as expressions over the progress. */
-  @Test
-  fun animatedVectorPainter() {
+  test("animated vector painter") {
     val progress = RemoteFloat.createNamedRemoteFloat("progress", 0.25f)
     val operations = draw {
       with(painterRemoteAnimatedVector(fadingTriangle, progress)) { draw() }
@@ -338,8 +261,7 @@ class CarriedCreationApiTest {
   }
 
   /** The string form reads as `RemotePath(pathData)` does on the JVM in AndroidX. */
-  @Test
-  fun aPathFromItsString() {
+  test("a path from its string") {
     val built =
       RemotePath().apply {
         moveTo(1f, 2f)
@@ -364,8 +286,7 @@ class CarriedCreationApiTest {
   }
 
   /** The answer is whether the capture's profile supports the operations. */
-  @Test
-  fun profileCapabilitiesAnswerFromTheProfile() {
+  test("profile capabilities answer from the profile") {
     fun answers(profile: Profile): List<Boolean> {
       var answers = emptyList<Boolean>()
       captureBytes(profile) {
@@ -401,3 +322,72 @@ class CarriedCreationApiTest {
     )
   }
 }
+
+/**
+ * Captured into a writer that declares the AndroidX and experimental profiles: AndroidX's reader
+ * takes text, id lookups, bitmap fonts on a path and the pattern operations under no other.
+ */
+private fun captureBytes(
+  profile: Profile = ExperimentalProfile,
+  content: @Composable @RemoteComposable () -> Unit,
+): ByteArray = runBlocking {
+  val display = RemoteCreationDisplayInfo(200, 100, 160)
+  val writer =
+    RemoteDocumentWriter(
+      display.width,
+      display.height,
+      display.densityBehavior.wireValue,
+      profiles = ProfileAndroidx or ProfileExperimental,
+    )
+  captureCommonRemoteDocumentInto(
+    writer,
+    display,
+    profile = profile,
+    content = content,
+  )
+  writer.encodeToByteArray()
+}
+
+private fun capture(content: @Composable @RemoteComposable () -> Unit): List<Operation> =
+  androidxOperations(captureBytes(content = content))
+
+private fun draw(onDraw: RemoteDrawScope.() -> Unit): List<Operation> = capture {
+  RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
+}
+
+private val paint
+  get() = RemotePaint { color = RemoteColor(Color.Red) }
+
+/** A triangle whose fill fades in over 100 ms. */
+private val fadingTriangle =
+  RemoteAnimatedVector(
+    name = "v",
+    width = 48f,
+    height = 48f,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+    rootGroup =
+      RemoteAnimatedVectorGroup(
+        children =
+          listOf(
+            RemoteAnimatedVectorPath(
+              name = "p",
+              pathData = "M0,0 L24,0 L12,24 Z",
+              fillColor = 0xFF0000FF.toInt(),
+            ),
+          ),
+      ),
+    targets =
+      listOf(
+        RemoteAnimatedVectorTarget(
+          "p",
+          listOf(
+            RemotePropertyAnimator(
+              "fillAlpha",
+              duration = 100,
+              keyframes = listOf(RemoteKeyframe(0f, 0f), RemoteKeyframe(1f, 1f)),
+            ),
+          ),
+        ),
+      ),
+  )

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.*
 import java.awt.image.BufferedImage
 import java.io.File
@@ -26,10 +29,8 @@ import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.CompletableDeferred
 
-@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-class RcImageLoaderTest {
-  @Test
-  fun coilLoadsAFileByDefault() =
+val RcImageLoaderTest by testSuite {
+  test("coil loads a file by default") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val file = Files.createTempFile("rc-coil-image", ".png").toFile()
       try {
@@ -55,9 +56,9 @@ class RcImageLoaderTest {
         file.delete()
       }
     }
+  }
 
-  @Test
-  fun compositionLocalOverridesTheCoilDefault() =
+  test("composition local overrides the coil default") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       var called = false
       val loader = RcImageLoader {
@@ -72,9 +73,9 @@ class RcImageLoaderTest {
       waitForIdle()
       assertTrue(called)
     }
+  }
 
-  @Test
-  fun replacingTheLoaderCancelsTheOldRequest() =
+  test("replacing the loader cancels the old request") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val pending = CompletableDeferred<ImageBitmap?>()
       var cancelled = false
@@ -93,9 +94,9 @@ class RcImageLoaderTest {
       waitForIdle()
       assertTrue(cancelled)
     }
+  }
 
-  @Test
-  fun completionRepaintsACanvasAndTheHostReceivesTheWireRequest() =
+  test("completion repaints a canvas and the host receives the wire request") {
     runSkikoComposeUiTest(size = Size(80f, 80f), density = Density(1f)) {
       val result = CompletableDeferred<ImageBitmap?>()
       var request: RcBitmapData? = null
@@ -116,9 +117,9 @@ class RcImageLoaderTest {
       assertEquals(Color.Red, rendered.toPixelMap()[40, 40])
       writeEvidence("after.png", rendered)
     }
+  }
 
-  @Test
-  fun loadsAndDrawsAnExternalImageDeclaredInsideACalledMacro() =
+  test("loads and draws an external image declared inside a called macro") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val requests = mutableListOf<RcBitmapData>()
       val loader = RcImageLoader { bitmap ->
@@ -148,9 +149,9 @@ class RcImageLoaderTest {
       assertEquals(externalBitmap().data.decodeToString(), requests.single().data.decodeToString())
       assertEquals(Color.Red, rendered.toPixelMap()[4, 4])
     }
+  }
 
-  @Test
-  fun loadsABitmapDeclaredInAnUnincludedBlockWhenTheRootDrawsIt() =
+  test("loads a bitmap declared in an unincluded block when the root draws it") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       var calls = 0
       val loader = RcImageLoader {
@@ -171,9 +172,9 @@ class RcImageLoaderTest {
       assertEquals(1, calls)
       assertEquals(Color.Red, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
     }
+  }
 
-  @Test
-  fun replacingADocumentCancelsItsPendingImageRequest() =
+  test("replacing a document cancels its pending image request") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val pending = CompletableDeferred<ImageBitmap?>()
       var cancelled = false
@@ -191,9 +192,9 @@ class RcImageLoaderTest {
       waitForIdle()
       assertTrue(cancelled)
     }
+  }
 
-  @Test
-  fun aCachedImageIsDrawnOnTheFirstFrameWithoutALoad() =
+  test("a cached image is drawn on the first frame without a load") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       var loads = 0
       val loader =
@@ -213,9 +214,9 @@ class RcImageLoaderTest {
       assertEquals(Color.Red, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
       assertEquals(0, loads)
     }
+  }
 
-  @Test
-  fun aReplacedDocumentKeepsThePreviousImageUntilItsOwnLoads() =
+  test("a replaced document keeps the previous image until its own loads") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val next = CompletableDeferred<ImageBitmap?>()
       val loader = RcImageLoader { bitmap ->
@@ -236,9 +237,9 @@ class RcImageLoaderTest {
       waitForIdle()
       assertEquals(Color.Blue, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
     }
+  }
 
-  @Test
-  fun aCarriedOverImageIsClearedWhenTheReplacementIsUnavailable() =
+  test("a carried over image is cleared when the replacement is unavailable") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val loader = RcImageLoader { bitmap ->
         if (bitmap.data.decodeToString().endsWith("next.png")) null else redImage()
@@ -251,16 +252,15 @@ class RcImageLoaderTest {
       waitForIdle()
       assertNotEquals(Color.Red, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
     }
+  }
 
-  @Test
-  fun reportRequiresTheHostImageUnlessItHasBeenSupplied() {
+  test("report requires the host image unless it has been supplied") {
     val document = document(listOf(externalBitmap()))
     assertFalse(document.composeSupportReport().playable)
     assertTrue(document.composeSupportReport(availableImageIds = setOf(42)).fullyRenderable)
   }
 
-  @Test
-  fun aPlaceholderIsNotTakenForTheLoadReplacingIt() =
+  test("a placeholder is not taken for the load replacing it") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val second = CompletableDeferred<ImageBitmap?>()
       val loader = RcImageLoader { bitmap ->
@@ -279,9 +279,9 @@ class RcImageLoaderTest {
       waitForIdle()
       assertEquals(Color.Blue, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
     }
+  }
 
-  @Test
-  fun aNewLoaderLoadsAgain() =
+  test("a new loader loads again") {
     runSkikoComposeUiTest(size = Size(8f, 8f), density = Density(1f)) {
       val current = mutableStateOf(RcImageLoader { redImage() })
       val document =
@@ -293,38 +293,39 @@ class RcImageLoaderTest {
       waitForIdle()
       assertEquals(Color.Blue, onNodeWithTag("player").captureToImage().toPixelMap()[4, 4])
     }
-
-  private fun externalBitmap(name: String = "image.png") =
-    RcBitmapData(
-      42,
-      8,
-      8,
-      RcBitmapData.TYPE_PNG,
-      RcBitmapData.ENCODING_URL,
-      "https://images.example/$name".encodeToByteArray(),
-    )
-
-  private fun document(operations: List<RcOperation>, size: Int = 8) =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = size, legacyHeight = size, modern = false),
-      operations,
-    )
-
-  private fun redImage(): ImageBitmap = solidImage(Color.Red)
-
-  private fun solidImage(color: Color): ImageBitmap =
-    ImageBitmap(8, 8).also {
-      Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { this.color = color })
-    }
-
-  private fun writeEvidence(name: String, image: ImageBitmap) {
-    val output = System.getProperty("rc.imageLoader.out") ?: return
-    val pixels = image.toPixelMap()
-    val png = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
-    for (y in 0 until image.height) for (x in 0 until image.width) {
-      png.setRGB(x, y, pixels[x, y].toArgb())
-    }
-    val directory = File(output).apply { mkdirs() }
-    ImageIO.write(png, "png", File(directory, name))
   }
+}
+
+private fun externalBitmap(name: String = "image.png") =
+  RcBitmapData(
+    42,
+    8,
+    8,
+    RcBitmapData.TYPE_PNG,
+    RcBitmapData.ENCODING_URL,
+    "https://images.example/$name".encodeToByteArray(),
+  )
+
+private fun document(operations: List<RcOperation>, size: Int = 8) =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = size, legacyHeight = size, modern = false),
+    operations,
+  )
+
+private fun redImage(): ImageBitmap = solidImage(Color.Red)
+
+private fun solidImage(color: Color): ImageBitmap =
+  ImageBitmap(8, 8).also {
+    Canvas(it).drawRect(Rect(0f, 0f, 8f, 8f), Paint().apply { this.color = color })
+  }
+
+private fun writeEvidence(name: String, image: ImageBitmap) {
+  val output = System.getProperty("rc.imageLoader.out") ?: return
+  val pixels = image.toPixelMap()
+  val png = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_ARGB)
+  for (y in 0 until image.height) for (x in 0 until image.width) {
+    png.setRGB(x, y, pixels[x, y].toArgb())
+  }
+  val directory = File(output).apply { mkdirs() }
+  ImageIO.write(png, "png", File(directory, name))
 }

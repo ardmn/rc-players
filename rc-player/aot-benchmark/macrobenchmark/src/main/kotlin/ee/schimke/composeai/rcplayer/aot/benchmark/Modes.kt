@@ -16,7 +16,8 @@ internal val MODES = listOf("runtime", "player", "compose")
 internal fun MacrobenchmarkScope.startIn(mode: String) {
   startActivityAndWait(
     Intent("android.intent.action.MAIN").apply {
-      setPackage(PACKAGE)
+      // Named, since Android 14 does not resolve this intent by its package alone.
+      setClassName(PACKAGE, "$PACKAGE.BenchmarkActivity")
       addCategory("android.intent.category.LAUNCHER")
       putExtra("mode", mode)
     },

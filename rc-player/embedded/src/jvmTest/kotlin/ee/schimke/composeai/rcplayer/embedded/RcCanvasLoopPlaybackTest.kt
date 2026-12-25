@@ -1,25 +1,21 @@
 package ee.schimke.composeai.rcplayer.embedded
 
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.ri
-import kotlin.test.Test
 
 /**
  * A loop's body is drawn once per value of its index, and everything the body computes from the
  * index is computed again for each: alone, combined with a host value, combined with the canvas's
  * size, and through an integer index.
  */
-class RcCanvasLoopPlaybackTest {
-  private val red = RemotePaint { color = RemoteColor(Color.Red) }
-  private val blue = RemotePaint { color = RemoteColor(Color.Blue) }
-
-  @Test
-  fun aLoopDrawsAtEachIndex() {
+val RcCanvasLoopPlaybackTest by testSuite {
+  test("a loop draws at each index") {
     val pixels =
       playCanvas(100, 20) {
         loop(0f.rf, 4f.rf, 1f.rf) { index ->
@@ -32,8 +28,7 @@ class RcCanvasLoopPlaybackTest {
   }
 
   /** The index times a host value plus a share of the canvas's width, used twice in the body. */
-  @Test
-  fun aLoopBodyExpressionOverTheIndexAndOtherValuesIsEvaluatedPerIteration() {
+  test("a loop body expression over the index and other values is evaluated per iteration") {
     val pixels =
       playCanvas(100, 40) {
         val step = RemoteFloat.createNamedRemoteFloat("step", 20f)
@@ -50,8 +45,7 @@ class RcCanvasLoopPlaybackTest {
     }
   }
 
-  @Test
-  fun aLoopOverAnIntegerIndexDrawsAtEachIndex() {
+  test("a loop over an integer index draws at each index") {
     val pixels =
       playCanvas(100, 20) {
         remoteCanvas.loop(1, 4.ri) { index ->
@@ -64,8 +58,7 @@ class RcCanvasLoopPlaybackTest {
   }
 
   /** A loop in a loop: the inner body reads both indices. */
-  @Test
-  fun nestedLoopsDrawAGrid() {
+  test("nested loops draw a grid") {
     val pixels =
       playCanvas(60, 40) {
         loop(0f.rf, 2f.rf, 1f.rf) { row ->
@@ -82,3 +75,7 @@ class RcCanvasLoopPlaybackTest {
     assertColor(Color.Transparent, pixels[20, 20], "between the circles")
   }
 }
+
+private val red = RemotePaint { color = RemoteColor(Color.Red) }
+
+private val blue = RemotePaint { color = RemoteColor(Color.Blue) }

@@ -1,26 +1,21 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.RcProfileViolation.Kind
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcOperationRewriteTest {
-  private val hello = RcTextData(1, "hello")
-  private val world = RcTextData(2, "world")
-
-  @Test
-  fun keepingEverythingReturnsTheSameDocument() {
+val RcOperationRewriteTest by testSuite {
+  test("keeping everything returns the same document") {
     val doc = document(*rootLayout(*box(10, hello).toTypedArray()).toTypedArray())
     assertSame(doc, doc.rewriteOperations { _, _ -> RcRewrite.Keep })
   }
 
-  @Test
-  fun aRemovedContainerTakesItsBodyWithIt() {
+  test("a removed container takes its body with it") {
     val doc =
       document(
         *rootLayout(*box(10, hello).toTypedArray(), *box(20, world).toTypedArray()).toTypedArray(),
@@ -37,8 +32,7 @@ class RcOperationRewriteTest {
     assertRoundTrips(rewritten)
   }
 
-  @Test
-  fun aReplacementTakesTheOperationsPlace() {
+  test("a replacement takes the operations place") {
     val doc = document(*rootLayout(*box(10, hello).toTypedArray()).toTypedArray())
     val rewritten = doc.rewriteOperations { _, operation ->
       if (operation == hello) RcRewrite.Replace(world) else RcRewrite.Keep
@@ -46,14 +40,12 @@ class RcOperationRewriteTest {
     assertEquals(document(*rootLayout(*box(10, world).toTypedArray()).toTypedArray()), rewritten)
   }
 
-  @Test
-  fun anUnbalancedDocumentIsLeftAlone() {
+  test("an unbalanced document is left alone") {
     val doc = document(*box(10, hello).dropLast(1).toTypedArray())
     assertSame(doc, doc.rewriteOperations { _, _ -> RcRewrite.Remove })
   }
 
-  @Test
-  fun adaptingCanDropWhatTheTargetCannotPlayButNeverDraws() {
+  test("adapting can drop what the target cannot play but never draws") {
     // Android 16's launcher player has no sound; a sound draws nothing, so the widget looks the
     // same.
     val doc = document(*rootLayout(hello, RcPlaySound(5)).toTypedArray())
@@ -74,8 +66,7 @@ class RcOperationRewriteTest {
     assertTrue(hello in dropped.document.operations)
   }
 
-  @Test
-  fun aPolicyCanReplaceAnUnsupportedOperation() {
+  test("a policy can replace an unsupported operation") {
     val doc = document(*rootLayout(RcPlaySound(5)).toTypedArray())
     val adapted =
       doc.adaptTo(RcTargetProfiles.WIDGETS_V6, emptySet(), RcDisplay.DEFAULT) {
@@ -85,3 +76,7 @@ class RcOperationRewriteTest {
     assertTrue(adapted.document.operations.none { it.opcode == RcOpcodes.PLAY_SOUND })
   }
 }
+
+private val hello = RcTextData(1, "hello")
+
+private val world = RcTextData(2, "world")

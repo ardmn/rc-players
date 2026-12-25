@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
@@ -30,7 +31,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,33 +41,8 @@ import kotlin.test.assertTrue
  * and captures back to the same document is checked by `rc-creation-bridge`'s round trip, against
  * the creation API itself.
  */
-class RcKotlinSourceTest {
-  private fun word(value: Float) = RcFloatWord.literal(value)
-
-  private fun nanId(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private fun withBehavior(behavior: Int, document: RcDocument): RcDocument =
-    document.copy(
-      header =
-        RcHeader(
-          RcVersion(1, 1, 0),
-          listOf(
-            RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(100)),
-            RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
-            RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, RcHeaderValue.IntValue(behavior)),
-          ),
-        ),
-    )
-
-  private fun rootLayoutArray(vararg content: RcOperation): Array<RcOperation> =
-    rootLayout(*content).toTypedArray()
-
-  /** A box component with [modifiers], as AndroidX writes one: modifiers, then its content. */
-  private fun modifiedBox(vararg modifiers: RcOperation): Array<RcOperation> =
-    arrayOf(RcBoxLayout(-10, -1, 1, 4), *modifiers, RcLayoutContent(-11), END, END)
-
-  @Test
-  fun aBoxBecomesARemoteBoxWithItsModifierChain() {
+val RcKotlinSourceTest by testSuite {
+  test("a box becomes a remote box with its modifier chain") {
     val source =
       withBehavior(
           RcHeader.DENSITY_BEHAVIOR_DP,
@@ -95,8 +70,7 @@ class RcKotlinSourceTest {
     assertContains(source.code, "import ee.schimke.composeai.rccreation.compose.layout.RemoteBox")
   }
 
-  @Test
-  fun theCreationImportsAreRcPlayersOwnUnlessAndroidxIsAskedFor() {
+  test("the creation imports are rc players own unless AndroidX is asked for") {
     val box =
       withBehavior(
         RcHeader.DENSITY_BEHAVIOR_DP,
@@ -138,8 +112,7 @@ class RcKotlinSourceTest {
     assertEquals(body(default.code), body(androidx.code))
   }
 
-  @Test
-  fun aPixelDocumentReadsItsLengthsBackAtTheGivenDensity() {
+  test("a pixel document reads its lengths back at the given density") {
     val padded =
       withBehavior(
         RcHeader.DENSITY_BEHAVIOR_LEGACY,
@@ -160,8 +133,7 @@ class RcKotlinSourceTest {
     )
   }
 
-  @Test
-  fun namedValuesAreHoistedAndQuotedTextIsEscaped() {
+  test("named values are hoisted and quoted text is escaped") {
     val source =
       withBehavior(
           RcHeader.DENSITY_BEHAVIOR_DP,
@@ -194,8 +166,7 @@ class RcKotlinSourceTest {
     )
   }
 
-  @Test
-  fun whatTheCreationApiCannotSayIsMarkedAndListed() {
+  test("what the creation api cannot say is marked and listed") {
     val source =
       document(
           RcFloatExpression(50, listOf(word(1f), word(2f)), null),
@@ -223,8 +194,7 @@ class RcKotlinSourceTest {
     assertContains(source.code, "2 construct(s) could not be expressed")
   }
 
-  @Test
-  fun anUnbalancedDocumentSaysSoInsteadOfGuessing() {
+  test("an unbalanced document says so instead of guessing") {
     val source = document(*rootLayout().dropLast(1).toTypedArray()).toRemoteComposeKotlin()
     assertEquals(
       listOf("the document's containers do not balance; nothing was generated"),
@@ -232,8 +202,7 @@ class RcKotlinSourceTest {
     )
   }
 
-  @Test
-  fun aRedefinedConstantReadsItsLastDefinitionAsThePlayerDoes() {
+  test("a redefined constant reads its last definition as the player does") {
     val source =
       document(
           RcTextData(42, "first"),
@@ -244,8 +213,7 @@ class RcKotlinSourceTest {
     assertContains(source.code, "RemoteText(\"second\".rs")
   }
 
-  @Test
-  fun anOffsetIsAlwaysWrittenInDp() {
+  test("an offset is always written in dp") {
     val offset = RcOffsetModifier(word(16f), RcFloatWord(0x7fc00000 or 50))
     val source =
       withBehavior(
@@ -262,8 +230,7 @@ class RcKotlinSourceTest {
     assertEquals(1, source.unsupported.size, source.unsupported.toString())
   }
 
-  @Test
-  fun aBitmapTwoImagesShowIsDeclaredOnce() {
+  test("a bitmap two images show is declared once") {
     val png = byteArrayOf(-119, 80, 78, 71)
     val source =
       document(
@@ -280,8 +247,7 @@ class RcKotlinSourceTest {
     assertEquals(2, Regex("RemoteImage\\(image56,").findAll(source.code).count())
   }
 
-  @Test
-  fun dimensionsKeepTheirTypeWhenTheyReadAVariableOrAreIntrinsic() {
+  test("dimensions keep their type when they read a variable or are intrinsic") {
     val size = RcFloatWord(0x7fc00000 or 50)
     val source =
       withBehavior(
@@ -307,8 +273,7 @@ class RcKotlinSourceTest {
     )
   }
 
-  @Test
-  fun aLargeImageIsSplitIntoLiteralsTheJvmCanHold() {
+  test("a large image is split into literals the jvm can hold") {
     // 120,000 bytes is 160,000 Base64 characters: past the JVM's 65,535-byte constant string.
     val png = ByteArray(120_000) { it.toByte() }
     val source =
@@ -325,8 +290,7 @@ class RcKotlinSourceTest {
     assertContains(source.code, ").joinToString(\"\")")
   }
 
-  @Test
-  fun aVariableSizeBoundInAPixelsDocumentIsReported() {
+  test("a variable size bound in a pixels document is reported") {
     val bound = RcFloatWord(0x7fc00000 or 50)
     fun source(behavior: Int) =
       withBehavior(
@@ -345,8 +309,7 @@ class RcKotlinSourceTest {
     assertEquals(1, pixels.unsupported.size, pixels.unsupported.toString())
   }
 
-  @Test
-  fun aVersionZeroBorderIsReportedBecauseTheCreationApiWritesVersionOne() {
+  test("a version zero border is reported because the creation api writes version one") {
     fun border(version: Int) =
       RcBorderModifier(
         0,
@@ -373,8 +336,7 @@ class RcKotlinSourceTest {
     assertEquals(1, legacy.unsupported.size, legacy.unsupported.toString())
   }
 
-  @Test
-  fun aComputedNamedValueIsReportedRatherThanWrittenAsAConstant() {
+  test("a computed named value is reported rather than written as a constant") {
     val width = RcFloatWord(0x7fc00000 or 50)
     val source =
       withBehavior(
@@ -391,8 +353,7 @@ class RcKotlinSourceTest {
     assertContains(source.unsupported.single(), "computed by id 50 (FloatExpression)")
   }
 
-  @Test
-  fun spacingWithADistributedArrangementIsReported() {
+  test("spacing with a distributed arrangement is reported") {
     fun row(positioning: Int) =
       withBehavior(
           RcHeader.DENSITY_BEHAVIOR_DP,
@@ -415,8 +376,7 @@ class RcKotlinSourceTest {
     assertEquals(1, row(6).unsupported.size, row(6).unsupported.toString())
   }
 
-  @Test
-  fun anOmittedFontSizeIsTheWireDefault() {
+  test("an omitted font size is the wire default") {
     val source =
       withBehavior(
           RcHeader.DENSITY_BEHAVIOR_LEGACY,
@@ -427,8 +387,7 @@ class RcKotlinSourceTest {
     assertContains(source.code, "fontSize = 18.rsp")
   }
 
-  @Test
-  fun onlyTheFontStyleTheCreationApiWritesIsGenerated() {
+  test("only the font style the creation api writes is generated") {
     fun source(style: Int) =
       document(
           RcTextData(42, "Hi"),
@@ -444,3 +403,27 @@ class RcKotlinSourceTest {
     }
   }
 }
+
+private fun word(value: Float) = RcFloatWord.literal(value)
+
+private fun nanId(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private fun withBehavior(behavior: Int, document: RcDocument): RcDocument =
+  document.copy(
+    header =
+      RcHeader(
+        RcVersion(1, 1, 0),
+        listOf(
+          RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(100)),
+          RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
+          RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, RcHeaderValue.IntValue(behavior)),
+        ),
+      ),
+  )
+
+private fun rootLayoutArray(vararg content: RcOperation): Array<RcOperation> =
+  rootLayout(*content).toTypedArray()
+
+/** A box component with [modifiers], as AndroidX writes one: modifiers, then its content. */
+private fun modifiedBox(vararg modifiers: RcOperation): Array<RcOperation> =
+  arrayOf(RcBoxLayout(-10, -1, 1, 4), *modifiers, RcLayoutContent(-11), END, END)

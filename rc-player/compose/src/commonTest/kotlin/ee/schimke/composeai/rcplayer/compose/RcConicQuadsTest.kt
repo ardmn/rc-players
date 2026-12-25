@@ -1,9 +1,9 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sqrt
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -11,22 +11,8 @@ import kotlin.test.assertTrue
  * Android has no conic primitive, so `rcConicAsQuads` stands in for Skia's. The quads have to meet
  * end to end, finish on the conic's end point, and stay on the true rational curve.
  */
-class RcConicQuadsTest {
-
-  private fun conicPoint(
-    t: Float,
-    p: FloatArray,
-    weight: Float,
-  ): Pair<Float, Float> {
-    val a = (1 - t) * (1 - t)
-    val b = 2 * t * (1 - t) * weight
-    val c = t * t
-    val d = a + b + c
-    return (a * p[0] + b * p[2] + c * p[4]) / d to (a * p[1] + b * p[3] + c * p[5]) / d
-  }
-
-  @Test
-  fun aQuarterCircleConicStaysOnTheCircle() {
+val RcConicQuadsTest by testSuite {
+  test("a quarter circle conic stays on the circle") {
     // The classic quarter circle: control at the corner, weight √2/2.
     val p = floatArrayOf(100f, 0f, 100f, 100f, 0f, 100f)
     val weight = sqrt(2f) / 2f
@@ -48,8 +34,7 @@ class RcConicQuadsTest {
     assertEquals(100f, startY, 1e-4f)
   }
 
-  @Test
-  fun splitPointsLieOnTheRationalCurve() {
+  test("split points lie on the rational curve") {
     val p = floatArrayOf(0f, 0f, 50f, 120f, 100f, 0f)
     val weight = 2.5f
     val ends = mutableListOf<Pair<Float, Float>>()
@@ -61,8 +46,7 @@ class RcConicQuadsTest {
     assertEquals(y, ends[0].second, 1e-3f)
   }
 
-  @Test
-  fun aUnitWeightConicIsItsOwnQuad() {
+  test("a unit weight conic is its own quad") {
     var calls = 0
     rcConicAsQuads(0f, 0f, 5f, 10f, 10f, 0f, 1f, levels = 0) { cx, cy, ex, ey ->
       calls++
@@ -71,8 +55,7 @@ class RcConicQuadsTest {
     assertEquals(1, calls)
   }
 
-  @Test
-  fun subdivisionDeepensWithTheErrorAConicWouldOtherwiseLeave() {
+  test("subdivision deepens with the error a conic would otherwise leave") {
     // A near-unit weight needs no split; a heavy weight over a large span needs many, but never
     // more than the cap.
     assertEquals(0, rcConicQuadLevels(0f, 0f, 50f, 50f, 100f, 0f, 1.0001f))
@@ -109,4 +92,16 @@ class RcConicQuadsTest {
     }
     assertEquals(pieces, t)
   }
+}
+
+private fun conicPoint(
+  t: Float,
+  p: FloatArray,
+  weight: Float,
+): Pair<Float, Float> {
+  val a = (1 - t) * (1 - t)
+  val b = 2 * t * (1 - t) * weight
+  val c = t * t
+  val d = a + b + c
+  return (a * p[0] + b * p[2] + c * p[4]) / d to (a * p[1] + b * p[3] + c * p[5]) / d
 }

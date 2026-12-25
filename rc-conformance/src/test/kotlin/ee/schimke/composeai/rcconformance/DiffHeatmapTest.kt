@@ -1,12 +1,12 @@
 package ee.schimke.composeai.rcconformance
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcconformance.runner.DiffHeatmap
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -19,23 +19,15 @@ import kotlin.test.assertTrue
  * calibrates against — dark blue for a barely-perceptible shift, bright yellow for a channel that
  * moved its full range.
  */
-class DiffHeatmapTest {
-  @OptIn(ExperimentalEncodingApi::class)
-  private fun decode(dataUri: String): BufferedImage {
-    val bytes = Base64.decode(dataUri.substringAfter("base64,"))
-    return ImageIO.read(ByteArrayInputStream(bytes)) ?: error("the heatmap did not decode as a PNG")
-  }
-
-  @Test
-  fun equalPixelsAreTransparent() {
+val DiffHeatmapTest by testSuite {
+  test("equal pixels are transparent") {
     val heat = decode(DiffHeatmap.encode(2, 1, byteArrayOf(0, 0)))
 
     assertEquals(0, heat.getRGB(0, 0), "a matched pixel must stay transparent")
     assertEquals(0, heat.getRGB(1, 0))
   }
 
-  @Test
-  fun theRampRunsFromDarkBlueToYellow() {
+  test("the ramp runs from dark blue to yellow") {
     val heat = decode(DiffHeatmap.encode(3, 1, byteArrayOf(0, 1, 0xFF.toByte())))
 
     assertEquals(0, heat.getRGB(0, 0))
@@ -43,8 +35,7 @@ class DiffHeatmapTest {
     assertEquals(0xFFFF00, heat.getRGB(2, 0) and 0xFFFFFF, "delta 255 — the ramp's loud end")
   }
 
-  @Test
-  fun theRampIsMonotonicInBrightness() {
+  test("the ramp is monotonic in brightness") {
     // No dipping: a reader scanning "worse here than there" must be able to trust intensity.
     val magnitude = (1..255).map { it.toByte() }.toByteArray()
     val heat = decode(DiffHeatmap.encode(255, 1, magnitude))
@@ -64,8 +55,13 @@ class DiffHeatmapTest {
     }
   }
 
-  @Test
-  fun aWrongSizeIsRefusedRatherThanEncoded() {
+  test("a wrong size is refused rather than encoded") {
     assertFailsWith<IllegalArgumentException> { DiffHeatmap.encode(2, 2, ByteArray(3)) }
   }
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+private fun decode(dataUri: String): BufferedImage {
+  val bytes = Base64.decode(dataUri.substringAfter("base64,"))
+  return ImageIO.read(ByteArrayInputStream(bytes)) ?: error("the heatmap did not decode as a PNG")
 }

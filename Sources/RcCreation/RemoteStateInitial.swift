@@ -181,7 +181,7 @@ extension RemoteWriter {
         return .integer(nil)
       }
       return .integer(operation.valueAtLoad(left, right))
-    case .float(.constant(let number)): return .float(try Self.finite(number))
+    case .float(.constant(let literal)): return .float(try Self.finite(literal.number))
     case .float(.variable(let name, let number)):
       return .float(Self.stored(try floatDefault(name, number)))
     case .float(.state(let slot)):
@@ -196,7 +196,7 @@ extension RemoteWriter {
     case .float(.binary(let operation, _, _)):
       guard let left = operands[0].float, let right = operands[1].float else { return .float(nil) }
       return .float(operation.valueAtLoad(left, right))
-    case .string(.constant(let text)): return .string(text)
+    case .string(.constant(let text)): return .string(text.text)
     case .string(.variable(let name, let text)): return .string(try textDefault(name, text))
     case .string(.state(let slot)):
       _ = try stateID(slot)

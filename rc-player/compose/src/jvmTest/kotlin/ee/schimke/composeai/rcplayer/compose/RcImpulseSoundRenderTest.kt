@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -20,7 +21,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -28,10 +28,9 @@ import kotlin.test.assertEquals
  * appears, and an impulse is the reference engine's way to play a sound at a time or after a touch
  * (a click sets a float, an impulse keyed on it plays). The draw loop used to drop it silently.
  */
-class RcImpulseSoundRenderTest {
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun impulseInitializationPlaysItsSoundOnce() =
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+val RcImpulseSoundRenderTest by testSuite {
+  test("impulse initialization plays its sound once") {
     runSkikoComposeUiTest(size = Size(20f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val calls = mutableListOf<String>()
@@ -77,4 +76,5 @@ class RcImpulseSoundRenderTest {
       waitForIdle()
       assertEquals(1, calls.count { it == "play:42" })
     }
+  }
 }

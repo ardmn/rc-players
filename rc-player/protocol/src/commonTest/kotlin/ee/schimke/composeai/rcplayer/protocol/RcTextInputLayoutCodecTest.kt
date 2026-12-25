@@ -1,15 +1,11 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class RcTextInputLayoutCodecTest {
-  private val header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100)
-  private val headerBytes = RcDocumentCodec.encode(RcDocument(header, emptyList()))
-
-  @Test
-  fun readsTheBytesAndroidXWrites() {
+val RcTextInputLayoutCodecTest by testSuite {
+  test("reads the bytes AndroidX writes") {
     // TextInputLayout.apply(buffer, 10, -1, 58, KEYBOARD_NUMBER, IME_ACTION_SEARCH,
     //   FLAG_SINGLE_LINE, maxLength = 0, FILTER_NONE, hintId = 59, CONTENT_TYPE_NONE):
     // three ints, a short count, then (byte id, int value) for each non-default attribute.
@@ -43,8 +39,7 @@ class RcTextInputLayoutCodecTest {
     )
   }
 
-  @Test
-  fun roundTripsWritingOnlyNonDefaultAttributes() {
+  test("round trips writing only non default attributes") {
     val defaults = RcTextInputLayout(componentId = 10, animationId = -1, textId = 58)
     val all = RcTextInputLayout(11, -1, 60, 7, 7, 3, 4, 1, 61, 9)
     val document =
@@ -63,8 +58,7 @@ class RcTextInputLayoutCodecTest {
     )
   }
 
-  @Test
-  fun repeatedAttributesKeepTheLastValue() {
+  test("repeated attributes keep the last value") {
     val operation =
       byteArrayOf(60) +
         int(10) +
@@ -82,21 +76,24 @@ class RcTextInputLayoutCodecTest {
     assertEquals(RcTextInputLayout(10, -1, 58, keyboardType = 6), decoded.operations.first())
   }
 
-  @Test
-  fun rejectsAnAttributeAndroidXDoesNotDefine() {
+  test("rejects an attribute AndroidX does not define") {
     val operation =
       byteArrayOf(60) + int(10) + int(-1) + int(58) + byteArrayOf(0, 1) + attribute(8, 1)
 
     assertFailsWith<RcWireException> { RcDocumentCodec.decode(headerBytes + operation) }
   }
-
-  private fun attribute(id: Int, value: Int): ByteArray = byteArrayOf(id.toByte()) + int(value)
-
-  private fun int(value: Int): ByteArray =
-    byteArrayOf(
-      (value shr 24).toByte(),
-      (value shr 16).toByte(),
-      (value shr 8).toByte(),
-      value.toByte(),
-    )
 }
+
+private val header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100)
+
+private val headerBytes = RcDocumentCodec.encode(RcDocument(header, emptyList()))
+
+private fun attribute(id: Int, value: Int): ByteArray = byteArrayOf(id.toByte()) + int(value)
+
+private fun int(value: Int): ByteArray =
+  byteArrayOf(
+    (value shr 24).toByte(),
+    (value shr 16).toByte(),
+    (value shr 8).toByte(),
+    value.toByte(),
+  )

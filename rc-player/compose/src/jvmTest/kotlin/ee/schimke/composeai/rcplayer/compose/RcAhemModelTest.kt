@@ -1,12 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.geometry.Size
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcAhemModelTest {
-  @Test
-  fun aWordLongerThanALineIsCutIntoLineSizedPieces() {
+val RcAhemModelTest by testSuite {
+  test("a word longer than a line is cut into line sized pieces") {
     // Six characters a line: "autosize" becomes "autosi" and a short "ze" that the next word joins
     // when it fits, as the reference's Ahem layout does.
     assertEquals(
@@ -16,8 +15,7 @@ class RcAhemModelTest {
     assertEquals(listOf("abcdef", "ghi"), rcAhemWrap("abcdefghi", 60f, 10f))
   }
 
-  @Test
-  fun anEllipsizedRunIsAsWideAsItsWidestKeptLine() {
+  test("an ellipsized run is as wide as its widest kept line") {
     val text = "Ahem font wraps and truncates with ellipsis"
     // Twenty a line: "truncates with..." (17) is narrower than "Ahem font wraps and" (19).
     assertEquals(Size(304f, 32f), rcAhemTruncatedBlock(text, 320f, 16f, maxLines = 2))
@@ -25,8 +23,7 @@ class RcAhemModelTest {
     assertEquals(Size(160f, 32f), rcAhemTruncatedBlock(text, 160f, 16f, maxLines = 2))
   }
 
-  @Test
-  fun aClippedRunKeepsItsLinesWithoutDots() {
+  test("a clipped run keeps its lines without dots") {
     assertEquals(
       Size(58f, 29f),
       rcAhemTruncatedBlock(

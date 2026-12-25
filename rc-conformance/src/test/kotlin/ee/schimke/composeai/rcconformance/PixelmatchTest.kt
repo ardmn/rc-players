@@ -1,8 +1,8 @@
 package ee.schimke.composeai.rcconformance
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcconformance.runner.Pixelmatch
 import kotlin.random.Random
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -15,40 +15,13 @@ import kotlin.test.assertTrue
  * self-check is the one that finds it — a one-pixel shift must score in the *hundreds*, not single
  * digits — so it is pinned here rather than left as advice in a comment.
  */
-class PixelmatchTest {
-  // 400x400, the size the corpus's own golds are drawn at. The scale matters for the shift test:
-  // a one-pixel shift moves roughly one pixel per pixel of *perimeter*, so the guide's "hundreds"
-  // bar is a statement about a 400-wide shape and would be an unfair bar on a small one.
-  private val width = 400
-  private val height = 400
-
-  /** A shape with real edges: a filled disc on white, which is what produces antialiasing. */
-  private fun disc(offsetX: Int = 0): ByteArray {
-    val out = ByteArray(width * height * 4)
-    for (y in 0 until height) {
-      for (x in 0 until width) {
-        val dx = x - offsetX - width / 2
-        val dy = y - height / 2
-        val inside = dx * dx + dy * dy <= (width / 3) * (width / 3)
-        val offset = (y * width + x) * 4
-        val level = if (inside) 0 else 255
-        out[offset] = level.toByte()
-        out[offset + 1] = level.toByte()
-        out[offset + 2] = level.toByte()
-        out[offset + 3] = 255.toByte()
-      }
-    }
-    return out
-  }
-
-  @Test
-  fun anImageComparedAgainstItselfScoresZero() {
+val PixelmatchTest by testSuite {
+  test("an image compared against itself scores zero") {
     val image = disc()
     assertEquals(0, Pixelmatch.countDiff(image, image.copyOf(), width, height))
   }
 
-  @Test
-  fun aOnePixelShiftScoresInTheHundreds() {
+  test("a one pixel shift scores in the hundreds") {
     val differing = Pixelmatch.countDiff(disc(offsetX = 1), disc(), width, height)
     // The guide's exact bar: "a number in the hundreds, not single digits — if it does not,
     // `antialiased()` is excusing real differences and your whole raster channel is permissive."
@@ -58,8 +31,7 @@ class PixelmatchTest {
     )
   }
 
-  @Test
-  fun aTransparentPixelAndAWhiteOneAreTheSamePicture() {
+  test("a transparent pixel and a white one are the same picture") {
     // Both images are composited onto white before comparison, so a document that leaves its
     // background unpainted does not score its own background as an error.
     val transparent = ByteArray(width * height * 4)
@@ -67,8 +39,7 @@ class PixelmatchTest {
     assertEquals(0, Pixelmatch.countDiff(transparent, white, width, height))
   }
 
-  @Test
-  fun noiseIsNotExcusedAsAntialiasing() {
+  test("noise is not excused as antialiasing") {
     // The failure mode the disc cannot catch: a detector that returns true too often would forgive
     // an image that shares no structure with its reference at all.
     val random = Random(seed = 1)
@@ -83,8 +54,8 @@ class PixelmatchTest {
     )
   }
 
-  @Test
-  fun thePublishedEvidenceAgreesWithTheVerdictItExplains() {
+  testSuite("the published evidence agrees with the verdict it explains") {
+
     // One walk feeds both the verdict and the report. If the two ever part ways — the heatmap
     // disagreeing with the badge beside it — a reader cannot tell which to believe, so the
     // equality is pinned on every case above rather than trusted.
@@ -103,23 +74,24 @@ class PixelmatchTest {
           } to disc()),
       )
     for ((name, pair) in cases) {
-      val (actual, expected) = pair
-      val walk = Pixelmatch.compare(actual, expected, width, height)
-      assertEquals(
-        Pixelmatch.countDiff(actual, expected, width, height),
-        walk.hardDiffs,
-        "$name: the reported verdict and the published evidence disagree",
-      )
-      assertEquals(
-        walk.hardDiffs + walk.aaExplained,
-        walk.magnitude.count { it.toInt() != 0 },
-        "$name: the heatmap marks a different pixel set than the verdict walked",
-      )
+      test(name) {
+        val (actual, expected) = pair
+        val walk = Pixelmatch.compare(actual, expected, width, height)
+        assertEquals(
+          Pixelmatch.countDiff(actual, expected, width, height),
+          walk.hardDiffs,
+          "$name: the reported verdict and the published evidence disagree",
+        )
+        assertEquals(
+          walk.hardDiffs + walk.aaExplained,
+          walk.magnitude.count { it.toInt() != 0 },
+          "$name: the heatmap marks a different pixel set than the verdict walked",
+        )
+      }
     }
   }
 
-  @Test
-  fun theSummaryStatisticsAreTheStraightRgbaDeltas() {
+  test("the summary statistics are the straight rgba deltas") {
     // Hand-computable: one pixel's red channel moved by 10, nothing else. The perceptual walk
     // scores nothing (a 10-step red shift is far inside the guide's threshold), but the published
     // numbers must still show exactly what moved.
@@ -148,4 +120,30 @@ class PixelmatchTest {
     // badge, which is the map arguing with its own verdict.
     assertEquals(0, walk.magnitude.count { it.toInt() != 0 })
   }
+}
+
+// 400x400, the size the corpus's own golds are drawn at. The scale matters for the shift test:
+// a one-pixel shift moves roughly one pixel per pixel of *perimeter*, so the guide's "hundreds"
+// bar is a statement about a 400-wide shape and would be an unfair bar on a small one.
+private val width = 400
+
+private val height = 400
+
+/** A shape with real edges: a filled disc on white, which is what produces antialiasing. */
+private fun disc(offsetX: Int = 0): ByteArray {
+  val out = ByteArray(width * height * 4)
+  for (y in 0 until height) {
+    for (x in 0 until width) {
+      val dx = x - offsetX - width / 2
+      val dy = y - height / 2
+      val inside = dx * dx + dy * dy <= (width / 3) * (width / 3)
+      val offset = (y * width + x) * 4
+      val level = if (inside) 0 else 255
+      out[offset] = level.toByte()
+      out[offset + 1] = level.toByte()
+      out[offset + 2] = level.toByte()
+      out[offset + 3] = 255.toByte()
+    }
+  }
+  return out
 }

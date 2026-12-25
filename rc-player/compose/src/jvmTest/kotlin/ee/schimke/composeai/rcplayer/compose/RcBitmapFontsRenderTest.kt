@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.RcDisplay
 import ee.schimke.composeai.rcplayer.edit.RcTargetProfiles
 import ee.schimke.composeai.rcplayer.edit.adaptTo
@@ -29,7 +30,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.io.File
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
@@ -46,14 +46,8 @@ import org.jetbrains.skia.Surface
  * With `-Prc.bitmapFonts.out=<dir>` it also writes the pair as a strip over a dark backdrop, the
  * evidence under `renders/rc-bitmap-fonts/`.
  */
-class RcBitmapFontsRenderTest {
-  private val typefaces = runBlocking {
-    RcManifestTypefaceLoader { url -> File(url).readBytes() }.load(FONTS)
-  }
-  private val rasterizer = RcComposeTextRasterizer(typefaces)
-
-  @Test
-  fun textDrawnFromABitmapFontLooksAsItDidAsCoreText() {
+val RcBitmapFontsRenderTest by testSuite {
+  test("text drawn from a bitmap font looks as it did as core text") {
     val out = System.getProperty("rc.bitmapFonts.out")?.let(::File)?.apply { mkdirs() }
     val original = RcDocumentCodec.decode(File("$CORPUS/$SAMPLE.rc").readBytes())
     val converted =
@@ -92,8 +86,7 @@ class RcBitmapFontsRenderTest {
    * The same specimen as the Android 16 launcher lays it out: its texts adapted to `TextLayout`,
    * then drawn from bitmap fonts, still look as they did, and none is left a `CoreText`.
    */
-  @Test
-  fun aLauncherTextLayoutDrawnFromABitmapFontLooksAsItDid() {
+  test("a launcher text layout drawn from a bitmap font looks as it did") {
     val out = System.getProperty("rc.bitmapFonts.out")?.let(::File)?.apply { mkdirs() }
     val original = RcDocumentCodec.decode(File("$CORPUS/$SAMPLE.rc").readBytes())
     val launcher = original.adaptTo(RcTargetProfiles.WIDGETS_V6, approximateText = true).document
@@ -135,8 +128,7 @@ class RcBitmapFontsRenderTest {
    * text's slot is as tall as its ink, rather than cut at the line's top. The player clips the same
    * text laid out as `CoreText` to its line, so this draws more of it than the text did.
    */
-  @Test
-  fun glyphsTallerThanTheirLineAreDrawnWhole() {
+  test("glyphs taller than their line are drawn whole") {
     val out = System.getProperty("rc.bitmapFonts.out")?.let(::File)?.apply { mkdirs() }
     fun word(family: String) =
       RcDocument(
@@ -178,17 +170,7 @@ class RcBitmapFontsRenderTest {
     )
   }
 
-  /** How many rows [bitmap]'s bright ink spans, top to bottom. */
-  private fun inkHeight(bitmap: Bitmap): Int {
-    val rows =
-      (0 until bitmap.height).filter { y ->
-        (0 until bitmap.width).any { x -> Color.getR(bitmap.getColor(x, y)) > 128 }
-      }
-    return if (rows.isEmpty()) 0 else rows.last() - rows.first() + 1
-  }
-
-  @Test
-  fun textOnAPathDrawnFromABitmapFontLooksAsItDidAsText() {
+  test("text on a path drawn from a bitmap font looks as it did as text") {
     val out = System.getProperty("rc.bitmapFonts.out")?.let(::File)?.apply { mkdirs() }
     fun bezel(family: String) =
       RcDocument(
@@ -244,112 +226,136 @@ class RcBitmapFontsRenderTest {
       "ink $ink, from a bitmap font $drawn, in the default family $fallback",
     )
   }
+}
 
-  private fun f(value: Float) = RcFloatWord.literal(value)
+/** Where a frame's bright ink is: its horizontal extent and its centre. */
+private data class Ink(val left: Int, val right: Int, val x: Float, val y: Float) {
+  fun near(other: Ink, tolerance: Float): Boolean =
+    abs(left - other.left) <= tolerance &&
+      abs(right - other.right) <= tolerance &&
+      abs(x - other.x) <= tolerance / 2 &&
+      abs(y - other.y) <= tolerance / 2
 
-  /** Where a frame's bright ink is: its horizontal extent and its centre. */
-  private data class Ink(val left: Int, val right: Int, val x: Float, val y: Float) {
-    fun near(other: Ink, tolerance: Float): Boolean =
-      abs(left - other.left) <= tolerance &&
-        abs(right - other.right) <= tolerance &&
-        abs(x - other.x) <= tolerance / 2 &&
-        abs(y - other.y) <= tolerance / 2
-
-    companion object {
-      operator fun invoke(bitmap: Bitmap): Ink {
-        var left = Int.MAX_VALUE
-        var right = Int.MIN_VALUE
-        var sumX = 0L
-        var sumY = 0L
-        var count = 0
-        for (y in 0 until bitmap.height) {
-          for (x in 0 until bitmap.width) {
-            val c = bitmap.getColor(x, y)
-            if ((c ushr 24 and 0xff) > 150 && (c and 0xff) > 150) {
-              left = minOf(left, x)
-              right = maxOf(right, x)
-              sumX += x
-              sumY += y
-              count++
-            }
+  companion object {
+    operator fun invoke(bitmap: Bitmap): Ink {
+      var left = Int.MAX_VALUE
+      var right = Int.MIN_VALUE
+      var sumX = 0L
+      var sumY = 0L
+      var count = 0
+      for (y in 0 until bitmap.height) {
+        for (x in 0 until bitmap.width) {
+          val c = bitmap.getColor(x, y)
+          if ((c ushr 24 and 0xff) > 150 && (c and 0xff) > 150) {
+            left = minOf(left, x)
+            right = maxOf(right, x)
+            sumX += x
+            sumY += y
+            count++
           }
         }
-        return Ink(left, right, sumX.toFloat() / count, sumY.toFloat() / count)
+      }
+      return Ink(left, right, sumX.toFloat() / count, sumY.toFloat() / count)
+    }
+  }
+}
+
+private const val DENSITY = 2f
+
+private const val GAP = 12
+
+private const val TOLERANCE = 16
+
+/** Pixels a run's ends may lie apart, and half that for its middle. */
+private const val RUN_TOLERANCE = 8f
+
+private const val SHIFT = 3
+
+/** Rows of `Ǻ` above Roboto Flex's line at 64px, density 2, less a margin. */
+private const val MIN_OVERFLOW = 10
+
+private const val MAX_DIFF = 0.06
+
+private const val CORPUS = "../../scripts/rc-catalog-corpus/corpus"
+
+private const val FONTS = "../../rc-player/wasm/dist-assets/fonts"
+
+private const val SAMPLE = "typeface-specimen__ideal__default__compact"
+
+/**
+ * The specimen's faces but its script, Lobster Two: a joined face loses its joins and swashes drawn
+ * a glyph at a time, as [coreTextAsBitmapFonts] says.
+ */
+private val FAMILIES = setOf("Orbitron", "Space Grotesk", "JetBrains Mono")
+
+/** A face no host supplies, so the player draws it in Compose's default family. */
+private const val MISSING_FACE = "google:Not A Face"
+
+private val typefaces = runBlocking {
+  RcManifestTypefaceLoader { url -> File(url).readBytes() }.load(FONTS)
+}
+
+private val rasterizer = RcComposeTextRasterizer(typefaces)
+
+/** How many rows [bitmap]'s bright ink spans, top to bottom. */
+private fun inkHeight(bitmap: Bitmap): Int {
+  val rows =
+    (0 until bitmap.height).filter { y ->
+      (0 until bitmap.width).any { x -> Color.getR(bitmap.getColor(x, y)) > 128 }
+    }
+  return if (rows.isEmpty()) 0 else rows.last() - rows.first() + 1
+}
+
+private fun f(value: Float) = RcFloatWord.literal(value)
+
+private fun command(id: Int) = RcFloatWord(0xff800000.toInt() or id)
+
+/**
+ * The share of pixels whose channels differ by more than [TOLERANCE], with [b] read [dx] pixels
+ * along: glyphs a bitmap font places on whole pixels, where `CoreText` lays the line out from its
+ * own origin, which this player puts a few pixels apart.
+ */
+private fun differing(a: Bitmap, b: Bitmap, dx: Int): Double {
+  var count = 0
+  for (y in 0 until a.height) {
+    for (x in maxOf(0, -dx) until minOf(a.width, a.width - dx)) {
+      val p = a.getColor(x, y)
+      val q = b.getColor(x + dx, y)
+      if ((0..24 step 8).any { abs((p ushr it and 0xff) - (q ushr it and 0xff)) > TOLERANCE }) {
+        count++
       }
     }
   }
+  return count.toDouble() / (a.width * a.height)
+}
 
-  private fun command(id: Int) = RcFloatWord(0xff800000.toInt() or id)
-
-  /**
-   * The share of pixels whose channels differ by more than [TOLERANCE], with [b] read [dx] pixels
-   * along: glyphs a bitmap font places on whole pixels, where `CoreText` lays the line out from its
-   * own origin, which this player puts a few pixels apart.
-   */
-  private fun differing(a: Bitmap, b: Bitmap, dx: Int): Double {
-    var count = 0
-    for (y in 0 until a.height) {
-      for (x in maxOf(0, -dx) until minOf(a.width, a.width - dx)) {
-        val p = a.getColor(x, y)
-        val q = b.getColor(x + dx, y)
-        if ((0..24 step 8).any { abs((p ushr it and 0xff) - (q ushr it and 0xff)) > TOLERANCE }) {
-          count++
-        }
-      }
+private fun render(document: RcDocument): Bitmap {
+  val width = document.header.width
+  val height = document.header.height
+  val scene =
+    ImageComposeScene(width, height, density = Density(DENSITY)) {
+      RcComposePlayer(document, typefaces = typefaces)
     }
-    return count.toDouble() / (a.width * a.height)
-  }
-
-  private fun render(document: RcDocument): Bitmap {
-    val width = document.header.width
-    val height = document.header.height
-    val scene =
-      ImageComposeScene(width, height, density = Density(DENSITY)) {
-        RcComposePlayer(document, typefaces = typefaces)
-      }
-    return try {
-      Bitmap().apply {
-        allocN32Pixels(width, height)
-        assertTrue(scene.render(0L).readPixels(this))
-      }
-    } finally {
-      scene.close()
+  return try {
+    Bitmap().apply {
+      allocN32Pixels(width, height)
+      assertTrue(scene.render(0L).readPixels(this))
     }
+  } finally {
+    scene.close()
   }
+}
 
-  private fun strip(document: RcDocument, vararg frames: Bitmap): ByteArray {
-    val width = document.header.width
-    val surface =
-      Surface.makeRasterN32Premul(
-        width * frames.size + GAP * (frames.size - 1),
-        document.header.height,
-      )
-    surface.canvas.clear(Color.makeRGB(40, 40, 48))
-    frames.forEachIndexed { index, frame ->
-      surface.canvas.drawImage(Image.makeFromBitmap(frame), (index * (width + GAP)).toFloat(), 0f)
-    }
-    return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
+private fun strip(document: RcDocument, vararg frames: Bitmap): ByteArray {
+  val width = document.header.width
+  val surface =
+    Surface.makeRasterN32Premul(
+      width * frames.size + GAP * (frames.size - 1),
+      document.header.height,
+    )
+  surface.canvas.clear(Color.makeRGB(40, 40, 48))
+  frames.forEachIndexed { index, frame ->
+    surface.canvas.drawImage(Image.makeFromBitmap(frame), (index * (width + GAP)).toFloat(), 0f)
   }
-
-  private companion object {
-    const val DENSITY = 2f
-    const val GAP = 12
-    const val TOLERANCE = 16
-    /** Pixels a run's ends may lie apart, and half that for its middle. */
-    const val RUN_TOLERANCE = 8f
-    const val SHIFT = 3
-    /** Rows of `Ǻ` above Roboto Flex's line at 64px, density 2, less a margin. */
-    const val MIN_OVERFLOW = 10
-    const val MAX_DIFF = 0.06
-    const val CORPUS = "../../scripts/rc-catalog-corpus/corpus"
-    const val FONTS = "../../rc-player/wasm/dist-assets/fonts"
-    const val SAMPLE = "typeface-specimen__ideal__default__compact"
-    /**
-     * The specimen's faces but its script, Lobster Two: a joined face loses its joins and swashes
-     * drawn a glyph at a time, as [coreTextAsBitmapFonts] says.
-     */
-    val FAMILIES = setOf("Orbitron", "Space Grotesk", "JetBrains Mono")
-    /** A face no host supplies, so the player draws it in Compose's default family. */
-    const val MISSING_FACE = "google:Not A Face"
-  }
+  return surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes
 }

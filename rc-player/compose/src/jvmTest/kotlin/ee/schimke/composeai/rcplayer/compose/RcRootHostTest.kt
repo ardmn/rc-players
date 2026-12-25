@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -24,7 +25,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -37,51 +37,8 @@ import kotlin.test.assertEquals
  * `collapsible_*_container_gone` / `_space_resize` golds, whose collapsible layout keeps none of
  * its children, goes GONE, and left the root at 0x0.
  */
-class RcRootHostTest {
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  /** A root whose only content is a 40x40 box: smaller than any host here. */
-  private val document =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcBoxLayout(
-          componentId = 3,
-          animationId = -1,
-          horizontalPositioning = 1,
-          verticalPositioning = 4,
-        ),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        end,
-        end,
-        end,
-      ),
-    )
-
-  @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-  private fun rootSize(content: @Composable () -> Unit): IntSize {
-    val scene =
-      ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
-        CompositionLocalProvider(LocalRcInspection provides true) { content() }
-      }
-    return try {
-      scene.render(0L)
-      fun find(node: SemanticsNode): SemanticsNode? =
-        node.takeIf {
-          it.config.getOrElseNullable(RcComponentKindKey) { null } == "RootLayoutComponent"
-        } ?: node.children.firstNotNullOfOrNull(::find)
-      val root = scene.semanticsOwners.firstNotNullOfOrNull { find(it.unmergedRootSemanticsNode) }
-      checkNotNull(root) { "the player published no root" }.size
-    } finally {
-      scene.close()
-    }
-  }
-
-  @Test
-  fun aRootUnderAPinningHostFillsIt() {
+val RcRootHostTest by testSuite {
+  test("a root under a pinning host fills it") {
     assertEquals(
       IntSize(100, 100),
       rootSize { RcComposePlayer(document, Modifier.fillMaxSize()) },
@@ -89,8 +46,7 @@ class RcRootHostTest {
     )
   }
 
-  @Test
-  fun aRootUnderAFreeHostStillWrapsItsContent() {
+  test("a root under a free host still wraps its content") {
     // `Box` relaxes the scene's minimum, so the player is offered 0..100 on each axis.
     assertEquals(
       IntSize(40, 40),
@@ -99,8 +55,7 @@ class RcRootHostTest {
     )
   }
 
-  @Test
-  fun theHostMinimumIsRaisedOnlyOnTheAxesTheRootDoesNotSize() {
+  test("the host minimum is raised only on the axes the root does not size") {
     val incoming = Constraints(minWidth = 0, maxWidth = 300, minHeight = 0, maxHeight = 200)
     assertEquals(
       Constraints(minWidth = 300, maxWidth = 300, minHeight = 0, maxHeight = 200),
@@ -112,5 +67,47 @@ class RcRootHostTest {
       Constraints(maxWidth = 300, maxHeight = 150)
         .withHostMinimum(300, 200, fillWidth = true, fillHeight = true),
     )
+  }
+}
+
+private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+/** A root whose only content is a 40x40 box: smaller than any host here. */
+private val document =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcBoxLayout(
+        componentId = 3,
+        animationId = -1,
+        horizontalPositioning = 1,
+        verticalPositioning = 4,
+      ),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      end,
+      end,
+      end,
+    ),
+  )
+
+@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+private fun rootSize(content: @Composable () -> Unit): IntSize {
+  val scene =
+    ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
+      CompositionLocalProvider(LocalRcInspection provides true) { content() }
+    }
+  return try {
+    scene.render(0L)
+    fun find(node: SemanticsNode): SemanticsNode? =
+      node.takeIf {
+        it.config.getOrElseNullable(RcComponentKindKey) { null } == "RootLayoutComponent"
+      } ?: node.children.firstNotNullOfOrNull(::find)
+    val root = scene.semanticsOwners.firstNotNullOfOrNull { find(it.unmergedRootSemanticsNode) }
+    checkNotNull(root) { "the player published no root" }.size
+  } finally {
+    scene.close()
   }
 }

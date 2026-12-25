@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -15,7 +16,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
@@ -37,10 +37,8 @@ import org.jetbrains.skia.Bitmap
  * these runs are the same width to within a pixel; under an em reading they separate by the spacing
  * times the font size times the gap count.
  */
-class RcLetterSpacingRenderTest {
-
-  @Test
-  fun letterSpacingIsAnEmMultipleOfTheFontSize() {
+val RcLetterSpacingRenderTest by testSuite {
+  test("letter spacing is an em multiple of the font size") {
     val none = inkWidth(0f)
     val catalog = inkWidth(CATALOG_EM)
     val wide = inkWidth(WIDE_EM)
@@ -66,63 +64,66 @@ class RcLetterSpacingRenderTest {
         "${CATALOG_EM} em's ${catalog - none}px (ratio $ratio, expected about $expectedRatio)",
     )
   }
+}
 
-  /** Width of the drawn run in pixels, measured from the ink rather than from a layout report. */
-  private fun inkWidth(letterSpacingEm: Float): Int {
-    val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(2f)) {
-        RcComposePlayer(document(letterSpacingEm))
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-      check(scene.render(0L).readPixels(bitmap))
-      var minX = WIDTH
-      var maxX = -1
-      for (y in 0 until HEIGHT) {
-        for (x in 0 until WIDTH) {
-          if (bitmap.getColor(x, y) != 0) {
-            if (x < minX) minX = x
-            if (x > maxX) maxX = x
-          }
+private const val WIDTH = 900
+
+private const val HEIGHT = 160
+
+private const val FONT_SIZE = 40f
+
+/** The spacing the published `remote-m3` body style actually asks for. */
+private const val CATALOG_EM = 0.02857f
+
+private const val WIDE_EM = 0.2f
+
+private const val TEXT = "Remote Compose"
+
+private const val GAPS = TEXT.length - 1
+
+/** Width of the drawn run in pixels, measured from the ink rather than from a layout report. */
+private fun inkWidth(letterSpacingEm: Float): Int {
+  val scene =
+    ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(2f)) {
+      RcComposePlayer(document(letterSpacingEm))
+    }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+    check(scene.render(0L).readPixels(bitmap))
+    var minX = WIDTH
+    var maxX = -1
+    for (y in 0 until HEIGHT) {
+      for (x in 0 until WIDTH) {
+        if (bitmap.getColor(x, y) != 0) {
+          if (x < minX) minX = x
+          if (x > maxX) maxX = x
         }
       }
-      return if (maxX < minX) 0 else maxX - minX + 1
-    } finally {
-      scene.close()
     }
-  }
-
-  /** One text run at [letterSpacingEm], with nothing else in the document to measure. */
-  private fun document(letterSpacingEm: Float): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      listOf(
-        RcRootLayout(-2),
-        RcBoxLayout(-3, -1, 1, 2),
-        RcLayoutContent(-4),
-        RcTextData(42, TEXT),
-        RcCoreText(
-          textId = 42,
-          properties =
-            listOf(
-              RcTextStyleProperty.IntValue(3, 0xff101828.toInt()),
-              RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(FONT_SIZE)),
-              RcTextStyleProperty.FloatValue(12, RcFloatWord.literal(letterSpacingEm)),
-            ),
-        ),
-        RcLayoutContent(-5),
-      ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
-    )
-
-  private companion object {
-    const val WIDTH = 900
-    const val HEIGHT = 160
-    const val FONT_SIZE = 40f
-
-    /** The spacing the published `remote-m3` body style actually asks for. */
-    const val CATALOG_EM = 0.02857f
-    const val WIDE_EM = 0.2f
-    const val TEXT = "Remote Compose"
-    const val GAPS = TEXT.length - 1
+    return if (maxX < minX) 0 else maxX - minX + 1
+  } finally {
+    scene.close()
   }
 }
+
+/** One text run at [letterSpacingEm], with nothing else in the document to measure. */
+private fun document(letterSpacingEm: Float): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    listOf(
+      RcRootLayout(-2),
+      RcBoxLayout(-3, -1, 1, 2),
+      RcLayoutContent(-4),
+      RcTextData(42, TEXT),
+      RcCoreText(
+        textId = 42,
+        properties =
+          listOf(
+            RcTextStyleProperty.IntValue(3, 0xff101828.toInt()),
+            RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(FONT_SIZE)),
+            RcTextStyleProperty.FloatValue(12, RcFloatWord.literal(letterSpacingEm)),
+          ),
+      ),
+      RcLayoutContent(-5),
+    ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
+  )

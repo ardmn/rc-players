@@ -1,7 +1,7 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcOperationInventory
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -23,16 +23,13 @@ import kotlin.test.assertEquals
  * experimental set, and 1.0.0-alpha25 the clip-path modifier and the 3D operations to every
  * experimental set and text input and property bundles to the AndroidX one.
  */
-class RcAndroidxProfileTablesTest {
-
-  @Test
-  fun apiLevelSixIsAndroidXsSet() {
+val RcAndroidxProfileTablesTest by testSuite {
+  test("api level six is AndroidX's set") {
     assertOperations(LEVEL_6, RcTargetProfile.of(6, RcProfiles.BASELINE))
     assertOperations(LEVEL_6, RcTargetProfiles.WIDGETS_V6)
   }
 
-  @Test
-  fun aLevelSevenProfileWithNoOperationsOfItsOwnGetsTheBaseline() {
+  test("a level seven profile with no operations of its own gets the baseline") {
     val without =
       listOf(
         RcProfiles.BASELINE,
@@ -46,28 +43,18 @@ class RcAndroidxProfileTablesTest {
     for (profiles in without) assertOperations(LEVEL_7_BASELINE, RcTargetProfile.of(7, profiles))
   }
 
-  @Test
-  fun everyLevelSevenProfileCombinationIsAndroidXsSet() {
+  testSuite("every level seven profile combination is AndroidX's set") {
     for ((profiles, added) in LEVEL_7_PROFILES) {
-      assertOperations("$LEVEL_7_BASELINE $added", RcTargetProfile.of(7, profiles))
+      test("$added") {
+        assertOperations("$LEVEL_7_BASELINE $added", RcTargetProfile.of(7, profiles))
+      }
     }
   }
+}
 
-  private fun assertOperations(expected: String, actual: RcTargetProfile) {
-    val names = expected.split(Regex("\\s+")).filter { it.isNotEmpty() }
-    assertEquals(names.size, names.toSet().size, "a repeated constant in the expectation")
-    val byOpcode = RcOperationInventory.entries.associate { it.opcode to it.constantName }
-    assertEquals(
-      names.sorted(),
-      actual.supportedOpcodes.map { byOpcode[it] ?: "opcode $it" }.sorted(),
-      actual.toString(),
-    )
-  }
-
-  private companion object {
-    /** `api level 6`. */
-    val LEVEL_6 =
-      """
+/** `api level 6`. */
+private val LEVEL_6 =
+  """
       HEADER COMPONENT_START ANIMATION_SPEC MODIFIER_WIDTH CLIP_PATH CLIP_RECT PAINT_VALUES
       DRAW_RECT DRAW_TEXT_RUN DRAW_BITMAP DATA_SHADER DRAW_CIRCLE DRAW_LINE
       DRAW_BITMAP_FONT_TEXT_RUN DRAW_ROUND_RECT DRAW_SECTOR DRAW_TEXT_ON_PATH
@@ -95,9 +82,9 @@ class RcAndroidxProfileTablesTest {
       RUN_ACTION ACCESSIBILITY_SEMANTICS
       """
 
-    /** `api level 7 baseline`. */
-    val LEVEL_7_BASELINE =
-      """
+/** `api level 7 baseline`. */
+private val LEVEL_7_BASELINE =
+  """
       HEADER COMPONENT_START ANIMATION_SPEC MODIFIER_WIDTH CLIP_PATH CLIP_RECT PAINT_VALUES
       DRAW_RECT DRAW_TEXT_RUN DRAW_BITMAP DRAW_CIRCLE DRAW_LINE DRAW_BITMAP_FONT_TEXT_RUN
       DRAW_ROUND_RECT DRAW_SECTOR DRAW_TEXT_ON_PATH MODIFIER_ROUNDED_CLIP_RECT
@@ -125,20 +112,20 @@ class RcAndroidxProfileTablesTest {
       RUN_ACTION ACCESSIBILITY_SEMANTICS
       """
 
-    /** Each remaining `api level 7 …` test, as the profile bits and what they add. */
-    val LEVEL_7_PROFILES: List<Pair<Int, String>> =
-      listOf(
-        // `api level 7 androidx`
-        (RcProfiles.ANDROIDX) to
-          """
+/** Each remaining `api level 7 …` test, as the profile bits and what they add. */
+private val LEVEL_7_PROFILES: List<Pair<Int, String>> =
+  listOf(
+    // `api level 7 androidx`
+    (RcProfiles.ANDROIDX) to
+      """
           DATA_SHADER DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH MATRIX_FROM_PATH TEXT_SUBTEXT
           BITMAP_TEXT_MEASURE DRAW_BITMAP_TEXT_ANCHORED DATA_FONT DRAW_TO_BITMAP WAKE_IN
           ID_LOOKUP PATH_EXPRESSION PARTICLE_COMPARE COLOR_THEME DYNAMIC_FLOAT_LIST
           UPDATE_DYNAMIC_FLOAT_LIST TEXT_TRANSFORM MODIFIER_ALIGN_BY CORE_TEXT SKIP TEXT_STYLE
           """,
-        // `api level 7 androidx with experimental`
-        (RcProfiles.ANDROIDX or RcProfiles.EXPERIMENTAL) to
-          """
+    // `api level 7 androidx with experimental`
+    (RcProfiles.ANDROIDX or RcProfiles.EXPERIMENTAL) to
+      """
           DATA_SHADER DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH MODIFIER_MULTI_CLICK LAYOUT_CUSTOM
           MODIFIER_EVENT_HANDLER ADD_MESH_2D DRAW_MESH_2D MATRIX_FROM_MESH_2D LAYOUT_RC_DOC MAP_RC_DOC_VARIABLES BINARY_DATA PLAY_SOUND
           REFERENCED_OPERATIONS DATA_SOUND MATRIX_FROM_PATH TEXT_SUBTEXT BITMAP_TEXT_MEASURE
@@ -151,17 +138,17 @@ class RcAndroidxProfileTablesTest {
             DEFINE_MESH_3D SET_CAMERA_3D MATRIX_3D_OP DRAW_MESH_3D PAINT_3D_STATE SET_LIGHTS_3D
             MESH_EXPRESSION_3D SET_TEXTURE_3D MESH_PRIMITIVE_3D VECTOR_EXPRESSION
           """,
-        // `api level 7 androidx with deprecated`
-        (RcProfiles.ANDROIDX or RcProfiles.DEPRECATED) to
-          """
+    // `api level 7 androidx with deprecated`
+    (RcProfiles.ANDROIDX or RcProfiles.DEPRECATED) to
+      """
           DATA_SHADER DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH ROOT_CONTENT_BEHAVIOR MATRIX_FROM_PATH
           TEXT_SUBTEXT BITMAP_TEXT_MEASURE DRAW_BITMAP_TEXT_ANCHORED DATA_FONT DRAW_TO_BITMAP
           WAKE_IN ID_LOOKUP PATH_EXPRESSION PARTICLE_COMPARE COLOR_THEME DYNAMIC_FLOAT_LIST
           UPDATE_DYNAMIC_FLOAT_LIST TEXT_TRANSFORM MODIFIER_ALIGN_BY CORE_TEXT SKIP TEXT_STYLE
           """,
-        // `api level 7 androidx with experimental and deprecated`
-        (RcProfiles.ANDROIDX or RcProfiles.EXPERIMENTAL or RcProfiles.DEPRECATED) to
-          """
+    // `api level 7 androidx with experimental and deprecated`
+    (RcProfiles.ANDROIDX or RcProfiles.EXPERIMENTAL or RcProfiles.DEPRECATED) to
+      """
           DATA_SHADER DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH ROOT_CONTENT_BEHAVIOR
           MODIFIER_MULTI_CLICK LAYOUT_CUSTOM MODIFIER_EVENT_HANDLER ADD_MESH_2D DRAW_MESH_2D
           MATRIX_FROM_MESH_2D LAYOUT_RC_DOC MAP_RC_DOC_VARIABLES BINARY_DATA PLAY_SOUND REFERENCED_OPERATIONS DATA_SOUND MATRIX_FROM_PATH
@@ -175,17 +162,17 @@ class RcAndroidxProfileTablesTest {
             DEFINE_MESH_3D SET_CAMERA_3D MATRIX_3D_OP DRAW_MESH_3D PAINT_3D_STATE SET_LIGHTS_3D
             MESH_EXPRESSION_3D SET_TEXTURE_3D MESH_PRIMITIVE_3D VECTOR_EXPRESSION
           """,
-        // `api level 7 widgets`
-        (RcProfiles.WIDGETS) to
-          """
+    // `api level 7 widgets`
+    (RcProfiles.WIDGETS) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH MATRIX_FROM_PATH TEXT_SUBTEXT BITMAP_TEXT_MEASURE
           DRAW_BITMAP_TEXT_ANCHORED DRAW_TO_BITMAP WAKE_IN ID_LOOKUP PATH_EXPRESSION
           PARTICLE_COMPARE COLOR_THEME DYNAMIC_FLOAT_LIST UPDATE_DYNAMIC_FLOAT_LIST
           TEXT_TRANSFORM MODIFIER_ALIGN_BY CORE_TEXT SKIP TEXT_STYLE
           """,
-        // `api level 7 widgets with experimental`
-        (RcProfiles.WIDGETS or RcProfiles.EXPERIMENTAL) to
-          """
+    // `api level 7 widgets with experimental`
+    (RcProfiles.WIDGETS or RcProfiles.EXPERIMENTAL) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH MODIFIER_MULTI_CLICK ADD_MESH_2D DRAW_MESH_2D
           MATRIX_FROM_MESH_2D LAYOUT_RC_DOC MAP_RC_DOC_VARIABLES BINARY_DATA PLAY_SOUND REFERENCED_OPERATIONS DATA_SOUND MATRIX_FROM_PATH
           TEXT_SUBTEXT BITMAP_TEXT_MEASURE DRAW_BITMAP_TEXT_ANCHORED DRAW_TO_BITMAP WAKE_IN
@@ -198,17 +185,17 @@ class RcAndroidxProfileTablesTest {
             PAINT_3D_STATE SET_LIGHTS_3D MESH_EXPRESSION_3D SET_TEXTURE_3D MESH_PRIMITIVE_3D
             VECTOR_EXPRESSION
           """,
-        // `api level 7 widgets with deprecated`
-        (RcProfiles.WIDGETS or RcProfiles.DEPRECATED) to
-          """
+    // `api level 7 widgets with deprecated`
+    (RcProfiles.WIDGETS or RcProfiles.DEPRECATED) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH ROOT_CONTENT_BEHAVIOR MATRIX_FROM_PATH TEXT_SUBTEXT
           BITMAP_TEXT_MEASURE DRAW_BITMAP_TEXT_ANCHORED DRAW_TO_BITMAP WAKE_IN ID_LOOKUP
           PATH_EXPRESSION PARTICLE_COMPARE COLOR_THEME DYNAMIC_FLOAT_LIST
           UPDATE_DYNAMIC_FLOAT_LIST TEXT_TRANSFORM MODIFIER_ALIGN_BY CORE_TEXT SKIP TEXT_STYLE
           """,
-        // `api level 7 widgets with experimental and deprecated`
-        (RcProfiles.WIDGETS or RcProfiles.EXPERIMENTAL or RcProfiles.DEPRECATED) to
-          """
+    // `api level 7 widgets with experimental and deprecated`
+    (RcProfiles.WIDGETS or RcProfiles.EXPERIMENTAL or RcProfiles.DEPRECATED) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH ROOT_CONTENT_BEHAVIOR MODIFIER_MULTI_CLICK
           ADD_MESH_2D DRAW_MESH_2D MATRIX_FROM_MESH_2D LAYOUT_RC_DOC MAP_RC_DOC_VARIABLES BINARY_DATA PLAY_SOUND REFERENCED_OPERATIONS
           DATA_SOUND MATRIX_FROM_PATH TEXT_SUBTEXT BITMAP_TEXT_MEASURE
@@ -221,17 +208,17 @@ class RcAndroidxProfileTablesTest {
             PAINT_3D_STATE SET_LIGHTS_3D MESH_EXPRESSION_3D SET_TEXTURE_3D MESH_PRIMITIVE_3D
             VECTOR_EXPRESSION
           """,
-        // `api level 7 androidx and widgets`
-        (RcProfiles.ANDROIDX or RcProfiles.WIDGETS) to
-          """
+    // `api level 7 androidx and widgets`
+    (RcProfiles.ANDROIDX or RcProfiles.WIDGETS) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH MATRIX_FROM_PATH TEXT_SUBTEXT BITMAP_TEXT_MEASURE
           DRAW_BITMAP_TEXT_ANCHORED DRAW_TO_BITMAP WAKE_IN ID_LOOKUP PATH_EXPRESSION
           PARTICLE_COMPARE COLOR_THEME DYNAMIC_FLOAT_LIST UPDATE_DYNAMIC_FLOAT_LIST
           TEXT_TRANSFORM MODIFIER_ALIGN_BY CORE_TEXT SKIP TEXT_STYLE
           """,
-        // `api level 7 androidx and widgets with experimental`
-        (RcProfiles.ANDROIDX or RcProfiles.WIDGETS or RcProfiles.EXPERIMENTAL) to
-          """
+    // `api level 7 androidx and widgets with experimental`
+    (RcProfiles.ANDROIDX or RcProfiles.WIDGETS or RcProfiles.EXPERIMENTAL) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH MODIFIER_MULTI_CLICK ADD_MESH_2D DRAW_MESH_2D
           MATRIX_FROM_MESH_2D LAYOUT_RC_DOC MAP_RC_DOC_VARIABLES BINARY_DATA PLAY_SOUND REFERENCED_OPERATIONS DATA_SOUND MATRIX_FROM_PATH
           TEXT_SUBTEXT BITMAP_TEXT_MEASURE DRAW_BITMAP_TEXT_ANCHORED DRAW_TO_BITMAP WAKE_IN
@@ -244,20 +231,20 @@ class RcAndroidxProfileTablesTest {
             PAINT_3D_STATE SET_LIGHTS_3D MESH_EXPRESSION_3D SET_TEXTURE_3D MESH_PRIMITIVE_3D
             VECTOR_EXPRESSION
           """,
-        // `api level 7 androidx and widgets with deprecated`
-        (RcProfiles.ANDROIDX or RcProfiles.WIDGETS or RcProfiles.DEPRECATED) to
-          """
+    // `api level 7 androidx and widgets with deprecated`
+    (RcProfiles.ANDROIDX or RcProfiles.WIDGETS or RcProfiles.DEPRECATED) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH ROOT_CONTENT_BEHAVIOR MATRIX_FROM_PATH TEXT_SUBTEXT
           BITMAP_TEXT_MEASURE DRAW_BITMAP_TEXT_ANCHORED DRAW_TO_BITMAP WAKE_IN ID_LOOKUP
           PATH_EXPRESSION PARTICLE_COMPARE COLOR_THEME DYNAMIC_FLOAT_LIST
           UPDATE_DYNAMIC_FLOAT_LIST TEXT_TRANSFORM MODIFIER_ALIGN_BY CORE_TEXT SKIP TEXT_STYLE
           """,
-        // `api level 7 androidx and widgets with experimental and deprecated`
-        (RcProfiles.ANDROIDX or
-          RcProfiles.WIDGETS or
-          RcProfiles.EXPERIMENTAL or
-          RcProfiles.DEPRECATED) to
-          """
+    // `api level 7 androidx and widgets with experimental and deprecated`
+    (RcProfiles.ANDROIDX or
+      RcProfiles.WIDGETS or
+      RcProfiles.EXPERIMENTAL or
+      RcProfiles.DEPRECATED) to
+      """
           DRAW_BITMAP_FONT_TEXT_RUN_ON_PATH ROOT_CONTENT_BEHAVIOR MODIFIER_MULTI_CLICK
           ADD_MESH_2D DRAW_MESH_2D MATRIX_FROM_MESH_2D LAYOUT_RC_DOC MAP_RC_DOC_VARIABLES BINARY_DATA PLAY_SOUND REFERENCED_OPERATIONS
           DATA_SOUND MATRIX_FROM_PATH TEXT_SUBTEXT BITMAP_TEXT_MEASURE
@@ -270,6 +257,15 @@ class RcAndroidxProfileTablesTest {
             PAINT_3D_STATE SET_LIGHTS_3D MESH_EXPRESSION_3D SET_TEXTURE_3D MESH_PRIMITIVE_3D
             VECTOR_EXPRESSION
           """,
-      )
-  }
+  )
+
+private fun assertOperations(expected: String, actual: RcTargetProfile) {
+  val names = expected.split(Regex("\\s+")).filter { it.isNotEmpty() }
+  assertEquals(names.size, names.toSet().size, "a repeated constant in the expectation")
+  val byOpcode = RcOperationInventory.entries.associate { it.opcode to it.constantName }
+  assertEquals(
+    names.sorted(),
+    actual.supportedOpcodes.map { byOpcode[it] ?: "opcode $it" }.sorted(),
+    actual.toString(),
+  )
 }

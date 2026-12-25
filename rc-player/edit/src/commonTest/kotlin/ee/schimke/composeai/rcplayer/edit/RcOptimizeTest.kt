@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
@@ -26,29 +27,19 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcOptimizeTest {
-  private fun f(value: Float) = RcFloatWord.literal(value)
-
-  private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private fun op(operator: Int) =
-    RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + operator)
-
-  @Test
-  fun debugOperationsAreStripped() {
+val RcOptimizeTest by testSuite {
+  test("debug operations are stripped") {
     val result =
       document(RcRemark("note"), RcDebugMessage(100, f(1f), 0), RcTextData(100, "a"))
         .stripDebugOperations()
     assertEquals(listOf(RcTextData(100, "a")), result.operations)
   }
 
-  @Test
-  fun constantIntegerAndFloatExpressionsFoldToTheirValues() {
+  test("constant integer and float expressions fold to their values") {
     val result =
       document(
           RcIntegerConstant(50, 2),
@@ -68,8 +59,7 @@ class RcOptimizeTest {
     )
   }
 
-  @Test
-  fun constantColourAndTextProducersFoldToWhatThePlayerComputes() {
+  test("constant colour and text producers fold to what the player computes") {
     val red = 0xFFFF0000.toInt()
     val blue = 0xFF0000FF.toInt()
     val result =
@@ -111,8 +101,7 @@ class RcOptimizeTest {
     assertEquals(RcTextData(67, "one"), folded[67])
   }
 
-  @Test
-  fun aProducerReadingAHostValueFoldsOnceTheValueIsHardcoded() {
+  test("a producer reading a host value folds once the value is hardcoded") {
     val source =
       document(
         RcColorConstant(50, 0xFF000000.toInt()),
@@ -125,8 +114,7 @@ class RcOptimizeTest {
     assertEquals(RcFloatConstant(53, f(1f)), baked.operations.last())
   }
 
-  @Test
-  fun aFloatExpressionOverAHardcodedFlagFolds() {
+  test("a float expression over a hardcoded flag folds") {
     // select(10, 0) on a named boolean, as Compose writes it: 0, 10, flag, IFELSE.
     val source =
       document(
@@ -142,8 +130,7 @@ class RcOptimizeTest {
     assertEquals(RcFloatConstant(51, f(0f)), hidden.foldConstantExpressions().operations.last())
   }
 
-  @Test
-  fun anIdWrittenAsBothIntegerAndFloatDoesNotFoldAsEither() {
+  test("an id written as both integer and float does not fold as either") {
     val source =
       document(
         RcIntegerConstant(50, 1),
@@ -153,8 +140,7 @@ class RcOptimizeTest {
     assertSame(source, source.foldConstantExpressions())
   }
 
-  @Test
-  fun aProducerReadBeforeItRunsDoesNotFold() {
+  test("a producer read before it runs does not fold") {
     // A constant is loaded when the document opens; the attribute before the expression would see
     // the folded colour rather than the one in force when it ran.
     val source =
@@ -166,8 +152,7 @@ class RcOptimizeTest {
     assertTrue(source.foldConstantExpressions().operations.any { it is RcColorExpression })
   }
 
-  @Test
-  fun aTextAsLongAsAProducersIdDoesNotKeepItFromFolding() {
+  test("a text as long as a producers id does not keep it from folding") {
     // The text is 132 bytes and the colour's id is 132: the text's length is not a read of it.
     val source =
       document(
@@ -183,8 +168,7 @@ class RcOptimizeTest {
     )
   }
 
-  @Test
-  fun aProducerInDrawnContentFolds() {
+  test("a producer in drawn content folds") {
     val result =
       document(
           *rootLayout(
@@ -199,8 +183,7 @@ class RcOptimizeTest {
     assertTrue(RcFloatConstant(53, f(1f)) in result.operations)
   }
 
-  @Test
-  fun expressionsThatCanChangeDoNotFold() {
+  test("expressions that can change do not fold") {
     val cases =
       listOf(
         // Reads a host-bound value.
@@ -235,8 +218,7 @@ class RcOptimizeTest {
     cases.forEach { source -> assertSame(source, source.foldConstantExpressions(), "$source") }
   }
 
-  @Test
-  fun identicalRepeatedDefinitionsCollapseButDifferingOnesStay() {
+  test("identical repeated definitions collapse but differing ones stay") {
     assertEquals(
       listOf(RcTextData(100, "a")),
       document(RcTextData(100, "a"), RcTextData(100, "a")).removeDuplicateDefinitions().operations,
@@ -245,8 +227,7 @@ class RcOptimizeTest {
     assertSame(differing, differing.removeDuplicateDefinitions())
   }
 
-  @Test
-  fun unreadDefinitionsGoIncludingWhatOnlyTheyRead() {
+  test("unread definitions go including what only they read") {
     val result =
       document(
           RcTextData(100, "unread"),
@@ -271,19 +252,26 @@ class RcOptimizeTest {
     )
   }
 
-  @Test
-  fun theSizeReportAddsUpToTheEncodedDocument() {
+  test("the size report adds up to the encoded document") {
     val document = document(RcTextData(100, "hello"), RcRootContentDescription(100))
     val report = document.sizeReport()
     assertEquals(RcDocumentCodec.encode(document).size, report.totalBytes)
     assertEquals(setOf("HEADER", "DATA_TEXT", "ROOT_CONTENT_DESCRIPTION"), report.byOperation.keys)
   }
-
-  private companion object {
-    const val MUL = 3
-    const val IFELSE = 26
-    /** An id list's id, in the array region AndroidX's writer allocates them in. */
-    const val LIST = 0x20002A
-    const val RAND = 39
-  }
 }
+
+private const val MUL = 3
+
+private const val IFELSE = 26
+
+/** An id list's id, in the array region AndroidX's writer allocates them in. */
+private const val LIST = 0x20002A
+
+private const val RAND = 39
+
+private fun f(value: Float) = RcFloatWord.literal(value)
+
+private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private fun op(operator: Int) =
+  RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + operator)

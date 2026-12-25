@@ -2,10 +2,10 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
@@ -21,10 +21,8 @@ import org.jetbrains.skia.Bitmap
  * the texture under the document's own 50% black scrim, and *not* the `Color(0xff000000)` the paint
  * carries as its base before the texture replaces it.
  */
-class RcFilterBitmapRenderTest {
-
-  @Test
-  fun filterBitmapAheadOfTheTextureDoesNotCostTheCardItsImage() {
+val RcFilterBitmapRenderTest by testSuite {
+  test("filter bitmap ahead of the texture does not cost the card its image") {
     val document = fixture()
     val paints = document.operations.filterIsInstance<RcPaintData>()
     val textured =
@@ -63,23 +61,26 @@ class RcFilterBitmapRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun fixture(): RcDocument {
-    val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
-          "missing fixture /rc-fixtures/$FIXTURE"
-        }
-        .use { it.readBytes() }
-    return RcDocumentCodec.decode(bytes)
-  }
+private const val FIXTURE = "TitleCardBackgroundImage-454x400.rc"
 
-  private companion object {
-    const val FIXTURE = "TitleCardBackgroundImage-454x400.rc"
-    const val WIDTH = 454
-    const val HEIGHT = 400
-    const val FILTER_BITMAP = 17
-    const val TEXTURE = 24
-    /** `#ececec` (236) halved by the scrim is 118; the window allows for rounding and blending. */
-    val SCRIMMED_SOURCE_RED = 108..128
-  }
+private const val WIDTH = 454
+
+private const val HEIGHT = 400
+
+private const val FILTER_BITMAP = 17
+
+private const val TEXTURE = 24
+
+/** `#ececec` (236) halved by the scrim is 118; the window allows for rounding and blending. */
+private val SCRIMMED_SOURCE_RED = 108..128
+
+private fun fixture(): RcDocument {
+  val bytes =
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
+        "missing fixture /rc-fixtures/$FIXTURE"
+      }
+      .use { it.readBytes() }
+  return RcDocumentCodec.decode(bytes)
 }
