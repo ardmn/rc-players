@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -326,7 +327,8 @@ class RcClickSpaceTest : RcClickSpaceModel() {
 
   private inner class Player(val test: SkikoComposeUiTest) {
     var generation by mutableStateOf(0)
-    var document by mutableStateOf<RcDocument?>(null)
+    // By reference, so an equal document still recomposes the player (`Change.SAME_DOCUMENT`).
+    var document by mutableStateOf<RcDocument?>(null, referentialEqualityPolicy())
     var hosted by mutableStateOf(false)
     var listening by mutableStateOf(false)
     val values = mutableStateMapOf<String, RcNamedValue>()
