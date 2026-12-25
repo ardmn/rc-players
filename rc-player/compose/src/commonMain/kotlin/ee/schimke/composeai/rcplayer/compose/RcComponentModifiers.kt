@@ -420,7 +420,7 @@ internal fun Modifier.applyComponentModifiers(
     } else if (pressedClick != null) {
       // One click is observed too: a new document may give it an inner one under the finger.
       handled =
-        handled.then(RcPressedClickElement(modifiers.clicks, pressedClick)).clickable(
+        handled.then(RcPressedClickElement(modifiers.clicks.size, pressedClick)).clickable(
           interactionSource = pressInteractions,
           indication = null,
         ) {

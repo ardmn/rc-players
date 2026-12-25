@@ -165,16 +165,18 @@ internal class RcInnerClickNode(
       placedInset().topLeft.toOffset()
 }
 
-/** Tells [pressed] which of [clicks] a press on the component's one `clickable` is in. */
+/** Tells [pressed] which of [clickCount] clicks a press on the one `clickable` is in. */
 internal data class RcPressedClickElement(
-  val clicks: List<RcClickActionBlock>,
+  val clickCount: Int,
   val pressed: RcPressedClick,
 ) : ModifierNodeElement<RcPressedClickNode>() {
-  override fun create(): RcPressedClickNode = RcPressedClickNode(clicks, pressed)
+  override fun create(): RcPressedClickNode = RcPressedClickNode(clickCount, pressed)
 
   override fun update(node: RcPressedClickNode) {
-    node.clicks = clicks
+    node.clickCount = clickCount
     node.pressed = pressed
+    // A click that is gone loses its press, even if one comes back at its place.
+    if (pressed.index?.let { it >= clickCount } == true) pressed.index = null
   }
 
   override fun InspectorInfo.inspectableProperties() {
@@ -184,7 +186,7 @@ internal data class RcPressedClickElement(
 
 /** Observes the press and never consumes it: the component's one `clickable` makes the click. */
 internal class RcPressedClickNode(
-  var clicks: List<RcClickActionBlock>,
+  var clickCount: Int,
   var pressed: RcPressedClick,
 ) : Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
   /** The first pointer of the press, the only one that chooses a click. */
@@ -199,7 +201,7 @@ internal class RcPressedClickNode(
       val down = changes.first()
       pointer = down.id
       pressed.index =
-        clicks.indices.last {
+        (0 until clickCount).last {
           pressed.holds(it, down.position, clickable = requireLayoutCoordinates())
         }
     } else {

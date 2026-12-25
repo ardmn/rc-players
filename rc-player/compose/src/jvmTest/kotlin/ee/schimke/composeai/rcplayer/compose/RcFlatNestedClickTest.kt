@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -117,31 +118,66 @@ class RcFlatNestedClickTest : RcClickChainTestBase() {
     assertEquals(hostActions(SECOND_HANDLER).toSet(), tappedTwice.toSet())
   }
 
+  @Test
+  fun aPressInTheFlatLayoutWhoseClickIsRemovedAndAddedAgainRunsNothing() {
+    val twoClicks = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
+    val twoNewClicks = listOf(click(THIRD_HANDLER), padding(), click(FOURTH_HANDLER))
+    var shown by mutableStateOf(document(listOf(twoClicks)))
+
+    playingFlattened({ shown }) { events ->
+      pressDown(BOX_CENTER)
+      shown = document(listOf(listOf(click(THIRD_HANDLER))))
+      waitForIdle()
+      shown = document(listOf(twoNewClicks))
+      waitForIdle()
+      release()
+      waitForIdle()
+
+      assertEquals(hostActions(), events)
+
+      tap(BOX_CENTER)
+      waitForIdle()
+
+      assertEquals(hostActions(FOURTH_HANDLER), events)
+    }
+  }
+
   /** What a press in [RING] runs when [before] is replaced by [after] while it is held. */
   private fun holdInTheRingWhileFlattened(
     before: RcDocument,
     after: RcDocument,
   ): List<RcPlayerEvent> {
     var shown by mutableStateOf(before)
-    val events = mutableListOf<RcPlayerEvent>()
+    var run = emptyList<RcPlayerEvent>()
 
+    playingFlattened({ shown }) { events ->
+      pressDown(RING)
+      shown = after
+      waitForIdle()
+      release()
+      waitForIdle()
+      run = events
+    }
+    return run
+  }
+
+  private fun playingFlattened(
+    document: () -> RcDocument,
+    body: SkikoComposeUiTest.(events: List<RcPlayerEvent>) -> Unit,
+  ) {
+    val events = mutableListOf<RcPlayerEvent>()
     runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
       setContent {
         CompositionLocalProvider(
           LocalRcFlattenLayout provides true,
           LocalRcDeferLayoutAnimations provides true,
         ) {
-          RcComposePlayer(shown, onEvent = events::add)
+          RcComposePlayer(document(), onEvent = events::add)
         }
       }
       waitForIdle()
-      pressDown(RING)
-      shown = after
-      waitForIdle()
-      release()
-      waitForIdle()
+      body(events)
     }
-    return events
   }
 
   private fun withDirectChild(layout: RcOperation, chain: List<List<RcOperation>>): RcDocument =
