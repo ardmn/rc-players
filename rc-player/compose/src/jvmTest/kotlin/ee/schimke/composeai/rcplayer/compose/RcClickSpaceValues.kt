@@ -40,7 +40,7 @@ internal enum class Step {
   val inset: Float
     get() =
       when (this) {
-        PADDING -> RcClickChainTestBase.PADDING_INSET
+        PADDING -> RcClickChainPlayer.PADDING_INSET
         FRACTIONAL_PADDING -> NARROWEST_INSET.toFloat()
         LARGE_PADDING -> LARGE_INSET
         else -> 0f

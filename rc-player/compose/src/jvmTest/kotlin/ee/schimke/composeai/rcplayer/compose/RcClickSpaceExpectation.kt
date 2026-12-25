@@ -9,7 +9,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
-import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.hostActions
+import ee.schimke.composeai.rcplayer.compose.RcClickChainPlayer.hostActions
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 
 private const val RANDOM_SCENES = 6_000

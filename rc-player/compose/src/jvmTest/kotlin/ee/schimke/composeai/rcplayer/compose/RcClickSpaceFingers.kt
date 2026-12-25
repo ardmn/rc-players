@@ -96,12 +96,10 @@ internal fun Scene.downPoint(): Offset {
 
 private fun Scene.outside(distance: Float): Offset =
   when (side) {
-    Side.LEFT -> Offset(-distance, RcClickChainTestBase.BOX_SIDE / 2)
-    Side.TOP -> Offset(RcClickChainTestBase.BOX_SIDE / 2, -distance)
-    Side.RIGHT ->
-      Offset(RcClickChainTestBase.BOX_SIDE + distance, RcClickChainTestBase.BOX_SIDE / 2)
-    Side.BOTTOM ->
-      Offset(RcClickChainTestBase.BOX_SIDE / 2, RcClickChainTestBase.BOX_SIDE + distance)
+    Side.LEFT -> Offset(-distance, RcClickChainPlayer.BOX_SIDE / 2)
+    Side.TOP -> Offset(RcClickChainPlayer.BOX_SIDE / 2, -distance)
+    Side.RIGHT -> Offset(RcClickChainPlayer.BOX_SIDE + distance, RcClickChainPlayer.BOX_SIDE / 2)
+    Side.BOTTOM -> Offset(RcClickChainPlayer.BOX_SIDE / 2, RcClickChainPlayer.BOX_SIDE + distance)
   }
 
 /** Where the second finger lands, in the scene: the centre of one of [pressed]'s boxes. */

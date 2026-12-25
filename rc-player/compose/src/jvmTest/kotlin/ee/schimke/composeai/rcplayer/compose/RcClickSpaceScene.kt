@@ -55,7 +55,7 @@ internal data class Scene(
     get() =
       chain.count { it == Step.SCROLL } <= 1 &&
         // Paddings must leave the box a width.
-        chain.sumOf { it?.inset?.toDouble() ?: 0.0 } < RcClickChainTestBase.BOX_SIDE / 2 &&
+        chain.sumOf { it?.inset?.toDouble() ?: 0.0 } < RcClickChainPlayer.BOX_SIDE / 2 &&
         unambiguous() &&
         sameCancelUnderEitherRounding() &&
         (gesture != Gesture.LEAVE_TO_CUT_OFF || cutOffPoint() != null) &&

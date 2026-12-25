@@ -81,7 +81,7 @@ private fun Scene.handlerBoxes(
   moved: Boolean,
   cut: Boolean = true,
 ): List<Pair<Step?, Rect>> {
-  var rect = Rect(0f, 0f, RcClickChainTestBase.BOX_SIDE, RcClickChainTestBase.BOX_SIDE)
+  var rect = Rect(0f, 0f, RcClickChainPlayer.BOX_SIDE, RcClickChainPlayer.BOX_SIDE)
   var clip = Rect(-FAR, -FAR, FAR, FAR)
   var clicksSoFar = 0
   fun moveHere() {
@@ -97,8 +97,7 @@ private fun Scene.handlerBoxes(
           moveHere()
         }
         Step.TOUCH_DOWN -> add(step to rect.cutBy(clip))
-        Step.PADDING ->
-          rect = rect.deflate(RcClickChainTestBase.PADDING_INSET.roundToInt().toFloat())
+        Step.PADDING -> rect = rect.deflate(RcClickChainPlayer.PADDING_INSET.roundToInt().toFloat())
         Step.FRACTIONAL_PADDING -> rect = rect.deflate(rounded.toFloat())
         Step.LARGE_PADDING -> rect = rect.deflate(LARGE_INSET)
         Step.OFFSET_FORWARD -> rect = rect.translate(SPACE_SHIFT, SPACE_SHIFT)
@@ -118,4 +117,4 @@ private fun Scene.handlerBoxes(
 
 /** Where component [index] has its top left corner in the scene. */
 internal fun Scene.originOf(index: Int): Offset =
-  Offset(ORIGIN + index * RcClickChainTestBase.BOX_SIDE, ORIGIN)
+  Offset(ORIGIN + index * RcClickChainPlayer.BOX_SIDE, ORIGIN)

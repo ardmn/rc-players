@@ -11,7 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
-import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.hostActions
+import ee.schimke.composeai.rcplayer.compose.RcClickChainPlayer.hostActions
 import kotlin.random.Random
 import kotlin.test.assertTrue
 import kotlin.test.fail

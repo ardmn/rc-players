@@ -16,7 +16,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onRoot
-import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SETTLE_MILLIS
+import ee.schimke.composeai.rcplayer.compose.RcClickChainPlayer.SETTLE_MILLIS
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 
 private const val RIPPLE_MILLIS = 100L

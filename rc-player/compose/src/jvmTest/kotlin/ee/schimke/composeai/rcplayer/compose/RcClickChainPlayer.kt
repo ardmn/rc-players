@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
  * time follows [SkikoComposeUiTest.mainClock]).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
-internal object RcClickChainTestBase {
+internal object RcClickChainPlayer {
 
   fun tapAt(
     press: Offset,

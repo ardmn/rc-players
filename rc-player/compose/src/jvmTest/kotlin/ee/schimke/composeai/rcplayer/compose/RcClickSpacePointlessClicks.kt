@@ -15,7 +15,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
-import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.click
+import ee.schimke.composeai.rcplayer.compose.RcClickChainPlayer.click
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 
