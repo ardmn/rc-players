@@ -1356,16 +1356,17 @@
       }
       .padding(.trailing, CGFloat(inset)).background(Palette.color(4))
 
-      try withKnownIssue("No gap beside a side that changes while playing") {
-        let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
-          RemoteHStack {
-            Palette.remoteSquare(2)
-            RemoteSpacer()
-          }
-          .padding(.trailing, RemoteFloat(RemoteVariable("inset", default: inset)))
-          .background(.hex(Palette.rgb(4)))
-          .flexWeight(1)
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteHStack {
+          Palette.remoteSquare(2)
+          RemoteSpacer()
         }
+        .padding(.trailing, RemoteFloat(RemoteVariable("inset", default: inset)))
+        .background(.hex(Palette.rgb(4)))
+        .flexWeight(1)
+      }
+
+      withKnownIssue("No gap beside a side that changes while playing") {
         #expect(mismatches == [])
       } when: {
         inset > 0
@@ -1446,18 +1447,83 @@
 
     /// Two views that take turns: each `visible(if:)` counts on its own.
     @available(macOS 13.0, *)
-    @Test func aColumnOfTwoViewsThatTakeTurnsHasSwiftUIsGaps() throws {
-      let member = VStack { SpacingPalette.square(2) }
+    @Test(arguments: [true, false])
+    func aColumnOfTwoViewsThatTakeTurnsHasSwiftUIsGaps(isFirst: Bool) throws {
+      let member = VStack { SpacingPalette.square(isFirst ? 2 : 3) }
+      let flag = RemoteBool(RemoteVariable("isFirst", default: isFirst))
 
-      try withKnownIssue("No gap beside a member that may be absent") {
-        let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
-          RemoteVStack {
-            Palette.remoteSquare(2)
-              .visible(if: RemoteBool(RemoteVariable("first", default: true)))
-            Palette.remoteSquare(3)
-              .visible(if: RemoteBool(RemoteVariable("second", default: false)))
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          Palette.remoteSquare(2).visible(if: flag)
+          Palette.remoteSquare(3).visible(if: !flag)
+        }
+      }
+
+      withKnownIssue("No gap beside a member that may be absent") {
+        #expect(mismatches == [])
+      }
+    }
+
+    /// SwiftUI has one gap between the squares, as no view is between them.
+    @available(macOS 13.0, *)
+    @Test func aPaddedIfWhoseBranchesAreGoneLeavesOneGap() throws {
+      let gone = Palette.remoteSquare(2).visibility(.gone)
+      let isShown = RemoteBool(RemoteVariable("isShown", default: true))
+
+      let row = { (spacing: Double?) in
+        try SpacingPixels.remoteDocument {
+          RemoteHStack(spacing: spacing) {
+            Palette.remoteSquare(0)
+            RemoteIf(isShown) {
+              gone
+            } else: {
+              gone
+            }.padding(RemoteFloat(Float(Self.explicitSpacing)))
+            Palette.remoteSquare(1)
           }
         }
+      }
+
+      let spaced = try #require(try row(nil).extent(of: [1]))
+      let unspaced = try #require(try row(0).extent(of: [1]))
+
+      let gaps = try SpacingPixels.swiftUIDistancesBetweenSquares {}
+      #expect(gaps.count == 1)
+      #expect(spaced.minX - unspaced.minX == gaps.first)
+    }
+
+    /// The plain style adds no view of its own, so SwiftUI looks through it to the empty label.
+    @available(macOS 13.0, *)
+    @Test func aColumnEndingInAButtonWithAnEmptyLabelHasSwiftUIsGaps() throws {
+      let member = VStack {
+        SpacingPalette.square(2)
+        Button(action: {}, label: {}).buttonStyle(.plain)
+      }
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          Palette.remoteSquare(2)
+          RemoteButton(action: .host(id: 1)) {}
+        }
+      }
+
+      withKnownIssue("A gap beside a button without a visible label") {
+        #expect(mismatches == [])
+      }
+    }
+
+    /// SwiftUI spaces a row around an erased spacer as a view; the writer sees the spacer in it.
+    @available(macOS 13.0, *)
+    @Test func aFramedRowOfAnErasedSpacerHasSwiftUIsGaps() throws {
+      let width = 2 * Self.side
+      let member = HStack { AnyView(Spacer()) }.frame(width: width).background(Palette.color(4))
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteHStack { AnyRemoteView(RemoteSpacer()) }.frame(width: RemoteFloat(Float(width)))
+          .background(.hex(Palette.rgb(4)))
+      }
+
+      withKnownIssue("No gap beside a framed row whose one view is an erased spacer") {
         #expect(mismatches == [])
       }
     }
@@ -1472,18 +1538,19 @@
         SpacingPalette.color(3).frame(maxWidth: .infinity).frame(height: Self.side)
       }
 
-      try withKnownIssue("No gap beside a side that changes while playing") {
-        let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
-          RemoteHStack(spacing: Self.explicitSpacing) {
-            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
-              Palette.remoteSquare(2)
-            }
-            RemoteSpacer()
-            RemoteColor.hex(Palette.rgb(3)).frame(height: RemoteFloat(SpacingMember.side))
-              .flexWeight(1)
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteHStack(spacing: Self.explicitSpacing) {
+          RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+            Palette.remoteSquare(2)
           }
-          .flexWeight(1)
+          RemoteSpacer()
+          RemoteColor.hex(Palette.rgb(3)).frame(height: RemoteFloat(SpacingMember.side))
+            .flexWeight(1)
         }
+        .flexWeight(1)
+      }
+
+      withKnownIssue("No gap beside a side that changes while playing") {
         #expect(mismatches == [])
       } when: {
         isShown

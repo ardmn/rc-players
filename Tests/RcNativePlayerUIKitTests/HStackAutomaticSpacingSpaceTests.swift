@@ -237,10 +237,10 @@
       where members.contains(where: \.isAColumnOfOneSpacer)
         && members.allSatisfy({ $0.isAColumnOfOneSpacer || $0.isLookedPastInAZStack }):
         return .extraBox
-      // A z-stack beside whose view there is a stack of one spacer or an empty stack.
+      // A z-stack beside whose view there is a stack whose one view is a spacer or an empty stack.
       case .zStack(let members)
-      where members.contains(where: \.isAStackOfOneSpacerOrEmpty)
-        && !members.allSatisfy({ $0.isAStackOfOneSpacerOrEmpty || $0.isLookedPastInAZStack }):
+      where members.contains(where: \.isAStackOfOneLookedPastMember)
+        && !members.allSatisfy({ $0.isAStackOfOneLookedPastMember || $0.isLookedPastInAZStack }):
         return .noBox
       case .row(let row), .roundedRow(let row, _):
         let views = row.views
@@ -267,10 +267,10 @@
       }
     }
 
-    private var isAStackOfOneSpacerOrEmpty: Bool {
+    private var isAStackOfOneLookedPastMember: Bool {
       switch self {
-      case .emptyRow, .emptyZStack: true
-      case .zStack(let members): members.count == 1 && members[0].kind == .spacer
+      case .row(let row): row.members.count == 1 && row.members[0].isLookedPastInAZStack
+      case .zStack(let members): members.count == 1 && members[0].isLookedPastInAZStack
       default: false
       }
     }
