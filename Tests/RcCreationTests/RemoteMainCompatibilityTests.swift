@@ -3,8 +3,8 @@ import RcCreation
 import RcWireOperations
 import Testing
 
-/// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`: AndroidX refuses the
-/// operation without it.
+/// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`, which is not in
+/// AndroidX's baseline.
 private func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
   let androidXProfile: Int64 = 0x200  // `RcProfiles.PROFILE_ANDROIDX`
   var document = try WireDocument.load(from: [UInt8](main))
