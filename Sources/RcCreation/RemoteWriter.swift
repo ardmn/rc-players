@@ -609,16 +609,12 @@ package final class RemoteWriter {
       return try write(label)
     }
     let bodyIndex = body.count
-    let (spacesAutomatically, buttonModifiers) = (
-      parents[stack].spacesAutomatically, parents[stack].buttonModifiers
-    )
+    let buttonModifiers = parents[stack].buttonModifiers
     var labelEdges: [RemoteSpacingEdges] = []
     swap(&parents[stack].childEdges, &labelEdges)
-    parents[stack].spacesAutomatically = false
     parents[stack].buttonModifiers = pendingModifiers.count
     try write(label)
     swap(&parents[stack].childEdges, &labelEdges)
-    parents[stack].spacesAutomatically = spacesAutomatically
     parents[stack].buttonModifiers = buttonModifiers
 
     try addChild(
