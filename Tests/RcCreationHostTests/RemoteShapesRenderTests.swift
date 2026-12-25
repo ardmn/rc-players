@@ -30,6 +30,8 @@
     private static let halfShort = 20.0
     private static let negativeRadius = -5.0
     private static let hugeRadius = 100.0
+    /// The usual ones, then two where a limit of 100 000 points would pass the players'.
+    nonisolated private static let displayScales: [Double] = [1, 2, 3, 11, 100]
     private static let largestScaleAtFullSize = 11.0
     private static let radiiBeyondAnyView = [Double.infinity, 1e300, 1e6]
     private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
@@ -152,7 +154,7 @@
 
     /// The players refuse a coordinate over 1 000 000 pixels, so a huge radius must not reach them.
     @available(macOS 14, *)
-    @Test(arguments: HugeRadiusPath.allCases, [1.0, 2, 3, 11, 100])
+    @Test(arguments: HugeRadiusPath.allCases, displayScales)
     func aHugeRadiusIsDrawnAsSwiftUIsIs(path: HugeRadiusPath, scale: Double) throws {
       let unit = Self.unit(atScale: scale)
       let stage = ShapeStage(width: 100 * unit, height: 60 * unit, scale: scale)
@@ -175,7 +177,7 @@
       }
     }
 
-    @Test(arguments: [true, false], [1.0, 2, 3, 11, 100])
+    @Test(arguments: [true, false], displayScales)
     func unevenCornersBeyondLimitsAreDrawn(isClip: Bool, scale: Double) throws {
       let corners = RemoteUnevenRoundedRectangle.roundedCorners(
         topLeading: .infinity, topTrailing: Self.negativeRadius,
