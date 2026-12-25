@@ -95,11 +95,13 @@ internal class RcPressedClick {
     return !changeInBox.isOutOfBounds(size = size, extendedTouchPadding = touchPadding)
   }
 
-  /** The pressed one of [clicks] when all are `CLICK`, else those of a click without a point. */
+  /** The pressed one of [clicks] when all are `CLICK`; other kinds have no box and all run. */
   fun clicksToRun(clicks: List<RcClickActionBlock>): List<RcClickActionBlock> =
-    if (releasing && clicks.all { it.type == RcClickActionType.CLICK })
-      listOfNotNull(index?.let(clicks::getOrNull))
-    else clicks.clicksWithoutPoint()
+    when {
+      clicks.any { it.type != RcClickActionType.CLICK } -> clicks
+      releasing -> listOfNotNull(index?.let(clicks::getOrNull))
+      else -> clicks.clicksWithoutPoint()
+    }
 }
 
 /**

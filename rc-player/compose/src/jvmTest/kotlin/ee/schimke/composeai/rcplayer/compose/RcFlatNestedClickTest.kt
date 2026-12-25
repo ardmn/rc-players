@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -99,15 +102,19 @@ class RcFlatNestedClickTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aTapRunsNoLongClickOfARowWithADirectChildWhenFlattened() {
+  fun aFlattenedRowWithADirectChildStillRunsItsLongAndDoubleClicks() {
     val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
+    val longClick = withDirectChild(row, listOf(long(FIRST_HANDLER)))
+    val doubleClick = withDirectChild(row, listOf(double(SECOND_HANDLER)))
 
-    val events =
-      playDocument(withDirectChild(row, listOf(long(FIRST_HANDLER))), flatten = true) {
-        tap(BOX_CENTER)
+    val held =
+      playDocument(longClick, flatten = true) {
+        onRoot().performTouchInput { longClick(BOX_CENTER) }
       }
+    val tappedTwice = playDocument(doubleClick, flatten = true) { doubleTap(BOX_CENTER) }
 
-    assertEquals(hostActions(), events)
+    assertEquals(hostActions(FIRST_HANDLER), held)
+    assertEquals(hostActions(SECOND_HANDLER).toSet(), tappedTwice.toSet())
   }
 
   /** What a press in [RING] runs when [before] is replaced by [after] while it is held. */

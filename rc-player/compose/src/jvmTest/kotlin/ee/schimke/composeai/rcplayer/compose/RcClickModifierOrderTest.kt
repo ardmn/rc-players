@@ -824,7 +824,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     return documentOf(stack + RcLayoutContent(STACK_ID + 1) + sibling + top + END + END)
   }
 
-  /** A [layout] carrying [chain] whose child is written with no content component. */
   private companion object {
     /** Less than a box, so the moved box overlaps its own place. */
     val LAYER_SHIFT = Offset(x = BOX_SIDE / 2, y = 0f)

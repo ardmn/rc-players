@@ -623,9 +623,13 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     assertEquals(setOf(MIN_CLICKS, MAX_CLICKS), scenes.map { it.clicks }.toSet())
   }
 
-  /** Whether the player itself takes the component with all its clicks for a flat one. */
+  /**
+   * Whether the player itself takes the component with all its clicks for a flat one. A rounded
+   * clip can still make a plain component a real layer (`rcFlattens`), so none is counted.
+   */
   private fun Scene.isLaidOutFlat(): Boolean =
     staysFlat &&
+      Step.ROUNDED_CLIP !in chain &&
       componentId(pressed) in
         RcPreparedDocument(documentFor(this, firstOnly = false)).plainComponents
 
