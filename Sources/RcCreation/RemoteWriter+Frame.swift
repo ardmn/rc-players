@@ -38,17 +38,10 @@ extension RemoteWriter {
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
       + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
-    // A button's modifiers count for the button alone, on this box and on the view in it.
-    let buttonModifiers = buttonModifiers
-    defer { self.buttonModifiers = buttonModifiers }
-    let ofBox = min(buttonModifiers, saved[...index].filter(\.changesSpacing).count)
-    let ofView = buttonModifiers - ofBox
-    let repeatedOnBox = inner.filter(\.changesSpacing).prefix(ofView)
-      .compactMap(RemoteComponentVisibility.onEnclosingFrame)
-    self.buttonModifiers = ofBox + repeatedOnBox.count
-    try writeComponent(.boxLayout(box(at: own ?? placing)), kind: .wrapper) {
+    try writeComponent(
+      .boxLayout(box(at: own ?? placing)), kind: .wrapper, framedModifiers: saved
+    ) {
       () throws(RemoteEncodingError) in
-      self.buttonModifiers = ofView
       pendingModifiers = split.view
       try inAlignedFrames(isImage: isImage, body)
     }

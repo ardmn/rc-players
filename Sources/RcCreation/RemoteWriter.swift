@@ -79,6 +79,9 @@ package final class RemoteWriter {
     var isInAutomaticRow = false
     /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
+    /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
+    /// outermost box applies every modifier to them, as on a view without boxes.
+    var isAlignedFrame = false
     /// How many of the outermost waiting modifiers belong to the button whose label is written.
     var buttonModifiers = 0
   }
@@ -557,12 +560,14 @@ package final class RemoteWriter {
     }
   }
 
-  /// Writes `layout` with the waiting modifiers, and its children with `writingChildren`. A row or
-  /// column passes `sharing`, how many of them share its leftover space.
+  /// Writes `layout` with the waiting modifiers, and `body` as its children. A row or column
+  /// passes `sharing`, how many of them share its leftover space. The box of an aligned frame passes
+  /// `framedModifiers`, all that waited for its view, which decide how a row spaces it.
   func writeComponent(
     _ layout: WireOperation, kind: ParentKind, rowGap: Double = 0, sharing: Int? = nil,
     drawBehind: DrawBehind? = nil, spacesAutomatically: Bool = false,
-    writingChildren: () throws(RemoteEncodingError) -> Void
+    framedModifiers: [RemoteModifierElement]? = nil,
+    body writeChildren: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
@@ -580,10 +585,11 @@ package final class RemoteWriter {
     let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
     parents.append(
       OpenComponent(
-        kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow))
+        kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow,
+        isAlignedFrame: framedModifiers != nil))
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     if let sharing { stackFlexibleMembers.append(sharing) }
-    try writingChildren()
+    try writeChildren()
     if sharing != nil { stackFlexibleMembers.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
     let closed = parents.removeLast()
@@ -592,7 +598,8 @@ package final class RemoteWriter {
     try addChild(
       // `saved` leaves out the row's gap padding, which is not the author's.
       edges: .spacingEdges(
-        of: kind, childEdges: closed.childEdges, modifiedBy: childModifiers(saved)),
+        of: kind, childEdges: closed.childEdges,
+        modifiedBy: childModifiers(framedModifiers ?? saved)),
       startingAt: bodyIndex)
   }
 
@@ -643,7 +650,7 @@ package final class RemoteWriter {
     if button.leading.contains(.absent) { parents[stack].spacesAutomatically = false }
     var labelEdges: [RemoteSpacingEdges] = []
     swap(&parents[stack].childEdges, &labelEdges)
-    parents[stack].buttonModifiers = pendingModifiers.filter(\.changesSpacing).count
+    parents[stack].buttonModifiers = pendingModifiers.count
     try write(label)
     swap(&parents[stack].childEdges, &labelEdges)
     parents[stack].spacesAutomatically = spacesAutomatically
@@ -655,19 +662,11 @@ package final class RemoteWriter {
       startingAt: bodyIndex)
   }
 
-  /// The `modifiers` that change spacing, without those of the button whose label is being written.
-  /// Counted among these only, as an aligned frame moves others to the view in it.
+  /// `modifiers` without those of the button whose label is being written; none in the box of an
+  /// aligned frame, which applies them itself.
   private func childModifiers(_ modifiers: [RemoteModifierElement]) -> [RemoteModifierElement] {
-    Array(modifiers.filter(\.changesSpacing).dropFirst(buttonModifiers))
-  }
-
-  /// How many of the waiting modifiers that change spacing are the button's whose label is written.
-  var buttonModifiers: Int {
-    get { parents.last?.buttonModifiers ?? 0 }
-    set {
-      guard let last = parents.indices.last else { return }
-      parents[last].buttonModifiers = newValue
-    }
+    if parents.last?.isAlignedFrame == true { return [] }
+    return Array(modifiers.dropFirst(parents.last?.buttonModifiers ?? 0))
   }
 
   /// Each open row's gap, in pixels, and how many children it has written.

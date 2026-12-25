@@ -147,13 +147,3 @@ struct RemoteSpacingEdges {
     }
   }
 }
-
-extension RemoteModifierElement {
-  /// Whether this modifier can change how an automatic row spaces its view.
-  var changesSpacing: Bool {
-    switch self {
-    case .padding, .frame, .scroll: true
-    default: RemoteComponentVisibility.visibility(of: self) != nil
-    }
-  }
-}

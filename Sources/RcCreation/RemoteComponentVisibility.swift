@@ -15,6 +15,23 @@ enum RemoteComponentVisibility {
     }
   }
 
+  /// `edges` of a component with `modifiers`: no view when one is constantly gone, and maybe no
+  /// view when one is decided while playing.
+  static func spacingEdges(
+    _ edges: RemoteSpacingEdges, visibleAs modifiers: [RemoteModifierElement]
+  ) -> RemoteSpacingEdges {
+    let visibilities = modifiers.compactMap(visibility(of:))
+    if visibilities.contains(gone) {
+      return RemoteSpacingEdges(leading: [.absent], trailing: [.absent])
+    }
+    let shown = [ComponentVisibility.visible, ComponentVisibility.invisible]
+      .map { RemoteInt(Int($0)) }
+    guard !visibilities.allSatisfy(shown.contains) else { return edges }
+
+    return RemoteSpacingEdges(
+      leading: edges.leading.union(.absent), trailing: edges.trailing.union(.absent))
+  }
+
   /// What the box of an aligned frame takes from `modifier`, one of its view's: its place in depth,
   /// and being gone. The box stays for a view that is only hidden.
   static func onEnclosingFrame(_ modifier: RemoteModifierElement) -> RemoteModifierElement? {
@@ -35,23 +52,6 @@ enum RemoteComponentVisibility {
     case .visibility(.invisible), .visibilityVariable: true
     default: false
     }
-  }
-
-  /// `edges` of a component with `modifiers`: no view when one is constantly gone, and maybe no
-  /// view when one is decided while playing.
-  static func spacingEdges(
-    _ edges: RemoteSpacingEdges, visibleAs modifiers: [RemoteModifierElement]
-  ) -> RemoteSpacingEdges {
-    let visibilities = modifiers.compactMap(visibility(of:))
-    if visibilities.contains(gone) {
-      return RemoteSpacingEdges(leading: [.absent], trailing: [.absent])
-    }
-    let shown = [ComponentVisibility.visible, ComponentVisibility.invisible]
-      .map { RemoteInt(Int($0)) }
-    guard !visibilities.allSatisfy(shown.contains) else { return edges }
-
-    return RemoteSpacingEdges(
-      leading: edges.leading.union(.absent), trailing: edges.trailing.union(.absent))
   }
 
   /// The variable's live visibility.

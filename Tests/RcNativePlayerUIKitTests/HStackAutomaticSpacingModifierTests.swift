@@ -32,6 +32,7 @@
     case filledRowOfASpacer, filledZStackOfASpacer, columnOfAFilledRowOfASpacer
     case columnOfAFilledZStackOfASpacer, rowOfASpacerFramedTwice
     case filledRowOfTwoSpacers, filledZStackOfTwoSpacers
+    case alignedFixedHeightRow, alignedFilledRow, alignedFixedWidthRow, alignedFixedWidthEmptyRow
 
     private static let width: Float = 60
     private static let height: Float = 40
@@ -59,6 +60,13 @@
       case .fixedWidthRow: row.frame(width: width).background(background)
       case .trailingPaddedRow: row.padding(.trailing, inset).background(background)
       case .fixedWidthEmptyRow: HStack {}.frame(width: width)
+      case .alignedFixedHeightRow:
+        row.frame(height: height, alignment: .leading).background(background)
+      case .alignedFilledRow:
+        row.frame(maxWidth: .infinity, alignment: .leading).background(background)
+      case .alignedFixedWidthRow:
+        row.frame(width: width, alignment: .leading).background(background)
+      case .alignedFixedWidthEmptyRow: HStack {}.frame(width: width, alignment: .leading)
       case .fixedHeightEmptyRow: HStack {}.frame(height: height)
       case .leadingPaddedEmptyRow: HStack {}.padding(.leading, inset)
       case .fixedWidthSpacer: Spacer().frame(width: width).background(background)
@@ -170,6 +178,14 @@
       case .fixedWidthRow: row.frame(width: width).background(background)
       case .trailingPaddedRow: row.padding(.trailing, inset).background(background).flexWeight(1)
       case .fixedWidthEmptyRow: RemoteHStack {}.frame(width: width)
+      case .alignedFixedHeightRow:
+        row.frame(height: height, alignment: .leading).background(background).flexWeight(1)
+      case .alignedFilledRow:
+        row.frame(maxWidth: .infinity, alignment: .leading).background(background).flexWeight(1)
+      case .alignedFixedWidthRow:
+        row.frame(width: width, alignment: .leading).background(background)
+      case .alignedFixedWidthEmptyRow:
+        RemoteHStack {}.frame(width: width, alignment: .leading)
       case .fixedHeightEmptyRow: RemoteHStack {}.frame(height: height)
       case .leadingPaddedEmptyRow: RemoteHStack {}.padding(.leading, inset)
       case .fixedWidthSpacer: RemoteSpacer().frame(width: width).background(background)
