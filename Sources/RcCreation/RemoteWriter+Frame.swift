@@ -54,12 +54,6 @@ extension RemoteWriter {
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
     }
-    let isLabel = { (modifier: RemoteModifierElement) in
-      if case .accessibilityLabel = modifier { true } else { false }
-    }
-    let isGrouping = { (modifier: RemoteModifierElement) in
-      if case .accessibilityChildren = modifier { true } else { false }
-    }
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
       case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
@@ -84,11 +78,23 @@ extension RemoteWriter {
     }
 
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
-    // that one describes itself unless the box has a label, and then only groups its children.
+    // that one keeps what the box does not say itself.
     if inner.contains(where: RemoteComponentVisibility.mayHide) {
-      let grouping = inner.filter { !describesView($0) || isGrouping($0) }
-      return (outer, outer.contains(where: isLabel) ? grouping : inner)
+      let view = inner.filter { modifier in !outer.contains { Self.describesSame($0, modifier) } }
+      return (outer, view)
     }
     return (outer + inner.filter(describesView), inner.filter { !describesView($0) })
+  }
+
+  /// Whether both set the same part of a description: the label, the value or the role.
+  private static func describesSame(_ outer: RemoteModifierElement, _ inner: RemoteModifierElement)
+    -> Bool
+  {
+    switch (outer, inner) {
+    case (.accessibilityLabel, .accessibilityLabel), (.accessibilityValue, .accessibilityValue),
+      (.accessibilityRole, .accessibilityRole):
+      true
+    default: false
+    }
   }
 }

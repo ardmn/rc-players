@@ -512,6 +512,28 @@
       #expect(player.pressedElements() == [actingButton("Row")])
     }
 
+    /// SwiftUI's accessibility tree: "Inbox" with the value "3 unread", none while it is hidden.
+    @Test(arguments: [RemoteVisibility.invisible, .visible])
+    func f7ALabelledButtonReadsTheValueOfAViewThatMayHideWhileItShows(
+      visibility: RemoteVisibility
+    ) throws {
+      let shown = RemoteVariable<RemoteVisibility>("shown", default: visibility)
+      let player = try LivePlayer {
+        RemoteButton(action: .host(id: 1)) {
+          child.accessibilityValue("3 unread").visibility(shown)
+            .frame(width: 100, height: 60, alignment: .trailing)
+        }
+        .accessibilityLabel("Inbox")
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.label) == ["Inbox"])
+      #expect(found.map(\.stateValue) == [visibility == .visible ? "3 unread" : nil])
+      #expect(found.map(\.events) == [[1]])
+    }
+
     /// Where a view that may hide has a tap of its own.
     enum HiddenTap: CaseIterable { case onTheFrame, onTheView }
 
@@ -568,9 +590,10 @@
     func f7WhatDescribesTheFrameWinsOverItsViewsOwn(visibility: RemoteVisibility) throws {
       let shown = RemoteVariable<RemoteVisibility>("shown", default: visibility)
       let player = try LivePlayer {
-        child.accessibilityLabel("Inner").accessibilityValue("off").visibility(shown)
+        child.accessibilityLabel("Inner").accessibilityValue("off").accessibilityRole(.image)
+          .visibility(shown)
           .frame(width: 100, height: 60, alignment: .trailing)
-          .accessibilityLabel("Row").accessibilityValue("on")
+          .accessibilityLabel("Row").accessibilityValue("on").accessibilityRole(.toggle)
           .background(Paint.blue.remote)
           .onTapGesture(.host(id: 1))
       }
