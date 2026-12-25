@@ -101,7 +101,8 @@ export class SpringStopEngine {
         // LOCAL (rc-players): more steps for a longer frame. Upstream divides 9 by the frame's
         // length, so a long frame got one step and a stiff spring flew off instead of settling. A
         // gap past the most steps (a page in the background) runs on for only that long.
-        const perSecond = 36 * Math.sqrt(k / this.mMass);
+        // Heavy damping needs short steps too, however soft the spring.
+        const perSecond = Math.max(36 * Math.sqrt(k / this.mMass), c / this.mMass);
         dt = Math.min(dt, (MAX_STEPS - 1) / perSecond);
         const overSample = Math.trunc(1 + perSecond * dt);
         dt /= overSample;

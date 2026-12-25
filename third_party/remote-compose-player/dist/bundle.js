@@ -9805,7 +9805,7 @@ void main() {
       if (dt <= 0) return;
       const k = this.mStiffness;
       const c = this.mDamping;
-      const perSecond = 36 * Math.sqrt(k / this.mMass);
+      const perSecond = Math.max(36 * Math.sqrt(k / this.mMass), c / this.mMass);
       dt = Math.min(dt, (MAX_STEPS - 1) / perSecond);
       const overSample = Math.trunc(1 + perSecond * dt);
       dt /= overSample;

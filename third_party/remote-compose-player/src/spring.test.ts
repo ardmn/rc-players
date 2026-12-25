@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SpringStopEngine } from './core/operations/utilities/easing/SpringStopEngine';
 import { FloatExpression } from './core/operations/FloatExpression';
 import { PaddingModifier } from './core/operations/layout/modifiers/ModifierOperations';
 import { floatToRawIntBits } from './core/operations/Utils';
@@ -92,5 +93,16 @@ function player() {
     assert.equal(state.measures, 1, 'a changed padding is measured again');
     padding.updateVariables(context);
     assert.equal(state.measures, 1, 'the same padding is not');
+}
+for (const damping of [1000, 100_000]) {
+    const spring = new SpringStopEngine([0, 100, damping, 0.001, 0]);
+    spring.settleAt(0, 0);
+    spring.retarget(1, 0);
+    let last = 0;
+    for (let frame = 1; frame <= 60; frame++) {
+        const value = spring.get(frame / 60);
+        assert(value >= last && value < 1, `damping ${damping} creeps to its target, not to ${value}`);
+        last = value;
+    }
 }
 console.log('springs settle, and a moved padding is measured again');
