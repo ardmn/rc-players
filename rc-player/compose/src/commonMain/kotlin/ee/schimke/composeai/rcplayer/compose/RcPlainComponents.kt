@@ -48,24 +48,18 @@ internal fun rcPlainComponents(
   val inputs =
     document.operations.filterIsInstance<RcTextInputLayout>().mapTo(HashSet()) { it.componentId }
   val plain = HashSet<Int>()
-  fun visit(node: RcLayoutNode, parentId: Int?) {
+  fun visit(node: RcLayoutNode) {
     if (node.componentId in inputs) return
-    val children = node.layoutChildren()
-    // Children written with no content component get one with their container's id, so the set
-    // cannot tell the two apart: neither is flat.
-    val sharesItsId =
-      node.componentId == parentId || children.any { it.componentId == node.componentId }
     if (
-      !sharesItsId &&
-        node.isPlainKind() &&
+      node.isPlainKind() &&
         node.hasPlainModifiers() &&
         node.geometryComponentIds().none { it in measured }
     ) {
       plain += node.componentId
     }
-    children.forEach { visit(it, parentId = node.componentId) }
+    node.layoutChildren().forEach(::visit)
   }
-  visit(layout, parentId = null)
+  visit(layout)
   return plain
 }
 

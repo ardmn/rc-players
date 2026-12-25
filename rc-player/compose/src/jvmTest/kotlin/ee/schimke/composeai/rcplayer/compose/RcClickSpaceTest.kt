@@ -604,11 +604,8 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     println("leaves to a cut-off part of the inner box: $cutOff")
     assertTrue(cutOff > 0, "no press leaves for a cut-off part of its inner box")
     assertLeavesOfSmallInnerBoxes(scenes)
-    val flattened = scenes.filter {
-      it.flatten && it.change != Change.BOX_MOVES && it.change != Change.HIDDEN
-    }
-    counts("flattened without a moving offset", Component.entries) { scene ->
-      if (scene in flattened) listOf(scene.component) else emptyList()
+    counts("nested clicks laid out flat", Component.entries - Component.TEXT) { scene ->
+      if (scene.isLaidOutFlat()) listOf(scene.component) else emptyList()
     }
     val places =
       scenes
@@ -625,6 +622,12 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     assertEquals(setOf(false, true), scenes.map { it.flatten }.toSet())
     assertEquals(setOf(MIN_CLICKS, MAX_CLICKS), scenes.map { it.clicks }.toSet())
   }
+
+  /** Whether the player itself takes the component with all its clicks for a flat one. */
+  private fun Scene.isLaidOutFlat(): Boolean =
+    staysFlat &&
+      componentId(pressed) in
+        RcPreparedDocument(documentFor(this, firstOnly = false)).plainComponents
 
   /** Both sides of each edge that cancels an inner box under 48 px, for touch and mouse. */
   private fun assertLeavesOfSmallInnerBoxes(scenes: List<Scene>) {

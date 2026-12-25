@@ -198,9 +198,24 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
           sameCancelUnderEitherRounding() &&
           (gesture != Gesture.LEAVE_TO_CUT_OFF || cutOffPoint() != null) &&
           !(component.isText && surroundings == Surroundings.WITH_CLICKABLE_CHILD) &&
+          !dropsSteps &&
           !(change == Change.THREE_CLICKS_TO_TWO && clicks < MAX_CLICKS) &&
           // A change happens during one press; a second tap would be a press on the changed scene.
           !(gesture == Gesture.DOUBLE_TAP && change != Change.NONE)
+
+    /**
+     * The flat layout takes a row or column with direct children for plain whatever its modifiers
+     * are, and leaves out those it has no layout for: a defect of its own, with one click too.
+     */
+    private val dropsSteps: Boolean
+      get() =
+        flatten &&
+          (component == Component.ROW_DIRECT || component == Component.COLUMN_DIRECT) &&
+          (change == Change.BOX_MOVES || chain.any { it != null && it !in FLAT_STEPS })
+
+    /** Whether every modifier of the component is one the flat layout has. */
+    val staysFlat: Boolean
+      get() = flatten && change != Change.BOX_MOVES && chain.all { it == null || it in FLAT_STEPS }
 
     override fun toString(): String =
       "$component flatten=$flatten chain=${chain.map { it ?: "CLICK" }} $surroundings " +
@@ -489,8 +504,22 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
       // Few chains cut an inside part of a box, so chance alone rarely leaves for one.
       (0 until CUT_OFF_SCENES).mapNotNull {
         scene(random, mapOf(Dimension.GESTURE to Gesture.LEAVE_TO_CUT_OFF.ordinal))
+      } +
+      // Nor does it often leave an inner box that is moved off a small component.
+      (0 until MOVED_OFF_SCENES).mapNotNull {
+        scene(
+          random,
+          mapOf(
+            Dimension.GESTURE to Gesture.LEAVE.ordinal,
+            Dimension.FIRST_MODIFIER to Step.LARGE_PADDING.ordinal,
+            Dimension.FIRST_SLOT to 0,
+            Dimension.SECOND_MODIFIER to Step.OFFSET_FORWARD.ordinal,
+          ),
+        )
       }
   }
+
+  protected fun componentId(index: Int): Int = COMPONENT_ID + index * HANDLERS
 
   protected fun handler(component: Int, click: Int): Int = component * HANDLERS + click + 1
 
@@ -542,7 +571,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     after: Boolean,
     ripple: Boolean,
   ): List<RcOperation> {
-    val componentId = COMPONENT_ID + index * HANDLERS
+    val componentId = componentId(index)
     var clickIndex = 0
     // The first click alone always gets a new action, so the reference shows a replaced document.
     fun actionOffset(click: Int): Int {
@@ -680,6 +709,10 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
 
     const val LARGE_INSET = 30f
 
+    /** The modifiers the flat layout lays out itself (`rcPlainComponents`). */
+    val FLAT_STEPS =
+      setOf(Step.PADDING, Step.FRACTIONAL_PADDING, Step.LARGE_PADDING, Step.ROUNDED_CLIP, Step.NONE)
+
     /** Compose's minimum touch target side, in px at density 1. */
     const val TOUCH_TARGET = 48f
 
@@ -710,6 +743,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     const val WIDEST_INSET = 10
     const val ATTEMPTS = 3_000
     const val CUT_OFF_SCENES = 150
+    const val MOVED_OFF_SCENES = 100
     const val MIN_CLICKS = 2
     const val MAX_CLICKS = 3
 

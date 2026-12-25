@@ -366,7 +366,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   @Test
   fun aPressOnAFlattenedRowWithADirectChildOutlivesAnOffsetItGains() {
-    // The flat layout has no offsets, so the row must not be in it before the offset either.
     val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
     val offset = listOf<RcOperation>(RcOffsetModifier(ZERO, ZERO))
 
@@ -377,6 +376,18 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
       )
 
     assertEquals(hostActions(THIRD_HANDLER), events)
+  }
+
+  @Test
+  fun aPressOnAFlattenedRowWithADirectChildOutlivesASiblingAddedBelowIt() {
+    val layout = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, ZERO)
+    val row = directChildOf(layout, listOf(click(FIRST_HANDLER)))
+    val sibling = listOf(RcBoxLayout(SIBLING_BOX_ID, NO_ANIMATION, START, TOP)) + blackBox() + END
+
+    val events =
+      holdInTheRingWhileFlattened(before = documentOf(row), after = documentOf(row + sibling))
+
+    assertEquals(hostActions(FIRST_HANDLER), events)
   }
 
   @Test
@@ -927,15 +938,20 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   /** A [layout] carrying [chain] whose child is written with no content component. */
   private fun withDirectChild(layout: RcOperation, chain: List<List<RcOperation>>): RcDocument =
-    documentOf(
-      listOf(layout) +
-        blackBox() +
-        chain.flatten() +
-        RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
-        blackBox(CHILD_SIDE) +
-        END +
-        END,
-    )
+    documentOf(directChildOf(layout, chain))
+
+  /** A component of [layout] carrying [chain] whose child has no content component around it. */
+  private fun directChildOf(
+    layout: RcOperation,
+    chain: List<List<RcOperation>>,
+  ): List<RcOperation> =
+    listOf(layout) +
+      blackBox() +
+      chain.flatten() +
+      RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+      blackBox(CHILD_SIDE) +
+      END +
+      END
 
   private companion object {
     /** Less than a box, so the moved box overlaps its own place. */

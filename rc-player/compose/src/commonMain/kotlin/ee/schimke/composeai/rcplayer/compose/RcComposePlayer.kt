@@ -11345,7 +11345,7 @@ private class RcFlatEngine(
     val modifiers = node.modifiers
     val handler = modifiers.pressHandlerPosition ?: return measured
     val isTarget = modifiers.clicks.isNotEmpty() && index == min(handler, modifiers.ordered.size)
-    val innerClicks = modifiers.innerClicksAt(index)
+    val innerClicks = node.innerClicksAt(index)
     if (!isTarget && innerClicks == 0) return measured
     return RcFlatMeasured(measured.width, measured.height) { x, y, out ->
       if (isTarget) {
@@ -11357,9 +11357,17 @@ private class RcFlatEngine(
     }
   }
 
-  /** How many clicks but the first one are written at [position]. */
-  private fun RcLayoutModifiers.innerClicksAt(position: Int): Int =
-    nestedClicks().drop(1).count { it.position == position }
+  /** How many inner clicks each component has at a position, counted once a measure. */
+  private val innerClickCounts = HashMap<Int, Map<Int, Int>>()
+
+  private fun RcLayoutNode.innerClicksAt(position: Int): Int {
+    if (modifiers.clicks.size < 2) return 0
+    val counts =
+      innerClickCounts.getOrPut(componentId) {
+        modifiers.nestedClicks().drop(1).groupingBy { it.position }.eachCount()
+      }
+    return counts[position] ?: 0
+  }
 
   private fun RcFlatOut.addInnerClick(node: RcLayoutNode, box: IntRect) {
     innerClicks.getOrPut(node.componentId, ::ArrayList) += box
@@ -11394,7 +11402,7 @@ private class RcFlatEngine(
           if (next > index && node.modifiers.breaksPaddingRunAt(next)) break
           val padding = ordered[next] as? RcPaddingModifier ?: break
           if (next > index) {
-            repeat(node.modifiers.innerClicksAt(next)) {
+            repeat(node.innerClicksAt(next)) {
               innerClickInsets += rcPaddingInset(left, top, right, bottom, rtl)
             }
           }
