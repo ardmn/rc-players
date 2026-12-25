@@ -46,12 +46,23 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     NONE,
     PADDING,
     FRACTIONAL_PADDING,
+    LARGE_PADDING,
     OFFSET_FORWARD,
     OFFSET_BACK,
     CLIP,
     ROUNDED_CLIP,
     SCROLL,
-    TOUCH_DOWN,
+    TOUCH_DOWN;
+
+    /** How far a padding step narrows the box on each side. */
+    val inset: Float
+      get() =
+        when (this) {
+          PADDING -> RcClickChainTestBase.PADDING_INSET
+          FRACTIONAL_PADDING -> RcClickSpaceModel.NARROWEST_INSET.toFloat()
+          LARGE_PADDING -> RcClickSpaceModel.LARGE_INSET
+          else -> 0f
+        }
   }
 
   enum class Surroundings {
@@ -91,6 +102,8 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     FIRST_UP_FIRST_MOVING(secondFinger = true, secondMoves = true, firstUpFirst = true),
     LEAVE,
     LEAVE_AND_RETURN,
+    LEAVE_INSIDE_TOUCH_TARGET,
+    LEAVE_TO_CUT_OFF,
     DRIFT,
   }
 
@@ -99,12 +112,26 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     BOX_MOVES,
     SAME_DOCUMENT,
     ACTIONS_REPLACED,
+    FIRST_ACTION_REPLACED,
+    LAST_ACTION_REPLACED,
     THREE_CLICKS_TO_TWO,
     ONE_CLICK_TO_TWO,
+    ALL_CLICKS_TO_ONE,
     HIDDEN;
 
     val replacesDocument: Boolean
-      get() = this == ACTIONS_REPLACED || this == THREE_CLICKS_TO_TWO || this == ONE_CLICK_TO_TWO
+      get() = this !in listOf(NONE, BOX_MOVES, SAME_DOCUMENT, HIDDEN)
+
+    /** Whether the new document has a new action for the click at [index] of [clicks]. */
+    fun replacesAction(index: Int, clicks: Int): Boolean =
+      when (this) {
+        ACTIONS_REPLACED,
+        ONE_CLICK_TO_TWO,
+        ALL_CLICKS_TO_ONE -> true
+        FIRST_ACTION_REPLACED -> index == 0
+        LAST_ACTION_REPLACED -> index == clicks - 1
+        else -> false
+      }
   }
 
   enum class Side {
@@ -132,9 +159,22 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     /** How many clicks the moving offset stands after: none moves the whole component. */
     val clicksBeforeMove: Int,
   ) {
-    /** Whether a second click takes the component out of the flat layout during the press. */
-    val leavesFlatLayout: Boolean
-      get() = flatten && change == Change.ONE_CLICK_TO_TWO
+    /** Whether the number of clicks takes the component out of or into the flat layout. */
+    val changesFlatLayout: Boolean
+      get() = flatten && (change == Change.ONE_CLICK_TO_TWO || change == Change.ALL_CLICKS_TO_ONE)
+
+    /** How many clicks the component has when the first finger lands. */
+    val clicksAtDown: Int
+      get() = if (change == Change.ONE_CLICK_TO_TWO) 1 else clicks
+
+    /** How many clicks it has once the change is in. */
+    val clicksAfterChange: Int
+      get() =
+        when (change) {
+          Change.THREE_CLICKS_TO_TWO -> clicks - 1
+          Change.ALL_CLICKS_TO_ONE -> 1
+          else -> clicks
+        }
 
     val components: Int
       get() = if (surroundings == Surroundings.SIDE_BY_SIDE) 2 else 1
@@ -153,7 +193,10 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     val isValid: Boolean
       get() =
         chain.count { it == Step.SCROLL } <= 1 &&
+          // Paddings must leave the box a width.
+          chain.sumOf { it?.inset?.toDouble() ?: 0.0 } < RcClickChainTestBase.BOX_SIDE / 2 &&
           unambiguous() &&
+          (gesture != Gesture.LEAVE_TO_CUT_OFF || cutOffPoint() != null) &&
           !(component.isText && surroundings == Surroundings.WITH_CLICKABLE_CHILD) &&
           !(change == Change.THREE_CLICKS_TO_TWO && clicks < MAX_CLICKS) &&
           // A change happens during one press; a second tap would be a press on the changed scene.
@@ -202,12 +245,20 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     fun clickBoxes(rounded: Int = NARROWEST_INSET, moved: Boolean = false): List<Rect> =
       handlerBoxes(rounded, moved).filter { it.first == null }.map { it.second }
 
+    /** Every click's own rectangle, whatever clips and viewports cut from it. */
+    fun ownClickBoxes(rounded: Int = NARROWEST_INSET, moved: Boolean = false): List<Rect> =
+      handlerBoxes(rounded, moved, cut = false).filter { it.first == null }.map { it.second }
+
     /** The component is the box where its first press handler is written, click or touch-down. */
     fun componentBox(rounded: Int = NARROWEST_INSET, moved: Boolean = false): Rect =
       handlerBoxes(rounded, moved).first().second
 
     /** Each press handler of the chain, `null` for a click, with the box it is written in. */
-    private fun handlerBoxes(rounded: Int, moved: Boolean): List<Pair<Step?, Rect>> {
+    private fun handlerBoxes(
+      rounded: Int,
+      moved: Boolean,
+      cut: Boolean = true,
+    ): List<Pair<Step?, Rect>> {
       var rect = Rect(0f, 0f, RcClickChainTestBase.BOX_SIDE, RcClickChainTestBase.BOX_SIDE)
       var clip = Rect(-FAR, -FAR, FAR, FAR)
       var clicksSoFar = 0
@@ -219,7 +270,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
         for (step in chain) {
           when (step) {
             null -> {
-              add(step to rect.cutBy(clip))
+              add(step to if (cut) rect.cutBy(clip) else rect)
               clicksSoFar++
               moveHere()
             }
@@ -227,6 +278,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
             Step.PADDING ->
               rect = rect.deflate(RcClickChainTestBase.PADDING_INSET.roundToInt().toFloat())
             Step.FRACTIONAL_PADDING -> rect = rect.deflate(rounded.toFloat())
+            Step.LARGE_PADDING -> rect = rect.deflate(LARGE_INSET)
             Step.OFFSET_FORWARD -> rect = rect.translate(SHIFT, SHIFT)
             Step.OFFSET_BACK -> rect = rect.translate(-SHIFT, -SHIFT)
             Step.CLIP,
@@ -250,6 +302,38 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
       val boxes = clickBoxes(moved = moved).take(count)
       val point = down.inside(componentBox(moved = moved))
       return boxes.indices.lastOrNull { it > 0 && boxes[it].holds(point) } ?: 0
+    }
+
+    /** Where a finger leaving the chosen box goes: 1 px past or short of where it cancels. */
+    fun leavingX(): Float {
+      val cancel =
+        ownClickBoxes()[chosenClick(downPoint(), clicksAtDown)].grownToTouchTarget().right
+      return if (gesture == Gesture.LEAVE_INSIDE_TOUCH_TARGET) cancel - 1 else cancel + 1
+    }
+
+    /**
+     * A point of the component in a cut-off part of the chosen inner box, past the grown visible
+     * box: a press leaving for it cancels only if the cut box is judged. `null` if there is none.
+     */
+    fun cutOffPoint(): Offset? {
+      val down = downPoint()
+      val chosen = chosenClick(down, clicksAtDown)
+      if (chosen == 0) return null
+      val visible = clickBoxes()[chosen].grownToTouchTarget()
+      val candidates =
+        listOf(
+          Offset(visible.right + 1, down.y),
+          Offset(visible.left - 1, down.y),
+          Offset(down.x, visible.bottom + 1),
+          Offset(down.x, visible.top - 1),
+        )
+      return candidates.firstOrNull { point ->
+        listOf(NARROWEST_INSET, WIDEST_INSET).all { rounded ->
+          componentBox(rounded).holds(point) &&
+            ownClickBoxes(rounded)[chosen].holds(point) &&
+            !clickBoxes(rounded)[chosen].grownToTouchTarget().holds(point)
+        }
+      }
     }
 
     fun downPoint(): Offset {
@@ -365,7 +449,11 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
           }
       }
     return (cells + pairs).mapNotNull { scene(random, it) } +
-      List(randomScenes) { requireNotNull(scene(random)) }
+      List(randomScenes) { requireNotNull(scene(random)) } +
+      // Few chains cut an inside part of a box, so chance alone rarely leaves for one.
+      (0 until CUT_OFF_SCENES).mapNotNull {
+        scene(random, mapOf(Dimension.GESTURE to Gesture.LEAVE_TO_CUT_OFF.ordinal))
+      }
   }
 
   protected fun handler(component: Int, click: Int): Int = component * HANDLERS + click + 1
@@ -420,18 +508,18 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
   ): List<RcOperation> {
     val componentId = COMPONENT_ID + index * HANDLERS
     var clickIndex = 0
-    // With the first click alone, dropping the third click would replace nothing.
-    val replaces =
-      scene.change == Change.ACTIONS_REPLACED ||
-        scene.change == Change.ONE_CLICK_TO_TWO ||
-        (firstOnly && scene.change == Change.THREE_CLICKS_TO_TWO)
-    val replaced = if (after && replaces) REPLACED else 0
+    // The first click alone always gets a new action, so the reference shows a replaced document.
+    fun actionOffset(click: Int): Int {
+      val replaced =
+        if (firstOnly) scene.change.replacesDocument
+        else scene.change.replacesAction(click, scene.clicks)
+      return if (after && replaced) REPLACED else 0
+    }
     val kept =
       when {
         firstOnly -> 1
-        !after && scene.change == Change.ONE_CLICK_TO_TWO -> 1
-        after && scene.change == Change.THREE_CLICKS_TO_TWO -> scene.clicks - 1
-        else -> scene.clicks
+        after -> scene.clicksAfterChange
+        else -> scene.clicksAtDown
       }
     val move =
       RcOffsetModifier(RcFloatWord(NAN_ID or MOVE_ID), ZERO).takeIf {
@@ -443,11 +531,13 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
           when (step) {
             null -> {
               val at = clickIndex++
-              val written = if (at < kept) click(handler(index, at) + replaced) else emptyList()
+              val written =
+                if (at < kept) click(handler(index, at) + actionOffset(at)) else emptyList()
               written + listOfNotNull(move.takeIf { scene.clicksBeforeMove == at + 1 })
             }
             Step.PADDING -> padding()
             Step.FRACTIONAL_PADDING -> padding(FRACTIONAL_INSET)
+            Step.LARGE_PADDING -> padding(LARGE_INSET)
             Step.OFFSET_FORWARD -> listOf(offset(SHIFT))
             Step.OFFSET_BACK -> listOf(offset(-SHIFT))
             Step.CLIP -> listOf(RcClipRectModifier)
@@ -487,10 +577,11 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
         Component.COLUMN_CONTENT ->
           listOf(RcLayoutContent(componentId + CONTENT_OFFSET)) + child(scene, componentId) + END
       }
-    // Any offset, even of zero, takes a component with one click out of the flat layout.
-    val leaving =
-      if (firstOnly && after && scene.leavesFlatLayout) listOf(offset(0f)) else emptyList()
-    return listOf(layout) + visibility + blackBox() + ripples + chain + leaving + content + END
+    // Any offset, even of zero, keeps a component with one click out of the flat layout.
+    val severalClicks = after == (scene.change == Change.ONE_CLICK_TO_TWO)
+    val notFlat =
+      if (firstOnly && scene.changesFlatLayout && severalClicks) listOf(offset(0f)) else emptyList()
+    return listOf(layout) + visibility + blackBox() + ripples + chain + notFlat + content + END
   }
 
   /** A tall transparent child, holding a small clickable one when the surroundings ask for it. */
@@ -555,6 +646,18 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
   companion object {
     const val SEED = 533
 
+    const val LARGE_INSET = 30f
+
+    /** Compose's minimum touch target side, in px at density 1. */
+    const val TOUCH_TARGET = 48f
+
+    /** The box a press is cancelled outside of: grown to the touch target on each short side. */
+    fun Rect.grownToTouchTarget(): Rect {
+      val x = maxOf(0f, (TOUCH_TARGET - width) / 2)
+      val y = maxOf(0f, (TOUCH_TARGET - height) / 2)
+      return Rect(left - x, top - y, right + x, bottom + y)
+    }
+
     const val MOVE_STEPS = 3
     const val MOVE_STEP = 40f
 
@@ -573,7 +676,8 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     /** What a 10.4 px padding insets at most and at least, whichever way it is rounded. */
     const val NARROWEST_INSET = 11
     const val WIDEST_INSET = 10
-    const val ATTEMPTS = 200
+    const val ATTEMPTS = 3_000
+    const val CUT_OFF_SCENES = 150
     const val MIN_CLICKS = 2
     const val MAX_CLICKS = 3
 

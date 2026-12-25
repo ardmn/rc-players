@@ -131,13 +131,16 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     report("S7", failures, scenes.size)
   }
 
-  /** Only the part of S8 the spec alone states: one CLICK runs once inside its box, else never. */
+  /**
+   * Only the part of S8 the spec alone states: one CLICK runs once inside its component, else
+   * never.
+   */
   @Test
   fun aComponentWithOneClickRunsItOnceInsideItsBoxAndNotOutside() {
     val failures = mutableListOf<String>()
     val random = Random(SEED)
     val scenes =
-      List(ONE_CLICK_SCENES * scale) { index ->
+      (0 until ONE_CLICK_SCENES * scale).mapNotNull { index ->
         val drawn =
           requireNotNull(
             scene(
@@ -153,13 +156,15 @@ class RcClickSpaceTest : RcClickSpaceModel() {
           ) {
             "no scene $index"
           }
-        drawn.copy(clicks = 1, pointBox = 0)
+        // With fewer clicks a fractional padding may stand elsewhere.
+        drawn.copy(clicks = 1, pointBox = 0).takeIf { it.isValid }
       }
     playing {
       for (scene in scenes) {
         val down = scene.downPoint()
-        val expected =
-          if (scene.clickBoxes().single().holds(down)) hostActions(handler(0, 0)) else emptyList()
+        // A component under 48 px also takes a press inside its touch target (S2).
+        val taken = scene.componentBox().grownToTouchTarget().holds(down)
+        val expected = if (taken) hostActions(handler(0, 0)) else emptyList()
         val actual = press(scene, firstOnly = false).filter { it.id() != TOUCH_HANDLER }
         if (actual != expected) {
           failures += "$scene at $down expected=${expected.ids()} actual=${actual.ids()}"
@@ -223,15 +228,15 @@ class RcClickSpaceTest : RcClickSpaceModel() {
 
   private fun Player.check(scene: Scene): Failure? {
     // Nested clicks are never laid out flat, so neither is the reference, unless the component
-    // leaves the flat layout during the press: then the reference leaves it too.
-    val reference = press(scene, firstOnly = true, flatten = scene.leavesFlatLayout)
+    // leaves or enters the flat layout during the press: then the reference does too.
+    val reference = press(scene, firstOnly = true, flatten = scene.changesFlatLayout)
     // Whether the first finger's press survives the change is asked of that finger alone.
     val alone =
       if (scene.gesture.secondFinger && scene.change != Change.NONE)
         press(
           scene.copy(gesture = Gesture.TAP),
           firstOnly = true,
-          flatten = scene.leavesFlatLayout,
+          flatten = scene.changesFlatLayout,
         )
       else null
     val expected = expected(scene, reference, alone)
@@ -258,24 +263,30 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     reference: List<RcPlayerEvent>,
     alone: List<RcPlayerEvent>?,
   ): List<RcPlayerEvent> {
-    val replaced = scene.change.replacesDocument
     val moved = scene.change == Change.BOX_MOVES
-    val kept = if (scene.change == Change.THREE_CLICKS_TO_TWO) scene.clicks - 1 else scene.clicks
     return reference.flatMap { event ->
       val actionId = event.id() % REPLACED
       val component = actionId / HANDLERS
       if (actionId != handler(component, 0)) return@flatMap listOf(event)
-      val firstSurvives = !replaced && alone?.any { it.id() % REPLACED == actionId } != false
+      val firstSurvives = alone?.any { it.id() % REPLACED == actionId } != false
       val press = pressOn(scene, component, firstSurvives)
-      // A replaced component's earlier press runs nothing; a later finger's new actions stay.
-      if (replaced && (press.downBeforeChange || event.id() == actionId)) return@flatMap emptyList()
-      // A finger landing after the change chooses in the moved layout.
-      val chosen = scene.chosenClick(press.path.first(), kept, moved && !press.downBeforeChange)
-      // Later moves are judged against the box where it is now (S4).
-      val box = scene.clickBoxes(moved = moved)[chosen]
+      // A finger landing after the change chooses in the new document and the moved layout.
+      val chosen =
+        if (press.downBeforeChange) {
+          scene.chosenClick(press.path.first(), scene.clicksAtDown)
+        } else {
+          scene.chosenClick(press.path.first(), scene.clicksAfterChange, moved)
+        }
+      // The press keeps its click by index; a document without that index runs nothing (S5).
+      if (chosen >= scene.clicksAfterChange) return@flatMap emptyList()
+      // Later moves are judged against the box where it is now (S4), grown to the touch target
+      // (S3).
+      val box = scene.ownClickBoxes(moved = moved)[chosen].grownToTouchTarget()
       val componentBox = scene.componentBox(moved = moved)
-      val left = chosen > 0 && press.path.drop(1).any { !box.holds(it.inside(componentBox)) }
-      val newIds = if (scene.change == Change.THREE_CLICKS_TO_TWO) 0 else event.id() - actionId
+      // A move of 0 px is rest.
+      val moves = press.path.zipWithNext().filter { (from, to) -> from != to }.map { it.second }
+      val left = chosen > 0 && moves.any { !box.holds(it.inside(componentBox)) }
+      val newIds = if (scene.change.replacesAction(chosen, scene.clicks)) REPLACED else 0
       if (left) emptyList() else hostActions(handler(component, chosen) + newIds)
     }
   }
@@ -292,8 +303,12 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     val second = scene.secondPoint() - origin
     val secondPresses =
       scene.gesture.secondFinger &&
-        !(firstSurvives && scene.componentBox().holds(first.first())) &&
-        scene.componentBox(moved = scene.change == Change.BOX_MOVES).holds(second)
+        // A component under 48 px takes a finger in its touch target too.
+        !(firstSurvives && scene.componentBox().grownToTouchTarget().holds(first.first())) &&
+        scene
+          .componentBox(moved = scene.change == Change.BOX_MOVES)
+          .grownToTouchTarget()
+          .holds(second)
     if (!secondPresses) return Press(downBeforeChange = true, first)
     val path = listOfNotNull(second, secondTarget(scene)?.minus(origin))
     return Press(downBeforeChange = false, path)
@@ -302,9 +317,7 @@ class RcClickSpaceTest : RcClickSpaceModel() {
   /** Where the second finger moves to, in the scene, if it moves. */
   private fun secondTarget(scene: Scene): Offset? {
     if (!scene.gesture.secondMoves) return null
-    val chosen = scene.clickBoxes()[scene.chosenClick(scene.downPoint())]
-    val right = scene.originOf(scene.pressed).x + chosen.right + LEAVE_DISTANCE
-    return Offset(right, scene.secondPoint().y)
+    return Offset(scene.originOf(scene.pressed).x + scene.leavingX(), scene.secondPoint().y)
   }
 
   /** A click without a point: every click where the first alone ran. */
@@ -317,11 +330,13 @@ class RcClickSpaceTest : RcClickSpaceModel() {
 
   private fun firstFingerPath(scene: Scene): List<Offset> {
     val down = scene.downPoint()
-    val box = scene.clickBoxes()[scene.chosenClick(down)]
+    val away = Offset(scene.leavingX(), down.y)
     return when (scene.gesture) {
-      Gesture.LEAVE -> listOf(down, Offset(box.right + LEAVE_DISTANCE, down.y))
-      Gesture.LEAVE_AND_RETURN -> listOf(down, Offset(box.right + LEAVE_DISTANCE, down.y), down)
+      Gesture.LEAVE,
+      Gesture.LEAVE_INSIDE_TOUCH_TARGET -> listOf(down, away)
+      Gesture.LEAVE_AND_RETURN -> listOf(down, away, down)
       Gesture.DRIFT -> listOf(down, down + Offset(1f, 0f))
+      Gesture.LEAVE_TO_CUT_OFF -> listOfNotNull(down, scene.cutOffPoint())
       else -> listOf(down)
     }
   }
@@ -601,6 +616,24 @@ class RcClickSpaceTest : RcClickSpaceModel() {
         }
         .toSet()
     println("modifier positions ${positions.size}")
+    // The leaving point stays on the component, so the grown box alone decides.
+    val smallInner = scenes.filter { scene ->
+      val chosen = scene.chosenClick(scene.downPoint(), scene.clicksAtDown)
+      val box = scene.clickBoxes()[chosen]
+      chosen > 0 &&
+        minOf(box.width, box.height) < TOUCH_TARGET &&
+        scene.leavingX() < scene.componentBox().right
+    }
+    val leaving = smallInner.groupingBy { it.gesture }.eachCount()
+    val cutOff = scenes.count { it.gesture == Gesture.LEAVE_TO_CUT_OFF }
+    println("leaves to a cut-off part of the inner box: $cutOff")
+    assertTrue(cutOff > 0, "no press leaves for a cut-off part of its inner box")
+    println("presses of an inner box under 48 px: ${smallInner.size} $leaving")
+    assertTrue((leaving[Gesture.LEAVE] ?: 0) > 0, "no small box left past its touch target")
+    assertTrue(
+      (leaving[Gesture.LEAVE_INSIDE_TOUCH_TARGET] ?: 0) > 0,
+      "no small box left inside its touch target",
+    )
     val flattened = scenes.filter {
       it.flatten && it.change != Change.BOX_MOVES && it.change != Change.HIDDEN
     }
@@ -639,7 +672,6 @@ class RcClickSpaceTest : RcClickSpaceModel() {
 
     const val FIRST_FINGER = 0
     const val SECOND_FINGER = 1
-    const val LEAVE_DISTANCE = 2f
     const val RIPPLE_MILLIS = 100L
     const val VISIBLE = 1
     const val INVISIBLE = 2

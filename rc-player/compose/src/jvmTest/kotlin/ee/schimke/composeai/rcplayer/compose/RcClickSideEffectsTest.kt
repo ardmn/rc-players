@@ -286,7 +286,7 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aPressHeldWhileTheDocumentIsReplacedRunsNothing() {
+  fun aPressHeldWhileTheDocumentIsReplacedRunsItsClicksNewAction() {
     var shown by mutableStateOf(document(listOf(TWO_CLICK_CHAIN)))
     val replacement =
       document(listOf(listOf(click(THIRD_HANDLER), padding(WIDE_INSET), click(FOURTH_HANDLER))))
@@ -298,7 +298,7 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
       release()
       settle()
 
-      assertEquals(hostActions(), events)
+      assertEquals(hostActions(FOURTH_HANDLER), events)
     }
   }
 

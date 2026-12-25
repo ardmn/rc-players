@@ -275,6 +275,18 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
+  fun aTapRunsNoLongClickOfARowWithADirectChildWhenFlattened() {
+    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
+
+    val events =
+      playDocument(withDirectChild(row, listOf(long(FIRST_HANDLER))), flatten = true) {
+        tap(BOX_CENTER)
+      }
+
+    assertEquals(hostActions(), events)
+  }
+
+  @Test
   fun aSecondFingerDoesNotChangeTheChosenClick() {
     val chain = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
     val gestures =

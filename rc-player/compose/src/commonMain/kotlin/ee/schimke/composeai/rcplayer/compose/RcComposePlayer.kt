@@ -5965,14 +5965,17 @@ internal fun RcLayoutModifiers.withoutDimensions(): RcLayoutModifiers {
 internal fun RcLayoutModifiers.removingOrdered(
   predicate: (RcOperation) -> Boolean,
 ): RcLayoutModifiers {
-  fun moved(position: Int) = position - ordered.take(position).count(predicate)
-  val handler = pressHandlerPosition
+  val droppedBefore =
+    ordered.runningFold(0) { dropped, operation ->
+      if (predicate(operation)) dropped + 1 else dropped
+    }
+  fun moved(position: Int) = position - droppedBefore[position]
   // The deprecated `scrollPosition` is the last of `scrollPositions`, so it moves with them.
   return copy(
     ordered = ordered.filterNot(predicate),
     scrolls = scrolls,
     scrollPositions = scrollPositions.map(::moved),
-    pressHandlerPosition = handler?.minus(ordered.take(handler).count(predicate)),
+    pressHandlerPosition = pressHandlerPosition?.let(::moved),
     clicks =
       clicks.map {
         RcClickActionBlock(children = it.children, type = it.type, position = moved(it.position))

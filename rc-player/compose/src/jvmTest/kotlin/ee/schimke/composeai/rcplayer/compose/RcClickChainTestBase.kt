@@ -1,10 +1,5 @@
 package ee.schimke.composeai.rcplayer.compose
 
-/**
- * Shared set-up of the click-chain specs: one [BOX_SIDE] box per component carrying a chain of
- * click, multi-click and layout modifiers, played with touch input on Compose's test clock (event
- * time follows [SkikoComposeUiTest.mainClock]).
- */
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
@@ -40,6 +35,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.assertTrue
 
+/**
+ * Shared set-up of the click-chain specs: one [BOX_SIDE] box per component carrying a chain of
+ * click, multi-click and layout modifiers, played with touch input on Compose's test clock (event
+ * time follows [SkikoComposeUiTest.mainClock]).
+ */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 abstract class RcClickChainTestBase {
 
