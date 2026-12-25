@@ -1618,7 +1618,9 @@
 
     /// The condition is the button's, not its label's: the column's other view keeps the gap.
     @available(macOS 13.0, *)
-    @Test func aColumnEndingInAButtonShownWhilePlayingKeepsItsGaps() throws {
+    @Test(arguments: [false, true])
+    func aColumnEndingInAButtonShownWhilePlayingKeepsItsGaps(drawsLabel: Bool) throws {
+      let side = RemoteFloat(SpacingMember.side)
       let member = VStack {
         SpacingPalette.square(2)
         Button(action: {}, label: { SpacingPalette.square(3) }).buttonStyle(.plain)
@@ -1627,8 +1629,17 @@
       let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
         RemoteVStack {
           Palette.remoteSquare(2)
-          RemoteButton(action: .host(id: 1)) { Palette.remoteSquare(3) }
-            .visible(if: RemoteBool(RemoteVariable("isShown", default: true)))
+          RemoteButton(action: .host(id: 1)) {
+            if drawsLabel {
+              RemoteCanvas { context, size in
+                context.fill(.rect(size.bounds), with: .hex(Palette.rgb(3)))
+              }
+              .frame(width: side, height: side)
+            } else {
+              Palette.remoteSquare(3)
+            }
+          }
+          .visible(if: RemoteBool(RemoteVariable("isShown", default: true)))
         }
       }
 
