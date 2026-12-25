@@ -1062,6 +1062,14 @@ export class GraphicsLayerModifier extends Operation {
     }
 
     write(_buffer: WireBuffer): void { /* stub */ }
+    // LOCAL (rc-players): the values are read at paint; listening tells the document whether a clock
+    // or an animation is on show here.
+    registerListening(context: RemoteContext): void {
+        for (const { bits } of this.mAttributes.values()) {
+            if (bits !== null && isNaNBits(bits)) context.listensTo(idFromBits(bits), this);
+        }
+    }
+    updateVariables(_context: RemoteContext): void { /* evaluate() reads them at paint */ }
     apply(_context: RemoteContext): void { /* painted by LayoutComponent */ }
 
     deepToString(indent: string): string {

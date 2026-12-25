@@ -350,7 +350,7 @@ jobs:
               web=false
             else
               if ! grep -qvE \
-                '^(scripts/(wasm-smoke|rc-input-message)/|samples/web-compare/|rc-player/(compose|three-d|wasm)/src/wasmJs(Main|Test)/)' \
+                '^(scripts/(wasm-smoke|rc-input-message|prepared-card)/|samples/web-compare/|rc-player/(compose|three-d|wasm)/src/wasmJs(Main|Test)/)' \
                 <<< "$relevant"; then
                 players=false
               fi
@@ -714,12 +714,12 @@ jobs:
       # libraries it needs, and the extra packages (mostly CJK and fallback fonts, plus Xvfb) came
       # from the Ubuntu mirror, which at times served them at under 100 kB/s and cost this step
       # 5-8 minutes instead of ~30 s.
-      - name: Test browser input values, nested identities and clipped hit testing
+      - name: Test browser inputs and prepared cards
         run: |
           npm --prefix scripts/wasm-smoke ci
           (cd scripts/wasm-smoke && npx playwright install chromium)
           third_party/remote-compose-player/node_modules/.bin/esbuild third_party/remote-compose-player/src/input.browser-harness.ts --bundle --format=iife --global-name=InputTest --outfile=/tmp/rc-input-harness.js
-          PLAYWRIGHT_MODULE="$PWD/scripts/wasm-smoke/node_modules/playwright/index.mjs" RC_INPUT_HARNESS_JS=/tmp/rc-input-harness.js node --test scripts/rc-input-message/input.browser.test.mjs
+          PLAYWRIGHT_MODULE="$PWD/scripts/wasm-smoke/node_modules/playwright/index.mjs" RC_INPUT_HARNESS_JS=/tmp/rc-input-harness.js node --test scripts/rc-input-message/input.browser.test.mjs scripts/prepared-card/prepared-card.browser.test.mjs
 
       # The wasm browser suites and the ABI gate, which until the macOS lane started skipping
       # non-Apple PRs ran only there. Both work on Linux: wasmJs tests drive the runner's headless

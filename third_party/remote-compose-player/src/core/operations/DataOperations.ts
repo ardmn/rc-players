@@ -68,6 +68,14 @@ export class BitmapData extends Operation {
 
     getWidth(): number { return this.mWidth; }
     getHeight(): number { return this.mHeight; }
+    /** LOCAL (rc-players): the size of the picture a host supplied for a URL bitmap, for layout. */
+    setSize(width: number, height: number): void { this.mWidth = width; this.mHeight = height; }
+
+    /** LOCAL (rc-players): whether the bytes are a GIF, which can be animated. */
+    isGif(): boolean {
+        const b = this.mBitmap;
+        return b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38;
+    }
 
     update(other: BitmapData): void {
         this.mEncoding = other.mEncoding; this.mType = other.mType;

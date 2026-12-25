@@ -361,6 +361,28 @@ player.repaint();
 - **`RcdPlayer.holdFrames()`** (`src/web/main.ts`). A host that loads a document, sizes it and sets
   its values drew once per step. Held, it draws once, with the layout settled, on release.
 
+- **`prepareDocument()`: one parsed document that draws many cards** (`src/web/PreparedDocument.ts`,
+  with `settle.ts` and `theme.ts` split out of `main.ts` and `writeNamed` out of `HostApi.ts`).
+  Guarded by `scripts/prepared-card/prepared-card.browser.test.mjs`.
+
+- **Animated float expressions take their target when animation is off** (`FloatExpression.apply`):
+  cards drawn from one prepared document showed values on the way from the card before. Guarded by
+  `src/measured-size.test.ts`.
+- **A GIF's decoder is waited for** (`src/web/CanvasPaintContext.ts`, `loadBitmap`) with its still:
+  nothing repainted when it was ready after the first frame. Guarded by `scripts/prepared-card`.
+- **Text ignores the page's direction** (`src/web/CanvasPaintContext.ts`, `setFont` and
+  `measureTextCached`), as Android's Paint does by default. On a right-to-left page lines were drawn
+  to the left of their place. Metrics, shared by the players of a page, are always taken from the alphabetic baseline.
+  Guarded by `scripts/prepared-card`.
+- **`ANIMATION_TIME` draws frames** (`src/core/CoreDocument.ts`, `GraphicsLayerModifier.registerListening`,
+  `src/web/onScreen.ts`). Only the clock variables asked for another frame, so a pulsing badge stood
+  still. A document now draws every frame while something on show reads `ANIMATION_TIME`. Frames that
+  are only for time passing wait while the canvas is scrolled off screen. Guarded by the same test.
+
+- **Pictures for URL bitmaps** (`RcdPlayer.setBitmaps`, `src/web/CanvasPaintContext.ts`,
+  `BitmapData.setSize`). The player fetches no URL, so such a bitmap drew nothing. A host can now hand
+  the pictures over by URL. Without any, the player does what it did before.
+
 - **Text metrics shared by the page** (`src/web/CanvasPaintContext.ts`, `src/web/WebFonts.ts`). Keyed
   by font and text rather than read back from `ctx.font`, and dropped when a font face arrives.
 

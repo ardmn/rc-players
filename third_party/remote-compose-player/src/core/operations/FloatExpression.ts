@@ -112,7 +112,13 @@ export class FloatExpression extends Operation implements VariableSupport {
             this.mLastChange = t;
         }
 
-        if (this.mFloatAnimation) {
+        if (!context.isAnimationEnabled() && (this.mFloatAnimation || this.mSpring)) {
+            // LOCAL (rc-players): with animation off the value is where it would end, so a card
+            // drawn from a shared document does not start from the card drawn before it.
+            const target = this.evaluate(context);
+            this.mLastCalculatedValue = this.mLastAnimatedValue = target;
+            context.loadFloat(this.mId, target);
+        } else if (this.mFloatAnimation) {
             // Animated expression
             if (Number.isNaN(this.mLastCalculatedValue)) {
                 this.mLastCalculatedValue = this.evaluate(context);
