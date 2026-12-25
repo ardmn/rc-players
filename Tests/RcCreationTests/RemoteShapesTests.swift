@@ -581,24 +581,30 @@ import Testing
   @Test(arguments: [true, false])
   func theMigrationNotesFormsCompileAndClip(isRound: Bool) throws {
     let stored = RemoteRoundedRectangle(cornerRadius: 8)
-    let chosen = RemoteRoundedRectangle(cornerRadius: isRound ? 8 : 0)
+    @RemoteViewBuilder func chosen() -> some RemoteView {
+      if isRound {
+        Self.red.clipShape(.roundedRectangle(cornerRadius: 8))
+      } else {
+        Self.red.clipShape(.rectangle)
+      }
+    }
     func card(_ corners: RemoteUnevenRoundedRectangle) -> some RemoteView {
       Self.red.clipShape(corners)
     }
     let document = Self.document {
       RemoteVStack {
         Self.red.clipShape(stored)
-        Self.red.clipShape(chosen)
+        chosen()
         card(.roundedCorners(topLeading: 1, topTrailing: 2, bottomLeading: 3, bottomTrailing: 4))
       }
     }
-    let radius: Float = isRound ? 8 : 0
+    let chosenClip: Clip = isRound ? .rounded([8, 8, 8, 8]) : .rectangle
 
     let operations = try Self.operations(document)
 
     #expect(
       Self.clips(operations) == [
-        .rounded([8, 8, 8, 8]), .rounded([radius, radius, radius, radius]), Self.unevenClip,
+        .rounded([8, 8, 8, 8]), chosenClip, Self.unevenClip,
       ])
   }
 

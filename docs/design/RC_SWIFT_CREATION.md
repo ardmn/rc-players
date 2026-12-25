@@ -120,13 +120,32 @@ name.
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
+What differs from SwiftUI's shapes today:
+
+- A padding on a filled shape is ignored by the AppKit player.
+- A `.frame` around a `.frame` stretches the shape to the outer one.
+- Two shapes without a frame do not share a stack.
+- A filled or background rounded rectangle whose radius is over half its shorter side has
+  elliptical corners on the Apple players.
+- `background(_:in:)` takes no capsule or circle yet.
+
 ## Moving from the `RemoteShape` enum
 
 `RemoteShape` is now a protocol, as SwiftUI's `Shape`. `.background(color, in: .roundedRectangle(…))`
 and `.clipShape(…)` read as before; code that named the enum changes:
 
 - A stored value is `RemoteRoundedRectangle(cornerRadius: 8)`, not `RemoteShape.roundedRectangle(…)`.
-- A choice between a rectangle and a rounded one is one radius: `cornerRadius: isRound ? 8 : 0`.
+- A choice between a rectangle and a rounded one is two branches. A radius of 0 in place of the
+  rectangle loses the clip on the UIKit player.
+
+  ```swift
+  if isRound {
+    content.clipShape(.roundedRectangle(cornerRadius: 8))
+  } else {
+    content.clipShape(.rectangle)
+  }
+  ```
+
 - A helper that takes corners takes `RemoteUnevenRoundedRectangle`.
 
 ## Decisions
