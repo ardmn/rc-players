@@ -11,9 +11,8 @@ import androidx.compose.remote.core.RemoteContext
 import androidx.compose.remote.core.SystemClock
 import androidx.compose.remote.core.operations.Theme
 import androidx.compose.remote.core.operations.paint.PaintBundle
-import androidx.compose.remote.core.operations.paint.PaintChanges
+import androidx.compose.remote.core.operations.paint.PaintChangeAdapter
 import java.io.ByteArrayInputStream
-import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -26,18 +25,36 @@ class RccreationDefaultColourTest {
   fun aLightThemePaintsTheLightColour() {
     val document = load(FIXTURE)
 
-    val painted = paintedRectangleColours(document, Theme.LIGHT)
+    val painted = paint(document, theme = Theme.LIGHT)
 
-    assertEquals(listOf(LIGHT_ARGB), painted)
+    assertEquals(listOf(LIGHT_ARGB), painted.colouredRectangle())
   }
 
   @Test
   fun aDarkThemePaintsTheDarkColour() {
     val document = load(FIXTURE)
 
-    val painted = paintedRectangleColours(document, Theme.DARK)
+    val painted = paint(document, theme = Theme.DARK)
 
-    assertEquals(listOf(DARK_ARGB), painted)
+    assertEquals(listOf(DARK_ARGB), painted.colouredRectangle())
+  }
+
+  @Test
+  fun aLightThemePaintsDefaultTextBlack() {
+    val document = load(FIXTURE)
+
+    val painted = paint(document, theme = Theme.LIGHT)
+
+    assertEquals(listOf(LABEL_LIGHT_ARGB), painted.textRunColours)
+  }
+
+  @Test
+  fun aDarkThemePaintsDefaultTextWhite() {
+    val document = load(FIXTURE)
+
+    val painted = paint(document, theme = Theme.DARK)
+
+    assertEquals(listOf(LABEL_DARK_ARGB), painted.textRunColours)
   }
 
   private fun load(resource: String): CoreDocument {
@@ -49,10 +66,10 @@ class RccreationDefaultColourTest {
     return document
   }
 
-  /** Paint colours, one for each rectangle of the fixture's rectangle size drawn in [theme]. */
-  private fun paintedRectangleColours(document: CoreDocument, theme: Int): List<Int> {
+  /** What AndroidX draws for [document] in [theme]. */
+  private fun paint(document: CoreDocument, theme: Int): PaintColourRecorder {
     val context = StateContext(RemoteComposeState())
-    val paint = RectangleColourRecorder(context)
+    val paint = PaintColourRecorder(context)
     context.mWidth = DOCUMENT_SIDE
     context.mHeight = DOCUMENT_SIDE
     context.setPaintContext(paint)
@@ -65,10 +82,14 @@ class RccreationDefaultColourTest {
 
     document.paint(context, theme)
 
-    return paint.rectangles
+    return paint
+  }
+
+  /** Paint colours, one for each drawn rectangle of the fixture's rectangle size. */
+  private fun PaintColourRecorder.colouredRectangle(): List<Int> =
+    rectangles
       .filter { it.width == RECTANGLE_WIDTH && it.height == RECTANGLE_HEIGHT }
       .map { it.argb }
-  }
 
   private companion object {
     const val FIXTURE = "/rccreation-default-colour.rc"
@@ -80,30 +101,39 @@ class RccreationDefaultColourTest {
     const val RECTANGLE_HEIGHT = 20f
     const val LIGHT_ARGB = 0xFF336699.toInt()
     const val DARK_ARGB = 0xFFFFCC00.toInt()
+    /** SwiftUI's label colour, which text takes by default. */
+    const val LABEL_LIGHT_ARGB = 0xFF000000.toInt()
+    const val LABEL_DARK_ARGB = 0xFFFFFFFF.toInt()
   }
 }
 
 private data class PaintedRectangle(val width: Float, val height: Float, val argb: Int)
 
-/** Records the paint colour of every `drawRect`; the other drawing calls do nothing. */
-private class RectangleColourRecorder(context: RemoteContext) : PaintContext(context) {
+/** `android.graphics.Paint`'s colour until a paint operation sets one. */
+private const val DEFAULT_PAINT_ARGB = 0xFF000000.toInt()
+
+/** Records the paint colour of every rectangle and text run; other drawing calls do nothing. */
+private class PaintColourRecorder(context: RemoteContext) : PaintContext(context) {
   val rectangles = mutableListOf<PaintedRectangle>()
-  private var colour = 0
+  val textRunColours = mutableListOf<Int>()
+  private var colour = DEFAULT_PAINT_ARGB
   private val savedColours = ArrayDeque<Int>()
 
-  // PaintBundle reports its contents only through PaintChanges; every change but colour is ignored.
+  // PaintBundle reports its contents only through PaintChanges; only the colour is followed.
   private val changes =
-    Proxy.newProxyInstance(
-      PaintChanges::class.java.classLoader,
-      arrayOf(PaintChanges::class.java),
-    ) { _, method, arguments ->
-      if (method.name == "setColor") colour = arguments[0] as Int
-      null
-    } as PaintChanges
+    object : PaintChangeAdapter() {
+      override fun setColor(color: Int) {
+        colour = color
+      }
+    }
 
   override fun applyPaint(mPaintData: PaintBundle) = mPaintData.applyPaintChange(this, changes)
 
-  override fun replacePaint(paintBundle: PaintBundle) = applyPaint(paintBundle)
+  /** As `AndroidPaintContext.replacePaint`: the paint is reset before the bundle applies. */
+  override fun replacePaint(paintBundle: PaintBundle) {
+    reset()
+    applyPaint(paintBundle)
+  }
 
   override fun savePaint() = savedColours.addLast(colour)
 
@@ -205,7 +235,9 @@ private class RectangleColourRecorder(context: RemoteContext) : PaintContext(con
     x: Float,
     y: Float,
     rtl: Boolean,
-  ) = Unit
+  ) {
+    textRunColours += colour
+  }
 
   override fun drawComplexText(computedTextLayout: RcPlatformServices.ComputedTextLayout?) = Unit
 
@@ -246,7 +278,9 @@ private class RectangleColourRecorder(context: RemoteContext) : PaintContext(con
     bottomEnd: Float,
   ) = Unit
 
-  override fun reset() = Unit
+  override fun reset() {
+    colour = DEFAULT_PAINT_ARGB
+  }
 
   override fun startGraphicsLayer(w: Int, h: Int) = Unit
 
