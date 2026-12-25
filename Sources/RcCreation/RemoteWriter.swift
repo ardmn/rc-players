@@ -609,12 +609,19 @@ package final class RemoteWriter {
       return try write(label)
     }
     let bodyIndex = body.count
-    let buttonModifiers = parents[stack].buttonModifiers
+    let (spacesAutomatically, buttonModifiers) = (
+      parents[stack].spacesAutomatically, parents[stack].buttonModifiers
+    )
+    let button = RemoteSpacingEdges.spacingEdges(
+      of: .leaf, childEdges: [], modifiedBy: childModifiers(pendingModifiers))
+    // A gap box between the label's own views would stay when the button is gone.
+    if button.leading.contains(.absent) { parents[stack].spacesAutomatically = false }
     var labelEdges: [RemoteSpacingEdges] = []
     swap(&parents[stack].childEdges, &labelEdges)
     parents[stack].buttonModifiers = pendingModifiers.count
     try write(label)
     swap(&parents[stack].childEdges, &labelEdges)
+    parents[stack].spacesAutomatically = spacesAutomatically
     parents[stack].buttonModifiers = buttonModifiers
 
     try addChild(

@@ -896,7 +896,7 @@
     }
   }
 
-  /// A button's label alone, as SwiftUI's plain style draws it.
+  /// A style of the author's own that draws the button's label alone.
   struct RemoteLabelOnly: RemoteButtonStyle {
     func makeBody(configuration: Configuration) -> some RemoteView { configuration.label }
   }
