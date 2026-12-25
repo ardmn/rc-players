@@ -91,8 +91,9 @@
   private let bodySize: Float = 17
   private let largeTitleSize: Float = 34
 
-  /// The weights a host's change goes from and to.
-  private let weightChange: (before: Float, after: Float) = (400, 600)
+  /// The weights a change in place goes from and to.
+  private let regularWeight: Float = 400
+  private let semiboldWeight: Float = 600
 
   /// A size and slant every weight is drawn in.
   struct FontWeightTextStyle: Sendable, CustomTestStringConvertible {
@@ -241,17 +242,17 @@
         let style = FontWeightTextStyle(size: bodySize, italic: false)
         let view = try NativeAppKitWindowController.makeView(
           data: WeightDocument.dataWithPlayerWidthAsWeight(style: style))
-        layOut(view, width: CGFloat(weightChange.before))
+        layOut(view, width: CGFloat(regularWeight))
         let shown = try label(at: 0, in: view)
         try #require(
           try drawnFace(at: 0, in: view)
-            == Face.system(size: CGFloat(style.size), cssWeight: weightChange.before, italic: false)
+            == Face.system(size: CGFloat(style.size), cssWeight: regularWeight, italic: false)
         )
 
-        layOut(view, width: CGFloat(weightChange.after))
+        layOut(view, width: CGFloat(semiboldWeight))
 
         let expected = try Face.system(
-          size: CGFloat(style.size), cssWeight: weightChange.after, italic: false)
+          size: CGFloat(style.size), cssWeight: semiboldWeight, italic: false)
         #expect(try label(at: 0, in: view) === shown)
         #expect(try drawnFace(at: 0, in: view) == expected)
       }
@@ -288,10 +289,8 @@
       ]
     }
 
-    /// Every named weight, and four of the halves between names.
-    private let weightsDrawnInEachFamily: [Float] = [
-      100, 200, 300, 400, 450, 500, 550, 600, 700, 750, 800, 850, 900,
-    ]
+    private let namedCSSWeights: [Float] = [100, 200, 300, 400, 500, 600, 700, 800, 900]
+    private let halvesBetweenNames: [Float] = [450, 550, 750, 850]
 
     @MainActor @Suite(.serialized) struct FontWeightSpaceTests {
       /// Layout rounds a text's width up to a whole point.
@@ -335,7 +334,7 @@
       func aFamilyKeepsItsDesignAtEveryWeight(family: FontWeightFamily, italic: Bool) async throws {
         let style = FontWeightTextStyle(size: bodySize, italic: italic)
 
-        for weight in weightsDrawnInEachFamily {
+        for weight in namedCSSWeights + halvesBetweenNames {
           let view = try await openedPlayer(
             WeightDocument.data(weights: [weight], style: style, family: family.name))
 
@@ -355,21 +354,21 @@
       @Test func aHostThatChangesOnlyTheWeightChangesTheLabelsFontAndItsBoxsWidth() async throws {
         let style = FontWeightTextStyle(size: bodySize, italic: false)
         let view = try await openedPlayer(
-          WeightDocument.data(namedWeight: weightChange.before, style: style))
+          WeightDocument.data(namedWeight: regularWeight, style: style))
 
         #expect(
-          await view.submit(.float(weightChange.after), for: WeightDocument.weightName) == .accepted
+          await view.submit(.float(semiboldWeight), for: WeightDocument.weightName) == .accepted
         )
         try await waitUntil("the write is drawn", within: 120) { !view.isBusy }
         view.layoutIfNeeded()
 
         let expected = try Face.system(
-          size: CGFloat(style.size), cssWeight: weightChange.after, italic: false)
+          size: CGFloat(style.size), cssWeight: semiboldWeight, italic: false)
         #expect(try drawnFace(in: view) == expected)
 
         let font = UIFontMetrics.default.scaledFont(
           for: .systemFont(
-            ofSize: CGFloat(style.size), weight: try appleWeight(weightChange.after)))
+            ofSize: CGFloat(style.size), weight: try appleWeight(semiboldWeight)))
         // The document's letter spacing is zero, which the player states as an explicit kern.
         let textWidth = (WeightDocument.sample as NSString)
           .size(withAttributes: [.font: font, .kern: 0]).width
