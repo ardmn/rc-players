@@ -15,7 +15,7 @@
     static let colours: [UInt32] = levels.flatMap { red in
       levels.flatMap { green in
         levels.compactMap { blue in
-          red == green && green == blue ? nil : red << 16 | green << 8 | blue
+          red == green && green == blue ? nil : red << 16 | green << 8 | blue  // lint-ok: R13 0xRRGGBB
         }
       }
     }
@@ -138,7 +138,7 @@
 
     /// The palette colour of an opaque RGBA pixel read as a little-endian word.
     private static func paletteIndex(of pixel: UInt32, in palette: [[Int]]) -> Int? {
-      let channels = [0, 8, 16, 24].map { Int(pixel >> $0 & 0xFF) }  // lint-ok: R13 the RGBA bytes of a word
+      let channels = [0, 8, 16, 24].map { Int(pixel >> $0 & 0xFF) }  // lint-ok: R13 RGBA
       guard channels[3] == 0xFF else { return nil }  // lint-ok: R13 an opaque alpha byte
       return palette.firstIndex { expected in
         zip(expected, channels).allSatisfy { abs($0 - $1) <= channelTolerance }

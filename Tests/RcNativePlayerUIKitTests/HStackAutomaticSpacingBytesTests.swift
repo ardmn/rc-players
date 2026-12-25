@@ -6,53 +6,47 @@
   /// The rows the automatic spacing must leave as they were, compared as encoded bytes.
   @Suite struct HStackAutomaticSpacingBytesTests {
     // The recorded bytes hold these colours and this side: changing one needs a new recording.
-    private static let red: UInt32 = 0xFF0000  // lint-ok: R13 a named colour
-    private static let blue: UInt32 = 0x0000FF  // lint-ok: R13 a named colour
-    private static let side: RemoteFloat = 10  // lint-ok: R13 the recorded squares' side
+    private static let red: UInt32 = 0xFF0000
+    private static let blue: UInt32 = 0x0000FF
+    private static let side: RemoteFloat = 10
 
     /// Two squares encoded with each explicit spacing by the code before automatic spacing
     /// (8372f297d).
-    private static let recordedRows: [(spacing: Double, hex: String)] = [
+    private static let recordedRows: [(spacing: Double, base64: String)] = [
       (
         spacing: 0.0,
-        hex: """
-        00048c000100000001000000000000000300050004000000640006000400000014040700043f8000\
-        00c8ffffffffcbfffffffeffffffff000000010000000200000000c9fffffffdcafffffffcffffff\
-        ff000000010000000410000000004120000043000000004120000037000000000000000000000000\
-        000000003f80000000000000000000003f80000000000000c9fffffffbd6d6cafffffffaffffffff\
-        00000001000000041000000000412000004300000000412000003700000000000000000000000000\
-        00000000000000000000003f8000003f80000000000000c9fffffff9d6d6d6d6d6
+        base64: """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAAAZAAGAAQAAAAUBAcABD+AAADI/////8v////+/////wAAAAEAAAACAAAA\
+        AMn////9yv////z/////AAAAAQAAAAQQAAAAAEEgAABDAAAAAEEgAAA3AAAAAAAAAAAAAAAAAAAAAD+AAAAAAAAA\
+        AAAAAD+AAAAAAAAAyf////vW1sr////6/////wAAAAEAAAAEEAAAAABBIAAAQwAAAABBIAAANwAAAAAAAAAAAAAA\
+        AAAAAAAAAAAAAAAAAD+AAAA/gAAAAAAAAMn////51tbW1tY=
         """
       ),
       (
         spacing: 6.0,
-        hex: """
-        00048c000100000001000000000000000300050004000000640006000400000014040700043f8000\
-        00c8ffffffffcbfffffffeffffffff000000010000000240c00000c9fffffffdcafffffffcffffff\
-        ff000000010000000410000000004120000043000000004120000037000000000000000000000000\
-        000000003f80000000000000000000003f80000000000000c9fffffffbd6d6cafffffffaffffffff\
-        00000001000000041000000000412000004300000000412000003700000000000000000000000000\
-        00000000000000000000003f8000003f80000000000000c9fffffff9d6d6d6d6d6
+        base64: """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAAAZAAGAAQAAAAUBAcABD+AAADI/////8v////+/////wAAAAEAAAACQMAA\
+        AMn////9yv////z/////AAAAAQAAAAQQAAAAAEEgAABDAAAAAEEgAAA3AAAAAAAAAAAAAAAAAAAAAD+AAAAAAAAA\
+        AAAAAD+AAAAAAAAAyf////vW1sr////6/////wAAAAEAAAAEEAAAAABBIAAAQwAAAABBIAAANwAAAAAAAAAAAAAA\
+        AAAAAAAAAAAAAAAAAD+AAAA/gAAAAAAAAMn////51tbW1tY=
         """
       ),
       (
         spacing: -4.0,
-        hex: """
-        00048c000100000001000000000000000300050004000000640006000400000014040700043f8000\
-        00c8ffffffffcbfffffffeffffffff0000000100000002c0800000c9fffffffdcafffffffcffffff\
-        ff000000010000000410000000004120000043000000004120000037000000000000000000000000\
-        000000003f80000000000000000000003f80000000000000c9fffffffbd6d6cafffffffaffffffff\
-        00000001000000041000000000412000004300000000412000003700000000000000000000000000\
-        00000000000000000000003f8000003f80000000000000c9fffffff9d6d6d6d6d6
+        base64: """
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAAAZAAGAAQAAAAUBAcABD+AAADI/////8v////+/////wAAAAEAAAACwIAA\
+        AMn////9yv////z/////AAAAAQAAAAQQAAAAAEEgAABDAAAAAEEgAAA3AAAAAAAAAAAAAAAAAAAAAD+AAAAAAAAA\
+        AAAAAD+AAAAAAAAAyf////vW1sr////6/////wAAAAEAAAAEEAAAAABBIAAAQwAAAABBIAAANwAAAAAAAAAAAAAA\
+        AAAAAAAAAAAAAAAAAD+AAAA/gAAAAAAAAMn////51tbW1tY=
         """
       ),
     ]
 
     @Test(arguments: recordedRows)
-    func explicitSpacingWritesTheSameBytesAsBefore(spacing: Double, hex: String) throws {
+    func explicitSpacingWritesTheSameBytesAsBefore(spacing: Double, base64: String) throws {
       let actual = try Self.encoded(RemoteHStack(spacing: spacing) { Self.twoSquares() })
 
-      #expect(actual == hex)
+      #expect(actual == base64)
     }
 
     @Test(arguments: [
@@ -85,7 +79,7 @@
 
     private static func encoded(_ view: some RemoteView) throws -> String {
       let document = RemoteDocument(width: 100, height: 20, displayScale: 1) { view }
-      return try document.encodedData().map { String(format: "%02x", $0) }.joined()
+      return try Data(document.encodedData()).base64EncodedString()
     }
   }
 #endif
