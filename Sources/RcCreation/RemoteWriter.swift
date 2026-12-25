@@ -594,7 +594,7 @@ package final class RemoteWriter {
     // Borders applied straight after get their own box inside the background's: AndroidX paints a
     // box's children over its modifiers, so around the background they would be covered.
     var borders: [RemoteModifierElement] = []
-    while case .border = pendingModifiers.last {
+    while case .border = pendingModifiers.last {  // lint-ok: R15 `last` is O(1)
       borders.insert(pendingModifiers.removeLast(), at: 0)
     }
     defer { pendingModifiers += borders }
