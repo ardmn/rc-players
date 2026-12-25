@@ -40,9 +40,11 @@
   struct PaintedShape: CustomStringConvertible {
     let bounds: CGRect
     let area: Double
+    /// How far its strongest pixel's colour stands out, out of 255: its opacity over white.
+    let peak: Int
 
     var description: String {
-      "\(bounds.minX),\(bounds.minY) \(bounds.width)x\(bounds.height) area \(area)"
+      "\(bounds.minX),\(bounds.minY) \(bounds.width)x\(bounds.height) area \(area) peak \(peak)"
     }
   }
 
@@ -91,7 +93,7 @@
             x: Double(columns.min) / scale, y: Double(rows.min) / scale,
             width: Double(columns.max - columns.min + 1) / scale,
             height: Double(rows.max - rows.min + 1) / scale),
-          area: Double(count) / (scale * scale))
+          area: Double(count) / (scale * scale), peak: peak)
       }
     }
 

@@ -12,6 +12,9 @@
     private static let fewestStrictScenes = 200
     nonisolated private static let smallestAreaTolerance = 10.0
     private static let printedMismatches = 5
+    /// Two renderers' rounding of one opacity, far under the step between two styles.
+    nonisolated private static let peakTolerance = 8
+    nonisolated private static let fewestPixelsAcross = 3.0
 
     @available(macOS 14, *)
     @Test func theModelMatchesSwiftUI() throws {
@@ -41,25 +44,55 @@
     @available(macOS 14, *)
     @Test func aGeneratedShapeCoversWhatSwiftUIsCovers() throws {
       var mismatches: [String] = []
+      var checked: [String: Int] = [:]
       for scene in Self.scenes() {
         let expected = try swiftUIShapePicture(scene.stage) { scene.swiftUI }
         let ours = try remoteShapePicture(scene.stage) { scene.remote }
 
-        let differences = Self.differences(ours, expected, scene)
+        let isMarkerPushedOut = ours[.blue] == nil && scene.canPushTheMarkerOut
+        let paints: [ShapePaint] = isMarkerPushedOut ? [.red] : ShapePaint.allCases
+        var strict = paints.flatMap { Self.paintDifferences(ours, expected, of: $0, scene) }
+        var excusable = Self.coverDifferences(ours, expected, of: .red, scene)
+        let marker = Self.coverDifferences(ours, expected, of: .blue, scene)
+        if let move = scene.markerMove {
+          excusable += marker
+          let colours = isMarkerPushedOut ? "the shape's colour, marker pushed out" : "colours"
+          checked["\(colours); \(move)", default: 0] += 1
+        } else {
+          strict += marker
+          checked[
+            scene.knownIssue == nil ? "everything" : "colours and marker", default: 0] += 1
+        }
         if let knownIssue = scene.knownIssue {
           // A thin elliptical end moves a pixel at some sizes only.
           withKnownIssue(
             "\(knownIssue): \(scene)", isIntermittent: knownIssue == Scene.thinEndIssue
           ) {
-            #expect(differences.isEmpty, "\(differences)")
+            #expect(excusable.isEmpty, "\(excusable)")
           }
-        } else if !differences.isEmpty {
-          mismatches.append("\(scene): \(differences)")
+        } else {
+          strict += excusable
         }
+        Self.recordSecondaryOpacity(ours, expected, scene)
+        if !strict.isEmpty { mismatches.append("\(scene): \(strict)") }
       }
 
+      print("Shape scenes by what is strict: \(checked)")
       let examples = mismatches.prefix(Self.printedMismatches).joined(separator: "\n")
       #expect(mismatches.isEmpty, "\(mismatches.count) scenes differ:\n\(examples)")
+    }
+
+    /// SwiftUI draws `.secondary` at half opacity here; ours is Apple's label opacity, 60 %.
+    private static func recordSecondaryOpacity(
+      _ ours: ShapePicture, _ expected: ShapePicture, _ scene: Scene
+    ) {
+      guard scene.source == .secondary, let expected = expected[.red], let ours = ours[.red],
+        hasAFullPixel(expected, scale: scene.scale)
+      else { return }
+
+      withKnownIssue("`.secondary` is 60 % where SwiftUI draws 50 %: \(scene)") {
+        #expect(abs(ours.peak - expected.peak) <= peakTolerance)
+      }
     }
 
     @Test func theSeedCoversEveryValueOfEveryAxis() {
@@ -87,31 +120,51 @@
       #expect(pairs.count == Shape.allCases.count * Parent.allCases.count, "\(pairs.sorted())")
     }
 
-    private static func differences(
-      _ ours: ShapePicture, _ expected: ShapePicture, _ scene: Scene
+    /// Whether SwiftUI's paint is there at all, at its opacity: no size or place explains that.
+    private static func paintDifferences(
+      _ ours: ShapePicture, _ expected: ShapePicture, of paint: ShapePaint, _ scene: Scene
     ) -> [String] {
-      var found: [String] = []
-      for paint in ShapePaint.allCases {
-        var box = ours[paint]?.bounds
-        var expectedBox = expected[paint]?.bounds
-        if scene.isPositionLeftOut {
-          box = box.map { CGRect(origin: .zero, size: $0.size) }
-          expectedBox = expectedBox.map { CGRect(origin: .zero, size: $0.size) }
-        }
-        let areaTolerance = areaTolerance(
-          expectedBox?.size ?? .zero, isEdgeInsideAPixel: scene.isEdgeInsideAPixel,
-          scale: scene.scale)
-        let area = ours[paint]?.area ?? 0
-        let expectedArea = expected[paint]?.area ?? 0
-        if !isSameBox(box, expectedBox, within: scene.stage.edgeTolerance)
-          || abs(area - expectedArea) > areaTolerance
-        {
-          found.append(
-            "\(paint) ours \(String(describing: ours[paint])), "
-              + "SwiftUI \(String(describing: expected[paint]))")
-        }
+      guard let expected = expected[paint] else { return [] }
+
+      // The secondary ratio is exact, so that no other opacity passes for it.
+      let isSecondary = paint == .red && scene.source == .secondary
+      let peak = isSecondary ? expected.peak * 6 / 5 : expected.peak  // lint-ok: 60 % over 50 %
+      if let ours = ours[paint],
+        !hasAFullPixel(expected, scale: scene.scale) || abs(ours.peak - peak) <= peakTolerance
+      {
+        return []
       }
-      return found
+      return ["\(paint) ours \(String(describing: ours[paint])), SwiftUI \(expected)"]
+    }
+
+    /// Under three pixels across, the strongest one shows the antialiasing and not the opacity.
+    private static func hasAFullPixel(_ painted: PaintedShape, scale: Double) -> Bool {
+      min(painted.bounds.width, painted.bounds.height) * scale >= fewestPixelsAcross
+    }
+
+    private static func coverDifferences(
+      _ ours: ShapePicture, _ expected: ShapePicture, of paint: ShapePaint, _ scene: Scene
+    ) -> [String] {
+      var box = ours[paint]?.bounds
+      var expectedBox = expected[paint]?.bounds
+      if scene.isPositionLeftOut {
+        box = box.map { CGRect(origin: .zero, size: $0.size) }
+        expectedBox = expectedBox.map { CGRect(origin: .zero, size: $0.size) }
+      }
+      let areaTolerance = areaTolerance(
+        expectedBox?.size ?? .zero, isEdgeInsideAPixel: scene.isEdgeInsideAPixel,
+        scale: scene.scale)
+      let area = ours[paint]?.area ?? 0
+      let expectedArea = expected[paint]?.area ?? 0
+      if isSameBox(box, expectedBox, within: scene.stage.edgeTolerance)
+        && abs(area - expectedArea) <= areaTolerance
+      {
+        return []
+      }
+      return [
+        "\(paint) ours \(String(describing: ours[paint])), "
+          + "SwiftUI \(String(describing: expected[paint]))"
+      ]
     }
 
     /// Adds one row of pixels along the longer side when an edge falls inside a pixel.
@@ -148,7 +201,7 @@
         + (0..<paddedSceneCount).map { _ in scene(padding: paddings) }
     }
 
-    /// SplitMix64, so that the seed names the same scenes on every run.
+    /// SplitMix64, as `RcCreationTests` has it: one test target cannot import another's sources.
     private struct SeededGenerator {
       var state: UInt64
 
@@ -283,6 +336,18 @@
           return "N2, a large radius draws an ellipse"
         }
         if shape == .roundedRectangle && isEllipticalEndThin { return Self.thinEndIssue }
+        return nil
+      }
+
+      /// A shape that takes a row's whole width leaves its marker no room on the stage.
+      var canPushTheMarkerOut: Bool { parent == .row && width == nil }
+
+      /// Why a known issue moves the row's marker too, if it does.
+      var markerMove: String? {
+        guard parent == .row else { return nil }
+        if padding > 0 { return "N1 resizes the row" }
+        if width == nil { return "an unshared width pushes the marker out" }
+        if shape == .circle && height == nil { return "a circle takes the row's whole height" }
         return nil
       }
 
