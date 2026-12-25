@@ -115,7 +115,10 @@ var targets: [Target] = [
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
   .testTarget(
     name: "RcCreationHostTests",
-    dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]  // lint-ok: target names
+    dependencies: [
+      "RcCreation", "RcCreationHost", "RcNativePlayerCore",  // lint-ok: target names
+      "RcWireOperations",  // lint-ok: a target name
+    ]
       + (coreOnly ? [] : ["RcNativePlayerUIKit"])),  // lint-ok: a target name
   .testTarget(
     name: "RcCreationAppleUITests",

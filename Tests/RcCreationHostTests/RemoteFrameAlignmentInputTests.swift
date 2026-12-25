@@ -60,12 +60,14 @@
       LivePlayer.Element(role: NSAccessibility.Role.button.rawValue, label: label, acts: true)
     }
 
-    // The player reads a merged button's text after its label, with or without a frame.
     @Test func f7ALabelAfterAFramedButtonNamesTheButton() throws {
       let found = try elements(of: deleteButton) { $0.accessibilityLabel("Remove") }
 
-      #expect(found.unaligned == [actingButton("Remove, Delete")])
+      #expect(found.unaligned.map(\.acts) == [true])
       #expect(found.aligned == found.unaligned)
+      withKnownIssue("The player adds a button's text to its label, with any frame or none") {
+        #expect(found.aligned == [actingButton("Remove")])
+      }
     }
 
     @Test func f7AValueAndARoleAfterAFramedButtonAreTheButtons() throws {
@@ -73,6 +75,7 @@
         $0.accessibilityValue("off").accessibilityRole(.toggle)
       }
 
+      #expect(found.aligned.map(\.value) == ["off"])
       #expect(found.unaligned.map(\.acts) == [true])
       #expect(found.aligned == found.unaligned)
     }
@@ -92,6 +95,36 @@
 
       #expect(found.unaligned.map(\.acts) == [true])
       #expect(found.aligned == [actingButton("Remove")])
+    }
+
+    /// What the view says before the frame, with the tap after it: one element, as with no box.
+    @Test func f7AValueAndARoleBeforeATappedFrameAreTheActingElements() throws {
+      let toggle = RemoteText("Sound").accessibilityValue("on").accessibilityRole(.toggle)
+
+      let found = try elements(of: toggle) { $0.onTapGesture(.host(id: 1)) }
+
+      #expect(found.aligned.map(\.acts) == [true])
+      #expect(found.aligned.map(\.value) == ["on"])
+      #expect(found.aligned.map(\.role) == found.unaligned.map(\.role))
+    }
+
+    @Test func f7ALabelBeforeATappedFrameIsReadOnce() throws {
+      let found = try elements(of: RemoteText("X").accessibilityLabel("Close")) {
+        $0.onTapGesture(.host(id: 1))
+      }
+
+      #expect(found.aligned == [actingButton("Close")])
+    }
+
+    /// Two taps are two elements: what stands before the frame stays with the inner one.
+    @Test func f7ALabelOfAViewWithItsOwnTapStaysOnItInATappedFrame() throws {
+      let inner = RemoteText("X").onTapGesture(.host(id: 1)).accessibilityLabel("Close")
+
+      let found = try elements(of: inner) {
+        $0.onTapGesture(.host(id: 2)).accessibilityLabel("Row")
+      }
+
+      #expect(found.aligned.contains { $0.label.contains("Close") && $0.acts })
     }
 
     @Test func f8ATapBeforeTheFrameDoesNotRunOnItsEmptyPart() throws {

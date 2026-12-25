@@ -107,6 +107,22 @@ import Testing
     #expect(minimumHeights.isEmpty)
   }
 
+  // A box around a spacer would not carry its share of the row.
+  @Test func aSpacerInTwoAlignedFramesIsWrittenAsInPlainOnes() throws {
+    let aligned = document {
+      RemoteHStack {
+        RemoteSpacer().frame(height: 10, alignment: .top).frame(height: 20, alignment: .top)
+      }
+    }
+    let plain = document {
+      RemoteHStack { RemoteSpacer().frame(height: 10).frame(height: 20) }
+    }
+
+    let written = try aligned.encodedData()
+
+    #expect(try written == plain.encodedData())
+  }
+
   @Test func theFramesBoxTakesTheViewsZIndex() throws {
     let framed = document {
       RemoteColor.red.zIndex(1).frame(width: 100, height: 60, alignment: .trailing)

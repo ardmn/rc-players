@@ -27,31 +27,38 @@ extension RemoteWriter {
     if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
     defer { pendingModifiers = saved }
 
-    // SwiftUI's frame is layout only, so what describes the view passes through the box, unless a
-    // tap outside the frame makes the box the element that acts.
+    // SwiftUI's frame is layout only, so what describes the view belongs to the element that acts:
+    // the box when only it has the tap, else the view.
     let outer = saved[..<index]
-    let boxActs = outer.contains { modifier in
+    let isTap = { (modifier: RemoteModifierElement) in
       if case .tap = modifier { true } else { false }
     }
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
       case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
-        !boxActs
+        true
       default: false
       }
     }
+    let boxActs = outer.contains(where: isTap)
+    let boxTakesInner = boxActs && !inner.contains(where: isTap)
     let fromInner = inner.compactMap { modifier in
       if case .zIndex = modifier {
         modifier
+      } else if describesView(modifier) {
+        boxTakesInner ? modifier : nil
       } else {
         RemoteComponentVisibility.onEnclosingFrame(modifier)
       }
     }
     pendingModifiers =
-      outer.filter { !describesView($0) } + [.frame(width: width, height: height)] + fromInner
+      outer.filter { boxActs || !describesView($0) } + [.frame(width: width, height: height)]
+      + fromInner
     try writeComponent(.boxLayout(box(at: alignment ?? .center)), kind: .wrapper) {
       () throws(RemoteEncodingError) in
-      pendingModifiers = outer.filter(describesView) + inner
+      pendingModifiers =
+        outer.filter { !boxActs && describesView($0) }
+        + inner.filter { !boxTakesInner || !describesView($0) }
       try inAlignedFrames(isImage: isImage, body)
     }
   }

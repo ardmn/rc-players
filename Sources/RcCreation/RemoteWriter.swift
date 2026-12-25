@@ -819,7 +819,7 @@ package final class RemoteWriter {
   func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
     guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
 
-    // SwiftUI has nothing to align in a spacer, and a box around it would not carry its weight.
+    // A box around a spacer would not carry its share of the stack.
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
     pendingModifiers = saved.map { modifier in
