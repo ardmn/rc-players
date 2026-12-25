@@ -112,9 +112,8 @@ struct HIGButton: RemoteView {
     }
     switch kind {
     case .borderless: return (accent, .clear)
-    // A tinted fill: the accent at 15%, or the theme's fill for an accent only known as the
-    // document plays.
-    case .bordered: return (accent, accent.opacity(0.15) ?? theme.tertiaryFill)
+    // A tinted fill: the accent at 15%.
+    case .bordered: return (accent, accent.opacity(0.15))
     case .borderedProminent: return (theme.onAccent, accent)
     }
   }

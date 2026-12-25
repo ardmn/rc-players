@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -23,7 +24,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Color
@@ -37,9 +37,8 @@ import org.jetbrains.skia.Surface
  * With `-Prc.canvasPathText.out=<dir>` it also writes the canvas's frame, the evidence under
  * `renders/rc-canvas-path-text/`.
  */
-class RcCanvasTextOnPathRenderTest {
-  @Test
-  fun textOnAPathInACanvasDraws() {
+val RcCanvasTextOnPathRenderTest by testSuite {
+  test("text on a path in a canvas draws") {
     val bare = inked(listOf(TEXT, PATH) + DRAWS)
     val canvas =
       inked(
@@ -59,62 +58,62 @@ class RcCanvasTextOnPathRenderTest {
     assertTrue(bare > 200, "the text draws in the document's stream: $bare pixels")
     assertTrue(canvas > bare / 2, "and in a canvas: $canvas pixels against $bare")
   }
+}
 
-  /** How many pixels [operations] ink in a 256px square. */
-  private fun inked(operations: List<RcOperation>, out: File? = null): Int {
-    val document = RcDocument(RcHeader(RcVersion(1, 1, 0)), operations)
-    val scene =
-      ImageComposeScene(256, 256, density = Density(2f)) {
-        RcComposePlayer(document, Modifier.fillMaxSize())
-      }
-    return try {
-      val bitmap = Bitmap().apply { allocN32Pixels(256, 256) }
-      val frame = scene.render(0L)
-      assertTrue(frame.readPixels(bitmap))
-      out
-        ?.apply { parentFile.mkdirs() }
-        ?.let { file ->
-          val surface = Surface.makeRasterN32Premul(256, 256)
-          surface.canvas.clear(Color.makeRGB(40, 40, 48))
-          surface.canvas.drawImage(frame, 0f, 0f)
-          file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
-        }
-      var count = 0
-      for (y in 0 until 256) for (x in 0 until 256) if (bitmap.getColor(x, y) ushr 24 != 0) count++
-      count
-    } finally {
-      scene.close()
+private fun f(value: Float) = RcFloatWord.literal(value)
+
+private fun command(id: Int) = RcFloatWord(0xff800000.toInt() or id)
+
+private val TEXT = RcTextData(42, "ORBITRON")
+
+private val PATH =
+  RcPathData(
+    70,
+    listOf(
+      command(RcPathCommands.MOVE),
+      f(24f),
+      f(200f),
+      command(RcPathCommands.CUBIC),
+      f(24f),
+      f(200f),
+      f(24f),
+      f(40f),
+      f(232f),
+      f(40f),
+      f(232f),
+      f(200f),
+    ),
+  )
+
+private val DRAWS =
+  listOf(
+    RcPaintData(listOf(1, f(22f).bits, 4, 0xffffffff.toInt())),
+    RcDrawTextOnPath(42, 70, f(30f), f(0f)),
+  )
+
+/** How many pixels [operations] ink in a 256px square. */
+private fun inked(operations: List<RcOperation>, out: File? = null): Int {
+  val document = RcDocument(RcHeader(RcVersion(1, 1, 0)), operations)
+  val scene =
+    ImageComposeScene(256, 256, density = Density(2f)) {
+      RcComposePlayer(document, Modifier.fillMaxSize())
     }
-  }
-
-  private companion object {
-    fun f(value: Float) = RcFloatWord.literal(value)
-
-    fun command(id: Int) = RcFloatWord(0xff800000.toInt() or id)
-
-    val TEXT = RcTextData(42, "ORBITRON")
-    val PATH =
-      RcPathData(
-        70,
-        listOf(
-          command(RcPathCommands.MOVE),
-          f(24f),
-          f(200f),
-          command(RcPathCommands.CUBIC),
-          f(24f),
-          f(200f),
-          f(24f),
-          f(40f),
-          f(232f),
-          f(40f),
-          f(232f),
-          f(200f),
-        ),
-      )
-    val DRAWS =
-      listOf(
-        RcPaintData(listOf(1, f(22f).bits, 4, 0xffffffff.toInt())),
-        RcDrawTextOnPath(42, 70, f(30f), f(0f)),
-      )
+  return try {
+    val bitmap = Bitmap().apply { allocN32Pixels(256, 256) }
+    val frame = scene.render(0L)
+    assertTrue(frame.readPixels(bitmap))
+    out
+      ?.apply { parentFile.mkdirs() }
+      ?.let { file ->
+        val surface = Surface.makeRasterN32Premul(256, 256)
+        surface.canvas.clear(Color.makeRGB(40, 40, 48))
+        surface.canvas.drawImage(frame, 0f, 0f)
+        file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+      }
+    var count = 0
+    for (y in 0 until 256) for (x in 0 until 256) if (bitmap.getColor(x, y) ushr 24 != 0) count++
+    count
+  } finally {
+    scene.close()
   }
 }

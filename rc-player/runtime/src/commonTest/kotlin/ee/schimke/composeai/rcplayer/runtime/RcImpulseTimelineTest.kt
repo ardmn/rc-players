@@ -1,11 +1,10 @@
 package ee.schimke.composeai.rcplayer.runtime
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcImpulseTimelineTest {
-  @Test
-  fun matchesAndroidXInitialProcessWaitingAndResetBranches() {
+val RcImpulseTimelineTest by testSuite {
+  test("matches AndroidX initial process waiting and reset branches") {
     val timeline = RcImpulseTimeline()
 
     assertEquals(RcImpulsePhase.WAITING, timeline.evaluate(0f, 1f, 2f))

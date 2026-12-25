@@ -11,6 +11,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
@@ -27,7 +28,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
@@ -40,10 +40,8 @@ import org.jetbrains.skia.Bitmap
  * that composes against it lays the label out with no room — then, a frame later, animates it open
  * over the default bounds spec. See [RcSettledLayout].
  */
-class RcFirstFrameSettleTest {
-
-  @Test
-  fun aWidthCappedByAComponentValueIsSettledOnTheFirstFrame() {
+val RcFirstFrameSettleTest by testSuite {
+  test("a width capped by a component value is settled on the first frame") {
     val scene =
       ImageComposeScene(width = 80, height = 40, density = Density(1f)) {
         RcComposePlayer(cappedByParentWidth())
@@ -65,8 +63,7 @@ class RcFirstFrameSettleTest {
    * player answered them before; it must neither crash a host that asks nor collapse to nothing
    * because the first answer came before anything was measured.
    */
-  @Test
-  fun aHostMeasuringIntrinsicsStillSeesTheDocument() {
+  test("a host measuring intrinsics still sees the document") {
     val scene =
       ImageComposeScene(width = 80, height = 40, density = Density(1f)) {
         Column(Modifier.width(IntrinsicSize.Max)) { RcComposePlayer(cappedByParentWidth()) }
@@ -84,8 +81,7 @@ class RcFirstFrameSettleTest {
    * padding narrows a filling component to 60, and the cap — half its published width — has to be
    * 30, not the 40 an unpadded probe would publish.
    */
-  @Test
-  fun hostPaddingShapesTheSettledWidth() {
+  test("host padding shapes the settled width") {
     val scene =
       ImageComposeScene(width = 80, height = 40, density = Density(1f)) {
         RcComposePlayer(
@@ -102,8 +98,7 @@ class RcFirstFrameSettleTest {
   }
 
   /** Parent data only reaches a direct child, so the host's modifier has to stay outermost. */
-  @Test
-  fun aWeightFromTheHostStillReachesTheRow() {
+  test("a weight from the host still reaches the row") {
     val scene =
       ImageComposeScene(width = 80, height = 40, density = Density(1f)) {
         Row(Modifier.fillMaxWidth()) {
@@ -120,77 +115,80 @@ class RcFirstFrameSettleTest {
       scene.close()
     }
   }
-
-  private fun org.jetbrains.skia.Image.greenPixels(): Int {
-    val image = this
-    val bitmap = Bitmap().apply { allocN32Pixels(image.width, image.height) }
-    check(image.readPixels(bitmap))
-    var count = 0
-    for (y in 0 until image.height) {
-      for (x in 0 until image.width) if (bitmap.getColor(x, y) == GREEN) count++
-    }
-    return count
-  }
-
-  private fun cappedByParentWidth(
-    parentWidth: RcWidthModifier = RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-    childWidth: Float = 60f,
-    capToHalf: Boolean = false,
-  ): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 40, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcBoxLayout(3, -1, 1, 4),
-        parentWidth,
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(30f)),
-        RcLayoutContent(4),
-        RcComponentValue(RcComponentValue.WIDTH, componentId = 4, valueId = PARENT_WIDTH),
-        RcFloatExpression(
-          HALF_PARENT_WIDTH,
-          listOf(reference(PARENT_WIDTH), RcFloatWord.literal(2f), FLOAT_DIV),
-          animation = null,
-        ),
-        RcBoxLayout(5, -1, 1, 4),
-        // The cap comes first: measure version 5 applies modifiers in order, and a cap after the
-        // exact width would be coerced into it.
-        RcWidthInModifier(
-          RcFloatWord.literal(-1f),
-          reference(if (capToHalf) HALF_PARENT_WIDTH else PARENT_WIDTH),
-        ),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(childWidth)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        RcBackgroundModifier(
-          flags = 0,
-          colorId = 0,
-          reserved1 = 0,
-          reserved2 = 0,
-          red = RcFloatWord.literal(0f),
-          green = RcFloatWord.literal(1f),
-          blue = RcFloatWord.literal(0f),
-          alpha = RcFloatWord.literal(1f),
-          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-        ),
-        RcLayoutContent(6),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-      ),
-    )
-
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private companion object {
-    const val GREEN = 0xff00ff00.toInt()
-    const val PARENT_WIDTH = 42
-    const val HALF_PARENT_WIDTH = 43
-    /** AndroidX's float `DIV` operator, NaN-encoded the way a document carries it. */
-    val FLOAT_DIV = RcFloatWord(0xff800000.toInt() or 0x310004)
-    const val FRAME_NANOS = 16_666_667L
-    val FILL = RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f))
-  }
 }
+
+private const val GREEN = 0xff00ff00.toInt()
+
+private const val PARENT_WIDTH = 42
+
+private const val HALF_PARENT_WIDTH = 43
+
+/** AndroidX's float `DIV` operator, NaN-encoded the way a document carries it. */
+private val FLOAT_DIV = RcFloatWord(0xff800000.toInt() or 0x310004)
+
+private const val FRAME_NANOS = 16_666_667L
+
+private val FILL = RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f))
+
+private fun org.jetbrains.skia.Image.greenPixels(): Int {
+  val image = this
+  val bitmap = Bitmap().apply { allocN32Pixels(image.width, image.height) }
+  check(image.readPixels(bitmap))
+  var count = 0
+  for (y in 0 until image.height) {
+    for (x in 0 until image.width) if (bitmap.getColor(x, y) == GREEN) count++
+  }
+  return count
+}
+
+private fun cappedByParentWidth(
+  parentWidth: RcWidthModifier = RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+  childWidth: Float = 60f,
+  capToHalf: Boolean = false,
+): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 40, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcBoxLayout(3, -1, 1, 4),
+      parentWidth,
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(30f)),
+      RcLayoutContent(4),
+      RcComponentValue(RcComponentValue.WIDTH, componentId = 4, valueId = PARENT_WIDTH),
+      RcFloatExpression(
+        HALF_PARENT_WIDTH,
+        listOf(reference(PARENT_WIDTH), RcFloatWord.literal(2f), FLOAT_DIV),
+        animation = null,
+      ),
+      RcBoxLayout(5, -1, 1, 4),
+      // The cap comes first: measure version 5 applies modifiers in order, and a cap after the
+      // exact width would be coerced into it.
+      RcWidthInModifier(
+        RcFloatWord.literal(-1f),
+        reference(if (capToHalf) HALF_PARENT_WIDTH else PARENT_WIDTH),
+      ),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(childWidth)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+      RcBackgroundModifier(
+        flags = 0,
+        colorId = 0,
+        reserved1 = 0,
+        reserved2 = 0,
+        red = RcFloatWord.literal(0f),
+        green = RcFloatWord.literal(1f),
+        blue = RcFloatWord.literal(0f),
+        alpha = RcFloatWord.literal(1f),
+        shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+      ),
+      RcLayoutContent(6),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+    ),
+  )
+
+private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)

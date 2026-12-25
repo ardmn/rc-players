@@ -3,11 +3,11 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
 import kotlin.random.Random
-import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
@@ -16,11 +16,8 @@ import kotlin.test.assertTrue
  * draw. A document that decodes and prepares has passed every check a host can make before it plays
  * it.
  */
-class RcCorruptDocumentDrawTest {
-  private val corpus = File("../../scripts/rc-catalog-corpus/corpus")
-
-  @Test
-  fun corruptDocumentsThatPrepareDrawWithoutFailingTheHost() {
+val RcCorruptDocumentDrawTest by testSuite {
+  test("corrupt documents that prepare draw without failing the host") {
     val originals = CORPUS_DOCUMENTS.map { name -> File(corpus, name).readBytes() }
     val random = Random(20261219)
     val failures = mutableListOf<Pair<String, Throwable>>()
@@ -61,20 +58,24 @@ class RcCorruptDocumentDrawTest {
     signatures.forEach { (k, v) -> println("  ${v.size}x $k (e.g. ${v.first().first})") }
     assertTrue(failures.isEmpty(), "${failures.size} of $drawn failed the host: ${signatures.keys}")
   }
-
-  private companion object {
-    val CORPUS_DOCUMENTS =
-      listOf(
-        "button-compact__ideal__outlined__compact.rc",
-        "stepper__ideal__icon__compact.rc",
-        "shape-materialshapes__ideal__soft-boom__compact.rc",
-        "levelindicator__ideal__low__225dp.rc",
-        "pageindicator-horizontal__ideal__many-pages__192dp.rc",
-        "iconbutton-tonal__ideal__large__compact.rc",
-      )
-    const val CORRUPTIONS_PER_DOCUMENT = 150
-    const val HEADER_BYTES = 16
-    const val SIZE = 240
-    const val NEXT_FRAME = 16_000_000L
-  }
 }
+
+private val CORPUS_DOCUMENTS =
+  listOf(
+    "button-compact__ideal__outlined__compact.rc",
+    "stepper__ideal__icon__compact.rc",
+    "shape-materialshapes__ideal__soft-boom__compact.rc",
+    "levelindicator__ideal__low__225dp.rc",
+    "pageindicator-horizontal__ideal__many-pages__192dp.rc",
+    "iconbutton-tonal__ideal__large__compact.rc",
+  )
+
+private const val CORRUPTIONS_PER_DOCUMENT = 150
+
+private const val HEADER_BYTES = 16
+
+private const val SIZE = 240
+
+private const val NEXT_FRAME = 16_000_000L
+
+private val corpus = File("../../scripts/rc-catalog-corpus/corpus")

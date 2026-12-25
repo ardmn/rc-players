@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rccreation.bridge
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.RemoteModifierData
@@ -35,7 +36,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -46,18 +46,9 @@ import kotlinx.coroutines.runBlocking
  * `RemoteComposeWriter` does, with the two exceptions its own notes give (`beginGlobal`, and the
  * kinds a player does not keep among a layout component's operations).
  */
-class DeclarationPlacementTest {
-  private fun written(block: RemoteDocumentWriter.() -> Unit): List<RcOperation> =
-    RcDocumentCodec.decode(RemoteDocumentWriter(200, 100).apply(block).encodeToByteArray())
-      .operations
-
-  private inline fun <reified T : RcOperation> List<RcOperation>.at(): Int = indexOfFirst {
-    it is T
-  }
-
+val DeclarationPlacementTest by testSuite {
   /** An expression and text made from it, asked for inside a box, are in the box. */
-  @Test
-  fun anExpressionAndItsTextAreWrittenInTheComponentThatAsksForThem() {
+  test("an expression and its text are written in the component that asks for them") {
     val operations = written {
       root {
         startBox(RemoteModifierData(), 1, 4)
@@ -75,8 +66,7 @@ class DeclarationPlacementTest {
   }
 
   /** Text made from a touch expression's value is written after it, in its canvas. */
-  @Test
-  fun textMadeFromATouchExpressionFollowsItInItsCanvas() {
+  test("text made from a touch expression follows it in its canvas") {
     val operations = written {
       root {
         startCanvas(RemoteModifierData())
@@ -91,8 +81,7 @@ class DeclarationPlacementTest {
   }
 
   /** As AndroidX's writer: the same expression asked for twice is declared twice. */
-  @Test
-  fun anExpressionIsDeclaredEachTimeItIsAskedFor() {
+  test("an expression is declared each time it is asked for") {
     lateinit var ids: List<Float>
     val operations = written {
       ids = List(2) { floatExpression(1f, 2f, AnimatedFloatExpression.ADD) }
@@ -107,8 +96,7 @@ class DeclarationPlacementTest {
   }
 
   /** A global section goes ahead of the root, in the order it was written, from wherever. */
-  @Test
-  fun aGlobalSectionGoesAheadOfTheRoot() {
+  test("a global section goes ahead of the root") {
     val operations = written {
       addText("before")
       root {
@@ -136,8 +124,7 @@ class DeclarationPlacementTest {
    * bitmaps and `ComponentData`) is written ahead of the root when it is declared in a layout, and
    * where it is declared in a canvas, whose drawing a player keeps whole.
    */
-  @Test
-  fun whatALayoutWouldDropIsWrittenAheadOfTheRootAndWhatACanvasKeepsStays() {
+  test("what a layout would drop is written ahead of the root and what a canvas keeps stays") {
     val operations = written {
       root {
         startBox(RemoteModifierData(), 1, 4)
@@ -161,8 +148,7 @@ class DeclarationPlacementTest {
    * an expression in the box gives is written after the expression, not ahead of the root, where it
    * would be worked out before the expression it reads.
    */
-  @Test
-  fun whatReadsAComponentsValueIsNotMovedAheadOfIt() {
+  test("what reads a components value is not moved ahead of it") {
     val operations = written {
       root {
         startBox(RemoteModifierData(), 1, 4)
@@ -183,8 +169,7 @@ class DeclarationPlacementTest {
   }
 
   /** A function is defined where it is made, whole. */
-  @Test
-  fun aFunctionIsDefinedWhereItIsMade() {
+  test("a function is defined where it is made") {
     val operations = written {
       root {
         startCanvas(RemoteModifierData())
@@ -206,8 +191,7 @@ class DeclarationPlacementTest {
    * naming the box, and AndroidX's `CoreDocument` resolves it to the box's 40 px. (Ahead of the
    * root it finds no component: "Component not found for id".)
    */
-  @Test
-  fun aSizeAskedForAfterItsComponentIsWrittenAfterTheRootForIt() {
+  test("a size asked for after its component is written after the root for it") {
     var box: RemoteComponent? = null
     val bytes = runBlocking {
       captureCommonRemoteDocument(RemoteCreationDisplayInfo(200, 100, 160)) {
@@ -230,4 +214,11 @@ class DeclarationPlacementTest {
     val bar = androidxPaints(bytes, 200, 100).single { it.name == "rect" }
     assertEquals(listOf(0f, 0f, 40f, 5f), bar.arguments)
   }
+}
+
+private fun written(block: RemoteDocumentWriter.() -> Unit): List<RcOperation> =
+  RcDocumentCodec.decode(RemoteDocumentWriter(200, 100).apply(block).encodeToByteArray()).operations
+
+private inline fun <reified T : RcOperation> List<RcOperation>.at(): Int = indexOfFirst {
+  it is T
 }

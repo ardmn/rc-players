@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcconformance
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcconformance.corpus.Check
 import ee.schimke.composeai.rcconformance.corpus.Gold
 import ee.schimke.composeai.rcconformance.corpus.Results
@@ -16,7 +17,6 @@ import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -32,53 +32,8 @@ import kotlinx.serialization.json.jsonObject
  * because a dropped check is indistinguishable from a passing one in every output the runner
  * produces — the only place the difference is visible is here.
  */
-class RunnerAccountingTest {
-  private val json = Json { ignoreUnknownKeys = true }
-
-  /** A minimal format-2 gold. The document is never decoded, because the fake engine ignores it. */
-  private fun gold(timeline: String, checks: String): Gold =
-    parseGold(
-      json
-        .parseToJsonElement(
-          """
-          {
-            "format_version": 2,
-            "name": "synthetic",
-            "category": "test",
-            "profile": "core",
-            "harness": { "text_metrics": "ahem" },
-            "parameters": { "tolerance": 0.5 },
-            "document_base64": "",
-            "timeline": $timeline,
-            "checks": $checks
-          }
-          """,
-        )
-        .jsonObject,
-    )
-
-  /** Drives whatever it is given and observes whatever it is told to. */
-  private class FakeEngine(
-    private val drivable: Set<String>,
-    private val observation: (Check) -> Observation,
-  ) : ConformanceEngine {
-    override val name = "fake"
-    override val version = "test"
-
-    override fun <T> withSession(gold: Gold, block: (ConformanceSession) -> T): T =
-      block(
-        object : ConformanceSession {
-          override fun execute(step: Step, onCapture: (String) -> Unit) {
-            if (step.kind !in drivable) throw UnsupportedStepKind(step.kind)
-          }
-
-          override fun observe(check: Check) = observation(check)
-        },
-      )
-  }
-
-  @Test
-  fun omittedScrollCoordinatesAreZeroInBothDirections() {
+val RunnerAccountingTest by testSuite {
+  test("omitted scroll coordinates are zero in both directions") {
     fun compare(expected: String, actual: String) =
       ConformanceRunner(
           FakeEngine(setOf("paint")) { Observation.Value(json.parseToJsonElement("[$actual]")) },
@@ -106,8 +61,7 @@ class RunnerAccountingTest {
     )
   }
 
-  @Test
-  fun aCheckBoundToAnUnrunStepFailsRatherThanVanishing() {
+  test("a check bound to an unrun step fails rather than vanishing") {
     val result =
       ConformanceRunner(
           FakeEngine(drivable = setOf("paint")) { Observation.Value(JsonPrimitive(1)) },
@@ -127,8 +81,7 @@ class RunnerAccountingTest {
     assertEquals("later", result.diffs.single().at)
   }
 
-  @Test
-  fun anUnimplementedProbeFailsRatherThanPassing() {
+  test("an unimplemented probe fails rather than passing") {
     val result =
       ConformanceRunner(FakeEngine(drivable = setOf("paint")) { Observation.NotImplemented })
         .run(
@@ -142,8 +95,7 @@ class RunnerAccountingTest {
     assertEquals(Diff.PROBE_NOT_IMPLEMENTED, result.diffs.single().property)
   }
 
-  @Test
-  fun aPerturbedExpectationFails() {
+  test("a perturbed expectation fails") {
     // The guide's §11.2 self-check: "a check that cannot fail is not a check." If this passes, the
     // comparator is not comparing and every other result in the suite is meaningless.
     val engine = FakeEngine(drivable = setOf("paint")) { Observation.Value(JsonPrimitive(41.0)) }
@@ -161,8 +113,7 @@ class RunnerAccountingTest {
     assertEquals("PASS", matching.status)
   }
 
-  @Test
-  fun aStringExpectationIsComparedAsAString() {
+  test("a string expectation is compared as a string") {
     // `text` and branch paths are strings that often read as numbers. Compared as numbers,
     // "00123.5" matched a player's "123.5" and path "1.0" matched "1", so a formatter that dropped
     // its padding and a trace that flattened its branches both passed.
@@ -178,8 +129,7 @@ class RunnerAccountingTest {
     assertEquals("PASS", run("00123.5"))
   }
 
-  @Test
-  fun toleranceComesFromTheCheckThenTheFileThenExact() {
+  test("tolerance comes from the check then the file then exact") {
     val engine = FakeEngine(drivable = setOf("paint")) { Observation.Value(JsonPrimitive(42.4)) }
     val timeline = """[{"id":"initial","kind":"paint"}]"""
 
@@ -204,8 +154,7 @@ class RunnerAccountingTest {
     )
   }
 
-  @Test
-  fun aSuspiciousGoldKeepsItsRealVerdictButLeavesTheRate() {
+  test("a suspicious gold keeps its real verdict but leaves the rate") {
     val suspicious =
       parseGold(
         json
@@ -234,41 +183,7 @@ class RunnerAccountingTest {
     assertTrue(result.diffs.isNotEmpty())
   }
 
-  // ---------------------------------------------------------------- raster evidence
-
-  /** An opaque, single-colour frame as a `data:image/png;base64,…` URI, the gold's own format. */
-  private fun solidDataUri(argb: Int): String {
-    val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
-    image.setRGB(0, 0, 8, 8, IntArray(64) { argb }, 0, 8)
-    val bytes =
-      ByteArrayOutputStream().use { out ->
-        ImageIO.write(image, "png", out)
-        out.toByteArray()
-      }
-    @OptIn(ExperimentalEncodingApi::class)
-    return "data:image/png;base64," + Base64.encode(bytes)
-  }
-
-  /** A straight-RGBA frame, per pixel. */
-  private fun frame(pixel: (Int) -> Int) =
-    ByteArray(8 * 8 * 4).also { out ->
-      for (p in 0 until 8 * 8) {
-        val argb = pixel(p)
-        out[p * 4] = ((argb shr 16) and 0xFF).toByte()
-        out[p * 4 + 1] = ((argb shr 8) and 0xFF).toByte()
-        out[p * 4 + 2] = (argb and 0xFF).toByte()
-        out[p * 4 + 3] = ((argb shr 24) and 0xFF).toByte()
-      }
-    }
-
-  private fun rasterGold(expect: String, tolerance: Int = 16): Gold =
-    gold(
-      timeline = """[{"id":"initial","kind":"paint"}]""",
-      checks = """[{"at":"initial","probe":"raster","expect":"$expect","tolerance":$tolerance}]""",
-    )
-
-  @Test
-  fun aPassingRasterStillPublishesItsEvidence() {
+  test("a passing raster still publishes its evidence") {
     // The old runner published the differing-pixel count only where the check failed, so every
     // passing card in the generated audit read "Differing px: n/a" under a "?" badge. A check that
     // passed is exactly where a reader most wants the numbers that say why.
@@ -293,8 +208,7 @@ class RunnerAccountingTest {
     assertTrue(comparison.diffHeatmapBase64!!.startsWith("data:image/png;base64,"))
   }
 
-  @Test
-  fun aFailingRasterReportsTheNumberItFailedOn() {
+  test("a failing raster reports the number it failed on") {
     // The pixel badge the audit renders is coloured from `aaPixels` against the tolerance, so it
     // must be the count the verdict used — the badge and the PASS/FAIL row cannot be allowed to
     // tell two different stories about the same frames.
@@ -316,8 +230,7 @@ class RunnerAccountingTest {
     assertEquals(counted.toDouble(), (diffRow.actual as JsonPrimitive).content.toDouble())
   }
 
-  @Test
-  fun theResultsFileCarriesTheFieldsTheAuditGeneratorReads() {
+  test("the results file carries the fields the audit generator reads") {
     val red = 0xFFE53935.toInt()
     val rendered =
       ConformanceRunner(
@@ -349,3 +262,80 @@ class RunnerAccountingTest {
     )
   }
 }
+
+/** Drives whatever it is given and observes whatever it is told to. */
+private class FakeEngine(
+  private val drivable: Set<String>,
+  private val observation: (Check) -> Observation,
+) : ConformanceEngine {
+  override val name = "fake"
+  override val version = "test"
+
+  override fun <T> withSession(gold: Gold, block: (ConformanceSession) -> T): T =
+    block(
+      object : ConformanceSession {
+        override fun execute(step: Step, onCapture: (String) -> Unit) {
+          if (step.kind !in drivable) throw UnsupportedStepKind(step.kind)
+        }
+
+        override fun observe(check: Check) = observation(check)
+      },
+    )
+}
+
+private val json = Json { ignoreUnknownKeys = true }
+
+/** A minimal format-2 gold. The document is never decoded, because the fake engine ignores it. */
+private fun gold(timeline: String, checks: String): Gold =
+  parseGold(
+    json
+      .parseToJsonElement(
+        """
+          {
+            "format_version": 2,
+            "name": "synthetic",
+            "category": "test",
+            "profile": "core",
+            "harness": { "text_metrics": "ahem" },
+            "parameters": { "tolerance": 0.5 },
+            "document_base64": "",
+            "timeline": $timeline,
+            "checks": $checks
+          }
+          """,
+      )
+      .jsonObject,
+  )
+
+// ---------------------------------------------------------------- raster evidence
+
+/** An opaque, single-colour frame as a `data:image/png;base64,…` URI, the gold's own format. */
+private fun solidDataUri(argb: Int): String {
+  val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+  image.setRGB(0, 0, 8, 8, IntArray(64) { argb }, 0, 8)
+  val bytes =
+    ByteArrayOutputStream().use { out ->
+      ImageIO.write(image, "png", out)
+      out.toByteArray()
+    }
+  @OptIn(ExperimentalEncodingApi::class)
+  return "data:image/png;base64," + Base64.encode(bytes)
+}
+
+/** A straight-RGBA frame, per pixel. */
+private fun frame(pixel: (Int) -> Int) =
+  ByteArray(8 * 8 * 4).also { out ->
+    for (p in 0 until 8 * 8) {
+      val argb = pixel(p)
+      out[p * 4] = ((argb shr 16) and 0xFF).toByte()
+      out[p * 4 + 1] = ((argb shr 8) and 0xFF).toByte()
+      out[p * 4 + 2] = (argb and 0xFF).toByte()
+      out[p * 4 + 3] = ((argb shr 24) and 0xFF).toByte()
+    }
+  }
+
+private fun rasterGold(expect: String, tolerance: Int = 16): Gold =
+  gold(
+    timeline = """[{"id":"initial","kind":"paint"}]""",
+    checks = """[{"at":"initial","probe":"raster","expect":"$expect","tolerance":$tolerance}]""",
+  )

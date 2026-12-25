@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.desktop
 
 import com.sun.net.httpserver.HttpServer
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -15,7 +16,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -23,33 +23,27 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlinx.coroutines.runBlocking
 
-class RcViewerDocumentTest {
-  private val fixtures = File(requireNotNull(System.getProperty("rc.fixtures")))
-
-  @Test
-  fun opensAPlayerFixture() {
+val RcViewerDocumentTest by testSuite {
+  test("opens a player fixture") {
     val load = loaded("IndeterminateCircularProgress-400x400.rc")
     assertEquals(400, load.widthPx)
     assertEquals(400, load.heightPx)
   }
 
-  @Test
-  fun refusesBytesThatAreNotADocument() {
+  test("refuses bytes that are not a document") {
     val load = loadRcViewerDocument("junk.rc", "not a document".encodeToByteArray(), false)
     assertIs<RcViewerLoad.Failed>(load)
     assertTrue(load.message.startsWith("Not a Remote Compose document"), load.message)
   }
 
-  @Test
-  fun reportsAMissingFileRatherThanThrowing() {
+  test("reports a missing file rather than throwing") {
     val load = loadRcViewerDocument(File(fixtures, "does-not-exist.rc"), network = false)
     assertIs<RcViewerLoad.Failed>(load)
     assertTrue(load.message.startsWith("Could not read"), load.message)
   }
 
   /** What `--render-png` and the release smoke test rely on: a frame with the document in it. */
-  @Test
-  fun rendersAFixtureHeadless() {
+  test("renders a fixture headless") {
     val load = loaded("TextRemoteButton-454x200.rc")
     val png = renderRcPng(load.document, load.widthPx, load.heightPx, load.typefaces)
     val image = ImageIO.read(ByteArrayInputStream(png))
@@ -68,8 +62,7 @@ class RcViewerDocumentTest {
    * two frames, which would cancel an asynchronous load and leave the image blank. The server is
    * deliberately slow, as a real one is, so the image cannot arrive between the two frames.
    */
-  @Test
-  fun headlessRenderIncludesExternalImages() {
+  test("headless render includes external images") {
     val png =
       ByteArrayOutputStream()
         .also { out ->
@@ -110,8 +103,7 @@ class RcViewerDocumentTest {
   }
 
   /** `--offline` holds in the window too: the player's image loader never asks for a URL. */
-  @Test
-  fun offlineWindowLoadNeverRequestsUrlImages() {
+  test("offline window load never requests url images") {
     val requests = AtomicInteger()
     val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
     server.createContext("/") { exchange ->
@@ -145,8 +137,7 @@ class RcViewerDocumentTest {
     }
   }
 
-  @Test
-  fun picksTheTrueTypeFaceFromAStylesheet() {
+  test("picks the true type face from a stylesheet") {
     val css =
       "@font-face { src: url(https://fonts.gstatic.com/a.woff2) format('woff2'); }\n" +
         "@font-face { src: url(https://fonts.gstatic.com/s/roboto/v1/b.ttf) format('truetype'); }"
@@ -155,12 +146,14 @@ class RcViewerDocumentTest {
       RcGoogleFonts.fontUri(css).toString(),
     )
   }
-
-  private fun loaded(name: String): RcViewerLoad.Loaded =
-    // Offline: the suite must not depend on Google Fonts being reachable, and a `google:` family
-    // that is not fetched still opens in the default face.
-    when (val load = loadRcViewerDocument(File(fixtures, name), network = false)) {
-      is RcViewerLoad.Loaded -> load
-      is RcViewerLoad.Failed -> fail("$name did not open: ${load.message}")
-    }
 }
+
+private val fixtures = File(requireNotNull(System.getProperty("rc.fixtures")))
+
+private fun loaded(name: String): RcViewerLoad.Loaded =
+  // Offline: the suite must not depend on Google Fonts being reachable, and a `google:` family
+  // that is not fetched still opens in the default face.
+  when (val load = loadRcViewerDocument(File(fixtures, name), network = false)) {
+    is RcViewerLoad.Loaded -> load
+    is RcViewerLoad.Failed -> fail("$name did not open: ${load.message}")
+  }

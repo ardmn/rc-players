@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.embedded
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
@@ -18,7 +19,6 @@ import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextStyle
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
@@ -28,87 +28,8 @@ import kotlinx.coroutines.runBlocking
  * text drawn with a 12 px paint at a position taken from a 20 px measurement is 12 px text, and so
  * is what is drawn after it with the same paint.
  */
-class RcTextMeasurePaintPlaybackTest {
-  private fun text(size: Float) = RemotePaint {
-    color = RemoteColor(Color.Black)
-    textSize = size.rf
-  }
-
-  private fun play(onDraw: RemoteDrawScope.(RemoteTextMeasurer) -> Unit): ImageBitmap {
-    val bytes = runBlocking {
-      captureCommonRemoteDocument(
-        RemoteCreationDisplayInfo(WIDTH, HEIGHT, 160),
-        profile = RcEmbeddedPlayerProfile,
-      ) {
-        val measurer = rememberRemoteTextMeasurer()
-        RemoteCanvas(RemoteModifier.fillMaxSize()) { onDraw(measurer) }
-      }
-    }
-    return playDocument(bytes, WIDTH, HEIGHT)
-  }
-
-  /**
-   * "HH" at 20 px in the top row; in the middle row "HHH" at 12 px, starting where a 20 px "HH"
-   * ends; in the bottom row "HHH" with the same 12 px paint, for which the canvas has nothing to
-   * send.
-   */
-  private val afterAMeasurement: RemoteDrawScope.(RemoteTextMeasurer) -> Unit = { measurer ->
-    drawText("HH".rs, 0f.rf, BASELINE.rf, text(20f))
-    val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
-    drawText("HHH".rs, measured.size.width, (ROW + BASELINE).rf, text(12f))
-    drawText("HHH".rs, 0f.rf, (2 * ROW + BASELINE).rf, text(12f))
-  }
-
-  /** The same three rows with no measurement: the middle row starts at the left edge. */
-  private val withoutAMeasurement: RemoteDrawScope.(RemoteTextMeasurer) -> Unit = {
-    drawText("HH".rs, 0f.rf, BASELINE.rf, text(20f))
-    drawText("HHH".rs, 0f.rf, (ROW + BASELINE).rf, text(12f))
-    drawText("HHH".rs, 0f.rf, (2 * ROW + BASELINE).rf, text(12f))
-  }
-
-  /**
-   * The middle row's paint takes its own text size from a measurement: the height of a line of 10
-   * px text, which is about 12 px. The paint is being worked out when the measurement is written.
-   */
-  private val aPaintSizedByAMeasurement: RemoteDrawScope.(RemoteTextMeasurer) -> Unit =
-    { measurer ->
-      drawText("HH".rs, 0f.rf, BASELINE.rf, text(20f))
-      val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 10.rsp))
-      val sized = RemotePaint {
-        color = RemoteColor(Color.Black)
-        textSize = measured.size.height
-      }
-      drawText("HHH".rs, 0f.rf, (ROW + BASELINE).rf, sized)
-      drawText("HHH".rs, 0f.rf, (2 * ROW + BASELINE).rf, text(12f))
-    }
-
-  /** The box of the pixels drawn in [row]: left, top, right, bottom, each inclusive. */
-  private fun ImageBitmap.ink(row: Int): IntArray {
-    val pixels = toPixelMap()
-    var left = Int.MAX_VALUE
-    var top = Int.MAX_VALUE
-    var right = -1
-    var bottom = -1
-    for (y in row * ROW until (row + 1) * ROW) {
-      for (x in 0 until width) {
-        if (pixels[x, y].alpha > 0.5f) {
-          left = minOf(left, x)
-          top = minOf(top, y)
-          right = maxOf(right, x)
-          bottom = maxOf(bottom, y)
-        }
-      }
-    }
-    assertTrue(right >= 0, "nothing drawn in row $row")
-    return intArrayOf(left, top, right, bottom)
-  }
-
-  private fun IntArray.height() = this[3] - this[1] + 1
-
-  private fun IntArray.width() = this[2] - this[0] + 1
-
-  @Test
-  fun textDrawnAtAMeasuredPositionIsTheSizeItsPaintAsksFor() {
+val RcTextMeasurePaintPlaybackTest by testSuite {
+  test("text drawn at a measured position is the size its paint asks for") {
     val reference = play(withoutAMeasurement)
     val measured = play(afterAMeasurement)
     val large = reference.ink(0)
@@ -129,8 +50,7 @@ class RcTextMeasurePaintPlaybackTest {
     )
   }
 
-  @Test
-  fun aDrawAfterAMeasurementWithTheSamePaintIsUnaffected() {
+  test("a draw after a measurement with the same paint is unaffected") {
     val small = play(withoutAMeasurement).ink(2)
     val drawn = play(afterAMeasurement).ink(2)
     assertTrue(
@@ -140,8 +60,7 @@ class RcTextMeasurePaintPlaybackTest {
     )
   }
 
-  @Test
-  fun aPaintWhoseTextSizeIsAMeasurementDrawsAtThatSize() {
+  test("a paint whose text size is a measurement draws at that size") {
     val reference = play(withoutAMeasurement)
     val drawn = play(aPaintSizedByAMeasurement)
     val small = reference.ink(1)
@@ -161,18 +80,94 @@ class RcTextMeasurePaintPlaybackTest {
   }
 
   /** Evidence for `renders/creation-text-measure-paint/`: with the measurement, and without. */
-  @Test
-  fun writeTextMeasurePaintEvidence() {
+  test("write text measure paint evidence") {
     writeEvidence(
       "text-measure-paint",
       listOf(play(afterAMeasurement), play(withoutAMeasurement)),
     )
   }
-
-  private companion object {
-    const val WIDTH = 100
-    const val ROW = 30
-    const val HEIGHT = 3 * ROW
-    const val BASELINE = 24
-  }
 }
+
+private const val WIDTH = 100
+
+private const val ROW = 30
+
+private const val HEIGHT = 3 * ROW
+
+private const val BASELINE = 24
+
+private fun text(size: Float) = RemotePaint {
+  color = RemoteColor(Color.Black)
+  textSize = size.rf
+}
+
+private fun play(onDraw: RemoteDrawScope.(RemoteTextMeasurer) -> Unit): ImageBitmap {
+  val bytes = runBlocking {
+    captureCommonRemoteDocument(
+      RemoteCreationDisplayInfo(WIDTH, HEIGHT, 160),
+      profile = RcEmbeddedPlayerProfile,
+    ) {
+      val measurer = rememberRemoteTextMeasurer()
+      RemoteCanvas(RemoteModifier.fillMaxSize()) { onDraw(measurer) }
+    }
+  }
+  return playDocument(bytes, WIDTH, HEIGHT)
+}
+
+/**
+ * "HH" at 20 px in the top row; in the middle row "HHH" at 12 px, starting where a 20 px "HH" ends;
+ * in the bottom row "HHH" with the same 12 px paint, for which the canvas has nothing to send.
+ */
+private val afterAMeasurement: RemoteDrawScope.(RemoteTextMeasurer) -> Unit = { measurer ->
+  drawText("HH".rs, 0f.rf, BASELINE.rf, text(20f))
+  val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
+  drawText("HHH".rs, measured.size.width, (ROW + BASELINE).rf, text(12f))
+  drawText("HHH".rs, 0f.rf, (2 * ROW + BASELINE).rf, text(12f))
+}
+
+/** The same three rows with no measurement: the middle row starts at the left edge. */
+private val withoutAMeasurement: RemoteDrawScope.(RemoteTextMeasurer) -> Unit = {
+  drawText("HH".rs, 0f.rf, BASELINE.rf, text(20f))
+  drawText("HHH".rs, 0f.rf, (ROW + BASELINE).rf, text(12f))
+  drawText("HHH".rs, 0f.rf, (2 * ROW + BASELINE).rf, text(12f))
+}
+
+/**
+ * The middle row's paint takes its own text size from a measurement: the height of a line of 10 px
+ * text, which is about 12 px. The paint is being worked out when the measurement is written.
+ */
+private val aPaintSizedByAMeasurement: RemoteDrawScope.(RemoteTextMeasurer) -> Unit = { measurer ->
+  drawText("HH".rs, 0f.rf, BASELINE.rf, text(20f))
+  val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 10.rsp))
+  val sized = RemotePaint {
+    color = RemoteColor(Color.Black)
+    textSize = measured.size.height
+  }
+  drawText("HHH".rs, 0f.rf, (ROW + BASELINE).rf, sized)
+  drawText("HHH".rs, 0f.rf, (2 * ROW + BASELINE).rf, text(12f))
+}
+
+/** The box of the pixels drawn in [row]: left, top, right, bottom, each inclusive. */
+private fun ImageBitmap.ink(row: Int): IntArray {
+  val pixels = toPixelMap()
+  var left = Int.MAX_VALUE
+  var top = Int.MAX_VALUE
+  var right = -1
+  var bottom = -1
+  for (y in row * ROW until (row + 1) * ROW) {
+    for (x in 0 until width) {
+      if (pixels[x, y].alpha > 0.5f) {
+        left = minOf(left, x)
+        top = minOf(top, y)
+        right = maxOf(right, x)
+        bottom = maxOf(bottom, y)
+      }
+    }
+  }
+  assertTrue(right >= 0, "nothing drawn in row $row")
+  return intArrayOf(left, top, right, bottom)
+}
+
+private fun IntArray.height() = this[3] - this[1] + 1
+
+private fun IntArray.width() = this[2] - this[0] + 1

@@ -9,11 +9,11 @@ import androidx.compose.remote.core.operations.MatrixScale
 import androidx.compose.remote.core.operations.PaintData
 import androidx.compose.remote.core.operations.TextAttribute
 import androidx.compose.remote.core.operations.layout.LoopOperation
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.PaintBundle
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.TextAttribute as TextAttributeType
 import ee.schimke.composeai.rccreation.common.Utils
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -22,17 +22,8 @@ import kotlin.test.assertTrue
  * The writer operations added for the creation API the fork now carries, read back by AndroidX's
  * own reader (`remote-core` 1.0.0-alpha23, the release this repository depends on), field by field.
  */
-class NewWriterOperationsReadBackTest {
-  private fun written(
-    profiles: Int = ProfileAndroidx,
-    content: RemoteDocumentWriter.() -> Unit,
-  ) =
-    androidxOperations(
-      RemoteDocumentWriter(200, 100, profiles = profiles).apply(content).encodeToByteArray(),
-    )
-
-  @Test
-  fun aBitmapFontTextRunWithoutGlyphSpacing() {
+val NewWriterOperationsReadBackTest by testSuite {
+  test("a bitmap font text run without glyph spacing") {
     val run = written {
       val text = addText("12:34")
       val font = addBitmapFont(emptyList(), emptyMap())
@@ -50,8 +41,7 @@ class NewWriterOperationsReadBackTest {
   }
 
   /** A glyph spacing that is not zero is flagged in the text id's sign bit and written after it. */
-  @Test
-  fun aBitmapFontTextRunWithGlyphSpacing() {
+  test("a bitmap font text run with glyph spacing") {
     val run = written {
       val text = addText("12:34")
       val font = addBitmapFont(emptyList(), emptyMap())
@@ -67,8 +57,7 @@ class NewWriterOperationsReadBackTest {
     assertEquals(3.5f, run.field<Float>("mGlyphSpacing"))
   }
 
-  @Test
-  fun aBitmapFontTextRunOnAPath() {
+  test("a bitmap font text run on a path") {
     var pathId = -1
     val runs = written {
       val text = addText("12:34")
@@ -96,8 +85,7 @@ class NewWriterOperationsReadBackTest {
     assertEquals(1.5f, spaced.field<Float>("mGlyphSpacing"))
   }
 
-  @Test
-  fun aTextAttribute() {
+  test("a text attribute") {
     var result = 0f
     val attribute = written {
       val text = addText("measured")
@@ -115,8 +103,7 @@ class NewWriterOperationsReadBackTest {
   }
 
   /** `rcPaint` collects values and writes them as one paint at `commit`, then starts again. */
-  @Test
-  fun thePaintBuilderCommitsWhatWasSetSince() {
+  test("the paint builder commits what was set since") {
     val paints = written {
       root {
         rcPaint.setColor(0xFF112233.toInt()).setStyle(PaintBundle.STYLE_STROKE)
@@ -139,8 +126,7 @@ class NewWriterOperationsReadBackTest {
     assertTrue("Color" !in text, text)
   }
 
-  @Test
-  fun idsFromNextIdAreNotReused() {
+  test("ids from next id are not reused") {
     val writer = RemoteDocumentWriter(10, 10)
     val first = writer.nextId()
     val text = writer.addText("x")
@@ -149,8 +135,7 @@ class NewWriterOperationsReadBackTest {
     assertNotEquals(Utils.idFromNan(writer.createFloatId()), second)
   }
 
-  @Test
-  fun aScaleAndARotationAboutTheOrigin() {
+  test("a scale and a rotation about the origin") {
     val operations = written {
       root {
         scale(2f, 3f)
@@ -166,8 +151,7 @@ class NewWriterOperationsReadBackTest {
     assertTrue(rotate.field<Float>("mValue2").isNaN())
   }
 
-  @Test
-  fun aLoopAndAConditionalAroundTheirContent() {
+  test("a loop and a conditional around their content") {
     val operations = written {
       root {
         val index = Utils.idFromNan(createFloatId())
@@ -184,3 +168,11 @@ class NewWriterOperationsReadBackTest {
     assertEquals(1, conditional.children().filterIsInstance<DrawRect>().size)
   }
 }
+
+private fun written(
+  profiles: Int = ProfileAndroidx,
+  content: RemoteDocumentWriter.() -> Unit,
+) =
+  androidxOperations(
+    RemoteDocumentWriter(200, 100, profiles = profiles).apply(content).encodeToByteArray(),
+  )

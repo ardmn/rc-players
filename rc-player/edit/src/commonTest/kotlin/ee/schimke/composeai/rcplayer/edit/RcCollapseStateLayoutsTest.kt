@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapFontData
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -31,49 +32,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutNode
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
-class RcCollapseStateLayoutsTest {
-  private val zero = RcFloatWord.literal(0f)
-  private val one = RcFloatWord.literal(1f)
-
-  /** A state layout over three empty boxes, its index id [INDEX]. */
-  private fun stateDocument(vararg before: RcOperation, after: List<RcOperation> = emptyList()) =
-    branches(null, box(20), box(30), box(40), before = before.toList(), after = after)
-
-  /** A state layout over [branches]; [selected] becomes the index constant when not null. */
-  private fun branches(
-    selected: Int?,
-    vararg branches: List<RcOperation>,
-    before: List<RcOperation> = emptyList(),
-    after: List<RcOperation> = emptyList(),
-  ) =
-    document(
-      *listOfNotNull(selected?.let { RcIntegerConstant(INDEX, it) }).toTypedArray(),
-      *before.toTypedArray(),
-      *rootLayout(
-          RcStateLayout(10, -1, 0, 0, INDEX),
-          RcLayoutContent(9),
-          *branches.toList().flatten().toTypedArray(),
-          END,
-          END,
-        )
-        .toTypedArray(),
-      *after.toTypedArray(),
-    )
-
-  /** The component ids of the branches the player's layout tree gives the one state layout. */
-  private fun shownBranches(document: RcDocument): List<Int> {
-    val root = RcLayoutTree.build(RcDocumentLinker.link(document))!!
-    val content = root.children.single() as RcLayoutNode.Content
-    val state = content.children.single() as RcLayoutNode.State
-    return state.content.children.map { it.componentId }
-  }
-
-  @Test
-  fun aConstantIndexKeepsOnlyTheSelectedBranch() {
+val RcCollapseStateLayoutsTest by testSuite {
+  test("a constant index keeps only the selected branch") {
     val source =
       stateDocument(
         RcIntegerConstant(INDEX, 1),
@@ -106,8 +69,7 @@ class RcCollapseStateLayoutsTest {
     assertEquals(listOf(30), shownBranches(result))
   }
 
-  @Test
-  fun aBranchOfLayoutModifiersDrawingAndHandlersIsRemoved() {
+  test("a branch of layout modifiers drawing and handlers is removed") {
     val local =
       box(
         30,
@@ -122,8 +84,7 @@ class RcCollapseStateLayoutsTest {
     assertEquals(listOf(20), shownBranches(result))
   }
 
-  @Test
-  fun aBranchHoldingAnythingElseIsNotCollapsed() {
+  test("a branch holding anything else is not collapsed") {
     val blockers: List<List<RcOperation>> =
       listOf(
         listOf(RcTextStyle(listOf(RcTextStyleProperty.IntValue(1, 5)))),
@@ -142,8 +103,7 @@ class RcCollapseStateLayoutsTest {
     }
   }
 
-  @Test
-  fun aRemovedBranchLeavesItsPlainValuesBehind() {
+  test("a removed branch leaves its plain values behind") {
     // Ids are document-wide: the text and the expression may be read outside the branch.
     val values =
       listOf(
@@ -164,8 +124,7 @@ class RcCollapseStateLayoutsTest {
     )
   }
 
-  @Test
-  fun aCollapsedStateLayoutIsReplacedByItsBranch() {
+  test("a collapsed state layout is replaced by its branch") {
     val source =
       branches(
         1,
@@ -195,8 +154,7 @@ class RcCollapseStateLayoutsTest {
     )
   }
 
-  @Test
-  fun aStateLayoutThatIsMoreThanItsBranchIsNotUnwrapped() {
+  test("a state layout that is more than its branch is not unwrapped") {
     fun state(vararg inside: RcOperation, index: Int = 0, animation: Int = -1) =
       document(*rootLayout(RcStateLayout(10, animation, 0, 0, index), *inside, END).toTypedArray())
     val content = arrayOf(RcLayoutContent(9), *box(20).toTypedArray(), END)
@@ -216,8 +174,7 @@ class RcCollapseStateLayoutsTest {
     }
   }
 
-  @Test
-  fun anIndexComputedFromConstantsFoldsAsThePlayerWouldComputeIt() {
+  test("an index computed from constants folds as the player would compute it") {
     // 1 + 1, the id marked in slot 0 and the operator in slot 2.
     val expression =
       RcIntegerExpression(INDEX, mask = 0b101, values = listOf(SOURCE, 1, RcIntegerExpression.ADD))
@@ -226,8 +183,7 @@ class RcCollapseStateLayoutsTest {
     assertEquals(listOf(40), shownBranches(result))
   }
 
-  @Test
-  fun aHostBoundIndexStaysUntilItIsHardcoded() {
+  test("a host bound index stays until it is hardcoded") {
     val source =
       stateDocument(
         RcNamedVariable(INDEX, RcNamedVariable.INT_TYPE, "USER:tab"),
@@ -242,14 +198,12 @@ class RcCollapseStateLayoutsTest {
     assertEquals(listOf(40), shownBranches(result))
   }
 
-  @Test
-  fun anIndexAnActionWritesIsNotConstant() {
+  test("an index an action writes is not constant") {
     val source = stateDocument(RcIntegerConstant(INDEX, 1), RcValueIntegerChangeAction(INDEX, 2))
     assertSame(source, source.collapseConstantStateLayouts())
   }
 
-  @Test
-  fun anIndexALoopWritesIsNotConstant() {
+  test("an index a loop writes is not constant") {
     val source =
       stateDocument(
         RcIntegerConstant(INDEX, 1),
@@ -259,8 +213,7 @@ class RcCollapseStateLayoutsTest {
     assertSame(source, source.collapseConstantStateLayouts())
   }
 
-  @Test
-  fun anIndexWrittenOnlyUnderAConditionIsNotConstant() {
+  test("an index written only under a condition is not constant") {
     val source =
       stateDocument(
         RcConditionalOperations(RcConditionalOperations.EQUAL, zero, one),
@@ -270,8 +223,7 @@ class RcCollapseStateLayoutsTest {
     assertSame(source, source.collapseConstantStateLayouts())
   }
 
-  @Test
-  fun anIndexWrittenOnlyUnderOneThemeIsNotConstant() {
+  test("an index written only under one theme is not constant") {
     val source =
       stateDocument(
         RcTheme(RcTheme.DARK),
@@ -281,8 +233,7 @@ class RcCollapseStateLayoutsTest {
     assertSame(source, source.collapseConstantStateLayouts())
   }
 
-  @Test
-  fun aNestedThemeResetDoesNotUngateItsParentScope() {
+  test("a nested theme reset does not ungate its parent scope") {
     // DARK at the root; a nested content block resets to UNSPECIFIED, which stops at its end.
     val source =
       stateDocument(
@@ -293,14 +244,12 @@ class RcCollapseStateLayoutsTest {
     assertSame(source, source.collapseConstantStateLayouts())
   }
 
-  @Test
-  fun anOutOfRangeIndexIsLeftForThePlayerToInterpret() {
+  test("an out of range index is left for the player to interpret") {
     val source = stateDocument(RcIntegerConstant(INDEX, 5))
     assertSame(source, source.collapseConstantStateLayouts())
   }
 
-  @Test
-  fun anIndexAFloatActionOrScrollWritesIsNotConstant() {
+  test("an index a float action or scroll writes is not constant") {
     // The player keeps an id's integer and float views in step, and scroll writes its position
     // back; neither is a definition, but each can change the index.
     val writers =
@@ -314,8 +263,7 @@ class RcCollapseStateLayoutsTest {
     }
   }
 
-  @Test
-  fun anIndexReadingAValueDefinedLaterIsNotConstant() {
+  test("an index reading a value defined later is not constant") {
     // The player evaluates in wire order: the expression runs before SOURCE has its value.
     val source =
       stateDocument(
@@ -328,11 +276,47 @@ class RcCollapseStateLayoutsTest {
       )
     assertSame(source, source.collapseConstantStateLayouts())
   }
-
-  private fun f(value: Float) = RcFloatWord.literal(value)
-
-  private companion object {
-    const val INDEX = 60
-    const val SOURCE = 61
-  }
 }
+
+private const val INDEX = 60
+
+private const val SOURCE = 61
+
+private val zero = RcFloatWord.literal(0f)
+
+private val one = RcFloatWord.literal(1f)
+
+/** A state layout over three empty boxes, its index id [INDEX]. */
+private fun stateDocument(vararg before: RcOperation, after: List<RcOperation> = emptyList()) =
+  branches(null, box(20), box(30), box(40), before = before.toList(), after = after)
+
+/** A state layout over [branches]; [selected] becomes the index constant when not null. */
+private fun branches(
+  selected: Int?,
+  vararg branches: List<RcOperation>,
+  before: List<RcOperation> = emptyList(),
+  after: List<RcOperation> = emptyList(),
+) =
+  document(
+    *listOfNotNull(selected?.let { RcIntegerConstant(INDEX, it) }).toTypedArray(),
+    *before.toTypedArray(),
+    *rootLayout(
+        RcStateLayout(10, -1, 0, 0, INDEX),
+        RcLayoutContent(9),
+        *branches.toList().flatten().toTypedArray(),
+        END,
+        END,
+      )
+      .toTypedArray(),
+    *after.toTypedArray(),
+  )
+
+/** The component ids of the branches the player's layout tree gives the one state layout. */
+private fun shownBranches(document: RcDocument): List<Int> {
+  val root = RcLayoutTree.build(RcDocumentLinker.link(document))!!
+  val content = root.children.single() as RcLayoutNode.Content
+  val state = content.children.single() as RcLayoutNode.State
+  return state.content.children.map { it.componentId }
+}
+
+private fun f(value: Float) = RcFloatWord.literal(value)

@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextOnPath
@@ -14,12 +15,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcPathCommands
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RcDrawObserverTest {
-  @Test
-  fun anAnchoredRunIsReportedWithItsOrigin() {
+val RcDrawObserverTest by testSuite {
+  test("an anchored run is reported with its origin") {
     // The baseline origin a `DrawTextAnchored` resolves to leaves nothing behind once painted;
     // the observer is how an inspector learns it. Anchored left (pan -1) on its baseline, the
     // origin
@@ -58,8 +57,7 @@ class RcDrawObserverTest {
     assertEquals(20f, run.originY, 0.01f)
   }
 
-  @Test
-  fun pathTextThatRunsOffItsPathStillReportsTheGlyphsItDrew() {
+  test("path text that runs off its path still reports the glyphs it drew") {
     // A 30 px path cannot hold the whole string. The glyphs that fit are drawn, and the observer
     // must hear about them even though the walk stops early.
     val runs = mutableListOf<RcTextRun>()

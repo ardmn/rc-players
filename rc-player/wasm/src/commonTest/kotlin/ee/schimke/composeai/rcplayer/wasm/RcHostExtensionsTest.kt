@@ -1,30 +1,26 @@
 package ee.schimke.composeai.rcplayer.wasm
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcHostExtensionsTest {
-  @Test
-  fun noParameterTurnsNothingOn() {
+val RcHostExtensionsTest by testSuite {
+  test("no parameter turns nothing on") {
     assertEquals(emptySet(), parseExtensionsParameter(null))
     assertEquals(emptySet(), parseExtensionsParameter(""))
     assertEquals(emptySet(), parseExtensionsParameter(" , "))
   }
 
-  @Test
-  fun namesAreCaseInsensitiveAndTrimmed() {
+  test("names are case insensitive and trimmed") {
     assertEquals(setOf(RcHostExtension.ThreeD), parseExtensionsParameter("3d"))
     assertEquals(setOf(RcHostExtension.ThreeD), parseExtensionsParameter(" 3D "))
   }
 
-  @Test
-  fun unknownNamesAreIgnored() {
+  test("unknown names are ignored") {
     assertEquals(setOf(RcHostExtension.ThreeD), parseExtensionsParameter("holograms,3d"))
     assertEquals(emptySet(), parseExtensionsParameter("holograms"))
   }
 
-  @Test
-  fun theRendererDefaultsToAuto() {
+  test("the renderer defaults to auto") {
     assertEquals(Rc3DRendererParameter.Auto, parse3DRendererParameter(null))
     assertEquals(Rc3DRendererParameter.Auto, parse3DRendererParameter("fastest"))
     assertEquals(Rc3DRendererParameter.Software, parse3DRendererParameter("Software"))

@@ -24,6 +24,8 @@ var RC = (() => {
     GOOGLE_PREFIX: () => GOOGLE_PREFIX,
     Input: () => Input,
     InputChrome: () => InputChrome,
+    PreparedCard: () => PreparedCard,
+    PreparedDocument: () => PreparedDocument,
     RcPlayerElement: () => RcPlayerElement,
     RcdPlayer: () => RcdPlayer,
     WebCustomHost: () => WebCustomHost,
@@ -48,6 +50,7 @@ var RC = (() => {
     parseEmbedConfig: () => parseEmbedConfig,
     parseFamily: () => parseFamily,
     pinClock: () => pinClock,
+    prepareDocument: () => prepareDocument,
     registerEmbeddedFont: () => registerEmbeddedFont,
     releaseEmbeddedFont: () => releaseEmbeddedFont,
     resetWebFonts: () => resetWebFonts,
@@ -2359,7 +2362,7 @@ void main() {
      * Draw one mesh with the GPU pipeline. Returns false if WebGL2 is unavailable, so the
      * caller can fall back to software rather than draw nothing.
      */
-    drawModelSpace(meshId, mesh, frame, smooth, width, height) {
+    drawModelSpace(meshId, mesh, frame2, smooth, width, height) {
       const gl = this.ensureGl();
       if (!gl) return false;
       const prog = this.ensureModelProgram(smooth);
@@ -2372,12 +2375,12 @@ void main() {
       const useTex = this.texW > 0 && mesh.uv !== null;
       gl.useProgram(prog);
       gl.bindVertexArray(gpu.vao);
-      gl.uniformMatrix4fv(this.uniform(prog, "uMVP"), false, frame.mvp);
-      gl.uniformMatrix4fv(this.uniform(prog, "uMV"), false, frame.mv);
-      gl.uniform1f(this.uniform(prog, "uSpecStrength"), frame.specStrength);
-      gl.uniform1f(this.uniform(prog, "uShininess"), frame.shininess);
-      gl.uniform1f(this.uniform(prog, "uDepthBiasC"), frame.depthBiasC);
-      const base = frame.baseColorArgb;
+      gl.uniformMatrix4fv(this.uniform(prog, "uMVP"), false, frame2.mvp);
+      gl.uniformMatrix4fv(this.uniform(prog, "uMV"), false, frame2.mv);
+      gl.uniform1f(this.uniform(prog, "uSpecStrength"), frame2.specStrength);
+      gl.uniform1f(this.uniform(prog, "uShininess"), frame2.shininess);
+      gl.uniform1f(this.uniform(prog, "uDepthBiasC"), frame2.depthBiasC);
+      const base = frame2.baseColorArgb;
       gl.uniform4f(
         this.uniform(prog, "uBaseColor"),
         (base >>> 16 & 255) / 255,
@@ -2385,14 +2388,14 @@ void main() {
         (base & 255) / 255,
         (base >>> 24 & 255) / 255
       );
-      const n = Math.min(frame.lights.length, 32);
+      const n = Math.min(frame2.lights.length, 32);
       gl.uniform1i(this.uniform(prog, "uNumLights"), n);
       if (n > 0) {
         const types = new Int32Array(n);
         const vecs = new Float32Array(n * 3);
         const cols = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) {
-          const l = frame.lights[i];
+          const l = frame2.lights[i];
           types[i] = l.type;
           vecs[i * 3] = l.x;
           vecs[i * 3 + 1] = l.y;
@@ -2418,9 +2421,9 @@ void main() {
       gl.enable(gl.CULL_FACE);
       gl.frontFace(gl.CCW);
       gl.cullFace(gl.BACK);
-      if (frame.depthBiasS !== 0) {
+      if (frame2.depthBiasS !== 0) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
-        gl.polygonOffset(frame.depthBiasS, 0);
+        gl.polygonOffset(frame2.depthBiasS, 0);
       } else {
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
@@ -4229,11 +4232,16 @@ void main() {
     const axisPart = axes.map(({ tag, value }) => `${tag}=${value}`).join(",");
     return `${family.toLowerCase()}|${weight}|${italic ? "i" : "n"}|${axisPart}`;
   }
+  var fontListeners = /* @__PURE__ */ new Set();
+  function onWebFontsChanged(listener) {
+    fontListeners.add(listener);
+  }
   function notify(key) {
     done.add(key);
-    const listeners = waiting.get(key);
+    fontListeners.forEach((fn) => fn());
+    const listeners2 = waiting.get(key);
     waiting.delete(key);
-    listeners?.forEach((fn) => fn());
+    listeners2?.forEach((fn) => fn());
   }
   var failed = /* @__PURE__ */ new Set();
   function unquote(family) {
@@ -4426,9 +4434,9 @@ void main() {
   }
   function releaseEmbeddedFont(fontId, data, onLoaded) {
     const key = `embedded|${embeddedFamily(fontId, data)}`;
-    const listeners = waiting.get(key);
-    if (onLoaded) listeners?.delete(onLoaded);
-    if (listeners?.size === 0) waiting.delete(key);
+    const listeners2 = waiting.get(key);
+    if (onLoaded) listeners2?.delete(onLoaded);
+    if (listeners2?.size === 0) waiting.delete(key);
     const retained = embeddedFaces.get(key);
     if (!retained) return;
     retained.references -= 1;
@@ -4466,6 +4474,926 @@ void main() {
     failed.clear();
     config = { enabled: true, baseUrl: DEFAULT_BASE_URL };
   }
+
+  // third_party/remote-compose-player/src/core/Operation.ts
+  var _Operation = class _Operation {
+    constructor() {
+      this.mDirty = true;
+    }
+    /**
+     * Materialize this operation during macro (loom) expansion. Default behaviour
+     * mirrors Operation.materialize in Java: emit self, and if this is a container,
+     * recursively expand its children and emit a ContainerEnd marker.
+     */
+    materialize(context, result, loomManager) {
+      result.push(this);
+      const list = this.getList;
+      if (typeof list === "function") {
+        const children = list.call(this);
+        context.expandRecursive(children, result, loomManager);
+        children.length = 0;
+        result.push(context.makeContainerEnd());
+      }
+    }
+    markDirty() {
+      this.mDirty = true;
+    }
+    markNotDirty() {
+      if (_Operation.ENABLE_DIRTY_FLAG_OPTIMIZATION) {
+        this.mDirty = false;
+      }
+    }
+    isDirty() {
+      if (_Operation.ENABLE_DIRTY_FLAG_OPTIMIZATION) {
+        return this.mDirty;
+      }
+      return true;
+    }
+  };
+  _Operation.ENABLE_DIRTY_FLAG_OPTIMIZATION = true;
+  var Operation = _Operation;
+
+  // third_party/remote-compose-player/src/core/RemoteClock.ts
+  function createSnapshot(millis) {
+    const d = new Date(millis);
+    const year = d.getFullYear();
+    const month = d.getMonth() + 1;
+    const dayOfMonth = d.getDate();
+    const hour = d.getHours();
+    const minute = d.getMinutes();
+    const second = d.getSeconds();
+    const millisOfSecond = d.getMilliseconds();
+    const jsDay = d.getDay();
+    const dayOfWeek = jsDay === 0 ? 7 : jsDay;
+    const startOfYear = new Date(year, 0, 1);
+    const dayOfYear = Math.floor((millis - startOfYear.getTime()) / 864e5) + 1;
+    const offsetSeconds = -d.getTimezoneOffset() * 60;
+    return {
+      getMillis: () => millis,
+      getYear: () => year,
+      getMonth: () => month,
+      getDayOfMonth: () => dayOfMonth,
+      getDayOfYear: () => dayOfYear,
+      getHour: () => hour,
+      getMinute: () => minute,
+      getSecond: () => second,
+      getMillisOfSecond: () => millisOfSecond,
+      getDayOfWeek: () => dayOfWeek,
+      getOffsetSeconds: () => offsetSeconds,
+      getContinuousSeconds: () => minute * 60 + second + millisOfSecond * 1e-3,
+      getEpochSeconds: () => Math.floor(millis / 1e3),
+      getTimeInSec: () => minute * 60 + second,
+      getTimeInMin: () => hour * 60 + minute
+    };
+  }
+  var SystemClock = {
+    millis() {
+      return Date.now();
+    },
+    snapshot() {
+      return createSnapshot(Date.now());
+    }
+  };
+  var SYSTEM_CLOCK = SystemClock;
+
+  // third_party/remote-compose-player/src/core/OperationMeasurement.ts
+  var INSTANCE_ID = /* @__PURE__ */ Symbol("rcMeasureId");
+  var OperationMeasurement = class {
+    constructor(sink) {
+      this.mFrame = 0;
+      this.mTotal = 0;
+      /** Value of mTotal when the paint pass opened; everything before it ran between frames. */
+      this.mFrameStart = 0;
+      this.mUnattributed = 0;
+      this.mNextId = 1;
+      /** type key -> counts for this frame */
+      this.mByType = /* @__PURE__ */ new Map();
+      /** instance id -> counts for this frame */
+      this.mByInstance = /* @__PURE__ */ new Map();
+      /**
+       * Type metadata cached per constructor, so the opcode lookup and name tidying happen
+       * once per class rather than once per operation execution.
+       */
+      this.mTypeInfo = /* @__PURE__ */ new WeakMap();
+      this.mSink = sink;
+    }
+    setSink(sink) {
+      this.mSink = sink;
+    }
+    /**
+     * Record one executed operation.
+     *
+     * `op` may be undefined: a few call sites count an operation the engine performed
+     * without a corresponding object. Those still contribute to `total`, and are reported
+     * separately as `unattributed` rather than being silently dropped or invented — a
+     * profiler showing a total that its own breakdown does not add up to is worse than
+     * one that says how much it could not attribute.
+     */
+    record(op) {
+      this.mTotal++;
+      if (op === void 0 || op === null) {
+        this.mUnattributed++;
+        return;
+      }
+      const info = this.typeInfo(op);
+      let t = this.mByType.get(info.key);
+      if (t === void 0) {
+        t = { key: info.key, name: info.name, opCode: info.opCode, count: 0 };
+        this.mByType.set(info.key, t);
+      }
+      t.count++;
+      const anyOp = op;
+      let id = anyOp[INSTANCE_ID];
+      if (id === void 0) {
+        id = this.mNextId++;
+        Object.defineProperty(anyOp, INSTANCE_ID, {
+          value: id,
+          enumerable: false,
+          writable: false,
+          configurable: true
+        });
+      }
+      let inst = this.mByInstance.get(id);
+      if (inst === void 0) {
+        inst = { id, key: info.key, name: info.name, count: 0 };
+        this.mByInstance.set(id, inst);
+      }
+      inst.count++;
+    }
+    /** Class name and opcode, cached per constructor. */
+    typeInfo(op) {
+      const ctor = op.constructor;
+      let info = this.mTypeInfo.get(ctor);
+      if (info === void 0) {
+        const raw = ctor && ctor.name || "Unknown";
+        const name = raw.startsWith("_") ? raw.slice(1) : raw;
+        const code = ctor?.OP_CODE;
+        const opCode = typeof code === "number" ? code : -1;
+        info = { key: opCode >= 0 ? `op:${opCode}` : `cls:${name}`, name, opCode };
+        this.mTypeInfo.set(ctor, info);
+      }
+      return info;
+    }
+    /**
+     * Mark where the paint pass begins.
+     *
+     * Deliberately does NOT clear. Click and touch handlers execute their child actions
+     * between frames, and clearing here would throw that work away — the engine's own
+     * counter does exactly that, which is why input-driven operations have never appeared
+     * in an op count. Recording the boundary instead keeps them, and lets a report say
+     * which side of it each one fell on.
+     */
+    markFrameStart() {
+      this.mFrameStart = this.mTotal;
+    }
+    /** Build this frame's report and hand it to the sink. */
+    emit() {
+      if (this.mSink === null) return;
+      const byType = [...this.mByType.values()].sort((a, b) => b.count - a.count);
+      const byInstance = [...this.mByInstance.values()].sort((a, b) => b.count - a.count);
+      const report = {
+        frame: this.mFrame++,
+        total: this.mTotal,
+        unattributed: this.mUnattributed,
+        inPaint: this.mTotal - this.mFrameStart,
+        betweenFrames: this.mFrameStart,
+        byType,
+        byInstance
+      };
+      try {
+        this.mSink(report);
+        this.reset();
+      } catch (e) {
+        this.reset();
+        console.error("measurement sink threw:", e);
+      }
+    }
+    /** Clear after emitting, so the next window starts here — which means work done
+     *  between frames lands in the *next* report rather than being discarded. */
+    reset() {
+      this.mTotal = 0;
+      this.mFrameStart = 0;
+      this.mUnattributed = 0;
+      this.mByType.clear();
+      this.mByInstance.clear();
+    }
+  };
+
+  // third_party/remote-compose-player/src/core/RemoteContext.ts
+  var DENSITY_BEHAVIOR_DP = 2;
+  var _RemoteContext = class _RemoteContext {
+    constructor(clock = SYSTEM_CLOCK) {
+      this.mRemoteComposeState = new RemoteComposeState();
+      this.mPaintContext = null;
+      this.mDensity = NaN;
+      this.mPaintTheme = -3;
+      this.mMode = "UNSET" /* UNSET */;
+      this.mDebug = 0;
+      this.mOpCount = 0;
+      /** null while measurement is disabled — the disabled path is one null check. */
+      this.mMeasurement = null;
+      this.mTheme = -1;
+      // Theme.UNSPECIFIED
+      this.mWidth = 0;
+      this.mHeight = 0;
+      this.mViewportWidth = 0;
+      this.mViewportHeight = 0;
+      this.mAnimationTime = 0;
+      this.mAnimate = true;
+      this.mLastComponent = null;
+      this.currentTime = 0;
+      /**
+       * Touch coordinate convention. 1 (FIX_TOUCH_EVENT) means component-local, which is what
+       * the dispatch code actually passes; 0 means absolute. The reference defaults to 1
+       * (LayoutManager.DEFAULT_TOUCH_VERSION) and CoreDocument overrides it from the header.
+       * Defaulting to 0 here paired local coordinates with absolute bounds, so a
+       * TouchExpression inside a component rejected touches that were within it.
+       */
+      this.mTouchVersion = 1;
+      // Whoever draws custom components (LAYOUT_CUSTOM) for this platform, or null: with no
+      // host a custom component is an empty box, exactly as it was before hosts existed.
+      this.mCustomHost = null;
+      this.mDensityBehavior = _RemoteContext.DENSITY_BEHAVIOR_LEGACY;
+      this.mClock = clock;
+      this.mDocLoadTime = clock.millis();
+    }
+    setCustomHost(host) {
+      this.mCustomHost = host;
+    }
+    getCustomHost() {
+      return this.mCustomHost;
+    }
+    supportsVersion(major, minor, patch) {
+      return this.mDocument?.mVersion?.supportsVersion(major, minor, patch) ?? false;
+    }
+    getDensity() {
+      return this.mDensity;
+    }
+    getDensityBehavior() {
+      return this.mDensityBehavior || (this.mDocument?.getDensityBehavior() ?? _RemoteContext.DENSITY_BEHAVIOR_LEGACY);
+    }
+    setDensityBehavior(v) {
+      this.mDensityBehavior = v;
+    }
+    setDensity(density) {
+      if (!Number.isNaN(density) && density > 0) this.mDensity = density;
+    }
+    getDocLoadTime() {
+      return this.mDocLoadTime;
+    }
+    setDocLoadTime() {
+      this.mDocLoadTime = this.mClock.millis();
+    }
+    isAnimationEnabled() {
+      return this.mAnimate;
+    }
+    setAnimationEnabled(value) {
+      this.mAnimate = value;
+    }
+    setAnimationTime(time) {
+      this.mAnimationTime = time;
+    }
+    getAnimationTime() {
+      return this.mAnimationTime;
+    }
+    getClock() {
+      return this.mClock;
+    }
+    setClock(clock) {
+      this.mClock = clock;
+    }
+    setPaintTheme(theme) {
+      this.mPaintTheme = theme;
+    }
+    getPaintTheme() {
+      return this.mPaintTheme;
+    }
+    setTouchVersion(v) {
+      this.mTouchVersion = v;
+    }
+    getTouchVersion() {
+      return this.mTouchVersion;
+    }
+    getTheme() {
+      return this.mTheme;
+    }
+    setTheme(theme) {
+      this.mTheme = theme;
+    }
+    getMode() {
+      return this.mMode;
+    }
+    setMode(mode) {
+      this.mMode = mode;
+    }
+    getPaintContext() {
+      return this.mPaintContext;
+    }
+    setPaintContext(paintContext) {
+      this.mPaintContext = paintContext;
+    }
+    getDocument() {
+      return this.mDocument;
+    }
+    setDocument(document2) {
+      this.mDocument = document2;
+      this.mClock = document2.getClock();
+    }
+    isBasicDebug() {
+      return this.mDebug === 1;
+    }
+    isVisualDebug() {
+      return this.mDebug === 2;
+    }
+    isLayoutDebug() {
+      return this.mDebug === 3;
+    }
+    setDebug(debug) {
+      this.mDebug = debug;
+    }
+    needsRepaint() {
+      if (this.mPaintContext) this.mPaintContext.needsRepaint();
+    }
+    /**
+     * Count one executed operation, and — only while measurement is enabled — attribute it.
+     *
+     * `op` is optional and is a reference already in scope at every call site, so with
+     * measurement off this costs the argument push plus one null check on top of the
+     * counting that happened before measurement existed. See `OperationMeasurement`.
+     */
+    incrementOpCount(op) {
+      this.mOpCount++;
+      if (this.mMeasurement !== null) {
+        this.mMeasurement.record(op);
+      }
+      if (this.mOpCount > _RemoteContext.MAX_OP_COUNT) {
+        throw new Error("Too many operations executed");
+      }
+    }
+    /**
+     * Turn per-frame operation measurement on or off.
+     *
+     * Pass a sink to enable: it is called once per painted frame with that frame's counts.
+     * Pass `null` to disable, which drops the collector entirely — the instrumented path
+     * is gone, not merely idle.
+     *
+     * Instance ids are assigned lazily and persist for the life of an operation object, so
+     * disabling and re-enabling keeps ids stable for operations already seen.
+     */
+    setMeasurementSink(sink) {
+      if (sink === null) {
+        this.mMeasurement = null;
+      } else if (this.mMeasurement === null) {
+        this.mMeasurement = new OperationMeasurement(sink);
+      } else {
+        this.mMeasurement.setSink(sink);
+      }
+    }
+    isMeasurementEnabled() {
+      return this.mMeasurement !== null;
+    }
+    /** Mark where paint begins. Called by CoreDocument where it clears the op count. */
+    beginMeasuredFrame() {
+      if (this.mMeasurement !== null) this.mMeasurement.markFrameStart();
+    }
+    /** Hand the frame's counts to the sink. Called by CoreDocument at end of paint. */
+    emitMeasuredFrame() {
+      if (this.mMeasurement !== null) this.mMeasurement.emit();
+    }
+    getLastOpCount() {
+      const count = this.mOpCount;
+      this.mOpCount = 0;
+      return count;
+    }
+    clearLastOpCount() {
+      this.mOpCount = 0;
+    }
+    // Utility: load font
+    loadFont(fontId, fontData) {
+      const info = this.getObject(fontId);
+      if (info && info.mFontData === fontData) return;
+      this.putObject(fontId, { mFontId: fontId, mFontData: fontData, fontBuilder: null });
+    }
+    // --- Header ---
+    header(majorVersion, minorVersion, patchVersion, width, height, capabilities, properties) {
+      if (this.mDocument) {
+        this.mDocument.setVersion(majorVersion, minorVersion, patchVersion);
+        if (!this.mDocument.mHeaderSized) {
+          this.mDocument.setWidth(width);
+          this.mDocument.setHeight(height);
+          this.mDocument.mHeaderSized = true;
+        }
+        this.mDocument.setRequiredCapabilities(capabilities);
+        this.mDocument.setProperties(properties);
+      }
+    }
+    setRootContentBehavior(scroll, alignment, sizing, mode) {
+      if (this.mDocument) this.mDocument.setRootContentBehavior(scroll, alignment, sizing, mode);
+    }
+    setDocumentContentDescription(contentDescriptionId) {
+      const cd = this.mRemoteComposeState.getFromId(contentDescriptionId);
+      if (this.mDocument) this.mDocument.setContentDescription(cd);
+    }
+    markVariableDirty(_id) {
+    }
+    addTouchListener(touchExpression) {
+      if (this.mDocument) this.mDocument.addTouchListener(touchExpression);
+    }
+    createEdgeEffect(_direction) {
+      return null;
+    }
+    getListeners(_id) {
+      return null;
+    }
+    getCollectionsAccess() {
+      return this.mRemoteComposeState;
+    }
+    static isTime(fl) {
+      const value = idFromNan(fl);
+      return value >= _RemoteContext.ID_CONTINUOUS_SEC && value <= _RemoteContext.ID_DAY_OF_MONTH;
+    }
+  };
+  _RemoteContext.MAX_OP_COUNT = 2e4;
+  /**
+   * How the document's dimensions are meant to be interpreted.
+   *
+   * LEGACY(0) and DP(2) both mean "these are dp, scale them by density"; only
+   * PIXELS(1) means "already in pixels". The reference defaults to LEGACY, so scaling
+   * is the default — see DimensionInModifierOperation.updateVariables.
+   */
+  _RemoteContext.DENSITY_BEHAVIOR_LEGACY = 0;
+  _RemoteContext.DENSITY_BEHAVIOR_PIXELS = 1;
+  _RemoteContext.DENSITY_BEHAVIOR_DP = 2;
+  // --- System variable IDs ---
+  _RemoteContext.ID_CONTINUOUS_SEC = 1;
+  _RemoteContext.ID_TIME_IN_SEC = 2;
+  _RemoteContext.ID_TIME_IN_MIN = 3;
+  _RemoteContext.ID_TIME_IN_HR = 4;
+  _RemoteContext.ID_WINDOW_WIDTH = 5;
+  _RemoteContext.ID_WINDOW_HEIGHT = 6;
+  _RemoteContext.ID_COMPONENT_WIDTH = 7;
+  _RemoteContext.ID_COMPONENT_HEIGHT = 8;
+  _RemoteContext.ID_CALENDAR_MONTH = 9;
+  _RemoteContext.ID_OFFSET_TO_UTC = 10;
+  _RemoteContext.ID_WEEK_DAY = 11;
+  _RemoteContext.ID_DAY_OF_MONTH = 12;
+  _RemoteContext.ID_TOUCH_POS_X = 13;
+  _RemoteContext.ID_TOUCH_POS_Y = 14;
+  _RemoteContext.ID_TOUCH_VEL_X = 15;
+  _RemoteContext.ID_TOUCH_VEL_Y = 16;
+  _RemoteContext.ID_ACCELERATION_X = 17;
+  _RemoteContext.ID_ACCELERATION_Y = 18;
+  _RemoteContext.ID_ACCELERATION_Z = 19;
+  _RemoteContext.ID_GYRO_ROT_X = 20;
+  _RemoteContext.ID_GYRO_ROT_Y = 21;
+  _RemoteContext.ID_GYRO_ROT_Z = 22;
+  _RemoteContext.ID_MAGNETIC_X = 23;
+  _RemoteContext.ID_MAGNETIC_Y = 24;
+  _RemoteContext.ID_MAGNETIC_Z = 25;
+  _RemoteContext.ID_LIGHT = 26;
+  _RemoteContext.ID_DENSITY = 27;
+  _RemoteContext.ID_API_LEVEL = 28;
+  _RemoteContext.ID_TOUCH_EVENT_TIME = 29;
+  _RemoteContext.ID_ANIMATION_TIME = 30;
+  _RemoteContext.ID_ANIMATION_DELTA_TIME = 31;
+  _RemoteContext.ID_EPOCH_SECOND = 32;
+  _RemoteContext.ID_FONT_SIZE = 33;
+  _RemoteContext.ID_DAY_OF_YEAR = 34;
+  _RemoteContext.ID_YEAR = 35;
+  _RemoteContext.ID_FIRST_BASELINE = 36;
+  _RemoteContext.ID_LAST_BASELINE = 37;
+  // NaN-encoded float versions of system variables
+  _RemoteContext.FLOAT_DENSITY = asNan(27);
+  _RemoteContext.FLOAT_CONTINUOUS_SEC = asNan(1);
+  _RemoteContext.FLOAT_TIME_IN_SEC = asNan(2);
+  _RemoteContext.FLOAT_TIME_IN_MIN = asNan(3);
+  _RemoteContext.FLOAT_TIME_IN_HR = asNan(4);
+  _RemoteContext.FLOAT_WINDOW_WIDTH = asNan(5);
+  _RemoteContext.FLOAT_WINDOW_HEIGHT = asNan(6);
+  _RemoteContext.FLOAT_COMPONENT_WIDTH = asNan(7);
+  _RemoteContext.FLOAT_COMPONENT_HEIGHT = asNan(8);
+  _RemoteContext.FLOAT_CALENDAR_MONTH = asNan(9);
+  _RemoteContext.FLOAT_OFFSET_TO_UTC = asNan(10);
+  _RemoteContext.FLOAT_WEEK_DAY = asNan(11);
+  _RemoteContext.FLOAT_DAY_OF_MONTH = asNan(12);
+  _RemoteContext.FLOAT_TOUCH_POS_X = asNan(13);
+  _RemoteContext.FLOAT_TOUCH_POS_Y = asNan(14);
+  _RemoteContext.FLOAT_TOUCH_VEL_X = asNan(15);
+  _RemoteContext.FLOAT_TOUCH_VEL_Y = asNan(16);
+  _RemoteContext.FLOAT_TOUCH_EVENT_TIME = asNan(29);
+  _RemoteContext.FLOAT_ANIMATION_TIME = asNan(30);
+  _RemoteContext.FLOAT_ANIMATION_DELTA_TIME = asNan(31);
+  _RemoteContext.FLOAT_DAY_OF_YEAR = asNan(34);
+  _RemoteContext.FLOAT_YEAR = asNan(35);
+  _RemoteContext.FLOAT_API_LEVEL = asNan(28);
+  _RemoteContext.FLOAT_FONT_SIZE = asNan(33);
+  _RemoteContext.FIRST_BASELINE = asNan(36);
+  _RemoteContext.LAST_BASELINE = asNan(37);
+  var RemoteContext = _RemoteContext;
+
+  // third_party/remote-compose-player/src/core/operations/DataOperations.ts
+  var NANMAP_PATH_BASE = 3145728;
+  function isPathMarkerBits(b) {
+    if (!isNaNBits(b)) return false;
+    const id = idFromBits(b);
+    return id >= 10 && id <= 17 || id >= NANMAP_PATH_BASE && id <= NANMAP_PATH_BASE + 6;
+  }
+  var _TextData = class _TextData extends Operation {
+    constructor(textId, text) {
+      super();
+      this.mTextId = textId;
+      this.mText = text;
+    }
+    update(other) {
+      this.mText = other.mText;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.loadText(this.mTextId, this.mText);
+    }
+    deepToString(indent) {
+      return `${indent}TextData(${this.mTextId}, "${this.mText}")`;
+    }
+    static read(buffer, operations) {
+      const id = buffer.declareId();
+      const text = buffer.readUTF8();
+      operations.push(new _TextData(id, text));
+    }
+  };
+  _TextData.OP_CODE = 102;
+  var TextData = _TextData;
+  var _BitmapData = class _BitmapData extends Operation {
+    constructor(imageId, encoding, type, width, height, bitmap) {
+      super();
+      this.mImageId = imageId;
+      this.mEncoding = encoding;
+      this.mType = type;
+      this.mWidth = width;
+      this.mHeight = height;
+      this.mBitmap = bitmap;
+    }
+    getWidth() {
+      return this.mWidth;
+    }
+    getHeight() {
+      return this.mHeight;
+    }
+    /** LOCAL (rc-players): the size of the picture a host supplied for a URL bitmap, for layout. */
+    setSize(width, height) {
+      this.mWidth = width;
+      this.mHeight = height;
+    }
+    /** LOCAL (rc-players): whether the bytes are a GIF, which can be animated. */
+    isGif() {
+      const b = this.mBitmap;
+      return b.length > 6 && b[0] === 71 && b[1] === 73 && b[2] === 70 && b[3] === 56;
+    }
+    update(other) {
+      this.mEncoding = other.mEncoding;
+      this.mType = other.mType;
+      this.mWidth = other.mWidth;
+      this.mHeight = other.mHeight;
+      this.mBitmap = other.mBitmap;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.putObject(this.mImageId, this);
+      context.loadBitmap(this.mImageId, this.mEncoding, this.mType, this.mWidth, this.mHeight, this.mBitmap);
+    }
+    deepToString(indent) {
+      return `${indent}BitmapData(${this.mImageId}, ${this.mWidth}x${this.mHeight})`;
+    }
+    static read(buffer, operations) {
+      const id = buffer.readId();
+      let rawWidth = buffer.readInt();
+      let rawHeight = buffer.readInt();
+      let type = 0;
+      let encoding = 0;
+      if (rawWidth > 65535) {
+        type = rawWidth >> 16;
+        rawWidth = rawWidth & 65535;
+      }
+      if (rawHeight > 65535) {
+        encoding = rawHeight >> 16;
+        rawHeight = rawHeight & 65535;
+      }
+      const bitmap = buffer.readBuffer();
+      operations.push(new _BitmapData(id, encoding, type, rawWidth, rawHeight, bitmap));
+    }
+  };
+  _BitmapData.OP_CODE = 101;
+  var BitmapData = _BitmapData;
+  var _PaintData = class _PaintData extends Operation {
+    constructor(paintBundle) {
+      super();
+      this.mPaintBundle = paintBundle;
+    }
+    write(_buffer) {
+    }
+    registerListening(context) {
+      this.mPaintBundle.registerListening(context, this);
+    }
+    updateVariables(context) {
+      this.mPaintBundle.updateVariables(context);
+    }
+    apply(context) {
+      if (context.mMode === "DATA" /* DATA */) return;
+      context.getPaintContext()?.applyPaint(this.mPaintBundle);
+    }
+    deepToString(indent) {
+      return `${indent}PaintData`;
+    }
+    static read(buffer, operations) {
+      const bundle = new PaintBundle();
+      bundle.read(buffer);
+      operations.push(new _PaintData(bundle));
+    }
+  };
+  _PaintData.OP_CODE = 40;
+  var PaintData = _PaintData;
+  var _PathData = class _PathData extends Operation {
+    constructor(pathId, winding, pathBits) {
+      super();
+      this.mPathChanged = false;
+      this.mPathId = pathId;
+      this.mWinding = winding;
+      this.mPathBits = pathBits;
+      this.mOutputPath = Int32Array.from(pathBits);
+    }
+    write(_buffer) {
+    }
+    registerListening(context) {
+      for (const b of this.mPathBits) {
+        if (isNaNBits(b) && !isPathMarkerBits(b)) {
+          context.listensTo(idFromBits(b), this);
+        }
+      }
+    }
+    updateVariables(context) {
+      for (let i = 0; i < this.mPathBits.length; i++) {
+        const b = this.mPathBits[i];
+        if (isPathMarkerBits(b)) {
+          this.mOutputPath[i] = b;
+        } else if (isNaNBits(b)) {
+          const prev = this.mOutputPath[i];
+          this.mOutputPath[i] = floatToRawIntBits2(context.getFloat(idFromBits(b)));
+          if (prev !== this.mOutputPath[i]) this.mPathChanged = true;
+        } else {
+          this.mOutputPath[i] = b;
+        }
+      }
+    }
+    apply(context) {
+      context.loadPathData(this.mPathId, this.mWinding, this.mOutputPath);
+    }
+    deepToString(indent) {
+      return `${indent}PathData(${this.mPathId})`;
+    }
+    static read(buffer, operations) {
+      const rawId = buffer.readInt();
+      const winding = rawId >> 24;
+      const remap = buffer.getRemapContext?.();
+      const id = remap ? remap.resolveId(rawId & 16777215) : rawId & 16777215;
+      const count = buffer.readInt();
+      if (count < 0 || count > 2e4) {
+        throw new Error(`PathData: invalid path length ${count}`);
+      }
+      const data = new Int32Array(count);
+      for (let i = 0; i < count; i++) {
+        const bits = buffer.readInt();
+        data[i] = remap && isNaNBits(bits) && idFromBits(bits) > 16 ? remap.resolveNanIdBits(bits) : bits;
+      }
+      operations.push(new _PathData(id, winding, data));
+    }
+  };
+  _PathData.OP_CODE = 123;
+  var PathData = _PathData;
+  var _FloatConstant = class _FloatConstant extends Operation {
+    constructor(id, valueBits) {
+      super();
+      this.mId = id;
+      this.mValue = isNaNBits(valueBits) && idFromBits(valueBits) === _FloatConstant.RAND_ID ? Math.random() : intBitsToFloat2(valueBits);
+    }
+    update(other) {
+      this.mValue = other.mValue;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.loadFloat(this.mId, this.mValue);
+    }
+    deepToString(indent) {
+      return `${indent}FloatConstant(${this.mId}, ${this.mValue})`;
+    }
+    static read(buffer, operations) {
+      const id = buffer.declareId();
+      const value = buffer.readNanIdBits();
+      operations.push(new _FloatConstant(id, value));
+    }
+  };
+  _FloatConstant.OP_CODE = 80;
+  // RAND operator ID: OFFSET(0x310000) + 39 = 0x310027
+  _FloatConstant.RAND_ID = 3211303;
+  var FloatConstant = _FloatConstant;
+  var _ColorConstant = class _ColorConstant extends Operation {
+    constructor(id, color) {
+      super();
+      this.mId = id;
+      this.mColor = color;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.loadColor(this.mId, this.mColor);
+    }
+    deepToString(indent) {
+      return `${indent}ColorConstant(${this.mId})`;
+    }
+    static read(buffer, operations) {
+      operations.push(new _ColorConstant(buffer.declareId(), buffer.readInt()));
+    }
+  };
+  _ColorConstant.OP_CODE = 138;
+  var ColorConstant = _ColorConstant;
+  var _Theme = class _Theme extends Operation {
+    constructor(theme) {
+      super();
+      this.mTheme = theme;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.setTheme(this.mTheme);
+    }
+    deepToString(indent) {
+      return `${indent}Theme(${this.mTheme})`;
+    }
+    static read(buffer, operations) {
+      operations.push(new _Theme(buffer.readInt()));
+    }
+  };
+  _Theme.OP_CODE = 63;
+  _Theme.UNSPECIFIED = -1;
+  _Theme.DARK = -2;
+  _Theme.LIGHT = -3;
+  _Theme.SYSTEM = 0;
+  var Theme = _Theme;
+  var _ClickArea = class _ClickArea extends Operation {
+    constructor(id, cdId, left, top, right, bottom, metaId) {
+      super();
+      this.mId = id;
+      this.mContentDescriptionId = cdId;
+      this.mLeft = left;
+      this.mTop = top;
+      this.mRight = right;
+      this.mBottom = bottom;
+      this.mOutLeft = isNaNBits(left) ? 0 : intBitsToFloat2(left);
+      this.mOutTop = isNaNBits(top) ? 0 : intBitsToFloat2(top);
+      this.mOutRight = isNaNBits(right) ? 0 : intBitsToFloat2(right);
+      this.mOutBottom = isNaNBits(bottom) ? 0 : intBitsToFloat2(bottom);
+      this.mMetadataId = metaId;
+    }
+    write(_buffer) {
+    }
+    registerListening(context) {
+      if (isNaNBits(this.mLeft)) context.listensTo(idFromBits(this.mLeft), this);
+      if (isNaNBits(this.mTop)) context.listensTo(idFromBits(this.mTop), this);
+      if (isNaNBits(this.mRight)) context.listensTo(idFromBits(this.mRight), this);
+      if (isNaNBits(this.mBottom)) context.listensTo(idFromBits(this.mBottom), this);
+    }
+    updateVariables(context) {
+      this.mOutLeft = isNaNBits(this.mLeft) ? context.getFloat(idFromBits(this.mLeft)) : intBitsToFloat2(this.mLeft);
+      this.mOutTop = isNaNBits(this.mTop) ? context.getFloat(idFromBits(this.mTop)) : intBitsToFloat2(this.mTop);
+      this.mOutRight = isNaNBits(this.mRight) ? context.getFloat(idFromBits(this.mRight)) : intBitsToFloat2(this.mRight);
+      this.mOutBottom = isNaNBits(this.mBottom) ? context.getFloat(idFromBits(this.mBottom)) : intBitsToFloat2(this.mBottom);
+    }
+    apply(context) {
+      if (context.mMode === "DATA" /* DATA */) return;
+      context.addClickArea(
+        this.mId,
+        this.mContentDescriptionId,
+        this.mOutLeft,
+        this.mOutTop,
+        this.mOutRight,
+        this.mOutBottom,
+        this.mMetadataId
+      );
+    }
+    deepToString(indent) {
+      return `${indent}ClickArea(${this.mId})`;
+    }
+    static read(buffer, operations) {
+      operations.push(new _ClickArea(
+        buffer.declareId(),
+        buffer.readId(),
+        buffer.readNanIdBits(),
+        buffer.readNanIdBits(),
+        buffer.readNanIdBits(),
+        buffer.readNanIdBits(),
+        buffer.readId()
+      ));
+    }
+  };
+  _ClickArea.OP_CODE = 64;
+  var ClickArea = _ClickArea;
+  var _NamedVariable = class _NamedVariable extends Operation {
+    constructor(varName, varId, varType) {
+      super();
+      this.mVarName = varName;
+      this.mVarId = varId;
+      this.mVarType = varType;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.loadVariableName(this.mVarName, this.mVarId, this.mVarType);
+    }
+    deepToString(indent) {
+      return `${indent}NamedVariable("${this.mVarName}", ${this.mVarId})`;
+    }
+    static read(buffer, operations) {
+      const id = buffer.declareId();
+      const type = buffer.readInt();
+      const name = buffer.readUTF8();
+      operations.push(new _NamedVariable(name, id, type));
+    }
+  };
+  _NamedVariable.OP_CODE = 137;
+  _NamedVariable.STRING_TYPE = 0;
+  _NamedVariable.FLOAT_TYPE = 1;
+  _NamedVariable.COLOR_TYPE = 2;
+  _NamedVariable.IMAGE_TYPE = 3;
+  _NamedVariable.INT_TYPE = 4;
+  _NamedVariable.LONG_TYPE = 5;
+  _NamedVariable.FLOAT_ARRAY_TYPE = 6;
+  var NamedVariable = _NamedVariable;
+  var _RootContentDescription = class _RootContentDescription extends Operation {
+    constructor(contentDescription) {
+      super();
+      this.mContentDescription = contentDescription;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.setDocumentContentDescription(this.mContentDescription);
+    }
+    deepToString(indent) {
+      return `${indent}RootContentDescription(${this.mContentDescription})`;
+    }
+    static read(buffer, operations) {
+      operations.push(new _RootContentDescription(buffer.readId()));
+    }
+  };
+  _RootContentDescription.OP_CODE = 103;
+  var RootContentDescription = _RootContentDescription;
+  var _RootContentBehavior = class _RootContentBehavior extends Operation {
+    constructor(scroll, alignment, sizing, mode) {
+      super();
+      this.mScroll = scroll;
+      this.mAlignment = alignment;
+      this.mSizing = sizing;
+      this.mMode = mode;
+    }
+    write(_buffer) {
+    }
+    apply(context) {
+      context.setRootContentBehavior(this.mScroll, this.mAlignment, this.mSizing, this.mMode);
+    }
+    deepToString(indent) {
+      return `${indent}RootContentBehavior`;
+    }
+    static read(buffer, operations) {
+      operations.push(new _RootContentBehavior(
+        buffer.readInt(),
+        buffer.readInt(),
+        buffer.readInt(),
+        buffer.readInt()
+      ));
+    }
+  };
+  _RootContentBehavior.OP_CODE = 65;
+  _RootContentBehavior.NONE = 0;
+  _RootContentBehavior.SIZING_LAYOUT = 1;
+  _RootContentBehavior.SIZING_SCALE = 2;
+  _RootContentBehavior.ALIGNMENT_TOP = 1;
+  _RootContentBehavior.ALIGNMENT_VERTICAL_CENTER = 2;
+  _RootContentBehavior.ALIGNMENT_BOTTOM = 4;
+  _RootContentBehavior.ALIGNMENT_START = 16;
+  _RootContentBehavior.ALIGNMENT_HORIZONTAL_CENTER = 32;
+  _RootContentBehavior.ALIGNMENT_END = 64;
+  _RootContentBehavior.ALIGNMENT_CENTER = 34;
+  // H_CENTER + V_CENTER
+  _RootContentBehavior.SCALE_INSIDE = 1;
+  _RootContentBehavior.SCALE_FIT = 2;
+  _RootContentBehavior.SCALE_FILL_WIDTH = 3;
+  _RootContentBehavior.SCALE_FILL_HEIGHT = 4;
+  _RootContentBehavior.SCALE_CROP = 5;
+  _RootContentBehavior.SCALE_FILL_BOUNDS = 6;
+  _RootContentBehavior.LAYOUT_MATCH_PARENT = 0;
+  _RootContentBehavior.LAYOUT_WRAP_CONTENT = 1;
+  var RootContentBehavior = _RootContentBehavior;
 
   // third_party/remote-compose-player/src/core/operations/Mesh2DGenerator.ts
   var LAYOUT_POLAR = 1;
@@ -4919,9 +5847,9 @@ void main() {
     out[5] = centre[1];
     return true;
   }
-  function buildMatrix(frame, flags, out) {
-    const duX = frame[0], duY = frame[1], dvX = frame[2], dvY = frame[3];
-    const originX = frame[4], originY = frame[5];
+  function buildMatrix(frame2, flags, out) {
+    const duX = frame2[0], duY = frame2[1], dvX = frame2[2], dvY = frame2[3];
+    const originX = frame2[4], originY = frame2[5];
     const duLength = Math.hypot(duX, duY);
     const dvLength = Math.hypot(dvX, dvY);
     const cross2 = duX * dvY - duY * dvX;
@@ -5160,6 +6088,7 @@ void main() {
   var ASCENT_RATIO = 0.92;
   var DESCENT_RATIO = 0.24;
   var AVG_ADVANCE = 0.528;
+  var ENCODING_URL = 1;
   var _CanvasPaintContext = class _CanvasPaintContext extends PaintContext {
     constructor(context, canvas) {
       super(context);
@@ -5264,7 +6193,11 @@ void main() {
        * await `webFontsReady()` before painting the frame they keep.
        */
       this.onFontLoaded = null;
-      this.mTextMeasureCache = /* @__PURE__ */ new Map();
+      // LOCAL (rc-players): pictures a host supplies for the document's URL bitmaps, by URL, and the
+      // decoded bitmaps shared by every paint context of one prepared document.
+      this.hostBitmaps = null;
+      this.urlBitmaps = /* @__PURE__ */ new Map();
+      this.decodedBitmaps = null;
       // The alpha of the enclosing saveLayer()s (an enter/exit fade): every draw sets
       // globalAlpha from its paint, so the layer's alpha is multiplied in there. It follows the
       // canvas save stack.
@@ -5328,8 +6261,14 @@ void main() {
     }
     // An embedded document paints on whatever canvas its host is painting on, which can
     // change between frames (a resize, a new host document on the same page).
+    // LOCAL (rc-players): and a document drawing to a buffer returns to the new canvas, not the old.
     setCanvas(canvas) {
       this.ctx = canvas;
+      this.mainCanvas = null;
+    }
+    /** LOCAL (rc-players): drops what the document drew into buffers, which is one card's picture. */
+    forgetBuffers() {
+      this.bitmapCanvasCache.clear();
     }
     // --- Text cache ---
     loadText(id, text) {
@@ -5392,9 +6331,22 @@ void main() {
         if (encoding === 3) this.emptyBitmapSizes.set(imageId, { width, height });
         return;
       }
+      if (encoding === ENCODING_URL) {
+        const urlBitmap = this.urlBitmaps.get(imageId);
+        if (!urlBitmap) this.urlBitmaps.set(imageId, { url: new TextDecoder().decode(bitmap), width, height });
+        if (this.showUrlBitmap(imageId)) return;
+        if (this.hostBitmaps) return;
+      }
       const isGif = bitmap.length > 6 && bitmap[0] === 71 && bitmap[1] === 73 && bitmap[2] === 70 && bitmap[3] === 56;
+      let animated = Promise.resolve();
       if (isGif && !this.bitmapVideos.has(imageId) && typeof globalThis.ImageDecoder !== "undefined") {
-        this.loadAnimatedBitmap(imageId, bitmap);
+        animated = this.loadAnimatedBitmap(imageId, bitmap);
+      }
+      const decoded = this.decodedBitmaps?.get(imageId);
+      if (decoded) {
+        this.bitmapCache.set(imageId, decoded);
+        this.bitmapPromises.set(imageId, animated);
+        return;
       }
       const blob = new Blob([bitmap.buffer], { type: "image/png" });
       const url = URL.createObjectURL(blob);
@@ -5403,6 +6355,7 @@ void main() {
         img.onload = () => {
           URL.revokeObjectURL(url);
           this.bitmapCache.set(imageId, img);
+          this.decodedBitmaps?.set(imageId, img);
           resolve2();
         };
         img.onerror = (e) => {
@@ -5412,7 +6365,36 @@ void main() {
         };
         img.src = url;
       });
-      this.bitmapPromises.set(imageId, promise);
+      this.bitmapPromises.set(imageId, Promise.all([promise, animated]).then(() => {
+      }));
+    }
+    /** Draws the document's URL bitmaps from [bitmaps]; one that isn't there draws nothing. True when a picture changed. */
+    setHostBitmaps(bitmaps) {
+      this.hostBitmaps = bitmaps;
+      let changed = false;
+      for (const id of this.urlBitmaps.keys()) {
+        const before = this.bitmapCache.get(id);
+        this.showUrlBitmap(id);
+        if (this.bitmapCache.get(id) !== before) changed = true;
+      }
+      return changed;
+    }
+    /** Whether the host has a picture for URL bitmap [imageId], now the one drawn. */
+    showUrlBitmap(imageId) {
+      const declared = this.urlBitmaps.get(imageId);
+      const bitmap = this.hostBitmaps && Object.prototype.hasOwnProperty.call(this.hostBitmaps, declared.url) ? this.hostBitmaps[declared.url] : void 0;
+      if (bitmap === this.bitmapCache.get(imageId)) return bitmap !== void 0;
+      this.texturePixels.delete(imageId);
+      if (bitmap) this.bitmapCache.set(imageId, bitmap);
+      else this.bitmapCache.delete(imageId);
+      const data = this.getContext()?.getObject(imageId);
+      if (data instanceof BitmapData) {
+        data.setSize(
+          bitmap ? bitmap.naturalWidth || bitmap.width : declared.width,
+          bitmap ? bitmap.naturalHeight || bitmap.height : declared.height
+        );
+      }
+      return bitmap !== void 0;
     }
     /** Wait until every bitmap loaded by the document's data pass is paintable. */
     async bitmapsReady() {
@@ -5541,8 +6523,9 @@ void main() {
         if (anim.frame) anim.frame.close();
       }
       this.animatedBitmaps.clear();
+      const supplied = new Set(Object.values(this.hostBitmaps ?? {}));
       for (const img of this.bitmapCache.values()) {
-        if (typeof img.close === "function") img.close();
+        if (!supplied.has(img) && typeof img.close === "function") img.close();
       }
       this.bitmapCache.clear();
     }
@@ -5928,6 +6911,8 @@ void main() {
       const style = italic ? "italic " : "";
       const weight = effectiveWeight !== 400 ? `${effectiveWeight} ` : "";
       this.ctx.font = `${style}${weight}${this.textSize}px ${this.fontFamily}`;
+      this.ctx.textAlign = "left";
+      this.ctx.direction = "ltr";
       const stretchable = this.ctx;
       if ("fontStretch" in stretchable) {
         const wdth = this.axisValue("wdth");
@@ -5951,7 +6936,6 @@ void main() {
         switch (tag) {
           case PaintBundle.TEXT_SIZE:
             this.textSize = floatArg(arr[i++]);
-            this.setFont();
             break;
           case PaintBundle.COLOR: {
             const argb = arr[i++] | 0;
@@ -6100,7 +7084,6 @@ void main() {
             this.fontItalic = italic;
             const fontType = arr[i++];
             this.fontFamily = this.fontStackForTypeface(fontType);
-            this.setFont();
             break;
           }
           case PaintBundle.FILTER_BITMAP:
@@ -6148,7 +7131,6 @@ void main() {
                 axes
               );
             }
-            this.setFont();
             break;
           }
           case PaintBundle.TEXTURE: {
@@ -6237,7 +7219,6 @@ void main() {
       this.activeShaderData = null;
       this.ctx.setLineDash([]);
       this.ctx.lineDashOffset = 0;
-      this.setFont();
     }
     mapBlendMode(mode) {
       switch (mode) {
@@ -6367,7 +7348,6 @@ void main() {
       const state = this.paintStack.pop();
       if (state) {
         Object.assign(this, state);
-        this.setFont();
         this.ctx.globalAlpha = this.alpha * this.mLayerAlpha;
       }
     }
@@ -6656,10 +7636,10 @@ void main() {
     matrixFromMesh(meshId, u, v, flags) {
       const m = this.meshCache.get(meshId);
       if (!m) return;
-      const frame = new Float32Array(6);
-      if (!sampleFrame(m.layout, m.uCount, m.vCount, m.verts, u, v, frame)) return;
+      const frame2 = new Float32Array(6);
+      if (!sampleFrame(m.layout, m.uCount, m.vCount, m.verts, u, v, frame2)) return;
       const out = new Float32Array(6);
-      buildMatrix(frame, flags, out);
+      buildMatrix(frame2, flags, out);
       this.ctx.transform(out[0], out[1], out[2], out[3], out[4], out[5]);
     }
     drawPath(id, start, end) {
@@ -6736,16 +7716,33 @@ void main() {
         progress += charWidth;
       }
     }
+    /** Drops metrics taken before the page's current faces arrived. */
+    static checkFonts() {
+      if (typeof document === "undefined" || !document.fonts) return;
+      if (!_CanvasPaintContext.watchingFonts) {
+        _CanvasPaintContext.watchingFonts = true;
+        onWebFontsChanged(() => _CanvasPaintContext.textMetrics.clear());
+        document.fonts.addEventListener?.("loadingdone", () => _CanvasPaintContext.textMetrics.clear());
+      }
+      if (document.fonts.size !== _CanvasPaintContext.fontFaces) {
+        _CanvasPaintContext.fontFaces = document.fonts.size;
+        _CanvasPaintContext.textMetrics.clear();
+      }
+    }
     measureTextCached(text) {
-      const key = `${this.ctx.font}:::${text}`;
-      let res = this.mTextMeasureCache.get(key);
+      _CanvasPaintContext.checkFonts();
+      const cache = _CanvasPaintContext.textMetrics;
+      const axes = this.fontAxes.length > 0 ? JSON.stringify(this.fontAxes) : "";
+      const key = `${this.fontItalic}|${this.fontWeight}|${this.textSize}|${this.fontFamily}|${axes}|${text}`;
+      let res = cache.get(key);
       if (!res) {
+        this.setFont();
+        const baseline = this.ctx.textBaseline;
+        this.ctx.textBaseline = "alphabetic";
         res = this.ctx.measureText(text);
-        this.mTextMeasureCache.set(key, res);
-        if (this.mTextMeasureCache.size > 2e3) {
-          this.mTextMeasureCache.clear();
-          this.mTextMeasureCache.set(key, res);
-        }
+        this.ctx.textBaseline = baseline;
+        if (cache.size >= 2e3) cache.clear();
+        cache.set(key, res);
       }
       return res;
     }
@@ -6765,7 +7762,6 @@ void main() {
       const s = start >= 0 ? start : 0;
       const e = end >= 0 ? Math.min(end, text.length) : text.length;
       const substr = text.substring(s, e);
-      this.setFont();
       const metrics = this.measureTextCached(substr);
       const size = this.textSize > 0 ? this.textSize : DEFAULT_TEXT_SIZE;
       const wantFontBox = (flags & 2) !== 0;
@@ -6813,7 +7809,6 @@ void main() {
       const s = start >= 0 ? start : 0;
       const e = end === -1 || end > str.length ? str.length : end;
       const text = str.substring(s, e);
-      this.setFont();
       const size = this.textSize > 0 ? this.textSize : DEFAULT_TEXT_SIZE;
       const lineHeight = size * (lineHeightMultiplier || 1.2);
       if (maxLines === 1 && (overflow === 1 || overflow === 2)) {
@@ -6822,7 +7817,7 @@ void main() {
           lines: [firstLine],
           alignment,
           lineHeight,
-          width: Math.min(this.ctx.measureText(firstLine).width, maxWidth),
+          width: Math.min(this.measureTextCached(firstLine).width, maxWidth),
           height: Math.min(lineHeight, maxHeight),
           naturalHeight: lineHeight,
           visibleLines: 1
@@ -6862,14 +7857,14 @@ void main() {
       };
       const ellipsizeEnd = (value) => {
         const parts = graphemes(value);
-        while (this.ctx.measureText(parts.join("") + "\u2026").width > maxWidth && parts.length > 0) {
+        while (this.measureTextCached(parts.join("") + "\u2026").width > maxWidth && parts.length > 0) {
           parts.pop();
         }
         return parts.join("") + "\u2026";
       };
       const ellipsizeStart = (value) => {
         const parts = graphemes(value);
-        while (this.ctx.measureText("\u2026" + parts.join("")).width > maxWidth && parts.length > 0) {
+        while (this.measureTextCached("\u2026" + parts.join("")).width > maxWidth && parts.length > 0) {
           parts.shift();
         }
         return "\u2026" + parts.join("");
@@ -6878,14 +7873,14 @@ void main() {
         const parts = graphemes(value);
         let left = Math.ceil(parts.length / 2);
         let right = left;
-        while (this.ctx.measureText(parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("")).width > maxWidth && (left > 0 || right < parts.length)) {
+        while (this.measureTextCached(parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("")).width > maxWidth && (left > 0 || right < parts.length)) {
           if (parts.length - right < left) left--;
           else right++;
         }
         return parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("");
       };
       const retainedLast = maxLines > 0 ? lines[Math.min(lines.length, maxLines) - 1] : void 0;
-      const horizontalOverflow = retainedLast !== void 0 && this.ctx.measureText(retainedLast).width > maxWidth;
+      const horizontalOverflow = retainedLast !== void 0 && this.measureTextCached(retainedLast).width > maxWidth;
       if (overflow >= 3 && overflow <= 5 && maxLines > 0 && (lines.length > maxLines || horizontalOverflow)) {
         const lastIdx = Math.min(maxLines, lines.length) - 1;
         const value = lines[lastIdx] || "";
@@ -7605,6 +8600,15 @@ void main() {
   // NanMap path command base (Java convention used in binary PathData)
   _CanvasPaintContext.NANMAP_PATH_BASE = 3145728;
   /**
+   * LOCAL (rc-players): text metrics by font and text, shared by every player on the page, so a
+   * grid of cards measures each string once. `ctx.font` is slow to write and to read, so it is
+   * set only when a string has to be measured. A face that arrives changes what a string
+   * measures: see [checkFonts].
+   */
+  _CanvasPaintContext.textMetrics = /* @__PURE__ */ new Map();
+  _CanvasPaintContext.fontFaces = 0;
+  _CanvasPaintContext.watchingFonts = false;
+  /**
    * Measure text the way the Java reference's headless MockRemoteContext does (getTextBounds:
    * always 100x10; layoutComplexText: 30 per character x 40), for conformance runs against
    * that reference (players/conformance). Set it before loading; it changes layout, so it is
@@ -7829,6 +8833,7 @@ void main() {
       defaults.set(key, component.text(Input.VALUE));
       const context = pc.getCanvas();
       const matrix = context.getTransform();
+      const density = pc.getContext()?.getDensity() || 1;
       let polygon = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }].map((p) => mapInputPoint(matrix, p));
       const clip = pc.getInputClip();
       for (const rectangle of clip.rectangles) polygon = intersectInputClip(polygon, rectangle);
@@ -7838,9 +8843,10 @@ void main() {
         this.entries.get(identity2)?.root.remove();
         this.entries.delete(identity2);
         context.save();
+        context.scale(density, density);
         context.font = "14px system-ui";
         context.fillStyle = "#555";
-        context.fillText(`${component.text(Input.LABEL)} \xB7 Open in app to edit`, 4, 20, Math.max(1, w - 8));
+        context.fillText(`${component.text(Input.LABEL)} \xB7 Open in app to edit`, 4, 20, Math.max(1, w / density - 8));
         context.restore();
         return true;
       }
@@ -7963,7 +8969,12 @@ void main() {
         if (entry.control.value !== value) entry.control.value = value;
         if (component.text(Input.VALUE) !== value) component.returnText(Input.VALUE_RETURN, value);
       } else entry.root.textContent = `${component.text(Input.LABEL)}: ${value} \xB7 ${component.integer(Input.ENABLED, 1) !== 1 ? "Unavailable" : "Open in app to edit"}`;
-      if (!plain || this.canvasExport) this.paintControl(context, component, config2, value, writable, w, h);
+      if (!plain || this.canvasExport) {
+        context.save();
+        context.scale(density, density);
+        this.paintControl(context, component, config2, value, writable, w / density, h / density);
+        context.restore();
+      }
       if (restoreFocus) entry.control?.focus();
       const m = matrix;
       entry.root.hidden = !polygon.length || context.globalAlpha <= 0;
@@ -7971,533 +8982,18 @@ void main() {
       if (entry.root.hidden) entry.control?.blur();
       entry.root.style.clipPath = polygon.length ? `polygon(${polygon.map((p) => {
         const local = inverseInputPoint(m, p);
-        return `${local.x}px ${local.y}px`;
+        return `${local.x / density}px ${local.y / density}px`;
       }).join(",")})` : "inset(100%)";
       const sx = this.canvas.clientWidth / this.canvas.width, sy = this.canvas.clientHeight / this.canvas.height;
+      const scaleX = sx * density, scaleY = sy * density;
       entry.root.style.left = `${this.canvas.offsetLeft}px`;
       entry.root.style.top = `${this.canvas.offsetTop}px`;
-      entry.root.style.width = `${w}px`;
-      entry.root.style.height = `${h}px`;
-      entry.root.style.transform = `matrix(${m.a * sx},${m.b * sy},${m.c * sx},${m.d * sy},${m.e * sx},${m.f * sy})`;
+      entry.root.style.width = `${w / density}px`;
+      entry.root.style.height = `${h / density}px`;
+      entry.root.style.transform = `matrix(${m.a * scaleX},${m.b * scaleY},${m.c * scaleX},${m.d * scaleY},${m.e * sx},${m.f * sy})`;
       return true;
     }
   };
-
-  // third_party/remote-compose-player/src/core/RemoteClock.ts
-  function createSnapshot(millis) {
-    const d = new Date(millis);
-    const year = d.getFullYear();
-    const month = d.getMonth() + 1;
-    const dayOfMonth = d.getDate();
-    const hour = d.getHours();
-    const minute = d.getMinutes();
-    const second = d.getSeconds();
-    const millisOfSecond = d.getMilliseconds();
-    const jsDay = d.getDay();
-    const dayOfWeek = jsDay === 0 ? 7 : jsDay;
-    const startOfYear = new Date(year, 0, 1);
-    const dayOfYear = Math.floor((millis - startOfYear.getTime()) / 864e5) + 1;
-    const offsetSeconds = -d.getTimezoneOffset() * 60;
-    return {
-      getMillis: () => millis,
-      getYear: () => year,
-      getMonth: () => month,
-      getDayOfMonth: () => dayOfMonth,
-      getDayOfYear: () => dayOfYear,
-      getHour: () => hour,
-      getMinute: () => minute,
-      getSecond: () => second,
-      getMillisOfSecond: () => millisOfSecond,
-      getDayOfWeek: () => dayOfWeek,
-      getOffsetSeconds: () => offsetSeconds,
-      getContinuousSeconds: () => minute * 60 + second + millisOfSecond * 1e-3,
-      getEpochSeconds: () => Math.floor(millis / 1e3),
-      getTimeInSec: () => minute * 60 + second,
-      getTimeInMin: () => hour * 60 + minute
-    };
-  }
-  var SystemClock = {
-    millis() {
-      return Date.now();
-    },
-    snapshot() {
-      return createSnapshot(Date.now());
-    }
-  };
-  var SYSTEM_CLOCK = SystemClock;
-
-  // third_party/remote-compose-player/src/core/OperationMeasurement.ts
-  var INSTANCE_ID = /* @__PURE__ */ Symbol("rcMeasureId");
-  var OperationMeasurement = class {
-    constructor(sink) {
-      this.mFrame = 0;
-      this.mTotal = 0;
-      /** Value of mTotal when the paint pass opened; everything before it ran between frames. */
-      this.mFrameStart = 0;
-      this.mUnattributed = 0;
-      this.mNextId = 1;
-      /** type key -> counts for this frame */
-      this.mByType = /* @__PURE__ */ new Map();
-      /** instance id -> counts for this frame */
-      this.mByInstance = /* @__PURE__ */ new Map();
-      /**
-       * Type metadata cached per constructor, so the opcode lookup and name tidying happen
-       * once per class rather than once per operation execution.
-       */
-      this.mTypeInfo = /* @__PURE__ */ new WeakMap();
-      this.mSink = sink;
-    }
-    setSink(sink) {
-      this.mSink = sink;
-    }
-    /**
-     * Record one executed operation.
-     *
-     * `op` may be undefined: a few call sites count an operation the engine performed
-     * without a corresponding object. Those still contribute to `total`, and are reported
-     * separately as `unattributed` rather than being silently dropped or invented — a
-     * profiler showing a total that its own breakdown does not add up to is worse than
-     * one that says how much it could not attribute.
-     */
-    record(op) {
-      this.mTotal++;
-      if (op === void 0 || op === null) {
-        this.mUnattributed++;
-        return;
-      }
-      const info = this.typeInfo(op);
-      let t = this.mByType.get(info.key);
-      if (t === void 0) {
-        t = { key: info.key, name: info.name, opCode: info.opCode, count: 0 };
-        this.mByType.set(info.key, t);
-      }
-      t.count++;
-      const anyOp = op;
-      let id = anyOp[INSTANCE_ID];
-      if (id === void 0) {
-        id = this.mNextId++;
-        Object.defineProperty(anyOp, INSTANCE_ID, {
-          value: id,
-          enumerable: false,
-          writable: false,
-          configurable: true
-        });
-      }
-      let inst = this.mByInstance.get(id);
-      if (inst === void 0) {
-        inst = { id, key: info.key, name: info.name, count: 0 };
-        this.mByInstance.set(id, inst);
-      }
-      inst.count++;
-    }
-    /** Class name and opcode, cached per constructor. */
-    typeInfo(op) {
-      const ctor = op.constructor;
-      let info = this.mTypeInfo.get(ctor);
-      if (info === void 0) {
-        const raw = ctor && ctor.name || "Unknown";
-        const name = raw.startsWith("_") ? raw.slice(1) : raw;
-        const code = ctor?.OP_CODE;
-        const opCode = typeof code === "number" ? code : -1;
-        info = { key: opCode >= 0 ? `op:${opCode}` : `cls:${name}`, name, opCode };
-        this.mTypeInfo.set(ctor, info);
-      }
-      return info;
-    }
-    /**
-     * Mark where the paint pass begins.
-     *
-     * Deliberately does NOT clear. Click and touch handlers execute their child actions
-     * between frames, and clearing here would throw that work away — the engine's own
-     * counter does exactly that, which is why input-driven operations have never appeared
-     * in an op count. Recording the boundary instead keeps them, and lets a report say
-     * which side of it each one fell on.
-     */
-    markFrameStart() {
-      this.mFrameStart = this.mTotal;
-    }
-    /** Build this frame's report and hand it to the sink. */
-    emit() {
-      if (this.mSink === null) return;
-      const byType = [...this.mByType.values()].sort((a, b) => b.count - a.count);
-      const byInstance = [...this.mByInstance.values()].sort((a, b) => b.count - a.count);
-      const report = {
-        frame: this.mFrame++,
-        total: this.mTotal,
-        unattributed: this.mUnattributed,
-        inPaint: this.mTotal - this.mFrameStart,
-        betweenFrames: this.mFrameStart,
-        byType,
-        byInstance
-      };
-      try {
-        this.mSink(report);
-        this.reset();
-      } catch (e) {
-        this.reset();
-        console.error("measurement sink threw:", e);
-      }
-    }
-    /** Clear after emitting, so the next window starts here — which means work done
-     *  between frames lands in the *next* report rather than being discarded. */
-    reset() {
-      this.mTotal = 0;
-      this.mFrameStart = 0;
-      this.mUnattributed = 0;
-      this.mByType.clear();
-      this.mByInstance.clear();
-    }
-  };
-
-  // third_party/remote-compose-player/src/core/RemoteContext.ts
-  var DENSITY_BEHAVIOR_DP = 2;
-  var _RemoteContext = class _RemoteContext {
-    constructor(clock = SYSTEM_CLOCK) {
-      this.mRemoteComposeState = new RemoteComposeState();
-      this.mPaintContext = null;
-      this.mDensity = NaN;
-      this.mPaintTheme = -3;
-      this.mMode = "UNSET" /* UNSET */;
-      this.mDebug = 0;
-      this.mOpCount = 0;
-      /** null while measurement is disabled — the disabled path is one null check. */
-      this.mMeasurement = null;
-      this.mTheme = -1;
-      // Theme.UNSPECIFIED
-      this.mWidth = 0;
-      this.mHeight = 0;
-      this.mViewportWidth = 0;
-      this.mViewportHeight = 0;
-      this.mAnimationTime = 0;
-      this.mAnimate = true;
-      this.mLastComponent = null;
-      this.currentTime = 0;
-      /**
-       * Touch coordinate convention. 1 (FIX_TOUCH_EVENT) means component-local, which is what
-       * the dispatch code actually passes; 0 means absolute. The reference defaults to 1
-       * (LayoutManager.DEFAULT_TOUCH_VERSION) and CoreDocument overrides it from the header.
-       * Defaulting to 0 here paired local coordinates with absolute bounds, so a
-       * TouchExpression inside a component rejected touches that were within it.
-       */
-      this.mTouchVersion = 1;
-      // Whoever draws custom components (LAYOUT_CUSTOM) for this platform, or null: with no
-      // host a custom component is an empty box, exactly as it was before hosts existed.
-      this.mCustomHost = null;
-      this.mDensityBehavior = _RemoteContext.DENSITY_BEHAVIOR_LEGACY;
-      this.mClock = clock;
-      this.mDocLoadTime = clock.millis();
-    }
-    setCustomHost(host) {
-      this.mCustomHost = host;
-    }
-    getCustomHost() {
-      return this.mCustomHost;
-    }
-    supportsVersion(major, minor, patch) {
-      return this.mDocument?.mVersion?.supportsVersion(major, minor, patch) ?? false;
-    }
-    getDensity() {
-      return this.mDensity;
-    }
-    getDensityBehavior() {
-      return this.mDensityBehavior || (this.mDocument?.getDensityBehavior() ?? _RemoteContext.DENSITY_BEHAVIOR_LEGACY);
-    }
-    setDensityBehavior(v) {
-      this.mDensityBehavior = v;
-    }
-    setDensity(density) {
-      if (!Number.isNaN(density) && density > 0) this.mDensity = density;
-    }
-    getDocLoadTime() {
-      return this.mDocLoadTime;
-    }
-    setDocLoadTime() {
-      this.mDocLoadTime = this.mClock.millis();
-    }
-    isAnimationEnabled() {
-      return this.mAnimate;
-    }
-    setAnimationEnabled(value) {
-      this.mAnimate = value;
-    }
-    setAnimationTime(time) {
-      this.mAnimationTime = time;
-    }
-    getAnimationTime() {
-      return this.mAnimationTime;
-    }
-    getClock() {
-      return this.mClock;
-    }
-    setClock(clock) {
-      this.mClock = clock;
-    }
-    setPaintTheme(theme) {
-      this.mPaintTheme = theme;
-    }
-    getPaintTheme() {
-      return this.mPaintTheme;
-    }
-    setTouchVersion(v) {
-      this.mTouchVersion = v;
-    }
-    getTouchVersion() {
-      return this.mTouchVersion;
-    }
-    getTheme() {
-      return this.mTheme;
-    }
-    setTheme(theme) {
-      this.mTheme = theme;
-    }
-    getMode() {
-      return this.mMode;
-    }
-    setMode(mode) {
-      this.mMode = mode;
-    }
-    getPaintContext() {
-      return this.mPaintContext;
-    }
-    setPaintContext(paintContext) {
-      this.mPaintContext = paintContext;
-    }
-    getDocument() {
-      return this.mDocument;
-    }
-    setDocument(document2) {
-      this.mDocument = document2;
-      this.mClock = document2.getClock();
-    }
-    isBasicDebug() {
-      return this.mDebug === 1;
-    }
-    isVisualDebug() {
-      return this.mDebug === 2;
-    }
-    isLayoutDebug() {
-      return this.mDebug === 3;
-    }
-    setDebug(debug) {
-      this.mDebug = debug;
-    }
-    needsRepaint() {
-      if (this.mPaintContext) this.mPaintContext.needsRepaint();
-    }
-    /**
-     * Count one executed operation, and — only while measurement is enabled — attribute it.
-     *
-     * `op` is optional and is a reference already in scope at every call site, so with
-     * measurement off this costs the argument push plus one null check on top of the
-     * counting that happened before measurement existed. See `OperationMeasurement`.
-     */
-    incrementOpCount(op) {
-      this.mOpCount++;
-      if (this.mMeasurement !== null) {
-        this.mMeasurement.record(op);
-      }
-      if (this.mOpCount > _RemoteContext.MAX_OP_COUNT) {
-        throw new Error("Too many operations executed");
-      }
-    }
-    /**
-     * Turn per-frame operation measurement on or off.
-     *
-     * Pass a sink to enable: it is called once per painted frame with that frame's counts.
-     * Pass `null` to disable, which drops the collector entirely — the instrumented path
-     * is gone, not merely idle.
-     *
-     * Instance ids are assigned lazily and persist for the life of an operation object, so
-     * disabling and re-enabling keeps ids stable for operations already seen.
-     */
-    setMeasurementSink(sink) {
-      if (sink === null) {
-        this.mMeasurement = null;
-      } else if (this.mMeasurement === null) {
-        this.mMeasurement = new OperationMeasurement(sink);
-      } else {
-        this.mMeasurement.setSink(sink);
-      }
-    }
-    isMeasurementEnabled() {
-      return this.mMeasurement !== null;
-    }
-    /** Mark where paint begins. Called by CoreDocument where it clears the op count. */
-    beginMeasuredFrame() {
-      if (this.mMeasurement !== null) this.mMeasurement.markFrameStart();
-    }
-    /** Hand the frame's counts to the sink. Called by CoreDocument at end of paint. */
-    emitMeasuredFrame() {
-      if (this.mMeasurement !== null) this.mMeasurement.emit();
-    }
-    getLastOpCount() {
-      const count = this.mOpCount;
-      this.mOpCount = 0;
-      return count;
-    }
-    clearLastOpCount() {
-      this.mOpCount = 0;
-    }
-    // Utility: load font
-    loadFont(fontId, fontData) {
-      const info = this.getObject(fontId);
-      if (info && info.mFontData === fontData) return;
-      this.putObject(fontId, { mFontId: fontId, mFontData: fontData, fontBuilder: null });
-    }
-    // --- Header ---
-    header(majorVersion, minorVersion, patchVersion, width, height, capabilities, properties) {
-      if (this.mDocument) {
-        this.mDocument.setVersion(majorVersion, minorVersion, patchVersion);
-        if (!this.mDocument.mHeaderSized) {
-          this.mDocument.setWidth(width);
-          this.mDocument.setHeight(height);
-          this.mDocument.mHeaderSized = true;
-        }
-        this.mDocument.setRequiredCapabilities(capabilities);
-        this.mDocument.setProperties(properties);
-      }
-    }
-    setRootContentBehavior(scroll, alignment, sizing, mode) {
-      if (this.mDocument) this.mDocument.setRootContentBehavior(scroll, alignment, sizing, mode);
-    }
-    setDocumentContentDescription(contentDescriptionId) {
-      const cd = this.mRemoteComposeState.getFromId(contentDescriptionId);
-      if (this.mDocument) this.mDocument.setContentDescription(cd);
-    }
-    markVariableDirty(_id) {
-    }
-    addTouchListener(touchExpression) {
-      if (this.mDocument) this.mDocument.addTouchListener(touchExpression);
-    }
-    createEdgeEffect(_direction) {
-      return null;
-    }
-    getListeners(_id) {
-      return null;
-    }
-    getCollectionsAccess() {
-      return this.mRemoteComposeState;
-    }
-    static isTime(fl) {
-      const value = idFromNan(fl);
-      return value >= _RemoteContext.ID_CONTINUOUS_SEC && value <= _RemoteContext.ID_DAY_OF_MONTH;
-    }
-  };
-  _RemoteContext.MAX_OP_COUNT = 2e4;
-  /**
-   * How the document's dimensions are meant to be interpreted.
-   *
-   * LEGACY(0) and DP(2) both mean "these are dp, scale them by density"; only
-   * PIXELS(1) means "already in pixels". The reference defaults to LEGACY, so scaling
-   * is the default — see DimensionInModifierOperation.updateVariables.
-   */
-  _RemoteContext.DENSITY_BEHAVIOR_LEGACY = 0;
-  _RemoteContext.DENSITY_BEHAVIOR_PIXELS = 1;
-  _RemoteContext.DENSITY_BEHAVIOR_DP = 2;
-  // --- System variable IDs ---
-  _RemoteContext.ID_CONTINUOUS_SEC = 1;
-  _RemoteContext.ID_TIME_IN_SEC = 2;
-  _RemoteContext.ID_TIME_IN_MIN = 3;
-  _RemoteContext.ID_TIME_IN_HR = 4;
-  _RemoteContext.ID_WINDOW_WIDTH = 5;
-  _RemoteContext.ID_WINDOW_HEIGHT = 6;
-  _RemoteContext.ID_COMPONENT_WIDTH = 7;
-  _RemoteContext.ID_COMPONENT_HEIGHT = 8;
-  _RemoteContext.ID_CALENDAR_MONTH = 9;
-  _RemoteContext.ID_OFFSET_TO_UTC = 10;
-  _RemoteContext.ID_WEEK_DAY = 11;
-  _RemoteContext.ID_DAY_OF_MONTH = 12;
-  _RemoteContext.ID_TOUCH_POS_X = 13;
-  _RemoteContext.ID_TOUCH_POS_Y = 14;
-  _RemoteContext.ID_TOUCH_VEL_X = 15;
-  _RemoteContext.ID_TOUCH_VEL_Y = 16;
-  _RemoteContext.ID_ACCELERATION_X = 17;
-  _RemoteContext.ID_ACCELERATION_Y = 18;
-  _RemoteContext.ID_ACCELERATION_Z = 19;
-  _RemoteContext.ID_GYRO_ROT_X = 20;
-  _RemoteContext.ID_GYRO_ROT_Y = 21;
-  _RemoteContext.ID_GYRO_ROT_Z = 22;
-  _RemoteContext.ID_MAGNETIC_X = 23;
-  _RemoteContext.ID_MAGNETIC_Y = 24;
-  _RemoteContext.ID_MAGNETIC_Z = 25;
-  _RemoteContext.ID_LIGHT = 26;
-  _RemoteContext.ID_DENSITY = 27;
-  _RemoteContext.ID_API_LEVEL = 28;
-  _RemoteContext.ID_TOUCH_EVENT_TIME = 29;
-  _RemoteContext.ID_ANIMATION_TIME = 30;
-  _RemoteContext.ID_ANIMATION_DELTA_TIME = 31;
-  _RemoteContext.ID_EPOCH_SECOND = 32;
-  _RemoteContext.ID_FONT_SIZE = 33;
-  _RemoteContext.ID_DAY_OF_YEAR = 34;
-  _RemoteContext.ID_YEAR = 35;
-  _RemoteContext.ID_FIRST_BASELINE = 36;
-  _RemoteContext.ID_LAST_BASELINE = 37;
-  // NaN-encoded float versions of system variables
-  _RemoteContext.FLOAT_DENSITY = asNan(27);
-  _RemoteContext.FLOAT_CONTINUOUS_SEC = asNan(1);
-  _RemoteContext.FLOAT_TIME_IN_SEC = asNan(2);
-  _RemoteContext.FLOAT_TIME_IN_MIN = asNan(3);
-  _RemoteContext.FLOAT_TIME_IN_HR = asNan(4);
-  _RemoteContext.FLOAT_WINDOW_WIDTH = asNan(5);
-  _RemoteContext.FLOAT_WINDOW_HEIGHT = asNan(6);
-  _RemoteContext.FLOAT_COMPONENT_WIDTH = asNan(7);
-  _RemoteContext.FLOAT_COMPONENT_HEIGHT = asNan(8);
-  _RemoteContext.FLOAT_CALENDAR_MONTH = asNan(9);
-  _RemoteContext.FLOAT_OFFSET_TO_UTC = asNan(10);
-  _RemoteContext.FLOAT_WEEK_DAY = asNan(11);
-  _RemoteContext.FLOAT_DAY_OF_MONTH = asNan(12);
-  _RemoteContext.FLOAT_TOUCH_POS_X = asNan(13);
-  _RemoteContext.FLOAT_TOUCH_POS_Y = asNan(14);
-  _RemoteContext.FLOAT_TOUCH_VEL_X = asNan(15);
-  _RemoteContext.FLOAT_TOUCH_VEL_Y = asNan(16);
-  _RemoteContext.FLOAT_TOUCH_EVENT_TIME = asNan(29);
-  _RemoteContext.FLOAT_ANIMATION_TIME = asNan(30);
-  _RemoteContext.FLOAT_ANIMATION_DELTA_TIME = asNan(31);
-  _RemoteContext.FLOAT_DAY_OF_YEAR = asNan(34);
-  _RemoteContext.FLOAT_YEAR = asNan(35);
-  _RemoteContext.FLOAT_API_LEVEL = asNan(28);
-  _RemoteContext.FLOAT_FONT_SIZE = asNan(33);
-  _RemoteContext.FIRST_BASELINE = asNan(36);
-  _RemoteContext.LAST_BASELINE = asNan(37);
-  var RemoteContext = _RemoteContext;
-
-  // third_party/remote-compose-player/src/core/Operation.ts
-  var _Operation = class _Operation {
-    constructor() {
-      this.mDirty = true;
-    }
-    /**
-     * Materialize this operation during macro (loom) expansion. Default behaviour
-     * mirrors Operation.materialize in Java: emit self, and if this is a container,
-     * recursively expand its children and emit a ContainerEnd marker.
-     */
-    materialize(context, result, loomManager) {
-      result.push(this);
-      const list = this.getList;
-      if (typeof list === "function") {
-        const children = list.call(this);
-        context.expandRecursive(children, result, loomManager);
-        children.length = 0;
-        result.push(context.makeContainerEnd());
-      }
-    }
-    markDirty() {
-      this.mDirty = true;
-    }
-    markNotDirty() {
-      if (_Operation.ENABLE_DIRTY_FLAG_OPTIMIZATION) {
-        this.mDirty = false;
-      }
-    }
-    isDirty() {
-      if (_Operation.ENABLE_DIRTY_FLAG_OPTIMIZATION) {
-        return this.mDirty;
-      }
-      return true;
-    }
-  };
-  _Operation.ENABLE_DIRTY_FLAG_OPTIMIZATION = true;
-  var Operation = _Operation;
 
   // third_party/remote-compose-player/src/core/operations/Header.ts
   var _Header = class _Header extends Operation {
@@ -9215,6 +9711,7 @@ void main() {
   };
 
   // third_party/remote-compose-player/src/core/operations/utilities/easing/SpringStopEngine.ts
+  var MAX_STEPS = 1e3;
   var SpringStopEngine = class {
     constructor(parameters) {
       this.mDamping = 0.5;
@@ -9258,6 +9755,35 @@ void main() {
       this.mBoundaryMode = boundaryMode;
       this.mLastTime = 0;
     }
+    /**
+     * LOCAL (rc-players): at rest on [value], with the clock at [time]. A spring's first value is
+     * where it starts, not something it springs to from 0.
+     */
+    settleAt(value, time) {
+      this.mTargetPos = value;
+      this.mPos = value;
+      this.mV = 0;
+      this.mLastTime = time;
+    }
+    /**
+     * LOCAL (rc-players): move the target at [time]. A spring at rest asks for no frames, so its
+     * clock stopped with its last one; left there, the next step would cover the whole idle gap.
+     */
+    retarget(value, time) {
+      if (!this.isFinite()) {
+        this.settleAt(value, time);
+        return;
+      }
+      if (this.isStopped()) this.get(time);
+      this.mTargetPos = value;
+    }
+    /** LOCAL (rc-players): whether it needs another frame; one that is not finite never settles. */
+    isRunning() {
+      return !this.isStopped() && this.isFinite() && !Number.isNaN(this.mTargetPos);
+    }
+    isFinite() {
+      return Number.isFinite(this.mPos) && Number.isFinite(this.mV);
+    }
     getVelocity(_time) {
       return this.mV;
     }
@@ -9279,7 +9805,9 @@ void main() {
       if (dt <= 0) return;
       const k = this.mStiffness;
       const c = this.mDamping;
-      const overSample = Math.trunc(1 + 9 / (Math.sqrt(this.mStiffness / this.mMass) * dt * 4));
+      const perSecond = Math.max(36 * Math.sqrt(k / this.mMass), c / this.mMass);
+      dt = Math.min(dt, (MAX_STEPS - 1) / perSecond);
+      const overSample = Math.trunc(1 + perSecond * dt);
       dt /= overSample;
       for (let i = 0; i < overSample; i++) {
         const x = this.mPos - this.mTargetPos;
@@ -9352,6 +9880,7 @@ void main() {
       let valueChanged = v !== this.mLastCalculatedValue;
       if (valueChanged) {
         if (v !== this.mLastCalculatedValue) {
+          if (Number.isNaN(this.mLastCalculatedValue)) this.mSpring?.settleAt(v, context.getAnimationTime());
           this.mLastChange = context.getAnimationTime();
           this.mLastCalculatedValue = v;
         } else {
@@ -9366,7 +9895,7 @@ void main() {
         }
         this.mFloatAnimation.setTargetValue(v);
       } else if (valueChanged && this.mSpring) {
-        this.mSpring.setTargetValue(v);
+        this.mSpring.retarget(v, context.getAnimationTime());
       }
     }
     static isMathOperatorBits(b) {
@@ -9384,7 +9913,12 @@ void main() {
       if (Number.isNaN(this.mLastChange)) {
         this.mLastChange = t;
       }
-      if (this.mFloatAnimation) {
+      if (!context.isAnimationEnabled() && (this.mFloatAnimation || this.mSpring)) {
+        const target = this.evaluate(context);
+        this.mLastCalculatedValue = this.mLastAnimatedValue = target;
+        this.mSpring?.settleAt(target, t);
+        context.loadFloat(this.mId, target);
+      } else if (this.mFloatAnimation) {
         if (Number.isNaN(this.mLastCalculatedValue)) {
           this.mLastCalculatedValue = this.evaluate(context);
           this.mFloatAnimation.setTargetValue(this.mLastCalculatedValue);
@@ -9399,8 +9933,12 @@ void main() {
           context.needsRepaint();
         }
       } else if (this.mSpring) {
+        if (Number.isNaN(this.mLastCalculatedValue)) {
+          this.mLastCalculatedValue = this.evaluate(context);
+          this.mSpring.settleAt(this.mLastCalculatedValue, t);
+        }
         const lastComputedValue = this.mSpring.get(t);
-        if (lastComputedValue !== this.mLastAnimatedValue || Math.abs(this.mSpring.getTargetValue() - lastComputedValue) > 0.01) {
+        if (lastComputedValue !== this.mLastAnimatedValue || this.mSpring.isRunning()) {
           this.mLastAnimatedValue = lastComputedValue;
           context.loadFloat(this.mId, lastComputedValue);
           context.needsRepaint();
@@ -12568,6 +13106,7 @@ void main() {
       if (isNaNBits(this.mBottom)) context.listensTo(idFromBits(this.mBottom), this);
     }
     updateVariables(context) {
+      const before = [this.mLeftValue, this.mTopValue, this.mRightValue, this.mBottomValue];
       this.mLeftValue = isNaNBits(this.mLeft) ? context.getFloat(idFromBits(this.mLeft)) : intBitsToFloat2(this.mLeft);
       this.mTopValue = isNaNBits(this.mTop) ? context.getFloat(idFromBits(this.mTop)) : intBitsToFloat2(this.mTop);
       this.mRightValue = isNaNBits(this.mRight) ? context.getFloat(idFromBits(this.mRight)) : intBitsToFloat2(this.mRight);
@@ -12580,6 +13119,10 @@ void main() {
           this.mRightValue *= density;
           this.mBottomValue *= density;
         }
+      }
+      const after = [this.mLeftValue, this.mTopValue, this.mRightValue, this.mBottomValue];
+      if (after.some((value, side) => value !== before[side])) {
+        context.getDocument?.()?.invalidateMeasure();
       }
     }
     write(_buffer) {
@@ -13175,6 +13718,15 @@ void main() {
       }
     }
     write(_buffer) {
+    }
+    // LOCAL (rc-players): the values are read at paint; listening tells the document whether a clock
+    // or an animation is on show here.
+    registerListening(context) {
+      for (const { bits } of this.mAttributes.values()) {
+        if (bits !== null && isNaNBits(bits)) context.listensTo(idFromBits(bits), this);
+      }
+    }
+    updateVariables(_context) {
     }
     apply(_context) {
     }
@@ -15082,400 +15634,6 @@ ${inner}`;
       context.loadFloat(RemoteContext.ID_API_LEVEL, CoreDocument.DOCUMENT_API_LEVEL);
     }
   };
-
-  // third_party/remote-compose-player/src/core/operations/DataOperations.ts
-  var NANMAP_PATH_BASE = 3145728;
-  function isPathMarkerBits(b) {
-    if (!isNaNBits(b)) return false;
-    const id = idFromBits(b);
-    return id >= 10 && id <= 17 || id >= NANMAP_PATH_BASE && id <= NANMAP_PATH_BASE + 6;
-  }
-  var _TextData = class _TextData extends Operation {
-    constructor(textId, text) {
-      super();
-      this.mTextId = textId;
-      this.mText = text;
-    }
-    update(other) {
-      this.mText = other.mText;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.loadText(this.mTextId, this.mText);
-    }
-    deepToString(indent) {
-      return `${indent}TextData(${this.mTextId}, "${this.mText}")`;
-    }
-    static read(buffer, operations) {
-      const id = buffer.declareId();
-      const text = buffer.readUTF8();
-      operations.push(new _TextData(id, text));
-    }
-  };
-  _TextData.OP_CODE = 102;
-  var TextData = _TextData;
-  var _BitmapData = class _BitmapData extends Operation {
-    constructor(imageId, encoding, type, width, height, bitmap) {
-      super();
-      this.mImageId = imageId;
-      this.mEncoding = encoding;
-      this.mType = type;
-      this.mWidth = width;
-      this.mHeight = height;
-      this.mBitmap = bitmap;
-    }
-    getWidth() {
-      return this.mWidth;
-    }
-    getHeight() {
-      return this.mHeight;
-    }
-    update(other) {
-      this.mEncoding = other.mEncoding;
-      this.mType = other.mType;
-      this.mWidth = other.mWidth;
-      this.mHeight = other.mHeight;
-      this.mBitmap = other.mBitmap;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.putObject(this.mImageId, this);
-      context.loadBitmap(this.mImageId, this.mEncoding, this.mType, this.mWidth, this.mHeight, this.mBitmap);
-    }
-    deepToString(indent) {
-      return `${indent}BitmapData(${this.mImageId}, ${this.mWidth}x${this.mHeight})`;
-    }
-    static read(buffer, operations) {
-      const id = buffer.readId();
-      let rawWidth = buffer.readInt();
-      let rawHeight = buffer.readInt();
-      let type = 0;
-      let encoding = 0;
-      if (rawWidth > 65535) {
-        type = rawWidth >> 16;
-        rawWidth = rawWidth & 65535;
-      }
-      if (rawHeight > 65535) {
-        encoding = rawHeight >> 16;
-        rawHeight = rawHeight & 65535;
-      }
-      const bitmap = buffer.readBuffer();
-      operations.push(new _BitmapData(id, encoding, type, rawWidth, rawHeight, bitmap));
-    }
-  };
-  _BitmapData.OP_CODE = 101;
-  var BitmapData = _BitmapData;
-  var _PaintData = class _PaintData extends Operation {
-    constructor(paintBundle) {
-      super();
-      this.mPaintBundle = paintBundle;
-    }
-    write(_buffer) {
-    }
-    registerListening(context) {
-      this.mPaintBundle.registerListening(context, this);
-    }
-    updateVariables(context) {
-      this.mPaintBundle.updateVariables(context);
-    }
-    apply(context) {
-      if (context.mMode === "DATA" /* DATA */) return;
-      context.getPaintContext()?.applyPaint(this.mPaintBundle);
-    }
-    deepToString(indent) {
-      return `${indent}PaintData`;
-    }
-    static read(buffer, operations) {
-      const bundle = new PaintBundle();
-      bundle.read(buffer);
-      operations.push(new _PaintData(bundle));
-    }
-  };
-  _PaintData.OP_CODE = 40;
-  var PaintData = _PaintData;
-  var _PathData = class _PathData extends Operation {
-    constructor(pathId, winding, pathBits) {
-      super();
-      this.mPathChanged = false;
-      this.mPathId = pathId;
-      this.mWinding = winding;
-      this.mPathBits = pathBits;
-      this.mOutputPath = Int32Array.from(pathBits);
-    }
-    write(_buffer) {
-    }
-    registerListening(context) {
-      for (const b of this.mPathBits) {
-        if (isNaNBits(b) && !isPathMarkerBits(b)) {
-          context.listensTo(idFromBits(b), this);
-        }
-      }
-    }
-    updateVariables(context) {
-      for (let i = 0; i < this.mPathBits.length; i++) {
-        const b = this.mPathBits[i];
-        if (isPathMarkerBits(b)) {
-          this.mOutputPath[i] = b;
-        } else if (isNaNBits(b)) {
-          const prev = this.mOutputPath[i];
-          this.mOutputPath[i] = floatToRawIntBits2(context.getFloat(idFromBits(b)));
-          if (prev !== this.mOutputPath[i]) this.mPathChanged = true;
-        } else {
-          this.mOutputPath[i] = b;
-        }
-      }
-    }
-    apply(context) {
-      context.loadPathData(this.mPathId, this.mWinding, this.mOutputPath);
-    }
-    deepToString(indent) {
-      return `${indent}PathData(${this.mPathId})`;
-    }
-    static read(buffer, operations) {
-      const rawId = buffer.readInt();
-      const winding = rawId >> 24;
-      const remap = buffer.getRemapContext?.();
-      const id = remap ? remap.resolveId(rawId & 16777215) : rawId & 16777215;
-      const count = buffer.readInt();
-      if (count < 0 || count > 2e4) {
-        throw new Error(`PathData: invalid path length ${count}`);
-      }
-      const data = new Int32Array(count);
-      for (let i = 0; i < count; i++) {
-        const bits = buffer.readInt();
-        data[i] = remap && isNaNBits(bits) && idFromBits(bits) > 16 ? remap.resolveNanIdBits(bits) : bits;
-      }
-      operations.push(new _PathData(id, winding, data));
-    }
-  };
-  _PathData.OP_CODE = 123;
-  var PathData = _PathData;
-  var _FloatConstant = class _FloatConstant extends Operation {
-    constructor(id, valueBits) {
-      super();
-      this.mId = id;
-      this.mValue = isNaNBits(valueBits) && idFromBits(valueBits) === _FloatConstant.RAND_ID ? Math.random() : intBitsToFloat2(valueBits);
-    }
-    update(other) {
-      this.mValue = other.mValue;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.loadFloat(this.mId, this.mValue);
-    }
-    deepToString(indent) {
-      return `${indent}FloatConstant(${this.mId}, ${this.mValue})`;
-    }
-    static read(buffer, operations) {
-      const id = buffer.declareId();
-      const value = buffer.readNanIdBits();
-      operations.push(new _FloatConstant(id, value));
-    }
-  };
-  _FloatConstant.OP_CODE = 80;
-  // RAND operator ID: OFFSET(0x310000) + 39 = 0x310027
-  _FloatConstant.RAND_ID = 3211303;
-  var FloatConstant = _FloatConstant;
-  var _ColorConstant = class _ColorConstant extends Operation {
-    constructor(id, color) {
-      super();
-      this.mId = id;
-      this.mColor = color;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.loadColor(this.mId, this.mColor);
-    }
-    deepToString(indent) {
-      return `${indent}ColorConstant(${this.mId})`;
-    }
-    static read(buffer, operations) {
-      operations.push(new _ColorConstant(buffer.declareId(), buffer.readInt()));
-    }
-  };
-  _ColorConstant.OP_CODE = 138;
-  var ColorConstant = _ColorConstant;
-  var _Theme = class _Theme extends Operation {
-    constructor(theme) {
-      super();
-      this.mTheme = theme;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.setTheme(this.mTheme);
-    }
-    deepToString(indent) {
-      return `${indent}Theme(${this.mTheme})`;
-    }
-    static read(buffer, operations) {
-      operations.push(new _Theme(buffer.readInt()));
-    }
-  };
-  _Theme.OP_CODE = 63;
-  _Theme.UNSPECIFIED = -1;
-  _Theme.DARK = -2;
-  _Theme.LIGHT = -3;
-  _Theme.SYSTEM = 0;
-  var Theme = _Theme;
-  var _ClickArea = class _ClickArea extends Operation {
-    constructor(id, cdId, left, top, right, bottom, metaId) {
-      super();
-      this.mId = id;
-      this.mContentDescriptionId = cdId;
-      this.mLeft = left;
-      this.mTop = top;
-      this.mRight = right;
-      this.mBottom = bottom;
-      this.mOutLeft = isNaNBits(left) ? 0 : intBitsToFloat2(left);
-      this.mOutTop = isNaNBits(top) ? 0 : intBitsToFloat2(top);
-      this.mOutRight = isNaNBits(right) ? 0 : intBitsToFloat2(right);
-      this.mOutBottom = isNaNBits(bottom) ? 0 : intBitsToFloat2(bottom);
-      this.mMetadataId = metaId;
-    }
-    write(_buffer) {
-    }
-    registerListening(context) {
-      if (isNaNBits(this.mLeft)) context.listensTo(idFromBits(this.mLeft), this);
-      if (isNaNBits(this.mTop)) context.listensTo(idFromBits(this.mTop), this);
-      if (isNaNBits(this.mRight)) context.listensTo(idFromBits(this.mRight), this);
-      if (isNaNBits(this.mBottom)) context.listensTo(idFromBits(this.mBottom), this);
-    }
-    updateVariables(context) {
-      this.mOutLeft = isNaNBits(this.mLeft) ? context.getFloat(idFromBits(this.mLeft)) : intBitsToFloat2(this.mLeft);
-      this.mOutTop = isNaNBits(this.mTop) ? context.getFloat(idFromBits(this.mTop)) : intBitsToFloat2(this.mTop);
-      this.mOutRight = isNaNBits(this.mRight) ? context.getFloat(idFromBits(this.mRight)) : intBitsToFloat2(this.mRight);
-      this.mOutBottom = isNaNBits(this.mBottom) ? context.getFloat(idFromBits(this.mBottom)) : intBitsToFloat2(this.mBottom);
-    }
-    apply(context) {
-      if (context.mMode === "DATA" /* DATA */) return;
-      context.addClickArea(
-        this.mId,
-        this.mContentDescriptionId,
-        this.mOutLeft,
-        this.mOutTop,
-        this.mOutRight,
-        this.mOutBottom,
-        this.mMetadataId
-      );
-    }
-    deepToString(indent) {
-      return `${indent}ClickArea(${this.mId})`;
-    }
-    static read(buffer, operations) {
-      operations.push(new _ClickArea(
-        buffer.declareId(),
-        buffer.readId(),
-        buffer.readNanIdBits(),
-        buffer.readNanIdBits(),
-        buffer.readNanIdBits(),
-        buffer.readNanIdBits(),
-        buffer.readId()
-      ));
-    }
-  };
-  _ClickArea.OP_CODE = 64;
-  var ClickArea = _ClickArea;
-  var _NamedVariable = class _NamedVariable extends Operation {
-    constructor(varName, varId, varType) {
-      super();
-      this.mVarName = varName;
-      this.mVarId = varId;
-      this.mVarType = varType;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.loadVariableName(this.mVarName, this.mVarId, this.mVarType);
-    }
-    deepToString(indent) {
-      return `${indent}NamedVariable("${this.mVarName}", ${this.mVarId})`;
-    }
-    static read(buffer, operations) {
-      const id = buffer.declareId();
-      const type = buffer.readInt();
-      const name = buffer.readUTF8();
-      operations.push(new _NamedVariable(name, id, type));
-    }
-  };
-  _NamedVariable.OP_CODE = 137;
-  _NamedVariable.STRING_TYPE = 0;
-  _NamedVariable.FLOAT_TYPE = 1;
-  _NamedVariable.COLOR_TYPE = 2;
-  _NamedVariable.IMAGE_TYPE = 3;
-  _NamedVariable.INT_TYPE = 4;
-  _NamedVariable.LONG_TYPE = 5;
-  _NamedVariable.FLOAT_ARRAY_TYPE = 6;
-  var NamedVariable = _NamedVariable;
-  var _RootContentDescription = class _RootContentDescription extends Operation {
-    constructor(contentDescription) {
-      super();
-      this.mContentDescription = contentDescription;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.setDocumentContentDescription(this.mContentDescription);
-    }
-    deepToString(indent) {
-      return `${indent}RootContentDescription(${this.mContentDescription})`;
-    }
-    static read(buffer, operations) {
-      operations.push(new _RootContentDescription(buffer.readId()));
-    }
-  };
-  _RootContentDescription.OP_CODE = 103;
-  var RootContentDescription = _RootContentDescription;
-  var _RootContentBehavior = class _RootContentBehavior extends Operation {
-    constructor(scroll, alignment, sizing, mode) {
-      super();
-      this.mScroll = scroll;
-      this.mAlignment = alignment;
-      this.mSizing = sizing;
-      this.mMode = mode;
-    }
-    write(_buffer) {
-    }
-    apply(context) {
-      context.setRootContentBehavior(this.mScroll, this.mAlignment, this.mSizing, this.mMode);
-    }
-    deepToString(indent) {
-      return `${indent}RootContentBehavior`;
-    }
-    static read(buffer, operations) {
-      operations.push(new _RootContentBehavior(
-        buffer.readInt(),
-        buffer.readInt(),
-        buffer.readInt(),
-        buffer.readInt()
-      ));
-    }
-  };
-  _RootContentBehavior.OP_CODE = 65;
-  _RootContentBehavior.NONE = 0;
-  _RootContentBehavior.SIZING_LAYOUT = 1;
-  _RootContentBehavior.SIZING_SCALE = 2;
-  _RootContentBehavior.ALIGNMENT_TOP = 1;
-  _RootContentBehavior.ALIGNMENT_VERTICAL_CENTER = 2;
-  _RootContentBehavior.ALIGNMENT_BOTTOM = 4;
-  _RootContentBehavior.ALIGNMENT_START = 16;
-  _RootContentBehavior.ALIGNMENT_HORIZONTAL_CENTER = 32;
-  _RootContentBehavior.ALIGNMENT_END = 64;
-  _RootContentBehavior.ALIGNMENT_CENTER = 34;
-  // H_CENTER + V_CENTER
-  _RootContentBehavior.SCALE_INSIDE = 1;
-  _RootContentBehavior.SCALE_FIT = 2;
-  _RootContentBehavior.SCALE_FILL_WIDTH = 3;
-  _RootContentBehavior.SCALE_FILL_HEIGHT = 4;
-  _RootContentBehavior.SCALE_CROP = 5;
-  _RootContentBehavior.SCALE_FILL_BOUNDS = 6;
-  _RootContentBehavior.LAYOUT_MATCH_PARENT = 0;
-  _RootContentBehavior.LAYOUT_WRAP_CONTENT = 1;
-  var RootContentBehavior = _RootContentBehavior;
 
   // third_party/remote-compose-player/src/core/operations/StubOperations.ts
   var _ImpulseOperation = class _ImpulseOperation extends PaintOperation {
@@ -19968,14 +20126,14 @@ ${inner}`;
     }
     return { verts, normals, indices, uv: null };
   }
-  function helix(coilR, tubeR, pitch, turns, cx, cy, cz, sides) {
+  function helix(coilR, tubeR, pitch, turns2, cx, cy, cz, sides) {
     const perTurn = Math.max(8, sides * 2);
-    const stations = Math.max(2, Math.round(perTurn * Math.abs(turns)) + 1);
+    const stations = Math.max(2, Math.round(perTurn * Math.abs(turns2)) + 1);
     const path = new Float32Array(stations * 3);
-    const totalRise = fm3(pitch, turns);
+    const totalRise = fm3(pitch, turns2);
     for (let i = 0; i < stations; i++) {
       const f = fround4(i / (stations - 1));
-      const ang = 2 * Math.PI * turns * f;
+      const ang = 2 * Math.PI * turns2 * f;
       path[i * 3] = fm3(coilR, fround4(Math.cos(ang)));
       path[i * 3 + 1] = fm3(totalRise, fround4(f - 0.5));
       path[i * 3 + 2] = fm3(coilR, fround4(Math.sin(ang)));
@@ -30507,6 +30665,9 @@ ${inner}`;
        * Mirrors `CoreDocument.mFloatExpressions` / `evaluateFloatExpression`.
        */
       this.mFloatExpressions = /* @__PURE__ */ new Map();
+      // LOCAL (rc-players): what reads ANIMATION_TIME, and the components it is drawn in.
+      this.mAnimationTimeReaders = null;
+      this.mRepaintsForTime = false;
       /** Components with touch-up / cancel modifiers that took a touch down (U70 in C++). */
       this.mModifierTouchTargets = /* @__PURE__ */ new Set();
       this.mModifierRan = /* @__PURE__ */ new Set();
@@ -30905,6 +31066,7 @@ ${inner}`;
       this.seedPlatformTextSize(context);
       this.mTimeVariables.updateTime(context);
       this.registerVariables(context, this.mOperations);
+      this.mAnimationTimeReaders = null;
       this.applyOperations(context, this.mOperations);
       context.setMode("UNSET" /* UNSET */);
     }
@@ -31057,9 +31219,68 @@ ${inner}`;
       const pc2 = context.getPaintContext();
       if (pc2 && pc2.doesNeedsRepaint() || this.mRootLayoutComponent && (this.mRootLayoutComponent.needsRepaint() || this.mRootLayoutComponent.needsBoundsAnimation())) {
         this.mNeedsRepaintFlag = 1;
+        this.mRepaintsForTime = false;
       } else {
         this.mNeedsRepaintFlag = this.mRemoteComposeState.getOpsToUpdate(context, this.mClock.millis());
+        if (this.mNeedsRepaintFlag !== 1 && this.showsAnimationTime()) this.mNeedsRepaintFlag = 1;
+        this.mRepaintsForTime = true;
       }
+    }
+    /**
+     * LOCAL (rc-players): whether the last paint asked for another only because time passes, so a
+     * host may put it off while nobody sees the document.
+     */
+    repaintsOnlyForTime() {
+      return this.mRepaintsForTime;
+    }
+    /**
+     * LOCAL (rc-players): whether something on show reads ANIMATION_TIME, which changes with every
+     * frame. The reference checks the clock variables only, so a pulsing badge never moved. What is
+     * hidden doesn't count: one template often holds a badge few of its cards show.
+     */
+    showsAnimationTime() {
+      this.mAnimationTimeReaders ?? (this.mAnimationTimeReaders = this.findAnimationTimeReaders());
+      return this.mAnimationTimeReaders.some(({ hides, components }) => hides || components.every(
+        (c) => !Visibility.isGone(c.mVisibility) && !Visibility.isInvisible(c.mVisibility)
+      ));
+    }
+    /** What finally draws or lays out with ANIMATION_TIME, through any expressions in between. */
+    findAnimationTimeReaders() {
+      const state = this.mRemoteComposeState;
+      if (!state.getListeners(RemoteContext.ID_ANIMATION_TIME)?.length) return [];
+      const within = /* @__PURE__ */ new Map();
+      const place = (ops, components) => {
+        for (const op of ops) {
+          const inside = op instanceof Component ? [...components, op] : components;
+          within.set(op, inside);
+          const children = op.getList?.();
+          if (Array.isArray(children)) place(children, inside);
+        }
+      };
+      place(this.mOperations, []);
+      const found = [];
+      const seen = /* @__PURE__ */ new Set();
+      const follow = (id) => {
+        for (const op of state.getListeners(id) ?? []) {
+          if (seen.has(op)) continue;
+          seen.add(op);
+          const result = _CoreDocument.resultId(op);
+          if (result !== null && state.hasListener(result)) {
+            follow(result);
+            continue;
+          }
+          found.push({ hides: typeof op.evaluateInLayout === "function", components: within.get(op) ?? [] });
+        }
+      };
+      follow(RemoteContext.ID_ANIMATION_TIME);
+      return found;
+    }
+    /** The variable an expression writes, or null for an operation that uses values itself. */
+    static resultId(op) {
+      if (op instanceof FloatExpression || op instanceof ColorExpression) return op.mId;
+      if (op instanceof IntegerExpression) return op.getId();
+      if (op instanceof TextFromFloat || op instanceof TextMerge) return op.mTextId;
+      return null;
     }
     needsRepaint() {
       return this.mNeedsRepaintFlag;
@@ -31782,8 +32003,10 @@ ${inner}`;
     // --- Text ---
     loadText(id, text) {
       if (this.mRemoteComposeState.isDataOverridden(id)) return;
+      const changed = this.canvasPaintContext.getText(id) !== text;
       this.mRemoteComposeState.cacheDataWithId(id, text);
       this.canvasPaintContext.loadText(id, text);
+      if (changed) this.mRemoteComposeState.markVariableDirty(id);
     }
     getText(id) {
       return this.canvasPaintContext.getText(id);
@@ -31921,6 +32144,141 @@ ${inner}`;
       return this.mRemoteComposeState.getOpsToUpdate(this, Date.now());
     }
   };
+
+  // third_party/remote-compose-player/src/web/onScreen.ts
+  var MARGIN = "100px";
+  var listeners = /* @__PURE__ */ new Map();
+  var observer = null;
+  function watchOnScreen(canvas, onChange) {
+    if (typeof IntersectionObserver === "undefined") return null;
+    observer ?? (observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) listeners.get(entry.target)?.(entry.isIntersecting);
+    }, { rootMargin: MARGIN }));
+    listeners.set(canvas, onChange);
+    observer.unobserve(canvas);
+    observer.observe(canvas);
+    return () => {
+      if (listeners.get(canvas) !== onChange) return;
+      listeners.delete(canvas);
+      observer.unobserve(canvas);
+    };
+  }
+
+  // third_party/remote-compose-player/src/web/framePace.ts
+  var LATE = 22;
+  var SLOWEST = 4;
+  var READING = 20;
+  var RECOVERY = 6;
+  var LONGEST_RECOVERY = 96;
+  var HIDDEN = 500;
+  var FramePace = class {
+    constructor() {
+      this.apart = 1;
+      this.last = NaN;
+      this.total = 0;
+      this.frames = 0;
+      this.late = 0;
+      this.steady = 0;
+      this.recovery = RECOVERY;
+      /** The last change and the reading that led to it, until the next reading judges it. */
+      this.change = null;
+      /** What a frame takes however few cards are drawn: a 30 Hz screen, or the page's other work. */
+      this.floor = 0;
+    }
+    framesApart() {
+      return this.apart;
+    }
+    /** Forget the time since the last frame: nothing moved in between. */
+    rest() {
+      this.last = NaN;
+    }
+    frame(now) {
+      const gap = now - this.last;
+      this.last = now;
+      if (!(gap > 0 && gap < HIDDEN)) return;
+      this.total += gap;
+      if (++this.frames < READING) return;
+      const reading = this.total / this.frames;
+      this.total = this.frames = 0;
+      this.judge(reading);
+    }
+    judge(reading) {
+      const change = this.change;
+      this.change = null;
+      if (change && change.by > 0 && reading > change.reading * 0.95) {
+        this.floor = reading;
+        this.pace(-1);
+        return;
+      }
+      if (change && change.by < 0) {
+        if (reading > LATE && reading > change.reading * 1.05) {
+          this.recovery = Math.min(this.recovery * 2, LONGEST_RECOVERY);
+          this.pace(1);
+          return;
+        }
+        this.recovery = RECOVERY;
+        this.floor = reading;
+      }
+      this.steady++;
+      this.late = reading > Math.max(LATE, this.floor * 1.2) ? this.late + 1 : 0;
+      if (this.late >= 2 && this.apart < SLOWEST) {
+        this.pace(1);
+        this.change = { by: 1, reading };
+      } else if (this.steady >= this.recovery && this.apart > 1) {
+        this.pace(-1);
+        this.change = { by: -1, reading };
+      }
+    }
+    pace(by) {
+      this.apart += by;
+      this.late = this.steady = 0;
+    }
+  };
+  var pace = new FramePace();
+  var waiting2 = /* @__PURE__ */ new Map();
+  var tick = 0;
+  var frame = null;
+  function onFrame(now) {
+    frame = null;
+    tick++;
+    pace.frame(now);
+    const apart = pace.framesApart();
+    const due = [...waiting2.keys()].filter((turn) => (tick + turn) % apart === 0);
+    for (const turn of due) {
+      const draw = waiting2.get(turn);
+      waiting2.delete(turn);
+      try {
+        draw?.(now);
+      } catch (error) {
+        setTimeout(() => {
+          throw error;
+        });
+      }
+    }
+    if (waiting2.size) request();
+    else pace.rest();
+  }
+  function request() {
+    frame ?? (frame = requestAnimationFrame(onFrame));
+  }
+  var turns = 0;
+  function nextTurn() {
+    return turns++;
+  }
+  function requestPacedFrame(turn, draw) {
+    waiting2.set(turn, draw);
+    request();
+  }
+  function cancelPacedFrame(turn) {
+    waiting2.delete(turn);
+  }
+
+  // third_party/remote-compose-player/src/web/theme.ts
+  function resolveTheme(choice) {
+    if (choice === "light") return Theme.LIGHT;
+    if (choice === "dark") return Theme.DARK;
+    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? Theme.DARK : Theme.LIGHT;
+  }
 
   // third_party/remote-compose-player/src/web/CustomHosts.ts
   function parseEmbedConfig(config2, defaultFit = "fit") {
@@ -32461,6 +32819,24 @@ ${inner}`;
     return ambient > 0 ? ambient : 1;
   }
 
+  // third_party/remote-compose-player/src/web/settle.ts
+  var MAX_SETTLE_FRAMES = 6;
+  function measuredSize(document2) {
+    const measured = document2?.getRootLayoutComponent()?.getMeasuredContentSize();
+    if (!measured) return null;
+    const { width, height } = measured;
+    return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0 ? { width, height } : null;
+  }
+  function settleLayout(document2, paint) {
+    let last = "";
+    for (let pass = 0; pass < MAX_SETTLE_FRAMES; pass++) {
+      paint();
+      const size = JSON.stringify(measuredSize(document2()));
+      if (!document2()?.needsMeasure() && size === last) return;
+      last = size;
+    }
+  }
+
   // third_party/remote-compose-player/src/web/RcPlayerElement.ts
   function base64ToArrayBuffer(base64) {
     const binary = atob(base64);
@@ -32630,6 +33006,62 @@ ${inner}`;
     const xs = Array.isArray(v) ? v.map(Number) : String(v).split(/[\s,;[\]]+/).filter((t) => t !== "").map(Number);
     return xs.length && xs.every(Number.isFinite) ? xs : null;
   }
+  function parseNamed(type, value) {
+    switch (type) {
+      case "float": {
+        const f = Number(value);
+        return Number.isFinite(f) ? f : null;
+      }
+      case "int": {
+        const n = Number(value);
+        return Number.isFinite(n) ? Math.trunc(n) : null;
+      }
+      // LOCAL (rc-players): a LongConstant is re-applied from the document every frame and has
+      // no override slot, so a long write cannot take effect; refuse it rather than claim it did.
+      case "long":
+        return null;
+      case "color":
+        return parseColor(value);
+      case "string":
+        return String(value);
+      case "float_array":
+        return floats(value);
+      default:
+        return null;
+    }
+  }
+  var acceptsNamed = (type, value) => parseNamed(type, value) !== null;
+  function writeNamed(c, name, value) {
+    const v = c.getNamedVariables().get(name);
+    if (!v) return false;
+    const type = TYPES[v.type];
+    const parsed = parseNamed(type, value);
+    if (parsed === null) return false;
+    switch (type) {
+      case "float":
+        c.setNamedFloatOverride(name, parsed);
+        return true;
+      case "int":
+        c.setNamedIntegerOverride(name, parsed);
+        return true;
+      case "color":
+        c.setNamedColorOverride(name, parsed);
+        return true;
+      case "string":
+        c.setNamedStringOverride(name, parsed);
+        return true;
+      case "float_array":
+        c.setNamedFloatArrayOverride(name, parsed);
+        return true;
+      default:
+        return false;
+    }
+  }
+  function namedTypes(c) {
+    const out = {};
+    for (const [name, v] of c?.getNamedVariables() ?? []) out[name] = TYPES[v.type] ?? "string";
+    return out;
+  }
   var TICK_MS = 50;
   function createHostApi(player) {
     const actions = [];
@@ -32665,46 +33097,10 @@ ${inner}`;
           return void 0;
       }
     }
-    function write(name, value) {
+    const write = (name, value) => {
       const c = ctx();
-      const v = named().get(name);
-      if (!c || !v) return false;
-      switch (TYPES[v.type]) {
-        case "float": {
-          const f = Number(value);
-          if (!Number.isFinite(f)) return false;
-          c.setNamedFloatOverride(name, f);
-          return true;
-        }
-        case "int": {
-          const n = Number(value);
-          if (!Number.isFinite(n)) return false;
-          c.setNamedIntegerOverride(name, Math.trunc(n));
-          return true;
-        }
-        // LOCAL (rc-players): a LongConstant is re-applied from the document every frame and has
-        // no override slot, so a long write cannot take effect; refuse it rather than claim it did.
-        case "long":
-          return false;
-        case "color": {
-          const col = parseColor(value);
-          if (col === null) return false;
-          c.setNamedColorOverride(name, col);
-          return true;
-        }
-        case "string":
-          c.setNamedStringOverride(name, String(value));
-          return true;
-        case "float_array": {
-          const xs = floats(value);
-          if (!xs) return false;
-          c.setNamedFloatArrayOverride(name, xs);
-          return true;
-        }
-        default:
-          return false;
-      }
-    }
+      return c !== null && writeNamed(c, name, value);
+    };
     function attach(d) {
       doc = d;
       d.addActionCallback({
@@ -32731,7 +33127,7 @@ ${inner}`;
       for (const [name, value] of sticky) write(name, value);
       player.repaint?.();
     }
-    function tick() {
+    function tick2() {
       if (disposed) return;
       const d = player.getDocument();
       if (d && d !== doc) attach(d);
@@ -32756,18 +33152,14 @@ ${inner}`;
         }
       }
     }
-    const timer = setInterval(tick, TICK_MS);
-    tick();
+    const timer = setInterval(tick2, TICK_MS);
+    tick2();
     const remover = (list, l) => () => {
       const i = list.indexOf(l);
       if (i >= 0) list.splice(i, 1);
     };
     return {
-      variables() {
-        const out = {};
-        for (const [name, v] of named()) out[name] = TYPES[v.type] ?? "string";
-        return out;
-      },
+      variables: () => namedTypes(ctx()),
       get: read,
       set(name, value) {
         const ok = write(name, value);
@@ -32795,6 +33187,350 @@ ${inner}`;
         changes.length = 0;
       }
     };
+  }
+
+  // third_party/remote-compose-player/src/web/PreparedDocument.ts
+  var MAX_STAGES = 4;
+  function prepareDocument(data) {
+    return new PreparedDocument(data);
+  }
+  var PreparedDocument = class {
+    /** @internal */
+    constructor(data) {
+      this.data = data;
+      this.isReady = false;
+      this.stages = /* @__PURE__ */ new Map();
+      this.cards = /* @__PURE__ */ new Set();
+      this.fontFrame = null;
+      this.destroyed = false;
+      /** @internal The document's own bitmaps, decoded once for every card. */
+      this.decodedBitmaps = /* @__PURE__ */ new Map();
+      /** @internal A font arrived: what was drawn in the fallback face is drawn again, once. */
+      this.fontsChanged = () => {
+        if (this.destroyed || this.fontFrame !== null) return;
+        this.fontFrame = requestAnimationFrame(() => {
+          this.fontFrame = null;
+          for (const card of this.cards) card.redraw();
+        });
+      };
+      const density = window.devicePixelRatio || 1;
+      const first = new Stage2(this, density);
+      this.needsPlayer = needsPlayer(first.document.getOperations());
+      this.types = namedTypes(first.context);
+      this.unclaimed = { stage: first, density };
+      this.ready = first.paint.bitmapsReady().then(() => {
+        this.isReady = true;
+      });
+    }
+    /** The document's named variables and their types. */
+    variables() {
+      return { ...this.types };
+    }
+    /** A card of this document on [canvas]. */
+    createCard(canvas, options = {}) {
+      if (this.destroyed) throw new Error("The prepared document is destroyed");
+      const card = new PreparedCard(this, canvas, options, () => this.cards.delete(card));
+      this.cards.add(card);
+      return card;
+    }
+    /** Destroys the document and its cards. */
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      if (this.fontFrame !== null) cancelAnimationFrame(this.fontFrame);
+      for (const card of [...this.cards]) card.destroy();
+      this.unclaimed?.stage.destroy();
+      for (const stage of this.stages.values()) stage.destroy();
+      this.stages.clear();
+    }
+    /** @internal */
+    whenReady() {
+      return this.isReady ? null : this.ready;
+    }
+    /** @internal Which live document [frame] can be drawn from: its density, theme and the names it sets. */
+    stageKey(frame2) {
+      const set = Object.keys(frame2.values).filter((name) => acceptsNamed(this.types[name], frame2.values[name]));
+      return JSON.stringify([frame2.density, frame2.theme ?? "auto", ...set.sort()]);
+    }
+    /**
+     * @internal The live document for cards with [frame]'s set of names. A name one card sets and
+     * the next leaves out would keep the first card's value, so each set of names has its own.
+     */
+    stageFor(frame2) {
+      const key = this.stageKey(frame2);
+      let stage = this.stages.get(key);
+      if (stage) {
+        this.stages.delete(key);
+      } else {
+        if (this.unclaimed?.density === frame2.density) {
+          stage = this.unclaimed.stage;
+          this.unclaimed = null;
+        } else {
+          stage = new Stage2(this, frame2.density);
+        }
+        if (this.stages.size >= MAX_STAGES) {
+          const [oldest, dropped] = this.stages.entries().next().value;
+          this.stages.delete(oldest);
+          dropped.destroy();
+        }
+      }
+      this.stages.set(key, stage);
+      return stage;
+    }
+  };
+  var PreparedCard = class {
+    /** @internal */
+    constructor(prepared, canvas, options, onDestroy) {
+      this.prepared = prepared;
+      this.canvas = canvas;
+      this.options = options;
+      this.onDestroy = onDestroy;
+      this.frame = null;
+      this.live = null;
+      this.loading = null;
+      this.shownValues = /* @__PURE__ */ new Map();
+      this.measured = null;
+      this.drawn = false;
+      this.destroyed = false;
+      /** Set while a card that moves waits to be seen. */
+      this.stopWatching = null;
+      /** The press that asked for a player, until it can take it. */
+      this.press = null;
+      this.onPointerDown = (event) => {
+        if (!this.drawn || this.live) return;
+        this.press = [event];
+        window.addEventListener("pointermove", this.onPressEvent);
+        window.addEventListener("pointerup", this.onPressEvent);
+        window.addEventListener("pointercancel", this.onPressEvent);
+        this.startPlayer();
+      };
+      this.onPressEvent = (event) => {
+        this.press?.push(event);
+      };
+      canvas.addEventListener("pointerdown", this.onPointerDown);
+    }
+    /** The card's own player, once it is pressed or moves on screen; null while it is only drawn. */
+    get player() {
+      return this.live;
+    }
+    /** The content's own size in physical pixels, as `RcdPlayer.measureSize`. */
+    measureSize() {
+      return this.live && !this.loading ? this.live.measureSize() : this.measured;
+    }
+    /**
+     * Draws [frame]: before returning, when the document is ready and the card has no player.
+     * Resolves false when a newer call or [destroy] came first.
+     */
+    async show(frame2) {
+      if (this.destroyed) return false;
+      if (this.live && this.frame && this.prepared.stageKey(this.frame) !== this.prepared.stageKey(frame2)) this.dropPlayer();
+      this.frame = frame2;
+      if (!this.live) {
+        const waiting3 = this.prepared.whenReady();
+        if (waiting3) await waiting3;
+        if (this.destroyed || this.frame !== frame2) return false;
+        if (!this.live) this.draw(frame2);
+      }
+      if (this.loading) await this.loading;
+      if (this.destroyed || this.frame !== frame2) return false;
+      this.updatePlayer(frame2);
+      return true;
+    }
+    /** Draws the last frame at another size. */
+    resize(width, height, density) {
+      if (this.frame) void this.show({ ...this.frame, width, height, density, fitHeight: false });
+    }
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+      this.stopWatching?.();
+      this.dropPlayer();
+      this.onDestroy();
+    }
+    /** @internal Draws the last frame again, fitting its height again; a player does so itself. */
+    redraw() {
+      if (this.drawn && !this.live && this.frame) this.draw(this.frame);
+    }
+    draw(frame2) {
+      if (!this.prepared.needsPlayer) {
+        const result = this.prepared.stageFor(frame2).draw(this.canvas, frame2);
+        this.measured = result.measured;
+        this.drawn = true;
+        this.stopWatching?.();
+        this.stopWatching = null;
+        if (result.still) return;
+        this.stopWatching = watchOnScreen(this.canvas, (seen) => {
+          if (seen) this.startPlayer();
+        });
+        if (this.stopWatching) return;
+      } else {
+        sizeCanvas(this.canvas, frame2.width, frame2.height, frame2.density);
+      }
+      this.startPlayer();
+    }
+    /** Gives the card a player of its own, showing the same frame. */
+    startPlayer() {
+      if (this.live || !this.frame) return;
+      this.stopWatching?.();
+      this.stopWatching = null;
+      this.canvas.removeEventListener("pointerdown", this.onPointerDown);
+      const player = new RcdPlayer(this.canvas);
+      this.live = player;
+      this.shownValues.clear();
+      const release = player.holdFrames();
+      player.decodedBitmaps = this.prepared.decodedBitmaps;
+      player.setDensity(this.frame.density);
+      player.setTheme(this.frame.theme ?? "auto");
+      player.setBitmaps(this.frame.bitmaps ?? {});
+      const loading = player.loadFromArrayBuffer(this.prepared.data).then((document2) => {
+        if (this.live !== player) return;
+        document2.addActionCallback({
+          onAction: (name, value) => {
+            if (this.live === player) this.options.onAction?.(name, value);
+          }
+        });
+        this.bindPlayer(player, this.frame);
+      }).finally(() => {
+        release();
+        if (this.live !== player) return;
+        this.loading = null;
+        if (this.frame) this.fitPlayer(player, this.frame);
+        const press = this.press;
+        this.endPress();
+        if (press) player.replayPress(press);
+      });
+      this.loading = loading;
+      loading.catch((e) => console.warn("PreparedCard: the document could not be played", e));
+    }
+    /** Moves the player to [frame], drawing once. */
+    updatePlayer(frame2) {
+      if (!this.live || this.loading) return;
+      this.bindPlayer(this.live, frame2);
+      this.fitPlayer(this.live, frame2);
+    }
+    bindPlayer(player, frame2) {
+      const context = player.getRemoteContext();
+      if (!context) return;
+      const release = player.holdFrames();
+      try {
+        let changed = false;
+        for (const [name, value] of Object.entries(frame2.values)) {
+          const text = JSON.stringify(value);
+          if (this.shownValues.get(name) === text) continue;
+          if (writeNamed(context, name, value)) changed = true;
+          this.shownValues.set(name, text);
+        }
+        player.setBitmaps(frame2.bitmaps ?? {});
+        if (!frame2.fitHeight && (this.canvas.width !== frame2.width || this.canvas.height !== frame2.height)) {
+          player.resize(frame2.width, frame2.height);
+        } else if (this.canvas.width !== frame2.width) {
+          player.resize(frame2.width, this.canvas.height);
+        }
+        if (changed) player.repaint();
+      } finally {
+        release();
+      }
+    }
+    /** Takes the height the content has in the last layout. */
+    fitPlayer(player, frame2) {
+      if (!frame2.fitHeight) return;
+      const height = fittedHeight(frame2, player.measureSize());
+      if (height !== this.canvas.height) player.resize(frame2.width, height);
+    }
+    dropPlayer() {
+      this.endPress();
+      if (!this.live) return;
+      this.live.destroy();
+      this.live = null;
+      this.loading = null;
+      if (!this.destroyed) this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    }
+    endPress() {
+      if (!this.press) return;
+      this.press = null;
+      window.removeEventListener("pointermove", this.onPressEvent);
+      window.removeEventListener("pointerup", this.onPressEvent);
+      window.removeEventListener("pointercancel", this.onPressEvent);
+    }
+  };
+  var Stage2 = class {
+    constructor(prepared, density) {
+      this.document = new CoreDocument();
+      this.scratch = document.createElement("canvas");
+      this.scratch.width = this.scratch.height = 1;
+      this.paint = new CanvasPaintContext(null, this.scratch.getContext("2d"));
+      this.fontsChanged = () => prepared.fontsChanged();
+      this.paint.onFontLoaded = this.fontsChanged;
+      this.paint.decodedBitmaps = prepared.decodedBitmaps;
+      this.paint.setHostBitmaps({});
+      this.document.initFromBuffer(RemoteComposeBuffer.fromArrayBuffer(prepared.data));
+      this.context = new WebRemoteContext(this.paint);
+      this.document.initializeContext(this.context);
+      this.context.setPaintContext(this.paint);
+      this.paint.setContext(this.context);
+      this.context.setAnimationEnabled(false);
+      this.context.mWidth = this.document.getWidth();
+      this.context.mHeight = this.document.getHeight();
+      this.context.setDensity(density);
+      this.document.applyDataOperations(this.context);
+    }
+    /** Draws [frame] on [canvas]; `still` is false when the document wants another frame later. */
+    draw(canvas, frame2) {
+      const { context, document: document2, paint } = this;
+      const theme = resolveTheme(frame2.theme ?? "auto");
+      paint.forgetBuffers();
+      for (const [name, value] of Object.entries(frame2.values)) writeNamed(context, name, value);
+      paint.setHostBitmaps(frame2.bitmaps ?? {});
+      this.size(frame2.width, frame2.height);
+      const target = this.scratch.getContext("2d");
+      settleLayout(() => document2, () => this.paintOn(target, theme));
+      const measured = measuredSize(document2);
+      const height = frame2.fitHeight ? fittedHeight(frame2, measured) : frame2.height;
+      if (height !== frame2.height) this.size(frame2.width, height);
+      sizeCanvas(canvas, frame2.width, height, frame2.density);
+      const visible = canvas.getContext("2d");
+      this.paintOn(visible, theme);
+      if (document2.needsMeasure()) settleLayout(() => document2, () => this.paintOn(visible, theme));
+      paint.setCanvas(target);
+      return { measured, still: document2.needsRepaint() < 0 };
+    }
+    destroy() {
+      this.paint.destroy();
+      this.paint.dispose();
+    }
+    size(width, height) {
+      this.context.mWidth = width;
+      this.context.mHeight = height;
+      this.document.setWidth(width);
+      this.document.setHeight(height);
+      this.document.invalidateMeasure();
+    }
+    paintOn(target, theme) {
+      target.setTransform(1, 0, 0, 1, 0, 0);
+      target.clearRect(0, 0, target.canvas.width, target.canvas.height);
+      this.paint.setCanvas(target);
+      this.paint.reset();
+      this.paint.clearNeedsRepaint();
+      this.context.setAnimationTime(0);
+      this.context.currentTime = Date.now();
+      this.document.paint(this.context, theme);
+    }
+  };
+  var fittedHeight = (frame2, measured) => measured ? Math.max(frame2.minHeight ?? 1, Math.round(measured.height)) : frame2.height;
+  function sizeCanvas(canvas, width, height, density) {
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    canvas.style.width = `${width / density}px`;
+    canvas.style.height = `${height / density}px`;
+  }
+  function needsPlayer(operations) {
+    return operations.some((operation) => {
+      if (operation instanceof Custom || operation instanceof PlaySound) return true;
+      if (operation instanceof BitmapData && operation.isGif()) return true;
+      const children = operation.getList?.();
+      return Array.isArray(children) && needsPlayer(children);
+    });
   }
 
   // third_party/remote-compose-player/src/web/InputDocument.ts
@@ -32846,7 +33582,7 @@ ${inner}`;
         b.writeInt(value);
       }
       dim(16, 1, 1);
-      dim(67, 0, height(f));
+      dim(67, HeightModifier.EXACT_DP, height(f));
       op(214);
     });
     for (let i = 0; i < 3; i++) op(214);
@@ -32861,6 +33597,7 @@ ${inner}`;
       this.paintContext = null;
       this.remoteContext = null;
       this.animationFrameId = null;
+      this.turn = nextTurn();
       this.repaintTimeoutId = null;
       this.startTime = 0;
       this.onLoad = null;
@@ -32979,8 +33716,20 @@ ${inner}`;
       };
       this.naturalWidth = 0;
       this.naturalHeight = 0;
+      // LOCAL (rc-players): frames asked for while held, and how many have run only to settle layout.
+      this.holds = 0;
+      this.frameHeld = false;
+      this.settling = 0;
+      this.destroyed = false;
+      // LOCAL (rc-players): whether the canvas is on screen; until the browser says, it counts as seen.
+      this.seen = true;
+      this.frameUnseen = false;
       this.renderFrame = (timestamp) => {
         this.animationFrameId = null;
+        if (this.holds > 0) {
+          this.frameHeld = true;
+          return;
+        }
         if (!this.document || !this.remoteContext || !this.paintContext) return;
         const elapsed = (timestamp - this.startTime) / 1e3;
         this.remoteContext.setAnimationTime(elapsed);
@@ -32992,15 +33741,7 @@ ${inner}`;
         this.mContentOffsetY = 0;
         this.paintContext.reset();
         this.paintContext.clearNeedsRepaint();
-        let theme;
-        if (this.themeOverride === "light") {
-          theme = Theme.LIGHT;
-        } else if (this.themeOverride === "dark") {
-          theme = Theme.DARK;
-        } else {
-          const isDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-          theme = isDark ? Theme.DARK : Theme.LIGHT;
-        }
+        const theme = resolveTheme(this.themeOverride);
         this.customHost.inputs?.beginFrame();
         this.document.paint(this.remoteContext, theme);
         this.customHost.inputs?.endFrame();
@@ -33008,9 +33749,18 @@ ${inner}`;
           this.variableListener(this.remoteContext.mRemoteComposeState.getFloatEntries());
         }
         if (this.isPaused) return;
-        const repaintDelay = this.document.needsRepaint();
+        const unsettled = this.document.needsMeasure() && ++this.settling < MAX_SETTLE_FRAMES;
+        if (!this.document.needsMeasure()) this.settling = 0;
+        const repaintDelay = unsettled ? 0 : this.document.needsRepaint();
         if (repaintDelay >= 0) {
-          if (repaintDelay <= 1) {
+          const onlyForTime = !unsettled && this.document.repaintsOnlyForTime();
+          if (onlyForTime && this.scrolledAway()) {
+            this.frameUnseen = true;
+            return;
+          }
+          if (onlyForTime && repaintDelay <= 1) {
+            requestPacedFrame(this.turn, this.renderFrame);
+          } else if (repaintDelay <= 1) {
             this.animationFrameId = requestAnimationFrame(this.renderFrame);
           } else {
             this.repaintTimeoutId = setTimeout(() => {
@@ -33020,6 +33770,10 @@ ${inner}`;
           }
         }
       };
+      // LOCAL (rc-players): pictures for URL bitmaps, and those a prepared document already decoded.
+      this.bitmaps = null;
+      /** @internal */
+      this.decodedBitmaps = null;
       this.customHost.inputs = new WebInputComponents(canvas, { editable: false });
       this.canvas = canvas;
       const ctx = canvas.getContext("2d");
@@ -33029,6 +33783,15 @@ ${inner}`;
     }
     setupPointerEvents() {
       this.canvas.addEventListener("pointerdown", this.onPointerDown);
+    }
+    /** @internal LOCAL (rc-players): takes over a press that began before this player could. */
+    replayPress(events) {
+      for (const event of events) {
+        if (event.type === "pointerdown") this.onPointerDown(event);
+        else if (event.type === "pointermove") this.onPointerMove(event);
+        else if (event.type === "pointerup") this.onPointerUp(event);
+        else this.onPointerCancel(event);
+      }
     }
     canvasCoords(e) {
       const rect = this.canvas.getBoundingClientRect();
@@ -33059,6 +33822,7 @@ ${inner}`;
         clearTimeout(this.repaintTimeoutId);
         this.repaintTimeoutId = null;
       }
+      cancelPacedFrame(this.turn);
       if (this.animationFrameId === null) {
         this.animationFrameId = requestAnimationFrame(this.renderFrame);
       }
@@ -33121,10 +33885,7 @@ ${inner}`;
      * measurements, scrolling content and viewport-dependent heights return null.
      */
     measureSize() {
-      const measured = this.document?.getRootLayoutComponent()?.getMeasuredContentSize();
-      if (!measured) return null;
-      const { width, height } = measured;
-      return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0 ? { width, height } : null;
+      return measuredSize(this.document);
     }
     /** Operations executed in the last painted frame — available with measurement off. */
     getOpsPerFrame() {
@@ -33159,6 +33920,8 @@ ${inner}`;
         this.scheduleRepaint();
       };
       this.paintContext.setBitmapVideos(this.bitmapVideos);
+      this.paintContext.decodedBitmaps = this.decodedBitmaps;
+      this.paintContext.setHostBitmaps(this.bitmaps);
       this.remoteContext = new WebRemoteContext(this.paintContext);
       doc.initializeContext(this.remoteContext);
       this.remoteContext.setPaintContext(this.paintContext);
@@ -33182,6 +33945,38 @@ ${inner}`;
       const data = await response.arrayBuffer();
       return this.loadFromArrayBuffer(data);
     }
+    /**
+     * Holds drawing until the returned function is called, then draws once with the layout settled:
+     * for a host about to load a document, size it and set its values, each of which would
+     * otherwise draw. Holds nest. Release in a `finally`; releasing twice does nothing.
+     */
+    holdFrames() {
+      this.holds++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        if (--this.holds > 0 || !this.frameHeld) return;
+        this.frameHeld = false;
+        if (!this.destroyed) this.settle();
+      };
+    }
+    /** Draws until the layout stops changing. */
+    settle() {
+      settleLayout(() => this.document, () => this.repaint());
+    }
+    /** Whether the canvas is laid out in the page but scrolled out of sight. */
+    scrolledAway() {
+      if (this.stopWatching === void 0) {
+        this.stopWatching = watchOnScreen(this.canvas, (seen) => {
+          this.seen = seen;
+          if (!seen || !this.frameUnseen) return;
+          this.frameUnseen = false;
+          this.scheduleRepaint();
+        });
+      }
+      return !this.seen && this.canvas.getClientRects().length > 0;
+    }
     stop() {
       this.cancelRepaint();
       if (this.pointerIsDown) {
@@ -33192,6 +33987,8 @@ ${inner}`;
       }
     }
     cancelRepaint() {
+      this.frameUnseen = false;
+      cancelPacedFrame(this.turn);
       if (this.repaintTimeoutId !== null) {
         clearTimeout(this.repaintTimeoutId);
         this.repaintTimeoutId = null;
@@ -33210,6 +34007,8 @@ ${inner}`;
      * ones.
      */
     destroy() {
+      this.destroyed = true;
+      this.stopWatching?.();
       this.customHost.inputs?.dispose();
       this.stop();
       this.canvas.removeEventListener("pointerdown", this.onPointerDown);
@@ -33267,6 +34066,17 @@ ${inner}`;
      */
     setBitmapVideos(videos) {
       this.bitmapVideos = videos;
+    }
+    /**
+     * Draws the document's URL bitmaps from [bitmaps], keyed by the URL the document names: the
+     * player fetches none itself. Applies to the document showing and to later ones. A URL with no
+     * picture draws nothing. The host keeps the pictures; the player never closes one.
+     */
+    setBitmaps(bitmaps) {
+      this.bitmaps = bitmaps;
+      if (!this.paintContext?.setHostBitmaps(bitmaps)) return;
+      this.document?.invalidateMeasure();
+      this.repaint();
     }
     /** Versioned capabilities are registered explicitly; read-only hosts keep useful fallbacks. */
     configureInputs(options) {

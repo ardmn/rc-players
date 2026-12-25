@@ -8,6 +8,7 @@ import androidx.compose.remote.core.operations.ShaderData
 import androidx.compose.remote.core.operations.TextFromFloat
 import androidx.compose.remote.core.operations.TextMerge
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.TextAttribute as TextAttributeType
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
@@ -38,7 +39,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import kotlin.reflect.KClass
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -52,80 +52,8 @@ import kotlinx.coroutines.runBlocking
  * items; the document is read as written (this repository's codec, which keeps a body as it is on
  * the wire) and as AndroidX's own reader (`remote-core` 1.0.0-alpha23) expands it.
  */
-class BodyOwnedDeclarationsTest {
-  private val level = RemoteFloat.createNamedRemoteFloat("level", 2f)
-
-  private fun bytes(onDraw: RemoteDrawScope.() -> Unit): ByteArray = runBlocking {
-    val display = RemoteCreationDisplayInfo(200, 100, 160)
-    val writer = RemoteDocumentWriter(200, 100, profiles = ProfileAndroidx or ProfileExperimental)
-    captureCommonRemoteDocumentInto(writer, display) {
-      RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
-    }
-    writer.encodeToByteArray()
-  }
-
-  /** [body] in a pattern called with two values, and in a for-each over two. */
-  private fun documents(
-    body: RemoteDrawScope.(RemoteFloat) -> Unit,
-  ): Map<String, ByteArray> =
-    mapOf(
-      "pattern" to
-        bytes {
-          val pattern = remoteCanvas.definePattern<RemoteFloat> { value -> body(value) }
-          pattern(level + 1f)
-          pattern(level * 3f)
-        },
-      "for-each" to
-        bytes { remoteCanvas.forEach(listOf(level + 1f, level * 3f)) { item -> body(item) } },
-    )
-
-  /** The operations of the document's one pattern or for-each body, and those outside it. */
-  private fun bodyAndRest(bytes: ByteArray): Pair<List<RcOperation>, List<RcOperation>> {
-    val operations = RcDocumentCodec.decode(bytes).operations
-    val define = operations.filterIsInstance<RcMacroDefine>().singleOrNull()
-    if (define != null) return RcDocumentCodec.decodeOperations(define.body) to operations
-    val forEach = operations.filterIsInstance<RcMacroForEach>().single()
-    val start = operations.indexOf(forEach) + 1
-    var depth = 0
-    var end = start
-    while (depth > 0 || operations[end].opcode != CONTAINER_END) {
-      if (operations[end].opcode == CONTAINER_END) depth--
-      else if (operations[end] is RcMacroForEach) depth++
-      end++
-    }
-    return operations.subList(start, end) to operations.take(start) + operations.drop(end)
-  }
-
-  /**
-   * Each kind of [declared] (as this repository's codec names it, and as AndroidX's reader does) is
-   * declared in the body and nowhere else, and AndroidX's expansion has the body's declarations
-   * once per call or item.
-   */
-  private fun assertOwned(
-    body: RemoteDrawScope.(RemoteFloat) -> Unit,
-    vararg declared: Pair<KClass<out RcOperation>, KClass<out Operation>>,
-  ) {
-    for ((form, bytes) in documents(body)) {
-      val (inBody, outside) = bodyAndRest(bytes)
-      val operations = androidxOperations(bytes).flattened()
-      for ((written, expanded) in declared) {
-        val count = inBody.count { written.isInstance(it) }
-        assertTrue(count > 0, "$form: no ${written.simpleName} in the body")
-        assertTrue(
-          outside.none { written.isInstance(it) },
-          "$form: a ${written.simpleName} outside the body",
-        )
-        assertEquals(
-          2 * count,
-          operations.count { expanded.isInstance(it) },
-          "$form: ${expanded.simpleName}s after expansion",
-        )
-      }
-    }
-  }
-
-  @Test
-  fun aRuntimeShaderWithAUniformOfTheParameter() {
+val BodyOwnedDeclarationsTest by testSuite {
+  test("a runtime shader with a uniform of the parameter") {
     assertOwned(
       body = { value ->
         drawRect(
@@ -144,8 +72,7 @@ class BodyOwnedDeclarationsTest {
   }
 
   /** Each expansion's shader reads its own uniform expression, which reads its own argument. */
-  @Test
-  fun eachCallGetsItsOwnShaderUniform() {
+  test("each call gets its own shader uniform") {
     val bytes = documents { value ->
       drawRect(
         RemotePaint {
@@ -180,8 +107,7 @@ class BodyOwnedDeclarationsTest {
   }
 
   /** A path with a coordinate that is the parameter. */
-  @Test
-  fun aPathBuiltFromTheParameter() {
+  test("a path built from the parameter") {
     assertOwned(
       body = { value ->
         val x = remoteComposeCreationState.getFloatId(value)
@@ -199,8 +125,7 @@ class BodyOwnedDeclarationsTest {
   }
 
   /** A text formatted from the parameter and merged with another. */
-  @Test
-  fun aTextFormattedAndMergedFromTheParameter() {
+  test("a text formatted and merged from the parameter") {
     assertOwned(
       body = { value ->
         val text = "v=".rs + (value * 2f).toRemoteString(DecimalFormat())
@@ -212,8 +137,7 @@ class BodyOwnedDeclarationsTest {
   }
 
   /** A colour expression of the parameter. */
-  @Test
-  fun aColourExpressionOfTheParameter() {
+  test("a colour expression of the parameter") {
     assertOwned(
       body = { value ->
         val color = lerp(RemoteColor(Color.Red), RemoteColor(Color.Blue), value * 0.1f)
@@ -228,8 +152,7 @@ class BodyOwnedDeclarationsTest {
    * is measured where it is called, and an expression of it is declared with it, not ahead of the
    * layout where the attribute's id means nothing after expansion.
    */
-  @Test
-  fun anExpressionOfSomethingDefinedInTheBody() {
+  test("an expression of something defined in the body") {
     val writer = RemoteDocumentWriter(200, 100, profiles = ProfileAndroidx or ProfileExperimental)
     with(writer) {
       val text = addText("measured")
@@ -264,8 +187,7 @@ class BodyOwnedDeclarationsTest {
    * right afterwards, so it fails where it happens instead of writing a pattern that reads an id
    * nothing binds.
    */
-  @Test
-  fun anExpressionOfTheParameterDeclaredBeforeItsBodyIsRefused() {
+  test("an expression of the parameter declared before its body is refused") {
     val failure =
       assertFailsWith<IllegalStateException> {
         bytes {
@@ -280,9 +202,79 @@ class BodyOwnedDeclarationsTest {
       }
     assertTrue("before its body" in failure.message.orEmpty(), failure.message)
   }
+}
 
-  private companion object {
-    const val CONTAINER_END = 214
-    val Mul: Float = Float.fromBits(0x7fc00000 or 0x310003)
+private const val CONTAINER_END = 214
+
+private val Mul: Float = Float.fromBits(0x7fc00000 or 0x310003)
+
+private val level = RemoteFloat.createNamedRemoteFloat("level", 2f)
+
+private fun bytes(onDraw: RemoteDrawScope.() -> Unit): ByteArray = runBlocking {
+  val display = RemoteCreationDisplayInfo(200, 100, 160)
+  val writer = RemoteDocumentWriter(200, 100, profiles = ProfileAndroidx or ProfileExperimental)
+  captureCommonRemoteDocumentInto(writer, display) {
+    RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
+  }
+  writer.encodeToByteArray()
+}
+
+/** [body] in a pattern called with two values, and in a for-each over two. */
+private fun documents(
+  body: RemoteDrawScope.(RemoteFloat) -> Unit,
+): Map<String, ByteArray> =
+  mapOf(
+    "pattern" to
+      bytes {
+        val pattern = remoteCanvas.definePattern<RemoteFloat> { value -> body(value) }
+        pattern(level + 1f)
+        pattern(level * 3f)
+      },
+    "for-each" to
+      bytes { remoteCanvas.forEach(listOf(level + 1f, level * 3f)) { item -> body(item) } },
+  )
+
+/** The operations of the document's one pattern or for-each body, and those outside it. */
+private fun bodyAndRest(bytes: ByteArray): Pair<List<RcOperation>, List<RcOperation>> {
+  val operations = RcDocumentCodec.decode(bytes).operations
+  val define = operations.filterIsInstance<RcMacroDefine>().singleOrNull()
+  if (define != null) return RcDocumentCodec.decodeOperations(define.body) to operations
+  val forEach = operations.filterIsInstance<RcMacroForEach>().single()
+  val start = operations.indexOf(forEach) + 1
+  var depth = 0
+  var end = start
+  while (depth > 0 || operations[end].opcode != CONTAINER_END) {
+    if (operations[end].opcode == CONTAINER_END) depth--
+    else if (operations[end] is RcMacroForEach) depth++
+    end++
+  }
+  return operations.subList(start, end) to operations.take(start) + operations.drop(end)
+}
+
+/**
+ * Each kind of [declared] (as this repository's codec names it, and as AndroidX's reader does) is
+ * declared in the body and nowhere else, and AndroidX's expansion has the body's declarations once
+ * per call or item.
+ */
+private fun assertOwned(
+  body: RemoteDrawScope.(RemoteFloat) -> Unit,
+  vararg declared: Pair<KClass<out RcOperation>, KClass<out Operation>>,
+) {
+  for ((form, bytes) in documents(body)) {
+    val (inBody, outside) = bodyAndRest(bytes)
+    val operations = androidxOperations(bytes).flattened()
+    for ((written, expanded) in declared) {
+      val count = inBody.count { written.isInstance(it) }
+      assertTrue(count > 0, "$form: no ${written.simpleName} in the body")
+      assertTrue(
+        outside.none { written.isInstance(it) },
+        "$form: a ${written.simpleName} outside the body",
+      )
+      assertEquals(
+        2 * count,
+        operations.count { expanded.isInstance(it) },
+        "$form: ${expanded.simpleName}s after expansion",
+      )
+    }
   }
 }

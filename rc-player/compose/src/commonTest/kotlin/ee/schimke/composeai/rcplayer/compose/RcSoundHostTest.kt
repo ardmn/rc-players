@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcMultiClickModifier
@@ -10,13 +11,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import ee.schimke.composeai.rcplayer.protocol.RcPlaySound
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcSoundEffect
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 
-class RcSoundHostTest {
-  @Test
-  fun playSoundIsAcceptedAsAnIosAndMacosAction() {
+val RcSoundHostTest by testSuite {
+  test("play sound is accepted as an iOS and macos action") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -37,8 +36,7 @@ class RcSoundHostTest {
     )
   }
 
-  @Test
-  fun hostBridgeForwardsLoadsAndPlayback() {
+  test("host bridge forwards loads and playback") {
     val calls = mutableListOf<String>()
     val bytes = byteArrayOf(1, 2, 3)
     val host =
@@ -59,8 +57,7 @@ class RcSoundHostTest {
     assertEquals(listOf("load:7", "play:7"), calls)
   }
 
-  @Test
-  fun replacementHostReceivesPreparedResourcesBeforePlayback() {
+  test("replacement host receives prepared resources before playback") {
     val firstCalls = mutableListOf<String>()
     val secondCalls = mutableListOf<String>()
     val first = recordingHost(firstCalls)
@@ -75,8 +72,7 @@ class RcSoundHostTest {
     assertEquals(listOf("load:7", "play:7"), secondCalls)
   }
 
-  @Test
-  fun absentOrFailingAudioBackendsCannotFailRendering() {
+  test("absent or failing audio backends cannot fail rendering") {
     RcSoundHost.None.dispatchSound(RcSoundEffect.Play(7))
     val failing =
       object : RcSoundHost {
@@ -89,8 +85,7 @@ class RcSoundHostTest {
     failing.dispatchSound(RcSoundEffect.Play(7))
   }
 
-  @Test
-  fun scDataIsConvertedToAStandardWavWithoutChangingPcm() {
+  test("sc data is converted to a standard wav without changing pcm") {
     val sc =
       byteArrayOf(
         'S'.code.toByte(),
@@ -116,15 +111,15 @@ class RcSoundHostTest {
     assertEquals("WAVE", wav.copyOfRange(8, 12).decodeToString())
     assertContentEquals(byteArrayOf(1, 2, 3, 4), wav.copyOfRange(44, 48))
   }
-
-  private fun recordingHost(calls: MutableList<String>): RcSoundHost =
-    object : RcSoundHost {
-      override fun loadSound(soundId: Int, data: ByteArray) {
-        calls += "load:$soundId"
-      }
-
-      override fun playSound(soundId: Int) {
-        calls += "play:$soundId"
-      }
-    }
 }
+
+private fun recordingHost(calls: MutableList<String>): RcSoundHost =
+  object : RcSoundHost {
+    override fun loadSound(soundId: Int, data: ByteArray) {
+      calls += "load:$soundId"
+    }
+
+    override fun playSound(soundId: Int) {
+      calls += "play:$soundId"
+    }
+  }

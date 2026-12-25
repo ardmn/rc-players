@@ -78,7 +78,7 @@ struct RemoteSpacingEdges {
     case .padding(let insets):
       RemoteSpacingEdges(
         leading: leading.padded(by: insets.leading), trailing: trailing.padded(by: insets.trailing))
-    case .frame(let width, _):
+    case .frame(let width, _, _, _):
       RemoteSpacingEdges(
         leading: leading.framed(settingWidth: width != nil),
         trailing: trailing.framed(settingWidth: width != nil))

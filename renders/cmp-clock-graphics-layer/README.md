@@ -10,5 +10,5 @@ A 10 px red block under a graphics layer whose `TRANSLATION_X` is a float expres
   after `beginFrame`, and draws each frame's value with no lag.
 
 Regenerate with
-`RC_LAYOUT_EVIDENCE_DIR=<dir> ./gradlew :rc-player-compose:jvmTest --tests '*RcGraphicsLayerClockRenderTest.writeClockBoundLayerEvidence*' --rerun`
+`RC_LAYOUT_EVIDENCE_DIR=<dir> ./gradlew :rc-player-compose:jvmTest --tests '*RcGraphicsLayerClockRenderTest*' --rerun`
 and stitch the five frames.

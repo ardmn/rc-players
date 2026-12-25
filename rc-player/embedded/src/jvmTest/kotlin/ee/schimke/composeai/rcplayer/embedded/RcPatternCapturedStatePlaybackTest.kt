@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.embedded
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
@@ -25,7 +28,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
@@ -34,46 +36,9 @@ import kotlinx.coroutines.runBlocking
  * it: it is declared once, outside the template the player expands, so what is drawn later with it
  * reads a variable that exists. Only what the body computes from its own parameters stays in it.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-class RcPatternCapturedStatePlaybackTest {
-  private val red
-    get() = RemotePaint { color = RemoteColor(Color.Red) }
-
-  /** A host value: a radius of 8, and expressions of it. */
-  private val level
-    get() = RemoteFloat.createNamedRemoteFloat("level", 8f)
-
-  private fun play(onDraw: RemoteDrawScope.() -> Unit): PixelMap {
-    val bytes = runBlocking {
-      captureCommonRemoteDocument(
-        RemoteCreationDisplayInfo(120, 40, 160),
-        profile = RcEmbeddedPlayerProfile,
-      ) {
-        RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
-      }
-    }
-    val document = RcDocumentCodec.decode(bytes)
-    lateinit var pixels: PixelMap
-    runSkikoComposeUiTest(Size(120f, 40f), Density(1f)) {
-      setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
-      waitForIdle()
-      pixels = onRoot().captureToImage().toPixelMap()
-    }
-    return pixels
-  }
-
-  private fun at(x: Float) = RemoteOffset(x.rf, 20f.rf)
-
-  /** A circle of radius 8 about ([x], 20): red 6 pixels from the centre, nothing 11 from it. */
-  private fun PixelMap.assertCircleOfEight(x: Int, what: String) {
-    assertEquals(Color.Red, this[x, 20], "$what: its centre")
-    assertEquals(Color.Red, this[x + 6, 20], "$what: inside its radius")
-    assertEquals(Color.Transparent, this[x + 11, 20], "$what: outside its radius")
-  }
-
+val RcPatternCapturedStatePlaybackTest by testSuite {
   /** The sequence from review: a pattern that reads a named float, then a circle that reads it. */
-  @Test
-  fun aValueReadFirstInAPatternIsReadAfterIt() {
+  test("a value read first in a pattern is read after it") {
     val pixels = play {
       val dot = remoteCanvas.definePattern { drawCircle(red, level, at(20f)) }
       dot()
@@ -84,8 +49,7 @@ class RcPatternCapturedStatePlaybackTest {
   }
 
   /** An expression of it, in a pattern with a parameter that the body also computes from. */
-  @Test
-  fun anExpressionReadFirstInAParameterizedPatternIsReadAfterIt() {
+  test("an expression read first in a parameterized pattern is read after it") {
     val pixels = play {
       val dot =
         remoteCanvas.definePattern<RemoteFloat> { x ->
@@ -101,8 +65,7 @@ class RcPatternCapturedStatePlaybackTest {
   }
 
   /** The same through a for-each body. */
-  @Test
-  fun aValueReadFirstInAForEachBodyIsReadAfterIt() {
+  test("a value read first in a for each body is read after it") {
     val pixels = play {
       remoteCanvas.forEach(listOf(level + 12f, level + 52f)) { x ->
         drawCircle(red, level, RemoteOffset(x, 20f.rf))
@@ -113,4 +76,39 @@ class RcPatternCapturedStatePlaybackTest {
     pixels.assertCircleOfEight(60, "the second item")
     pixels.assertCircleOfEight(100, "the circle after them")
   }
+}
+
+private val red
+  get() = RemotePaint { color = RemoteColor(Color.Red) }
+
+/** A host value: a radius of 8, and expressions of it. */
+private val level
+  get() = RemoteFloat.createNamedRemoteFloat("level", 8f)
+
+private fun play(onDraw: RemoteDrawScope.() -> Unit): PixelMap {
+  val bytes = runBlocking {
+    captureCommonRemoteDocument(
+      RemoteCreationDisplayInfo(120, 40, 160),
+      profile = RcEmbeddedPlayerProfile,
+    ) {
+      RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
+    }
+  }
+  val document = RcDocumentCodec.decode(bytes)
+  lateinit var pixels: PixelMap
+  runSkikoComposeUiTest(Size(120f, 40f), Density(1f)) {
+    setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
+    waitForIdle()
+    pixels = onRoot().captureToImage().toPixelMap()
+  }
+  return pixels
+}
+
+private fun at(x: Float) = RemoteOffset(x.rf, 20f.rf)
+
+/** A circle of radius 8 about ([x], 20): red 6 pixels from the centre, nothing 11 from it. */
+private fun PixelMap.assertCircleOfEight(x: Int, what: String) {
+  assertEquals(Color.Red, this[x, 20], "$what: its centre")
+  assertEquals(Color.Red, this[x + 6, 20], "$what: inside its radius")
+  assertEquals(Color.Transparent, this[x + 11, 20], "$what: outside its radius")
 }

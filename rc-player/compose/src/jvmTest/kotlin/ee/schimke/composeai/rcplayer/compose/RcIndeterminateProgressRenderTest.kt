@@ -2,10 +2,10 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.referencesMovingSystemVariable
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
@@ -23,10 +23,8 @@ import org.jetbrains.skia.Bitmap
  * Asserted as *ink*, deliberately: a pixel comparison against a reference would be asserting the
  * clock phase this frame happened to catch, which is exactly the thing that legitimately varies.
  */
-class RcIndeterminateProgressRenderTest {
-
-  @Test
-  fun theIndicatorDrawsAtTheClockPhaseItIsRenderedAt() {
+val RcIndeterminateProgressRenderTest by testSuite {
+  test("the indicator draws at the clock phase it is rendered at") {
     val document = fixture()
     assertTrue(
       document.referencesMovingSystemVariable(),
@@ -34,32 +32,31 @@ class RcIndeterminateProgressRenderTest {
     )
     assertTrue(inkPixels(document) > 0, "the indicator rendered as an empty frame")
   }
+}
 
-  private fun fixture(): RcDocument {
-    val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
-          "missing fixture /rc-fixtures/$FIXTURE"
-        }
-        .use { it.readBytes() }
-    return RcDocumentCodec.decode(bytes)
-  }
+private const val FIXTURE = "IndeterminateCircularProgress-400x400.rc"
 
-  private fun inkPixels(document: RcDocument): Int {
-    val scene =
-      ImageComposeScene(width = SIZE, height = SIZE, density = Density(2f)) {
-        RcComposePlayer(document)
+private const val SIZE = 400
+
+private fun fixture(): RcDocument {
+  val bytes =
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
+        "missing fixture /rc-fixtures/$FIXTURE"
       }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
-      check(scene.render(0L).readPixels(bitmap))
-      return (0 until SIZE).sumOf { x -> (0 until SIZE).count { y -> bitmap.getColor(x, y) != 0 } }
-    } finally {
-      scene.close()
-    }
-  }
+      .use { it.readBytes() }
+  return RcDocumentCodec.decode(bytes)
+}
 
-  private companion object {
-    const val FIXTURE = "IndeterminateCircularProgress-400x400.rc"
-    const val SIZE = 400
+private fun inkPixels(document: RcDocument): Int {
+  val scene =
+    ImageComposeScene(width = SIZE, height = SIZE, density = Density(2f)) {
+      RcComposePlayer(document)
+    }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
+    check(scene.render(0L).readPixels(bitmap))
+    return (0 until SIZE).sumOf { x -> (0 until SIZE).count { y -> bitmap.getColor(x, y) != 0 } }
+  } finally {
+    scene.close()
   }
 }

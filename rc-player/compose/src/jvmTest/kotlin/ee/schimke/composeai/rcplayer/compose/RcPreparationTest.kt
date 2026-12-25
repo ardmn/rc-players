@@ -6,6 +6,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -22,7 +23,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
@@ -39,10 +39,8 @@ import org.jetbrains.skia.Bitmap
  * holds plays on its first frame, and one it does not is prepared off the composition and drawn
  * when it is ready.
  */
-class RcPreparationTest {
-
-  @Test
-  fun aDocumentPreparedAheadDrawsOnTheFirstFrameWithoutPreparingAgain() {
+val RcPreparationTest by testSuite {
+  test("a document prepared ahead draws on the first frame without preparing again") {
     val cache = RcPreparedDocumentCache()
     val bytes = greenSquare()
     runBlocking { cache.prepare(bytes) }
@@ -62,8 +60,7 @@ class RcPreparationTest {
     }
   }
 
-  @Test
-  fun aDocumentNotYetPreparedIsPreparedOffTheCompositionAndThenDrawn() {
+  test("a document not yet prepared is prepared off the composition and then drawn") {
     val cache = RcPreparedDocumentCache()
     val bytes = greenSquare()
     // The background thread is held until the first frame has been checked, so the preparation
@@ -98,8 +95,7 @@ class RcPreparationTest {
     }
   }
 
-  @Test
-  fun theCacheReturnsOnePreparedDocumentPerContent() {
+  test("the cache returns one prepared document per content") {
     val cache = RcPreparedDocumentCache()
     val bytes = greenSquare()
     val first = runBlocking { cache.prepare(bytes) }
@@ -108,8 +104,7 @@ class RcPreparationTest {
     assertEquals(1, cache.prepared)
   }
 
-  @Test
-  fun concurrentPreparationsOfOneDocumentShareOne() {
+  test("concurrent preparations of one document share one") {
     val cache = RcPreparedDocumentCache()
     val bytes = greenSquare()
     val all = runBlocking {
@@ -119,8 +114,7 @@ class RcPreparationTest {
     all.forEach { assertSame(all.first(), it) }
   }
 
-  @Test
-  fun aWaiterOutlivesTheCallerThatOwnedThePreparation() {
+  test("a waiter outlives the caller that owned the preparation") {
     val started = CountDownLatch(1)
     val release = CountDownLatch(1)
     val cache =
@@ -146,8 +140,7 @@ class RcPreparationTest {
     assertSame(prepared, cache.peek(bytes, display))
   }
 
-  @Test
-  fun aPreprocessorRewritesEachDocumentOncePerDisplay() {
+  test("a preprocessor rewrites each document once per display") {
     val seen = mutableListOf<RcDisplay>()
     val cache =
       RcPreparedDocumentCache(
@@ -168,15 +161,13 @@ class RcPreparationTest {
     assertSame(null, cache.peek(bytes, RcDisplay(density = 3f)))
   }
 
-  @Test
-  fun aPreprocessorThatFailsLeavesTheDocumentAsItWas() {
+  test("a preprocessor that fails leaves the document as it was") {
     val cache = RcPreparedDocumentCache(preprocessor = { _, _ -> error("cannot rewrite this") })
     val prepared = cache.prepareNow(greenSquare(), RcDisplay(density = 2f))
     assertEquals(RcDocumentCodec.decode(greenSquare()), prepared.document)
   }
 
-  @Test
-  fun trimToSizeDropsOldestAndClearEmptiesTheCache() {
+  test("trim to size drops oldest and clear empties the cache") {
     val cache = RcPreparedDocumentCache(preprocessor = { document, _ -> document })
     val bytes = greenSquare()
     val first = RcDisplay(density = 1f)
@@ -197,50 +188,49 @@ class RcPreparationTest {
     assertEquals(0, cache.size)
     assertSame(null, cache.peek(bytes, third))
   }
-
-  private fun org.jetbrains.skia.Image.greenPixels(): Int {
-    val image = this
-    val bitmap = Bitmap().apply { allocN32Pixels(image.width, image.height) }
-    check(image.readPixels(bitmap))
-    var count = 0
-    for (y in 0 until image.height) {
-      for (x in 0 until image.width) if (bitmap.getColor(x, y) == GREEN) count++
-    }
-    return count
-  }
-
-  private fun greenSquare(): ByteArray =
-    RcDocumentCodec.encode(
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
-        listOf(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcBoxLayout(3, -1, 1, 4),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcBackgroundModifier(
-            flags = 0,
-            colorId = 0,
-            reserved1 = 0,
-            reserved2 = 0,
-            red = RcFloatWord.literal(0f),
-            green = RcFloatWord.literal(1f),
-            blue = RcFloatWord.literal(0f),
-            alpha = RcFloatWord.literal(1f),
-            shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-          ),
-          RcLayoutContent(4),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-        ),
-      ),
-    )
-
-  private companion object {
-    const val GREEN = 0xff00ff00.toInt()
-    const val FRAME_NANOS = 16_666_667L
-  }
 }
+
+private const val GREEN = 0xff00ff00.toInt()
+
+private const val FRAME_NANOS = 16_666_667L
+
+private fun org.jetbrains.skia.Image.greenPixels(): Int {
+  val image = this
+  val bitmap = Bitmap().apply { allocN32Pixels(image.width, image.height) }
+  check(image.readPixels(bitmap))
+  var count = 0
+  for (y in 0 until image.height) {
+    for (x in 0 until image.width) if (bitmap.getColor(x, y) == GREEN) count++
+  }
+  return count
+}
+
+private fun greenSquare(): ByteArray =
+  RcDocumentCodec.encode(
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
+      listOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcBoxLayout(3, -1, 1, 4),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        RcBackgroundModifier(
+          flags = 0,
+          colorId = 0,
+          reserved1 = 0,
+          reserved2 = 0,
+          red = RcFloatWord.literal(0f),
+          green = RcFloatWord.literal(1f),
+          blue = RcFloatWord.literal(0f),
+          alpha = RcFloatWord.literal(1f),
+          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+        ),
+        RcLayoutContent(4),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+    ),
+  )

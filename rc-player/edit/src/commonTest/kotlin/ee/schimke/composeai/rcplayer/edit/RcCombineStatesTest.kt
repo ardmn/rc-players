@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
@@ -22,14 +23,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-class RcCombineStatesTest {
-  @Test
-  fun documentUrlFromMapTracksRemappedBlob() {
+val RcCombineStatesTest by testSuite {
+  test("document url from map tracks remapped blob") {
     val ops =
       listOf(
         RcBinaryData(
@@ -52,8 +51,7 @@ class RcCombineStatesTest {
     )
   }
 
-  @Test
-  fun mergedDocumentUrlTracksRemappedBlob() {
+  test("merged document url tracks remapped blob") {
     val ops =
       listOf(
         RcBinaryData(
@@ -78,8 +76,7 @@ class RcCombineStatesTest {
     )
   }
 
-  @Test
-  fun eachEmbeddedUrlStillNamesItsOwnDocument() {
+  test("each embedded url still names its own document") {
     fun page(label: String) =
       screen(
         RcBinaryData(
@@ -107,50 +104,7 @@ class RcCombineStatesTest {
     )
   }
 
-  private fun text(componentId: Int, textId: Int) =
-    listOf(
-      RcTextLayout(
-        componentId,
-        -1,
-        textId,
-        0xff000000.toInt(),
-        RcFloatWord.literal(14f),
-        0,
-        RcFloatWord.literal(400f),
-        -1,
-        1,
-        1,
-        1,
-      ),
-      END,
-    )
-
-  private fun image(componentId: Int, bitmapId: Int) =
-    listOf(RcImageLayout(componentId, -1, bitmapId, 1, RcFloatWord.literal(1f)), END)
-
-  private fun bitmap(id: Int) = RcBitmapData(id, 1, 1, 0, 0, byteArrayOf(1, 2, 3, 4))
-
-  private fun screen(vararg operations: RcOperation, content: List<RcOperation>): RcDocument =
-    document(*operations, *rootLayout(*content.toTypedArray()).toTypedArray())
-
-  private val home =
-    screen(
-      RcTextData(42, "Inbox"),
-      RcTextData(43, "3 unread"),
-      bitmap(44),
-      content = text(-10, 42) + text(-11, 43) + image(-12, 44),
-    )
-
-  private val detail =
-    screen(
-      RcTextData(42, "Inbox"),
-      RcTextData(43, "From Ada"),
-      bitmap(45),
-      content = text(-10, 42) + image(-12, 45) + text(-11, 43),
-    )
-
-  @Test
-  fun bothScreensBecomeTheBranchesOfOneStateLayoutAHostSwitches() {
+  test("both screens become the branches of one state layout a host switches") {
     val combined = home.combineAsStates(detail, stateName = "screen")
     val operations = assertRoundTrips(combined.document).operations
 
@@ -160,8 +114,7 @@ class RcCombineStatesTest {
     assertTrue(RcIntegerConstant(state.indexId, 0) in operations, "the first screen shows first")
   }
 
-  @Test
-  fun identicalDefinitionsAreCarriedOnceAndEverythingElseMovesClear() {
+  test("identical definitions are carried once and everything else moves clear") {
     val combined = home.combineAsStates(detail)
     val operations = combined.document.operations
 
@@ -176,8 +129,7 @@ class RcCombineStatesTest {
     assertEquals(ids.size, ids.toSet().size, "no id is defined twice")
   }
 
-  @Test
-  fun theSameTextAndImageOnBothScreensMoveBetweenTheirPositions() {
+  test("the same text and image on both screens move between their positions") {
     val combined = home.combineAsStates(detail)
     val operations = combined.document.operations
 
@@ -191,8 +143,7 @@ class RcCombineStatesTest {
     assertEquals(1, title.map { it.animationId }.distinct().size)
   }
 
-  @Test
-  fun explicitPairsMatchComponentsWhoseContentDiffers() {
+  test("explicit pairs match components whose content differs") {
     val combined =
       home.combineAsStates(detail, matches = listOf(-11 to -11), matchByContent = false)
     val element = combined.sharedElements.single()
@@ -204,8 +155,7 @@ class RcCombineStatesTest {
     assertTrue(first.textId != second.textId, "the two texts differ, the pairing was asked for")
   }
 
-  @Test
-  fun aNamedValueBothScreensDeclareIsOneBinding() {
+  test("a named value both screens declare is one binding") {
     val withProgress = { label: String ->
       screen(
         RcFloatConstant(50, RcFloatWord.literal(0f)),
@@ -219,8 +169,7 @@ class RcCombineStatesTest {
     assertEquals(listOf("USER:progress", "USER:rcState"), names.map { it.name }.sorted())
   }
 
-  @Test
-  fun anExpressionOverSharedInputsIsSharedToo() {
+  test("an expression over shared inputs is shared too") {
     val multiply = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 3)
     val scaled = { label: String ->
       screen(
@@ -243,17 +192,58 @@ class RcCombineStatesTest {
     assertEquals(1, combined.document.operations.count { it is RcFloatExpression })
   }
 
-  @Test
-  fun aDocumentWithoutOneRootLayoutIsRefused() {
+  test("a document without one root layout is refused") {
     assertFailsWith<IllegalArgumentException> {
       home.combineAsStates(document(RcTextData(42, "x")))
     }
   }
-
-  private fun RcOperation.animationIdOf(): Int? =
-    when (this) {
-      is RcTextLayout -> animationId
-      is RcImageLayout -> animationId
-      else -> null
-    }
 }
+
+private fun text(componentId: Int, textId: Int) =
+  listOf(
+    RcTextLayout(
+      componentId,
+      -1,
+      textId,
+      0xff000000.toInt(),
+      RcFloatWord.literal(14f),
+      0,
+      RcFloatWord.literal(400f),
+      -1,
+      1,
+      1,
+      1,
+    ),
+    END,
+  )
+
+private fun image(componentId: Int, bitmapId: Int) =
+  listOf(RcImageLayout(componentId, -1, bitmapId, 1, RcFloatWord.literal(1f)), END)
+
+private fun bitmap(id: Int) = RcBitmapData(id, 1, 1, 0, 0, byteArrayOf(1, 2, 3, 4))
+
+private fun screen(vararg operations: RcOperation, content: List<RcOperation>): RcDocument =
+  document(*operations, *rootLayout(*content.toTypedArray()).toTypedArray())
+
+private val home =
+  screen(
+    RcTextData(42, "Inbox"),
+    RcTextData(43, "3 unread"),
+    bitmap(44),
+    content = text(-10, 42) + text(-11, 43) + image(-12, 44),
+  )
+
+private val detail =
+  screen(
+    RcTextData(42, "Inbox"),
+    RcTextData(43, "From Ada"),
+    bitmap(45),
+    content = text(-10, 42) + image(-12, 45) + text(-11, 43),
+  )
+
+private fun RcOperation.animationIdOf(): Int? =
+  when (this) {
+    is RcTextLayout -> animationId
+    is RcImageLayout -> animationId
+    else -> null
+  }

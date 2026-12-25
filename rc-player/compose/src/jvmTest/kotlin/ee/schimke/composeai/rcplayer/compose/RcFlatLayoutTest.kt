@@ -1,3 +1,9 @@
+@file:OptIn(
+  ExperimentalRcPlayerApi::class,
+  ExperimentalTestApi::class,
+  ExperimentalComposeUiApi::class,
+)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Box
@@ -19,6 +25,7 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
@@ -51,47 +58,44 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
-import kotlin.test.Test
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
+import org.junit.jupiter.api.Assumptions.assumeTrue
 
 /**
  * Flattened layout ([LocalRcFlattenLayout]) draws what the per-component path draws: every catalog
  * document it applies to, rendered both ways, is the same to the pixel; and the texts it draws
  * itself are still in the semantics tree.
  */
-@OptIn(ExperimentalRcPlayerApi::class)
-class RcFlatLayoutTest {
-  private val corpus =
-    File("../../scripts/rc-catalog-corpus/corpus")
-      .listFiles { file -> file.extension == "rc" }!!
-      .sortedBy { it.name }
-
-  @Test
-  fun aFlattenedDocumentDrawsTheSameAsItsComponents() {
-    var compared = 0
-    val changed = mutableListOf<String>()
+val RcFlatLayoutTest by testSuite {
+  testSuite("a flattened document draws the same as its components") {
+    val compared = testFixture { AtomicInteger() }
     for (file in corpus) {
-      val prepared =
-        runCatching { RcPreparedDocument.decode(file.readBytes()) }.getOrNull() ?: continue
-      // Only a document that defers bounds animations is flattened.
-      if (prepared.plainComponents.isEmpty() || prepared.changesLayoutOnItsOwn) continue
-      val header = prepared.document.header
-      if (header.width !in 1..1024 || header.height !in 1..1024) continue
-      val components = render(prepared, flatten = false) ?: continue
-      if (!components.contentEquals(render(prepared, flatten = false))) continue
-      compared++
-      if (!components.contentEquals(render(prepared, flatten = true))) changed += file.name
+      test(file.name) {
+        val prepared =
+          runCatching { RcPreparedDocument.decode(file.readBytes()) }.getOrNull() ?: return@test
+        assumeTrue(
+          prepared.plainComponents.isNotEmpty() && !prepared.changesLayoutOnItsOwn,
+          "only a document that defers bounds animations is flattened",
+        )
+        val header = prepared.document.header
+        assumeTrue(header.width in 1..1024 && header.height in 1..1024, "too large to draw")
+        val components = render(prepared, flatten = false) ?: return@test
+        assumeTrue(
+          components.contentEquals(render(prepared, flatten = false)),
+          "draws differently each time",
+        )
+        compared().incrementAndGet()
+        assertTrue(components.contentEquals(render(prepared, flatten = true)), "drew differently")
+      }
     }
-    assertTrue(compared > 100, "only $compared corpus documents were compared")
-    assertTrue(changed.isEmpty(), "${changed.size} of $compared drew differently: $changed")
+    test("enough documents were compared") { assertTrue(compared().get() > 100, "${compared()}") }
   }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun aTextTheContainerDrawsIsStillInTheSemanticsTree() =
+  test("a text the container draws is still in the semantics tree") {
     runSkikoComposeUiTest(size = Size(454f, 200f), density = Density(DENSITY)) {
       val prepared = RcPreparedDocument.decode(corpus.single { it.name == SUBHEADER }.readBytes())
       assertTrue(prepared.plainComponents.isNotEmpty())
@@ -106,16 +110,15 @@ class RcFlatLayoutTest {
       waitForIdle()
       onNodeWithText("Subtitle").assertExists()
     }
+  }
 
-  @Test
-  fun aRowLeavesRoomForItsGapsWhenItMeasures() {
+  test("a row leaves room for its gaps when it measures") {
     // 60 + 10 + 60 in 100: the second box gets the 30 left after the gap, as a Compose row gives
     // it.
     assertSameBothWays(linear(row = true, weighted = false), width = 100, height = 40, room = 40)
   }
 
-  @Test
-  fun aRowRunsFromTheEndRightToLeft() {
+  test("a row runs from the end right to left") {
     assertSameBothWays(linear(row = true, weighted = false), width = 200, height = 40, rtl = true)
   }
 
@@ -124,8 +127,7 @@ class RcFlatLayoutTest {
    * measures it the same way rather than dropping it (which drew the same nothing, but left a
    * composed child unmeasured).
    */
-  @Test
-  fun aWeightedChildOfAnUnboundedColumnIsStillMeasured() {
+  test("a weighted child of an unbounded column is still measured") {
     assertSameBothWays(
       linear(row = false, weighted = true),
       width = 100,
@@ -134,8 +136,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aWeightedColumnStillLeavesItsGaps() {
+  test("a weighted column still leaves its gaps") {
     assertSameBothWays(
       linear(row = false, weighted = true),
       width = 100,
@@ -144,8 +145,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aCircularBorderStaysCircular() {
+  test("a circular border stays circular") {
     val border =
       RcBorderModifier(
         flags = 0,
@@ -167,8 +167,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aRowAlignedByAnAnchorKeepsItsAlignment() {
+  test("a row aligned by an anchor keeps its alignment") {
     val anchored = box(10, 1f, 30f, 20f, listOf(RcAlignByModifier(RcFloatWord.literal(15f), 0)))
     assertSameBothWays(
       document(
@@ -180,8 +179,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aPlainBoxDrawnAfterAComposedOneStaysOnTop() {
+  test("a plain box drawn after a composed one stays on top") {
     // The first child is composed (it has a z-index); the second, plain one
     // overlaps it and has to draw over it.
     val composed = box(10, 1f, 80f, 80f, composedMarker)
@@ -196,8 +194,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun halfPixelPaddingRoundsAsOneInset() {
+  test("half pixel padding rounds as one inset") {
     // 31.5 + 31.5 px of padding is 63 px, not 64: the next box starts where it does on a component.
     val padded = box(10, 1f, 20f, 20f, leading = listOf(padding(31.5f, 31.5f)))
     assertSameBothWays(
@@ -210,8 +207,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun weightedSharesAddUpToTheRow() {
+  test("weighted shares add up to the row") {
     // Two equal weights in 101 px: 51 and 50, not 51 and 51.
     assertSameBothWays(
       document(
@@ -227,8 +223,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun startPaddingIsOnTheRightInRightToLeft() {
+  test("start padding is on the right in right to left") {
     val padded = box(10, 1f, 20f, 20f, leading = listOf(padding(20f, 0f)))
     assertSameBothWays(
       document(
@@ -241,16 +236,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  private fun padding(start: Float, end: Float) =
-    RcPaddingModifier(
-      RcFloatWord.literal(start),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(end),
-      RcFloatWord.literal(0f),
-    )
-
-  @Test
-  fun aRoundedClipStillClipsAComposedChild() {
+  test("a rounded clip still clips a composed child") {
     // A plain box clipped to round corners holds a composed child that fills it: the corners stay
     // clipped (the box stays a component, whose clip is a layer clip).
     val corner = RcFloatWord.literal(20f)
@@ -274,8 +260,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aPlainBoxAfterAClippedGroupWithAComposedChildStaysOnTop() {
+  test("a plain box after a clipped group with a composed child stays on top") {
     // The clipped group stays a component, so the box holding it and a later, overlapping plain
     // box does too: the plain box draws over the group, as on the per-component path.
     val corner = RcFloatWord.literal(10f)
@@ -309,8 +294,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aGoneWeightedChildTakesNoShare() {
+  test("a gone weighted child takes no share") {
     // Two equal weights, one of them gone: the other has the whole row, as a Compose row gives it.
     val gone = box(20, 0f, 1f, 20f, listOf(RcVisibilityModifier(VISIBLE)), RcDimensionType.WEIGHT)
     assertSameBothWays(
@@ -324,8 +308,7 @@ class RcFlatLayoutTest {
     )
   }
 
-  @Test
-  fun aGoneChildIsFlattenedAndLeavesNoGap() {
+  test("a gone child is flattened and leaves no gap") {
     // Three boxes 10 apart, the middle one gone: the third sits 10 after the first, as on the
     // per-component path, and the gone box is one the flat layout handles.
     val document =
@@ -342,8 +325,7 @@ class RcFlatLayoutTest {
     assertSameBothWays(document, width = 120, height = 40)
   }
 
-  @Test
-  fun anInvisibleChildKeepsItsSpaceAndDrawsNothing() {
+  test("an invisible child keeps its space and draws nothing") {
     val document =
       document(
         RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(5f)),
@@ -357,60 +339,62 @@ class RcFlatLayoutTest {
     assertSameBothWays(document, width = 60, height = 80)
   }
 
-  @Test
-  fun aHiddenGroupHidesWhatItHolds() {
+  testSuite("a hidden group hides what it holds") {
+
     // A group (and the plain box inside it) gone or invisible, with a background of its own.
     for (visibility in listOf(0, 2)) {
-      val group =
-        listOf<RcOperation>(
-          RcRowLayout(10, -1, 1, 1, RcFloatWord.literal(0f)),
-          RcVisibilityModifier(VISIBLE),
-          RcPaddingModifier(
-            RcFloatWord.literal(4f),
-            RcFloatWord.literal(4f),
-            RcFloatWord.literal(4f),
-            RcFloatWord.literal(4f),
+      test("visibility $visibility") {
+        val group =
+          listOf<RcOperation>(
+            RcRowLayout(10, -1, 1, 1, RcFloatWord.literal(0f)),
+            RcVisibilityModifier(VISIBLE),
+            RcPaddingModifier(
+              RcFloatWord.literal(4f),
+              RcFloatWord.literal(4f),
+              RcFloatWord.literal(4f),
+              RcFloatWord.literal(4f),
+            ),
+            RcLayoutContent(11),
+          ) + box(20, 0.5f, 30f, 20f) + listOf(end, end)
+        assertSameBothWays(
+          document(
+            RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
+            listOf(box(30, 1f, 40f, 10f), group, box(40, 0f, 40f, 10f)),
+            listOf(RcIntegerConstant(VISIBLE, visibility)),
           ),
-          RcLayoutContent(11),
-        ) + box(20, 0.5f, 30f, 20f) + listOf(end, end)
-      assertSameBothWays(
-        document(
-          RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
-          listOf(box(30, 1f, 40f, 10f), group, box(40, 0f, 40f, 10f)),
-          listOf(RcIntegerConstant(VISIBLE, visibility)),
-        ),
-        width = 60,
-        height = 80,
-      )
+          width = 60,
+          height = 80,
+        )
+      }
     }
   }
 
-  @Test
-  fun aHiddenGroupWithAComposedChildStaysAComponent() {
+  testSuite("a hidden group with a composed child stays a component") {
+
     // The flat layout hides only what it draws, so a group holding a composed child keeps its
     // visibility as a component: the composed child is hidden with it.
     for (visibility in listOf(0, 2)) {
-      val group =
-        listOf<RcOperation>(
-          RcBoxLayout(10, -1, 1, 1),
-          RcVisibilityModifier(VISIBLE),
-          RcLayoutContent(11),
-        ) + box(20, 0.5f, 30f, 20f, composedMarker) + listOf(end, end)
-      assertSameBothWays(
-        document(
-          RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
-          listOf(box(30, 1f, 40f, 10f), group, box(40, 0f, 40f, 10f)),
-          listOf(RcIntegerConstant(VISIBLE, visibility)),
-        ),
-        width = 60,
-        height = 80,
-      )
+      test("visibility $visibility") {
+        val group =
+          listOf<RcOperation>(
+            RcBoxLayout(10, -1, 1, 1),
+            RcVisibilityModifier(VISIBLE),
+            RcLayoutContent(11),
+          ) + box(20, 0.5f, 30f, 20f, composedMarker) + listOf(end, end)
+        assertSameBothWays(
+          document(
+            RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
+            listOf(box(30, 1f, 40f, 10f), group, box(40, 0f, 40f, 10f)),
+            listOf(RcIntegerConstant(VISIBLE, visibility)),
+          ),
+          width = 60,
+          height = 80,
+        )
+      }
     }
   }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun aGoneTextIsNotInTheSemanticsTree() =
+  test("a gone text is not in the semantics tree") {
     runSkikoComposeUiTest(size = Size(200f, 100f), density = Density(1f)) {
       val document =
         document(
@@ -439,10 +423,9 @@ class RcFlatLayoutTest {
       onNodeWithText("Shown").assertExists()
       onNodeWithText("Hidden").assertDoesNotExist()
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun anAutoSizedTextInAnInvisibleGroupKeepsItsSemantics() =
+  test("an auto sized text in an invisible group keeps its semantics") {
     runSkikoComposeUiTest(size = Size(200f, 100f), density = Density(1f)) {
       // Auto-sized text is composed rather than drawn by the flat layout, so an invisible group
       // holding it stays a component too, and the text keeps its semantics as at alpha 0.
@@ -472,9 +455,9 @@ class RcFlatLayoutTest {
       waitForIdle()
       onNodeWithText("Invisible").assertIsDisplayed()
     }
+  }
 
-  @Test
-  fun aVisibilityTheHostChangesStillChanges() {
+  test("a visibility the host changes still changes") {
     // A flattened card whose host then shows a gone box: the card switches to components (and its
     // bounds animation) and ends up drawing what the per-component path draws.
     val document =
@@ -522,17 +505,17 @@ class RcFlatLayoutTest {
     assertContentEquals(components, settled(flatten = true))
   }
 
-  @Test fun aCardChangedByItsHostFlattensAgainOnceTheChangeSettles() = flattensAgainOnceSettled(1f)
+  test("a card changed by its host flattens again once the change settles") {
+    flattensAgainOnceSettled(1f)
+  }
 
-  @Test
-  fun aSlowedAnimationKeepsThePassUntilItEnds() =
+  test("a slowed animation keeps the pass until it ends") {
     // The platform's animation duration scale (Android's developer setting) stretches the change's
     // 300 ms animations to 1200 ms: the card stays composed as components until they have run.
     flattensAgainOnceSettled(4f)
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun aLayerTheHostEasesKeepsThePassUntilItsTweenEnds() =
+  test("a layer the host eases keeps the pass until its tween ends") {
     runSkikoComposeUiTest(size = Size(200f, 200f), density = Density(1f)) {
       // A box whose alpha the host sets, then two texts: the box is composed (it has a graphics
       // layer) and the texts flattened, one run after it. The host fades the box out over the
@@ -594,88 +577,9 @@ class RcFlatLayoutTest {
       mainClock.advanceTimeBy(1000)
       assertTrue(flattened(), "the card did not flatten again once the tween ended")
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  private fun flattensAgainOnceSettled(durationScale: Float) =
-    runSkikoComposeUiTest(
-      size = Size(200f, 200f),
-      density = Density(1f),
-      effectContext =
-        object : androidx.compose.ui.MotionDurationScale {
-          override val scaleFactor: Float = durationScale
-        },
-    ) {
-      // Two texts and a box the host shows: flattened, both texts are one node's; while the change
-      // animates, under the lookahead pass, each text is a component of its own; and once it has
-      // settled the card is flattened again.
-      val document =
-        document(
-          RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
-          listOf(
-            text(50, TEXT, listOf()),
-            box(20, 0.5f, 30f, 20f, listOf(RcVisibilityModifier(VISIBLE))),
-            text(60, TEXT + 1, listOf()),
-          ),
-          listOf(
-            RcTextData(TEXT, "First"),
-            RcTextData(TEXT + 1, "Second"),
-            RcIntegerConstant(VISIBLE, 0),
-            RcNamedVariable(VISIBLE, RcNamedVariable.INT_TYPE, "USER:shown"),
-          ),
-        )
-      val prepared = RcPreparedDocument(document)
-      val values = mutableStateMapOf<String, RcNamedValue>("USER:shown" to RcNamedValue.Integer(0))
-      mainClock.autoAdvance = false
-      setContent {
-        CompositionLocalProvider(
-          LocalRcDeferLayoutAnimations provides true,
-          LocalRcFlattenLayout provides true,
-        ) {
-          RcComposePlayer(prepared, Modifier.width(200.dp), namedValues = values)
-        }
-      }
-      // A flattened text is drawn by its container: its node has no text layout of its own.
-      fun flattened() =
-        androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult !in
-          onNodeWithText("First", useUnmergedTree = true).fetchSemanticsNode().config
-      mainClock.advanceTimeBy(100)
-      assertTrue(flattened(), "the card was not flattened")
-      values["USER:shown"] = RcNamedValue.Integer(1)
-      mainClock.advanceTimeBy(100)
-      assertFalse(flattened(), "the change did not switch the lookahead pass on")
-      // Most of the way through the (scaled) animations, which a card switched back early snaps.
-      mainClock.advanceTimeBy((225 * durationScale).toLong())
-      assertFalse(flattened(), "the pass was dropped while the change still animated")
-      mainClock.advanceTimeBy((1500 * durationScale).toLong())
-      assertTrue(flattened(), "the card did not flatten again once the change settled")
-    }
-
-  /** A plain core text of [textId], filling the width, with [extra] modifiers. */
-  private fun text(
-    id: Int,
-    textId: Int,
-    extra: List<RcOperation>,
-    autoSize: Boolean = false,
-  ): List<RcOperation> =
-    listOf<RcOperation>(
-      RcCoreText(
-        textId = textId,
-        properties =
-          listOf(
-            RcTextStyleProperty.IntValue(1, id),
-            RcTextStyleProperty.IntValue(2, id + 1),
-            RcTextStyleProperty.IntValue(3, 0xff000000.toInt()),
-            RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(16f)),
-          ) + listOfNotNull(RcTextStyleProperty.BooleanValue(22, true).takeIf { autoSize }),
-      ),
-      RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-    ) + extra + listOf(end)
-
-  /** A modifier that keeps a component composed rather than flattened, with no visible effect. */
-  private val composedMarker = listOf<RcOperation>(RcZIndexModifier(RcFloatWord.literal(0f)))
-
-  @Test
-  fun aTextClippedByItsHeightStaysInsideIt() {
+  test("a text clipped by its height stays inside it") {
     // Wrapped text in a 20 px tall component, over a green box: what overflows is clipped.
     val text =
       listOf(
@@ -703,26 +607,228 @@ class RcFlatLayoutTest {
       height = 100,
     )
   }
+}
 
-  /**
-   * A box of [width] x [height] in a red-to-green [red], with [extra] modifiers after its
-   * background.
-   */
-  private fun box(
-    id: Int,
-    red: Float,
-    width: Float,
-    height: Float,
-    extra: List<RcOperation> = emptyList(),
-    widthType: Int = RcDimensionType.EXACT,
-    /** Modifiers before its size: padding here is outside the box. */
-    leading: List<RcOperation> = emptyList(),
-  ): List<RcOperation> = buildList {
-    add(RcBoxLayout(id, -1, 1, 1))
-    addAll(leading)
-    add(RcWidthModifier(widthType, RcFloatWord.literal(width)))
-    add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(height)))
-    add(
+private const val DENSITY = 2f
+
+private const val SUBHEADER = "listsubheader__ideal__centred__compact.rc"
+
+private const val VISIBLE = 42
+
+private const val TEXT = 43
+
+private const val FRAME_NANOS = 16_000_000L
+
+private const val ALPHA = 44
+
+private val corpus =
+  File("../../scripts/rc-catalog-corpus/corpus")
+    .listFiles { file -> file.extension == "rc" }!!
+    .sortedBy { it.name }
+
+private fun padding(start: Float, end: Float) =
+  RcPaddingModifier(
+    RcFloatWord.literal(start),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(end),
+    RcFloatWord.literal(0f),
+  )
+
+private fun flattensAgainOnceSettled(durationScale: Float) =
+  runSkikoComposeUiTest(
+    size = Size(200f, 200f),
+    density = Density(1f),
+    effectContext =
+      object : androidx.compose.ui.MotionDurationScale {
+        override val scaleFactor: Float = durationScale
+      },
+  ) {
+    // Two texts and a box the host shows: flattened, both texts are one node's; while the change
+    // animates, under the lookahead pass, each text is a component of its own; and once it has
+    // settled the card is flattened again.
+    val document =
+      document(
+        RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(0f)),
+        listOf(
+          text(50, TEXT, listOf()),
+          box(20, 0.5f, 30f, 20f, listOf(RcVisibilityModifier(VISIBLE))),
+          text(60, TEXT + 1, listOf()),
+        ),
+        listOf(
+          RcTextData(TEXT, "First"),
+          RcTextData(TEXT + 1, "Second"),
+          RcIntegerConstant(VISIBLE, 0),
+          RcNamedVariable(VISIBLE, RcNamedVariable.INT_TYPE, "USER:shown"),
+        ),
+      )
+    val prepared = RcPreparedDocument(document)
+    val values = mutableStateMapOf<String, RcNamedValue>("USER:shown" to RcNamedValue.Integer(0))
+    mainClock.autoAdvance = false
+    setContent {
+      CompositionLocalProvider(
+        LocalRcDeferLayoutAnimations provides true,
+        LocalRcFlattenLayout provides true,
+      ) {
+        RcComposePlayer(prepared, Modifier.width(200.dp), namedValues = values)
+      }
+    }
+    // A flattened text is drawn by its container: its node has no text layout of its own.
+    fun flattened() =
+      androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult !in
+        onNodeWithText("First", useUnmergedTree = true).fetchSemanticsNode().config
+    mainClock.advanceTimeBy(100)
+    assertTrue(flattened(), "the card was not flattened")
+    values["USER:shown"] = RcNamedValue.Integer(1)
+    mainClock.advanceTimeBy(100)
+    assertFalse(flattened(), "the change did not switch the lookahead pass on")
+    // Most of the way through the (scaled) animations, which a card switched back early snaps.
+    mainClock.advanceTimeBy((225 * durationScale).toLong())
+    assertFalse(flattened(), "the pass was dropped while the change still animated")
+    mainClock.advanceTimeBy((1500 * durationScale).toLong())
+    assertTrue(flattened(), "the card did not flatten again once the change settled")
+  }
+
+/** A plain core text of [textId], filling the width, with [extra] modifiers. */
+private fun text(
+  id: Int,
+  textId: Int,
+  extra: List<RcOperation>,
+  autoSize: Boolean = false,
+): List<RcOperation> =
+  listOf<RcOperation>(
+    RcCoreText(
+      textId = textId,
+      properties =
+        listOf(
+          RcTextStyleProperty.IntValue(1, id),
+          RcTextStyleProperty.IntValue(2, id + 1),
+          RcTextStyleProperty.IntValue(3, 0xff000000.toInt()),
+          RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(16f)),
+        ) + listOfNotNull(RcTextStyleProperty.BooleanValue(22, true).takeIf { autoSize }),
+    ),
+    RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+  ) + extra + listOf(end)
+
+/** A modifier that keeps a component composed rather than flattened, with no visible effect. */
+private val composedMarker = listOf<RcOperation>(RcZIndexModifier(RcFloatWord.literal(0f)))
+
+/**
+ * A box of [width] x [height] in a red-to-green [red], with [extra] modifiers after its background.
+ */
+private fun box(
+  id: Int,
+  red: Float,
+  width: Float,
+  height: Float,
+  extra: List<RcOperation> = emptyList(),
+  widthType: Int = RcDimensionType.EXACT,
+  /** Modifiers before its size: padding here is outside the box. */
+  leading: List<RcOperation> = emptyList(),
+): List<RcOperation> = buildList {
+  add(RcBoxLayout(id, -1, 1, 1))
+  addAll(leading)
+  add(RcWidthModifier(widthType, RcFloatWord.literal(width)))
+  add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(height)))
+  add(
+    RcBackgroundModifier(
+      flags = 0,
+      colorId = 0,
+      reserved1 = 0,
+      reserved2 = 0,
+      red = RcFloatWord.literal(red),
+      green = RcFloatWord.literal(1f - red),
+      blue = RcFloatWord.literal(0f),
+      alpha = RcFloatWord.literal(1f),
+      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+    ),
+  )
+  addAll(extra)
+  add(RcLayoutContent(id + 1))
+  add(end)
+  add(end)
+}
+
+/** [container] filling the width, holding [children]. */
+private fun document(
+  container: RcOperation,
+  children: List<List<RcOperation>>,
+  constants: List<RcOperation> = emptyList(),
+): RcDocument =
+  RcDocument(
+    // 1.1: a border's width is taken as written (see `borderWidthPixels`).
+    RcHeader(RcVersion(1, 1, 0), legacyWidth = 200, legacyHeight = 120, modern = false),
+    constants +
+      listOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        container,
+        RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+        RcLayoutContent(4),
+      ) +
+      children.flatten() +
+      listOf(end, end, end, end),
+  )
+
+private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+private fun assertSameBothWays(
+  document: RcDocument,
+  width: Int,
+  height: Int,
+  rtl: Boolean = false,
+  unboundedHeight: Boolean = false,
+  /** Space beside the player, so a child that overflows it shows. */
+  room: Int = 0,
+  /** Space below the player, so a child that overflows it downwards shows. */
+  roomBelow: Int = 0,
+) {
+  val prepared = RcPreparedDocument(document)
+  assertTrue(prepared.plainComponents.isNotEmpty(), "nothing to flatten")
+  fun draw(flatten: Boolean): IntArray {
+    val scene =
+      ImageComposeScene(
+        width = width + room,
+        height = height + roomBelow,
+        density = Density(1f),
+      ) {
+        CompositionLocalProvider(
+          LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
+          LocalRcDeferLayoutAnimations provides true,
+          LocalRcFlattenLayout provides flatten,
+        ) {
+          val host = if (unboundedHeight) Modifier.wrapContentHeight(unbounded = true) else Modifier
+          val size =
+            if (roomBelow > 0) Modifier.width(width.dp).height(height.dp)
+            else Modifier.width(width.dp)
+          Box(host) { RcComposePlayer(prepared, size) }
+        }
+      }
+    try {
+      val sceneWidth = width + room
+      val sceneHeight = height + roomBelow
+      val bitmap = Bitmap().apply { allocN32Pixels(sceneWidth, sceneHeight) }
+      check(scene.render(0L).readPixels(bitmap))
+      return IntArray(sceneWidth * sceneHeight) {
+        bitmap.getColor(it % sceneWidth, it / sceneWidth)
+      }
+    } finally {
+      scene.close()
+    }
+  }
+  val components = draw(flatten = false)
+  assertTrue(components.any { it != 0 }, "nothing was drawn")
+  assertContentEquals(components, draw(flatten = true))
+}
+
+/** A row or column filling the width: two coloured boxes 10 apart, the second weighted or 60. */
+private fun linear(row: Boolean, weighted: Boolean): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  fun box(id: Int, red: Float, weightedBox: Boolean) =
+    listOf(
+      RcBoxLayout(id, -1, 1, 1),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f)),
+      if (weightedBox) RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(1f))
+      else RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
       RcBackgroundModifier(
         flags = 0,
         colorId = 0,
@@ -734,157 +840,47 @@ class RcFlatLayoutTest {
         alpha = RcFloatWord.literal(1f),
         shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
       ),
+      RcLayoutContent(id + 1),
+      end,
+      end,
     )
-    addAll(extra)
-    add(RcLayoutContent(id + 1))
-    add(end)
-    add(end)
-  }
+  val container =
+    if (row) RcRowLayout(3, -1, 1, 4, RcFloatWord.literal(10f))
+    else RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(10f))
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 120, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      container,
+      RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+      RcLayoutContent(4),
+    ) +
+      box(10, 1f, weightedBox = false) +
+      box(20, 0f, weightedBox = weighted) +
+      listOf(end, end, end, end),
+  )
+}
 
-  /** [container] filling the width, holding [children]. */
-  private fun document(
-    container: RcOperation,
-    children: List<List<RcOperation>>,
-    constants: List<RcOperation> = emptyList(),
-  ): RcDocument =
-    RcDocument(
-      // 1.1: a border's width is taken as written (see `borderWidthPixels`).
-      RcHeader(RcVersion(1, 1, 0), legacyWidth = 200, legacyHeight = 120, modern = false),
-      constants +
-        listOf(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          container,
-          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          RcLayoutContent(4),
-        ) +
-        children.flatten() +
-        listOf(end, end, end, end),
-    )
-
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  private fun assertSameBothWays(
-    document: RcDocument,
-    width: Int,
-    height: Int,
-    rtl: Boolean = false,
-    unboundedHeight: Boolean = false,
-    /** Space beside the player, so a child that overflows it shows. */
-    room: Int = 0,
-    /** Space below the player, so a child that overflows it downwards shows. */
-    roomBelow: Int = 0,
-  ) {
-    val prepared = RcPreparedDocument(document)
-    assertTrue(prepared.plainComponents.isNotEmpty(), "nothing to flatten")
-    fun draw(flatten: Boolean): IntArray {
-      val scene =
-        ImageComposeScene(
-          width = width + room,
-          height = height + roomBelow,
-          density = Density(1f),
-        ) {
-          CompositionLocalProvider(
-            LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            LocalRcDeferLayoutAnimations provides true,
-            LocalRcFlattenLayout provides flatten,
-          ) {
-            val host =
-              if (unboundedHeight) Modifier.wrapContentHeight(unbounded = true) else Modifier
-            val size =
-              if (roomBelow > 0) Modifier.width(width.dp).height(height.dp)
-              else Modifier.width(width.dp)
-            Box(host) { RcComposePlayer(prepared, size) }
-          }
-        }
-      try {
-        val sceneWidth = width + room
-        val sceneHeight = height + roomBelow
-        val bitmap = Bitmap().apply { allocN32Pixels(sceneWidth, sceneHeight) }
-        check(scene.render(0L).readPixels(bitmap))
-        return IntArray(sceneWidth * sceneHeight) {
-          bitmap.getColor(it % sceneWidth, it / sceneWidth)
-        }
-      } finally {
-        scene.close()
+private fun render(prepared: RcPreparedDocument, flatten: Boolean): IntArray? {
+  val width = prepared.document.header.width
+  val height = prepared.document.header.height
+  val scene =
+    ImageComposeScene(width = width, height = height, density = Density(DENSITY)) {
+      CompositionLocalProvider(
+        LocalRcDeferLayoutAnimations provides true,
+        LocalRcFlattenLayout provides flatten,
+      ) {
+        RcComposePlayer(prepared, systemColors = { null })
       }
     }
-    val components = draw(flatten = false)
-    assertTrue(components.any { it != 0 }, "nothing was drawn")
-    assertContentEquals(components, draw(flatten = true))
-  }
-
-  /** A row or column filling the width: two coloured boxes 10 apart, the second weighted or 60. */
-  private fun linear(row: Boolean, weighted: Boolean): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    fun box(id: Int, red: Float, weightedBox: Boolean) =
-      listOf(
-        RcBoxLayout(id, -1, 1, 1),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f)),
-        if (weightedBox) RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(1f))
-        else RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        RcBackgroundModifier(
-          flags = 0,
-          colorId = 0,
-          reserved1 = 0,
-          reserved2 = 0,
-          red = RcFloatWord.literal(red),
-          green = RcFloatWord.literal(1f - red),
-          blue = RcFloatWord.literal(0f),
-          alpha = RcFloatWord.literal(1f),
-          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-        ),
-        RcLayoutContent(id + 1),
-        end,
-        end,
-      )
-    val container =
-      if (row) RcRowLayout(3, -1, 1, 4, RcFloatWord.literal(10f))
-      else RcColumnLayout(3, -1, 1, 4, RcFloatWord.literal(10f))
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 120, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        container,
-        RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-        RcLayoutContent(4),
-      ) +
-        box(10, 1f, weightedBox = false) +
-        box(20, 0f, weightedBox = weighted) +
-        listOf(end, end, end, end),
-    )
-  }
-
-  private fun render(prepared: RcPreparedDocument, flatten: Boolean): IntArray? {
-    val width = prepared.document.header.width
-    val height = prepared.document.header.height
-    val scene =
-      ImageComposeScene(width = width, height = height, density = Density(DENSITY)) {
-        CompositionLocalProvider(
-          LocalRcDeferLayoutAnimations provides true,
-          LocalRcFlattenLayout provides flatten,
-        ) {
-          RcComposePlayer(prepared, systemColors = { null })
-        }
-      }
-    return try {
-      val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
-      if (!scene.render(0L).readPixels(bitmap)) return null
-      IntArray(width * height) { bitmap.getColor(it % width, it / width) }
-    } catch (_: Exception) {
-      null
-    } finally {
-      scene.close()
-    }
-  }
-
-  private companion object {
-    const val DENSITY = 2f
-    const val SUBHEADER = "listsubheader__ideal__centred__compact.rc"
-    const val VISIBLE = 42
-    const val TEXT = 43
-    const val FRAME_NANOS = 16_000_000L
-    const val ALPHA = 44
+  return try {
+    val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+    if (!scene.render(0L).readPixels(bitmap)) return null
+    IntArray(width * height) { bitmap.getColor(it % width, it / width) }
+  } catch (_: Exception) {
+    null
+  } finally {
+    scene.close()
   }
 }

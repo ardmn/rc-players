@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
@@ -17,7 +18,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcShaderData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotSame
@@ -25,9 +25,8 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
-class RcGraphicsResourceRenderTest {
-  @Test
-  fun repeatedFramesReuseTheSameOffscreenAllocation() {
+val RcGraphicsResourceRenderTest by testSuite {
+  test("repeated frames reuse the same offscreen allocation") {
     val images = mutableMapOf(20 to ImageBitmap(4, 4))
     val targets = RcOffscreenTargetPool()
 
@@ -40,8 +39,7 @@ class RcGraphicsResourceRenderTest {
     assertEquals(0, targets.allocationCount)
   }
 
-  @Test
-  fun aggregateOffscreenPixelBudgetRejectsAdditionalTargets() {
+  test("aggregate offscreen pixel budget rejects additional targets") {
     val images =
       mutableMapOf(
         20 to ImageBitmap(4, 4),
@@ -57,8 +55,7 @@ class RcGraphicsResourceRenderTest {
     assertEquals(1, targets.allocationCount)
   }
 
-  @Test
-  fun offscreenTargetCountIsBounded() {
+  test("offscreen target count is bounded") {
     val images = mutableMapOf(20 to ImageBitmap(1, 1), 21 to ImageBitmap(1, 1))
     val targets = RcOffscreenTargetPool(RcOffscreenTargetLimits(maxTargets = 1, maxPixels = 2))
 
@@ -70,8 +67,7 @@ class RcGraphicsResourceRenderTest {
   }
 
   /** A component offscreen buffer follows its component's size and keeps one buffer per size. */
-  @Test
-  fun aComponentBufferIsReboundWhenItsComponentResizes() {
+  test("a component buffer is rebound when its component resizes") {
     val images = mutableMapOf<Int, ImageBitmap>()
     val targets = RcOffscreenTargetPool()
 
@@ -90,8 +86,7 @@ class RcGraphicsResourceRenderTest {
    * Core's offscreen scopes: a nested custom visibility function binding the same bitmap id gets a
    * buffer of its own, and the outer binding is restored when it finishes.
    */
-  @Test
-  fun aNestedScopeBindsItsOwnBufferAndRestoresTheOuterOne() {
+  test("a nested scope binds its own buffer and restores the outer one") {
     val images = mutableMapOf<Int, ImageBitmap>()
     val targets = RcOffscreenTargetPool()
 
@@ -109,8 +104,7 @@ class RcGraphicsResourceRenderTest {
     assertEquals(null, images[820])
   }
 
-  @Test
-  fun onlyLiveBitmapCanvasesResetWhenANestedDrawFails() {
+  test("only live bitmap canvases reset when a nested draw fails") {
     val images = mutableMapOf<Int, ImageBitmap>()
     val targets = RcOffscreenTargetPool(RcOffscreenTargetLimits(maxTargets = 3))
     val scopedId = 1
@@ -144,8 +138,7 @@ class RcGraphicsResourceRenderTest {
     targets.popScope(images)
   }
 
-  @Test
-  fun runtimeShaderUsesFloatUniforms() {
+  test("runtime shader uses float uniforms") {
     val document =
       document(
         RcTextData(
@@ -180,8 +173,7 @@ class RcGraphicsResourceRenderTest {
    * shaders used to draw through their own paint, which on Skia kept the untransformed shader and
    * dropped the matrix: the red half stayed at x < 4 instead of moving 4 px right.
    */
-  @Test
-  fun aShaderMatrixMovesARuntimeShader() {
+  test("a shader matrix moves a runtime shader") {
     val document =
       document(
         RcTextData(
@@ -204,8 +196,7 @@ class RcGraphicsResourceRenderTest {
     assertEquals(RED, bitmap.getColor(6, 4), "the shader matrix moved the red half right")
   }
 
-  @Test
-  fun redirectedDrawingMutatesBitmapAndIdZeroRestoresMainCanvas() {
+  test("redirected drawing mutates bitmap and id zero restores main canvas") {
     val transparent = ByteArray(4 * 4 * 4)
     val document =
       document(
@@ -237,8 +228,7 @@ class RcGraphicsResourceRenderTest {
     assertEquals(RED, bitmap.getColor(2, 2))
   }
 
-  @Test
-  fun unsupportedShaderDialectFailsExplicitly() {
+  test("unsupported shader dialect fails explicitly") {
     val document =
       document(
         RcTextData(10, "this is not AGSL or SkSL"),
@@ -269,8 +259,7 @@ class RcGraphicsResourceRenderTest {
    * to draw into. Core allocates it blank; the player used to have no bitmap for it and threw on
    * the first `DrawToBitmap`.
    */
-  @Test
-  fun anEmptyBitmapIsAllocatedToDrawInto() {
+  test("an empty bitmap is allocated to draw into") {
     val document =
       document(
         RcBitmapData(
@@ -302,8 +291,7 @@ class RcGraphicsResourceRenderTest {
    * the main canvas — and a blit of the same undefined id draws nothing — rather than the player
    * refusing the document.
    */
-  @Test
-  fun redirectingToAnUndefinedBitmapKeepsDrawingOnTheCurrentCanvas() {
+  test("redirecting to an undefined bitmap keeps drawing on the current canvas") {
     val document =
       document(
         RcDrawToBitmap(1, 64, 64),
@@ -326,8 +314,7 @@ class RcGraphicsResourceRenderTest {
     assertEquals(0, bitmap.getColor(6, 6))
   }
 
-  @Test
-  fun filterBitmapOffSamplesScaledBitmapsWithoutBlending() {
+  test("filter bitmap off samples scaled bitmaps without blending") {
     // Black beside white, stretched to 8 px. Sampled with filtering, the pixel just left of the
     // middle is a blend; with FILTER_BITMAP off it is the black source pixel itself.
     fun drawn(vararg paint: Int): Bitmap =
@@ -359,41 +346,41 @@ class RcGraphicsResourceRenderTest {
     assertEquals(black, drawn(FILTER_BITMAP).getColor(3, 4))
     assertTrue(drawn(FILTER_BITMAP or (1 shl 16)).getColor(3, 4) != black)
   }
+}
 
-  private fun document(vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 8, legacyHeight = 8, modern = false),
-      operations.toList(),
-    )
+private const val RED = 0xffff0000.toInt()
 
-  private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
-    RcDraw4(
-      RcOpcodes.DRAW_RECT,
-      RcFloatWord.literal(left),
-      RcFloatWord.literal(top),
-      RcFloatWord.literal(right),
-      RcFloatWord.literal(bottom),
-    )
+private const val BLUE = 0xff0000ff.toInt()
 
-  private fun render(document: RcDocument, width: Int, height: Int): Bitmap {
-    val scene =
-      ImageComposeScene(width = width, height = height, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    return try {
-      Bitmap().apply {
-        allocN32Pixels(width, height)
-        assertTrue(scene.render(0L).readPixels(this))
-      }
-    } finally {
-      scene.close()
+/** `PaintBundle.FILTER_BITMAP`; its on/off value rides in the high 16 bits. */
+private const val FILTER_BITMAP = 17
+
+private fun document(vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 8, legacyHeight = 8, modern = false),
+    operations.toList(),
+  )
+
+private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
+  RcDraw4(
+    RcOpcodes.DRAW_RECT,
+    RcFloatWord.literal(left),
+    RcFloatWord.literal(top),
+    RcFloatWord.literal(right),
+    RcFloatWord.literal(bottom),
+  )
+
+private fun render(document: RcDocument, width: Int, height: Int): Bitmap {
+  val scene =
+    ImageComposeScene(width = width, height = height, density = Density(1f)) {
+      RcComposePlayer(document)
     }
-  }
-
-  private companion object {
-    const val RED = 0xffff0000.toInt()
-    const val BLUE = 0xff0000ff.toInt()
-    /** `PaintBundle.FILTER_BITMAP`; its on/off value rides in the high 16 bits. */
-    const val FILTER_BITMAP = 17
+  return try {
+    Bitmap().apply {
+      allocN32Pixels(width, height)
+      assertTrue(scene.render(0L).readPixels(this))
+    }
+  } finally {
+    scene.close()
   }
 }

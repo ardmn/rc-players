@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.mutableStateMapOf
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
@@ -36,7 +39,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -50,11 +52,8 @@ import kotlin.test.assertEquals
  * variable that has nothing to do with it. That separation is the point: changing a value the
  * animation does not read must not disturb the animation at all.
  */
-class RcNamedValueRenderTest {
-
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun changingANamedValueMidAnimationLeavesTheTimelineRunning() =
+val RcNamedValueRenderTest by testSuite {
+  test("changing a named value mid animation leaves the timeline running") {
     runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
@@ -83,10 +82,9 @@ class RcNamedValueRenderTest {
       assertEquals(RED, complete[35, 10].toArgb(), "the animation restarted or lost its variable")
       assertEquals(BLUE, complete[45, 10].toArgb())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun settingAndThenRemovingANamedValueDrivesTheLiveDocumentBothWays() =
+  test("setting and then removing a named value drives the live document both ways") {
     runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
@@ -116,104 +114,104 @@ class RcNamedValueRenderTest {
       assertEquals(RED, restored[10, 10].toArgb())
       assertEquals(0, restored[40, 10].toArgb(), "the document's recorded 20 did not come back")
     }
+  }
+}
 
-  /** One canvas whose width *is* the named variable, so a host edit is directly visible. */
-  private fun widthDrivenDocument(): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val operations = mutableListOf<RcOperation>()
-    operations += RcFloatConstant(21, RcFloatWord.literal(20f))
-    operations += RcNamedVariable(21, RcNamedVariable.FLOAT_TYPE, "USER:width")
-    operations += RcRootLayout(1)
-    operations += RcLayoutContent(2)
-    operations += RcCanvasLayout(5, 50)
-    operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f))
-    operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
-    operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
-    operations += RcPaintData(listOf(4, RED))
-    // The drawn width *is* the named variable, so a host edit and its removal are both directly
-    // visible as ink rather than as a layout bound the canvas would not clip anyway.
-    operations +=
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord(0x7fc00015),
-        RcFloatWord.literal(20f),
-      )
-    operations += end
-    operations += end
-    repeat(2) { operations += end }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
-      operations,
+private val RED = 0xffff0000.toInt()
+
+private val BLUE = 0xff0000ff.toInt()
+
+/** One canvas whose width *is* the named variable, so a host edit is directly visible. */
+private fun widthDrivenDocument(): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val operations = mutableListOf<RcOperation>()
+  operations += RcFloatConstant(21, RcFloatWord.literal(20f))
+  operations += RcNamedVariable(21, RcNamedVariable.FLOAT_TYPE, "USER:width")
+  operations += RcRootLayout(1)
+  operations += RcLayoutContent(2)
+  operations += RcCanvasLayout(5, 50)
+  operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(60f))
+  operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
+  operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
+  operations += RcPaintData(listOf(4, RED))
+  // The drawn width *is* the named variable, so a host edit and its removal are both directly
+  // visible as ink rather than as a layout bound the canvas would not clip anyway.
+  operations +=
+    RcDraw4(
+      RcOpcodes.DRAW_RECT,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord(0x7fc00015),
+      RcFloatWord.literal(20f),
     )
-  }
+  operations += end
+  operations += end
+  repeat(2) { operations += end }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
+    operations,
+  )
+}
 
-  private fun document(): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val animation =
-      RcAnimationSpec(
-        animationId = 1,
-        motionDurationMillis = RcFloatWord.literal(300f),
-        motionEasingType = 4,
-        visibilityDurationMillis = RcFloatWord.literal(300f),
-        visibilityEasingType = 4,
-        enterAnimation = RcLayoutAnimation.FadeIn,
-        exitAnimation = RcLayoutAnimation.FadeOut,
-      )
-    val operations = mutableListOf<RcOperation>()
-    operations += RcFloatConstant(20, RcFloatWord.literal(20f))
-    // Deliberately unrelated to anything drawn: the animation must not care that it changed.
-    operations += RcFloatConstant(21, RcFloatWord.literal(1f))
-    operations += RcNamedVariable(21, RcNamedVariable.FLOAT_TYPE, "USER:tint")
-    operations += RcRootLayout(1)
-    operations += RcLayoutContent(2)
-    operations += RcRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f))
-    operations += RcLayoutContent(4)
-    operations += RcCanvasLayout(5, 50)
-    operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord(0x7fc00014))
-    operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
-    operations += animation
-    operations += RcClickModifier
-    operations += RcValueFloatChangeAction(20, RcFloatWord.literal(40f))
-    operations += end
-    operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
-    operations += RcPaintData(listOf(4, RED))
-    operations +=
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(60f),
-        RcFloatWord.literal(20f),
-      )
-    operations += end
-    operations += end
-    operations += RcCanvasLayout(6, 60)
-    operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
-    operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
-    operations += animation
-    operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
-    operations += RcPaintData(listOf(4, BLUE))
-    operations +=
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(20f),
-        RcFloatWord.literal(20f),
-      )
-    operations += end
-    operations += end
-    repeat(4) { operations += end }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
-      operations,
+private fun document(): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val animation =
+    RcAnimationSpec(
+      animationId = 1,
+      motionDurationMillis = RcFloatWord.literal(300f),
+      motionEasingType = 4,
+      visibilityDurationMillis = RcFloatWord.literal(300f),
+      visibilityEasingType = 4,
+      enterAnimation = RcLayoutAnimation.FadeIn,
+      exitAnimation = RcLayoutAnimation.FadeOut,
     )
-  }
-
-  private companion object {
-    val RED = 0xffff0000.toInt()
-    val BLUE = 0xff0000ff.toInt()
-  }
+  val operations = mutableListOf<RcOperation>()
+  operations += RcFloatConstant(20, RcFloatWord.literal(20f))
+  // Deliberately unrelated to anything drawn: the animation must not care that it changed.
+  operations += RcFloatConstant(21, RcFloatWord.literal(1f))
+  operations += RcNamedVariable(21, RcNamedVariable.FLOAT_TYPE, "USER:tint")
+  operations += RcRootLayout(1)
+  operations += RcLayoutContent(2)
+  operations += RcRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f))
+  operations += RcLayoutContent(4)
+  operations += RcCanvasLayout(5, 50)
+  operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord(0x7fc00014))
+  operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
+  operations += animation
+  operations += RcClickModifier
+  operations += RcValueFloatChangeAction(20, RcFloatWord.literal(40f))
+  operations += end
+  operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
+  operations += RcPaintData(listOf(4, RED))
+  operations +=
+    RcDraw4(
+      RcOpcodes.DRAW_RECT,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(60f),
+      RcFloatWord.literal(20f),
+    )
+  operations += end
+  operations += end
+  operations += RcCanvasLayout(6, 60)
+  operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
+  operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f))
+  operations += animation
+  operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
+  operations += RcPaintData(listOf(4, BLUE))
+  operations +=
+    RcDraw4(
+      RcOpcodes.DRAW_RECT,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(20f),
+      RcFloatWord.literal(20f),
+    )
+  operations += end
+  operations += end
+  repeat(4) { operations += end }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 60, legacyHeight = 20, modern = false),
+    operations,
+  )
 }

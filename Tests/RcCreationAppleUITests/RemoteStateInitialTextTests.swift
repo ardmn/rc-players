@@ -135,6 +135,23 @@
 
       #expect(texts.last.map { Array($0.utf8) } == Array((SpellingOrder.composed + suffix).utf8))
     }
+
+    /// "é" and "e" with a combining accent are equal as Swift strings but two texts on the wire:
+    /// each state's initial text is loaded with its own bytes.
+    @Test func initialTextsWithDifferentBytesKeepTheirOwnBytes() throws {
+      let document = RemoteDocument.stateTestScreen {
+        RemoteVStack {
+          SeededTitle(RemoteString(SpellingOrder.composed))
+          SeededTitle(RemoteString(SpellingOrder.decomposed))
+        }
+      }
+
+      let texts = try ControlSessionProbe(document).texts()
+
+      #expect(
+        texts.map { Array($0.utf8) }
+          == [SpellingOrder.composed, SpellingOrder.decomposed].map { Array($0.utf8) })
+    }
   }
 
   /// A title state joining two host texts.

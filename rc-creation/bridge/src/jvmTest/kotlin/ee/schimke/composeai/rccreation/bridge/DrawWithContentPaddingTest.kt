@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.ui.unit.LayoutDirection
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
@@ -15,7 +16,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTransform2
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
@@ -24,66 +24,22 @@ import kotlinx.coroutines.runBlocking
  * past it with its scope's size reduced by it, its content drawn back at the component's origin.
  * Without padding before it, nothing extra is written.
  */
-class DrawWithContentPaddingTest {
-  private fun capture(
-    modifier: RemoteModifier,
-    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
-  ): List<RcOperation> = runBlocking {
-    val bytes =
-      captureCommonRemoteDocument(
-        RemoteCreationDisplayInfo(360, 480, 160),
-        layoutDirection = layoutDirection,
-      ) {
-        RemoteBox(
-          modifier.drawWithContent {
-            drawRect(RemotePaint())
-            drawContent()
-          },
-        ) {}
-      }
-    RcDocumentCodec.decode(bytes).operations
-  }
-
-  private fun canvasOperations(modifier: RemoteModifier): List<String> =
-    capture(modifier).mapNotNull(::shape)
-
-  private fun firstTranslate(modifier: RemoteModifier, layoutDirection: LayoutDirection) =
-    capture(modifier, layoutDirection).filterIsInstance<RcTransform2>().first {
-      it.opcode == TRANSLATE
-    }
-
-  private fun shape(operation: RcOperation): String? =
-    when (operation) {
-      is RcNoArg ->
-        when (operation.opcode) {
-          SAVE -> "save"
-          RESTORE -> "restore"
-          DRAW_CONTENT -> "content"
-          else -> null
-        }
-      is RcTransform2 -> if (operation.opcode == TRANSLATE) "translate" else null
-      is RcDraw4 -> "rect"
-      else -> null
-    }
-
-  @Test
-  fun aDrawAfterPaddingDrawsInsideIt() {
+val DrawWithContentPaddingTest by testSuite {
+  test("a draw after padding draws inside it") {
     assertEquals(
       listOf("save", "translate", "rect", "translate", "content", "translate", "restore"),
       canvasOperations(RemoteModifier.size(100.rdp).padding(6.rdp)),
     )
   }
 
-  @Test
-  fun aDrawWithNoPaddingBeforeItIsUnchanged() {
+  test("a draw with no padding before it is unchanged") {
     assertEquals(
       listOf("rect", "content"),
       canvasOperations(RemoteModifier.size(100.rdp)),
     )
   }
 
-  @Test
-  fun chainedDrawsNestAroundOneContentMarker() {
+  test("chained draws nest around one content marker") {
     val shapes =
       canvasOperations(
         RemoteModifier.size(100.rdp).drawWithContent {
@@ -94,8 +50,7 @@ class DrawWithContentPaddingTest {
     assertEquals(listOf("rect", "rect", "content"), shapes)
   }
 
-  @Test
-  fun aRightToLeftDrawIsInsetByTheEndPadding() {
+  test("a right to left draw is inset by the end padding") {
     val rtl =
       firstTranslate(
         RemoteModifier.size(100.rdp).padding(start = 6.rdp, end = 20.rdp),
@@ -108,11 +63,53 @@ class DrawWithContentPaddingTest {
       )
     assertEquals(mirroredLtr, rtl)
   }
-
-  private companion object {
-    const val TRANSLATE = 127
-    const val SAVE = 130
-    const val RESTORE = 131
-    const val DRAW_CONTENT = 139
-  }
 }
+
+private const val TRANSLATE = 127
+
+private const val SAVE = 130
+
+private const val RESTORE = 131
+
+private const val DRAW_CONTENT = 139
+
+private fun capture(
+  modifier: RemoteModifier,
+  layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+): List<RcOperation> = runBlocking {
+  val bytes =
+    captureCommonRemoteDocument(
+      RemoteCreationDisplayInfo(360, 480, 160),
+      layoutDirection = layoutDirection,
+    ) {
+      RemoteBox(
+        modifier.drawWithContent {
+          drawRect(RemotePaint())
+          drawContent()
+        },
+      ) {}
+    }
+  RcDocumentCodec.decode(bytes).operations
+}
+
+private fun canvasOperations(modifier: RemoteModifier): List<String> =
+  capture(modifier).mapNotNull(::shape)
+
+private fun firstTranslate(modifier: RemoteModifier, layoutDirection: LayoutDirection) =
+  capture(modifier, layoutDirection).filterIsInstance<RcTransform2>().first {
+    it.opcode == TRANSLATE
+  }
+
+private fun shape(operation: RcOperation): String? =
+  when (operation) {
+    is RcNoArg ->
+      when (operation.opcode) {
+        SAVE -> "save"
+        RESTORE -> "restore"
+        DRAW_CONTENT -> "content"
+        else -> null
+      }
+    is RcTransform2 -> if (operation.opcode == TRANSLATE) "translate" else null
+    is RcDraw4 -> "rect"
+    else -> null
+  }

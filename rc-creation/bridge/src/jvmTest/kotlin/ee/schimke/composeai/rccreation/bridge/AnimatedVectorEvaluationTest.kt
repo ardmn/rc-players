@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rccreation.bridge
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeWriterAdapter
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
@@ -12,7 +13,6 @@ import ee.schimke.composeai.rccreation.compose.vector.RemoteKeyframe
 import ee.schimke.composeai.rccreation.compose.vector.RemotePropertyAnimator
 import ee.schimke.composeai.rccreation.compose.vector.painterRemoteAnimatedVector
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -26,108 +26,12 @@ import kotlin.test.assertTrue
  * the values out when it writes, so the document holds numbers. `painterRemoteAnimatedVector`
  * writes expressions over a progress the player supplies, so AndroidX evaluates them.
  */
-class AnimatedVectorEvaluationTest {
-  /** A group whose rotation [rotation] animates, around a triangle whose fill [fill] animates. */
-  private fun vector(
-    rotation: List<RemotePropertyAnimator> = emptyList(),
-    fill: List<RemotePropertyAnimator> = emptyList(),
-  ) =
-    RemoteAnimatedVector(
-      name = "v",
-      width = 48f,
-      height = 48f,
-      viewportWidth = 24f,
-      viewportHeight = 24f,
-      rootGroup =
-        RemoteAnimatedVectorGroup(
-          name = "g",
-          rotation = 5f,
-          children =
-            listOf(
-              RemoteAnimatedVectorPath(
-                name = "p",
-                pathData = "M0,0 L24,0 L12,24 Z",
-                fillColor = BLACK,
-              ),
-            ),
-        ),
-      targets =
-        listOf(RemoteAnimatedVectorTarget("g", rotation), RemoteAnimatedVectorTarget("p", fill)),
-    )
-
-  /** What AndroidX draws: the group's rotation and the triangle's colour. */
-  private class Drawn(val rotation: Float, val color: Int) {
-    override fun toString() = "rotation $rotation, colour #${color.toUInt().toString(16)}"
-  }
-
-  private fun drawn(bytes: ByteArray): Drawn {
-    val calls = androidxPaints(bytes, 48, 48)
-    return Drawn(
-      // A group with no transform at all is written without one: a rotation of 0.
-      rotation = calls.firstOrNull { it.name == "matrixRotate" }?.arguments?.get(0) ?: 0f,
-      color = calls.single { it.name == "path" }.color,
-    )
-  }
-
-  /** `RemoteAnimatedVector.draw(writer, progress)`: evaluated as it is written. */
-  private fun written(vector: RemoteAnimatedVector, progress: Float): Drawn {
-    val writer = RemoteDocumentWriter(48, 48)
-    writer.root { vector.draw(RemoteComposeWriterAdapter(this), progress) }
-    return drawn(writer.encodeToByteArray())
-  }
-
-  /** `painterRemoteAnimatedVector(vector, progress)`: expressions, evaluated by AndroidX. */
-  private fun painted(vector: RemoteAnimatedVector, progress: Float): Drawn =
-    drawn(
-      captureCanvasBytes(48, 48) {
-        val named = RemoteFloat.createNamedRemoteFloat("progress", progress)
-        with(painterRemoteAnimatedVector(vector, named)) { draw() }
-      },
-    )
-
-  private fun rotation(
-    duration: Int,
-    startDelay: Int = 0,
-    repeatCount: Int = 0,
-    repeatMode: Int = RemotePropertyAnimator.REPEAT_MODE_RESTART,
-    keyframes: List<RemoteKeyframe> = listOf(RemoteKeyframe(0f, 10f), RemoteKeyframe(1f, 110f)),
-    interpolator: RemoteInterpolator = RemoteInterpolator.Linear,
-  ) =
-    RemotePropertyAnimator(
-      "rotation",
-      duration,
-      startDelay,
-      repeatCount,
-      repeatMode,
-      keyframes,
-      interpolator,
-    )
-
-  private fun fill(
-    duration: Int,
-    startDelay: Int = 0,
-    repeatCount: Int = 0,
-    repeatMode: Int = RemotePropertyAnimator.REPEAT_MODE_RESTART,
-    keyframes: List<RemoteKeyframe> =
-      listOf(RemoteKeyframe(0f, BLACK), RemoteKeyframe(1f, 0xFF0000FF.toInt())),
-    interpolator: RemoteInterpolator = RemoteInterpolator.Linear,
-  ) =
-    RemotePropertyAnimator(
-      "fillColor",
-      duration,
-      startDelay = startDelay,
-      repeatCount = repeatCount,
-      repeatMode = repeatMode,
-      keyframes = keyframes,
-      interpolator = interpolator,
-    )
-
+val AnimatedVectorEvaluationTest by testSuite {
   /**
    * The example from review: 100 ms from 0 to 1, repeated once in reverse, is 200 ms long, and
    * three quarters of the way along it is half way back. The painter held the end value, 1.
    */
-  @Test
-  fun aRepeatingAnimatorRunsBackInReverseMode() {
+  test("a repeating animator runs back in reverse mode") {
     val reversing =
       vector(
         rotation =
@@ -148,8 +52,7 @@ class AnimatedVectorEvaluationTest {
   }
 
   /** In restart mode each iteration starts again from the first keyframe, and the last ends. */
-  @Test
-  fun aRepeatingAnimatorStartsAgainInRestartMode() {
+  test("a repeating animator starts again in restart mode") {
     val restarting =
       vector(
         rotation =
@@ -172,8 +75,7 @@ class AnimatedVectorEvaluationTest {
    * The other example: from 0 to 1 with `Accelerate` on the animator and plain keyframes is a
    * quarter of the way half way through. `evaluateAt` returned a half.
    */
-  @Test
-  fun theAnimatorsInterpolatorIsApplied() {
+  test("the animators interpolator is applied") {
     val accelerating =
       RemotePropertyAnimator(
         "rotation",
@@ -198,8 +100,7 @@ class AnimatedVectorEvaluationTest {
   }
 
   /** The keyframe's interpolator after the animator's: `Accelerate` twice is the fourth power. */
-  @Test
-  fun theKeyframesInterpolatorIsAppliedAfterTheAnimators() {
+  test("the keyframes interpolator is applied after the animators") {
     val twice =
       vector(
         rotation =
@@ -224,8 +125,7 @@ class AnimatedVectorEvaluationTest {
    * interpolator on the animator, on a keyframe and on both, more than two keyframes, a start
    * delay, and one animator after another on the same property.
    */
-  @Test
-  fun bothWaysOfDrawingAgree() {
+  testSuite("both ways of drawing agree") {
     val reverse = RemotePropertyAnimator.REPEAT_MODE_REVERSE
     val threeKeyframes =
       listOf(
@@ -324,45 +224,22 @@ class AnimatedVectorEvaluationTest {
       )
     // Not on an iteration's boundary, where the value jumps and the two round differently.
     val times = listOf(0f, 0.07f, 0.2f, 0.31f, 0.45f, 0.58f, 0.7f, 0.83f, 0.96f, 1f)
-    val failures = mutableListOf<String>()
     for ((name, vector) in vectors) {
       for (time in times) {
-        val written = written(vector, time)
-        val painted = painted(vector, time)
-        if (!written.isCloseTo(painted)) {
-          failures += "$name at $time: written $written, painted $painted"
+        test("$name at $time") {
+          val written = written(vector, time)
+          val painted = painted(vector, time)
+          assertTrue(written.isCloseTo(painted), "written $written, painted $painted")
         }
       }
     }
-    assertTrue(failures.isEmpty(), failures.joinToString("\n", prefix = "\n"))
-  }
-
-  /** From [from] to [to], linearly. */
-  private fun turn(from: Float, to: Float) =
-    listOf(RemoteKeyframe(0f, from), RemoteKeyframe(1f, to))
-
-  private fun shade(from: Int, to: Int) =
-    listOf(
-      RemoteKeyframe(0f, 0xFF000000.toInt() or from),
-      RemoteKeyframe(1f, 0xFF000000.toInt() or to),
-    )
-
-  /**
-   * The progress at which `RemoteAnimatedVector.evaluate`, which truncates the time to whole
-   * milliseconds, is at [ms] and not a millisecond short of it.
-   */
-  private fun RemoteAnimatedVector.progressAt(ms: Int): Float {
-    var progress = ms.toFloat() / totalDuration
-    while ((progress * totalDuration).toInt() < ms) progress = Math.nextUp(progress)
-    return progress
   }
 
   /**
    * The example from review: 0 to 10 over 100 ms, restarted once, and 10 to 30 from 100 ms. The
    * second takes over when it starts, in the middle of the first one's repeat.
    */
-  @Test
-  fun aLaterAnimatorTakesOverWhenItsStartDelayIsReached() {
+  test("a later animator takes over when its start delay is reached") {
     val vector =
       vector(
         rotation =
@@ -388,8 +265,7 @@ class AnimatedVectorEvaluationTest {
    * animator is cut short by the next one's start, holds its end value until then, and the order of
    * the list matters only between equal start delays.
    */
-  @Test
-  fun bothWaysOfDrawingChooseTheSameAnimator() {
+  testSuite("both ways of drawing choose the same animator") {
     val reverse = RemotePropertyAnimator.REPEAT_MODE_REVERSE
     // Each with the times, in milliseconds, it is compared at: every start, a millisecond either
     // side of it, and points between.
@@ -475,28 +351,138 @@ class AnimatedVectorEvaluationTest {
             ),
           ) to listOf(0, 30, 130, 230, 249, 250, 251, 300, 350, 1000)),
       )
-    val failures = mutableListOf<String>()
     for ((name, case) in cases) {
       val (vector, times) = case
       for (ms in times) {
-        val progress = vector.progressAt(ms)
-        val written = written(vector, progress)
-        val painted = painted(vector, progress)
-        if (!written.isCloseTo(painted)) {
-          failures += "$name at $ms ms: written $written, painted $painted"
+        test("$name, at $ms ms") {
+          val progress = vector.progressAt(ms)
+          val written = written(vector, progress)
+          val painted = painted(vector, progress)
+          assertTrue(written.isCloseTo(painted), "written $written, painted $painted")
         }
       }
     }
-    assertTrue(failures.isEmpty(), failures.joinToString("\n", prefix = "\n"))
   }
+}
 
-  private fun Drawn.isCloseTo(other: Drawn): Boolean {
-    fun channels(color: Int) = listOf(24, 16, 8, 0).map { (color ushr it) and 0xFF }
-    return abs(rotation - other.rotation) <= 0.5f &&
-      channels(color).zip(channels(other.color)).all { (a, b) -> abs(a - b) <= 3 }
-  }
+/** What AndroidX draws: the group's rotation and the triangle's colour. */
+private class Drawn(val rotation: Float, val color: Int) {
+  override fun toString() = "rotation $rotation, colour #${color.toUInt().toString(16)}"
+}
 
-  private companion object {
-    const val BLACK = 0xFF000000.toInt()
-  }
+private const val BLACK = 0xFF000000.toInt()
+
+/** A group whose rotation [rotation] animates, around a triangle whose fill [fill] animates. */
+private fun vector(
+  rotation: List<RemotePropertyAnimator> = emptyList(),
+  fill: List<RemotePropertyAnimator> = emptyList(),
+) =
+  RemoteAnimatedVector(
+    name = "v",
+    width = 48f,
+    height = 48f,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+    rootGroup =
+      RemoteAnimatedVectorGroup(
+        name = "g",
+        rotation = 5f,
+        children =
+          listOf(
+            RemoteAnimatedVectorPath(
+              name = "p",
+              pathData = "M0,0 L24,0 L12,24 Z",
+              fillColor = BLACK,
+            ),
+          ),
+      ),
+    targets =
+      listOf(RemoteAnimatedVectorTarget("g", rotation), RemoteAnimatedVectorTarget("p", fill)),
+  )
+
+private fun drawn(bytes: ByteArray): Drawn {
+  val calls = androidxPaints(bytes, 48, 48)
+  return Drawn(
+    // A group with no transform at all is written without one: a rotation of 0.
+    rotation = calls.firstOrNull { it.name == "matrixRotate" }?.arguments?.get(0) ?: 0f,
+    color = calls.single { it.name == "path" }.color,
+  )
+}
+
+/** `RemoteAnimatedVector.draw(writer, progress)`: evaluated as it is written. */
+private fun written(vector: RemoteAnimatedVector, progress: Float): Drawn {
+  val writer = RemoteDocumentWriter(48, 48)
+  writer.root { vector.draw(RemoteComposeWriterAdapter(this), progress) }
+  return drawn(writer.encodeToByteArray())
+}
+
+/** `painterRemoteAnimatedVector(vector, progress)`: expressions, evaluated by AndroidX. */
+private fun painted(vector: RemoteAnimatedVector, progress: Float): Drawn =
+  drawn(
+    captureCanvasBytes(48, 48) {
+      val named = RemoteFloat.createNamedRemoteFloat("progress", progress)
+      with(painterRemoteAnimatedVector(vector, named)) { draw() }
+    },
+  )
+
+private fun rotation(
+  duration: Int,
+  startDelay: Int = 0,
+  repeatCount: Int = 0,
+  repeatMode: Int = RemotePropertyAnimator.REPEAT_MODE_RESTART,
+  keyframes: List<RemoteKeyframe> = listOf(RemoteKeyframe(0f, 10f), RemoteKeyframe(1f, 110f)),
+  interpolator: RemoteInterpolator = RemoteInterpolator.Linear,
+) =
+  RemotePropertyAnimator(
+    "rotation",
+    duration,
+    startDelay,
+    repeatCount,
+    repeatMode,
+    keyframes,
+    interpolator,
+  )
+
+private fun fill(
+  duration: Int,
+  startDelay: Int = 0,
+  repeatCount: Int = 0,
+  repeatMode: Int = RemotePropertyAnimator.REPEAT_MODE_RESTART,
+  keyframes: List<RemoteKeyframe> =
+    listOf(RemoteKeyframe(0f, BLACK), RemoteKeyframe(1f, 0xFF0000FF.toInt())),
+  interpolator: RemoteInterpolator = RemoteInterpolator.Linear,
+) =
+  RemotePropertyAnimator(
+    "fillColor",
+    duration,
+    startDelay = startDelay,
+    repeatCount = repeatCount,
+    repeatMode = repeatMode,
+    keyframes = keyframes,
+    interpolator = interpolator,
+  )
+
+/** From [from] to [to], linearly. */
+private fun turn(from: Float, to: Float) = listOf(RemoteKeyframe(0f, from), RemoteKeyframe(1f, to))
+
+private fun shade(from: Int, to: Int) =
+  listOf(
+    RemoteKeyframe(0f, 0xFF000000.toInt() or from),
+    RemoteKeyframe(1f, 0xFF000000.toInt() or to),
+  )
+
+/**
+ * The progress at which `RemoteAnimatedVector.evaluate`, which truncates the time to whole
+ * milliseconds, is at [ms] and not a millisecond short of it.
+ */
+private fun RemoteAnimatedVector.progressAt(ms: Int): Float {
+  var progress = ms.toFloat() / totalDuration
+  while ((progress * totalDuration).toInt() < ms) progress = Math.nextUp(progress)
+  return progress
+}
+
+private fun Drawn.isCloseTo(other: Drawn): Boolean {
+  fun channels(color: Int) = listOf(24, 16, 8, 0).map { (color ushr it) and 0xFF }
+  return abs(rotation - other.rotation) <= 0.5f &&
+    channels(color).zip(channels(other.color)).all { (a, b) -> abs(a - b) <= 3 }
 }

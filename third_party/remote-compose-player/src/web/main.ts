@@ -6,14 +6,18 @@ import { WireBuffer } from '../core/WireBuffer';
 import { CoreDocument } from '../core/CoreDocument';
 import { RemoteComposeBuffer } from '../core/RemoteComposeBuffer';
 import { CanvasPaintContext } from './CanvasPaintContext';
+import type { HostBitmap } from './CanvasPaintContext';
 import { configureWebFonts, webFontsReady } from './WebFonts';
 import { WebRemoteContext } from './WebRemoteContext';
 import { ContextMode, RemoteContext } from '../core/RemoteContext';
 import { Header } from '../core/operations/Header';
-import { Theme } from '../core/operations/DataOperations';
+import { watchOnScreen } from './onScreen';
+import { cancelPacedFrame, nextTurn, requestPacedFrame } from './framePace';
+import { resolveTheme } from './theme';
 import type { MeasurementSink } from '../core/OperationMeasurement';
 import { WebCustomHost, type EmbedResolver } from './CustomHosts';
 import { resolveDensity } from './density';
+import { MAX_SETTLE_FRAMES, measuredSize, settleLayout } from './settle';
 
 /**
  * How far a press may travel and still count as a tap, in document units.
@@ -31,6 +35,7 @@ export class RcdPlayer {
     private paintContext: CanvasPaintContext | null = null;
     private remoteContext: WebRemoteContext | null = null;
     private animationFrameId: number | null = null;
+    private readonly turn = nextTurn();
     private repaintTimeoutId: ReturnType<typeof setTimeout> | null = null;
     private startTime = 0;
     private onLoad: ((doc: CoreDocument) => void) | null = null;
@@ -185,6 +190,16 @@ export class RcdPlayer {
         this.scheduleRepaint();
     };
 
+    /** @internal LOCAL (rc-players): takes over a press that began before this player could. */
+    replayPress(events: PointerEvent[]): void {
+        for (const event of events) {
+            if (event.type === 'pointerdown') this.onPointerDown(event);
+            else if (event.type === 'pointermove') this.onPointerMove(event);
+            else if (event.type === 'pointerup') this.onPointerUp(event);
+            else this.onPointerCancel(event);
+        }
+    }
+
     private canvasCoords(e: PointerEvent): { x: number; y: number } {
         const rect = this.canvas.getBoundingClientRect();
         const scaleX = this.canvas.width / rect.width;
@@ -219,6 +234,7 @@ export class RcdPlayer {
             clearTimeout(this.repaintTimeoutId);
             this.repaintTimeoutId = null;
         }
+        cancelPacedFrame(this.turn);
         if (this.animationFrameId === null) {
             this.animationFrameId = requestAnimationFrame(this.renderFrame);
         }
@@ -294,11 +310,7 @@ export class RcdPlayer {
      * measurements, scrolling content and viewport-dependent heights return null.
      */
     measureSize(): { width: number; height: number } | null {
-        const measured = this.document?.getRootLayoutComponent()?.getMeasuredContentSize();
-        if (!measured) return null;
-        const { width, height } = measured;
-        return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
-            ? { width, height } : null;
+        return measuredSize(this.document);
     }
 
     /** Operations executed in the last painted frame — available with measurement off. */
@@ -358,6 +370,8 @@ export class RcdPlayer {
             this.scheduleRepaint();
         };
         this.paintContext.setBitmapVideos(this.bitmapVideos);
+        this.paintContext.decodedBitmaps = this.decodedBitmaps;
+        this.paintContext.setHostBitmaps(this.bitmaps);
         this.remoteContext = new WebRemoteContext(this.paintContext);
 
         // Wire up
@@ -395,8 +409,57 @@ export class RcdPlayer {
         return this.loadFromArrayBuffer(data);
     }
 
+    // LOCAL (rc-players): frames asked for while held, and how many have run only to settle layout.
+    private holds = 0;
+    private frameHeld = false;
+    private settling = 0;
+    private destroyed = false;
+
+    /**
+     * Holds drawing until the returned function is called, then draws once with the layout settled:
+     * for a host about to load a document, size it and set its values, each of which would
+     * otherwise draw. Holds nest. Release in a `finally`; releasing twice does nothing.
+     */
+    holdFrames(): () => void {
+        this.holds++;
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            if (--this.holds > 0 || !this.frameHeld) return;
+            this.frameHeld = false;
+            if (!this.destroyed) this.settle();
+        };
+    }
+
+    /** Draws until the layout stops changing. */
+    private settle(): void {
+        settleLayout(() => this.document, () => this.repaint());
+    }
+
+    // LOCAL (rc-players): whether the canvas is on screen; until the browser says, it counts as seen.
+    private seen = true;
+    private frameUnseen = false;
+    private stopWatching: (() => void) | null | undefined;
+
+    /** Whether the canvas is laid out in the page but scrolled out of sight. */
+    private scrolledAway(): boolean {
+        // Asked only by a document that moves with time. A canvas outside the page, or not laid
+        // out, is one a host copies from: it is never out of sight.
+        if (this.stopWatching === undefined) {
+            this.stopWatching = watchOnScreen(this.canvas, (seen) => {
+                this.seen = seen;
+                if (!seen || !this.frameUnseen) return;
+                this.frameUnseen = false;
+                this.scheduleRepaint();
+            });
+        }
+        return !this.seen && this.canvas.getClientRects().length > 0;
+    }
+
     private renderFrame = (timestamp: number): void => {
         this.animationFrameId = null;
+        if (this.holds > 0) { this.frameHeld = true; return; }
         if (!this.document || !this.remoteContext || !this.paintContext) return;
 
         const elapsed = (timestamp - this.startTime) / 1000;
@@ -423,15 +486,7 @@ export class RcdPlayer {
         this.paintContext.clearNeedsRepaint();
 
         // Paint the document — resolve theme
-        let theme: number;
-        if (this.themeOverride === 'light') {
-            theme = Theme.LIGHT;
-        } else if (this.themeOverride === 'dark') {
-            theme = Theme.DARK;
-        } else {
-            const isDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-            theme = isDark ? Theme.DARK : Theme.LIGHT;
-        }
+        const theme = resolveTheme(this.themeOverride);
         this.customHost.inputs?.beginFrame();
         this.document.paint(this.remoteContext, theme);
         this.customHost.inputs?.endFrame();
@@ -444,9 +499,22 @@ export class RcdPlayer {
         if (this.isPaused) return;
 
         // Schedule next frame if needed
-        const repaintDelay = this.document.needsRepaint();
+        // LOCAL (rc-players): a paint that changed what the layout measures needs another frame,
+        // or a still document keeps the sizes from before. Bounded, for one that never settles.
+        const unsettled = this.document.needsMeasure() && ++this.settling < MAX_SETTLE_FRAMES;
+        if (!this.document.needsMeasure()) this.settling = 0;
+        const repaintDelay = unsettled ? 0 : this.document.needsRepaint();
         if (repaintDelay >= 0) {
-            if (repaintDelay <= 1) {
+            // LOCAL (rc-players): time going by is worth a frame only where someone can see it.
+            const onlyForTime = !unsettled && this.document.repaintsOnlyForTime();
+            if (onlyForTime && this.scrolledAway()) {
+                this.frameUnseen = true;
+                return;
+            }
+            if (onlyForTime && repaintDelay <= 1) {
+                // LOCAL (rc-players): drawn less often while the page is late.
+                requestPacedFrame(this.turn, this.renderFrame);
+            } else if (repaintDelay <= 1) {
                 this.animationFrameId = requestAnimationFrame(this.renderFrame);
             } else {
                 this.repaintTimeoutId = setTimeout(() => {
@@ -468,6 +536,9 @@ export class RcdPlayer {
     }
 
     private cancelRepaint(): void {
+        // LOCAL (rc-players): nor does coming back on screen draw the frame that waits for it.
+        this.frameUnseen = false;
+        cancelPacedFrame(this.turn);
         if (this.repaintTimeoutId !== null) {
             clearTimeout(this.repaintTimeoutId);
             this.repaintTimeoutId = null;
@@ -487,6 +558,8 @@ export class RcdPlayer {
      * ones.
      */
     destroy(): void {
+        this.destroyed = true;
+        this.stopWatching?.();
         this.customHost.inputs?.dispose();
         this.stop();
         this.canvas.removeEventListener('pointerdown', this.onPointerDown);
@@ -564,6 +637,24 @@ export class RcdPlayer {
      * the page the result; the browser's video pipeline then does the decoding.
      */
     setBitmapVideos(videos: Record<string, string> | null): void { this.bitmapVideos = videos; }
+
+    // LOCAL (rc-players): pictures for URL bitmaps, and those a prepared document already decoded.
+    private bitmaps: Readonly<Record<string, HostBitmap>> | null = null;
+    /** @internal */
+    decodedBitmaps: Map<number, HTMLImageElement> | null = null;
+
+    /**
+     * Draws the document's URL bitmaps from [bitmaps], keyed by the URL the document names: the
+     * player fetches none itself. Applies to the document showing and to later ones. A URL with no
+     * picture draws nothing. The host keeps the pictures; the player never closes one.
+     */
+    setBitmaps(bitmaps: Readonly<Record<string, HostBitmap>> | null): void {
+        this.bitmaps = bitmaps;
+        if (!this.paintContext?.setHostBitmaps(bitmaps)) return;
+        this.document?.invalidateMeasure();
+        this.repaint();
+    }
+
     /** Versioned capabilities are registered explicitly; read-only hosts keep useful fallbacks. */
     configureInputs(options: InputOptions): void {
         this.customHost.inputs?.dispose();
@@ -639,6 +730,9 @@ export { createPlayer, RcPlayerElement, base64ToArrayBuffer };
 export { WebCustomHost, parseEmbedConfig, fitInto } from './CustomHosts';
 export { pinClock } from '../core/ClockPin';
 export { createHostApi } from './HostApi';
+export { prepareDocument, PreparedDocument, PreparedCard } from './PreparedDocument';
+export type { CardFrame, PreparedCardOptions } from './PreparedDocument';
+export type { HostBitmap } from './CanvasPaintContext';
 export { decompressDocument, isCompressed } from '../core/Compression';
 export type { HostApi, HostType, HostValue } from './HostApi';
 export { createSnapshot } from '../core/RemoteClock';

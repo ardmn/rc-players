@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.metrics
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
@@ -15,7 +16,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextMeasure
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -27,22 +27,21 @@ import kotlin.test.assertTrue
  * tests here are mostly about the document being well-formed on the wire and internally consistent,
  * not about pixels.
  */
-class RcTextMetricDocumentsTest {
-
-  @Test
-  fun everyFixtureSurvivesTheRealWireCodec() {
-    RcTextMetricDocuments.all().forEach { fixture ->
-      val bytes = RcDocumentCodec.encode(fixture.document)
-      assertEquals(
-        fixture.document,
-        RcDocumentCodec.decode(bytes),
-        "${fixture.id} did not round-trip through the wire codec",
-      )
+val RcTextMetricDocumentsTest by testSuite {
+  testSuite("every fixture survives the real wire codec") {
+    for (fixture in RcTextMetricDocuments.all()) {
+      test(fixture.id) {
+        val bytes = RcDocumentCodec.encode(fixture.document)
+        assertEquals(
+          fixture.document,
+          RcDocumentCodec.decode(bytes),
+          "${fixture.id} did not round-trip through the wire codec",
+        )
+      }
     }
   }
 
-  @Test
-  fun theCardMeasuresEveryGuideExactlyOnce() {
+  test("the card measures every guide exactly once") {
     val measures =
       RcTextMetricDocuments.metricCard().document.operations.filterIsInstance<RcTextMeasure>()
 
@@ -63,24 +62,25 @@ class RcTextMetricDocumentsTest {
     )
   }
 
-  @Test
-  fun everyMeasuredFloatIsActuallyDrawn() {
+  testSuite("every measured float is actually drawn") {
+
     // A guide that is measured and then never referenced is invisible, and invisible is exactly the
     // failure this whole harness exists to stop happening to text metrics.
-    RcTextMetricDocuments.all().forEach { fixture ->
-      val measured =
-        fixture.document.operations.filterIsInstance<RcTextMeasure>().map { it.outId }.toSet()
-      val referenced = fixture.document.operations.flatMap(::referencedFloatIds).toSet()
-      assertEquals(
-        emptySet(),
-        measured - referenced,
-        "${fixture.id} measures floats it never draws",
-      )
+    for (fixture in RcTextMetricDocuments.all()) {
+      test(fixture.id) {
+        val measured =
+          fixture.document.operations.filterIsInstance<RcTextMeasure>().map { it.outId }.toSet()
+        val referenced = fixture.document.operations.flatMap(::referencedFloatIds).toSet()
+        assertEquals(
+          emptySet(),
+          measured - referenced,
+          "${fixture.id} measures floats it never draws",
+        )
+      }
     }
   }
 
-  @Test
-  fun theCapAndXHeightProbesMeasureTheirOwnStrings() {
+  test("the cap and x height probes measure their own strings") {
     val document = RcTextMetricDocuments.metricCard().document
     val texts = document.operations.filterIsInstance<RcTextData>().associate { it.id to it.text }
     val measures = document.operations.filterIsInstance<RcTextMeasure>().associateBy { it.outId }
@@ -103,22 +103,22 @@ class RcTextMetricDocumentsTest {
     assertEquals(RcTextGuide.X_TOP.type, xMeasure.type)
   }
 
-  @Test
-  fun textIdsAreUniqueWithinAFixture() {
-    RcTextMetricDocuments.all().forEach { fixture ->
-      val declared =
-        fixture.document.operations.filterIsInstance<RcTextData>().map { it.id } +
-          fixture.document.operations.filterIsInstance<RcTextFromFloat>().map { it.outId }
-      assertEquals(
-        declared.size,
-        declared.toSet().size,
-        "${fixture.id} declares the same text id twice",
-      )
+  testSuite("text ids are unique within a fixture") {
+    for (fixture in RcTextMetricDocuments.all()) {
+      test(fixture.id) {
+        val declared =
+          fixture.document.operations.filterIsInstance<RcTextData>().map { it.id } +
+            fixture.document.operations.filterIsInstance<RcTextFromFloat>().map { it.outId }
+        assertEquals(
+          declared.size,
+          declared.toSet().size,
+          "${fixture.id} declares the same text id twice",
+        )
+      }
     }
   }
 
-  @Test
-  fun everyAllocatedIdIsAboveTheSystemRange() {
+  test("every allocated id is above the system range") {
     // `RemoteComposeState.START_ID`. Below it the ids belong to the player — 10..18 alone are
     // `ID_OFFSET_TO_UTC` through `ID_ACCELERATION_Y` — and a listener registry keyed by the bare
     // number means a document reusing one gets its text invalidated by unrelated sensor traffic.
@@ -138,26 +138,26 @@ class RcTextMetricDocumentsTest {
     }
   }
 
-  @Test
-  fun everyDrawnTextIdIsDeclared() {
-    RcTextMetricDocuments.all().forEach { fixture ->
-      val declared =
-        (fixture.document.operations.filterIsInstance<RcTextData>().map { it.id } +
-            fixture.document.operations.filterIsInstance<RcTextFromFloat>().map { it.outId })
-          .toSet()
-      val drawn =
-        fixture.document.operations.filterIsInstance<RcDrawText>().map { it.textId } +
-          fixture.document.operations.filterIsInstance<RcCoreText>().map { it.textId }
-      assertEquals(
-        emptySet(),
-        drawn.toSet() - declared,
-        "${fixture.id} draws a text id nothing declares",
-      )
+  testSuite("every drawn text id is declared") {
+    for (fixture in RcTextMetricDocuments.all()) {
+      test(fixture.id) {
+        val declared =
+          (fixture.document.operations.filterIsInstance<RcTextData>().map { it.id } +
+              fixture.document.operations.filterIsInstance<RcTextFromFloat>().map { it.outId })
+            .toSet()
+        val drawn =
+          fixture.document.operations.filterIsInstance<RcDrawText>().map { it.textId } +
+            fixture.document.operations.filterIsInstance<RcCoreText>().map { it.textId }
+        assertEquals(
+          emptySet(),
+          drawn.toSet() - declared,
+          "${fixture.id} draws a text id nothing declares",
+        )
+      }
     }
   }
 
-  @Test
-  fun theSemanticAlignmentsAreExercisedInBothDirections() {
+  test("the semantic alignments are exercised in both directions") {
     // `START` and `END` are the only alignments whose meaning depends on paragraph direction, and
     // on English text they land exactly where `LEFT` and `RIGHT` do. A matrix built only from LTR
     // text would therefore pass a lane that had hard-coded start→left and is wrong for every RTL
@@ -175,8 +175,7 @@ class RcTextMetricDocumentsTest {
     }
   }
 
-  @Test
-  fun theLayoutModesCoverEveryOverflowAndAlignment() {
+  test("the layout modes cover every overflow and alignment") {
     val modes = RcTextMetricDocuments.LAYOUT_MODES
     assertEquals(
       setOf(
@@ -209,8 +208,7 @@ class RcTextMetricDocumentsTest {
     )
   }
 
-  @Test
-  fun everyFixtureLinksIntoATree() {
+  test("every fixture links into a tree") {
     // The three AndroidX-backed harnesses tolerate an unterminated container at EOF, so a fixture
     // missing its root `ContainerEnd` renders perfectly on the very lanes it was developed against
     // and then throws the moment this repo's own runtime — the path the CMP lanes take — tries to
@@ -220,34 +218,35 @@ class RcTextMetricDocumentsTest {
     }
   }
 
-  @Test
-  fun everyDocumentCarriesTheProfiledHeader() {
+  testSuite("every document carries the profiled header") {
+
     // `CoreText` (239) is registered only in AndroidX's profiled operation maps, and a reader that
     // meets an opcode it has no entry for **returns** — dropping every remaining operation. So a
     // fixture with a legacy header does not render a bit worse, it renders truncated, and the first
     // thing anyone would blame is the text. Pin the header rather than rediscover that.
-    RcTextMetricDocuments.all().forEach { fixture ->
-      val header = fixture.document.header
-      assertTrue(header.modern, "${fixture.id} would fall back to the legacy header")
-      assertEquals(fixture.width, header.width, "${fixture.id} header width")
-      assertEquals(fixture.height, header.height, "${fixture.id} header height")
-      // Both of these are small ints in adjacent properties, and swapping them is not an error a
-      // reader reports — it renders, at the wrong density or without `CoreText`. Pin the values.
-      assertEquals(
-        RcHeaderValue.IntValue(512),
-        header.properties.firstOrNull { it.key == RcHeader.DOC_PROFILES }?.value,
-        "${fixture.id} DOC_PROFILES must carry RcProfiles.PROFILE_ANDROIDX",
-      )
-      assertEquals(
-        RcHeaderValue.IntValue(2),
-        header.properties.firstOrNull { it.key == 27 }?.value,
-        "${fixture.id} DOC_DENSITY_BEHAVIOR must carry DENSITY_BEHAVIOR_DP",
-      )
+    for (fixture in RcTextMetricDocuments.all()) {
+      test(fixture.id) {
+        val header = fixture.document.header
+        assertTrue(header.modern, "${fixture.id} would fall back to the legacy header")
+        assertEquals(fixture.width, header.width, "${fixture.id} header width")
+        assertEquals(fixture.height, header.height, "${fixture.id} header height")
+        // Both of these are small ints in adjacent properties, and swapping them is not an error a
+        // reader reports — it renders, at the wrong density or without `CoreText`. Pin the values.
+        assertEquals(
+          RcHeaderValue.IntValue(512),
+          header.properties.firstOrNull { it.key == RcHeader.DOC_PROFILES }?.value,
+          "${fixture.id} DOC_PROFILES must carry RcProfiles.PROFILE_ANDROIDX",
+        )
+        assertEquals(
+          RcHeaderValue.IntValue(2),
+          header.properties.firstOrNull { it.key == 27 }?.value,
+          "${fixture.id} DOC_DENSITY_BEHAVIOR must carry DENSITY_BEHAVIOR_DP",
+        )
+      }
     }
   }
 
-  @Test
-  fun aLayoutRootIsFollowedDirectlyByItsComponent() {
+  test("a layout root is followed directly by its component") {
     // An interposed `LayoutContent` between the root and its component makes the AOSP view player
     // build a tree it then never paints. The background modifiers still land, so the frame looks
     // plausible and merely has no text in it — the most expensive kind of wrong for a fixture whose
@@ -263,8 +262,7 @@ class RcTextMetricDocumentsTest {
       }
   }
 
-  @Test
-  fun aLayoutFixtureMeasuresTheSameStringItLaysOut() {
+  test("a layout fixture measures the same string it lays out") {
     // The overlay's advance is only comparable to the laid-out line if both sides are the same
     // string. They are measured by different code — the player itself versus the host text stack —
     // which is the divergence the fixture is built to localise, so the *inputs* must match exactly.
@@ -276,15 +274,13 @@ class RcTextMetricDocumentsTest {
     assertEquals(RcTextGuide.ADVANCE.type, measure.type)
   }
 
-  @Test
-  fun fixtureIdsAreUniqueAndFileSafe() {
+  test("fixture ids are unique and file safe") {
     val ids = RcTextMetricDocuments.all().map { it.id }
     assertEquals(ids.size, ids.toSet().size, "two fixtures would write the same <id>.rc")
     ids.forEach { assertTrue(it.matches(Regex("[a-z0-9-]+")), "$it is not a safe file name") }
   }
 
-  @Test
-  fun theManifestIsTheShapeTheRenderHarnessesRead() {
+  test("the manifest is the shape the render harnesses read") {
     // `RcEmbeddedRenderHarness.Entry` / `RcViewPlayerRenderHarness` deserialize exactly this.
     val fixtures = RcTextMetricDocuments.all()
     val manifest = manifestJson(fixtures)
@@ -298,8 +294,7 @@ class RcTextMetricDocumentsTest {
     assertTrue(manifest.trimStart().startsWith("["), "the manifest must be a JSON array")
   }
 
-  @Test
-  fun theWeightSweepAsksForEveryWeightSeparately() {
+  test("the weight sweep asks for every weight separately") {
     val sweep = RcTextMetricDocuments.weightSweep()
     val measures = sweep.document.operations.filterIsInstance<RcTextMeasure>()
 
@@ -325,17 +320,17 @@ class RcTextMetricDocumentsTest {
     // weight-enumerated stylesheet ships, so they are where a nearest-instance fallback shows.
     assertTrue(RcTextMetricDocuments.SWEEP_WEIGHTS.containsAll(listOf(550, 599)))
   }
-
-  private fun referencedFloatIds(operation: RcOperation): List<Int> =
-    when (operation) {
-      is RcDraw4 ->
-        listOfNotNull(
-          operation.first.referencedId,
-          operation.second.referencedId,
-          operation.third.referencedId,
-          operation.fourth.referencedId,
-        )
-      is RcTextFromFloat -> listOfNotNull(operation.value.referencedId)
-      else -> emptyList()
-    }
 }
+
+private fun referencedFloatIds(operation: RcOperation): List<Int> =
+  when (operation) {
+    is RcDraw4 ->
+      listOfNotNull(
+        operation.first.referencedId,
+        operation.second.referencedId,
+        operation.third.referencedId,
+        operation.fourth.referencedId,
+      )
+    is RcTextFromFloat -> listOfNotNull(operation.value.referencedId)
+    else -> emptyList()
+  }

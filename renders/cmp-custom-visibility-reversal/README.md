@@ -25,5 +25,5 @@ reference player draws (`lean_custom_visibility_reversal`).
 Regenerate with (the "before" strip comes from the same test run on the previous player):
 
 ```
-RC_LAYOUT_EVIDENCE_DIR=<dir> ./gradlew :rc-player-compose:jvmTest --tests '*RcCustomVisibilityAnimationRenderTest.writeReversedCustomVisibilityEvidence'
+RC_LAYOUT_EVIDENCE_DIR=<dir> ./gradlew :rc-player-compose:jvmTest --tests '*RcCustomVisibilityAnimationRenderTest*'
 ```

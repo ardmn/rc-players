@@ -1,14 +1,13 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
-class RcBitmapFontCodecTest {
-  @Test
-  fun allBitmapFontOperationsRoundTripWithDynamicSpacing() {
+val RcBitmapFontCodecTest by testSuite {
+  test("all bitmap font operations round trip with dynamic spacing") {
     val font =
       RcBitmapFontData(
         40,
@@ -64,8 +63,7 @@ class RcBitmapFontCodecTest {
     assertEquals(-2, assertIs<RcBitmapFontData>(decoded.operations[0]).kerning["ff"])
   }
 
-  @Test
-  fun zeroSpacingUsesLegacyPayloadWithoutAnInsertedFloat() {
+  test("zero spacing uses legacy payload without an inserted float") {
     val operation =
       RcDrawBitmapFontTextRun(
         41,
@@ -86,8 +84,7 @@ class RcBitmapFontCodecTest {
     assertEquals(operation, RcDocumentCodec.decode(bytes).operations.single())
   }
 
-  @Test
-  fun payloadMatchesAndroidXFlagVersionAndSignedShortLayout() {
+  test("payload matches AndroidX flag version and signed short layout") {
     val draw = RcWireWriter()
     RcDocumentCodec.encodeOperation(
       draw,
@@ -124,8 +121,7 @@ class RcBitmapFontCodecTest {
     )
   }
 
-  @Test
-  fun anchoredFlaggedTextIdKeepsAndroidXLowSixteenBitCompatibility() {
+  test("anchored flagged text id keeps AndroidX low sixteen bit compatibility") {
     val operation =
       RcDrawBitmapTextAnchored(
         textId = 0x12345,
@@ -149,32 +145,31 @@ class RcBitmapFontCodecTest {
     )
   }
 
-  @Test
-  fun rejectsEmptyGlyphTextAtTheModelBoundary() {
+  test("rejects empty glyph text at the model boundary") {
     assertFailsWith<IllegalArgumentException> { RcBitmapFontGlyph("", 1, 0, 0, 0, 0, 1, 1) }
   }
-
-  private fun glyph(
-    chars: String,
-    bitmapId: Int,
-    left: Int = 0,
-    top: Int = 0,
-    right: Int = 0,
-    bottom: Int = 0,
-    width: Int = 0,
-    height: Int = 0,
-  ): RcBitmapFontGlyph =
-    RcBitmapFontGlyph(
-      chars,
-      bitmapId,
-      left.toShort(),
-      top.toShort(),
-      right.toShort(),
-      bottom.toShort(),
-      width.toShort(),
-      height.toShort(),
-    )
-
-  private fun hex(value: String): ByteArray =
-    value.filterNot(Char::isWhitespace).chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
+
+private fun glyph(
+  chars: String,
+  bitmapId: Int,
+  left: Int = 0,
+  top: Int = 0,
+  right: Int = 0,
+  bottom: Int = 0,
+  width: Int = 0,
+  height: Int = 0,
+): RcBitmapFontGlyph =
+  RcBitmapFontGlyph(
+    chars,
+    bitmapId,
+    left.toShort(),
+    top.toShort(),
+    right.toShort(),
+    bottom.toShort(),
+    width.toShort(),
+    height.toShort(),
+  )
+
+private fun hex(value: String): ByteArray =
+  value.filterNot(Char::isWhitespace).chunked(2).map { it.toInt(16).toByte() }.toByteArray()

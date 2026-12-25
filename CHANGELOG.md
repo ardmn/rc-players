@@ -1,5 +1,24 @@
 # Changelog
 
+## [4.21.3](https://github.com/yschimke/rc-players/compare/v4.21.2...v4.21.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* build the published libraries for Kotlin 2.2 ([#1358](https://github.com/yschimke/rc-players/issues/1358)) ([23c1533](https://github.com/yschimke/rc-players/commit/23c1533ad472f5b058e6ed92a66cca8d129b9ffe))
+* **compose:** drop a player's settling trees within its first frame ([#1344](https://github.com/yschimke/rc-players/issues/1344)) ([2bf4cf3](https://github.com/yschimke/rc-players/commit/2bf4cf34f4e1a589695c81570ad938b3f6301e9a))
+* draw labels whose colour a canvas defines in older documents ([#1360](https://github.com/yschimke/rc-players/issues/1360)) ([819ac45](https://github.com/yschimke/rc-players/commit/819ac45fe72b5debe784566eb3f9f5af8467279d))
+* **embedded:** keep player state across edits ([#1349](https://github.com/yschimke/rc-players/issues/1349)) ([2427b79](https://github.com/yschimke/rc-players/commit/2427b799f10efa5de73d5128b96838e658f0c974))
+* refuse every damaged operation with an RcWireException ([#1362](https://github.com/yschimke/rc-players/issues/1362)) ([4ed2777](https://github.com/yschimke/rc-players/commit/4ed27776ea45d1cc8ef2776d5ed92f676a053a4c))
+* stop publishing native macOS libraries to Maven Central ([#1347](https://github.com/yschimke/rc-players/issues/1347)) ([ca7835f](https://github.com/yschimke/rc-players/commit/ca7835f4262d6ebce0048dd391068ba442660ab9))
+* **widgets:** draw data-driven text colours and widths, and route taps with metadata ([#1357](https://github.com/yschimke/rc-players/issues/1357)) ([eb302e0](https://github.com/yschimke/rc-players/commit/eb302e07fe920b635f9cae8563bb32084e6618b6))
+* **widgets:** measure a Wear widget's drawing where it is drawn ([#1348](https://github.com/yschimke/rc-players/issues/1348)) ([d18af80](https://github.com/yschimke/rc-players/commit/d18af809f8d8eeb70938652cffa193577cfe9d9d))
+
+
+### Performance Improvements
+
+* **baseline-profile:** refresh Android baseline profiles ([#1365](https://github.com/yschimke/rc-players/issues/1365)) ([6c71f66](https://github.com/yschimke/rc-players/commit/6c71f66c5161c32b59f257c2b17f636237565d38))
+
 ## [4.21.2](https://github.com/yschimke/rc-players/compare/v4.21.1...v4.21.2) (2026-12-23)
 
 

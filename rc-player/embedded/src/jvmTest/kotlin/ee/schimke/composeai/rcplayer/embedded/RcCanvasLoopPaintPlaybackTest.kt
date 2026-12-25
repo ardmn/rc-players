@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.embedded
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
@@ -9,7 +10,6 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
-import kotlin.test.Test
 
 /**
  * A loop's body is drawn once per value of its index, each time with the paint the player has then:
@@ -17,34 +17,8 @@ import kotlin.test.Test
  * at all. So the canvas sends the whole paint for the first draw in a loop's body and for the first
  * after the loop, where the paint it last sent is not necessarily the player's.
  */
-class RcCanvasLoopPaintPlaybackTest {
-  private fun paint(color: Color) = RemotePaint { this.color = RemoteColor(color) }
-
-  private fun RemoteDrawScope.cell(x: RemoteFloat, row: Int, color: Color) =
-    drawRect(paint(color), RemoteOffset(x, (row * CELL).rf), RemoteSize(CELL.rf, CELL.rf))
-
-  /**
-   * Red; a loop of [times] passes that draws red in the top row (the paint before the loop, so
-   * nothing to send for it) and blue in the bottom row; then blue (the paint the body sent last)
-   * and red.
-   */
-  private fun aroundALoop(times: Float): RemoteDrawScope.() -> Unit = {
-    val count = RemoteFloat.createNamedRemoteFloat("count", times)
-    cell(0f.rf, 0, Color.Red)
-    loop(0f.rf, count, 1f.rf) { index ->
-      val x = index * CELL.toFloat() + CELL.toFloat()
-      cell(x, 0, Color.Red)
-      cell(x, 1, Color.Blue)
-    }
-    cell((4 * CELL).rf, 1, Color.Blue)
-    cell((4 * CELL).rf, 0, Color.Red)
-  }
-
-  private fun play(onDraw: RemoteDrawScope.() -> Unit) =
-    playDocument(captureCanvas(5 * CELL, 2 * CELL, onDraw), 5 * CELL, 2 * CELL)
-
-  @Test
-  fun theFirstDrawOfALoopBodyHasItsOwnPaintOnEveryPass() {
+val RcCanvasLoopPaintPlaybackTest by testSuite {
+  test("the first draw of a loop body has its own paint on every pass") {
     val pixels = play(aroundALoop(3f)).toPixelMap()
     assertColor(Color.Red, pixels[MID, MID], "before the loop")
     for (pass in 0 until 3) {
@@ -56,8 +30,7 @@ class RcCanvasLoopPaintPlaybackTest {
     assertColor(Color.Red, pixels[4 * CELL + MID, MID], "the second draw after the loop")
   }
 
-  @Test
-  fun aDrawAfterALoopThatDidNotRunHasItsOwnPaint() {
+  test("a draw after a loop that did not run has its own paint") {
     val pixels = play(aroundALoop(0f)).toPixelMap()
     assertColor(Color.Red, pixels[MID, MID], "before the loop")
     for (pass in 0 until 3) {
@@ -70,13 +43,36 @@ class RcCanvasLoopPaintPlaybackTest {
   }
 
   /** Evidence for `renders/creation-loop-paint/`: three passes, and none. */
-  @Test
-  fun writeLoopPaintEvidence() {
+  test("write loop paint evidence") {
     writeEvidence("loop-paint", listOf(play(aroundALoop(3f)), play(aroundALoop(0f))))
   }
-
-  private companion object {
-    const val CELL = 20
-    const val MID = CELL / 2
-  }
 }
+
+private const val CELL = 20
+
+private const val MID = CELL / 2
+
+private fun paint(color: Color) = RemotePaint { this.color = RemoteColor(color) }
+
+private fun RemoteDrawScope.cell(x: RemoteFloat, row: Int, color: Color) =
+  drawRect(paint(color), RemoteOffset(x, (row * CELL).rf), RemoteSize(CELL.rf, CELL.rf))
+
+/**
+ * Red; a loop of [times] passes that draws red in the top row (the paint before the loop, so
+ * nothing to send for it) and blue in the bottom row; then blue (the paint the body sent last) and
+ * red.
+ */
+private fun aroundALoop(times: Float): RemoteDrawScope.() -> Unit = {
+  val count = RemoteFloat.createNamedRemoteFloat("count", times)
+  cell(0f.rf, 0, Color.Red)
+  loop(0f.rf, count, 1f.rf) { index ->
+    val x = index * CELL.toFloat() + CELL.toFloat()
+    cell(x, 0, Color.Red)
+    cell(x, 1, Color.Blue)
+  }
+  cell((4 * CELL).rf, 1, Color.Blue)
+  cell((4 * CELL).rf, 0, Color.Red)
+}
+
+private fun play(onDraw: RemoteDrawScope.() -> Unit) =
+  playDocument(captureCanvas(5 * CELL, 2 * CELL, onDraw), 5 * CELL, 2 * CELL)

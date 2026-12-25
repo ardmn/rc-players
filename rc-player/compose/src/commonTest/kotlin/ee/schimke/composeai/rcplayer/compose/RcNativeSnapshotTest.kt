@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -54,16 +55,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcNativeSnapshotTest {
-  @Test
-  fun exportsResolvedCustomPropertiesAndAppliesReturnChannels() {
+val RcNativeSnapshotTest by testSuite {
+  test("exports resolved custom properties and applies return channels") {
     val valueId = 30
     val textId = 31
     val configId = 32
@@ -124,8 +123,7 @@ class RcNativeSnapshotTest {
     assertTrue(textUpdate.snapshot.unsupportedOpcodes.isEmpty())
   }
 
-  @Test
-  fun exportsOnlyRequiredNativeFrameScheduling() {
+  test("exports only required native frame scheduling") {
     fun snapshot(vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
       RcNativeSnapshotBridge.decode(
         RcDocumentCodec.encode(
@@ -159,8 +157,7 @@ class RcNativeSnapshotTest {
     assertEquals(0.25f, delayed.wakeAfterSeconds)
   }
 
-  @Test
-  fun validatesAndDiagnosesAccessibilityModifierBoundaries() {
+  test("validates and diagnoses accessibility modifier boundaries") {
     val first =
       RcAccessibilitySemantics(
         contentDescriptionId = 0,
@@ -226,8 +223,7 @@ class RcNativeSnapshotTest {
     )
   }
 
-  @Test
-  fun retainedSessionAppliesNamedValuesAndDispatchesSingleClicksInOrder() {
+  test("retained session applies named values and dispatches single clicks in order") {
     val width = RcFloatWord(0x7fc00000 or 20)
     val document =
       RcDocument(
@@ -290,8 +286,7 @@ class RcNativeSnapshotTest {
     assertTrue(click.snapshot.diagnostics.none { it.opcode == RcOpcodes.MODIFIER_CLICK })
   }
 
-  @Test
-  fun retainedSessionRollsBackNamedValueAfterInvalidSnapshot() {
+  test("retained session rolls back named value after invalid snapshot") {
     val fontSize = RcFloatWord(0x7fc00000 or 20)
     val document =
       RcDocument(
@@ -326,8 +321,7 @@ class RcNativeSnapshotTest {
     assertEquals(12f, commands(session.snapshot().root).single().textSize)
   }
 
-  @Test
-  fun retainedSessionAdvancesFramesWithoutRedecoding() {
+  test("retained session advances frames without redecoding") {
     val animationTime = RcFloatWord(0xff800000.toInt() or RcSystemVariables.ANIMATION_TIME)
     val document =
       RcDocument(
@@ -354,8 +348,7 @@ class RcNativeSnapshotTest {
     assertFailsWith<IllegalArgumentException> { session.snapshot(timeSeconds = Float.NaN) }
   }
 
-  @Test
-  fun clickActionsObserveTheRequestedFrameTime() {
+  test("click actions observe the requested frame time") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -379,8 +372,7 @@ class RcNativeSnapshotTest {
     assertEquals(2.5f, click.events.single().floatValue)
   }
 
-  @Test
-  fun decodesStaticCanvasCommandsIntoAComponentTree() {
+  test("decodes static canvas commands into a component tree") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0), legacyWidth = 320, legacyHeight = 180),
@@ -438,8 +430,7 @@ class RcNativeSnapshotTest {
     assertTrue(snapshot.diagnostics.isEmpty())
   }
 
-  @Test
-  fun rejectsTruncatedPaintDataWithAnExportedExceptionType() {
+  test("rejects truncated paint data with an exported exception type") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -458,8 +449,7 @@ class RcNativeSnapshotTest {
     assertEquals("Paint command 4 is truncated", error.message)
   }
 
-  @Test
-  fun reportsInvalidBlendModesAsPartial() {
+  test("reports invalid blend modes as partial") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -481,8 +471,7 @@ class RcNativeSnapshotTest {
     assertEquals("Blend mode 99 is invalid", diagnostic.reason)
   }
 
-  @Test
-  fun reportsUnsupportedOperationsWithTheirComponentAndInventoryName() {
+  test("reports unsupported operations with their component and inventory name") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -510,8 +499,7 @@ class RcNativeSnapshotTest {
     assertEquals("Operation is not represented by the native player", diagnostic.reason)
   }
 
-  @Test
-  fun exportsClickModifiersWithoutACompatibilityFailure() {
+  test("exports click modifiers without a compatibility failure") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -531,8 +519,7 @@ class RcNativeSnapshotTest {
     assertTrue(snapshot.diagnostics.isEmpty())
   }
 
-  @Test
-  fun diagnosesUnsupportedEffectsInsideSupportedClicks() {
+  test("diagnoses unsupported effects inside supported clicks") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -554,8 +541,7 @@ class RcNativeSnapshotTest {
     )
   }
 
-  @Test
-  fun exportsNonDefaultStrokeCapJoinAndBlendMode() {
+  test("exports non default stroke cap join and blend mode") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -582,8 +568,7 @@ class RcNativeSnapshotTest {
     assertTrue(snapshot.diagnostics.isEmpty())
   }
 
-  @Test
-  fun diagnosesInvalidStrokeCapAndJoin() {
+  test("diagnoses invalid stroke cap and join") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -602,8 +587,7 @@ class RcNativeSnapshotTest {
     )
   }
 
-  @Test
-  fun exportsValidatedLineQuadraticAndCubicPathSegments() {
+  test("exports validated line quadratic and cubic path segments") {
     fun marker(command: Int) = RcFloatWord(0x7fc00000 or command)
     val document =
       RcDocument(
@@ -664,8 +648,7 @@ class RcNativeSnapshotTest {
     assertTrue(snapshot.diagnostics.isEmpty())
   }
 
-  @Test
-  fun exportsInlineGradientAndClipPathInCommandOrder() {
+  test("exports inline gradient and clip path in command order") {
     fun marker(command: Int) = RcFloatWord(0x7fc00000 or command)
     val document =
       RcDocument(
@@ -743,8 +726,7 @@ class RcNativeSnapshotTest {
     assertTrue(snapshot.diagnostics.isEmpty(), snapshot.diagnostics.toString())
   }
 
-  @Test
-  fun diagnosesUnsupportedGradientTilingWithoutDesynchronizingPaint() {
+  test("diagnoses unsupported gradient tiling without desynchronizing paint") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -787,8 +769,7 @@ class RcNativeSnapshotTest {
     )
   }
 
-  @Test
-  fun exportsResolvedCoreTextParagraphAndDecorationProperties() {
+  test("exports resolved core text paragraph and decoration properties") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0), legacyWidth = 200, legacyHeight = 100),
@@ -848,8 +829,7 @@ class RcNativeSnapshotTest {
     assertTrue(style.strikeThrough)
   }
 
-  @Test
-  fun exportsCanvasTextTypefaceAndBaselineAnchoring() {
+  test("exports canvas text typeface and baseline anchoring") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -896,8 +876,7 @@ class RcNativeSnapshotTest {
     assertEquals(-1f, command.fourth)
   }
 
-  @Test
-  fun exportsImageAndFontResourcesWithOrderedBitmapGeometry() {
+  test("exports image and font resources with ordered bitmap geometry") {
     val imageBytes = byteArrayOf(-1, 0, 0, -1, 0, -1, 0, -1)
     val fontBytes = byteArrayOf(1, 2, 3, 4)
     val document =
@@ -939,8 +918,7 @@ class RcNativeSnapshotTest {
     assertEquals("two pixels", image.contentDescription)
   }
 
-  @Test
-  fun zeroBitmapDescriptionIdDoesNotResolveUnrelatedText() {
+  test("zero bitmap description id does not resolve unrelated text") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0), legacyWidth = 10, legacyHeight = 10),
@@ -980,8 +958,7 @@ class RcNativeSnapshotTest {
     assertEquals(null, image.contentDescription)
   }
 
-  @Test
-  fun paddedParentPublishesContentSizeToFillChild() {
+  test("padded parent publishes content size to fill child") {
     val reference: (Int) -> RcFloatWord = { RcFloatWord(0x7fc00000 or it) }
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1043,8 +1020,7 @@ class RcNativeSnapshotTest {
     assertEquals(40f, command.fourth)
   }
 
-  @Test
-  fun fillFractionScalesAvailableGeometry() {
+  test("fill fraction scales available geometry") {
     val reference: (Int) -> RcFloatWord = { RcFloatWord(0x7fc00000 or it) }
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1088,8 +1064,7 @@ class RcNativeSnapshotTest {
     assertEquals(20f, command.fourth)
   }
 
-  @Test
-  fun rowPublishesWeightedAllocationToEachChild() {
+  test("row publishes weighted allocation to each child") {
     val reference: (Int) -> RcFloatWord = { RcFloatWord(0x7fc00000 or it) }
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     fun weightedCanvas(componentId: Int, contentId: Int, valueId: Int) =
@@ -1144,8 +1119,7 @@ class RcNativeSnapshotTest {
     assertEquals(50f, commands(checkNotNull(find(snapshot.root, -8))).single().third)
   }
 
-  @Test
-  fun weightedAllocationSubtractsConstrainedFixedSibling() {
+  test("weighted allocation subtracts constrained fixed sibling") {
     val reference = RcFloatWord(0x7fc00000 or 42)
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1195,8 +1169,7 @@ class RcNativeSnapshotTest {
     assertEquals(50f, commands(snapshot.root).single().third)
   }
 
-  @Test
-  fun weightedAllocationSubtractsFillSibling() {
+  test("weighted allocation subtracts fill sibling") {
     val reference = RcFloatWord(0x7fc00000 or 42)
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1245,8 +1218,7 @@ class RcNativeSnapshotTest {
     assertEquals(0f, commands(snapshot.root).single().third)
   }
 
-  @Test
-  fun settlesLaterSiblingGeometryBeforeResolvingEarlierCommands() {
+  test("settles later sibling geometry before resolving earlier commands") {
     val reference = RcFloatWord(0x7fc00000 or 42)
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1294,8 +1266,7 @@ class RcNativeSnapshotTest {
     assertEquals(30f, commands(snapshot.root).single().third)
   }
 
-  @Test
-  fun settlesSizeExpressionThatReadsLaterSiblingGeometry() {
+  test("settles size expression that reads later sibling geometry") {
     val reference: (Int) -> RcFloatWord = { RcFloatWord(0x7fc00000 or it) }
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1350,8 +1321,7 @@ class RcNativeSnapshotTest {
     )
   }
 
-  @Test
-  fun publishesResolvedWidthWhenHeightRequiresIntrinsicMeasurement() {
+  test("publishes resolved width when height requires intrinsic measurement") {
     val reference = RcFloatWord(0x7fc00000 or 42)
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1400,8 +1370,7 @@ class RcNativeSnapshotTest {
     )
   }
 
-  @Test
-  fun settlesCurrentFrameSizeExpressionBeforePublishingSiblingGeometry() {
+  test("settles current frame size expression before publishing sibling geometry") {
     val reference: (Int) -> RcFloatWord = { RcFloatWord(0x7fc00000 or it) }
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1444,8 +1413,7 @@ class RcNativeSnapshotTest {
     assertEquals(30f, commands(snapshot.root).single().third)
   }
 
-  @Test
-  fun goneFixedSiblingDoesNotReduceWeightedAllocation() {
+  test("gone fixed sibling does not reduce weighted allocation") {
     val reference = RcFloatWord(0x7fc00000 or 42)
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
@@ -1490,8 +1458,7 @@ class RcNativeSnapshotTest {
     assertEquals(100f, commands(snapshot.root).single().third)
   }
 
-  @Test
-  fun exportsStaticConstraintsAndSkipsUnreachableStateBranches() {
+  test("exports static constraints and skips unreachable state branches") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
       RcDocument(
@@ -1538,8 +1505,7 @@ class RcNativeSnapshotTest {
     assertTrue(snapshot.unsupportedOpcodes.isEmpty(), snapshot.diagnostics.toString())
   }
 
-  @Test
-  fun preservesCanonicalMaximumConstraintAsUnbounded() {
+  test("preserves canonical maximum constraint as unbounded") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
       RcDocument(

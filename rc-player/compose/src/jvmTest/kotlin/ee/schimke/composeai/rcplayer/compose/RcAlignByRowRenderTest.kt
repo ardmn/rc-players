@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -22,7 +23,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
@@ -35,9 +35,8 @@ import org.jetbrains.skia.Bitmap
  * That is the row of measure version 4 and earlier, which these documents declare; version 5's
  * `CompositionalLinearMeasure` is pinned in [RcCompositionalMeasureRenderTest].
  */
-class RcAlignByRowRenderTest {
-  @Test
-  fun literalAnchorsLineUpUnanchoredChildrenAtTheLargestAnchor() {
+val RcAlignByRowRenderTest by testSuite {
+  test("literal anchors line up unanchored children at the largest anchor") {
     val pixels =
       render(
         rowWidth = 90f,
@@ -57,8 +56,7 @@ class RcAlignByRowRenderTest {
     assertEquals(40, pixels.leftOf(BLUE))
   }
 
-  @Test
-  fun centeredRowOffsetsTheAlignedGroupByItsVerticalPositioning() {
+  test("centered row offsets the aligned group by its vertical positioning") {
     // Neither box has text, so both baselines resolve to the top edge, and AndroidX centres the
     // aligned group in the row: (80 - 40) / 2 = 20.
     val pixels =
@@ -75,8 +73,7 @@ class RcAlignByRowRenderTest {
     assertEquals(20, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun bottomRowPlacesTheAlignedGroupAtTheBottom() {
+  test("bottom row places the aligned group at the bottom") {
     val pixels =
       render(
         rowWidth = 80f,
@@ -91,8 +88,7 @@ class RcAlignByRowRenderTest {
     assertEquals(40, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun alignedRowKeepsItsArrangementAndSpacing() {
+  test("aligned row keeps its arrangement and spacing") {
     val pixels =
       render(
         rowWidth = 100f,
@@ -112,8 +108,7 @@ class RcAlignByRowRenderTest {
     assertEquals(0, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun weightedChildInAnAlignedRowTakesTheRemainingWidth() {
+  test("weighted child in an aligned row takes the remaining width") {
     val pixels =
       render(
         rowWidth = 100f,
@@ -137,8 +132,7 @@ class RcAlignByRowRenderTest {
     assertEquals(10, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun centeredRowOffsetsDifferingAnchorsByTheTallestChild() {
+  test("centered row offsets differing anchors by the tallest child") {
     // AndroidX: base = (60 - 20) / 2 = 20, then each child sits at base + maxAnchor - anchor.
     val pixels =
       render(
@@ -154,8 +148,7 @@ class RcAlignByRowRenderTest {
     assertEquals(20, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun bottomRowOffsetsDifferingAnchorsByTheTallestChild() {
+  test("bottom row offsets differing anchors by the tallest child") {
     // AndroidX: base = 60 - 20 = 40; the lower child overflows the row's bottom edge.
     val pixels =
       render(
@@ -171,8 +164,7 @@ class RcAlignByRowRenderTest {
     assertEquals(40, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun fractionalAnchorsRoundTheirSharedDeltaNotEachAnchor() {
+  test("fractional anchors round their shared delta not each anchor") {
     // AndroidX rounds `maxAnchor - anchor`: 0.6 - 0.4 = 0.2 rounds to 0, so both tops are 0.
     val pixels =
       render(
@@ -188,8 +180,7 @@ class RcAlignByRowRenderTest {
     assertEquals(0, pixels.topOf(GREEN))
   }
 
-  @Test
-  fun fractionalAnchorsBelowALargerBaselineRoundAgainstTheBaseline() {
+  test("fractional anchors below a larger baseline round against the baseline") {
     // The text's first baseline sits at 6 px: a fixed anchor 0 box lines its top up with it.
     val baseline =
       render(
@@ -219,149 +210,157 @@ class RcAlignByRowRenderTest {
     assertEquals(2, pixels.topOf(RED))
     assertEquals(1, pixels.topOf(GREEN))
   }
+}
 
-  private class Pixels(val bitmap: Bitmap, val width: Int, val height: Int) {
-    private fun points(color: Int) =
-      (0 until height).flatMap { y ->
-        (0 until width).filter { x -> bitmap.getColor(x, y) == color }.map { x -> x to y }
-      }
+private class AlignByPixels(val bitmap: Bitmap, val width: Int, val height: Int) {
+  private fun points(color: Int) =
+    (0 until height).flatMap { y ->
+      (0 until width).filter { x -> bitmap.getColor(x, y) == color }.map { x -> x to y }
+    }
 
-    fun topOf(color: Int): Int = points(color).minOf { it.second }
+  fun topOf(color: Int): Int = points(color).minOf { it.second }
 
-    fun leftOf(color: Int): Int = points(color).minOf { it.first }
+  fun leftOf(color: Int): Int = points(color).minOf { it.first }
 
-    fun rightOf(color: Int): Int = points(color).maxOf { it.first }
-  }
+  fun rightOf(color: Int): Int = points(color).maxOf { it.first }
+}
 
-  private fun render(
-    rowWidth: Float,
-    rowHeight: Float,
-    horizontalPositioning: Int = START,
-    verticalPositioning: Int,
-    spacing: Float = 0f,
-    children: List<RcOperation>,
-  ): Pixels {
-    val width = rowWidth.toInt()
-    val height = rowHeight.toInt()
-    val document =
-      RcDocument(
-        RcHeader(
-          RcVersion(1, 0, 0),
-          listOf(
-            RcHeaderProperty(
-              RcHeader.FEATURE_MEASURE_VERSION,
-              RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
-            ),
-          ),
-          legacyWidth = width,
-          legacyHeight = height,
-          modern = false,
-        ),
+private const val START = 1
+
+private const val CENTER = 2
+
+private const val TOP = 4
+
+private const val BOTTOM = 5
+
+private const val RED = 0xffff0000.toInt()
+
+private const val GREEN = 0xff00ff00.toInt()
+
+private const val BLUE = 0xff0000ff.toInt()
+
+private const val TEXT_ID = 90
+
+private const val BASELINE_FONT_SIZE = 6f
+
+private val FIRST_BASELINE = RcFloatWord(0x7fc00000 or RcAlignByModifier.FIRST_BASELINE_ID)
+
+private val LAST_BASELINE = RcFloatWord(0x7fc00000 or RcAlignByModifier.LAST_BASELINE_ID)
+
+private fun render(
+  rowWidth: Float,
+  rowHeight: Float,
+  horizontalPositioning: Int = START,
+  verticalPositioning: Int,
+  spacing: Float = 0f,
+  children: List<RcOperation>,
+): AlignByPixels {
+  val width = rowWidth.toInt()
+  val height = rowHeight.toInt()
+  val document =
+    RcDocument(
+      RcHeader(
+        RcVersion(1, 0, 0),
         listOf(
-          RcTextData(TEXT_ID, "x"),
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcRowLayout(
-            3,
-            30,
-            horizontalPositioning,
-            verticalPositioning,
-            RcFloatWord.literal(spacing),
+          RcHeaderProperty(
+            RcHeader.FEATURE_MEASURE_VERSION,
+            RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
           ),
-          exactWidth(rowWidth),
-          exactHeight(rowHeight),
-          RcLayoutContent(4),
-        ) + children + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
-      )
-    val scene =
-      ImageComposeScene(width = width, height = height, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
-      check(scene.render().readPixels(bitmap))
-      return Pixels(bitmap, width, height)
-    } finally {
-      scene.close()
-    }
-  }
-
-  private fun box(
-    componentId: Int,
-    color: Int,
-    width: Float?,
-    height: Float,
-    alignBy: RcFloatWord?,
-    weight: Float? = null,
-  ): List<RcOperation> = buildList {
-    add(RcBoxLayout(componentId, componentId * 10, 1, 4))
-    if (weight != null) {
-      add(RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(weight)))
-    } else if (width != null) {
-      add(exactWidth(width))
-    }
-    add(exactHeight(height))
-    if (alignBy != null) add(RcAlignByModifier(alignBy, 0))
-    add(background(color))
-    add(RcLayoutContent(componentId * 10 + 1))
-    add(RcNoArg(RcOpcodes.CONTAINER_END))
-    add(RcNoArg(RcOpcodes.CONTAINER_END))
-  }
-
-  private fun text(
-    componentId: Int,
-    textId: Int,
-    fontSize: Float,
-    alignBy: RcFloatWord,
-  ): List<RcOperation> =
-    listOf(
-      RcTextLayout(
-        componentId = componentId,
-        animationId = componentId * 10,
-        textId = textId,
-        color = 0xff000000.toInt(),
-        fontSize = RcFloatWord.literal(fontSize),
-        fontStyle = 0,
-        fontWeight = RcFloatWord.literal(400f),
-        fontFamilyId = -1,
-        textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
-        overflow = RcTextLayout.OVERFLOW_CLIP,
-        maxLines = 1,
+        ),
+        legacyWidth = width,
+        legacyHeight = height,
+        modern = false,
       ),
-      RcAlignByModifier(alignBy, 0),
-      RcNoArg(RcOpcodes.CONTAINER_END),
+      listOf(
+        RcTextData(TEXT_ID, "x"),
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcRowLayout(
+          3,
+          30,
+          horizontalPositioning,
+          verticalPositioning,
+          RcFloatWord.literal(spacing),
+        ),
+        exactWidth(rowWidth),
+        exactHeight(rowHeight),
+        RcLayoutContent(4),
+      ) + children + List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
     )
-
-  private fun background(color: Int) =
-    RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(((color shr 16) and 0xff) / 255f),
-      green = RcFloatWord.literal(((color shr 8) and 0xff) / 255f),
-      blue = RcFloatWord.literal((color and 0xff) / 255f),
-      alpha = RcFloatWord.literal(1f),
-      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-    )
-
-  private fun exactWidth(value: Float) =
-    RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))
-
-  private fun exactHeight(value: Float) =
-    RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))
-
-  private companion object {
-    const val START = 1
-    const val CENTER = 2
-    const val TOP = 4
-    const val BOTTOM = 5
-    const val RED = 0xffff0000.toInt()
-    const val GREEN = 0xff00ff00.toInt()
-    const val BLUE = 0xff0000ff.toInt()
-    const val TEXT_ID = 90
-    const val BASELINE_FONT_SIZE = 6f
-    val FIRST_BASELINE = RcFloatWord(0x7fc00000 or RcAlignByModifier.FIRST_BASELINE_ID)
-    val LAST_BASELINE = RcFloatWord(0x7fc00000 or RcAlignByModifier.LAST_BASELINE_ID)
+  val scene =
+    ImageComposeScene(width = width, height = height, density = Density(1f)) {
+      RcComposePlayer(document)
+    }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+    check(scene.render().readPixels(bitmap))
+    return AlignByPixels(bitmap, width, height)
+  } finally {
+    scene.close()
   }
 }
+
+private fun box(
+  componentId: Int,
+  color: Int,
+  width: Float?,
+  height: Float,
+  alignBy: RcFloatWord?,
+  weight: Float? = null,
+): List<RcOperation> = buildList {
+  add(RcBoxLayout(componentId, componentId * 10, 1, 4))
+  if (weight != null) {
+    add(RcWidthModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(weight)))
+  } else if (width != null) {
+    add(exactWidth(width))
+  }
+  add(exactHeight(height))
+  if (alignBy != null) add(RcAlignByModifier(alignBy, 0))
+  add(background(color))
+  add(RcLayoutContent(componentId * 10 + 1))
+  add(RcNoArg(RcOpcodes.CONTAINER_END))
+  add(RcNoArg(RcOpcodes.CONTAINER_END))
+}
+
+private fun text(
+  componentId: Int,
+  textId: Int,
+  fontSize: Float,
+  alignBy: RcFloatWord,
+): List<RcOperation> =
+  listOf(
+    RcTextLayout(
+      componentId = componentId,
+      animationId = componentId * 10,
+      textId = textId,
+      color = 0xff000000.toInt(),
+      fontSize = RcFloatWord.literal(fontSize),
+      fontStyle = 0,
+      fontWeight = RcFloatWord.literal(400f),
+      fontFamilyId = -1,
+      textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
+      overflow = RcTextLayout.OVERFLOW_CLIP,
+      maxLines = 1,
+    ),
+    RcAlignByModifier(alignBy, 0),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+  )
+
+private fun background(color: Int) =
+  RcBackgroundModifier(
+    flags = 0,
+    colorId = 0,
+    reserved1 = 0,
+    reserved2 = 0,
+    red = RcFloatWord.literal(((color shr 16) and 0xff) / 255f),
+    green = RcFloatWord.literal(((color shr 8) and 0xff) / 255f),
+    blue = RcFloatWord.literal((color and 0xff) / 255f),
+    alpha = RcFloatWord.literal(1f),
+    shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+  )
+
+private fun exactWidth(value: Float) =
+  RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))
+
+private fun exactHeight(value: Float) =
+  RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))

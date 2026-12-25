@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -30,90 +31,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutTree
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class RcInlineEmbeddedDocumentsTest {
-
-  private fun childDoc(label: String = "default"): RcDocument =
-    RcDocument(
-      header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 120, legacyHeight = 32),
-      operations =
-        listOf(
-          RcTextData(id = 42, text = label),
-          RcNamedVariable(id = 42, type = RcNamedVariable.STRING_TYPE, name = "USER:label"),
-          RcRootLayout(componentId = 1),
-          RcLayoutContent(componentId = 2),
-          RcBoxLayout(
-            componentId = 3,
-            animationId = -1,
-            horizontalPositioning = 0,
-            verticalPositioning = 0,
-          ),
-          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          RcBackgroundModifier(
-            0,
-            0,
-            0,
-            0,
-            RcFloatWord.literal(0.8f),
-            RcFloatWord.literal(0.8f),
-            RcFloatWord.literal(0.8f),
-            RcFloatWord.literal(1f),
-            0,
-          ),
-          RcLayoutContent(componentId = 4),
-          RcTextLayout(
-            componentId = 5,
-            animationId = -1,
-            textId = 42,
-            color = 0xFF000000.toInt(),
-            fontSize = RcFloatWord.literal(14f),
-            fontStyle = 0,
-            fontWeight = RcFloatWord.literal(400f),
-            fontFamilyId = -1,
-            textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
-            overflow = 1,
-            maxLines = 1,
-          ),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-        ),
-    )
-
-  private fun parentDoc(
-    childBytes: ByteArray,
-    mode: Int = RcMapRcDocVariables.MAP_FORWARD,
-  ): RcDocument =
-    RcDocument(
-      header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 300, legacyHeight = 100),
-      operations =
-        listOf(
-          RcBinaryData(id = 50, type = RcBinaryData.TYPE_RC_DOC, flags = 0, data = childBytes),
-          RcTextData(id = 43, text = "Parent Badge"),
-          RcNamedVariable(id = 43, type = RcNamedVariable.STRING_TYPE, name = "USER:badge"),
-          RcTextData(id = 45, text = "USER:label"),
-          RcRootLayout(componentId = 1),
-          RcLayoutContent(componentId = 2),
-          RcDocLayout(componentId = 10, animationId = -1, urlId = 50),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(32f)),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcMapRcDocVariables(docId = 10, mode = mode, localId = 43, remoteTarget = 45),
-        ),
-    )
-
-  @Test
-  fun inlinesStaticInlineChildAndRewiresForwardMapping() {
+val RcInlineEmbeddedDocumentsTest by testSuite {
+  test("inlines static inline child and rewires forward mapping") {
     val childBytes = RcDocumentCodec.encode(childDoc())
     val parent = parentDoc(childBytes)
 
@@ -137,8 +61,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertNotNull(RcLayoutTree.build(RcDocumentLinker.link(decoded)))
   }
 
-  @Test
-  fun leavesReverseMappedEmbeddedDocUnchanged() {
+  test("leaves reverse mapped embedded doc unchanged") {
     val childBytes = RcDocumentCodec.encode(childDoc())
     val parent = parentDoc(childBytes, mode = RcMapRcDocVariables.MAP_REVERSE)
 
@@ -147,8 +70,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertTrue(result.operations.any { it is RcMapRcDocVariables })
   }
 
-  @Test
-  fun inlinesUrlResolvedChildWhenResolverProvided() {
+  test("inlines url resolved child when resolver provided") {
     val childBytes = RcDocumentCodec.encode(childDoc("from-url"))
     val parent =
       RcDocument(
@@ -176,8 +98,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertNotNull(RcLayoutTree.build(RcDocumentLinker.link(inlined)))
   }
 
-  @Test
-  fun preservesNestedEmbeddedDocTextReferenceAndBlobAtMaxDepth1() {
+  test("preserves nested embedded doc text reference and blob at max depth1") {
     val grandchildBytes = RcDocumentCodec.encode(childDoc("leaf"))
     val midDoc =
       RcDocument(
@@ -234,8 +155,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertTrue(retainedBlob.data.contentEquals(grandchildBytes))
   }
 
-  @Test
-  fun leavesChildUninlinedWhenChildWritesForwardMappedVariable() {
+  test("leaves child uninlined when child writes forward mapped variable") {
     val mutatingChild =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 40),
@@ -292,8 +212,7 @@ class RcInlineEmbeddedDocumentsTest {
     )
   }
 
-  @Test
-  fun leavesChildUninlinedWhenATextInputEditsAForwardMappedVariable() {
+  test("leaves child uninlined when a text input edits a forward mapped variable") {
     val editing =
       childDoc().let { child ->
         child.copy(
@@ -309,8 +228,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertTrue(result.operations.any { it is RcDocLayout })
   }
 
-  @Test
-  fun preservesChildRootModifiersWhenInlining() {
+  test("preserves child root modifiers when inlining") {
     val childWithRootPadding =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 40),
@@ -366,8 +284,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertNotNull(RcLayoutTree.build(RcDocumentLinker.link(inlined)))
   }
 
-  @Test
-  fun allocatedChildIdsStayWithin22BitResourceIdSpace() {
+  test("allocated child ids stay within22 bit resource id space") {
     val childWithFloatRef =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 40),
@@ -419,8 +336,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertEquals(floatDecl.id, widthRef)
   }
 
-  @Test
-  fun preservesComponentValueBindingsToChildRootAndContentIds() {
+  test("preserves component value bindings to child root and content ids") {
     val childWithBindings =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 40),
@@ -472,8 +388,7 @@ class RcInlineEmbeddedDocumentsTest {
     assertEquals(10, bindings[0].componentId)
   }
 
-  @Test
-  fun stripsUnmappedChildNamedVariablesToProtectParentNamespace() {
+  test("strips unmapped child named variables to protect parent namespace") {
     val childBytes = RcDocumentCodec.encode(childDoc("child-default"))
     val parent =
       RcDocument(
@@ -503,8 +418,7 @@ class RcInlineEmbeddedDocumentsTest {
     )
   }
 
-  @Test
-  fun preservesExpressionOperatorsAndSystemVariablesWhenInlining() {
+  test("preserves expression operators and system variables when inlining") {
     val continuousSecWord = RcFloatWord(0x7fc00000 or 1) // RcSystemVariables.CONTINUOUS_SEC = 1
     val addOperatorWord = RcFloatWord(0x7ff10001) // RcFloatExpressionEvaluator.OFFSET + 1 (ADD)
     val childWithExpr =
@@ -562,3 +476,77 @@ class RcInlineEmbeddedDocumentsTest {
     assertEquals(addOperatorWord, expr.expression[2])
   }
 }
+
+private fun childDoc(label: String = "default"): RcDocument =
+  RcDocument(
+    header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 120, legacyHeight = 32),
+    operations =
+      listOf(
+        RcTextData(id = 42, text = label),
+        RcNamedVariable(id = 42, type = RcNamedVariable.STRING_TYPE, name = "USER:label"),
+        RcRootLayout(componentId = 1),
+        RcLayoutContent(componentId = 2),
+        RcBoxLayout(
+          componentId = 3,
+          animationId = -1,
+          horizontalPositioning = 0,
+          verticalPositioning = 0,
+        ),
+        RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+        RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+        RcBackgroundModifier(
+          0,
+          0,
+          0,
+          0,
+          RcFloatWord.literal(0.8f),
+          RcFloatWord.literal(0.8f),
+          RcFloatWord.literal(0.8f),
+          RcFloatWord.literal(1f),
+          0,
+        ),
+        RcLayoutContent(componentId = 4),
+        RcTextLayout(
+          componentId = 5,
+          animationId = -1,
+          textId = 42,
+          color = 0xFF000000.toInt(),
+          fontSize = RcFloatWord.literal(14f),
+          fontStyle = 0,
+          fontWeight = RcFloatWord.literal(400f),
+          fontFamilyId = -1,
+          textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
+          overflow = 1,
+          maxLines = 1,
+        ),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+  )
+
+private fun parentDoc(
+  childBytes: ByteArray,
+  mode: Int = RcMapRcDocVariables.MAP_FORWARD,
+): RcDocument =
+  RcDocument(
+    header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 300, legacyHeight = 100),
+    operations =
+      listOf(
+        RcBinaryData(id = 50, type = RcBinaryData.TYPE_RC_DOC, flags = 0, data = childBytes),
+        RcTextData(id = 43, text = "Parent Badge"),
+        RcNamedVariable(id = 43, type = RcNamedVariable.STRING_TYPE, name = "USER:badge"),
+        RcTextData(id = 45, text = "USER:label"),
+        RcRootLayout(componentId = 1),
+        RcLayoutContent(componentId = 2),
+        RcDocLayout(componentId = 10, animationId = -1, urlId = 50),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(32f)),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcMapRcDocVariables(docId = 10, mode = mode, localId = 43, remoteTarget = 45),
+      ),
+  )
