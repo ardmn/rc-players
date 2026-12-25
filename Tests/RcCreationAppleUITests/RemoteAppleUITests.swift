@@ -7,6 +7,19 @@ import Testing
 
 @testable import RcCreation
 
+/// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`: AndroidX refuses the
+/// operation without it.
+func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
+  let androidXProfile: Int64 = 0x200  // `RcProfiles.PROFILE_ANDROIDX`
+  var document = try WireDocument.load(from: [UInt8](main))
+  try #require(try document.save() == [UInt8](main))
+  let hasColorTheme = document.operations.contains {
+    if case .colorTheme = $0 { true } else { false }
+  }
+  if hasColorTheme { document.capabilities = androidXProfile }
+  return Data(try document.save())
+}
+
 /// The Apple component libraries, read back through the native player: what a tap does, what a
 /// widget's document declares, and the colours a theme gives.
 @Suite struct RemoteAppleUITests {
@@ -70,24 +83,24 @@ import Testing
   /// isOn: flag)` on a 390 x 100 canvas.
   static let mainToggleDocumentBase64 =
     """
-    AASMAAEAAAABAAAAAAAAAAQABQAEAAABhgAGAAQAAABkBAcABD+AAAAADgAEAAACAIwAAAAqAAAAAIkAAAAqAAAA
-    BAAAAARmbGFnkAAAACsAAAAGAAAAAwAAAAEAAAAqAAEAAmYAAAAsAAAABVdpLUZpZgAAAC0AAAADT2ZmxAAAAC4A
-    AAAAAAAAAP8AAAD/////UQAAAC8AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8QAAAAwAAAAAAAAAAAz
-    eHiAXHh4gGYAAAAxAAAAAk9uxAAAADIAAAAAAAAAAP80x1n/MNFYyP/////Z/////v////8AAAABAAAABAAAACrJ
-    /////cr////8/////wAAAAEAAAAEyf////vL////+v////8AAAABAAAAAgAAAAA72gAAAAEAAAAqAAAAAQAAACvW
-    +gAAACwCAAAAAAAAAC0BAQHJ////+dD////4/////wAAACwAAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf///
-    /xAAAAADP4AAAMn////31tbK////9v////8AAAABAAAAAjpBQAAAAAAAAAAAAAAAAAAAEAAAAABCTAAAQwAAAABB
-    +AAANkF4AABBeAAAQXgAAEF4AAAQAAAAAT+AAABDAAAAAT+AAADJ////9cr////0/////wAAAAEAAAAENwAAAAIA
-    AAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAABP4AAAEMAAAABP4AAAMn////z1tbK////8v////8A
-    AAABAAAABDpAAAAAQAAAAEAAAABAAAAANkFYAABBWAAAQVgAAEFYAAAQAAAAAEHYAABDAAAAAEHYAAA3AAAAAAAA
-    AAAAAAAAAAAAAD+AAAA/gAAAP4AAAD+AAAAAAAAAyf////HW1tbW1tbW1sr////w/////wAAAAEAAAAEyf///+/L
-    ////7v////8AAAABAAAAAgAAAAA72gAAAAEAAAAqAAAAAQAAACvW+gAAACwCAAAAAAAAADEBAQHJ////7dD////s
-    /////wAAACwAAAAu/4AALwAAAABDyAAA/////wABAAUAAAADf////xAAAAADP4AAAMn////r1tbK////6v////8A
-    AAADAAAAAjpBQAAAAAAAAAAAAAAAAAAAEAAAAABCTAAAQwAAAABB+AAANkF4AABBeAAAQXgAAEF4AAAQAAAAAT+A
-    AABDAAAAAT+AAADJ////6cr////o/////wAAAAEAAAAENwAAAAIAAAAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-    AAAAABAAAAABP4AAAEMAAAABP4AAAMn////n1tbK////5v////8AAAABAAAABDpAAAAAQAAAAEAAAABAAAAANkFY
-    AABBWAAAQVgAAEFYAAAQAAAAAEHYAABDAAAAAEHYAAA3AAAAAAAAAAAAAAAAAAAAAD+AAAA/gAAAP4AAAD+AAAAA
-    AAAAyf///+XW1tbW1tbW1tbW1g==
+    AASMAAEAAAABAAAAAAAAAAMABQAEAAABhgAGAAQAAABkBAcABD+AAACMAAAAKgAAAACJAAAAKgAAAAQAAAAEZmxh
+    Z5AAAAArAAAABgAAAAMAAAABAAAAKgABAAJmAAAALAAAAAVXaS1GaWYAAAAtAAAAA09mZsQAAAAuAAAAAAAAAAD/
+    AAAA/////1EAAAAvAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAPEAAAAMAAAAAAAAAAAM3h4gFx4eIBm
+    AAAAMQAAAAJPbsQAAAAyAAAAAAAAAAD/NMdZ/zDRWMj/////2f////7/////AAAAAQAAAAQAAAAqyf////3K////
+    /P////8AAAABAAAABMn////7y/////r/////AAAAAQAAAAIAAAAAO9oAAAABAAAAKgAAAAEAAAAr1voAAAAsAgAA
+    AAAAAAAtAQEByf////nQ////+P////8AAAAsAAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAz+A
+    AADJ////99bWyv////b/////AAAAAQAAAAI6QUAAAAAAAAAAAAAAAAAAABAAAAAAQkwAAEMAAAAAQfgAADZBeAAA
+    QXgAAEF4AABBeAAAEAAAAAE/gAAAQwAAAAE/gAAAyf////XK////9P////8AAAABAAAABDcAAAACAAAAMAAAAAAA
+    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAT+AAABDAAAAAT+AAADJ////89bWyv////L/////AAAAAQAAAAQ6
+    QAAAAEAAAABAAAAAQAAAADZBWAAAQVgAAEFYAABBWAAAEAAAAABB2AAAQwAAAABB2AAANwAAAAAAAAAAAAAAAAAA
+    AAA/gAAAP4AAAD+AAAA/gAAAAAAAAMn////x1tbW1tbW1tbK////8P////8AAAABAAAABMn////vy////+7/////
+    AAAAAQAAAAIAAAAAO9oAAAABAAAAKgAAAAEAAAAr1voAAAAsAgAAAAAAAAAxAQEByf///+3Q////7P////8AAAAs
+    AAAALv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAz+AAADJ////69bWyv///+r/////AAAAAwAAAAI6
+    QUAAAAAAAAAAAAAAAAAAABAAAAAAQkwAAEMAAAAAQfgAADZBeAAAQXgAAEF4AABBeAAAEAAAAAE/gAAAQwAAAAE/
+    gAAAyf///+nK////6P////8AAAABAAAABDcAAAACAAAAMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAA
+    AT+AAABDAAAAAT+AAADJ////59bWyv///+b/////AAAAAQAAAAQ6QAAAAEAAAABAAAAAQAAAADZBWAAAQVgAAEFY
+    AABBWAAAEAAAAABB2AAAQwAAAABB2AAANwAAAAAAAAAAAAAAAAAAAAA/gAAAP4AAAD+AAAA/gAAAAAAAAMn////l
+    1tbW1tbW1tbW1tY=
     """
 
   @Test func toggleWritesMainsDocument() throws {
@@ -99,7 +112,7 @@ import Testing
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(document == expected)
+    #expect(try document == documentAddingProfileForColorTheme(to: expected))
   }
 
   @Test func bindingToggleWritesMainsDocument() throws {
@@ -111,7 +124,7 @@ import Testing
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(document == expected)
+    #expect(try document == documentAddingProfileForColorTheme(to: expected))
   }
 
   /// iOS `systemGreen` in light mode: the default theme's on track (HIG "Color").

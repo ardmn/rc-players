@@ -1,13 +1,26 @@
 import Foundation
 import RcCreation
+import RcWireOperations
 import Testing
 
+/// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`: AndroidX refuses the
+/// operation without it.
+private func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
+  let androidXProfile: Int64 = 0x200  // `RcProfiles.PROFILE_ANDROIDX`
+  var document = try WireDocument.load(from: [UInt8](main))
+  try #require(try document.save() == [UInt8](main))
+  let hasColorTheme = document.operations.contains {
+    if case .colorTheme = $0 { true } else { false }
+  }
+  if hasColorTheme { document.capabilities = androidXProfile }
+  return Data(try document.save())
+}
+
 /// Documents without `RemoteState` encode to main's bytes (e8002caa8), the constant signed-zero
-/// folds of `RemoteFloat.min` and `.max` included. A `ColorTheme` adds one header property to them,
-/// `DOC_PROFILES`.
+/// folds of `RemoteFloat.min` and `.max` included. A `ColorTheme` adds only the AndroidX profile.
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all)
-  func documentEncodesAsMainDoes(_ document: MainDocument) {
+  func documentEncodesAsMainDoes(_ document: MainDocument) throws {
     #if _pointerBitWidth(_32)
       // Every Int fits on the wire on this platform.
       if case .integerBeyondInt32 = document.view { return }
@@ -16,7 +29,8 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      #expect(Data(bytes).base64EncodedString() == main)
+      let mainBytes = try #require(Data(base64Encoded: main))
+      #expect(try Data(bytes) == documentAddingProfileForColorTheme(to: mainBytes))
     case (.failure(let error), .refused(let main)): #expect(error == main)
     default: Issue.record("\(document) gives \(encoded), main gives \(document.main)")
     }
@@ -48,36 +62,36 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
       "button writing every kind", .buttonWritingEveryKind,
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABUNsaWNr\
-        xAAAACsAAAAAAAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA4wAAAAt\
-        AAAAAIkAAAAtAAAABAAAAAFCkAAAAC4AAAAGAAAAAwAAAAEAAAAtAAEAAowAAAAvAAAAAIkAAAAvAAAABAAA\
-        AAFJUAAAADA/wAAAiQAAADAAAAABAAAAAUZmAAAAMQAAAANhYmOJAAAAMQAAAAAAAAABU2YAAAAyAAAAA2Rl\
-        Zsj/////0P////7/////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////O9oAAAABAAAALQAA\
-        AAEAAAAu1AAAAC0AAAAB1AAAAC8AAAAE3gAAADBAIAAA1QAAADEAAAAy1jpAgAAAQIAAAECAAABAgAAA+gAA\
-        AAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAVDbGlja8QAAAArAAAA\
+        AAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAOMAAAALQAAAACJAAAA\
+        LQAAAAQAAAABQpAAAAAuAAAABgAAAAMAAAABAAAALQABAAKMAAAALwAAAACJAAAALwAAAAQAAAABSVAAAAAw\
+        P8AAAIkAAAAwAAAAAQAAAAFGZgAAADEAAAADYWJjiQAAADEAAAAAAAAAAVNmAAAAMgAAAANkZWbI/////9D/\
+        ///+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////zvaAAAAAQAAAC0AAAABAAAALtQA\
+        AAAtAAAAAdQAAAAvAAAABN4AAAAwQCAAANUAAAAxAAAAMtY6QIAAAECAAABAgAAAQIAAAPoAAAAAAAAAAAAA\
+        AAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "modifier and increment", .modifierAndIncrement,
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABkNvdW50\
-        IIwAAAArAAAAAIkAAAArAAAABAAAAAFJhwAAACz/gAArAAoAAAAAAAeIAAAALQAAACoAAAAsxAAAAC4AAAAA\
-        AAAAAP8AAAD/////UQAAAC8AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAwAAAACUluY3Jl\
-        bWVudJAAAAAxAAAABQAAAAMAAAArAAAAAQABAAFQAAAAMj/AAACJAAAAMgAAAAEAAAABRlEAAAAzAAAAA/+A\
-        ADJAAAAA/7EAA8j/////zP////7/////AAAAAgAAAAQAAAAAyf////3Q/////P////8AAAAtAAAALv+AAC8A\
-        AAAAQ8gAAP////8AAQAFAAAAA3////86QEAAAEBAAABAQAAAQEAAAMn////71tbQ////+v////8AAAAwAAAA\
-        Lv+AAC8AAAAAQ8gAAP////8AAQAFAAAAA3////872gAAAAEAAAArAAAAAQAAADHjAAAAMgAAADPW+gAAAAAA\
-        AAAAAAAAAAACAQHJ////+dbW1tbW
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAZDb3VudCCMAAAAKwAA\
+        AACJAAAAKwAAAAQAAAABSYcAAAAs/4AAKwAKAAAAAAAHiAAAAC0AAAAqAAAALMQAAAAuAAAAAAAAAAD/AAAA\
+        /////1EAAAAvAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAANmAAAAMAAAAAlJbmNyZW1lbnSQAAAA\
+        MQAAAAUAAAADAAAAKwAAAAEAAQABUAAAADI/wAAAiQAAADIAAAABAAAAAUZRAAAAMwAAAAP/gAAyQAAAAP+x\
+        AAPI/////8z////+/////wAAAAIAAAAEAAAAAMn////90P////z/////AAAALQAAAC7/gAAvAAAAAEPIAAD/\
+        ////AAEABQAAAAN/////OkBAAABAQAAAQEAAAEBAAADJ////+9bW0P////r/////AAAAMAAAAC7/gAAvAAAA\
+        AEPIAAD/////AAEABQAAAAN/////O9oAAAABAAAAKwAAAAEAAAAx4wAAADIAAAAz1voAAAAAAAAAAAAAAAAA\
+        AgEByf////nW1tbW1g==
         """)),
     MainDocument(
       "binding read back", .bindingReadBack,
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAAA1VzZcQA\
-        AAArAAAAAAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAANQAAAALT/A\
-        AACJAAAALQAAAAEAAAABRlEAAAAuAAAAAf+AAC2MAAAALwAAAACJAAAALwAAAAQAAAABSZAAAAAwAAAAAQAA\
-        AAEAAAAvyP/////Q/////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////874wAAAC0A\
-        AAAu2gAAAAEAAAAvAAAAAQAAADDW+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAANVc2XEAAAAKwAAAAAA\
+        AAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADUAAAAC0/wAAAiQAAAC0A\
+        AAABAAAAAUZRAAAALgAAAAH/gAAtjAAAAC8AAAAAiQAAAC8AAAAEAAAAAUmQAAAAMAAAAAEAAAABAAAAL8j/\
+        ////0P////7/////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////O+MAAAAtAAAALtoAAAAB\
+        AAAALwAAAAEAAAAw1voAAAAAAAAAAAAAAAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "conflicting defaults", .conflictingDefaults, main: .refused(.conflictingVariable(name: "S"))),
@@ -87,37 +101,37 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
       "action of min(0, -0)", .action(.min(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFplcm/E\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADUAAAAC0/\
-        wAAAiQAAAC0AAAABAAAAAUbI/////9D////+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAAD\
-        f////zveAAAALQAAAADW+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARaZXJvxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA1AAAAAtP8AAAIkAAAAt\
+        AAAAAQAAAAFGyP/////Q/////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////873gAA\
+        AC0AAAAA1voAAAAAAAAAAAAAAAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "text of min(0, -0)", .text(.min(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIcAAAAqAAAAAAAJAAEA\
-        AAAHxAAAACsAAAAAAAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/\
-        ////0P////7/////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////yf////3W1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACHAAAAKgAAAAAACQABAAAAB8QAAAAr\
+        AAAAAAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAPI/////9D////+\
+        /////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////8n////91tbW
         """)),
     MainDocument(
       "condition of min(0, -0)", .condition(.min(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIwAAAAqAAAAAGYAAAAr\
-        AAAABHBsdXPEAAAALAAAAAAAAAAA/wAAAP////9RAAAALQAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/\
-        sQADZgAAAC4AAAAFbWludXPI/////9n////+/////wAAAAEAAAAEAAAAKsn////9yv////z/////AAAAAQAA\
-        AATJ////+9D////6/////wAAACsAAAAs/4AALQAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr/\
-        ///4/////wAAAAEAAAAEyf////fQ////9v////8AAAAuAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3//\
-        ///J////9dbW1tbW1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAABmAAAAKwAAAARwbHVz\
+        xAAAACwAAAAAAAAAAP8AAAD/////UQAAAC0AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAu\
+        AAAABW1pbnVzyP/////Z/////v////8AAAABAAAABAAAACrJ/////cr////8/////wAAAAEAAAAEyf////vQ\
+        ////+v////8AAAArAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8A\
+        AAABAAAABMn////30P////b/////AAAALgAAACz/gAAtAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW\
+        1tbW1tbW
         """)),
     MainDocument(
       "minimumWidth of min(0, -0)", .minimumWidth(.min(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFNpemXE\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADyP/////Q\
-        /////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAD+AAADJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARTaXplxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/////0P////7/////\
+        AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////EAAAAAA/gAAAyf////3W1tY=
         """)),
     MainDocument(
       "maximumWidth of min(0, -0)", .maximumWidth(.min(zero, negativeZero)),
@@ -126,29 +140,29 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
       "action of max(0, -0)", .action(.max(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFplcm/E\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADUAAAAC0/\
-        wAAAiQAAAC0AAAABAAAAAUbI/////9D////+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAAD\
-        f////zveAAAALYAAAADW+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARaZXJvxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA1AAAAAtP8AAAIkAAAAt\
+        AAAAAQAAAAFGyP/////Q/////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////873gAA\
+        AC2AAAAA1voAAAAAAAAAAAAAAAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "text of max(0, -0)", .text(.max(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIcAAAAqgAAAAAAJAAEA\
-        AAAHxAAAACsAAAAAAAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/\
-        ////0P////7/////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////yf////3W1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACHAAAAKoAAAAAACQABAAAAB8QAAAAr\
+        AAAAAAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAPI/////9D////+\
+        /////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////8n////91tbW
         """)),
     MainDocument(
       "condition of max(0, -0)", .condition(.max(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIwAAAAqAAAAAWYAAAAr\
-        AAAABHBsdXPEAAAALAAAAAAAAAAA/wAAAP////9RAAAALQAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/\
-        sQADZgAAAC4AAAAFbWludXPI/////9n////+/////wAAAAEAAAAEAAAAKsn////9yv////z/////AAAAAQAA\
-        AATJ////+9D////6/////wAAACsAAAAs/4AALQAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr/\
-        ///4/////wAAAAEAAAAEyf////fQ////9v////8AAAAuAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3//\
-        ///J////9dbW1tbW1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAFmAAAAKwAAAARwbHVz\
+        xAAAACwAAAAAAAAAAP8AAAD/////UQAAAC0AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAu\
+        AAAABW1pbnVzyP/////Z/////v////8AAAABAAAABAAAACrJ/////cr////8/////wAAAAEAAAAEyf////vQ\
+        ////+v////8AAAArAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8A\
+        AAABAAAABMn////30P////b/////AAAALgAAACz/gAAtAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW\
+        1tbW1tbW
         """)),
     MainDocument(
       "minimumWidth of max(0, -0)", .minimumWidth(.max(zero, negativeZero)),
@@ -157,37 +171,37 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
       "maximumWidth of max(0, -0)", .maximumWidth(.max(zero, negativeZero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFNpemXE\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADyP/////Q\
-        /////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAAAAAADJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARTaXplxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/////0P////7/////\
+        AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////EAAAAAAAAAAAyf////3W1tY=
         """)),
     MainDocument(
       "action of min(-0, 0)", .action(.min(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFplcm/E\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADUAAAAC0/\
-        wAAAiQAAAC0AAAABAAAAAUbI/////9D////+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAAD\
-        f////zveAAAALYAAAADW+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARaZXJvxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA1AAAAAtP8AAAIkAAAAt\
+        AAAAAQAAAAFGyP/////Q/////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////873gAA\
+        AC2AAAAA1voAAAAAAAAAAAAAAAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "text of min(-0, 0)", .text(.min(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIcAAAAqgAAAAAAJAAEA\
-        AAAHxAAAACsAAAAAAAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/\
-        ////0P////7/////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////yf////3W1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACHAAAAKoAAAAAACQABAAAAB8QAAAAr\
+        AAAAAAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAPI/////9D////+\
+        /////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////8n////91tbW
         """)),
     MainDocument(
       "condition of min(-0, 0)", .condition(.min(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIwAAAAqAAAAAWYAAAAr\
-        AAAABHBsdXPEAAAALAAAAAAAAAAA/wAAAP////9RAAAALQAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/\
-        sQADZgAAAC4AAAAFbWludXPI/////9n////+/////wAAAAEAAAAEAAAAKsn////9yv////z/////AAAAAQAA\
-        AATJ////+9D////6/////wAAACsAAAAs/4AALQAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr/\
-        ///4/////wAAAAEAAAAEyf////fQ////9v////8AAAAuAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3//\
-        ///J////9dbW1tbW1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAAFmAAAAKwAAAARwbHVz\
+        xAAAACwAAAAAAAAAAP8AAAD/////UQAAAC0AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAu\
+        AAAABW1pbnVzyP/////Z/////v////8AAAABAAAABAAAACrJ/////cr////8/////wAAAAEAAAAEyf////vQ\
+        ////+v////8AAAArAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8A\
+        AAABAAAABMn////30P////b/////AAAALgAAACz/gAAtAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW\
+        1tbW1tbW
         """)),
     MainDocument(
       "minimumWidth of min(-0, 0)", .minimumWidth(.min(negativeZero, zero)),
@@ -196,45 +210,45 @@ struct MainDocument: Sendable, CustomTestStringConvertible {
       "maximumWidth of min(-0, 0)", .maximumWidth(.min(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFNpemXE\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADyP/////Q\
-        /////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAAAAAADJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARTaXplxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/////0P////7/////\
+        AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////EAAAAAAAAAAAyf////3W1tY=
         """)),
     MainDocument(
       "action of max(-0, 0)", .action(.max(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFplcm/E\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADUAAAAC0/\
-        wAAAiQAAAC0AAAABAAAAAUbI/////9D////+/////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAAD\
-        f////zveAAAALQAAAADW+gAAAAAAAAAAAAAAAAACAQHJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARaZXJvxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA1AAAAAtP8AAAIkAAAAt\
+        AAAAAQAAAAFGyP/////Q/////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////873gAA\
+        AC0AAAAA1voAAAAAAAAAAAAAAAAAAgEByf////3W1tY=
         """)),
     MainDocument(
       "text of max(-0, 0)", .text(.max(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIcAAAAqAAAAAAAJAAEA\
-        AAAHxAAAACsAAAAAAAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/\
-        ////0P////7/////AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////yf////3W1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACHAAAAKgAAAAAACQABAAAAB8QAAAAr\
+        AAAAAAAAAAD/AAAA/////1EAAAAsAAAAB0GIAAD/gAAh/4AAG0FgAAD/sQAD/7EABP+xAAPI/////9D////+\
+        /////wAAACoAAAAr/4AALAAAAABDyAAA/////wABAAUAAAADf////8n////91tbW
         """)),
     MainDocument(
       "condition of max(-0, 0)", .condition(.max(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAIwAAAAqAAAAAGYAAAAr\
-        AAAABHBsdXPEAAAALAAAAAAAAAAA/wAAAP////9RAAAALQAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/\
-        sQADZgAAAC4AAAAFbWludXPI/////9n////+/////wAAAAEAAAAEAAAAKsn////9yv////z/////AAAAAQAA\
-        AATJ////+9D////6/////wAAACsAAAAs/4AALQAAAABDyAAA/////wABAAUAAAADf////8n////51tbW1sr/\
-        ///4/////wAAAAEAAAAEyf////fQ////9v////8AAAAuAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3//\
-        ///J////9dbW1tbW1tY=
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAACMAAAAKgAAAABmAAAAKwAAAARwbHVz\
+        xAAAACwAAAAAAAAAAP8AAAD/////UQAAAC0AAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAu\
+        AAAABW1pbnVzyP/////Z/////v////8AAAABAAAABAAAACrJ/////cr////8/////wAAAAEAAAAEyf////vQ\
+        ////+v////8AAAArAAAALP+AAC0AAAAAQ8gAAP////8AAQAFAAAAA3/////J////+dbW1tbK////+P////8A\
+        AAABAAAABMn////30P////b/////AAAALgAAACz/gAAtAAAAAEPIAAD/////AAEABQAAAAN/////yf////XW\
+        1tbW1tbW
         """)),
     MainDocument(
       "minimumWidth of max(-0, 0)", .minimumWidth(.max(negativeZero, zero)),
       main: .base64(
         """
-        AASMAAEAAAABAAAAAAAAAAQABQAEAAABaAAGAAQAAADIBAcABD+AAAAADgAEAAACAGYAAAAqAAAABFNpemXE\
-        AAAAKwAAAAAAAAAA/wAAAP////9RAAAALAAAAAdBiAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADyP/////Q\
-        /////v////8AAAAqAAAAK/+AACwAAAAAQ8gAAP////8AAQAFAAAAA3////8QAAAAAD+AAADJ/////dbW1g==
+        AASMAAEAAAABAAAAAAAAAAMABQAEAAABaAAGAAQAAADIBAcABD+AAABmAAAAKgAAAARTaXplxAAAACsAAAAA\
+        AAAAAP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA8j/////0P////7/////\
+        AAAAKgAAACv/gAAsAAAAAEPIAAD/////AAEABQAAAAN/////EAAAAAA/gAAAyf////3W1tY=
         """)),
     MainDocument(
       "maximumWidth of max(-0, 0)", .maximumWidth(.max(negativeZero, zero)),
