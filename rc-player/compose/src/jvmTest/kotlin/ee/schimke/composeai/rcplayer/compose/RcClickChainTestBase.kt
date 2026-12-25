@@ -1,11 +1,18 @@
 package ee.schimke.composeai.rcplayer.compose
 
+/**
+ * Shared set-up of the click-chain specs: one [BOX_SIDE] box per component carrying a chain of
+ * click, multi-click and layout modifiers, played with touch input on Compose's test clock (event
+ * time follows [SkikoComposeUiTest.mainClock]).
+ */
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
@@ -31,12 +38,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import kotlin.test.assertTrue
 
-/**
- * Shared set-up of the click-chain specs: one [BOX_SIDE] box per component carrying a chain of
- * click, multi-click and layout modifiers, played with touch input on Compose's test clock (event
- * time follows [SkikoComposeUiTest.mainClock]).
- */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 abstract class RcClickChainTestBase {
 
@@ -119,6 +122,20 @@ abstract class RcClickChainTestBase {
 
   protected fun SkikoComposeUiTest.release() {
     onRoot().performTouchInput { up() }
+  }
+
+  /** The red-weighted mean pixel of the scene: the middle of a ripple drawn over black. */
+  protected fun SkikoComposeUiTest.rippleCentre(): Offset {
+    val pixels = onRoot().captureToImage().toPixelMap()
+    var weight = 0f
+    var sum = Offset.Zero
+    for (x in 0 until pixels.width) for (y in 0 until pixels.height) {
+      val red = pixels[x, y].red
+      weight += red
+      sum += Offset(x * red, y * red)
+    }
+    assertTrue(weight > 0f, "a ripple is drawn")
+    return sum / weight
   }
 
   protected fun hostActions(vararg actionIds: Int): List<RcPlayerEvent> = actionIds.map {

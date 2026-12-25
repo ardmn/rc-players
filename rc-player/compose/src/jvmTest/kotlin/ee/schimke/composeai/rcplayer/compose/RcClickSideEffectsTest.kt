@@ -15,18 +15,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -35,7 +32,6 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runSkikoComposeUiTest
@@ -195,7 +191,7 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
 
   @Test
   fun aTapInsideOrOutsideTheInnerClickGivesOneHaptic() {
-    for (press in listOf(BOX_CENTER, at(TOUCH_DOWN_ONLY))) {
+    for (press in listOf(BOX_CENTER, at(IN_FIRST_INSET))) {
       val haptics = mutableListOf<HapticFeedbackType>()
       val recorder =
         object : HapticFeedback {
@@ -220,14 +216,14 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
 
   @Test
   fun aTapOutsideEveryClickBoxRunsTheTouchDownAndTheOuterClick() {
-    val events = tapAt(at(TOUCH_DOWN_ONLY), TOUCH_DOWN_CHAIN)
+    val events = tapAt(at(IN_FIRST_INSET), TOUCH_DOWN_CHAIN)
 
     assertEquals(hostActions(THIRD_HANDLER, FIRST_HANDLER), events)
   }
 
   @Test
   fun aTapBetweenTheClicksRunsTheTouchDownAndTheOuterClick() {
-    val events = tapAt(at(OUTER_CLICK_ONLY), TOUCH_DOWN_CHAIN)
+    val events = tapAt(at(IN_SECOND_INSET), TOUCH_DOWN_CHAIN)
 
     assertEquals(hostActions(THIRD_HANDLER, FIRST_HANDLER), events)
   }
@@ -245,7 +241,7 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
       play(TWO_CLICK_CHAIN) {
         onRoot().performTouchInput {
           down(BOX_CENTER)
-          moveTo(at(TOUCH_DOWN_ONLY))
+          moveTo(at(IN_FIRST_INSET))
           up()
         }
       }
@@ -259,7 +255,7 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
       play(TWO_CLICK_CHAIN) {
         onRoot().performTouchInput {
           down(BOX_CENTER)
-          moveTo(at(TOUCH_DOWN_ONLY))
+          moveTo(at(IN_FIRST_INSET))
           moveTo(BOX_CENTER)
           up()
         }
@@ -269,30 +265,11 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aFingerJustOutsideASmallInnerClickRunsTheOuterClick() {
-    val events =
-      listOf(WELL_OUTSIDE_SMALL_CLICK, JUST_OUTSIDE_SMALL_CLICK).map { x ->
-        tapAt(Offset(x, BOX_SIDE / 2), SMALL_INNER_CHAIN)
-      }
-
-    assertEquals(List(events.size) { hostActions(FIRST_HANDLER) }, events)
-  }
-
-  @Test
   fun aFingerJustInsideASmallInnerClickRunsIt() {
     val events = tapAt(Offset(JUST_INSIDE_SMALL_CLICK, BOX_SIDE / 2), SMALL_INNER_CHAIN)
 
     assertEquals(hostActions(SECOND_HANDLER), events)
   }
-
-  @Test
-  fun anAccessibilityClickRunsEveryClickInnermostFirst() =
-    playing(document(listOf(TWO_CLICK_CHAIN))) { events ->
-      onAllNodes(hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
-      settle()
-
-      assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER), events)
-    }
 
   @Test
   fun twoClicksAreOneClickableNodeLikeOneClick() {
@@ -455,20 +432,6 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
     mainClock.advanceTimeBy(RIPPLE_GROWTH_MILLIS)
   }
 
-  /** The red-weighted mean pixel of the box: the middle of a ripple drawn over black. */
-  private fun SkikoComposeUiTest.rippleCentre(): Offset {
-    val pixels = onRoot().captureToImage().toPixelMap()
-    var weight = 0f
-    var sum = Offset.Zero
-    for (x in 0 until BOX_SIDE.toInt()) for (y in 0 until BOX_SIDE.toInt()) {
-      val red = pixels[x, y].red
-      weight += red
-      sum += Offset(x * red, y * red)
-    }
-    assertTrue(weight > 0f, "a ripple is drawn")
-    return sum / weight
-  }
-
   private fun forEachHostedPress(check: (List<RcOperation>, Input) -> Unit) {
     for (chain in HOSTED_CHAINS) for (input in Input.entries) check(chain, input)
   }
@@ -525,13 +488,11 @@ class RcClickSideEffectsTest : RcClickChainTestBase() {
 
     /** `p40`: leaves a 20 px inner click, smaller than the 48 dp minimum touch target. */
     const val SMALL_CLICK_INSET = 40f
-    const val WELL_OUTSIDE_SMALL_CLICK = 30f
-    const val JUST_OUTSIDE_SMALL_CLICK = 39f
     const val JUST_INSIDE_SMALL_CLICK = 41f
 
     /** Inside the first of two [WIDE_INSET] paddings, then inside the second only. */
-    const val TOUCH_DOWN_ONLY = 5f
-    const val OUTER_CLICK_ONLY = 25f
+    const val IN_FIRST_INSET = 5f
+    const val IN_SECOND_INSET = 25f
 
     const val HOST_SIDE = 200
     const val TALL_SIDE = 600

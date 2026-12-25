@@ -432,14 +432,16 @@ class RcLayoutTreeTest {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val side = RcFloatWord.literal(4f)
     val padding = RcPaddingModifier(side, side, side, side)
+    val canvasAnimationId = 30
+    val actionId = 71
     val root =
       requireNotNull(
         treeOf(
           RcRootLayout(1),
           RcLayoutContent(2),
-          RcCanvasLayout(3, 30),
+          RcCanvasLayout(3, canvasAnimationId),
           RcClickModifier,
-          RcHostAction(71),
+          RcHostAction(actionId),
           end,
           padding,
           RcClickModifier,

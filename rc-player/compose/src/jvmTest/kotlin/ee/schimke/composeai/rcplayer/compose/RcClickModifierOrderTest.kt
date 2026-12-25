@@ -5,12 +5,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,7 +14,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.TouchInjectionScope
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -49,15 +44,15 @@ import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
- * A press runs only the innermost `CLICK` that holds it (ClickModifierOperation2.java:207-216), a
- * click without a point every one (ComponentModifiers.java:812-850); regions follow Compose padding
- * (§27).
+ * A press runs only the innermost `CLICK` that holds it, as Compose does and AndroidX's unified
+ * input path (ClickModifierOperation2.java:207-216). That path is off unless the header sets
+ * FEATURE_UNIFIED_POINTER_INPUT (CoreDocument.java:129 at 6640f95471fa); the legacy path runs every
+ * click, last first. A click without a point runs every one (ComponentModifiers.java:812-850);
+ * regions follow Compose padding (§27).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 class RcClickModifierOrderTest : RcClickChainTestBase() {
@@ -209,16 +204,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aFingerJustOutsideASmallInnerClickRunsTheOuterOne() {
-    val chain = listOf(click(FIRST_HANDLER), padding(SMALL_TARGET_INSET), click(SECOND_HANDLER))
-
-    for (press in listOf(FAR_OUTSIDE_SMALL_CLICK, JUST_OUTSIDE_SMALL_CLICK)) {
-      // Unlike Compose: enlarging the touch target is a setting, not a default.
-      assertEquals(hostActions(FIRST_HANDLER), tapAt(press, chain), "press=$press")
-    }
-  }
-
-  @Test
   fun aTapOnAMovedInnerClickOutsideTheOuterBoxRunsNothing() {
     val offset =
       listOf<RcOperation>(RcOffsetModifier(RcFloatWord.literal(OFFSET_X), RcFloatWord.literal(0f)))
@@ -359,6 +344,16 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
+  fun aFingerJustOutsideASmallInnerClickRunsTheOuterOne() {
+    val chain = listOf(click(FIRST_HANDLER), padding(SMALL_TARGET_INSET), click(SECOND_HANDLER))
+
+    for (press in OUTSIDE_SMALL_CLICK) {
+      // Unlike Compose, which by default enlarges a 20 px target to 48 dp.
+      assertEquals(hostActions(FIRST_HANDLER), tapAt(press, chain), "press=$press")
+    }
+  }
+
+  @Test
   fun anAccessibilityClickRunsEveryClickInnermostFirst() {
     val events =
       play(listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))) {
@@ -418,7 +413,7 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun anAccessibilityClickNeverRunsAnOuterDouble() {
+  fun anAccessibilityClickNeverRunsAnInnerDouble() {
     val events =
       play(listOf(click(FIRST_HANDLER), padding(), double(SECOND_HANDLER))) {
         onNode(hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
@@ -614,32 +609,6 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     assertEquals(Rect(OFFSET_X, 0f, OFFSET_X + BOX_SIDE, BOX_SIDE), facts.bounds)
   }
 
-  @Test
-  fun aPressOnARippleAndSeveralClicksPlaysOneHaptic() {
-    val haptics = mutableListOf<HapticFeedbackType>()
-    val recorder =
-      object : HapticFeedback {
-        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
-          haptics.add(hapticFeedbackType)
-        }
-      }
-    val chain =
-      listOf(listOf(RcRippleModifier), click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
-
-    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
-      setContent {
-        CompositionLocalProvider(LocalHapticFeedback provides recorder) {
-          RcComposePlayer(document(listOf(chain)))
-        }
-      }
-      waitForIdle()
-      tap(BOX_CENTER)
-      mainClock.advanceTimeBy(SETTLE_MILLIS)
-    }
-
-    assertEquals(1, haptics.size, "haptics performed: $haptics")
-  }
-
   /** What the semantics tree says about the clickable component of [chain]. */
   private fun clickNodeFacts(
     chain: List<List<RcOperation>>,
@@ -662,33 +631,11 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   private data class ClickNodeFacts(val clickActionNodes: Int, val role: Role?, val bounds: Rect)
 
-  private fun SkikoComposeUiTest.assertNoRipple() {
-    val pixels = onRoot().captureToImage().toPixelMap()
-    val lit =
-      (0 until pixels.height).sumOf { y ->
-        (0 until pixels.width).count { x -> pixels[x, y].red > 0f }
-      }
-    assertEquals(0, lit, "pixels lit by a ripple")
-  }
-
-  /** The wave has barely left its origin: the centre of what it has lit is where it started. */
   private fun SkikoComposeUiTest.assertRippleStartedAt(press: Offset) {
-    val pixels = onRoot().captureToImage().toPixelMap()
-    var litX = 0.0
-    var litY = 0.0
-    var lit = 0.0
-    for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
-      val light = pixels[x, y].red.toDouble()
-      litX += x * light
-      litY += y * light
-      lit += light
-    }
-    assertTrue(lit > 0.0, "no ripple drawn (press at $press)")
-    assertTrue(
-      abs(litX / lit - press.x) < RIPPLE_TOLERANCE_PX &&
-        abs(litY / lit - press.y) < RIPPLE_TOLERANCE_PX,
-      "the ripple started at (${litX / lit}, ${litY / lit}), not under the press at $press",
-    )
+    // The wave has barely left its origin: the centre of what it has lit is where it started.
+    val centre = rippleCentre()
+    assertEquals(press.x, centre.x, RIPPLE_TOLERANCE_PX, "the ripple started at $centre")
+    assertEquals(press.y, centre.y, RIPPLE_TOLERANCE_PX, "the ripple started at $centre")
   }
 
   /** A box carrying [chain] over a clickable box twice its size that sends [THIRD_HANDLER]. */
@@ -721,17 +668,14 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   private companion object {
     const val RIPPLE_FRAME_MILLIS = 48L
-    const val RIPPLE_TOLERANCE_PX = 2.0
+    const val RIPPLE_TOLERANCE_PX = 2f
     const val OFFSET_X = 20f
 
     /** Leaves a 20 px inner click, below Compose's 48 dp minimum touch target. */
     const val SMALL_TARGET_INSET = 40f
 
-    /** 30 px left of the small click's box: beyond the 14 px margin of its touch target. */
-    val FAR_OUTSIDE_SMALL_CLICK = Offset(x = 10f, y = BOX_SIDE / 2)
-
-    /** 10 px left of the small click's box: inside that margin. */
-    val JUST_OUTSIDE_SMALL_CLICK = Offset(x = 30f, y = BOX_SIDE / 2)
+    /** 30, 10 and 1 px left of the small click's box; its touch target reaches 14 px out. */
+    val OUTSIDE_SMALL_CLICK = listOf(10f, 30f, 39f).map { Offset(x = it, y = BOX_SIDE / 2) }
 
     const val CORNER_RADIUS = 40f
     const val CLIPPED_INSET = 5f
