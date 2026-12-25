@@ -3,8 +3,9 @@ import Testing
 
 @testable import RcCreation
 
-/// Which documents declare the AndroidX profile: AndroidX refuses `ColorTheme` (opcode 196) unless
-/// the header names it (Operations.java and RcProfiles.java at AndroidX 81a15b38f0c7).
+/// Which documents declare the AndroidX profile. `ColorTheme` (opcode 196) is not in AndroidX's
+/// baseline: it is read under the AndroidX or widgets profile (Operations.java at 81a15b38f0c7), and
+/// RcCreation declares the AndroidX one.
 @Suite struct RemoteColorProfileSpaceTests {
   /// `HeaderProperty.docProfiles` in AndroidX's Header.java (`DOC_PROFILES`).
   private static let docProfilesKey = 14
