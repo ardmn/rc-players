@@ -6,7 +6,7 @@ import Testing
   @Test func aFadedColorIsPassedStraightToAModifier() throws {
     let document = RemoteDocument(width: 100, height: 100) {
       RemoteVStack {
-        RemoteText("Note").foregroundStyle(.white.opacity(0.7))
+        RemoteText("Note").foregroundStyle(.white.opacity(0.7))  // lint-ok: any fraction
         RemoteText("Note").background(.blue.opacity(0.5))
       }
     }

@@ -30,8 +30,8 @@ private let blackRGB: UInt32 = 0x000000
 private let whiteRGB: UInt32 = 0xFFFFFF
 private let containerRGB: UInt32 = 0xFF0000
 /// The HIG's system blue and system red.
-private let higBlue = (light: UInt32(0x007AFF), dark: UInt32(0x0A84FF))
-private let higRed = (light: UInt32(0xFF3B30), dark: UInt32(0xFF453A))
+private let higBlue = (light: UInt32(0x007AFF), dark: UInt32(0x0A84FF))  // lint-ok: HIG values
+private let higRed = (light: UInt32(0xFF3B30), dark: UInt32(0xFF453A))  // lint-ok: HIG values
 
 /// What the host writes: an opaque colour, then one that is 128/255 opaque.
 private let hostWrites: [UInt32] = [0xFF12_3456, 0x8065_4321]
@@ -196,7 +196,7 @@ private struct VariableCell: Sendable, CustomTestStringConvertible {
 private enum ValueKind: CaseIterable, Sendable {
   case hex, halfOpaqueHex, components, white, clear
 
-  var value: RemoteColorValue {
+  var value: RemoteColorValue {  // lint-ok: a ValueKind's value
     switch self {
     case .hex: .hex(brandRGB)
     case .halfOpaqueHex: .hex(brandRGB, opacity: halfOpacity)

@@ -272,16 +272,20 @@ import Testing
     #expect(try drawnColors(try open(document)).contains(0xFF12_3456))
   }
 
+  /// An opaque tint.
+  private static let tintRGB: UInt32 = 0x123456
+  /// ``tintRGB`` under a bordered button's 15% fill: 0.15 of 255 is 0x26.
+  private static let tintedFill: UInt32 = 0x2612_3456
+
   @Test func aBorderedButtonIsFilledWithItsHostVariableTint() throws {
-    let accent = RemoteVariable("accent", default: RemoteColorValue.hex(0x123456))
+    let accent = RemoteVariable("accent", default: RemoteColorValue.hex(Self.tintRGB))
     let document = RemoteDocument(width: 390, height: 100) {
       RemoteButton("Go", action: .host("go"))
         .buttonStyle(.bordered)
         .tint(RemoteColor(accent))
     }
 
-    // The tint at 15%: 0.15 of an opaque 255 is 0x26.
-    #expect(try drawnColors(try open(document)).contains(0x2612_3456))
+    #expect(try drawnColors(try open(document)).contains(Self.tintedFill))
   }
 
   @Test func widgetFamiliesHaveTheirSizes() throws {

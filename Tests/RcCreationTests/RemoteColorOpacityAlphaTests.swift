@@ -5,6 +5,8 @@ import Testing
 @testable import RcNativePlayerCore
 
 private let halfOpaque = 0.5
+/// The alpha id is the upper half of an IDARGB `ColorExpression`'s mode word.
+private let alphaIDShift = 16
 
 /// The alpha a faded host colour's document computes. AndroidX's `ColorExpression` packs it into a
 /// byte without clamping, so the document itself keeps it in 0...1.
@@ -29,7 +31,7 @@ private let halfOpaque = 0.5
     let alphaID = try #require(
       operations.compactMap { operation -> Int32? in
         guard case .colorExpression(let color) = operation else { return nil }
-        return color.flagsAndMode >> 16
+        return color.flagsAndMode >> alphaIDShift
       }.first)
     let sourceID = try #require(
       operations.compactMap { operation -> Int32? in
