@@ -3765,7 +3765,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       label.stringValue = text.value
     }
     let size = fontSize(of: text, densityScale: densityScale)
-    let weight = NSFont.Weight(rawValue: min(max(CGFloat(text.weight - 400) / 500, -1), 1))
+    let weight = NSFont.Weight(
+      rawValue: NativeSystemFontWeight.rawValue(cssWeight: CGFloat(text.weight)))
     var font = NSFont.systemFont(ofSize: size, weight: weight)
     if let name = conformanceFontName ?? fontNames[text.familyID],
       let downloaded = NSFont(name: name, size: size)
