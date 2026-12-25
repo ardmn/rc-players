@@ -1,0 +1,726 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import AppKit
+  import RcCreation
+  import SwiftUI
+  import Testing
+
+  /// One rule per test, both sides written as a developer writes them. A container SwiftUI widens
+  /// to the row's leftover has a flex weight, without which it pushes its next sibling off.
+  @MainActor @Suite struct HStackAutomaticSpacingRuleTests {
+    private typealias Palette = SpacingPalette
+    private static let side = CGFloat(SpacingMember.side)
+    private static let retinaScale = 2
+
+    @available(macOS 13.0, *)
+    @Test func twoNeighboursAreSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aSpacerHasNoGapBesideIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+        Spacer().frame(height: Self.side).background(Palette.color(2))
+        Palette.square(3)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+          RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
+          Palette.remoteSquare(3)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2], [3]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aFlexibleMemberIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.color(1).frame(maxWidth: .infinity).frame(height: Self.side)
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteColor.hex(Palette.rgb(1)).frame(height: RemoteFloat(SpacingMember.side))
+            .flexWeight(1)
+          Palette.remoteSquare(2)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aNestedRowEndingInASpacerHasNoGapAfterIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        HStack {
+          Palette.square(0)
+          Spacer().frame(height: Self.side).background(Palette.color(1))
+        }
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          RemoteHStack {
+            Palette.remoteSquare(0)
+            RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(1)))
+          }
+          .flexWeight(1)
+          Palette.remoteSquare(2)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0, 1], [2]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aNestedRowStartingWithASpacerKeepsTheGapAfterIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        HStack {
+          Spacer().frame(height: Self.side).background(Palette.color(0))
+          Palette.square(1)
+        }
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          RemoteHStack {
+            RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(0)))
+            Palette.remoteSquare(1)
+          }
+          .flexWeight(1)
+          Palette.remoteSquare(2)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0, 1], [2]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aMemberLeftOutByIfFalseLeavesOneGap() throws {
+      let isPresent = false
+      let gaps = try SpacingPixels.swiftUIDistances {
+        if isPresent { Palette.square(0) }
+        Palette.square(1)
+        if isPresent { Palette.square(2) }
+        Palette.square(3)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          if isPresent { Palette.remoteSquare(0) }
+          Palette.remoteSquare(1)
+          if isPresent { Palette.remoteSquare(2) }
+          Palette.remoteSquare(3)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([1], [3]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aCustomViewBodyAndForEachSpaceTheirViewsAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        TwoSquares()
+        ForEach(2..<4, id: \.self) { Palette.square($0) }
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          TwoRemoteSquares()
+          RemoteForEach(2..<4) { Palette.remoteSquare($0) }
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2], [3]), gaps: gaps) == [])
+    }
+
+    /// SwiftUI's explicit spacing is the gap itself.
+    @available(macOS 13.0, *)
+    @Test func explicitZeroSpacingStaysZero() throws {
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack(spacing: 0) {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1]), gaps: [0]) == [])
+    }
+
+    /// The harness's proof on RcCreation paint: a row written with SwiftUI's gaps passes.
+    @available(macOS 13.0, *)
+    @Test func aRowWrittenWithSwiftUIsGapPassesTheComparison() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+        Palette.square(2)
+      }
+      let swiftUIGap = try #require(gaps.first)
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack(spacing: Double(swiftUIGap)) {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+          Palette.remoteSquare(2)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
+    }
+
+    @Test func aSoleMemberHasNoGap() throws {
+      let unspaced = try SpacingPixels.remoteDocument {
+        RemoteHStack(spacing: 0) { Palette.remoteSquare(0) }
+      }
+      let expected = try #require(unspaced.extent(of: [0]))
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack { Palette.remoteSquare(0) }
+      }
+
+      let actual = try #require(painted.extent(of: [0]))
+      #expect(actual == expected)
+    }
+
+    /// Space-between shares what the members leave of the width, with no gap added to it.
+    @Test func spaceBetweenSharesTheLeftoverWithNoGapAdded() throws {
+      let memberCount = 3
+      let leftover = CGFloat(SpacingPixels.width) - CGFloat(memberCount) * Self.side
+      let share = leftover / CGFloat(memberCount - 1)
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack(distribution: .spaceBetween) {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+          Palette.remoteSquare(2)
+        }
+        .frame(maxWidth: .infinity)
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2]), gaps: [share, share]) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func displayScaleTwoDoublesTheGapInPixels() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument(scale: Self.retinaScale) {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      let square = try #require(painted.extent(of: [0]))
+      #expect(square.maxX - square.minX == Self.side * CGFloat(Self.retinaScale))
+      let mismatches = painted.mismatches(
+        units: units([0], [1]), gaps: gaps, scale: CGFloat(Self.retinaScale))
+      #expect(mismatches == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aColumnWhoseFirstRowEndsInASpacerKeepsOnlyTheGapBeforeIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          HStack {
+            SwiftUIText(colour: 2)
+            Spacer().frame(height: Self.side).background(Palette.color(3))
+          }
+          SwiftUIText(colour: 4)
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            RemoteHStack {
+              RemoteSolidText(colour: 2)
+              RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(3)))
+            }
+            RemoteSolidText(colour: 4)
+          }
+          .flexWeight(1)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3, 4], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aColumnHoldingAnEmptyRowHasNoGapOnEitherSide() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          HStack {}
+          Palette.square(2)
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            RemoteHStack {}
+            Palette.remoteSquare(2)
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aZStackWithARowEndingInASpacerOnTopKeepsOnlyTheGapBeforeIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ZStack {
+          Palette.square(2)
+          HStack {
+            Palette.square(3)
+            Spacer().frame(height: Self.side).background(Palette.color(4))
+          }
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteZStack {
+            Palette.remoteSquare(2)
+            RemoteHStack {
+              Palette.remoteSquare(3)
+              RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(4)))
+            }
+          }
+          .flexWeight(1)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3, 4], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aColumnOfASquareAndASpacerIsSpacedOnBothSides() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          Palette.square(2)
+          Spacer().frame(width: Self.side).background(Palette.color(3))
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            Palette.remoteSquare(2)
+            RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(3)))
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aRowEndingInASpacerUnderARoundedBackgroundKeepsOnlyTheGapBeforeIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        HStack {
+          SwiftUIText(colour: 2)
+          Spacer().frame(height: Self.side).background(Palette.color(3))
+        }
+        .background(
+          Palette.color(4), in: RoundedRectangle(cornerRadius: SpacingMember.cornerRadius))
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteHStack {
+            RemoteSolidText(colour: 2)
+            RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(3)))
+          }
+          .background(
+            .hex(Palette.rgb(4)),
+            in: .roundedRectangle(cornerRadius: SpacingMember.cornerRadius)
+          )
+          .flexWeight(1)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3, 4], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func anEmptyHorizontalScrollViewIsSpacedOnBothSides() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ScrollView(.horizontal) {}
+          .frame(width: Self.side, height: Self.side).background(Palette.color(2))
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteScrollView(.horizontal) {}
+            .frame(width: RemoteFloat(SpacingMember.side), height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aHorizontalScrollViewHoldingASpacerIsSpacedOnBothSides() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ScrollView(.horizontal) { Spacer() }
+          .frame(width: Self.side, height: Self.side).background(Palette.color(2))
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteScrollView(.horizontal) { RemoteSpacer() }
+            .frame(width: RemoteFloat(SpacingMember.side), height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func anEmptyVerticalScrollViewIsSpacedOnBothSides() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ScrollView(.vertical) {}
+          .frame(width: Self.side, height: Self.side).background(Palette.color(2))
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteScrollView(.vertical) {}
+            .frame(width: RemoteFloat(SpacingMember.side), height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aVerticalScrollViewHoldingASpacerIsSpacedOnBothSides() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        ScrollView(.vertical) { Spacer() }
+          .frame(width: Self.side, height: Self.side).background(Palette.color(2))
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteScrollView(.vertical) { RemoteSpacer() }
+            .frame(width: RemoteFloat(SpacingMember.side), height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aButtonWithATextLabelIsSpacedOnBothSides() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Button(action: {}, label: { SwiftUIText(colour: 2) })
+          .buttonStyle(.plain)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteButton(action: .host(id: 1)) { RemoteSolidText(colour: 2) }
+            .buttonStyle(RemoteLabelOnly())
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aButtonWhoseLabelStartsAndEndsWithASpacerHasNoGapBesideIt() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Button(
+          action: {},
+          label: {
+            HStack {
+              Spacer().frame(height: Self.side).background(Palette.color(2))
+              SwiftUIText(colour: 3)
+              Spacer().frame(height: Self.side).background(Palette.color(4))
+            }
+          }
+        )
+        .buttonStyle(.plain)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteButton(action: .host(id: 1)) {
+            RemoteHStack {
+              RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(2)))
+              RemoteSolidText(colour: 3)
+              RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(4)))
+            }
+          }
+          .buttonStyle(RemoteLabelOnly())
+          .flexWeight(1)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3, 4], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func anIconBesideATitleAndAPlayTimeSubtitleIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          SwiftUIText(colour: 2)
+          SwiftUIText(colour: 3)
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            RemoteSolidText(colour: 2)
+            RemoteSolidText(colour: 3)
+              .visible(if: RemoteBool(RemoteVariable("subtitleShown", default: true)))
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func anAutomaticRowInAHorizontalScrollViewSpacesItsMembers() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteScrollView(.horizontal) {
+          RemoteHStack {
+            Palette.remoteSquare(0)
+            Palette.remoteSquare(1)
+          }
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1]), gaps: gaps) == [])
+    }
+
+    /// The specification's known limitation: the framed row's spacer edge stays at 0.
+    @available(macOS 13.0, *)
+    @Test func aFilledRowEndingInASpacerHasNoGapAfterIt() throws {
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          RemoteHStack {
+            RemoteSolidText(colour: 0)
+            RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(1)))
+          }
+          .frame(maxWidth: .infinity)
+          .flexWeight(1)
+          Palette.remoteSquare(2)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0, 1], [2]), gaps: [0]) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aCenterDistributedRowSpacesItsMembers() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack(distribution: .center) {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+        }
+        .frame(maxWidth: .infinity)
+      }
+
+      #expect(painted.mismatches(units: units([0], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aTrailingDistributedRowSpacesItsMembers() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack(distribution: .trailing) {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1)
+        }
+        .frame(maxWidth: .infinity)
+      }
+
+      #expect(painted.mismatches(units: units([0], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test func aModifierOnATwoViewBodyKeepsBothItsGaps() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        TwoSquares().frame(height: Self.side)
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          TwoRemoteSquares().frame(height: RemoteFloat(SpacingMember.side))
+          Palette.remoteSquare(2)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
+    }
+
+    /// A settings row as a client writes it: icon, title, `Spacer`, button.
+    @available(macOS 13.0, *)
+    @Test func aSettingsRowOfIconTitleSpacerAndButtonIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        SwiftUIText(colour: 1)
+        Spacer().frame(height: Self.side).background(Palette.color(2))
+        Button(action: {}, label: { SwiftUIText(colour: 3) })
+          .buttonStyle(.plain)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteSolidText(colour: 1)
+          RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+            .background(.hex(Palette.rgb(2)))
+          RemoteButton(action: .host(id: 1)) { RemoteSolidText(colour: 3) }
+            .buttonStyle(RemoteLabelOnly())
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [1], [2], [3]), gaps: gaps) == [])
+    }
+
+    private func units(_ colours: [Int]...) -> [SpacingUnit] {
+      colours.map { SpacingUnit(colours: $0) }
+    }
+  }
+
+  /// Text in its background's colour, so its box is solid.
+  private struct SwiftUIText: View {
+    let colour: Int
+
+    var body: some View {
+      Text(SpacingMember.word).foregroundColor(SpacingPalette.color(colour))
+        .background(SpacingPalette.color(colour))
+    }
+  }
+
+  private struct RemoteSolidText: RemoteView {
+    let colour: Int
+
+    var body: some RemoteView {
+      RemoteText(SpacingMember.word).foregroundStyle(.hex(SpacingPalette.rgb(colour)))
+        .background(.hex(SpacingPalette.rgb(colour)))
+    }
+  }
+
+  private struct TwoSquares: View {
+    var body: some View {
+      SpacingPalette.square(0)
+      SpacingPalette.square(1)
+    }
+  }
+
+  private struct TwoRemoteSquares: RemoteView {
+    var body: some RemoteView {
+      SpacingPalette.remoteSquare(0)
+      SpacingPalette.remoteSquare(1)
+    }
+  }
+#endif
