@@ -150,7 +150,7 @@
     struct Element: Equatable {
       let role: String
       let label: String
-      var value: String? = nil
+      var stateValue: String? = nil
       /// Whether a press on it reaches the host.
       let acts: Bool
     }
@@ -195,7 +195,7 @@
         return Element(
           role: element.accessibilityRole()?.rawValue ?? "",
           label: element.accessibilityLabel() ?? "",
-          value: element.accessibilityValue() as? String, acts: events.count > before)
+          stateValue: element.accessibilityValue() as? String, acts: events.count > before)
       }
     }
 

@@ -75,7 +75,7 @@
         $0.accessibilityValue("off").accessibilityRole(.toggle)
       }
 
-      #expect(found.aligned.map(\.value) == ["off"])
+      #expect(found.aligned.map(\.stateValue) == ["off"])
       #expect(found.unaligned.map(\.acts) == [true])
       #expect(found.aligned == found.unaligned)
     }
@@ -97,6 +97,80 @@
       #expect(found.aligned == [actingButton("Remove")])
     }
 
+    /// One cell: what describes the view and the tap, each before or after the frame.
+    struct SemanticsCell: CustomTestStringConvertible {
+      enum Side: CaseIterable { case before, after }
+      enum Described: CaseIterable { case label, value, role, children }
+
+      let described: Described
+      let describedSide: Side
+      let tapSide: Side
+
+      var testDescription: String { "\(described) \(describedSide), tap \(tapSide)" }
+
+      static let all = Described.allCases.flatMap { described in
+        Side.allCases.flatMap { describedSide in
+          Side.allCases.map { tapSide in
+            SemanticsCell(described: described, describedSide: describedSide, tapSide: tapSide)
+          }
+        }
+      }
+
+      @RemoteViewBuilder func describe(_ view: some RemoteView, on side: Side) -> some RemoteView {
+        if side == describedSide {
+          switch described {
+          case .label: view.accessibilityLabel("Close")
+          case .value: view.accessibilityValue("on")
+          case .role: view.accessibilityRole(.toggle)
+          case .children: view.accessibilityElement(children: .ignore)
+          }
+        } else {
+          view
+        }
+      }
+    }
+
+    /// SwiftUI's frame is layout only: on either side of it, one element acts and is described.
+    @Test(arguments: SemanticsCell.all)
+    func f7TheElementThatActsIsTheOneDescribed(cell: SemanticsCell) throws {
+      func elements(alignment: RemoteAlignment?) throws -> [LivePlayer.Element] {
+        let player = try LivePlayer {
+          RemoteZStack { sceneOf(cell, alignment: alignment) }
+        }
+        defer { player.close() }
+        return player.pressedElements()
+      }
+
+      let aligned = try elements(alignment: .trailing)
+      let plain = try elements(alignment: nil)
+
+      #expect(aligned.map(\.acts) == [true])
+      #expect(aligned.map(\.role) == plain.map(\.role))
+      #expect(aligned.map(\.stateValue) == plain.map(\.stateValue))
+      if cell.described == .label { #expect(aligned.allSatisfy { $0.label.hasPrefix("Close") }) }
+    }
+
+    @RemoteViewBuilder private func sceneOf(
+      _ cell: SemanticsCell, alignment: RemoteAlignment?
+    ) -> some RemoteView {
+      let text = cell.describe(RemoteText("X"), on: .before)
+      if cell.tapSide == .before {
+        cell.describe(framed(text.onTapGesture(.host(id: 1)), alignment), on: .after)
+      } else {
+        cell.describe(framed(text, alignment).onTapGesture(.host(id: 1)), on: .after)
+      }
+    }
+
+    @RemoteViewBuilder private func framed(
+      _ view: some RemoteView, _ alignment: RemoteAlignment?
+    ) -> some RemoteView {
+      if let alignment {
+        view.frame(width: 100, alignment: alignment)
+      } else {
+        view.frame(width: 100)
+      }
+    }
+
     /// What the view says before the frame, with the tap after it: one element, as with no box.
     @Test func f7AValueAndARoleBeforeATappedFrameAreTheActingElements() throws {
       let toggle = RemoteText("Sound").accessibilityValue("on").accessibilityRole(.toggle)
@@ -104,7 +178,7 @@
       let found = try elements(of: toggle) { $0.onTapGesture(.host(id: 1)) }
 
       #expect(found.aligned.map(\.acts) == [true])
-      #expect(found.aligned.map(\.value) == ["on"])
+      #expect(found.aligned.map(\.stateValue) == ["on"])
       #expect(found.aligned.map(\.role) == found.unaligned.map(\.role))
     }
 
