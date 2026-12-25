@@ -321,6 +321,50 @@
       #expect(found.contains { $0.label.hasPrefix("Row") && $0.events == [2] })
     }
 
+    @Test func f3ATapBetweenTwoBackgroundsActsOnTheInnerOne() throws {
+      let player = try LivePlayer {
+        child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1))
+          .background(Paint.red.remote)
+          .onTapGesture(.host(id: 2))
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map { Set($0.events) } == [[1, 2]])
+    }
+
+    /// AndroidX skips an invisible component (CoreDocumentAccessibility.java:252).
+    @Test(arguments: [false, true])
+    func f7AHiddenViewInATappedPaintedFrameIsNotRead(isDecidedByTheHost: Bool) throws {
+      let hidden = RemoteVariable<RemoteVisibility>("shown", default: .invisible)
+      let described = child.accessibilityLabel("Close").accessibilityValue("on")
+      let player = try LivePlayer {
+        RemoteZStack {
+          if isDecidedByTheHost {
+            tappedPaintedFrame(described.visibility(hidden))
+          } else {
+            tappedPaintedFrame(described.visibility(.invisible))
+          }
+        }
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.events) == [[1]])
+      #expect(found.map(\.label) == [""])
+      #expect(found.map(\.stateValue) == [nil])
+    }
+
+    private func tappedPaintedFrame(_ view: some RemoteView) -> some RemoteView {
+      view.frame(width: 100, height: 60, alignment: .trailing)
+        .background(Paint.blue.remote)
+        .onTapGesture(.host(id: 1))
+    }
+
     /// SwiftUI's default button takes a press anywhere in its label's frame.
     @Test func f3AButtonRunsOnTheEmptyPartOfItsLabelsFrame() throws {
       let receivers = try tapReceivers(at: Self.emptyPartOfTheFrame) {

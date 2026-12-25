@@ -29,6 +29,14 @@ enum RemoteComponentVisibility {
     }
   }
 
+  /// Whether a view with `modifier` may be invisible and still keep its place.
+  static func mayHide(_ modifier: RemoteModifierElement) -> Bool {
+    switch modifier {
+    case .visibility(.invisible), .visibilityVariable: true
+    default: false
+    }
+  }
+
   /// The variable's live visibility.
   static func value(of variable: RemoteVariable<RemoteVisibility>) -> RemoteInt {
     RemoteInt(node: .variable(name: variable.name, declaration: .visibility(variable.defaultValue)))
