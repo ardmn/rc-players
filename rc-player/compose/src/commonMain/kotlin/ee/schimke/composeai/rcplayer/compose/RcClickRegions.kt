@@ -9,7 +9,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
-import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -55,7 +55,7 @@ internal class RcPressedClick {
   /** The index of the click the press started in, until its pointer leaves that click's box. */
   private var index: Int? = null
 
-  /** From an up event until its click: a click from a key or a service has no point. */
+  /** From just before the `clickable` sees an up event until its click: others have no point. */
   private var releasing = false
 
   fun add(inner: RcInnerClickNode, index: Int) {
@@ -212,7 +212,10 @@ internal data class RcPressedClickElement(
   }
 }
 
-/** Observes the press and never consumes it: the component's one `clickable` makes the click. */
+/**
+ * Observes the press and never consumes it: the component's one `clickable`, written right before
+ * this, makes the click.
+ */
 internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
   Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
   /** The first pointer of the press, the only one that chooses a click. */
@@ -225,10 +228,17 @@ internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
 
   override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
     val pressed = clicks.pressed
-    if (pass == PointerEventPass.Final) pressed.endEvent()
-    if (pass != PointerEventPass.Initial) return
-
     val changes = pointerEvent.changes
+    when (pass) {
+      PointerEventPass.Initial -> followPress(changes)
+      // Inside the `clickable`, so just before it, once the components in this one are done.
+      PointerEventPass.Main -> pressed.beginEvent(isRelease = changes.all { it.changedToUp() })
+      PointerEventPass.Final -> pressed.endEvent()
+    }
+  }
+
+  private fun followPress(changes: List<PointerInputChange>) {
+    val pressed = clicks.pressed
     if (changes.all { it.changedToDownIgnoreConsumed() }) {
       val down = changes.first()
       pointer = down.id
@@ -249,7 +259,6 @@ internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
           )
         }
     }
-    pressed.beginEvent(isRelease = changes.all { it.changedToUpIgnoreConsumed() })
   }
 
   private fun leastTarget(): Size {

@@ -116,29 +116,16 @@ val RcClickSideEffectsTest by testSuite {
 
   for (flatten in listOf(false, true)) {
     test("a click the host makes from an action of a tap runs every click, flat=$flatten") {
-      val events = mutableListOf<RcPlayerEvent>()
-      runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
-        var clickWithoutPoint: (() -> Boolean)? = null
-        setContent {
-          CompositionLocalProvider(LocalRcFlattenLayout provides flatten) {
-            RcComposePlayer(
-              document = document(listOf(TWO_CLICK_CHAIN)),
-              onEvent = { event ->
-                events += event
-                if (events.size == 1) clickWithoutPoint?.invoke()
-              },
-            )
-          }
-        }
-        clickWithoutPoint =
-          onNode(hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick].action
-
-        tap(BOX_CENTER)
-        settle()
-      }
+      val events = eventsOfHostClickInsideTap(document(listOf(TWO_CLICK_CHAIN)), flatten)
 
       // The tap's own click, then the host's, innermost first.
       assertEquals(hostActions(SECOND_HANDLER, SECOND_HANDLER, FIRST_HANDLER), events)
+    }
+
+    test("a click the host makes on the parent of a tapped component runs all, flat=$flatten") {
+      val events = eventsOfHostClickInsideTap(CLICKED_CHILD_IN_TWO_CLICKS, flatten)
+
+      assertEquals(hostActions(THIRD_HANDLER, SECOND_HANDLER, FIRST_HANDLER), events)
     }
   }
 
@@ -491,6 +478,38 @@ private fun playing(
   }
 }
 
+/** Taps [BOX_CENTER]; from the first action the host clicks the outermost component. */
+private fun eventsOfHostClickInsideTap(
+  document: RcDocument,
+  flatten: Boolean,
+): List<RcPlayerEvent> {
+  val events = mutableListOf<RcPlayerEvent>()
+  runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+    var clickWithoutPoint: (() -> Boolean)? = null
+    setContent {
+      CompositionLocalProvider(
+        LocalRcFlattenLayout provides flatten,
+        LocalRcDeferLayoutAnimations provides flatten,
+      ) {
+        RcComposePlayer(
+          document = document,
+          onEvent = { event ->
+            events += event
+            if (events.size == 1) clickWithoutPoint?.invoke()
+          },
+        )
+      }
+    }
+    val outermost =
+      onAllNodes(hasClickAction()).fetchSemanticsNodes().maxBy { it.size.width * it.size.height }
+    clickWithoutPoint = outermost.config[SemanticsActions.OnClick].action
+
+    tap(BOX_CENTER)
+    settle()
+  }
+  return events
+}
+
 private fun SkikoComposeUiTest.settle() {
   mainClock.advanceTimeBy(SETTLE_MILLIS)
   waitForIdle()
@@ -617,6 +636,19 @@ private val RIPPLE: List<RcOperation> = listOf(RcRippleModifier)
 private val TWO_CLICK_CHAIN =
   listOf(click(FIRST_HANDLER), padding(WIDE_INSET), click(SECOND_HANDLER))
 private val TWO_CLICKS = TWO_CLICK_CHAIN.flatten()
+private val CLICKED_CHILD_IN_TWO_CLICKS =
+  documentOf(
+    listOf(RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP)) +
+      blackBox() +
+      TWO_CLICKS +
+      RcLayoutContent(CONTENT_ID) +
+      RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+      blackBox(BOX_SIDE - 2 * WIDE_INSET) +
+      click(THIRD_HANDLER) +
+      END +
+      END +
+      END,
+  )
 private val NAMED_HOSTED_CHAINS =
   listOf(
     "clicks together" to click(FIRST_HANDLER) + click(SECOND_HANDLER),

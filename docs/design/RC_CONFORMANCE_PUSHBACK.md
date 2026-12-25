@@ -691,13 +691,13 @@ Compose `clickable`s are: the innermost one holding the press. Unlike Compose, a
 past the outer one is not pressed outside it, and a press that leaves the outer one is cancelled; a
 small inner click gets no 48 dp touch target: a finger just outside it presses the outer click; a
 second finger never moves the press to a deeper click; and a touch-down before the first click takes
-its box, so a tap in the padding between them runs both. A component that also has a single, long or double
-click still runs every `CLICK`. AndroidX's unified input path runs one click too, but always the last
-one written, in the outer ring as well (`ClickModifierOperation2.java:207-212` accepts the press with
-no bounds check). That path is on only when the header sets `FEATURE_UNIFIED_POINTER_INPUT` (off by
-default, `CoreDocument.java:129`); the legacy path runs every click the press reaches, last first
-(both files at `6640f95471fa`). Every click also still runs in AOT output and in the Swift and GPUI
-players.
+its box, so a tap in the padding between them runs both. A component that also has a single, long or
+double click still runs every `CLICK`. AndroidX's unified input path runs one click too, but always
+the last one written, in the outer ring as well (`ClickModifierOperation2.java:207-212` accepts the
+press with no bounds check). That path is on only when the header sets
+`FEATURE_UNIFIED_POINTER_INPUT` (off by default, `CoreDocument.java:129`); the legacy path runs
+every click the press reaches, last first (both files at `6640f95471fa`). Every click also still
+runs in AOT output and in the Swift and GPUI players.
 
 The Lean-model oracles assume Compose's order. That makes CMP pass `lean_hit_test_modifiers`
 (200/200, from 185: its `p2` probes press the padding in front of `padding -> onClick -> offset` and
