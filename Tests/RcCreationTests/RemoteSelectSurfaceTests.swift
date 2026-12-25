@@ -258,10 +258,10 @@ import Testing
     #expect(shown == holds.map { $0 ? Self.yesText : Self.noText })
   }
 
-  /// A host 2 is outside the Bool contract. `select` reads it as true; `RemoteIf` indexes its two
-  /// states with the raw 2 and shows the first (`else`); `visible(if:)` writes it as the
+  /// A host 2 is outside the Bool contract. `select` reads it as true; the native player clamps the
+  /// raw 2 to the last state of `RemoteIf` and `RemoteSwitch`; `visible(if:)` writes it as the
   /// visibility, where 2 is invisible.
-  @Test func aHostTwoShowsTrueInSelectElseInRemoteIfAndInvisibleInVisibleIf() throws {
+  @Test func aHostTwoShowsTrueInSelectRemoteIfAndSwitchAndInvisibleInVisibleIf() throws {
     let outOfContractHostInt = 2
     let session = try open(ConditionReadersView(condition: host.a))
 
@@ -269,12 +269,8 @@ import Testing
 
     #expect(
       try session.seenTexts() == [
-        ConditionReaders.ifNotText, ConditionReaders.switchNotText, ConditionReaders.selectText,
+        ConditionReaders.ifText, ConditionReaders.switchText, ConditionReaders.selectText,
       ])
-    #expect(
-      try session.shownTexts() == [
-        ConditionReaders.ifNotText, ConditionReaders.switchNotText, ConditionReaders.visibleText,
-        ConditionReaders.selectText,
-      ])
+    #expect(try session.shownTexts() == ConditionReaders.shownWhenTrue)
   }
 }
