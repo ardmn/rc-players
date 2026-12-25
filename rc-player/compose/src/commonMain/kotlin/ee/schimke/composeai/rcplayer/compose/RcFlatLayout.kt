@@ -576,8 +576,9 @@ internal fun RcFlatContainer(
     // are measured: they place their texts' nodes by it.
     val inTargets = HashMap<Int, androidx.compose.ui.unit.IntRect>()
     out.targets.forEach { target ->
-      pressedClicks[target.componentId]?.flatInsets =
-        out.innerClicks[target.componentId].orEmpty().map(target::insetOf)
+      pressedClicks[target.componentId]?.placeFlat(
+        insets = out.innerClicks[target.componentId].orEmpty().map(target::insetOf),
+      )
       ownedTexts[target.componentId]
         ?.takeIf { it.size > 1 }
         ?.forEach { text ->

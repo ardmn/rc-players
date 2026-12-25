@@ -41,25 +41,66 @@ internal fun List<RcClickActionBlock>.clicksWithoutPoint(): List<RcClickActionBl
   if (all { it.type == RcClickActionType.CLICK }) asReversed()
   else filter { it.type == RcClickActionType.CLICK || it.type == RcClickActionType.SINGLE }
 
-/** Which of a component's nested clicks a press is in, told by the box each is written around. */
+/**
+ * Which of a component's nested clicks a press is in, told by the box each is written around. Only
+ * the events of the press and the layout of the clicks change it.
+ */
 internal class RcPressedClick {
   /** The clicks written inside the first one, by their index among the clicks. */
-  val innerClicks = HashMap<Int, RcInnerClickNode>()
+  private val innerClicks = HashMap<Int, RcInnerClickNode>()
 
   /** The insets of the inner clicks in the flat layout, which knows them only once it measures. */
-  var flatInsets: List<IntRect> = emptyList()
+  private var flatInsets: List<IntRect> = emptyList()
 
   /** The index of the click the press started in, until its pointer leaves that click's box. */
-  var index: Int? = null
+  private var index: Int? = null
 
   /** Only while an up event is dispatched: a click from a key or a service has no point. */
-  var releasing = false
+  private var releasing = false
+
+  fun add(inner: RcInnerClickNode, index: Int) {
+    innerClicks[index] = inner
+  }
+
+  /** Only its own entry: another click may have taken the index already. */
+  fun remove(inner: RcInnerClickNode, index: Int) {
+    if (innerClicks[index] === inner) innerClicks.remove(index)
+  }
+
+  fun placeFlat(insets: List<IntRect>) {
+    flatInsets = insets
+  }
+
+  fun flatInset(index: Int): IntRect = flatInsets.getOrElse(index - 1) { IntRect.Zero }
+
+  /** Starts a press at [position] in the innermost of [clickCount] clicks under it. */
+  fun start(position: Offset, clickCount: Int, clickable: LayoutCoordinates) {
+    index = (0 until clickCount).last { holds(it, position, clickable) }
+  }
+
+  /** Ends the press when its pointer has left the click it started in, even if it comes back. */
+  fun move(change: PointerInputChange, clickable: LayoutCoordinates, leastTarget: Size) {
+    if (index?.let { keeps(it, change, clickable, leastTarget) } == false) index = null
+  }
+
+  /** A click that is gone loses its press, even if one comes back at its place. */
+  fun changeClickCount(clickCount: Int) {
+    if (index?.let { it >= clickCount } == true) index = null
+  }
+
+  fun beginEvent(isRelease: Boolean) {
+    releasing = isRelease
+  }
+
+  fun endEvent() {
+    releasing = false
+  }
 
   /**
    * Whether the click at [index] is under [position], in the space of the [clickable]. All of the
    * `clickable` is the first click's, as it is the only click's of a component with one.
    */
-  fun holds(index: Int, position: Offset, clickable: LayoutCoordinates): Boolean {
+  private fun holds(index: Int, position: Offset, clickable: LayoutCoordinates): Boolean {
     if (index == 0) return true
     val inner = innerClicks[index] ?: return false
     // A press the touch target takes from outside belongs to the nearest edge.
@@ -77,7 +118,7 @@ internal class RcPressedClick {
    * Whether the pointer of [change] is still in the click at [index], by the rule that cancels a
    * `clickable` of that box. A box smaller than [leastTarget] reaches past its edges for a finger.
    */
-  fun keeps(
+  private fun keeps(
     index: Int,
     change: PointerInputChange,
     clickable: LayoutCoordinates,
@@ -106,22 +147,16 @@ internal class RcPressedClick {
 
 /**
  * Marks where the click at [index] is in the chain, its box [inset] from what is laid out there, or
- * by its [RcPressedClick.flatInsets] when null.
+ * by [RcPressedClick.flatInset] when null.
  */
 internal data class RcInnerClickElement(
   val index: Int,
   val inset: IntRect?,
   val pressed: RcPressedClick,
 ) : ModifierNodeElement<RcInnerClickNode>() {
-  override fun create(): RcInnerClickNode = RcInnerClickNode(index, inset, pressed)
+  override fun create(): RcInnerClickNode = RcInnerClickNode(this)
 
-  override fun update(node: RcInnerClickNode) {
-    node.leave()
-    node.index = index
-    node.inset = inset
-    node.pressed = pressed
-    node.enter()
-  }
+  override fun update(node: RcInnerClickNode) = node.replace(this)
 
   override fun InspectorInfo.inspectableProperties() {
     name = "androidXInnerClick"
@@ -129,26 +164,18 @@ internal data class RcInnerClickElement(
 }
 
 /** The box of one inner click, for [RcPressedClick]; it lays nothing out. */
-internal class RcInnerClickNode(
-  var index: Int,
-  var inset: IntRect?,
-  var pressed: RcPressedClick,
-) : Modifier.Node() {
-  override fun onAttach() = enter()
+internal class RcInnerClickNode(private var click: RcInnerClickElement) : Modifier.Node() {
+  override fun onAttach() = click.pressed.add(this, click.index)
 
-  override fun onDetach() = leave()
+  override fun onDetach() = click.pressed.remove(this, click.index)
 
-  fun enter() {
-    pressed.innerClicks[index] = this
+  fun replace(next: RcInnerClickElement) {
+    click.pressed.remove(this, click.index)
+    click = next
+    next.pressed.add(this, next.index)
   }
 
-  /** Only its own entry: another click may have taken the index already. */
-  fun leave() {
-    if (pressed.innerClicks[index] === this) pressed.innerClicks.remove(index)
-  }
-
-  private fun placedInset(): IntRect =
-    inset ?: pressed.flatInsets.getOrElse(index - 1) { IntRect.Zero }
+  private fun placedInset(): IntRect = click.inset ?: click.pressed.flatInset(click.index)
 
   fun boxSize(): IntSize {
     val laidOut = requireLayoutCoordinates().size
@@ -170,14 +197,9 @@ internal data class RcPressedClickElement(
   val clickCount: Int,
   val pressed: RcPressedClick,
 ) : ModifierNodeElement<RcPressedClickNode>() {
-  override fun create(): RcPressedClickNode = RcPressedClickNode(clickCount, pressed)
+  override fun create(): RcPressedClickNode = RcPressedClickNode(this)
 
-  override fun update(node: RcPressedClickNode) {
-    node.clickCount = clickCount
-    node.pressed = pressed
-    // A click that is gone loses its press, even if one comes back at its place.
-    if (pressed.index?.let { it >= clickCount } == true) pressed.index = null
-  }
+  override fun update(node: RcPressedClickNode) = node.replace(this)
 
   override fun InspectorInfo.inspectableProperties() {
     name = "androidXPressedClick"
@@ -185,45 +207,48 @@ internal data class RcPressedClickElement(
 }
 
 /** Observes the press and never consumes it: the component's one `clickable` makes the click. */
-internal class RcPressedClickNode(
-  var clickCount: Int,
-  var pressed: RcPressedClick,
-) : Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
+internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
+  Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
   /** The first pointer of the press, the only one that chooses a click. */
   private var pointer: PointerId? = null
 
+  fun replace(next: RcPressedClickElement) {
+    clicks = next
+    next.pressed.changeClickCount(next.clickCount)
+  }
+
   override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
-    if (pass == PointerEventPass.Final) pressed.releasing = false
+    val pressed = clicks.pressed
+    if (pass == PointerEventPass.Final) pressed.endEvent()
     if (pass != PointerEventPass.Initial) return
 
     val changes = pointerEvent.changes
     if (changes.all { it.changedToDownIgnoreConsumed() }) {
       val down = changes.first()
       pointer = down.id
-      pressed.index =
-        (0 until clickCount).last {
-          pressed.holds(it, down.position, clickable = requireLayoutCoordinates())
-        }
+      pressed.start(
+        position = down.position,
+        clickCount = clicks.clickCount,
+        clickable = requireLayoutCoordinates(),
+      )
     } else {
       // Only when the finger moves: the box may move from under one that rests.
-      val moved = changes.firstOrNull {
-        it.id == pointer && it.pressed && it.positionChangedIgnoreConsumed()
-      }
-      if (moved != null && pressed.index?.let { keeps(it, moved) } == false) {
-        pressed.index = null
-      }
+      changes
+        .firstOrNull { it.id == pointer && it.pressed && it.positionChangedIgnoreConsumed() }
+        ?.let {
+          pressed.move(
+            change = it,
+            clickable = requireLayoutCoordinates(),
+            leastTarget = leastTarget(),
+          )
+        }
     }
-    pressed.releasing = changes.all { it.changedToUpIgnoreConsumed() }
+    pressed.beginEvent(isRelease = changes.all { it.changedToUpIgnoreConsumed() })
   }
 
-  private fun keeps(index: Int, change: PointerInputChange): Boolean {
+  private fun leastTarget(): Size {
     val leastTarget = currentValueOf(LocalViewConfiguration).minimumTouchTargetSize
-    return pressed.keeps(
-      index = index,
-      change = change,
-      clickable = requireLayoutCoordinates(),
-      leastTarget = with(requireDensity()) { leastTarget.toSize() },
-    )
+    return with(requireDensity()) { leastTarget.toSize() }
   }
 
   // Nothing to reset: the next down chooses again.
