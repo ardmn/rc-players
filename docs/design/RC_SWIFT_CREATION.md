@@ -150,7 +150,8 @@ name.
   behind the content and content that overflows still shows. It is written as AndroidX's
   `drawWithContent`: a box whose modifiers are only the `DrawContentOperation` marker, drawing a
   `DrawRoundRect` over its size bound from `LayoutContent`, then `DrawContent`. Modifiers outside
-  the background go on a box around it, so nothing moves or shrinks what the background covers.
+  the background go on a box around it, so nothing moves or shrinks what the background covers. A `border` applied
+  straight after the background is written on the content instead, so it paints over the background.
 
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
