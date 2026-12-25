@@ -28,21 +28,15 @@ public struct RemoteRoundedRectangle: RemoteShape, Hashable {
   /// them a capsule's.
   public var cornerRadius: Double
 
-  /// A longer radius is written as the shorter of it and half the side, as the players refuse
-  /// 1 000 000 pixels (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
-  static let longestPlainRadius = 1e3
-  /// Longer than any view, for an infinite radius to be written as.
-  static let longerThanAnyView = 1e9
-
   public init(cornerRadius: Double) { self.cornerRadius = cornerRadius }
 
   public func outline(in rect: RemoteRect) -> RemoteDrawShape {
-    if cornerRadius > Self.longestPlainRadius {
+    if Float(cornerRadius) == .infinity {
+      RemoteCapsule().outline(in: rect)
+    } else if cornerRadius > 0 {
+      // AppKit draws a longer radius as an ellipse, and the players refuse one of 1 000 000 pixels.
       RemoteDrawShape(
-        kind: .roundedRect(
-          rect,
-          cornerRadius: .min(
-            rect.halfShortSide, RemoteFloat(min(cornerRadius, Self.longerThanAnyView)))))
+        kind: .roundedRect(rect, cornerRadius: .min(rect.halfShortSide, RemoteFloat(cornerRadius))))
     } else {
       // `max` keeps a NaN in this order, for the encoder to refuse.
       .roundedRect(rect, cornerRadius: max(cornerRadius, 0))

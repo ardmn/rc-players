@@ -129,7 +129,7 @@ What differs from SwiftUI's shapes today:
 - A circle or a capsule without a frame on an axis takes all the space offered on that axis. A
   circle centres itself in it, where SwiftUI's takes a square.
 - On a scroll view's axis, no shape is drawn without a frame.
-- A filled or background rounded rectangle whose radius is over half its shorter side has
+- A background rounded rectangle whose radius is over half its shorter side has
   elliptical corners on the AppKit player.
 - `background(_:in:)` takes no capsule or circle yet.
 

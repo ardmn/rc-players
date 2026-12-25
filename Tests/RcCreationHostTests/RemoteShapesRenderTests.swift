@@ -62,7 +62,7 @@
       Self.expectSame(ours, expected, .blue)
     }
 
-    /// N2: the player clamps each corner axis alone, so a large radius draws an ellipse.
+    /// The player clamps each corner axis alone, which would draw an ellipse.
     @available(macOS 14, *)
     @Test func aRadiusOverHalfTheShortSideRoundsAsSwiftUIsDoes() throws {
       let expected = try swiftUIShapePicture {
@@ -75,9 +75,7 @@
       }
 
       Self.expectSameBox(ours, expected, .red)
-      withKnownIssue("N2: the AppKit player draws an ellipse") {
-        Self.expectSameArea(ours, expected, .red)
-      }
+      Self.expectSameArea(ours, expected, .red)
     }
 
     /// N1: the player ignores padding on a filling canvas.

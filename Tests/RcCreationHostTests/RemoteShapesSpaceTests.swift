@@ -71,10 +71,7 @@
             scene.knownIssue == nil ? "everything" : "colours and marker", default: 0] += 1
         }
         if let knownIssue = scene.knownIssue {
-          // A thin elliptical end moves a pixel at some sizes only.
-          withKnownIssue(
-            "\(knownIssue): \(scene)", isIntermittent: knownIssue == Scene.thinEndIssue
-          ) {
+          withKnownIssue("\(knownIssue): \(scene)") {
             #expect(excusable.isEmpty, "\(excusable)")
           }
         }
@@ -238,8 +235,6 @@
       private static let parentPadding = 5.0
       private static let rowSpacing = 8.0
       private static let markerSide = 10.0
-      private static let thinSide = 1.0
-      static let thinEndIssue = "N2, an elliptical end fades out on a one point side"
       private static let foreground = ShapePaint.red
       private static let lightValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
       /// Drawn only if a light scene took the dark colour.
@@ -330,26 +325,10 @@
         }
       }
 
-      /// An elliptical end on a side this short fades out, shrinking the box but little area.
-      private var isEllipticalEndThin: Bool {
-        let shortSide = min(area.width, area.height)
-        return area.width != area.height && shortSide <= Self.thinSide && points > shortSide / 2
-      }
-
-      /// The square points a player loses by rounding each corner axis alone.
-      private var ellipticalCornerExcess: Double {
-        let half = min(area.width, area.height) / 2
-        let horizontal = min(points, area.width / 2)
-        let vertical = min(points, area.height / 2)
-        return (4 - Double.pi) * (horizontal * vertical - min(points, half) * min(points, half))
-      }
-
       var knownIssue: String? {
         if padding > 0 { return "N1, padding on a filling canvas" }
         if parent == .row && width == nil { return "a stack does not share its length" }
         if isCircleCentredInTheOffer { return "a circle takes the whole offer, not a square" }
-        if isEllipticalCornerSeen { return "N2, a large radius draws an ellipse" }
-        if shape == .roundedRectangle && isEllipticalEndThin { return Self.thinEndIssue }
         return nil
       }
 
@@ -359,21 +338,11 @@
         if padding > 0 { excused.formUnion([.position, .size, .area]) }
         if parent == .row && width == nil { excused.formUnion([.position, .size, .area]) }
         if isCircleCentredInTheOffer { excused.insert(.position) }
-        if isEllipticalCornerSeen { excused.insert(.area) }
-        if isEllipticalEndThin && shape == .roundedRectangle {
-          excused.formUnion([.position, .size])
-        }
         return excused
       }
 
       /// A known issue may move the row's marker, never resize it.
       var excusedOfTheMarker: Set<Quantity> { markerMove == nil ? [] : [.position] }
-
-      private var isEllipticalCornerSeen: Bool {
-        let tolerance = RemoteShapesSpaceTests.areaTolerance(
-          area, isEdgeInsideAPixel: isEdgeInsideAPixel, scale: scale)
-        return shape == .roundedRectangle && ellipticalCornerExcess > tolerance
-      }
 
       /// A shape that takes a row's whole width leaves its marker no room on the stage.
       var canPushTheMarkerOut: Bool { parent == .row && width == nil }

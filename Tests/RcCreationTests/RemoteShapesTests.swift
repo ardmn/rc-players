@@ -62,11 +62,11 @@ import Testing
           0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.halfShort,
           RemoteShapesTests.halfShort,
         ]
-      // Written unchanged: the player clamps it.
+      // Half the short side is the most a corner takes.
       case .rounded100:
         [
-          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.hugeRadius,
-          RemoteShapesTests.hugeRadius,
+          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.halfShort,
+          RemoteShapesTests.halfShort,
         ]
       }
     }
@@ -205,9 +205,10 @@ import Testing
   /// A fill's corners are its radius, or half the side where that is shorter, at any size and scale.
   @Test(arguments: [
     (side: 30_000.0, radius: 12_000.0, scale: 0.1), (side: 60, radius: 9999, scale: 101),
-    (side: 60, radius: 1001, scale: 1), (side: 4000, radius: 1001, scale: 1),
+    (side: 10, radius: 1000, scale: 1001), (side: 60, radius: 8, scale: 1),
+    (side: 60, radius: 31, scale: 1),
   ])
-  func aFillsLongRadiusIsAtMostHalfTheSide(side: Double, radius: Double, scale: Double) throws {
+  func aFillsRadiusIsAtMostHalfTheSide(side: Double, radius: Double, scale: Double) throws {
     let document = RemoteDocument(width: side, height: side, displayScale: scale) {
       RemoteRoundedRectangle(cornerRadius: radius).fill(Self.red)
     }
