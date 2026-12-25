@@ -1,3 +1,9 @@
+@file:OptIn(
+  ExperimentalTestApi::class,
+  ExperimentalRcPlayerApi::class,
+  ExperimentalComposeUiApi::class,
+)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.ScrollState
@@ -38,6 +44,7 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_CENTER
 import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_SIDE
 import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.END
@@ -84,31 +91,30 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
  * What several CLICK modifiers on one component keep, and which of their actions each input runs.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
-class RcClickSideEffectsTest {
+val RcClickSideEffectsTest by testSuite {
+  for ((name, chain) in NAMED_HOSTED_CHAINS) {
+    for (input in Input.entries) {
+      test("pressing a tall component leaves the host scroll where it is, $name, $input") {
+        val host = ScrollState(initial = 0)
 
-  @Test
-  fun pressingATallComponentLeavesTheHostScrollWhereItIs() = forEachHostedPress { chain, input ->
-    val host = ScrollState(initial = 0)
+        playing(tallDocument(chain), host = scrollingHost(host)) {
+          input.press(this)
+          settle()
 
-    playing(tallDocument(chain), host = scrollingHost(host)) {
-      input.press(this)
-      settle()
-
-      assertEquals(0, host.value, "$input $chain")
+          assertEquals(0, host.value, "$input $chain")
+        }
+      }
     }
   }
 
-  @Test
-  fun aMouseClickFocusesTheComponent() {
-    for (chain in HOSTED_CHAINS) {
+  for ((name, chain) in NAMED_HOSTED_CHAINS) {
+    test("a mouse click focuses the component, $name") {
       playing(tallDocument(chain), host = scrollingHost(ScrollState(initial = 0))) {
         Input.MOUSE.press(this)
         settle()
@@ -119,24 +125,21 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aPressOnATallComponentRunsOneAction() {
-    val actionCounts = mutableListOf<Int>()
-    forEachHostedPress { chain, input ->
-      playing(tallDocument(chain), host = scrollingHost(ScrollState(initial = 0))) { events ->
-        input.press(this)
-        settle()
+  for ((name, chain) in NAMED_HOSTED_CHAINS) {
+    for (input in Input.entries) {
+      test("a press on a tall component runs one action, $name, $input") {
+        playing(tallDocument(chain), host = scrollingHost(ScrollState(initial = 0))) { events ->
+          input.press(this)
+          settle()
 
-        actionCounts += events.size
+          assertEquals(1, events.size, "$input $chain")
+        }
       }
     }
-
-    assertEquals(List(HOSTED_CHAINS.size * Input.entries.size) { 1 }, actionCounts)
   }
 
-  @Test
-  fun aFingerDragScrollsTheHostPastTheTouchSlop() {
-    for (chain in HOSTED_CHAINS) {
+  for ((name, chain) in NAMED_HOSTED_CHAINS) {
+    test("a finger drag scrolls the host past the touch slop, $name") {
       val host = ScrollState(initial = 0)
 
       playing(tallDocument(chain), host = scrollingHost(host)) {
@@ -147,9 +150,8 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aFingerDragRunsNoAction() {
-    for (chain in HOSTED_CHAINS) {
+  for ((name, chain) in NAMED_HOSTED_CHAINS) {
+    test("a finger drag runs no action, $name") {
       playing(tallDocument(chain), host = scrollingHost(ScrollState(initial = 0))) { events ->
         dragUp()
 
@@ -158,17 +160,16 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aMouseClickInTheInnerClickRunsOnlyThatClick() =
+  test("a mouse click in the inner click runs only that click") {
     playing(document(listOf(TWO_CLICK_CHAIN))) { events ->
       onRoot().performMouseInput { click(BOX_CENTER) }
       settle()
 
       assertEquals(hostActions(SECOND_HANDLER), events)
     }
+  }
 
-  @Test
-  fun enterAfterAMouseClickRunsEveryClickInnermostFirst() =
+  test("enter after a mouse click runs every click innermost first") {
     playing(document(listOf(TWO_CLICK_CHAIN))) { events ->
       onRoot().performMouseInput { click(BOX_CENTER) }
       settle()
@@ -177,27 +178,27 @@ class RcClickSideEffectsTest {
 
       assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER), events.drop(eventsOfTheClick))
     }
+  }
 
-  @Test
-  fun aComponentWithTwoClicksIsOneFocusStop() =
+  test("a component with two clicks is one focus stop") {
     playing(document(listOf(TWO_CLICK_CHAIN))) {
       pressOnKeyboard(Key.Tab)
 
       onAllNodes(isFocusable()).assertCountEquals(1)
       onAllNodes(isFocused()).assertCountEquals(1)
     }
+  }
 
-  @Test
-  fun tabThenEnterRunsEveryClickInnermostFirst() =
+  test("tab then enter runs every click innermost first") {
     playing(document(listOf(TWO_CLICK_CHAIN))) { events ->
       pressOnKeyboard(Key.Tab)
       pressOnKeyboard(Key.Enter)
 
       assertEquals(hostActions(SECOND_HANDLER, FIRST_HANDLER), events)
     }
+  }
 
-  @Test
-  fun theRippleOfAScrolledComponentStartsAtThePress() {
+  test("the ripple of a scrolled component starts at the press") {
     play(listOf(SCROLLED_CHAIN), manualClock = true) {
       scrollContentAndPress(press = OFF_CENTRE_PRESS)
 
@@ -210,8 +211,7 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aPressOnAScrolledComponentRunsOnlyTheInnerClick() {
+  test("a press on a scrolled component runs only the inner click") {
     val events =
       play(listOf(SCROLLED_CHAIN), manualClock = true) {
         scrollContentAndPress()
@@ -221,9 +221,8 @@ class RcClickSideEffectsTest {
     assertEquals(hostActions(SECOND_HANDLER), events)
   }
 
-  @Test
-  fun aTapInsideOrOutsideTheInnerClickGivesOneHaptic() {
-    for (press in listOf(BOX_CENTER, at(IN_FIRST_INSET))) {
+  for ((place, press) in listOf("inside" to BOX_CENTER, "outside" to at(IN_FIRST_INSET))) {
+    test("a tap inside or outside the inner click gives one haptic, $place") {
       val haptics = mutableListOf<HapticFeedbackType>()
       val recorder =
         object : HapticFeedback {
@@ -246,29 +245,25 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aTapOutsideEveryClickBoxRunsTheTouchDownAndTheOuterClick() {
+  test("a tap outside every click box runs the touch down and the outer click") {
     val events = tapAt(at(IN_FIRST_INSET), TOUCH_DOWN_CHAIN)
 
     assertEquals(hostActions(THIRD_HANDLER, FIRST_HANDLER), events)
   }
 
-  @Test
-  fun aTapBetweenTheClicksRunsTheTouchDownAndTheOuterClick() {
+  test("a tap between the clicks runs the touch down and the outer click") {
     val events = tapAt(at(IN_SECOND_INSET), TOUCH_DOWN_CHAIN)
 
     assertEquals(hostActions(THIRD_HANDLER, FIRST_HANDLER), events)
   }
 
-  @Test
-  fun aTapInTheInnerClickRunsTheTouchDownAndTheInnerClick() {
+  test("a tap in the inner click runs the touch down and the inner click") {
     val events = tapAt(BOX_CENTER, TOUCH_DOWN_CHAIN)
 
     assertEquals(hostActions(THIRD_HANDLER, SECOND_HANDLER), events)
   }
 
-  @Test
-  fun aPressThatLeavesTheInnerClickRunsNothing() {
+  test("a press that leaves the inner click runs nothing") {
     val events =
       play(TWO_CLICK_CHAIN) {
         onRoot().performTouchInput {
@@ -281,8 +276,7 @@ class RcClickSideEffectsTest {
     assertEquals(hostActions(), events)
   }
 
-  @Test
-  fun aPressThatLeavesTheInnerClickAndReturnsRunsNothing() {
+  test("a press that leaves the inner click and returns runs nothing") {
     val events =
       play(TWO_CLICK_CHAIN) {
         onRoot().performTouchInput {
@@ -296,16 +290,14 @@ class RcClickSideEffectsTest {
     assertEquals(hostActions(), events)
   }
 
-  @Test
-  fun aFingerJustInsideASmallInnerClickRunsIt() {
+  test("a finger just inside a small inner click runs it") {
     val events = tapAt(Offset(JUST_INSIDE_SMALL_CLICK, BOX_SIDE / 2), SMALL_INNER_CHAIN)
 
     assertEquals(hostActions(SECOND_HANDLER), events)
   }
 
-  @Test
-  fun twoClicksAreOneClickableNodeLikeOneClick() {
-    for (chain in listOf(click(FIRST_HANDLER), TWO_CLICKS)) {
+  for ((name, chain) in listOf("one click" to click(FIRST_HANDLER), "two clicks" to TWO_CLICKS)) {
+    test("two clicks are one clickable node like one click, $name") {
       playing(document(listOf(listOf(chain)))) {
         val nodes =
           onAllNodes(hasClickAction()).fetchSemanticsNodes().map {
@@ -317,8 +309,7 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aPressHeldWhileTheDocumentIsReplacedRunsItsClicksNewAction() {
+  test("a press held while the document is replaced runs its clicks new action") {
     var shown by mutableStateOf(document(listOf(TWO_CLICK_CHAIN)))
     val replacement =
       document(listOf(listOf(click(THIRD_HANDLER), padding(WIDE_INSET), click(FOURTH_HANDLER))))
@@ -334,8 +325,9 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aPressHeldWhileItsClickIsRemovedRunsNothingAndTheNextTapRunsTheClickLeft() {
+  test(
+    "a press held while its click is removed runs nothing and the next tap runs the click left",
+  ) {
     var shown by mutableStateOf(document(listOf(TWO_CLICK_CHAIN)))
 
     playing({ shown }) { events ->
@@ -354,8 +346,9 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aPressHeldWhileItsClickIsRemovedAndAddedAgainRunsNothingAndTheNextTapRunsTheInnerClick() {
+  test(
+    "a press held while its click is removed and added again runs nothing and the next tap runs the inner click",
+  ) {
     var shown by mutableStateOf(document(listOf(TWO_CLICK_CHAIN)))
     val twoNewClicks = listOf(click(THIRD_HANDLER), padding(WIDE_INSET), click(FOURTH_HANDLER))
 
@@ -377,8 +370,7 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun aStateLayoutThatDropsItsSizeStillRunsTheInnerClick() {
+  test("a state layout that drops its size still runs the inner click") {
     // The state layout ignores its own width and height, which stand before both clicks.
     val body =
       listOf(RcStateLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP, indexId = STATE_INDEX_ID)) +
@@ -401,225 +393,225 @@ class RcClickSideEffectsTest {
     }
   }
 
-  @Test
-  fun oneClickKeepsItsGestures() =
+  test("one click keeps its gestures") {
     assertGestures(
       chain = listOf(click(FIRST_HANDLER)),
       tap = hostActions(FIRST_HANDLER),
       hold = hostActions(FIRST_HANDLER),
       doubleTap = hostActions(FIRST_HANDLER, FIRST_HANDLER),
     )
+  }
 
-  @Test
-  fun aClickThenASingleClickKeepTheirGestures() =
+  test("a click then a single click keep their gestures") {
     assertGestures(
       chain = listOf(click(FIRST_HANDLER), single(SECOND_HANDLER)),
       tap = hostActions(FIRST_HANDLER, SECOND_HANDLER),
       hold = hostActions(FIRST_HANDLER, SECOND_HANDLER),
       doubleTap = hostActions(FIRST_HANDLER, SECOND_HANDLER, FIRST_HANDLER, SECOND_HANDLER),
     )
+  }
 
-  @Test
-  fun aClickThenALongClickKeepTheirGestures() =
+  test("a click then a long click keep their gestures") {
     assertGestures(
       chain = listOf(click(FIRST_HANDLER), long(SECOND_HANDLER)),
       tap = hostActions(FIRST_HANDLER),
       hold = hostActions(SECOND_HANDLER),
       doubleTap = hostActions(FIRST_HANDLER, FIRST_HANDLER),
     )
+  }
 
-  @Test
-  fun aDoubleClickThenAClickKeepTheirGestures() =
+  test("a double click then a click keep their gestures") {
     assertGestures(
       chain = listOf(double(SECOND_HANDLER), click(FIRST_HANDLER)),
       tap = hostActions(FIRST_HANDLER),
       hold = hostActions(FIRST_HANDLER),
       doubleTap = hostActions(SECOND_HANDLER),
     )
-
-  private fun assertGestures(
-    chain: List<List<RcOperation>>,
-    tap: List<RcPlayerEvent>,
-    hold: List<RcPlayerEvent>,
-    doubleTap: List<RcPlayerEvent>,
-  ) {
-    val actual =
-      listOf(tapAt(BOX_CENTER, chain), holdAt(BOX_CENTER, chain), doubleTapAt(BOX_CENTER, chain))
-
-    assertEquals(listOf(tap, hold, doubleTap), actual, "tap, hold, double tap")
-  }
-
-  private fun playing(
-    document: RcDocument,
-    host: @Composable (@Composable () -> Unit) -> Unit = { it() },
-    body: SkikoComposeUiTest.(events: List<RcPlayerEvent>) -> Unit,
-  ) = playing({ document }, host, body)
-
-  /** Plays the document [shown] inside [host]; [body] sees the events as they arrive. */
-  private fun playing(
-    shown: () -> RcDocument,
-    host: @Composable (@Composable () -> Unit) -> Unit = { it() },
-    body: SkikoComposeUiTest.(events: List<RcPlayerEvent>) -> Unit,
-  ) {
-    val events = mutableListOf<RcPlayerEvent>()
-    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
-      setContent { host { RcComposePlayer(shown(), onEvent = events::add) } }
-      waitForIdle()
-      body(events)
-    }
-  }
-
-  private fun SkikoComposeUiTest.settle() {
-    mainClock.advanceTimeBy(SETTLE_MILLIS)
-    waitForIdle()
-  }
-
-  private fun SkikoComposeUiTest.pressOnKeyboard(key: Key) {
-    onRoot().performKeyInput { pressKey(key) }
-    settle()
-  }
-
-  /** A finger moving [DRAG_STEPS] times [DRAG_STEP] px up, resting before it lifts: no fling. */
-  private fun SkikoComposeUiTest.dragUp() {
-    onRoot().performTouchInput {
-      down(Offset(HOSTED_PRESS.x, DRAG_START_Y))
-      repeat(DRAG_STEPS) { moveBy(Offset(0f, -DRAG_STEP)) }
-      advanceEventTime(REST_MILLIS)
-      up()
-    }
-    settle()
-  }
-
-  /** Scrolls the component's own content with the wheel, then puts a finger down at [press]. */
-  private fun SkikoComposeUiTest.scrollContentAndPress(press: Offset = BOX_CENTER) {
-    onRoot().performMouseInput {
-      moveTo(BOX_CENTER)
-      scroll(WHEEL_DISTANCE)
-    }
-    mainClock.advanceTimeBy(SETTLE_MILLIS)
-    waitForIdle()
-    val scrolled =
-      onAllNodes(hasScrollAction()).fetchSemanticsNodes().mapNotNull {
-        it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value?.invoke()
-      }
-    assertTrue(scrolled.single() > 0f, "scrolled: $scrolled")
-    pressDown(press)
-    mainClock.advanceTimeBy(RIPPLE_GROWTH_MILLIS)
-  }
-
-  private fun forEachHostedPress(check: (List<RcOperation>, Input) -> Unit) {
-    for (chain in HOSTED_CHAINS) for (input in Input.entries) check(chain, input)
-  }
-
-  private fun scrollingHost(
-    state: ScrollState,
-  ): @Composable (@Composable () -> Unit) -> Unit = { content ->
-    Column(Modifier.size(HOST_SIDE.dp).verticalScroll(state)) {
-      Box(Modifier.size(TALL_SIDE.dp)) { content() }
-    }
-  }
-
-  /** A [TALL_SIDE] component carrying [chain], with a clickable child [CHILD_TOP] px down. */
-  private fun tallDocument(chain: List<RcOperation>): RcDocument {
-    val childTop = RcPaddingModifier(ZERO, RcFloatWord.literal(CHILD_TOP), ZERO, ZERO)
-    return documentOf(
-      body =
-        listOf(RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP)) +
-          blackBox(TALL_SIDE.toFloat()) +
-          chain +
-          RcLayoutContent(CONTENT_ID) +
-          RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
-          childTop +
-          click(THIRD_HANDLER) +
-          padding(WIDE_INSET) +
-          END +
-          END +
-          END,
-      sceneSide = TALL_SIDE.toFloat(),
-    )
-  }
-
-  private enum class Input {
-    MOUSE {
-      override fun press(test: SkikoComposeUiTest) {
-        test.onRoot().performMouseInput { click(HOSTED_PRESS) }
-      }
-    },
-    FINGER {
-      override fun press(test: SkikoComposeUiTest) {
-        test.onRoot().performTouchInput {
-          down(HOSTED_PRESS)
-          up()
-        }
-      }
-    };
-
-    abstract fun press(test: SkikoComposeUiTest)
-  }
-
-  private companion object {
-    /** The padding `p` between the two clicks. */
-    const val WIDE_INSET = 2 * PADDING_INSET
-
-    /** `p40`: leaves a 20 px inner click, smaller than the 48 dp minimum touch target. */
-    const val SMALL_CLICK_INSET = 40f
-    const val JUST_INSIDE_SMALL_CLICK = 41f
-
-    /** Inside the first of two [WIDE_INSET] paddings, then inside the second only. */
-    const val IN_FIRST_INSET = 5f
-    const val IN_SECOND_INSET = 25f
-
-    const val HOST_SIDE = 200
-    const val TALL_SIDE = 600
-    const val CHILD_TOP = 500f
-    const val CONTENT_ID = 4
-    const val CHILD_ID = 5
-    const val STATE_INDEX_ID = 20
-
-    const val DRAG_START_Y = 150f
-    const val DRAG_STEPS = 8
-    const val DRAG_STEP = 10f
-    const val REST_MILLIS = 200L
-
-    /** The 80 px drag less the 18 px touch slop. */
-    const val DRAGGED_SCROLL = 62
-
-    const val SCROLLED_CONTENT_HEIGHT = 400f
-    const val WHEEL_DISTANCE = 60f
-    const val RIPPLE_GROWTH_MILLIS = 160L
-
-    const val HALF_PIXEL = 0.5f
-
-    val ZERO = RcFloatWord.literal(0f)
-    val HOSTED_PRESS = Offset(x = 70f, y = 70f)
-
-    /** Inside the inner click, off the centre in x and y. */
-    val OFF_CENTRE_PRESS = Offset(x = 45f, y = 55f)
-    val RIPPLE: List<RcOperation> = listOf(RcRippleModifier)
-
-    val TWO_CLICK_CHAIN = listOf(click(FIRST_HANDLER), padding(WIDE_INSET), click(SECOND_HANDLER))
-    val TWO_CLICKS = TWO_CLICK_CHAIN.flatten()
-    val HOSTED_CHAINS = listOf(click(FIRST_HANDLER) + click(SECOND_HANDLER), TWO_CLICKS)
-
-    val TOUCH_DOWN_CHAIN = listOf(touchDown(THIRD_HANDLER), padding(WIDE_INSET)) + TWO_CLICK_CHAIN
-    val SMALL_INNER_CHAIN =
-      listOf(click(FIRST_HANDLER), padding(SMALL_CLICK_INSET), click(SECOND_HANDLER))
-
-    val SCROLLED_CHAIN: List<RcOperation> =
-      RIPPLE +
-        click(FIRST_HANDLER) +
-        padding(WIDE_INSET) +
-        RcScrollModifier(RcScrollModifier.VERTICAL, ZERO, ZERO, ZERO) +
-        END +
-        padding(WIDE_INSET) +
-        click(SECOND_HANDLER) +
-        RcLayoutContent(CONTENT_ID) +
-        RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(BOX_SIDE)) +
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SCROLLED_CONTENT_HEIGHT)) +
-        END +
-        END
-
-    fun at(coordinate: Float) = Offset(coordinate, coordinate)
   }
 }
+
+private fun assertGestures(
+  chain: List<List<RcOperation>>,
+  tap: List<RcPlayerEvent>,
+  hold: List<RcPlayerEvent>,
+  doubleTap: List<RcPlayerEvent>,
+) {
+  val actual =
+    listOf(tapAt(BOX_CENTER, chain), holdAt(BOX_CENTER, chain), doubleTapAt(BOX_CENTER, chain))
+
+  assertEquals(listOf(tap, hold, doubleTap), actual, "tap, hold, double tap")
+}
+
+private fun playing(
+  document: RcDocument,
+  host: @Composable (@Composable () -> Unit) -> Unit = { it() },
+  body: SkikoComposeUiTest.(events: List<RcPlayerEvent>) -> Unit,
+) = playing({ document }, host, body)
+
+/** Plays the document [shown] inside [host]; [body] sees the events as they arrive. */
+private fun playing(
+  shown: () -> RcDocument,
+  host: @Composable (@Composable () -> Unit) -> Unit = { it() },
+  body: SkikoComposeUiTest.(events: List<RcPlayerEvent>) -> Unit,
+) {
+  val events = mutableListOf<RcPlayerEvent>()
+  runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+    setContent { host { RcComposePlayer(shown(), onEvent = events::add) } }
+    waitForIdle()
+    body(events)
+  }
+}
+
+private fun SkikoComposeUiTest.settle() {
+  mainClock.advanceTimeBy(SETTLE_MILLIS)
+  waitForIdle()
+}
+
+private fun SkikoComposeUiTest.pressOnKeyboard(key: Key) {
+  onRoot().performKeyInput { pressKey(key) }
+  settle()
+}
+
+/** A finger moving [DRAG_STEPS] times [DRAG_STEP] px up, resting before it lifts: no fling. */
+private fun SkikoComposeUiTest.dragUp() {
+  onRoot().performTouchInput {
+    down(Offset(HOSTED_PRESS.x, DRAG_START_Y))
+    repeat(DRAG_STEPS) { moveBy(Offset(0f, -DRAG_STEP)) }
+    advanceEventTime(REST_MILLIS)
+    up()
+  }
+  settle()
+}
+
+/** Scrolls the component's own content with the wheel, then puts a finger down at [press]. */
+private fun SkikoComposeUiTest.scrollContentAndPress(press: Offset = BOX_CENTER) {
+  onRoot().performMouseInput {
+    moveTo(BOX_CENTER)
+    scroll(WHEEL_DISTANCE)
+  }
+  mainClock.advanceTimeBy(SETTLE_MILLIS)
+  waitForIdle()
+  val scrolled =
+    onAllNodes(hasScrollAction()).fetchSemanticsNodes().mapNotNull {
+      it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value?.invoke()
+    }
+  assertTrue(scrolled.single() > 0f, "scrolled: $scrolled")
+  pressDown(press)
+  mainClock.advanceTimeBy(RIPPLE_GROWTH_MILLIS)
+}
+
+private fun scrollingHost(
+  state: ScrollState,
+): @Composable (@Composable () -> Unit) -> Unit = { content ->
+  Column(Modifier.size(HOST_SIDE.dp).verticalScroll(state)) {
+    Box(Modifier.size(TALL_SIDE.dp)) { content() }
+  }
+}
+
+/** A [TALL_SIDE] component carrying [chain], with a clickable child [CHILD_TOP] px down. */
+private fun tallDocument(chain: List<RcOperation>): RcDocument {
+  val childTop = RcPaddingModifier(ZERO, RcFloatWord.literal(CHILD_TOP), ZERO, ZERO)
+  return documentOf(
+    body =
+      listOf(RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP)) +
+        blackBox(TALL_SIDE.toFloat()) +
+        chain +
+        RcLayoutContent(CONTENT_ID) +
+        RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+        childTop +
+        click(THIRD_HANDLER) +
+        padding(WIDE_INSET) +
+        END +
+        END +
+        END,
+    sceneSide = TALL_SIDE.toFloat(),
+  )
+}
+
+private enum class Input {
+  MOUSE {
+    override fun press(test: SkikoComposeUiTest) {
+      test.onRoot().performMouseInput { click(HOSTED_PRESS) }
+    }
+  },
+  FINGER {
+    override fun press(test: SkikoComposeUiTest) {
+      test.onRoot().performTouchInput {
+        down(HOSTED_PRESS)
+        up()
+      }
+    }
+  };
+
+  abstract fun press(test: SkikoComposeUiTest)
+}
+
+/** The padding `p` between the two clicks. */
+private const val WIDE_INSET = 2 * PADDING_INSET
+
+/** `p40`: leaves a 20 px inner click, smaller than the 48 dp minimum touch target. */
+private const val SMALL_CLICK_INSET = 40f
+private const val JUST_INSIDE_SMALL_CLICK = 41f
+
+/** Inside the first of two [WIDE_INSET] paddings, then inside the second only. */
+private const val IN_FIRST_INSET = 5f
+private const val IN_SECOND_INSET = 25f
+
+private const val HOST_SIDE = 200
+private const val TALL_SIDE = 600
+private const val CHILD_TOP = 500f
+private const val CONTENT_ID = 4
+private const val CHILD_ID = 5
+private const val STATE_INDEX_ID = 20
+
+private const val DRAG_START_Y = 150f
+private const val DRAG_STEPS = 8
+private const val DRAG_STEP = 10f
+private const val REST_MILLIS = 200L
+
+/** The 80 px drag less the 18 px touch slop. */
+private const val DRAGGED_SCROLL = 62
+
+private const val SCROLLED_CONTENT_HEIGHT = 400f
+private const val WHEEL_DISTANCE = 60f
+private const val RIPPLE_GROWTH_MILLIS = 160L
+
+private const val HALF_PIXEL = 0.5f
+
+private val ZERO = RcFloatWord.literal(0f)
+private val HOSTED_PRESS = Offset(x = 70f, y = 70f)
+
+/** Inside the inner click, off the centre in x and y. */
+private val OFF_CENTRE_PRESS = Offset(x = 45f, y = 55f)
+private val RIPPLE: List<RcOperation> = listOf(RcRippleModifier)
+
+private val TWO_CLICK_CHAIN =
+  listOf(click(FIRST_HANDLER), padding(WIDE_INSET), click(SECOND_HANDLER))
+private val TWO_CLICKS = TWO_CLICK_CHAIN.flatten()
+private val NAMED_HOSTED_CHAINS =
+  listOf(
+    "clicks together" to click(FIRST_HANDLER) + click(SECOND_HANDLER),
+    "clicks around a padding" to TWO_CLICKS,
+  )
+
+private val TOUCH_DOWN_CHAIN =
+  listOf(touchDown(THIRD_HANDLER), padding(WIDE_INSET)) + TWO_CLICK_CHAIN
+private val SMALL_INNER_CHAIN =
+  listOf(click(FIRST_HANDLER), padding(SMALL_CLICK_INSET), click(SECOND_HANDLER))
+
+private val SCROLLED_CHAIN: List<RcOperation> =
+  RIPPLE +
+    click(FIRST_HANDLER) +
+    padding(WIDE_INSET) +
+    RcScrollModifier(RcScrollModifier.VERTICAL, ZERO, ZERO, ZERO) +
+    END +
+    padding(WIDE_INSET) +
+    click(SECOND_HANDLER) +
+    RcLayoutContent(CONTENT_ID) +
+    RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+    RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(BOX_SIDE)) +
+    RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SCROLLED_CONTENT_HEIGHT)) +
+    END +
+    END
+
+private fun at(coordinate: Float) = Offset(coordinate, coordinate)
