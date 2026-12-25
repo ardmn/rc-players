@@ -464,6 +464,9 @@ class RcStreamInteractionTest {
       }
 
       // The document ends: every player is told, and its connection closes.
+      // A player whose ack of the last version has not arrived is sent that version whole, since it
+      // could not ask for it again.
+      players.forEach { it.step = ENDING }
       host.close()
       players.forEach { it.job?.join() }
     }
@@ -484,8 +487,17 @@ class RcStreamInteractionTest {
           "${player.changesets} changesets, ${player.documents} documents, ${restarts.get()} restarts",
       )
       // A player is sent the document whole when it first connects, and never after: not when
-      // it reconnects, changes display or its creator restarts.
-      assertEquals(listOf("connecting"), player.documentSteps, "${player.name}: whole documents")
+      // it reconnects, changes display or its creator restarts. The end may repeat the last
+      // version.
+      assertEquals(
+        listOf("connecting"),
+        player.documentSteps - ENDING,
+        "${player.name}: whole documents",
+      )
     }
+  }
+
+  private companion object {
+    const val ENDING = "ending"
   }
 }

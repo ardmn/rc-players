@@ -4,7 +4,7 @@ import Testing
 @testable import RcNativePlayerCore
 
 /// `DrawTextOnCircle`'s geometry, against the Kotlin player's `arcForCircleText` and its glyph
-/// walker (`RcComposePlayer.kt`), which mirror AndroidX `AndroidPaintContext.drawTextOnCircle`.
+/// walker (`RcDocumentDrawing.kt`), which mirror AndroidX `AndroidPaintContext.drawTextOnCircle`.
 /// The circle, the string and the spec's placements are in `TextOnCircleTestCircle`.
 @Suite struct NativeSwiftTextOnCircleTests {
   private typealias TestCircle = TextOnCircleTestCircle

@@ -47,23 +47,26 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalRcPlayerApi::class, ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class RcLiveDocumentStateTest {
-  /** A red box that hides itself when clicked; [label] is a text nothing draws. */
-  private fun version(label: String): ByteArray {
+  /**
+   * A red box that hides itself when clicked, by the integer with id [shown]; [label] is a text
+   * nothing draws.
+   */
+  private fun version(label: String, shown: Int = 60): ByteArray {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     return RcDocumentCodec.encode(
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
         listOf(
-          RcIntegerConstant(60, 1),
+          RcIntegerConstant(shown, 1),
           RcTextData(200, label),
           RcRootLayout(1),
           RcLayoutContent(2),
           RcCanvasLayout(3, 30),
           RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
           RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcVisibilityModifier(60),
+          RcVisibilityModifier(shown),
           RcClickModifier,
-          RcValueIntegerChangeAction(60, 0),
+          RcValueIntegerChangeAction(shown, 0),
           end,
           RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
           RcPaintData(listOf(4, 0xffff0000.toInt())),
@@ -118,6 +121,18 @@ class RcLiveDocumentStateTest {
       live.applyChangeset(RcChangeset.derive(v1, v2))
     }
     assertTrue(alpha < .05f, "the edit brought the hidden box back")
+  }
+
+  /** The player composes only the last of them, so the state moves through both renumberings. */
+  @Test
+  fun twoEditsBeforeTheNextFrameKeepWhatAClickChanged() {
+    val alpha = hiddenThen { live, v1, _ ->
+      val second = version("two", shown = 61)
+      val third = version("three", shown = 63)
+      live.applyChangeset(RcChangeset.derive(v1, second))
+      live.applyChangeset(RcChangeset.derive(second, third))
+    }
+    assertTrue(alpha < .05f, "the second edit brought the hidden box back")
   }
 
   @Test

@@ -899,7 +899,7 @@ public enum NativeSwiftVisibilityFunctionArgument {
 
 /// The winding of a `PATH_DATA` path, the top byte of its id word (`RcPathData.winding` in
 /// `rc-player-protocol`'s `RcModel.kt`). AndroidX fills even-odd for 1 and non-zero otherwise
-/// (`RcComposePlayer.kt`'s `PathFillType` mapping), so `init(wireValue:)` reads any other value
+/// (`RcDocumentDrawing.kt`'s `PathFillType` mapping), so `init(wireValue:)` reads any other value
 /// as `nonZero`.
 public enum NativeSwiftPathWinding: Int, Sendable, Equatable {
   case nonZero = 0
@@ -912,7 +912,7 @@ public enum NativeSwiftPathWinding: Int, Sendable, Equatable {
 }
 
 /// A paint's `STROKE_CAP` value (the high half of the paint command word): every value AndroidX's
-/// `Paint.Cap` defines, as `rc-player`'s `RcComposePlayer.kt` and the vendored
+/// `Paint.Cap` defines, as `rc-player`'s `RcDocumentDrawing.kt` and the vendored
 /// `third_party/rc-embedded-player` `RcPlayerPaint.kt` `mapStrokeCap` read it. Any other value
 /// draws as `butt`, which `init(wireValue:)` applies.
 /// AndroidX `ClipPath.PATH_CLIP_*`, the region operation `CLIP_PATH` packs above its path id. The
@@ -946,7 +946,7 @@ public enum NativeSwiftStrokeCap: Int, Sendable, Equatable {
 }
 
 /// A paint's `STROKE_JOIN` value (the high half of the paint command word): every value AndroidX's
-/// `Paint.Join` defines, as `rc-player`'s `RcComposePlayer.kt` and the vendored
+/// `Paint.Join` defines, as `rc-player`'s `RcDocumentDrawing.kt` and the vendored
 /// `third_party/rc-embedded-player` `RcPlayerPaint.kt` `mapStrokeJoin` read it. Any other value
 /// draws as `miter`, which `init(wireValue:)` applies.
 public enum NativeSwiftStrokeJoin: Int, Sendable, Equatable {
@@ -962,7 +962,7 @@ public enum NativeSwiftStrokeJoin: Int, Sendable, Equatable {
 
 /// A paint's `BLEND_MODE` value, and the mode of a `COLOR_FILTER` / `COLOR_FILTER_ID` tint (both
 /// the high half of the paint command word): every AndroidX `PaintBundle.BLEND_MODE_*` value,
-/// 0...28, in the order `rc-player`'s `RcComposePlayer.kt` `blendMode`, the vendored
+/// 0...28, in the order `rc-player`'s `RcDocumentDrawing.kt` `blendMode`, the vendored
 /// `third_party/rc-embedded-player` `RcPlayerPaint.kt` `mapBlendMode` and
 /// `third_party/remote-compose-player`'s `CanvasPaintContext.ts` `mapBlendMode` read it, for the
 /// paint and the colour filter alike. Those players draw any other value as `SrcOver` (the

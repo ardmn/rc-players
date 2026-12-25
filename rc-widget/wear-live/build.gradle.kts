@@ -38,6 +38,7 @@ kotlin {
       api(libs.glance.wear)
       api(libs.glance.wear.core)
       api(libs.androidx.lifecycle.runtime.compose)
+      implementation(project(":rc-creation-bridge"))
       implementation(libs.compose.runtime)
       implementation(libs.compose.ui)
       implementation(libs.kotlinx.coroutines.core)

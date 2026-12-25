@@ -3,7 +3,6 @@
 package ee.schimke.composeai.rcwidget.wear.live
 
 import android.graphics.Bitmap
-import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Recomposer
 import androidx.compose.ui.graphics.ImageBitmap
@@ -13,12 +12,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
-import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi
+import ee.schimke.composeai.rccreation.bridge.RcCompositionDriver
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
-import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
-import ee.schimke.composeai.rccreation.compose.capture.wireValue
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rcplayer.editstream.RcCapturedChanges
 import ee.schimke.composeai.rcwidget.creation.RcCaptureProfiles
@@ -50,6 +47,7 @@ import kotlin.time.Duration
  * It runs only while warm. [park] stops sending frames and moves its lifecycle to `CREATED`, so
  * `collectAsStateWithLifecycle` collectors stop; changes made while parked wait for the next wake.
  */
+@OptIn(ExperimentalRcCreationApi::class)
 internal class RcWearLiveSession(
   val params: WearWidgetParams,
   private val widget: RcLiveWearWidget,
@@ -76,16 +74,15 @@ internal class RcWearLiveSession(
   // idle while warm, so the budget bounds a run of frames, not a session's life.
   private var framesLeft = 0
   private var isWarm = false
-  private var frameTime = 0L
-  private val clock: BroadcastFrameClock = BroadcastFrameClock { scope.launch { nextFrame() } }
-  private val recomposer = Recomposer(scope.coroutineContext + clock)
-  private val session =
-    RemoteDocumentSession(
+  private val driver =
+    RcCompositionDriver(
+      scope,
       CANVAS,
-      recomposer,
-      remoteDensity = RemoteDensity.Host,
-      profile = RcCaptureProfiles.androidXExperimentalWrap,
+      RcCaptureProfiles.androidXExperimentalWrap,
       encodePng = ::encodePng,
+      keyed = true,
+      remoteDensity = RemoteDensity.Host,
+      takeFrame = ::takeFrame,
     )
   private var runner: Job? = null
 
@@ -93,18 +90,17 @@ internal class RcWearLiveSession(
   var onChanged: (() -> Unit)? = null
 
   val isClean: Boolean
-    get() = renderedChanges == changes && !session.renderInputsChanged
+    get() = renderedChanges == changes && !driver.renderInputsChanged
 
   /** No recomposition is pending: a change made while parked shows here before it is applied. */
   val isIdle: Boolean
-    get() = recomposer.currentState.value <= Recomposer.State.Idle
+    get() = driver.isIdle
 
   private var refills: Job? = null
 
   init {
-    session.reuseUnchangedComponents = true
-    session.onChangesApplied = { changed() }
-    session.onRenderInputsChanged = { scope.launch { changed() } }
+    driver.onChangesApplied = { changed() }
+    driver.onRenderInputsChanged = { scope.launch { changed() } }
   }
 
   private fun changed() {
@@ -114,15 +110,15 @@ internal class RcWearLiveSession(
 
   /** Starts composing. The recomposer runs before the content is set, as `rcDocumentStream`'s. */
   suspend fun start() {
-    runner = scope.launch(clock) { recomposer.runRecomposeAndApplyChanges() }
+    runner = scope.launch { driver.recompose() }
     refills = scope.launch {
-      recomposer.currentState.collect { state ->
+      driver.state.collect { state ->
         if (state <= Recomposer.State.Idle && isWarm) framesLeft = frameBudget
       }
     }
     setLifecycle(Lifecycle.State.CREATED)
     warm()
-    session.setContent {
+    driver.setContent {
       CompositionLocalProvider(
         LocalKeyedComponentIds provides true,
         LocalLifecycleOwner provides this,
@@ -146,7 +142,7 @@ internal class RcWearLiveSession(
       // Before collectors restart, so each one's first value is waited for.
       readiness.wake()
       setLifecycle(Lifecycle.State.RESUMED)
-      if (clock.hasAwaiters) nextFrame()
+      if (driver.hasFrameAwaiters && takeFrame()) driver.sendFrame()
     }
 
   /**
@@ -167,14 +163,14 @@ internal class RcWearLiveSession(
   val isParked: Boolean
     get() = registry.currentState == Lifecycle.State.CREATED
 
-  private fun nextFrame() {
+  /** Whether the budget allows another frame, taking it if so. */
+  private fun takeFrame(): Boolean {
     if (framesLeft <= 0) {
-      if (clock.hasAwaiters) starved.value = true
-      return
+      if (driver.hasFrameAwaiters) starved.value = true
+      return false
     }
     framesLeft--
-    frameTime += FRAME_NANOS
-    clock.sendFrame(frameTime)
+    return true
   }
 
   /**
@@ -183,7 +179,7 @@ internal class RcWearLiveSession(
    */
   suspend fun settle(budget: Duration): Boolean =
     withTimeoutOrNull(budget) {
-      combine(recomposer.currentState, readiness.holds, starved) { state, holds, starved ->
+      combine(driver.state, readiness.holds, starved) { state, holds, starved ->
           holds <= 0 && (state <= Recomposer.State.Idle || starved)
         }
         .first { it }
@@ -192,22 +188,11 @@ internal class RcWearLiveSession(
   /** The retained tree as a template document, and what changed since the last render. */
   fun render(): Rendered {
     val seen = changes
-    val writer =
-      RemoteDocumentWriter(
-        CreationDisplayInfo(
-          CANVAS.width,
-          CANVAS.height,
-          (CANVAS.density * 160f).toInt(),
-          CANVAS.densityBehavior.wireValue,
-        ),
-        null,
-        RcCaptureProfiles.androidXExperimentalWrap,
-      )
-    val bytes = session.render(writer).encodeToByteArray()
+    val rendered = driver.render()
     renderedChanges = seen
     return Rendered(
-      bytes,
-      RcCapturedChanges(session.keyedComponentIds, session.changedComponentIds),
+      rendered.bytes,
+      checkNotNull(rendered.captured) { "The driver is keyed" },
       settled = readiness.holds.value <= 0,
     )
   }
@@ -221,8 +206,7 @@ internal class RcWearLiveSession(
       // Tearing the content down applies changes too; nothing should render a session going away.
       onChanged = null
       setLifecycle(Lifecycle.State.DESTROYED)
-      session.dispose()
-      recomposer.cancel()
+      driver.dispose()
       runner?.cancel()
       refills?.cancel()
     }
@@ -248,7 +232,6 @@ internal class RcWearLiveSession(
   companion object {
     /** `RcWearWidgetTemplate`'s capture canvas: instantiating replaces it with the widget's. */
     val CANVAS: RemoteCreationDisplayInfo = RemoteCreationDisplayInfo(200, 112, 160)
-    private const val FRAME_NANOS = 16_666_667L
 
     private fun encodePng(image: ImageBitmap): ByteArray? =
       runCatching {
