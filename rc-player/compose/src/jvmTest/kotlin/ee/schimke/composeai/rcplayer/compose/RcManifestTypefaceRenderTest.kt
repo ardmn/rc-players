@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -15,9 +16,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 import org.jetbrains.skia.Bitmap
 
 /**
@@ -32,10 +31,8 @@ import org.jetbrains.skia.Bitmap
  * face, which draws perfectly good text at a different width. A run that resolves the manifest face
  * and a run that falls back both look fine on their own; only the comparison distinguishes them.
  */
-class RcManifestTypefaceRenderTest {
-
-  @Test
-  fun aDocumentNamingNoFamilyDrawsTheManifestsDefaultFaceRatherThanComposesOwn() = runTest {
+val RcManifestTypefaceRenderTest by testSuite {
+  test("a document naming no family draws the manifests default face rather than composes own") {
     val fonts = File(FONTS_DIR)
     assertTrue(fonts.isDirectory, "vendored catalog fonts not found at $FONTS_DIR")
     val loader = RcManifestTypefaceLoader { url -> File(url).readBytes() }.load(fonts.path)
@@ -54,8 +51,7 @@ class RcManifestTypefaceRenderTest {
     )
   }
 
-  @Test
-  fun aGooglePrefixedNameResolvesToTheSameFacesAsTheDefaultAlias() = runTest {
+  test("a google prefixed name resolves to the same faces as the default alias") {
     val fonts = File(FONTS_DIR)
     assertTrue(fonts.isDirectory, "vendored catalog fonts not found at $FONTS_DIR")
     val loader = RcManifestTypefaceLoader { url -> File(url).readBytes() }.load(fonts.path)
@@ -66,49 +62,48 @@ class RcManifestTypefaceRenderTest {
       "`google:Roboto Flex` and the default alias resolved to different faces",
     )
   }
+}
 
-  private fun inkWidth(document: RcDocument, typefaces: RcTypefaceLoader): Int {
-    val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        RcComposePlayer(document, typefaces = typefaces)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-      check(scene.render(0L).readPixels(bitmap))
-      return (0 until WIDTH).count { x -> (0 until HEIGHT).any { y -> bitmap.getColor(x, y) != 0 } }
-    } finally {
-      scene.close()
+private const val WIDTH = 600
+
+private const val HEIGHT = 80
+
+/** The catalog's own manifest and faces, the ones the browser lane fetches at runtime. */
+private const val FONTS_DIR = "../../rc-player/wasm/dist-assets/fonts"
+
+private fun inkWidth(document: RcDocument, typefaces: RcTypefaceLoader): Int {
+  val scene =
+    ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
+      RcComposePlayer(document, typefaces = typefaces)
     }
-  }
-
-  /** One text run, naming [family] or naming nothing at all — which asks for the `default` key. */
-  private fun document(family: String?): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      listOf(
-        RcRootLayout(-2),
-        RcBoxLayout(-3, -1, 2, 2),
-        RcLayoutContent(-4),
-        RcTextData(42, "Remote Compose"),
-        RcTextData(43, family.orEmpty()),
-        RcCoreText(
-          textId = 42,
-          properties =
-            listOfNotNull(
-              RcTextStyleProperty.IntValue(3, 0xff101828.toInt()),
-              RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(40f)),
-              family?.let { RcTextStyleProperty.IntValue(8, 43) },
-            ),
-        ),
-        RcLayoutContent(-5),
-      ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
-    )
-
-  private companion object {
-    const val WIDTH = 600
-    const val HEIGHT = 80
-
-    /** The catalog's own manifest and faces, the ones the browser lane fetches at runtime. */
-    const val FONTS_DIR = "../../rc-player/wasm/dist-assets/fonts"
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+    check(scene.render(0L).readPixels(bitmap))
+    return (0 until WIDTH).count { x -> (0 until HEIGHT).any { y -> bitmap.getColor(x, y) != 0 } }
+  } finally {
+    scene.close()
   }
 }
+
+/** One text run, naming [family] or naming nothing at all — which asks for the `default` key. */
+private fun document(family: String?): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    listOf(
+      RcRootLayout(-2),
+      RcBoxLayout(-3, -1, 2, 2),
+      RcLayoutContent(-4),
+      RcTextData(42, "Remote Compose"),
+      RcTextData(43, family.orEmpty()),
+      RcCoreText(
+        textId = 42,
+        properties =
+          listOfNotNull(
+            RcTextStyleProperty.IntValue(3, 0xff101828.toInt()),
+            RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(40f)),
+            family?.let { RcTextStyleProperty.IntValue(8, 43) },
+          ),
+      ),
+      RcLayoutContent(-5),
+    ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
+  )

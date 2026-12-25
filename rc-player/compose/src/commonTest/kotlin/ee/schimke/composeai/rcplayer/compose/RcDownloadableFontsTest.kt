@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -7,12 +8,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RcDownloadableFontsTest {
-  @Test
-  fun findsReferencedGoogleFamiliesWithoutTreatingContentAsARequest() {
+val RcDownloadableFontsTest by testSuite {
+  test("finds referenced google families without treating content as a request") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -31,8 +30,7 @@ class RcDownloadableFontsTest {
     )
   }
 
-  @Test
-  fun aDocumentTheDecoderCannotReadHasNoRequestsInsteadOfThrowing() {
+  test("a document the decoder cannot read has no requests instead of throwing") {
     // Apple hosts call this before the player; a throw here aborted the app (Kotlin/Native), while
     // the player itself reports an undecodable document through onError.
     val header = RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
@@ -41,8 +39,7 @@ class RcDownloadableFontsTest {
     assertEquals(emptyList(), rcDownloadableFontRequests(unsupported))
   }
 
-  @Test
-  fun buildsACaseInsensitiveByteBackedLoader() {
+  test("builds a case insensitive byte backed loader") {
     val loader =
       rcDownloadedTypefaceLoader(
         listOf(RcDownloadedFont("Orbitron", "test-orbitron", byteArrayOf(1, 2, 3))),
@@ -51,8 +48,7 @@ class RcDownloadableFontsTest {
     assertEquals(setOf("orbitron"), loader.families)
   }
 
-  @Test
-  fun offlineLoaderAdvertisesFallbackFamiliesWithoutInventingATypeface() {
+  test("offline loader advertises fallback families without inventing a typeface") {
     val loader = rcDownloadableFontFallback(listOf("Orbitron"))
 
     assertEquals(setOf("orbitron"), loader.families)

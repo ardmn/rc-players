@@ -1,12 +1,11 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class RcParticleCodecsTest {
-  @Test
-  fun roundTripsParticleOperations() {
+val RcParticleCodecsTest by testSuite {
+  test("round trips particle operations") {
     val operations =
       listOf(
         RcParticleDefine(
@@ -37,8 +36,7 @@ class RcParticleCodecsTest {
     assertEquals(document, RcDocumentCodec.decode(RcDocumentCodec.encode(document)))
   }
 
-  @Test
-  fun rejectsParticleCountAboveAndroidxBound() {
+  test("rejects particle count above AndroidX bound") {
     val writer = RcWireWriter()
     RcDocumentCodec.encodeOperation(writer, header())
     writer.writeU8(RcOpcodes.PARTICLE_DEFINE)
@@ -50,12 +48,12 @@ class RcParticleCodecsTest {
 
     assertEquals("particleCount", failure.fieldName)
   }
-
-  private fun header() = RcHeader(RcVersion(0, 1, 0))
-
-  private fun literal(value: Float) = RcFloatWord.literal(value)
-
-  private fun reference(id: Int) = RcFloatWord(0xff800000.toInt() or id)
-
-  private fun operator(offset: Int) = RcFloatWord(0xff800000.toInt() or (0x310000 + offset))
 }
+
+private fun header() = RcHeader(RcVersion(0, 1, 0))
+
+private fun literal(value: Float) = RcFloatWord.literal(value)
+
+private fun reference(id: Int) = RcFloatWord(0xff800000.toInt() or id)
+
+private fun operator(offset: Int) = RcFloatWord(0xff800000.toInt() or (0x310000 + offset))

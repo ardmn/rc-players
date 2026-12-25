@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.geometry.Size
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickModifier
@@ -36,7 +39,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -45,47 +47,48 @@ import kotlin.test.assertTrue
  * drawn only when the document asks for one, click actions still fire, and multi-click keeps its
  * single / double / long discrimination with the reference player's timing.
  */
-@OptIn(ExperimentalTestApi::class)
-class RcClickIndicationTest {
-  @Test
-  fun rippleDrawsOnlyWhenTheDocumentRequestsOne() {
+val RcClickIndicationTest by testSuite {
+  testSuite("ripple draws only when the document requests one") {
     for (multiClick in listOf(false, true)) for (withRipple in listOf(false, true)) {
-      runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
-        val events = mutableListOf<RcPlayerEvent>()
-        val document =
-          blackBox(
-            buildList {
-              if (withRipple) add(RcRippleModifier)
-              add(
-                if (multiClick) RcMultiClickModifier(RcMultiClickType.SINGLE) else RcClickModifier,
-              )
-              add(RcHostAction(77))
-              add(END)
-              if (multiClick) {
-                add(RcMultiClickModifier(RcMultiClickType.DOUBLE))
-                add(RcHostAction(78))
+      test("multiClick=$multiClick, withRipple=$withRipple") {
+        runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
+          val events = mutableListOf<RcPlayerEvent>()
+          val document =
+            blackBox(
+              buildList {
+                if (withRipple) add(RcRippleModifier)
+                add(
+                  if (multiClick) RcMultiClickModifier(RcMultiClickType.SINGLE)
+                  else RcClickModifier,
+                )
+                add(RcHostAction(77))
                 add(END)
-              }
-            },
-          )
-        setContent { RcComposePlayer(document, onEvent = events::add) }
-        waitForIdle()
-        mainClock.autoAdvance = false
-        assertEquals(Color.Black, centrePixel(), "at rest (ripple=$withRipple)")
+                if (multiClick) {
+                  add(RcMultiClickModifier(RcMultiClickType.DOUBLE))
+                  add(RcHostAction(78))
+                  add(END)
+                }
+              },
+            )
+          setContent { RcComposePlayer(document, onEvent = events::add) }
+          waitForIdle()
+          mainClock.autoAdvance = false
+          assertEquals(Color.Black, centrePixel(), "at rest (ripple=$withRipple)")
 
-        onRoot().performTouchInput { down(center) }
-        mainClock.advanceTimeBy(150)
-        val pressed = centrePixel()
-        if (withRipple) {
-          assertTrue(pressed.red > 0.3f, "a requested ripple lightens the press point: $pressed")
-        } else {
-          assertEquals(Color.Black, pressed, "no ripple without a RippleModifier")
+          onRoot().performTouchInput { down(center) }
+          mainClock.advanceTimeBy(150)
+          val pressed = centrePixel()
+          if (withRipple) {
+            assertTrue(pressed.red > 0.3f, "a requested ripple lightens the press point: $pressed")
+          } else {
+            assertEquals(Color.Black, pressed, "no ripple without a RippleModifier")
+          }
+
+          onRoot().performTouchInput { up() }
+          mainClock.advanceTimeBy(1_500)
+          assertEquals(Color.Black, centrePixel(), "the ripple has faded (ripple=$withRipple)")
+          assertEquals(listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)), events)
         }
-
-        onRoot().performTouchInput { up() }
-        mainClock.advanceTimeBy(1_500)
-        assertEquals(Color.Black, centrePixel(), "the ripple has faded (ripple=$withRipple)")
-        assertEquals(listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)), events)
       }
     }
   }
@@ -96,8 +99,7 @@ class RcClickIndicationTest {
    * three; `combinedClickable` does not (its `doubleTapMinTimeMillis`, and a press inside the
    * double-tap window cannot long-press), which is why multi-click keeps its own recogniser.
    */
-  @Test
-  fun multiClickRecognisesTheReferenceGestureTiming() =
+  test("multi click recognises the reference gesture timing") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val document =
@@ -144,9 +146,9 @@ class RcClickIndicationTest {
         events,
       )
     }
+  }
 
-  @Test
-  fun rippleWithoutAClickActionStillAnswersTouch() =
+  test("ripple without a click action still answers touch") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       setContent { RcComposePlayer(blackBox(listOf(RcRippleModifier))) }
       waitForIdle()
@@ -157,9 +159,9 @@ class RcClickIndicationTest {
       assertTrue(centrePixel().red > 0.3f, "AndroidX ripples on every touch down")
       onRoot().performTouchInput { up() }
     }
+  }
 
-  @Test
-  fun singleClickWaitsOutTheDoubleClickAndLongHoldFallsBackToSingle() =
+  test("single click waits out the double click and long hold falls back to single") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val document =
@@ -212,9 +214,9 @@ class RcClickIndicationTest {
       waitForIdle()
       assertEquals(RcPlayerEvent.HostAction(71), events.last(), "the accessibility click")
     }
+  }
 
-  @Test
-  fun longClickIsAnAccessibilityActionWhenTheDocumentHasALongBlock() =
+  test("long click is an accessibility action when the document has a long block") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val document =
@@ -239,41 +241,40 @@ class RcClickIndicationTest {
         events,
       )
     }
-
-  private fun SkikoComposeUiTest.centrePixel(): Color {
-    val pixels = onRoot().captureToImage().toPixelMap()
-    return pixels[pixels.width / 2, pixels.height / 2]
   }
+}
 
-  private companion object {
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
+@OptIn(ExperimentalTestApi::class) private val END = RcNoArg(RcOpcodes.CONTAINER_END)
 
-    /** A 40 x 40 opaque black box carrying [clickModifiers] after its size and background. */
-    fun blackBox(clickModifiers: List<RcOperation>): RcDocument =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
-        buildList {
-          add(RcRootLayout(1))
-          add(RcBoxLayout(2, 20, 1, 4))
-          add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)))
-          add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)))
-          add(
-            RcBackgroundModifier(
-              flags = 0,
-              colorId = 0,
-              reserved1 = 0,
-              reserved2 = 0,
-              red = RcFloatWord.literal(0f),
-              green = RcFloatWord.literal(0f),
-              blue = RcFloatWord.literal(0f),
-              alpha = RcFloatWord.literal(1f),
-              shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-            ),
-          )
-          addAll(clickModifiers)
-          add(END)
-          add(END)
-        },
+/** A 40 x 40 opaque black box carrying [clickModifiers] after its size and background. */
+private fun blackBox(clickModifiers: List<RcOperation>): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+    buildList {
+      add(RcRootLayout(1))
+      add(RcBoxLayout(2, 20, 1, 4))
+      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)))
+      add(
+        RcBackgroundModifier(
+          flags = 0,
+          colorId = 0,
+          reserved1 = 0,
+          reserved2 = 0,
+          red = RcFloatWord.literal(0f),
+          green = RcFloatWord.literal(0f),
+          blue = RcFloatWord.literal(0f),
+          alpha = RcFloatWord.literal(1f),
+          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+        ),
       )
-  }
+      addAll(clickModifiers)
+      add(END)
+      add(END)
+    },
+  )
+
+private fun SkikoComposeUiTest.centrePixel(): Color {
+  val pixels = onRoot().captureToImage().toPixelMap()
+  return pixels[pixels.width / 2, pixels.height / 2]
 }

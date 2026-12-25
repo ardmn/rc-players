@@ -1,12 +1,11 @@
 package ee.schimke.composeai.rcplayer.runtime
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class RcInputDraftsTest {
-  @Test
-  fun liveSnapshotsAndDocumentReplacementDoNotDiscardDrafts() {
+val RcInputDraftsTest by testSuite {
+  test("live snapshots and document replacement do not discard drafts") {
     val drafts = RcInputDrafts()
     assertEquals("initial", drafts.value("message", "initial"))
     drafts.update("message", "Hello 🏡\nRoom")
@@ -21,8 +20,7 @@ class RcInputDraftsTest {
     assertEquals("matrix", drafts.value("channel", "other"))
   }
 
-  @Test
-  fun unnamedFieldsCannotShareADraft() {
+  test("unnamed fields cannot share a draft") {
     assertFailsWith<IllegalArgumentException> { RcInputDrafts().update(" ", "hello") }
   }
 }

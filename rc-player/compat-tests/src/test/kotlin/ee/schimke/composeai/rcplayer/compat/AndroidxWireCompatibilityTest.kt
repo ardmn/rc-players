@@ -155,6 +155,7 @@ import androidx.compose.remote.core.semantics.CoreSemantics
 import androidx.compose.remote.core.types.BooleanConstant
 import androidx.compose.remote.core.types.IntegerConstant
 import androidx.compose.remote.core.types.LongConstant
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSequence
@@ -264,7 +265,6 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.RcTextFormatter
 import java.lang.reflect.Modifier
 import java.util.Base64
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -275,9 +275,8 @@ import kotlin.test.assertTrue
  * Conformance bytes are written by AndroidX itself. The TypeScript player is intentionally absent
  * from this test module: AndroidX remote-core/Java player is the protocol authority.
  */
-class AndroidxWireCompatibilityTest {
-  @Test
-  fun androidXEmbeddedFontPayloadRoundTripsExactly() {
+val AndroidxWireCompatibilityTest by testSuite {
+  test("AndroidX embedded font payload round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     val data = byteArrayOf(0, 1, -1, 127)
@@ -293,8 +292,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXComponentValueBoundaryStreamsRoundTripExactly() {
+  test("AndroidX component value boundary streams round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     listOf(
@@ -326,8 +324,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXConditionalAndLoopContainersRoundTripExactly() {
+  test("AndroidX conditional and loop containers round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AndroidxConditionalOperations.apply(
@@ -353,8 +350,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXRemarksAndDebugMessagesRoundTripExactly() {
+  test("AndroidX remarks and debug messages round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     TextData.apply(buffer, 20, "computed width")
@@ -371,8 +367,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXAnimationSpecRoundTripsExactly() {
+  test("AndroidX animation spec round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AndroidxAnimationSpec.apply(
@@ -397,8 +392,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXCustomVisibilityAnimationSpecRoundTripsExactly() {
+  test("AndroidX custom visibility animation spec round trips exactly") {
     // As `defineVisibilityAnimation` writes it: (progress, width, height, x, y, component) and a
     // body that draws the component's content, then a spec naming it for a CUSTOM exit.
     val buffer = WireBuffer()
@@ -453,8 +447,7 @@ class AndroidxWireCompatibilityTest {
     assertEquals(bytes.size, read.index)
   }
 
-  @Test
-  fun androidXWritesTheModelsSequencedSpecWithoutFunctionIds() {
+  test("AndroidX writes the models sequenced spec without function ids") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AndroidxAnimationSpec.apply(
@@ -491,8 +484,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(RcDocument(header, listOf(model))))
   }
 
-  @Test
-  fun animationSpecTimelineMatchesAndroidXMillisecondConversionAtEveryFrame() {
+  testSuite("animation spec timeline matches AndroidX millisecond conversion at every frame") {
     val spec =
       RcAnimationSpec(
         animationId = 1,
@@ -513,15 +505,16 @@ class AndroidxWireCompatibilityTest {
       }
     val actual = RcAnimationTimeline(spec)
 
-    (0..900 step 15).forEach { millis ->
-      val progress = actual.progress(millis.toFloat())
-      assertEquals(expectedMotion.get(millis / 1_000f), progress.motion, .0001f)
-      assertEquals(expectedVisibility.get(millis / 1_000f), progress.visibility, .0001f)
+    for (millis in (0..900 step 15)) {
+      test("at $millis ms") {
+        val progress = actual.progress(millis.toFloat())
+        assertEquals(expectedMotion.get(millis / 1_000f), progress.motion, .0001f)
+        assertEquals(expectedVisibility.get(millis / 1_000f), progress.visibility, .0001f)
+      }
     }
   }
 
-  @Test
-  fun androidXImpulseContainersRoundTripExactly() {
+  test("AndroidX impulse containers round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AndroidxImpulseOperation.apply(buffer, Utils.asNan(40), 1.5f)
@@ -538,8 +531,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXTimeAttributeAndWakeInRoundTripExactly() {
+  test("AndroidX time attribute and wake in round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AndroidxTimeAttribute.apply(
@@ -563,8 +555,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXClickAreaRoundTripsExactly() {
+  test("AndroidX click area round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AndroidxClickArea.apply(buffer, 55, 10, Utils.asNan(42), 2f, 30f, 40f, 11)
@@ -580,8 +571,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXMultiClickModifiersRoundTripExactly() {
+  test("AndroidX multi click modifiers round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     listOf(0 to 71, 1 to 72, 2 to 73).forEach { (type, actionId) ->
@@ -600,8 +590,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXHapticFeedbackRoundTripsEveryRawIntExactly() {
+  test("AndroidX haptic feedback round trips every raw int exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     listOf(0, 1, 20, 42, -1).forEach { AndroidxHapticFeedback.apply(buffer, it) }
@@ -620,8 +609,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXTouchActionModifiersRoundTripExactly() {
+  test("AndroidX touch action modifiers round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     TouchDownModifierOperation.apply(buffer)
@@ -643,8 +631,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXMarqueeModifierRoundTripsExactly() {
+  test("AndroidX marquee modifier round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     MarqueeModifierOperation.apply(buffer, 3, 1, 250f, 500f, 12f, 40f)
@@ -662,8 +649,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXScrollAndTouchExpressionRoundTripExactly() {
+  test("AndroidX scroll and touch expression round trip exactly") {
     assertEquals(0, RcScrollModifier.VERTICAL)
     assertEquals(1, RcScrollModifier.HORIZONTAL)
     val buffer = WireBuffer()
@@ -696,8 +682,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXRippleModifierRoundTripsExactly() {
+  test("AndroidX ripple modifier round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     RippleModifierOperation.apply(buffer)
@@ -709,8 +694,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXRunActionContainerRoundTripsExactly() {
+  test("AndroidX run action container round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     RunActionOperation.apply(buffer)
@@ -725,8 +709,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXClickActionsRoundTripExactly() {
+  test("AndroidX click actions round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     ClickModifierOperation.apply(buffer)
@@ -764,8 +747,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXAccessibilitySemanticsRoundTripsExactly() {
+  test("AndroidX accessibility semantics round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     CoreSemantics.apply(
@@ -790,8 +772,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXLayoutComputeRoundTripsExactly() {
+  test("AndroidX layout compute round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     LayoutComputeOperation.apply(buffer, LayoutComputeOperation.TYPE_POSITION, 42, false)
@@ -807,8 +788,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXAlignByRoundTripsExactly() {
+  test("AndroidX align by round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     AlignByModifierOperation.apply(buffer, AlignByModifierOperation.FIRST_BASELINE, 0x1234)
@@ -826,8 +806,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXCollapsibleLayoutsAndPriorityRoundTripExactly() {
+  test("AndroidX collapsible layouts and priority round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 180, 80, 1f, 0L)
     CollapsibleRowLayout.apply(
@@ -859,14 +838,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  private val onePixelPng =
-    Base64.getDecoder()
-      .decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACAQMAAABIeJ9nAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURf8Abv///5rktCEAAAABYktHRAH/Ai3eAAAAB3RJTUUH6ggCFygueZAHngAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0wOC0wMlQyMzo0MDo0NiswMDowMPuL5LUAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMDgtMDJUMjM6NDA6NDYrMDA6MDCK1lwJAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTA4LTAyVDIzOjQwOjQ2KzAwOjAw3cN91gAAAAxJREFUCNdjYGBgAAAABAABJzQnCgAAAABJRU5ErkJggg==",
-      )
-
-  @Test
-  fun checkedInOperationInventoryExactlyMatchesAndroidXJavaConstants() {
+  test("checked in operation inventory exactly matches AndroidX java constants") {
     val androidX =
       Operations::class
         .java
@@ -878,8 +850,7 @@ class AndroidxWireCompatibilityTest {
     assertEquals(androidX, manifest)
   }
 
-  @Test
-  fun androidXModifierDrawContentHasNoExecutablePaintContract() {
+  test("AndroidX modifier draw content has no executable paint contract") {
     assertFalse(PaintOperation::class.java.isAssignableFrom(DrawContentOperation::class.java))
     val apply =
       DrawContentOperation::class.java.declaredMethods.single {
@@ -888,8 +859,7 @@ class AndroidxWireCompatibilityTest {
     assertEquals(null, apply.invoke(DrawContentOperation(), null))
   }
 
-  @Test
-  fun androidXModifierDrawContentRoundTripsAsAZeroPayloadOperation() {
+  test("AndroidX modifier draw content round trips as a zero payload operation") {
     val buffer = WireBuffer()
     Header.apply(buffer, 120, 60, 1f, 0L)
     DrawContentOperation.apply(buffer)
@@ -902,8 +872,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXFoundationalLayoutOperationsRoundTripExactly() {
+  test("AndroidX foundational layout operations round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 320, 180, 1f, 0L)
     RootLayoutComponent.apply(buffer, 1)
@@ -945,8 +914,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXTextLayoutRoundTripsExactly() {
+  test("AndroidX text layout round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 240, 80, 1f, 0L)
     TextData.apply(buffer, 41, "AndroidX text layout")
@@ -977,8 +945,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXCoreTextAndSparseStyleRoundTripExactly() {
+  test("AndroidX core text and sparse style round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 240, 80, 1f, 0L)
     TextData.apply(buffer, 41, "Inherited AndroidX style")
@@ -1063,8 +1030,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXFoundationalLayoutModifiersRoundTripExactly() {
+  test("AndroidX foundational layout modifiers round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 320, 180, 1f, 0L)
     WidthModifierOperation.apply(buffer, DimensionModifierOperation.Type.EXACT.ordinal, 80f)
@@ -1098,8 +1064,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXPaintDecoratorsRoundTripExactly() {
+  test("AndroidX paint decorators round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 320, 180, 1f, 0L)
     BackgroundModifierOperation.apply(buffer, 2, 91, 12, 13, .1f, .2f, .3f, .4f, 1)
@@ -1125,8 +1090,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXGraphicsLayerAttributesRoundTripExactly() {
+  test("AndroidX graphics layer attributes round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     GraphicsLayerModifierOperation.apply(
@@ -1151,8 +1115,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXBaselineCanvasDocumentDecodesAndReencodesExactly() {
+  test("AndroidX baseline canvas document decodes and reencodes exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 320, 180, 1f, 0L)
     FloatConstant.apply(buffer, 42, 12.5f)
@@ -1199,8 +1162,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXModernPropertyHeaderRoundTripsExactly() {
+  test("AndroidX modern property header round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(
       buffer,
@@ -1223,8 +1185,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXMetadataContainersAndPaddedPathRoundTripExactly() {
+  test("AndroidX metadata containers and padded path round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 200, 120, 1f, 0L)
     Theme.apply(buffer, Theme.DARK)
@@ -1322,8 +1283,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXCollectionsAndLookupsRoundTripExactly() {
+  test("AndroidX collections and lookups round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 200, 120, 1f, 0L)
     TextData.apply(buffer, 10, "zero")
@@ -1367,8 +1327,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun floatTextFormattingMatchesAndroidXJavaUtility() {
+  test("float text formatting matches AndroidX java utility") {
     val flags =
       TextFromFloat.PAD_AFTER_ZERO or
         TextFromFloat.PAD_PRE_NONE or
@@ -1390,8 +1349,7 @@ class AndroidxWireCompatibilityTest {
     assertEquals(expected, RcTextFormatter.format(-12345.678f, 10, 2, flags))
   }
 
-  @Test
-  fun matrixExpressionEvaluatorMatchesAndroidXJavaForEveryDefinedOperator() {
+  test("matrix expression evaluator matches AndroidX java for every defined operator") {
     val cases =
       listOf(
         floatArrayOf(MatrixOperations.IDENTITY, MatrixOperations.MUL),
@@ -1443,8 +1401,7 @@ class AndroidxWireCompatibilityTest {
     }
   }
 
-  @Test
-  fun androidXPathExpressionWireRoundTripsExactly() {
+  test("AndroidX path expression wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     PathExpression.apply(
@@ -1467,8 +1424,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun scalarFloatExpressionOperatorsMatchAndroidXJava() {
+  test("scalar float expression operators match AndroidX java") {
     val op = { number: Int ->
       AnimatedFloatExpression.asNan(AnimatedFloatExpression.OFFSET + number)
     }
@@ -1532,8 +1488,7 @@ class AndroidxWireCompatibilityTest {
     }
   }
 
-  @Test
-  fun pathExpressionGenerationMatchesAndroidXPathGeneratorInEveryMode() {
+  testSuite("path expression generation matches AndroidX path generator in every mode") {
     val expressionX =
       floatArrayOf(
         AnimatedFloatExpression.VAR1,
@@ -1552,44 +1507,45 @@ class AndroidxWireCompatibilityTest {
         AnimatedFloatExpression.ADD,
       )
     val modes = listOf(0, PathExpression.MONOTONIC, PathExpression.LINEAR)
-    modes.forEach { mode ->
-      val flags = mode or (1 shl 24)
-      val expected = FloatArray(PathGenerator().getReturnLength(7, false))
-      PathGenerator().getPath(expected, expressionX, expressionY, -1f, 1f, 7, mode, false, null)
-      val operation =
-        PlayerPathExpression(
-          93,
-          flags,
-          RcFloatWord.literal(-1f),
-          RcFloatWord.literal(1f),
-          RcFloatWord.literal(7f),
-          expressionX.map { RcFloatWord(it.toRawBits()) },
-          expressionY.map { RcFloatWord(it.toRawBits()) },
-        )
-      val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
-      state.applyPathExpression(operation)
-      val actual = requireNotNull(state.path(93)).words
-      assertEquals(expected.size, actual.size)
-      expected.indices.forEach { wordIndex ->
-        if (expected[wordIndex].isNaN()) {
-          assertEquals(
-            expected[wordIndex].toRawBits(),
-            actual[wordIndex].bits,
-            "mode $mode word $wordIndex",
+    for (mode in modes) {
+      test("mode $mode") {
+        val flags = mode or (1 shl 24)
+        val expected = FloatArray(PathGenerator().getReturnLength(7, false))
+        PathGenerator().getPath(expected, expressionX, expressionY, -1f, 1f, 7, mode, false, null)
+        val operation =
+          PlayerPathExpression(
+            93,
+            flags,
+            RcFloatWord.literal(-1f),
+            RcFloatWord.literal(1f),
+            RcFloatWord.literal(7f),
+            expressionX.map { RcFloatWord(it.toRawBits()) },
+            expressionY.map { RcFloatWord(it.toRawBits()) },
           )
-        } else {
-          assertFloatCompatible(
-            expected[wordIndex],
-            actual[wordIndex].value,
-            "mode $mode word $wordIndex",
-          )
+        val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
+        state.applyPathExpression(operation)
+        val actual = requireNotNull(state.path(93)).words
+        assertEquals(expected.size, actual.size)
+        expected.indices.forEach { wordIndex ->
+          if (expected[wordIndex].isNaN()) {
+            assertEquals(
+              expected[wordIndex].toRawBits(),
+              actual[wordIndex].bits,
+              "mode $mode word $wordIndex",
+            )
+          } else {
+            assertFloatCompatible(
+              expected[wordIndex],
+              actual[wordIndex].value,
+              "mode $mode word $wordIndex",
+            )
+          }
         }
       }
     }
   }
 
-  @Test
-  fun collectionAndRandomFloatExpressionOperatorsMatchAndroidXJava() {
+  test("collection and random float expression operators match AndroidX java") {
     val firstId = 0x20002a
     val secondId = 0x20002b
     val values =
@@ -1641,8 +1597,7 @@ class AndroidxWireCompatibilityTest {
     }
   }
 
-  @Test
-  fun androidXFloatExpressionWireRoundTripsExactly() {
+  test("AndroidX float expression wire round trips exactly") {
     val animation =
       FloatAnimation.packToFloatArray(
         2f,
@@ -1664,8 +1619,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXAnchoredTextWireRoundTripsExactly() {
+  test("AndroidX anchored text wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     AndroidxDrawTextAnchored.apply(
@@ -1687,8 +1641,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXTextOnPathWireRoundTripsExactly() {
+  test("AndroidX text on path wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     AndroidxDrawTextOnPath.apply(buffer, 7, 8, Utils.asNan(9), -4f)
@@ -1702,8 +1655,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXTextOnCircleWireRoundTripsExactly() {
+  test("AndroidX text on circle wire round trips exactly") {
     // The authoritative writer is the only thing that settles this operation's field widths: the
     // five geometry fields are `readNanId` words while alignment and placement are single ordinal
     // bytes, so decoding either enum as an int would consume six bytes too many and desynchronise
@@ -1740,8 +1692,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXTextOnCircleEnumOrdinalsMatchOurConstants() {
+  test("AndroidX text on circle enum ordinals match our constants") {
     assertEquals(RcDrawTextOnCircle.ALIGN_START, AndroidxDrawTextOnCircle.Alignment.START.ordinal)
     assertEquals(RcDrawTextOnCircle.ALIGN_CENTER, AndroidxDrawTextOnCircle.Alignment.CENTER.ordinal)
     assertEquals(RcDrawTextOnCircle.ALIGN_END, AndroidxDrawTextOnCircle.Alignment.END.ordinal)
@@ -1755,8 +1706,7 @@ class AndroidxWireCompatibilityTest {
     )
   }
 
-  @Test
-  fun androidXTextAttributeWireRoundTripsExactly() {
+  test("AndroidX text attribute wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     AndroidxTextAttribute.apply(buffer, 81, 7, AndroidxTextAttribute.TEXT_LENGTH)
@@ -1772,8 +1722,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXInlineBitmapAndDrawWireRoundTripExactly() {
+  test("AndroidX inline bitmap and draw wire round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     BitmapData.apply(buffer, 71, 2, 2, onePixelPng)
@@ -1791,8 +1740,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXBitmapCropAndScaleWireRoundTripExactly() {
+  test("AndroidX bitmap crop and scale wire round trip exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     AndroidxDrawBitmapInt.apply(buffer, 71, 1, 2, 21, 22, 3, 4, 43, 44, 9)
@@ -1822,8 +1770,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXRawBitmapMetadataAndPayloadRoundTripExactly() {
+  test("AndroidX raw bitmap metadata and payload round trip exactly") {
     val rgba = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
@@ -1846,8 +1793,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXImageAttributeWireRoundTripsExactly() {
+  test("AndroidX image attribute wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     ImageAttribute.apply(buffer, 82, 73, ImageAttribute.IMAGE_HEIGHT, intArrayOf(9, 10))
@@ -1862,8 +1808,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXColorAttributeWireRoundTripsExactly() {
+  test("AndroidX color attribute wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     ColorAttribute.apply(buffer, 83, 74, ColorAttribute.COLOR_SATURATION)
@@ -1877,8 +1822,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun everyAndroidXColorExpressionWireModeRoundTripsExactly() {
+  test("every AndroidX color expression wire mode round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     for (mode in 0..3) {
@@ -1897,8 +1841,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXColorThemeWireRoundTripsExactly() {
+  test("AndroidX color theme wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     AndroidxColorTheme.apply(
@@ -1921,8 +1864,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXIntegerExpressionWireRoundTripsExactly() {
+  test("AndroidX integer expression wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     val mask = (1 shl 0) or (1 shl 2)
@@ -1938,8 +1880,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXDynamicFloatListWireRoundTripsExactly() {
+  test("AndroidX dynamic float list wire round trips exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     DataDynamicListFloat.apply(buffer, 0x200070, Utils.asNan(7))
@@ -1955,8 +1896,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun androidXFloatFunctionWireRoundTripsAndLinksExactly() {
+  test("AndroidX float function wire round trips and links exactly") {
     val buffer = WireBuffer()
     Header.apply(buffer, 100, 100, 1f, 0L)
     AndroidxFloatFunctionDefine.apply(buffer, 0x400001, intArrayOf(120, 121))
@@ -1979,8 +1919,7 @@ class AndroidxWireCompatibilityTest {
     assertContentEquals(bytes, RcDocumentCodec.encode(document))
   }
 
-  @Test
-  fun everyStandaloneAndroidXIntegerOperatorMatches() {
+  test("every standalone AndroidX integer operator matches") {
     val cases =
       listOf(
         intArrayOf(7, 3, RcIntegerExpression.ADD),
@@ -2020,8 +1959,7 @@ class AndroidxWireCompatibilityTest {
     }
   }
 
-  @Test
-  fun everyAndroidXFloatAnimationCurveMatchesAcrossFrameTimes() {
+  test("every AndroidX float animation curve matches across frame times") {
     val descriptions =
       listOf(
         Easing.CUBIC_STANDARD to null,
@@ -2054,8 +1992,7 @@ class AndroidxWireCompatibilityTest {
     }
   }
 
-  @Test
-  fun androidXSpringFloatAnimationMatchesAcrossFrameTimes() {
+  test("AndroidX spring float animation matches across frame times") {
     // A spring-animated `FloatExpression`, played the way AndroidX `FloatExpression` plays it:
     // settled at its first target, then springing toward a later one from the frame it was
     // retargeted on (`updateVariables` syncs a settled spring's clock first).
@@ -2111,8 +2048,7 @@ class AndroidxWireCompatibilityTest {
     }
   }
 
-  @Test
-  fun floatAnimationRetargetAndWrapMatchAndroidX() {
+  test("float animation retarget and wrap match AndroidX") {
     val description = FloatAnimation.packToFloatArray(2f, Easing.CUBIC_STANDARD, null, 350f, 360f)
     val expected = FloatAnimation(*description).also { it.setTargetValue(10f) }
     val targetId = 98
@@ -2148,15 +2084,21 @@ class AndroidxWireCompatibilityTest {
       )
     }
   }
+}
 
-  private fun assertFloatCompatible(expected: Float, actual: Float, label: String) {
-    if (expected.isNaN()) {
-      assertTrue(actual.isNaN(), "$label: expected NaN, actual $actual")
-    } else {
-      assertTrue(
-        kotlin.math.abs(expected - actual) <= 0.0001f,
-        "$label: expected $expected, actual $actual",
-      )
-    }
+private val onePixelPng =
+  Base64.getDecoder()
+    .decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACAQMAAABIeJ9nAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURf8Abv///5rktCEAAAABYktHRAH/Ai3eAAAAB3RJTUUH6ggCFygueZAHngAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0wOC0wMlQyMzo0MDo0NiswMDowMPuL5LUAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMDgtMDJUMjM6NDA6NDYrMDA6MDCK1lwJAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTA4LTAyVDIzOjQwOjQ2KzAwOjAw3cN91gAAAAxJREFUCNdjYGBgAAAABAABJzQnCgAAAABJRU5ErkJggg==",
+    )
+
+private fun assertFloatCompatible(expected: Float, actual: Float, label: String) {
+  if (expected.isNaN()) {
+    assertTrue(actual.isNaN(), "$label: expected NaN, actual $actual")
+  } else {
+    assertTrue(
+      kotlin.math.abs(expected - actual) <= 0.0001f,
+      "$label: expected $expected, actual $actual",
+    )
   }
 }

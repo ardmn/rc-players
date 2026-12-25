@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -42,7 +43,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -53,139 +53,15 @@ import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
 
-class RcEmbeddedDocumentsTest {
-
-  private fun bg(argb: Int): RcBackgroundModifier {
-    val a = ((argb ushr 24) and 0xff) / 255f
-    val r = ((argb ushr 16) and 0xff) / 255f
-    val g = ((argb ushr 8) and 0xff) / 255f
-    val b = (argb and 0xff) / 255f
-    return RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(r),
-      green = RcFloatWord.literal(g),
-      blue = RcFloatWord.literal(b),
-      alpha = RcFloatWord.literal(a),
-      shapeType = 0,
-    )
-  }
-
-  private fun solidColorDoc(width: Int, height: Int, argb: Int): ByteArray {
-    val doc =
-      RcDocument(
-        header = RcHeader(RcVersion(1, 1, 0), legacyWidth = width, legacyHeight = height),
-        operations =
-          listOf(
-            RcRootLayout(componentId = 1),
-            RcLayoutContent(componentId = 2),
-            RcBoxLayout(
-              componentId = 3,
-              animationId = -1,
-              horizontalPositioning = 0,
-              verticalPositioning = 0,
-            ),
-            RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-            RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-            bg(argb),
-            RcLayoutContent(componentId = 4),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-            RcNoArg(RcOpcodes.CONTAINER_END),
-          ),
-      )
-    return RcDocumentCodec.encode(doc)
-  }
-
-  private fun parentWithUrlDoc(
-    url: String,
-    bgArgb: Int = 0xFFFFFFFF.toInt(),
-    docWidth: Int = 60,
-    docHeight: Int = 60,
-  ): RcDocument =
-    RcDocument(
-      header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
-      operations =
-        listOf(
-          RcTextData(id = 42, text = url),
-          RcRootLayout(componentId = 1),
-          RcLayoutContent(componentId = 2),
-          RcBoxLayout(
-            componentId = 3,
-            animationId = -1,
-            horizontalPositioning = 2,
-            verticalPositioning = 2,
-          ),
-          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
-          bg(bgArgb),
-          RcLayoutContent(componentId = 4),
-          RcDocLayout(componentId = 10, animationId = -1, urlId = 42),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(docWidth.toFloat())),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(docHeight.toFloat())),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-        ),
-    )
-
-  private fun pixelAt(image: Image, x: Int, y: Int): Int {
-    val bitmap = Bitmap()
-    bitmap.allocPixels(
-      ImageInfo(image.width, image.height, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL),
-    )
-    image.readPixels(bitmap, 0, 0)
-    return bitmap.getColor(x, y)
-  }
-
-  private fun renderDoc(
-    document: RcDocument,
-    embedded: RcEmbeddedDocuments? = null,
-    width: Int = 100,
-    height: Int = 100,
-    namedValues: androidx.compose.runtime.snapshots.SnapshotStateMap<String, RcNamedValue> =
-      mutableStateMapOf(),
-    onEvent: (RcPlayerEvent) -> Unit = {},
-  ): Image {
-    val scene =
-      ImageComposeScene(width = width, height = height, density = Density(1f)) {
-        val body =
-          @androidx.compose.runtime.Composable {
-            RcComposePlayer(
-              document = document,
-              modifier = Modifier.size(width.dp, height.dp),
-              namedValues = namedValues,
-              onEvent = onEvent,
-            )
-          }
-        if (embedded != null) {
-          CompositionLocalProvider(LocalRcEmbeddedDocuments provides embedded) { body() }
-        } else {
-          body()
-        }
-      }
-    return try {
-      scene.render(0L)
-    } finally {
-      scene.close()
-    }
-  }
-
-  @Test
-  fun disabledByDefaultDoesNotRenderOrResolve() {
+val RcEmbeddedDocumentsTest by testSuite {
+  test("disabled by default does not render or resolve") {
     val parent = parentWithUrlDoc("doc://red")
     val image = renderDoc(parent, embedded = null)
     // Center stays parent's white background when embedded documents are not opted into.
     assertEquals(0xFFFFFFFF.toInt(), pixelAt(image, 50, 50))
   }
 
-  @Test
-  fun embeddedPlayerInheritsTheHostsDrawLimit() {
+  test("embedded player inherits the hosts draw limit") {
     val url = "doc://budget"
     val parentSize = 100
     val center = parentSize / 2
@@ -245,8 +121,7 @@ class RcEmbeddedDocumentsTest {
     }
   }
 
-  @Test
-  fun inlineBinaryDataDirectIdRendersChild() {
+  test("inline binary data direct id renders child") {
     val redBytes = solidColorDoc(60, 60, 0xFFFF0000.toInt())
     val parent =
       RcDocument(
@@ -280,8 +155,7 @@ class RcEmbeddedDocumentsTest {
     assertEquals(0xFFFF0000.toInt(), pixelAt(image, 50, 50))
   }
 
-  @Test
-  fun inlineBinaryDataPrefixUrlRendersChild() {
+  test("inline binary data prefix url renders child") {
     val greenBytes = solidColorDoc(60, 60, 0xFF00FF00.toInt())
     val parent =
       RcDocument(
@@ -317,8 +191,7 @@ class RcEmbeddedDocumentsTest {
     assertEquals(0xFF00FF00.toInt(), pixelAt(image, 50, 50))
   }
 
-  @Test
-  fun urlResolverDefaultsToOneLevelOfNestingAndRespectsMaxDepth() {
+  test("url resolver defaults to one level of nesting and respects max depth") {
     val level2Bytes = solidColorDoc(30, 30, 0xFF0000FF.toInt())
     val level1Bytes =
       RcDocumentCodec.encode(
@@ -370,8 +243,7 @@ class RcEmbeddedDocumentsTest {
     assertEquals(0xFF00FF00.toInt(), pixelAt(depth2Image, 25, 25))
   }
 
-  @Test
-  fun forwardVariableMappingUpdatesChildRendering() {
+  test("forward variable mapping updates child rendering") {
     val childDoc =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 80, legacyHeight = 40),
@@ -482,8 +354,7 @@ class RcEmbeddedDocumentsTest {
     assertTrue(hasRedGlyph, "Expected forwarded text and color to render in embedded child")
   }
 
-  @Test
-  fun hostActionMappingInterceptsMappedAndForwardsUnmapped() {
+  test("host action mapping intercepts mapped and forwards unmapped") {
     val childDoc =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
@@ -579,8 +450,7 @@ class RcEmbeddedDocumentsTest {
     }
   }
 
-  @Test
-  fun cacheReusesPreparedChildAcrossMultipleCards() {
+  test("cache reuses prepared child across multiple cards") {
     val childBytes = solidColorDoc(60, 40, 0xFF3366CC.toInt())
     val parentPrepared =
       RcPreparedDocument(parentWithUrlDoc("doc://badge", docWidth = 60, docHeight = 40))
@@ -613,8 +483,7 @@ class RcEmbeddedDocumentsTest {
     }
   }
 
-  @Test
-  fun reverseVariableMappingSyncsFromCanvasOnlyChild() {
+  test("reverse variable mapping syncs from canvas only child") {
     // Canvas-only child (no RcRootLayout) exposes a named color "USER:childInk" = blue.
     val canvasChild =
       RcDocument(
@@ -710,8 +579,7 @@ class RcEmbeddedDocumentsTest {
     }
   }
 
-  @Test
-  fun prepareEmbeddedDocumentsPreWarmsInlineChildren() {
+  test("prepare embedded documents pre warms inline children") {
     val leafBytes = solidColorDoc(20, 20, 0xFF0000FF.toInt())
     val midDoc =
       RcDocument(
@@ -754,8 +622,7 @@ class RcEmbeddedDocumentsTest {
     )
   }
 
-  @Test
-  fun urlFastCacheReusesPreparedDocForSameBytesAndUpdatesOnNewBytes() {
+  test("url fast cache reuses prepared doc for same bytes and updates on new bytes") {
     val redBytes = solidColorDoc(40, 40, 0xFFFF0000.toInt())
     val blueBytes = solidColorDoc(40, 40, 0xFF0000FF.toInt())
     var currentBytes = redBytes
@@ -778,8 +645,7 @@ class RcEmbeddedDocumentsTest {
     assertFalse(first === third, "Expected cache refresh when resolver returns new ByteArray")
   }
 
-  @Test
-  fun urlFastCacheRespectsUnderlyingCacheClearAndEviction() {
+  test("url fast cache respects underlying cache clear and eviction") {
     val redBytes = solidColorDoc(40, 40, 0xFFFF0000.toInt())
     val blueBytes = solidColorDoc(40, 40, 0xFF0000FF.toInt())
     val cache = RcPreparedDocumentCache(maxDocuments = 1)
@@ -819,8 +685,7 @@ class RcEmbeddedDocumentsTest {
     assertEquals(4, cache.prepared)
   }
 
-  @Test
-  fun forwardVariableMappingUpdatesDynamicallyWhenParentNamedValuesChange() {
+  test("forward variable mapping updates dynamically when parent named values change") {
     val childDoc =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 60, legacyHeight = 60),
@@ -919,5 +784,126 @@ class RcEmbeddedDocumentsTest {
     } finally {
       scene.close()
     }
+  }
+}
+
+private fun bg(argb: Int): RcBackgroundModifier {
+  val a = ((argb ushr 24) and 0xff) / 255f
+  val r = ((argb ushr 16) and 0xff) / 255f
+  val g = ((argb ushr 8) and 0xff) / 255f
+  val b = (argb and 0xff) / 255f
+  return RcBackgroundModifier(
+    flags = 0,
+    colorId = 0,
+    reserved1 = 0,
+    reserved2 = 0,
+    red = RcFloatWord.literal(r),
+    green = RcFloatWord.literal(g),
+    blue = RcFloatWord.literal(b),
+    alpha = RcFloatWord.literal(a),
+    shapeType = 0,
+  )
+}
+
+private fun solidColorDoc(width: Int, height: Int, argb: Int): ByteArray {
+  val doc =
+    RcDocument(
+      header = RcHeader(RcVersion(1, 1, 0), legacyWidth = width, legacyHeight = height),
+      operations =
+        listOf(
+          RcRootLayout(componentId = 1),
+          RcLayoutContent(componentId = 2),
+          RcBoxLayout(
+            componentId = 3,
+            animationId = -1,
+            horizontalPositioning = 0,
+            verticalPositioning = 0,
+          ),
+          RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+          RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+          bg(argb),
+          RcLayoutContent(componentId = 4),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+          RcNoArg(RcOpcodes.CONTAINER_END),
+        ),
+    )
+  return RcDocumentCodec.encode(doc)
+}
+
+private fun parentWithUrlDoc(
+  url: String,
+  bgArgb: Int = 0xFFFFFFFF.toInt(),
+  docWidth: Int = 60,
+  docHeight: Int = 60,
+): RcDocument =
+  RcDocument(
+    header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
+    operations =
+      listOf(
+        RcTextData(id = 42, text = url),
+        RcRootLayout(componentId = 1),
+        RcLayoutContent(componentId = 2),
+        RcBoxLayout(
+          componentId = 3,
+          animationId = -1,
+          horizontalPositioning = 2,
+          verticalPositioning = 2,
+        ),
+        RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+        RcHeightModifier(RcDimensionType.FILL, RcFloatWord.literal(1f)),
+        bg(bgArgb),
+        RcLayoutContent(componentId = 4),
+        RcDocLayout(componentId = 10, animationId = -1, urlId = 42),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(docWidth.toFloat())),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(docHeight.toFloat())),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+  )
+
+private fun pixelAt(image: Image, x: Int, y: Int): Int {
+  val bitmap = Bitmap()
+  bitmap.allocPixels(
+    ImageInfo(image.width, image.height, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL),
+  )
+  image.readPixels(bitmap, 0, 0)
+  return bitmap.getColor(x, y)
+}
+
+private fun renderDoc(
+  document: RcDocument,
+  embedded: RcEmbeddedDocuments? = null,
+  width: Int = 100,
+  height: Int = 100,
+  namedValues: androidx.compose.runtime.snapshots.SnapshotStateMap<String, RcNamedValue> =
+    mutableStateMapOf(),
+  onEvent: (RcPlayerEvent) -> Unit = {},
+): Image {
+  val scene =
+    ImageComposeScene(width = width, height = height, density = Density(1f)) {
+      val body =
+        @androidx.compose.runtime.Composable {
+          RcComposePlayer(
+            document = document,
+            modifier = Modifier.size(width.dp, height.dp),
+            namedValues = namedValues,
+            onEvent = onEvent,
+          )
+        }
+      if (embedded != null) {
+        CompositionLocalProvider(LocalRcEmbeddedDocuments provides embedded) { body() }
+      } else {
+        body()
+      }
+    }
+  return try {
+    scene.render(0L)
+  } finally {
+    scene.close()
   }
 }

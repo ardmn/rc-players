@@ -1,13 +1,12 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-class RcSoundCodecsTest {
-  @Test
-  fun allSoundOperationsRoundTripRawFloatWordsAndBytes() {
+val RcSoundCodecsTest by testSuite {
+  test("all sound operations round trip raw float words and bytes") {
     val operations =
       listOf(
         RcSoundData(42, byteArrayOf(0x53, 0x43, 1, 16)),
@@ -35,8 +34,7 @@ class RcSoundCodecsTest {
     assertContentEquals(encoded, RcDocumentCodec.encode(decoded))
   }
 
-  @Test
-  fun playSoundHasTheReleasedAlpha16FiveByteEncoding() {
+  test("play sound has the released alpha16 five byte encoding") {
     val output = RcWireWriter()
 
     RcDocumentCodec.encodeOperation(output, RcPlaySound(0x01020304))
@@ -44,8 +42,7 @@ class RcSoundCodecsTest {
     assertContentEquals(byteArrayOf(141.toByte(), 1, 2, 3, 4), output.toByteArray())
   }
 
-  @Test
-  fun soundDataRejectsTheAndroidxLimitBeforeReadingThePayload() {
+  test("sound data rejects the AndroidX limit before reading the payload") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val malformed =
@@ -67,8 +64,7 @@ class RcSoundCodecsTest {
     assertEquals("data.length", failure.fieldName)
   }
 
-  @Test
-  fun soundExpressionRejectsMoreThan64Parameters() {
+  test("sound expression rejects more than64 parameters") {
     val header =
       RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), emptyList()))
     val fixedFields = ByteArray(20)

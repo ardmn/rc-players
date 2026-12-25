@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
@@ -15,53 +16,18 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcColorThemeFallbacksTest {
-  private val themed =
-    RcColorTheme(
-      outId = COLOR,
-      colorGroupId = GROUP,
-      lightModeIndex = 153,
-      darkModeIndex = 150,
-      lightModeFallback = LIGHT,
-      darkModeFallback = DARK,
-    )
-
-  /** AndroidX `addThemedColor`'s shape, with the fallbacks inline. */
-  private val sections: List<RcOperation> =
-    listOf(
-      RcTheme(RcTheme.DARK),
-      RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), RcFloatWord.literal(1f)),
-      RcColorExpression(
-        COLOR,
-        RcColorExpression.COLOR_COLOR_INTERPOLATE,
-        DARK,
-        LIGHT,
-        0f.toRawBits(),
-      ),
-      END,
-      RcTheme(RcTheme.LIGHT),
-      RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), RcFloatWord.literal(1f)),
-      RcColorExpression(
-        COLOR,
-        RcColorExpression.COLOR_COLOR_INTERPOLATE,
-        DARK,
-        LIGHT,
-        1f.toRawBits(),
-      ),
-      END,
-      RcTheme(RcTheme.UNSPECIFIED),
-    )
-
-  private val group = RcTextData(GROUP, "android")
-
-  @Test
-  fun aTopLevelThemedColorBecomesThemeSectionsInPlace() {
-    val source = document(group, themed, *rootLayout(*box(20).toTypedArray()).toTypedArray())
+val RcColorThemeFallbacksTest by testSuite {
+  test("a top level themed color becomes theme sections in place") {
+    val source =
+      themedDocument(
+        group,
+        themed,
+        *rootLayout(*box(20).toTypedArray()).toTypedArray(),
+      )
 
     val result = assertRoundTrips(source.colorThemesAsFallbacks())
 
@@ -71,29 +37,32 @@ class RcColorThemeFallbacksTest {
     )
   }
 
-  @Test
-  fun aThemedColorInsideALayoutMovesToTheTopLevel() {
+  test("a themed color inside a layout moves to the top level") {
     // AndroidX gates theme sections only among the document's top-level operations.
-    val source = document(group, *rootLayout(themed, *box(20).toTypedArray()).toTypedArray())
+    val source =
+      themedDocument(
+        group,
+        *rootLayout(themed, *box(20).toTypedArray()).toTypedArray(),
+      )
 
     val result = assertRoundTrips(source.colorThemesAsFallbacks())
 
     assertEquals(listOf(group) + sections + rootLayout(*box(20).toTypedArray()), result.operations)
   }
 
-  @Test
-  fun theSectionsGiveEachThemeItsFallback() {
-    val result = document(group, *rootLayout(themed).toTypedArray()).colorThemesAsFallbacks()
+  testSuite("the sections give each theme its fallback") {
+    val result = themedDocument(group, *rootLayout(themed).toTypedArray()).colorThemesAsFallbacks()
     for ((theme, expected) in listOf(RcTheme.DARK to DARK, RcTheme.LIGHT to LIGHT)) {
-      val state = RcPlayerState(result)
-      state.applyLayoutContentStateOperations(RcDocumentLinker.link(result).operations, theme)
-      assertEquals(expected, state.color(COLOR), "theme $theme")
+      test("theme $theme") {
+        val state = RcPlayerState(result)
+        state.applyLayoutContentStateOperations(RcDocumentLinker.link(result).operations, theme)
+        assertEquals(expected, state.color(COLOR), "theme $theme")
+      }
     }
   }
 
-  @Test
-  fun aFixedThemeIsThatThemesFallbackInPlace() {
-    val source = document(group, *rootLayout(themed).toTypedArray())
+  test("a fixed theme is that themes fallback in place") {
+    val source = themedDocument(group, *rootLayout(themed).toTypedArray())
 
     assertEquals(
       listOf(group) + rootLayout(RcColorConstant(COLOR, DARK)),
@@ -105,14 +74,18 @@ class RcColorThemeFallbacksTest {
     )
   }
 
-  @Test
-  fun aThemedColorUnderAThemeMarkerOrSharingItsIdStays() {
+  test("a themed color under a theme marker or sharing its id stays") {
     val sources =
       listOf(
-        document(group, RcTheme(RcTheme.DARK), themed, RcTheme(RcTheme.UNSPECIFIED)),
-        document(group, RcColorConstant(COLOR, 0), themed),
+        themedDocument(
+          group,
+          RcTheme(RcTheme.DARK),
+          themed,
+          RcTheme(RcTheme.UNSPECIFIED),
+        ),
+        themedDocument(group, RcColorConstant(COLOR, 0), themed),
         // Under a condition: the sections would set it whether or not the condition holds.
-        document(
+        themedDocument(
           group,
           *rootLayout(
               RcConditionalOperations(
@@ -131,10 +104,9 @@ class RcColorThemeFallbacksTest {
     assertSame(sources.last(), sources.last().colorThemesAsFallbacks(fixedTheme = RcTheme.DARK))
   }
 
-  @Test
-  fun aThemedColorReadBeforeItRunsStays() {
+  test("a themed color read before it runs stays") {
     val source =
-      document(
+      themedDocument(
         group,
         *rootLayout(RcColorAttribute(60, COLOR, RcColorAttribute.COLOR_ALPHA), themed)
           .toTypedArray(),
@@ -143,9 +115,8 @@ class RcColorThemeFallbacksTest {
     assertSame(source, source.colorThemesAsFallbacks(fixedTheme = RcTheme.DARK))
   }
 
-  @Test
-  fun adaptingApproximatesColorsOnlyWhenAsked() {
-    val source = document(group, *rootLayout(themed).toTypedArray())
+  test("adapting approximates colors only when asked") {
+    val source = themedDocument(group, *rootLayout(themed).toTypedArray())
 
     val exact = source.adaptTo(RcTargetProfiles.WIDGETS_V6)
     assertTrue(exact.violations.any { it.opcode == RcOpcodes.COLOR_THEME })
@@ -165,14 +136,53 @@ class RcColorThemeFallbacksTest {
     assertTrue(themed in androidx.document.operations)
     assertTrue(androidx.document.operations.first() !is RcRootLayout)
   }
-
-  private fun document(vararg operations: RcOperation): RcDocument =
-    ee.schimke.composeai.rcplayer.edit.document(*operations)
-
-  private companion object {
-    const val COLOR = 42
-    const val GROUP = 43
-    const val LIGHT = 0xFFECE6F0.toInt()
-    const val DARK = 0xFF2B2930.toInt()
-  }
 }
+
+private const val COLOR = 42
+
+private const val GROUP = 43
+
+private const val LIGHT = 0xFFECE6F0.toInt()
+
+private const val DARK = 0xFF2B2930.toInt()
+
+private val themed =
+  RcColorTheme(
+    outId = COLOR,
+    colorGroupId = GROUP,
+    lightModeIndex = 153,
+    darkModeIndex = 150,
+    lightModeFallback = LIGHT,
+    darkModeFallback = DARK,
+  )
+
+/** AndroidX `addThemedColor`'s shape, with the fallbacks inline. */
+private val sections: List<RcOperation> =
+  listOf(
+    RcTheme(RcTheme.DARK),
+    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), RcFloatWord.literal(1f)),
+    RcColorExpression(
+      COLOR,
+      RcColorExpression.COLOR_COLOR_INTERPOLATE,
+      DARK,
+      LIGHT,
+      0f.toRawBits(),
+    ),
+    END,
+    RcTheme(RcTheme.LIGHT),
+    RcLoopOperation(0, RcFloatWord.literal(0f), RcFloatWord.literal(1f), RcFloatWord.literal(1f)),
+    RcColorExpression(
+      COLOR,
+      RcColorExpression.COLOR_COLOR_INTERPOLATE,
+      DARK,
+      LIGHT,
+      1f.toRawBits(),
+    ),
+    END,
+    RcTheme(RcTheme.UNSPECIFIED),
+  )
+
+private val group = RcTextData(GROUP, "android")
+
+private fun themedDocument(vararg operations: RcOperation): RcDocument =
+  ee.schimke.composeai.rcplayer.edit.document(*operations)

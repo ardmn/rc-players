@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorExpression
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -13,7 +14,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -30,37 +30,8 @@ import kotlin.test.assertEquals
  * bug in the text, not as an unevaluated colour. Same shape as the canvas-scope bug
  * `applyLayoutContentStateOperations` already records, one level up.
  */
-class RcTopLevelContentStateTest {
-
-  private val opaqueTeal = 0xFF008080.toInt()
-
-  private fun documentWithTopLevelExpression(): RcDocument {
-    val operations = mutableListOf<RcOperation>()
-    operations += RcColorConstant(40, opaqueTeal)
-    // Declared at top level rather than inside the RootLayout below.
-    //
-    // `ID_ID_INTERPOLATE`, not mode 0: mode 0 is COLOR_COLOR_INTERPOLATE, where `first`/`second`
-    // are literal ARGB rather than ids. Under that mode this expression computes 0x00000028 from
-    // the raw number 40 — non-zero, and still fully transparent — so a bare `assertNotEquals(0, …)`
-    // would pass while proving nothing about ID-backed evaluation, which is the whole mechanism
-    // under test. Reading a stored colour id is what top-level evaluation has to get right.
-    operations +=
-      RcColorExpression(
-        outId = 41,
-        modeAndAlpha = RcColorExpression.ID_ID_INTERPOLATE,
-        first = 40,
-        second = 40,
-        third = 0,
-      )
-    operations += RcRootLayout(1)
-    operations += RcLayoutContent(2)
-    operations += RcNoArg(RcOpcodes.CONTAINER_END)
-    operations += RcNoArg(RcOpcodes.CONTAINER_END)
-    return RcDocument(RcHeader(RcVersion(0, 1, 0)), operations)
-  }
-
-  @Test
-  fun aTopLevelColorExpressionIsEvaluatedRatherThanLeftAtZero() {
+val RcTopLevelContentStateTest by testSuite {
+  test("a top level color expression is evaluated rather than left at zero") {
     val document = documentWithTopLevelExpression()
     val state = RcPlayerState(document)
 
@@ -84,8 +55,7 @@ class RcTopLevelContentStateTest {
    * the expression as it draws, under the theme in force; a replay that skipped loop bodies left
    * the colour unset.
    */
-  @Test
-  fun aThemedColorSetFromOnePassLoopsFollowsTheTheme() {
+  test("a themed color set from one pass loops follows the theme") {
     val dark = 0xFF202020.toInt()
     val light = 0xFFE0E0E0.toInt()
     fun section(theme: Int, tween: Float): List<RcOperation> =
@@ -130,8 +100,7 @@ class RcTopLevelContentStateTest {
    * Only the themed-colour shape is replayed, and only under its own theme. Any other loop is the
    * draw pass's alone, so a stateful body (an index, random numbers, registers) never runs twice.
    */
-  @Test
-  fun onlyAThemedColorLoopUnderItsOwnThemeIsReplayed() {
+  test("only a themed color loop under its own theme is replayed") {
     val colour = 0xFF202020.toInt()
     fun play(theme: Int, vararg operations: RcOperation): RcPlayerState {
       val document =
@@ -180,4 +149,31 @@ class RcTopLevelContentStateTest {
       play(RcTheme.DARK, RcColorConstant(42, 0), loop(0), feedback, end).color(42),
     )
   }
+}
+
+private val opaqueTeal = 0xFF008080.toInt()
+
+private fun documentWithTopLevelExpression(): RcDocument {
+  val operations = mutableListOf<RcOperation>()
+  operations += RcColorConstant(40, opaqueTeal)
+  // Declared at top level rather than inside the RootLayout below.
+  //
+  // `ID_ID_INTERPOLATE`, not mode 0: mode 0 is COLOR_COLOR_INTERPOLATE, where `first`/`second`
+  // are literal ARGB rather than ids. Under that mode this expression computes 0x00000028 from
+  // the raw number 40 — non-zero, and still fully transparent — so a bare `assertNotEquals(0, …)`
+  // would pass while proving nothing about ID-backed evaluation, which is the whole mechanism
+  // under test. Reading a stored colour id is what top-level evaluation has to get right.
+  operations +=
+    RcColorExpression(
+      outId = 41,
+      modeAndAlpha = RcColorExpression.ID_ID_INTERPOLATE,
+      first = 40,
+      second = 40,
+      third = 0,
+    )
+  operations += RcRootLayout(1)
+  operations += RcLayoutContent(2)
+  operations += RcNoArg(RcOpcodes.CONTAINER_END)
+  operations += RcNoArg(RcOpcodes.CONTAINER_END)
+  return RcDocument(RcHeader(RcVersion(0, 1, 0)), operations)
 }

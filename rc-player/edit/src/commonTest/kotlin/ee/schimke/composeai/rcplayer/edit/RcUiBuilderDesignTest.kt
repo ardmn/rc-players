@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
@@ -30,24 +31,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
-import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What `toUiBuilderDesign` writes for hand-built documents. */
-class RcUiBuilderDesignTest {
-  private fun word(value: Float) = RcFloatWord.literal(value)
-
-  /** The JSON with whitespace removed, so assertions read as one line. */
-  private fun compact(json: String) = json.replace(Regex("\\s+"), "")
-
-  private fun root(vararg content: RcOperation): Array<RcOperation> =
-    rootLayout(*content).toTypedArray()
-
-  @Test
-  fun aLayoutTreeBecomesCatalogNodesInTheirSlots() {
+val RcUiBuilderDesignTest by testSuite {
+  test("a layout tree becomes catalog nodes in their slots") {
     val design =
       document(
           RcTextData(42, "Hello \"there\""),
@@ -95,8 +86,7 @@ class RcUiBuilderDesignTest {
     assertContains(json, "\"textAlign\":{\"type\":\"enum\",\"value\":\"center\"}")
   }
 
-  @Test
-  fun aThemeColourBecomesItsRoleToken() {
+  test("a theme colour becomes its role token") {
     val design =
       document(
           RcColorConstant(43, 0xFF1C1B1F.toInt()),
@@ -118,8 +108,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun aCanvasDrawsItsConstantPrimitivesInTheirPaint() {
+  test("a canvas draws its constant primitives in their paint") {
     val design =
       document(
           *root(
@@ -146,8 +135,7 @@ class RcUiBuilderDesignTest {
     assertEquals(listOf("canvas operations not generated: DrawLine"), design.unsupported)
   }
 
-  @Test
-  fun anEmbeddedImageIsHandedBackAsAnAsset() {
+  test("an embedded image is handed back as an asset") {
     val png = byteArrayOf(-119, 80, 78, 71)
     val design =
       document(
@@ -165,8 +153,7 @@ class RcUiBuilderDesignTest {
     assertTrue(design.assets.getValue("image-56.png").contentEquals(png))
   }
 
-  @Test
-  fun aFillAndStrokePaintDrawsBothPasses() {
+  test("a fill and stroke paint draws both passes") {
     val design =
       document(
           *root(
@@ -194,8 +181,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun aTranslucentTextColourKeepsItsAlpha() {
+  test("a translucent text colour keeps its alpha") {
     val design =
       document(
           RcTextData(42, "Faded"),
@@ -216,8 +202,7 @@ class RcUiBuilderDesignTest {
     assertTrue(design.isComplete, design.unsupported.toString())
   }
 
-  @Test
-  fun aHostColourNamedLikeARoleKeepsItsDefault() {
+  test("a host colour named like a role keeps its default") {
     fun background(name: String) =
       document(
           RcColorConstant(43, 0xFF6200EE.toInt()),
@@ -239,8 +224,7 @@ class RcUiBuilderDesignTest {
     assertTrue(theme.isComplete, theme.unsupported.toString())
   }
 
-  @Test
-  fun aVariableFontWeightWritesItsDefaultAsTheWeightAxisAndIsReported() {
+  test("a variable font weight writes its default as the weight axis and is reported") {
     val design =
       document(
           RcTextData(42, "Bold"),
@@ -264,8 +248,7 @@ class RcUiBuilderDesignTest {
     assertEquals(1, design.unsupported.size, design.unsupported.toString())
   }
 
-  @Test
-  fun aTextsFamilyAndSpacingAreWrittenInSp() {
+  test("a texts family and spacing are written in sp") {
     val design =
       document(
           RcTextData(42, "12:30"),
@@ -299,8 +282,7 @@ class RcUiBuilderDesignTest {
     assertTrue(design.isComplete, design.unsupported.toString())
   }
 
-  @Test
-  fun aRoundStrokeJoinIsReportedAndANamedImageLosesOnlyItsBinding() {
+  test("a round stroke join is reported and a named image loses only its binding") {
     val png = byteArrayOf(-119, 80, 78, 71)
     val design =
       document(
@@ -333,8 +315,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun aNamedFontFamilyWritesItsDefaultAndIsReported() {
+  test("a named font family writes its default and is reported") {
     val design =
       document(
           RcTextData(42, "Hi"),
@@ -353,8 +334,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun aMiterLimitIsReportedAndATextLayoutFontFamilyIsWritten() {
+  test("a miter limit is reported and a text layout font family is written") {
     val design =
       document(
           RcTextData(42, "Mono"),
@@ -394,8 +374,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun aThemeTextColourIsWrittenAsItsRoleAndAnUndeclaredRoleAsHex() {
+  test("a theme text colour is written as its role and an undeclared role as hex") {
     fun text(role: String) =
       document(
           RcTextData(42, "Hi"),
@@ -416,8 +395,7 @@ class RcUiBuilderDesignTest {
     assertEquals(1, dim.unsupported.size, dim.unsupported.toString())
   }
 
-  @Test
-  fun sizeBoundsOffsetZIndexAlphaAndBorderBecomeDesignModifiers() {
+  test("size bounds offset z index alpha and border become design modifiers") {
     val design =
       withDp(
           document(
@@ -462,8 +440,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun semanticsWithOnlyAStateDescriptionAreStillReported() {
+  test("semantics with only a state description are still reported") {
     val design =
       document(
           RcTextData(44, "On"),
@@ -490,8 +467,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun anUnspecifiedSizeBoundIsLeftOut() {
+  test("an unspecified size bound is left out") {
     val design =
       document(
           *root(
@@ -510,8 +486,7 @@ class RcUiBuilderDesignTest {
     )
   }
 
-  @Test
-  fun aPre11LegacyBorderWidthIsAlreadyDp() {
+  test("a pre11 legacy border width is already dp") {
     fun design(minor: Int) =
       document(
           *root(
@@ -547,21 +522,29 @@ class RcUiBuilderDesignTest {
     assertContains(compact(design(0).json), "\"type\":\"border\",\"widthDp\":4")
     assertContains(compact(design(1).json), "\"type\":\"border\",\"widthDp\":2")
   }
+}
 
-  /** [document] with a dp header, so lengths read back as written. */
-  private fun withDp(document: ee.schimke.composeai.rcplayer.protocol.RcDocument) =
-    document.copy(
-      header =
-        ee.schimke.composeai.rcplayer.protocol.RcHeader(
-          ee.schimke.composeai.rcplayer.protocol.RcVersion(1, 1, 0),
-          listOf(
-            ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty(
-              ee.schimke.composeai.rcplayer.protocol.RcHeader.DOC_DENSITY_BEHAVIOR,
-              ee.schimke.composeai.rcplayer.protocol.RcHeaderValue.IntValue(
-                ee.schimke.composeai.rcplayer.protocol.RcHeader.DENSITY_BEHAVIOR_DP,
-              ),
+private fun word(value: Float) = RcFloatWord.literal(value)
+
+/** The JSON with whitespace removed, so assertions read as one line. */
+private fun compact(json: String) = json.replace(Regex("\\s+"), "")
+
+private fun root(vararg content: RcOperation): Array<RcOperation> =
+  rootLayout(*content).toTypedArray()
+
+/** [document] with a dp header, so lengths read back as written. */
+private fun withDp(document: ee.schimke.composeai.rcplayer.protocol.RcDocument) =
+  document.copy(
+    header =
+      ee.schimke.composeai.rcplayer.protocol.RcHeader(
+        ee.schimke.composeai.rcplayer.protocol.RcVersion(1, 1, 0),
+        listOf(
+          ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty(
+            ee.schimke.composeai.rcplayer.protocol.RcHeader.DOC_DENSITY_BEHAVIOR,
+            ee.schimke.composeai.rcplayer.protocol.RcHeaderValue.IntValue(
+              ee.schimke.composeai.rcplayer.protocol.RcHeader.DENSITY_BEHAVIOR_DP,
             ),
           ),
         ),
-    )
-}
+      ),
+  )

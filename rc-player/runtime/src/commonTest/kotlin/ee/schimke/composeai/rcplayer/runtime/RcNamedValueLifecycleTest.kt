@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -11,7 +12,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -22,23 +22,8 @@ import kotlin.test.assertNull
  * recorded value" means the value the *document* carried, captured before any override, not
  * whatever happens to be there when the removal arrives.
  */
-class RcNamedValueLifecycleTest {
-
-  private fun document() =
-    RcDocument(
-      RcHeader(RcVersion(0, 1, 0)),
-      listOf(
-        RcFloatConstant(9, RcFloatWord.literal(21.5f)),
-        RcNamedVariable(9, RcNamedVariable.FLOAT_TYPE, "USER:temperature"),
-        RcTextData(10, "Tuesday"),
-        RcNamedVariable(10, RcNamedVariable.STRING_TYPE, "USER:day"),
-        RcColorConstant(11, 0xFF102040.toInt()),
-        RcNamedVariable(11, RcNamedVariable.COLOR_TYPE, "USER:accent"),
-      ),
-    )
-
-  @Test
-  fun clearingRestoresWhatTheDocumentRecorded() {
+val RcNamedValueLifecycleTest by testSuite {
+  test("clearing restores what the document recorded") {
     val state = RcPlayerState(document())
     state.setNamedValue("USER:temperature", RcNamedValue.FloatValue(-4f))
     assertEquals(RcNamedValue.FloatValue(-4f), state.namedValue("USER:temperature"))
@@ -48,8 +33,9 @@ class RcNamedValueLifecycleTest {
     assertEquals(RcNamedValue.FloatValue(21.5f), state.namedValue("USER:temperature"))
   }
 
-  @Test
-  fun clearingRestoresTheDocumentsValueEvenWhenTheHostSeededADifferentOneAtConstruction() {
+  test(
+    "clearing restores the documents value even when the host seeded a different one at construction",
+  ) {
     // The seeded value is the *host's*, not the document's — so removing it has to fall back past
     // it. Capturing the recorded values after seeding would make this return the seed forever.
     val state =
@@ -61,8 +47,7 @@ class RcNamedValueLifecycleTest {
     assertEquals(RcNamedValue.FloatValue(21.5f), state.namedValue("USER:temperature"))
   }
 
-  @Test
-  fun clearingATextRemovesTheOverrideRatherThanWritingTheOldStringBack() {
+  test("clearing a text removes the override rather than writing the old string back") {
     val state = RcPlayerState(document())
     state.setNamedValue("USER:day", RcNamedValue.Text("Wednesday"))
     state.beginFrame()
@@ -77,8 +62,7 @@ class RcNamedValueLifecycleTest {
     assertEquals("Tuesday", state.text(10))
   }
 
-  @Test
-  fun clearingAColourRestoresTheRecordedArgb() {
+  test("clearing a colour restores the recorded argb") {
     val state = RcPlayerState(document())
     state.setNamedValue("USER:accent", RcNamedValue.Color(0xFF00FF00.toInt()))
     assertEquals(0xFF00FF00.toInt(), state.color(11))
@@ -88,8 +72,7 @@ class RcNamedValueLifecycleTest {
     assertEquals(0xFF102040.toInt(), state.color(11))
   }
 
-  @Test
-  fun clearingIsIdempotentAndUndeclaredNamesAreIgnored() {
+  test("clearing is idempotent and undeclared names are ignored") {
     val state = RcPlayerState(document())
     state.clearNamedValue("USER:temperature")
     state.clearNamedValue("USER:temperature")
@@ -109,8 +92,7 @@ class RcNamedValueLifecycleTest {
    * `LongConstant`. Clearing a host long there hands it back to the clock — the document recorded
    * no instant — rather than writing epoch 0. With a constant, the constant comes back.
    */
-  @Test
-  fun clearingALongRestoresTheDocumentsConstantOrNone() {
+  test("clearing a long restores the documents constant or none") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -134,8 +116,7 @@ class RcNamedValueLifecycleTest {
     assertEquals(1_700_000_000_000L, state.long(14))
   }
 
-  @Test
-  fun constructingWithAnUndeclaredNameIgnoresIt() {
+  test("constructing with an undeclared name ignores it") {
     val state =
       RcPlayerState(
         document(),
@@ -155,8 +136,7 @@ class RcNamedValueLifecycleTest {
    * variable therefore threw during construction, so a document that merely *declared* one — with
    * no host override anywhere in sight — stopped rendering entirely. It used to load fine.
    */
-  @Test
-  fun aDocumentDeclaringATypeWithNoHostValueStillConstructs() {
+  test("a document declaring a type with no host value still constructs") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -189,8 +169,7 @@ class RcNamedValueLifecycleTest {
    * A named image is set as encoded bytes, read back as them, and cleared back to the document's
    * own; the bytes a host hands over are copied, so changing its array afterwards changes nothing.
    */
-  @Test
-  fun aNamedImageIsSetAsEncodedBytesAndClearedBackToTheDocuments() {
+  test("a named image is set as encoded bytes and cleared back to the documents") {
     val documentPng = byteArrayOf(9, 8, 7)
     val document =
       RcDocument(
@@ -220,8 +199,7 @@ class RcNamedValueLifecycleTest {
   }
 
   /** A host override supplied at construction for an unrepresentable type is still rejected. */
-  @Test
-  fun seedingAnUnrepresentableTypeAtConstructionFailsLoudly() {
+  test("seeding an unrepresentable type at construction fails loudly") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -233,8 +211,7 @@ class RcNamedValueLifecycleTest {
     }
   }
 
-  @Test
-  fun clearingAnImageRestoresThePlaceholderOrTheLoadedDocumentSize() {
+  test("clearing an image restores the placeholder or the loaded document size") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -269,3 +246,16 @@ class RcNamedValueLifecycleTest {
     }
   }
 }
+
+private fun document() =
+  RcDocument(
+    RcHeader(RcVersion(0, 1, 0)),
+    listOf(
+      RcFloatConstant(9, RcFloatWord.literal(21.5f)),
+      RcNamedVariable(9, RcNamedVariable.FLOAT_TYPE, "USER:temperature"),
+      RcTextData(10, "Tuesday"),
+      RcNamedVariable(10, RcNamedVariable.STRING_TYPE, "USER:day"),
+      RcColorConstant(11, 0xFF102040.toInt()),
+      RcNamedVariable(11, RcNamedVariable.COLOR_TYPE, "USER:accent"),
+    ),
+  )

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
@@ -8,7 +9,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers
 import ee.schimke.composeai.rcplayer.runtime.RcScrollBlock
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -19,19 +19,9 @@ import kotlin.test.assertEquals
  * pointing at the wrong place — `padding -> scroll -> offset` became `[offset]` with the position
  * still at 1, and the scroll was then appended after the offset, reversing the two.
  */
-class RcModifierFilteringTest {
-  private val padding =
-    RcPaddingModifier(
-      RcFloatWord.literal(4f),
-      RcFloatWord.literal(4f),
-      RcFloatWord.literal(4f),
-      RcFloatWord.literal(4f),
-    )
-  private val offset = RcOffsetModifier(RcFloatWord.literal(1f), RcFloatWord.literal(2f))
-  private val fill = RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f))
-
-  @Test
-  fun droppingPaddingMovesTheScrollPositionWithIt() {
+@Suppress("DEPRECATION")
+val RcModifierFilteringTest by testSuite {
+  test("dropping padding moves the scroll position with it") {
     val modifiers =
       RcLayoutModifiers(
         ordered = listOf(padding, offset),
@@ -47,8 +37,7 @@ class RcModifierFilteringTest {
     )
   }
 
-  @Test
-  fun droppingDimensionsMovesTheScrollPositionWithIt() {
+  test("dropping dimensions moves the scroll position with it") {
     val modifiers =
       RcLayoutModifiers(ordered = listOf(fill, offset), width = fill, scrollPositions = listOf(1))
     val filtered = modifiers.withoutDimensions()
@@ -56,8 +45,7 @@ class RcModifierFilteringTest {
     assertEquals(listOf(0), filtered.scrollPositions)
   }
 
-  @Test
-  fun anOperationRemovedAfterTheScrollLeavesThePositionAlone() {
+  test("an operation removed after the scroll leaves the position alone") {
     val modifiers =
       RcLayoutModifiers(
         ordered = listOf(offset, padding),
@@ -69,8 +57,7 @@ class RcModifierFilteringTest {
     assertEquals(listOf(0), filtered.scrollPositions)
   }
 
-  @Test
-  fun droppingPaddingMovesThePressHandlerPositionWithIt() {
+  test("dropping padding moves the press handler position with it") {
     val modifiers =
       RcLayoutModifiers(
         ordered = listOf(padding, offset),
@@ -90,16 +77,14 @@ class RcModifierFilteringTest {
     )
   }
 
-  @Test
-  fun aDocumentWithoutScrollKeepsANullPosition() {
+  test("a document without scroll keeps a null position") {
     val modifiers = RcLayoutModifiers(ordered = listOf(padding, offset), padding = listOf(padding))
     assertEquals(emptyList(), modifiers.withoutPadding().scrollPositions)
     assertEquals(listOf(offset), modifiers.withoutPadding().ordered)
   }
 
   /** `padding -> verticalScroll -> padding -> horizontalScroll -> offset`: each scroll moves. */
-  @Test
-  fun droppingPaddingMovesEveryScrollPosition() {
+  test("dropping padding moves every scroll position") {
     val modifiers =
       RcLayoutModifiers(
         ordered = listOf(padding, padding, offset),
@@ -112,9 +97,7 @@ class RcModifierFilteringTest {
   }
 
   /** The deprecated single position still follows, for readers that have not moved to the list. */
-  @Suppress("DEPRECATION")
-  @Test
-  fun theDeprecatedPositionStillMoves() {
+  test("the deprecated position still moves") {
     val scroll =
       RcScrollBlock(
         RcScrollModifier(
@@ -137,3 +120,15 @@ class RcModifierFilteringTest {
     assertEquals(listOf(scroll), filtered.scrolls)
   }
 }
+
+private val padding =
+  RcPaddingModifier(
+    RcFloatWord.literal(4f),
+    RcFloatWord.literal(4f),
+    RcFloatWord.literal(4f),
+    RcFloatWord.literal(4f),
+  )
+
+private val offset = RcOffsetModifier(RcFloatWord.literal(1f), RcFloatWord.literal(2f))
+
+private val fill = RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f))

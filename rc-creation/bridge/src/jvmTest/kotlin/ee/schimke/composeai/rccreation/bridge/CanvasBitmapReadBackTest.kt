@@ -3,11 +3,11 @@ package ee.schimke.composeai.rccreation.bridge
 import androidx.compose.remote.core.operations.DrawBitmap
 import androidx.compose.remote.core.operations.FloatExpression
 import androidx.compose.remote.core.operations.TextData
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -15,10 +15,9 @@ import kotlin.test.assertTrue
  * A bitmap a canvas draws, as AndroidX's own reader (`remote-core` 1.0.0-alpha23) reads it: no
  * content description, and for `drawBitmap(bitmap, left, top)` a rectangle of the bitmap's size.
  */
-class CanvasBitmapReadBackTest {
+val CanvasBitmapReadBackTest by testSuite {
   /** No description is id 0. Nothing declares an empty text to stand for one. */
-  @Test
-  fun aBitmapDrawnOnACanvasHasNoContentDescription() {
+  test("a bitmap drawn on a canvas has no content description") {
     val bytes = captureCanvasBytes {
       val bitmap = RemoteImageBitmap.createOffscreenRemoteBitmap(8, 8)
       drawImage(bitmap, RemoteOffset(20f.rf, 10f.rf), RemotePaint())
@@ -30,8 +29,7 @@ class CanvasBitmapReadBackTest {
   }
 
   /** The rectangle's right and bottom are the left and top plus the bitmap's width and height. */
-  @Test
-  fun aBitmapDrawnAtAPointHasARectangleOfItsSize() {
+  test("a bitmap drawn at a point has a rectangle of its size") {
     val bytes = captureCanvasBytes {
       val bitmap = RemoteImageBitmap.createOffscreenRemoteBitmap(8, 8)
       drawImage(bitmap, RemoteOffset(20f.rf, 10f.rf), RemotePaint())

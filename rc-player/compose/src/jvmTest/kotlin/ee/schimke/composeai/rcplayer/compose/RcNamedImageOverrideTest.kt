@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -24,7 +25,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Color
@@ -36,42 +36,8 @@ import org.jetbrains.skia.Image
  * draws it wherever the document draws that bitmap: a watch face's photo or a hand the wearer
  * picks, swapped without capturing the document again. Clearing it brings the document's back.
  */
-class RcNamedImageOverrideTest {
-  private fun png(color: Int, size: Int = 4): ByteArray {
-    val bitmap =
-      Bitmap().apply {
-        allocN32Pixels(size, size)
-        erase(color)
-      }
-    return Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
-  }
-
-  private val document =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
-      listOf(
-        RcBitmapData(
-          IMAGE_ID,
-          4,
-          4,
-          RcBitmapData.TYPE_PNG,
-          RcBitmapData.ENCODING_INLINE,
-          png(Color.RED),
-        ),
-        RcNamedVariable(IMAGE_ID, RcNamedVariable.IMAGE_TYPE, "USER:photo"),
-        RcDrawBitmap(
-          IMAGE_ID,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(SIZE.toFloat()),
-          RcFloatWord.literal(SIZE.toFloat()),
-          0,
-        ),
-      ),
-    )
-
-  @Test
-  fun aHostImageDrawsInPlaceOfTheDocumentsAndClearingRestoresIt() {
+val RcNamedImageOverrideTest by testSuite {
+  test("a host image draws in place of the documents and clearing restores it") {
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     val scene =
       ImageComposeScene(SIZE, SIZE, Density(1f)) {
@@ -92,8 +58,7 @@ class RcNamedImageOverrideTest {
    * A layout document redraws per value: only what read a value draws again when it moves. The
    * canvas drawing the bitmap reads the image id, so setting and clearing the image redraws it.
    */
-  @Test
-  fun aLayoutDocumentRedrawsTheCanvasThatDrawsTheNamedImage() {
+  test("a layout document redraws the canvas that draws the named image") {
     val size = RcFloatWord.literal(SIZE.toFloat())
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val layout =
@@ -136,8 +101,7 @@ class RcNamedImageOverrideTest {
    * image's size, as AndroidX resizes the `BitmapData` it overrides. Reporting the declared size
    * asked for a source rectangle past the host image's edge, and drew nothing.
    */
-  @Test
-  fun aHostImageOfAnotherSizeDrawsWholeWhereTheDocumentDrawsItByItsSize() {
+  test("a host image of another size draws whole where the document draws it by its size") {
     val drawnBySize =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
@@ -190,8 +154,7 @@ class RcNamedImageOverrideTest {
     }
   }
 
-  @Test
-  fun bytesThatDoNotDecodeLeaveTheDocumentsBitmap() {
+  test("bytes that do not decode leave the documents bitmap") {
     val namedValues =
       mutableStateMapOf<String, RcNamedValue>(
         "USER:photo" to RcNamedValue.Image(byteArrayOf(1, 2, 3)),
@@ -206,20 +169,55 @@ class RcNamedImageOverrideTest {
       scene.close()
     }
   }
-
-  private fun ImageComposeScene.centre(nanos: Long): Int {
-    val pixels = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
-    check(render(nanos).readPixels(pixels))
-    return pixels.getColor(SIZE / 2, SIZE / 2)
-  }
-
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private companion object {
-    const val SIZE = 20
-    const val IMAGE_ID = 42
-    const val WIDTH_ID = 43
-    const val HEIGHT_ID = 44
-    const val FRAME = 16_000_000L
-  }
 }
+
+private const val SIZE = 20
+
+private const val IMAGE_ID = 42
+
+private const val WIDTH_ID = 43
+
+private const val HEIGHT_ID = 44
+
+private const val FRAME = 16_000_000L
+
+private fun png(color: Int, size: Int = 4): ByteArray {
+  val bitmap =
+    Bitmap().apply {
+      allocN32Pixels(size, size)
+      erase(color)
+    }
+  return Image.makeFromBitmap(bitmap).encodeToData(EncodedImageFormat.PNG)!!.bytes
+}
+
+private val document =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
+    listOf(
+      RcBitmapData(
+        IMAGE_ID,
+        4,
+        4,
+        RcBitmapData.TYPE_PNG,
+        RcBitmapData.ENCODING_INLINE,
+        png(Color.RED),
+      ),
+      RcNamedVariable(IMAGE_ID, RcNamedVariable.IMAGE_TYPE, "USER:photo"),
+      RcDrawBitmap(
+        IMAGE_ID,
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(SIZE.toFloat()),
+        RcFloatWord.literal(SIZE.toFloat()),
+        0,
+      ),
+    ),
+  )
+
+private fun ImageComposeScene.centre(nanos: Long): Int {
+  val pixels = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
+  check(render(nanos).readPixels(pixels))
+  return pixels.getColor(SIZE / 2, SIZE / 2)
+}
+
+private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)

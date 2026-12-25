@@ -1,15 +1,14 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.text.font.FontFamily
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlinx.coroutines.test.runTest
 
 /**
  * The regression these exist to make impossible: the manifest rules — the `default`-role alias, the
@@ -17,38 +16,8 @@ import kotlinx.coroutines.test.runTest
  * exercised in a browser. An iOS host rendering the same catalog got Compose's built-in face for
  * all body text and nothing failed. **This file runs on every target.**
  */
-class RcManifestTypefaceLoaderTest {
-
-  private val manifest =
-    """
-    {
-      "version": 1,
-      "families": [
-        { "name": "Roboto Flex", "role": "default",
-          "fonts": [{ "file": "RobotoFlex.ttf", "weight": 400 }] },
-        { "name": "serif", "role": "generic",
-          "fonts": [{ "file": "NotoSerif-Regular.ttf", "weight": 400 }] },
-        { "name": "Orbitron", "role": "named",
-          "fonts": [
-            { "file": "orbitron-400.ttf", "weight": 400 },
-            { "file": "orbitron-700.ttf", "weight": 700, "style": "italic" }
-          ] }
-      ]
-    }
-    """
-      .trimIndent()
-
-  private class RecordingFetcher(private val manifest: String) {
-    val requested = mutableListOf<String>()
-
-    suspend fun fetch(url: String): ByteArray {
-      requested += url
-      return if (url.endsWith("fonts.json")) manifest.encodeToByteArray() else ByteArray(4)
-    }
-  }
-
-  @Test
-  fun aDocumentNamingNoFamilyResolvesTheDefaultRoleFamily() = runTest {
+val RcManifestTypefaceLoaderTest by testSuite {
+  test("a document naming no family resolves the default role family") {
     val loader = RcManifestTypefaceLoader(RecordingFetcher(manifest)::fetch).load("./fonts/")
 
     // Both keys, which is the whole point: `"default"` for a document that names nothing, and the
@@ -59,8 +28,7 @@ class RcManifestTypefaceLoaderTest {
     assertNotNull(rcResolveTypefaceOrNull("google:Roboto Flex", loader))
   }
 
-  @Test
-  fun familyKeysAreLowercasedAndGenericRolesAreRegisteredByName() = runTest {
+  test("family keys are lowercased and generic roles are registered by name") {
     val loader = RcManifestTypefaceLoader(RecordingFetcher(manifest)::fetch).load("./fonts/")
 
     assertEquals(setOf("default", "roboto flex", "serif", "orbitron"), loader.families)
@@ -68,8 +36,7 @@ class RcManifestTypefaceLoaderTest {
     assertNull(loader.typeface("Orbitron"), "the player lowercases before asking; so does the map")
   }
 
-  @Test
-  fun theManifestAndEveryFaceAreFetchedRelativeToTheBase() = runTest {
+  test("the manifest and every face are fetched relative to the base") {
     val fetcher = RecordingFetcher(manifest)
     RcManifestTypefaceLoader(fetcher::fetch).load("https://cdn.example/assets/fonts")
 
@@ -86,8 +53,7 @@ class RcManifestTypefaceLoaderTest {
     )
   }
 
-  @Test
-  fun aSecondLoadOfTheSameBaseRefetchesNothing() = runTest {
+  test("a second load of the same base refetches nothing") {
     val fetcher = RecordingFetcher(manifest)
     val loader = RcManifestTypefaceLoader(fetcher::fetch)
     val first = loader.load("./fonts/")
@@ -100,8 +66,7 @@ class RcManifestTypefaceLoaderTest {
     assertEquals(requestsAfterFirst, fetcher.requested.size)
   }
 
-  @Test
-  fun aDifferentBaseIsNotAnsweredFromTheCache() = runTest {
+  test("a different base is not answered from the cache") {
     val fetcher = RecordingFetcher(manifest)
     val loader = RcManifestTypefaceLoader(fetcher::fetch)
     loader.load("./fonts/")
@@ -113,8 +78,7 @@ class RcManifestTypefaceLoaderTest {
     assertTrue(fetcher.requested.any { it.startsWith("./other-fonts/") })
   }
 
-  @Test
-  fun aMissingOrMalformedManifestResolvesNothingRatherThanThrowing() = runTest {
+  test("a missing or malformed manifest resolves nothing rather than throwing") {
     // "This host supplies no fonts" is a state `composeSupportReport` is designed to refuse a
     // document over; it is not an error for the loader to raise.
     val failing = RcManifestTypefaceLoader { throw IllegalStateException("HTTP 404") }
@@ -124,8 +88,7 @@ class RcManifestTypefaceLoaderTest {
     assertSame(RcTypefaceLoader.Empty, malformed.load("./fonts/"))
   }
 
-  @Test
-  fun aFaceThatWalksOutOfTheManifestsDirectoryIsDropped() {
+  test("a face that walks out of the manifests directory is dropped") {
     val faces =
       parseFontManifest(
         """
@@ -146,8 +109,7 @@ class RcManifestTypefaceLoaderTest {
    * as a parent segment: a Windows filesystem fetcher walks out of `..\secret.ttf`, and the browser
    * normalizes `%2e%2e/` as a parent *after* this check has already passed the name.
    */
-  @Test
-  fun aFaceEscapingByBackslashOrPercentEncodingIsAlsoDropped() {
+  test("a face escaping by backslash or percent encoding is also dropped") {
     val faces =
       parseFontManifest(
         """
@@ -175,8 +137,7 @@ class RcManifestTypefaceLoaderTest {
    * first's bytes even though the loader had refetched the right ones. `RcFontFaces` already
    * appends the variation axes for exactly this reason.
    */
-  @Test
-  fun facesFromDifferentBasesGetDifferentIdentities() = runTest {
+  test("faces from different bases get different identities") {
     val shared =
       """{"families":[{"name":"Shared","role":"default","fonts":[""" +
         """{"file":"Roboto-Regular.ttf","weight":400}]}]}"""
@@ -201,16 +162,14 @@ class RcManifestTypefaceLoaderTest {
    * used to come back as "this manifest has no fonts" — the caller then carrying on with post-load
    * state updates inside an already-cancelled coroutine.
    */
-  @Test
-  fun cancellingTheManifestFetchPropagatesRatherThanYieldingAnEmptyLoader() = runTest {
+  test("cancelling the manifest fetch propagates rather than yielding an empty loader") {
     val loader = RcManifestTypefaceLoader { throw CancellationException("host navigated away") }
 
     assertFailsWith<CancellationException> { loader.load("./fonts/") }
   }
 
   /** Same for a *face* fetch, whose ordinary failures deliberately drop only one family. */
-  @Test
-  fun cancellingAFaceFetchPropagatesRatherThanDroppingTheFamily() = runTest {
+  test("cancelling a face fetch propagates rather than dropping the family") {
     val loader = RcManifestTypefaceLoader { url ->
       if (url.endsWith("fonts.json")) manifest.encodeToByteArray()
       else throw CancellationException("host navigated away")
@@ -219,8 +178,7 @@ class RcManifestTypefaceLoaderTest {
     assertFailsWith<CancellationException> { loader.load("./fonts/") }
   }
 
-  @Test
-  fun weightAndStyleAreReadAndClamped() {
+  test("weight and style are read and clamped") {
     val faces =
       parseFontManifest(
         """
@@ -238,8 +196,36 @@ class RcManifestTypefaceLoaderTest {
     // No `role` recorded means the default role, which is how a hand-written manifest reads.
     assertTrue(faces.all { it.role == "default" })
   }
-
-  private fun rcResolveTypefaceOrNull(name: String?, loader: RcTypefaceLoader): FontFamily? =
-    rcResolveTypeface(name, fontFamilyId = -1, embedded = RcDocumentFonts.Empty, loader = loader)
-      .takeIf { it != FontFamily.Default }
 }
+
+private class RecordingFetcher(private val manifest: String) {
+  val requested = mutableListOf<String>()
+
+  suspend fun fetch(url: String): ByteArray {
+    requested += url
+    return if (url.endsWith("fonts.json")) manifest.encodeToByteArray() else ByteArray(4)
+  }
+}
+
+private val manifest =
+  """
+  {
+    "version": 1,
+    "families": [
+      { "name": "Roboto Flex", "role": "default",
+        "fonts": [{ "file": "RobotoFlex.ttf", "weight": 400 }] },
+      { "name": "serif", "role": "generic",
+        "fonts": [{ "file": "NotoSerif-Regular.ttf", "weight": 400 }] },
+      { "name": "Orbitron", "role": "named",
+        "fonts": [
+          { "file": "orbitron-400.ttf", "weight": 400 },
+          { "file": "orbitron-700.ttf", "weight": 700, "style": "italic" }
+        ] }
+    ]
+  }
+  """
+    .trimIndent()
+
+private fun rcResolveTypefaceOrNull(name: String?, loader: RcTypefaceLoader): FontFamily? =
+  rcResolveTypeface(name, fontFamilyId = -1, embedded = RcDocumentFonts.Empty, loader = loader)
+    .takeIf { it != FontFamily.Default }

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.RcProfileViolation.Kind
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapTextMeasure
@@ -23,7 +24,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -34,92 +34,42 @@ import kotlin.test.assertTrue
  * [validateFor] do with each: `docs/design/VERSION_QUIRKS.md`. The writer's own output, held to
  * these, is `:rc-creation-bridge`'s `VersionParityEditTest`.
  */
-class RcLevelFormsTest {
-  private val androidx7 = RcTargetProfile.of(7, RcProfiles.ANDROIDX)
-  private val display = RcDisplay(density = 3f)
-
-  private fun header(
-    version: RcVersion = RcVersion(1, 1, 0),
-    profiles: Int = RcProfiles.ANDROIDX,
-    vararg more: RcHeaderProperty,
-  ) =
-    RcHeader(
-      version,
-      properties =
-        listOf(
-          RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
-          RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
-          RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(profiles)),
-        ) + more,
-    )
-
-  private fun document(header: RcHeader, vararg operations: RcOperation) =
-    RcDocument(header, operations.toList())
-
-  private val rect: RcOperation =
-    RcDraw4(
-      RcOpcodes.DRAW_RECT,
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(10f),
-      RcFloatWord.literal(10f),
-    )
-
-  /** A root with a canvas (id -10) that reads its own size, and a box (id -20) that is not one. */
-  private fun withCanvas(vararg content: RcOperation, header: RcHeader = header()) =
-    document(
-      header,
-      RcRootLayout(-2),
-      RcLayoutContent(-3),
-      RcCanvasLayout(-10, -1),
-      RcLayoutContent(-11),
-      *content,
-      END,
-      END,
-      END,
-      END,
-    )
-
-  private val widthOfCanvas = RcComponentValue(0, -10, 50)
-  private val heightOfCanvas = RcComponentValue(1, -10, 51)
-  private val widthOfBox = RcComponentValue(0, -20, 52)
-
+val RcLevelFormsTest by testSuite {
   // --- A canvas's drawing is in a CanvasContent up to level 7 -----------------------------------
-
-  @Test
-  fun aCanvasDrawsInACanvasContentForALevelSevenTarget() {
+  testSuite("a canvas draws in a canvas content for a level seven target") {
     val document = withCanvas(widthOfCanvas, heightOfCanvas, widthOfBox, rect)
 
     for (target in listOf(RcTargetProfiles.WIDGETS_V7, androidx7)) {
-      val adapted = document.adaptTo(target, emptySet(), display).document
-      val content = adapted.operations.filterIsInstance<RcCanvasContent>().single()
-      assertEquals(
-        listOf(
-          RcRootLayout(-2),
-          RcLayoutContent(-3),
-          RcCanvasLayout(-10, -1),
-          RcLayoutContent(-11),
-          content,
-          RcComponentValue(0, content.componentId, 50),
-          RcComponentValue(1, content.componentId, 51),
-          widthOfBox,
-          rect,
-          END,
-          END,
-          END,
-          END,
-          END,
-        ),
-        adapted.operations,
-        target.name,
-      )
-      assertTrue(content.componentId < -11, "a fresh component id: $content")
-      assertRoundTrips(adapted)
+      test(target.name) {
+        val adapted = document.adaptTo(target, emptySet(), display).document
+        val content = adapted.operations.filterIsInstance<RcCanvasContent>().single()
+        assertEquals(
+          listOf(
+            RcRootLayout(-2),
+            RcLayoutContent(-3),
+            RcCanvasLayout(-10, -1),
+            RcLayoutContent(-11),
+            content,
+            RcComponentValue(0, content.componentId, 50),
+            RcComponentValue(1, content.componentId, 51),
+            widthOfBox,
+            rect,
+            END,
+            END,
+            END,
+            END,
+            END,
+          ),
+          adapted.operations,
+          target.name,
+        )
+        assertTrue(content.componentId < -11, "a fresh component id: $content")
+        assertRoundTrips(adapted)
+      }
     }
   }
 
-  @Test
-  fun aLevelSixTargetGetsTheSameCanvasContent() {
+  test("a level six target gets the same canvas content") {
     val adapted =
       withCanvas(widthOfCanvas, rect, header = header(RcVersion(1, 0, 0), profiles = 0))
         .adaptTo(RcTargetProfiles.WIDGETS_V6, emptySet(), display)
@@ -131,8 +81,7 @@ class RcLevelFormsTest {
     )
   }
 
-  @Test
-  fun aCanvasThatHasItsContentIsLeftAloneAndOneWithNoDrawingGetsAnEmptyOne() {
+  test("a canvas that has its content is left alone and one with no drawing gets an empty one") {
     val target = RcTargetProfiles.WIDGETS_V7
     val once = withCanvas(widthOfCanvas, rect).adaptTo(target, emptySet(), display).document
     assertEquals(once, once.adaptTo(target, emptySet(), display).document, "idempotent")
@@ -142,8 +91,7 @@ class RcLevelFormsTest {
     assertEquals(empty, empty.adaptTo(target, emptySet(), display).document)
   }
 
-  @Test
-  fun aLevelEightTargetKeepsTheCanvasAsItIs() {
+  test("a level eight target keeps the canvas as it is") {
     val document = withCanvas(widthOfCanvas, rect)
     val adapted = document.adaptTo(RcTargetProfiles.ANDROIDX, emptySet(), display).document
     assertEquals(document.operations, adapted.operations)
@@ -155,8 +103,7 @@ class RcLevelFormsTest {
     )
   }
 
-  @Test
-  fun aLauncherPlayerReportsACanvasWithoutContentAsNothingDrawn() {
+  test("a launcher player reports a canvas without content as nothing drawn") {
     val document = withCanvas(widthOfCanvas, rect)
     for (target in listOf(RcTargetProfiles.WIDGETS_V7)) {
       val violations = document.validateFor(target)
@@ -173,25 +120,7 @@ class RcLevelFormsTest {
     )
   }
 
-  // --- A border is in the legacy form up to level 7 --------------------------------------------
-
-  private fun border(wireVersion: Int, width: RcFloatWord = RcFloatWord.literal(2f)) =
-    RcBorderModifier(
-      0,
-      0,
-      wireVersion,
-      0,
-      width,
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(1f),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(1f),
-      RcBackgroundModifier.SHAPE_RECTANGLE,
-    )
-
-  @Test
-  fun aBorderIsTheLegacyFormUpToLevelSevenAndTheInsideOneAbove() {
+  test("a border is the legacy form up to level seven and the inside one above") {
     val document = document(header(), border(wireVersion = 1))
     fun wireVersion(target: RcTargetProfile) =
       (document.adaptTo(target, emptySet(), display).document.operations.last() as RcBorderModifier)
@@ -202,16 +131,7 @@ class RcLevelFormsTest {
     assertEquals(1, wireVersion(RcTargetProfiles.ANDROIDX))
   }
 
-  // --- Density behaviour is read from level 8 ---------------------------------------------------
-
-  private fun dpHeader(behavior: Int = RcHeader.DENSITY_BEHAVIOR_DP) =
-    header(
-      more =
-        arrayOf(RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, RcHeaderValue.IntValue(behavior))),
-    )
-
-  @Test
-  fun aDensityBehaviourBelowLevelEightIsRefusedNamingTheFeatureAndTheTarget() {
+  test("a density behaviour below level eight is refused naming the feature and the target") {
     for (behavior in listOf(RcHeader.DENSITY_BEHAVIOR_DP, RcHeader.DENSITY_BEHAVIOR_PIXELS)) {
       val document = document(dpHeader(behavior), rect)
       for (target in listOf(androidx7, RcTargetProfiles.WIDGETS_V7, RcTargetProfiles.WIDGETS_V6)) {
@@ -230,8 +150,7 @@ class RcLevelFormsTest {
     assertEquals(emptyList(), legacy.validateFor(RcTargetProfiles.WIDGETS_V7))
   }
 
-  @Test
-  fun scrollDirectionsAreRefusedForALevelSixHeaderNotDropped() {
+  test("scroll directions are refused for a level six header not dropped") {
     val scrolling =
       header(
         more =
@@ -252,9 +171,7 @@ class RcLevelFormsTest {
   }
 
   // --- A winding rule from level 7, glyph spacing from level 8 ---------------------------------
-
-  @Test
-  fun aWindingRuleIsRefusedBelowLevelSeven() {
+  test("a winding rule is refused below level seven") {
     val document =
       document(header(RcVersion(1, 0, 0), 0), RcPathData(70 or (1 shl 24), emptyList()))
     val violation =
@@ -270,8 +187,7 @@ class RcLevelFormsTest {
     )
   }
 
-  @Test
-  fun aGlyphSpacingIsRefusedBelowLevelEight() {
+  test("a glyph spacing is refused below level eight") {
     val spacing = RcFloatWord.literal(1.5f)
     val operations =
       listOf(
@@ -305,15 +221,7 @@ class RcLevelFormsTest {
     assertTrue(none.validateFor(target).none { it.kind == Kind.UNSUPPORTED_FEATURE })
   }
 
-  // --- A launcher's paint measuring is off ------------------------------------------------------
-
-  private fun paintMeasure(document: RcDocument): Int? =
-    (document.header.properties.singleOrNull { it.key == RcHeader.FEATURE_PAINT_MEASURE }?.value
-        as? RcHeaderValue.IntValue)
-      ?.value
-
-  @Test
-  fun aLauncherHeaderTurnsPaintMeasuringOffUnlessItSaysOtherwise() {
+  test("a launcher header turns paint measuring off unless it says otherwise") {
     val document = document(header(), rect)
     assertEquals(
       0,
@@ -344,9 +252,7 @@ class RcLevelFormsTest {
   }
 
   // --- The header names the player it is for ----------------------------------------------------
-
-  @Test
-  fun aHeaderNamingAnotherPlayerIsRedeclaredForTheTarget() {
+  test("a header naming another player is redeclared for the target") {
     val document = document(header(profiles = RcProfiles.ANDROIDX), rect)
     val launcher = document.adaptTo(RcTargetProfiles.WIDGETS_V7, emptySet(), display).document
     assertEquals(RcProfiles.WIDGETS, launcher.header.profiles)
@@ -366,12 +272,7 @@ class RcLevelFormsTest {
     )
   }
 
-  // --- A level 6 header read as level 7's -------------------------------------------------------
-
-  private val coreText = RcCoreText(42, listOf(RcTextStyleProperty.IntValue(1, 7)))
-
-  @Test
-  fun aLevelSixDocumentRewrittenForLevelSevenHasItsDpSizesInPixels() {
+  test("a level six document rewritten for level seven has its dp sizes in pixels") {
     // Android 16 multiplies a level 6 border's width and an offset by the density; the level 7
     // header reads them as pixels. Rewriting the header carries each over.
     val level6 = RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 100, modern = false)
@@ -396,8 +297,7 @@ class RcLevelFormsTest {
     assertEquals(0, offset.y.bits)
   }
 
-  @Test
-  fun aLevelSixHeaderThatStaysKeepsItsDpSizes() {
+  test("a level six header that stays keeps its dp sizes") {
     val level6 = RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 100, modern = false)
     val document = RcDocument(level6, listOf(border(0, RcFloatWord.literal(2f))))
     assertFalse(document.needsDisplay(RcTargetProfiles.ANDROIDX))
@@ -405,8 +305,7 @@ class RcLevelFormsTest {
     assertEquals(document, adapted)
   }
 
-  @Test
-  fun aVariableBorderWidthCannotBeCarriedToLevelSeven() {
+  test("a variable border width cannot be carried to level seven") {
     val level6 = RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 100, modern = false)
     val variable = RcFloatWord(0x7fc00000 or 60)
     val document = RcDocument(level6, listOf(border(0, variable), coreText))
@@ -418,3 +317,91 @@ class RcLevelFormsTest {
     assertNotEquals(true, adapted.document.header.modern)
   }
 }
+
+private val androidx7 = RcTargetProfile.of(7, RcProfiles.ANDROIDX)
+
+private val display = RcDisplay(density = 3f)
+
+private fun header(
+  version: RcVersion = RcVersion(1, 1, 0),
+  profiles: Int = RcProfiles.ANDROIDX,
+  vararg more: RcHeaderProperty,
+) =
+  RcHeader(
+    version,
+    properties =
+      listOf(
+        RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
+        RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
+        RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(profiles)),
+      ) + more,
+  )
+
+private fun document(header: RcHeader, vararg operations: RcOperation) =
+  RcDocument(header, operations.toList())
+
+private val rect: RcOperation =
+  RcDraw4(
+    RcOpcodes.DRAW_RECT,
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(10f),
+    RcFloatWord.literal(10f),
+  )
+
+/** A root with a canvas (id -10) that reads its own size, and a box (id -20) that is not one. */
+private fun withCanvas(vararg content: RcOperation, header: RcHeader = header()) =
+  document(
+    header,
+    RcRootLayout(-2),
+    RcLayoutContent(-3),
+    RcCanvasLayout(-10, -1),
+    RcLayoutContent(-11),
+    *content,
+    END,
+    END,
+    END,
+    END,
+  )
+
+private val widthOfCanvas = RcComponentValue(0, -10, 50)
+
+private val heightOfCanvas = RcComponentValue(1, -10, 51)
+
+private val widthOfBox = RcComponentValue(0, -20, 52)
+
+// --- A border is in the legacy form up to level 7 --------------------------------------------
+
+private fun border(wireVersion: Int, width: RcFloatWord = RcFloatWord.literal(2f)) =
+  RcBorderModifier(
+    0,
+    0,
+    wireVersion,
+    0,
+    width,
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(1f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(1f),
+    RcBackgroundModifier.SHAPE_RECTANGLE,
+  )
+
+// --- Density behaviour is read from level 8 ---------------------------------------------------
+
+private fun dpHeader(behavior: Int = RcHeader.DENSITY_BEHAVIOR_DP) =
+  header(
+    more =
+      arrayOf(RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, RcHeaderValue.IntValue(behavior))),
+  )
+
+// --- A launcher's paint measuring is off ------------------------------------------------------
+
+private fun paintMeasure(document: RcDocument): Int? =
+  (document.header.properties.singleOrNull { it.key == RcHeader.FEATURE_PAINT_MEASURE }?.value
+      as? RcHeaderValue.IntValue)
+    ?.value
+
+// --- A level 6 header read as level 7's -------------------------------------------------------
+
+private val coreText = RcCoreText(42, listOf(RcTextStyleProperty.IntValue(1, 7)))

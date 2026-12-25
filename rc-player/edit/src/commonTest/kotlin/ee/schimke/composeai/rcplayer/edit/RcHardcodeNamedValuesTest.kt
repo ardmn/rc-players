@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
@@ -13,30 +14,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextMerge
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcHardcodeNamedValuesTest {
-  // The two orders AndroidX writers emit: a colour's name follows its constant, while floats,
-  // integers and text declare the name first.
-  private val source =
-    document(
-      RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:progress"),
-      RcFloatConstant(52, RcFloatWord.literal(0.6f)),
-      RcColorConstant(56, 0xff112233.toInt()),
-      RcNamedVariable(56, RcNamedVariable.COLOR_TYPE, "USER:WearM3.surfaceContainer"),
-      RcNamedVariable(51, RcNamedVariable.INT_TYPE, "USER:light.is_on"),
-      RcIntegerConstant(51, 1),
-      RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
-      RcTextData(65, "On"),
-      RcFloatExpression(70, listOf(RcFloatWord.literal(1f)), animation = null),
-    )
-
-  @Test
-  fun hardcodedValuesReplaceTheDefinitionAndDropTheName() {
+val RcHardcodeNamedValuesTest by testSuite {
+  test("hardcoded values replace the definition and drop the name") {
     val result =
       assertRoundTrips(
         source.hardcodeNamedValues(
@@ -62,28 +46,24 @@ class RcHardcodeNamedValuesTest {
     assertEquals(listOf("USER:label"), result.namedVariables.map { it.name })
   }
 
-  @Test
-  fun aNameWithNoDefinitionGetsOneWhereItWasDeclared() {
+  test("a name with no definition gets one where it was declared") {
     val result =
       document(RcNamedVariable(80, RcNamedVariable.LONG_TYPE, "USER:epoch"))
         .hardcodeNamedValues(mapOf("epoch" to RcHardcodedValue.LongValue(1234L)))
     assertEquals(listOf(RcLongConstant(80, 1234L)), result.operations)
   }
 
-  @Test
-  fun aValueOfTheWrongShapeIsRejected() {
+  test("a value of the wrong shape is rejected") {
     assertFailsWith<IllegalArgumentException> {
       source.hardcodeNamedValues(mapOf("progress" to RcHardcodedValue.Text("no")))
     }
   }
 
-  @Test
-  fun unknownNamesChangeNothing() {
+  test("unknown names change nothing") {
     assertSame(source, source.hardcodeNamedValues(mapOf("missing" to RcHardcodedValue.Integer(1))))
   }
 
-  @Test
-  fun unboundNamesAreFrozenAtTheirDocumentDefaults() {
+  test("unbound names are frozen at their document defaults") {
     val result = source.hardcodeUnboundNamedValues(bound = setOf("label"))
     assertEquals(listOf("USER:label"), result.namedVariables.map { it.name })
     assertEquals(
@@ -92,8 +72,7 @@ class RcHardcodeNamedValuesTest {
     )
   }
 
-  @Test
-  fun anUnqualifiedKeyNamesTheUserDeclarationWhenBothExist() {
+  test("an unqualified key names the user declaration when both exist") {
     val both =
       document(
         RcNamedVariable(1, RcNamedVariable.INT_TYPE, "foo"),
@@ -115,8 +94,7 @@ class RcHardcodeNamedValuesTest {
     )
   }
 
-  @Test
-  fun everyProducerOfAHardcodedIdIsReplaced() {
+  test("every producer of a hardcoded id is replaced") {
     val result =
       document(
           RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
@@ -127,8 +105,7 @@ class RcHardcodeNamedValuesTest {
     assertEquals(listOf(RcTextData(65, "Off"), RcTextData(65, "Off")), result.operations)
   }
 
-  @Test
-  fun anOperationWritingTheIdAmongOthersCannotBeHardcoded() {
+  test("an operation writing the id among others cannot be hardcoded") {
     val document =
       document(
         RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:x"),
@@ -140,8 +117,7 @@ class RcHardcodeNamedValuesTest {
     }
   }
 
-  @Test
-  fun anExpressionAChangeActionEvaluatesCannotBeHardcoded() {
+  test("an expression a change action evaluates cannot be hardcoded") {
     val document =
       document(
         RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:x"),
@@ -153,8 +129,7 @@ class RcHardcodeNamedValuesTest {
     }
   }
 
-  @Test
-  fun aTextAttributeWritingTheIdIsReplacedToo() {
+  test("a text attribute writing the id is replaced too") {
     val result =
       document(
           RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:width"),
@@ -165,8 +140,7 @@ class RcHardcodeNamedValuesTest {
     assertTrue(result.operations.none { it is RcTextAttribute })
   }
 
-  @Test
-  fun aLoopIndexCannotBeHardcoded() {
+  test("a loop index cannot be hardcoded") {
     val document =
       document(
         RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:i"),
@@ -184,8 +158,7 @@ class RcHardcodeNamedValuesTest {
     }
   }
 
-  @Test
-  fun onlyTheLastDeclarationOfANameIsHardcoded() {
+  test("only the last declaration of a name is hardcoded") {
     val result =
       document(
           RcNamedVariable(1, RcNamedVariable.INT_TYPE, "USER:x"),
@@ -199,3 +172,18 @@ class RcHardcodeNamedValuesTest {
     assertEquals(listOf(RcIntegerConstant(1, 0), RcIntegerConstant(2, 9)), result.operations)
   }
 }
+
+// The two orders AndroidX writers emit: a colour's name follows its constant, while floats,
+// integers and text declare the name first.
+private val source =
+  document(
+    RcNamedVariable(52, RcNamedVariable.FLOAT_TYPE, "USER:progress"),
+    RcFloatConstant(52, RcFloatWord.literal(0.6f)),
+    RcColorConstant(56, 0xff112233.toInt()),
+    RcNamedVariable(56, RcNamedVariable.COLOR_TYPE, "USER:WearM3.surfaceContainer"),
+    RcNamedVariable(51, RcNamedVariable.INT_TYPE, "USER:light.is_on"),
+    RcIntegerConstant(51, 1),
+    RcNamedVariable(65, RcNamedVariable.STRING_TYPE, "USER:label"),
+    RcTextData(65, "On"),
+    RcFloatExpression(70, listOf(RcFloatWord.literal(1f)), animation = null),
+  )

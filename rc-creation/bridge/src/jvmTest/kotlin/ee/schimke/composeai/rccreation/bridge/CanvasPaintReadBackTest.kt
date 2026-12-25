@@ -5,6 +5,7 @@ import androidx.compose.remote.core.operations.DrawRect
 import androidx.compose.remote.core.operations.PaintData
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
@@ -14,19 +15,15 @@ import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
  * The paints a canvas writes, as AndroidX's own reader (`remote-core` 1.0.0-alpha23) reads them and
  * as its `CoreDocument` applies them when it paints a frame.
  */
-class CanvasPaintReadBackTest {
-  private fun paint(color: Color) = RemotePaint { this.color = RemoteColor(color) }
-
+val CanvasPaintReadBackTest by testSuite {
   /** `usePaint` writes its paint, and the draw after it that has none is drawn with it. */
-  @Test
-  fun usePaintWritesThePaint() {
+  test("use paint writes the paint") {
     val bytes = captureCanvasBytes {
       drawRect(paint(Color.Blue))
       usePaint(paint(Color.Green)) { remoteCanvas.drawCircle(center.x, center.y, 10f.rf) }
@@ -52,8 +49,7 @@ class CanvasPaintReadBackTest {
    * paint in it and the first after it are whole paints, not differences: AndroidX, skipping the
    * block, draws the rectangle after it in the colour it asks for.
    */
-  @Test
-  fun aDrawAfterASkippedConditionalBlockHasItsPaint() {
+  test("a draw after a skipped conditional block has its paint") {
     val bytes = captureCanvasBytes {
       val shown = RemoteBoolean.createNamedRemoteBoolean("shown", false)
       drawRect(paint(Color.Red))
@@ -72,8 +68,7 @@ class CanvasPaintReadBackTest {
    * to one): the paint in it and the paint after it are whole, though each differs from the one
    * before only in colour.
    */
-  @Test
-  fun thePaintsInAndAfterAnOffscreenBitmapAreWhole() {
+  test("the paints in and after an offscreen bitmap are whole") {
     val bytes = captureCanvasBytes {
       val bitmap = RemoteImageBitmap.createOffscreenRemoteBitmap(20, 20)
       drawRect(paint(Color.Red))
@@ -91,8 +86,7 @@ class CanvasPaintReadBackTest {
    * not at all when the range is empty: the first paint in the body and the first after the loop
    * are whole paints, and AndroidX draws each rectangle in the colour it asks for.
    */
-  @Test
-  fun drawsInAndAfterALoopHaveTheirPaints() {
+  test("draws in and after a loop have their paints") {
     fun bytes(times: Float) = captureCanvasBytes {
       val count = RemoteFloat.createNamedRemoteFloat("count", times)
       drawRect(paint(Color.Red))
@@ -113,10 +107,12 @@ class CanvasPaintReadBackTest {
     // whole, the others differ from the paint before them in colour.
     assertEquals(listOf(true, true, false, true, false), wholePaints(bytes(3f)))
   }
+}
 
-  /** For each paint written, whether it is as long as the document's first, which is whole. */
-  private fun wholePaints(bytes: ByteArray): List<Boolean> {
-    val paints = RcDocumentCodec.decode(bytes).operations.filterIsInstance<RcPaintData>()
-    return paints.map { it.words.size == paints.first().words.size }
-  }
+private fun paint(color: Color) = RemotePaint { this.color = RemoteColor(color) }
+
+/** For each paint written, whether it is as long as the document's first, which is whole. */
+private fun wholePaints(bytes: ByteArray): List<Boolean> {
+  val paints = RcDocumentCodec.decode(bytes).operations.filterIsInstance<RcPaintData>()
+  return paints.map { it.words.size == paints.first().words.size }
 }

@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
@@ -16,14 +17,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcTransform2
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
 
-class RcControlFlowRenderTest {
-  @Test
-  fun loopAndConditionalContainersExecuteTheirPaintChildren() {
+val RcControlFlowRenderTest by testSuite {
+  test("loop and conditional containers execute their paint children") {
     val red = 0xffff0000.toInt()
     val blue = 0xff0000ff.toInt()
     val green = 0xff00ff00.toInt()
@@ -91,8 +90,7 @@ class RcControlFlowRenderTest {
    * iteration has to re-evaluate them, as AndroidX's listeners do, or every square lands on the
    * header's value. Writes `loop.png` under `-Prc.loop.out=<dir>` as before/after evidence.
    */
-  @Test
-  fun loopReevaluatesHoistedIndexExpressions() {
+  test("loop reevaluates hoisted index expressions") {
     val red = 0xffff0000.toInt()
     val mul = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 3)
     val add = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 1)
@@ -138,13 +136,13 @@ class RcControlFlowRenderTest {
       scene.close()
     }
   }
-
-  private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
-    RcDraw4(
-      RcOpcodes.DRAW_RECT,
-      RcFloatWord.literal(left),
-      RcFloatWord.literal(top),
-      RcFloatWord.literal(right),
-      RcFloatWord.literal(bottom),
-    )
 }
+
+private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
+  RcDraw4(
+    RcOpcodes.DRAW_RECT,
+    RcFloatWord.literal(left),
+    RcFloatWord.literal(top),
+    RcFloatWord.literal(right),
+    RcFloatWord.literal(bottom),
+  )

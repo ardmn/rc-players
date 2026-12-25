@@ -2,11 +2,11 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
@@ -20,10 +20,8 @@ import org.jetbrains.skia.Bitmap
  * values. The player drew the canvas content without publishing its geometry, so both stayed 0: the
  * ring and needle collapsed to nothing and every label was drawn at the origin.
  */
-class RcCanvasContentGeometryRenderTest {
-
-  @Test
-  fun canvasContentPublishesItsSizeToTheDocument() {
+val RcCanvasContentGeometryRenderTest by testSuite {
+  test("canvas content publishes its size to the document") {
     val document = fixture()
     val canvasContentId =
       document.operations.filterIsInstance<RcCanvasContent>().single().componentId
@@ -56,18 +54,17 @@ class RcCanvasContentGeometryRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun fixture(): RcDocument {
-    val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
-          "missing fixture /rc-fixtures/$FIXTURE"
-        }
-        .use { it.readBytes() }
-    return RcDocumentCodec.decode(bytes)
-  }
+private const val FIXTURE = "PressureGaugeCanvasContent-500x500.rc"
 
-  private companion object {
-    const val FIXTURE = "PressureGaugeCanvasContent-500x500.rc"
-    const val SIZE = 500
-  }
+private const val SIZE = 500
+
+private fun fixture(): RcDocument {
+  val bytes =
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
+        "missing fixture /rc-fixtures/$FIXTURE"
+      }
+      .use { it.readBytes() }
+  return RcDocumentCodec.decode(bytes)
 }

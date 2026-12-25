@@ -3,29 +3,24 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class RcComposeConstraintsTest {
-  private val cappedDpAtTwoX = (RC_COMPOSE_CONSTRAINT_PX / DENSITY).dp
-
-  @Test
-  fun capsAnExactSizeAfterDensityConversion() {
+val RcComposeConstraintsTest by testSuite {
+  test("caps an exact size after density conversion") {
     val density = Density(DENSITY)
 
     assertEquals(cappedDpAtTwoX, SIZE_PAST_CAP_DP.dp.capForComposeConstraints(density))
   }
 
-  @Test
-  fun keepsARepresentableExactSize() {
+  test("keeps a representable exact size") {
     val density = Density(DENSITY)
 
     assertEquals(SIZE_WITHIN_CAP_DP.dp, SIZE_WITHIN_CAP_DP.dp.capForComposeConstraints(density))
   }
 
-  @Test
-  fun boundsUnboundedVerticalAndHorizontalScrollAxesAcrossEveryBitBudget() {
+  test("bounds unbounded vertical and horizontal scroll axes across every bit budget") {
     val cases =
       listOf(
         Constraints(maxWidth = 400, maxHeight = Constraints.Infinity) to 262_142,
@@ -52,10 +47,12 @@ class RcComposeConstraintsTest {
     assertEquals(alreadyBounded, alreadyBounded.boundUnboundedAxis(vertical = true))
     assertEquals(alreadyBounded, alreadyBounded.boundUnboundedAxis(vertical = false))
   }
-
-  private companion object {
-    const val DENSITY = 2f
-    const val SIZE_PAST_CAP_DP = 50_000f
-    const val SIZE_WITHIN_CAP_DP = 4_000f
-  }
 }
+
+private const val DENSITY = 2f
+
+private const val SIZE_PAST_CAP_DP = 50_000f
+
+private const val SIZE_WITHIN_CAP_DP = 4_000f
+
+private val cappedDpAtTwoX = (RC_COMPOSE_CONSTRAINT_PX / DENSITY).dp

@@ -3,6 +3,7 @@ package ee.schimke.composeai.rccreation.bridge
 import androidx.collection.MutableIntSet
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
@@ -51,7 +52,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -66,88 +66,9 @@ import kotlinx.coroutines.runBlocking
  * The same pairs played on the platform's own player are `:rc-widget-launcher`'s
  * `PlatformPlayerAdaptedDocumentTest`.
  */
-class VersionParityEditTest {
-  @Composable
-  private fun Content() {
-    RemoteColumn(RemoteModifier.fillMaxSize()) {
-      RemoteBox(
-        RemoteModifier.size(40.rdp)
-          .border(2.rdp, RemoteColor(Color.Red))
-          .padding(4.rdp)
-          .background(RemoteColor(Color.Blue)),
-      )
-      RemoteText("Hi".rs, fontSize = 14.rsp)
-      RemoteCanvas(RemoteModifier.fillMaxWidth().height(10.rdp)) {
-        drawRect(
-          RemotePaint { color = RemoteColor(Color.Green) },
-          RemoteOffset(0f.rf, 0f.rf),
-          RemoteSize(width * 0.5f.rf, height),
-        )
-        drawCircle(
-          RemotePaint { color = RemoteColor(Color.Green) },
-          4f.rf,
-          RemoteOffset(10f.rf, 10f.rf),
-        )
-      }
-    }
-  }
-
-  private fun write(
-    profile: Profile,
-    behavior: RemoteDensityBehavior = RemoteDensityBehavior.Legacy,
-  ): RcDocument = RcDocumentCodec.decode(writeBytes(profile, behavior))
-
-  private fun writeBytes(
-    profile: Profile,
-    behavior: RemoteDensityBehavior = RemoteDensityBehavior.Legacy,
-  ): ByteArray = runBlocking {
-    captureCommonRemoteDocument(
-      RemoteCreationDisplayInfo(360, 200, 320, densityBehavior = behavior),
-      profile = profile,
-    ) {
-      Content()
-    }
-  }
-
-  private val display = RcDisplay(density = 2f)
-  private val androidx7 = RcTargetProfile.of(7, RcProfiles.ANDROIDX)
-
-  /**
-   * The profiles that read documents up to level 7, with the target `adaptTo` is given for each.
-   */
-  private val levelSevenTargets =
-    listOf(
-      Triple("ANDROIDX7", RcPlatformProfiles.ANDROIDX7, androidx7),
-      Triple("WIDGETS_V7", RcPlatformProfiles.WIDGETS_V7, RcTargetProfiles.WIDGETS_V7),
-    )
-
-  private fun adapt(document: RcDocument, target: RcTargetProfile): RcDocument {
-    val adaptation = document.adaptTo(target, RcApproximation.values().toSet(), display)
-    assertEquals(emptyList(), adaptation.violations, target.name)
-    return adaptation.document
-  }
-
-  private fun shape(document: RcDocument): List<String> =
-    document.operations.map { it::class.simpleName.orEmpty() }
-
-  /** Where the writer's document for a level 6 target differs, and `adaptTo`'s does not. */
-  private object KnownDivergence {
-    /**
-     * `PaintTracker` writes a `wght` font axis, with its name as a `TextData` inside the canvas,
-     * wherever the profile has no `CoreText`; where it has, an empty axis. `adaptTo` leaves the
-     * empty axis. The platform's player draws both alike (`PlatformPlayerAdaptedDocumentTest`).
-     */
-    fun withoutAxisName(shape: List<String>, document: RcDocument): List<String> =
-      document.operations
-        .withIndex()
-        .filterNot { (_, operation) -> operation is RcTextData && operation.text == "wght" }
-        .map { (index, _) -> shape[index] }
-  }
-
+val VersionParityEditTest by testSuite {
   // --- CanvasContent, and the ComponentValue that names it (level 7 and below) -----------------
-
-  @Test
-  fun aCanvasDrawsInACanvasContentForTheTargetsUpToLevelSeven() {
+  test("a canvas draws in a canvas content for the targets up to level seven") {
     val written = write(RcPlatformProfiles.ANDROIDX8)
     assertTrue(written.operations.none { it is RcCanvasContent }, "level 8 writes none")
     for ((name, profile, target) in levelSevenTargets) {
@@ -168,8 +89,7 @@ class VersionParityEditTest {
     }
   }
 
-  @Test
-  fun aCanvasValueNamingTheCanvasIsRenamedNotDuplicated() {
+  test("a canvas value naming the canvas is renamed not duplicated") {
     val written = write(RcPlatformProfiles.ANDROIDX8)
     val canvas =
       written.operations
@@ -184,28 +104,27 @@ class VersionParityEditTest {
     )
   }
 
-  @Test
-  fun aCanvasContentIsKeptForALevelEightTarget() {
+  testSuite("a canvas content is kept for a level eight target") {
+
     // Level 7 to level 8: nothing is lost. A level 8 player reads a CanvasContent all the same.
     for ((name, profile, _) in levelSevenTargets) {
-      val written = write(profile)
-      val adaptation = written.adaptTo(RcTargetProfiles.ANDROIDX, emptySet(), display)
-      assertEquals(emptyList(), adaptation.violations, name)
-      assertEquals(written.operations, adaptation.document.operations, name)
+      test(name) {
+        val written = write(profile)
+        val adaptation = written.adaptTo(RcTargetProfiles.ANDROIDX, emptySet(), display)
+        assertEquals(emptyList(), adaptation.violations, name)
+        assertEquals(written.operations, adaptation.document.operations, name)
+      }
     }
   }
 
-  @Test
-  fun aLevelSixDocumentGetsTheSameCanvasContent() {
+  test("a level six document gets the same canvas content") {
     val adapted = adapt(write(RcPlatformProfiles.ANDROIDX8), RcTargetProfiles.WIDGETS_V6)
     val direct = write(RcPlatformProfiles.WIDGETS_V6)
     assertEquals(KnownDivergence.withoutAxisName(shape(direct), direct), shape(adapted))
   }
 
   // --- The legacy border (level 7 and below) ---------------------------------------------------
-
-  @Test
-  fun aBorderIsInTheLegacyFormForTheTargetsUpToLevelSeven() {
+  test("a border is in the legacy form for the targets up to level seven") {
     val written = write(RcPlatformProfiles.ANDROIDX8)
     assertEquals(1, written.operations.filterIsInstance<RcBorderModifier>().single().wireVersion)
     for ((name, profile, target) in
@@ -219,9 +138,7 @@ class VersionParityEditTest {
   }
 
   // --- CoreText becomes TextLayout where the profile has no CoreText ---------------------------
-
-  @Test
-  fun textIsATextLayoutWhereTheTargetHasNoCoreText() {
+  test("text is a text layout where the target has no core text") {
     val written = write(RcPlatformProfiles.ANDROIDX8)
     val direct =
       write(RcPlatformProfiles.WIDGETS_V6).operations.filterIsInstance<RcTextLayout>().single()
@@ -234,8 +151,7 @@ class VersionParityEditTest {
     assertEquals(direct.copy(componentId = 0), adapted.copy(componentId = 0))
   }
 
-  @Test
-  fun textIsATextLayoutForATargetWithoutCoreTextAtAnyLevel() {
+  test("text is a text layout for a target without core text at any level") {
     // A profile of level 8 whose table lacks CoreText: what a host that cannot take it captures
     // with.
     val operations = MutableIntSet()
@@ -258,9 +174,7 @@ class VersionParityEditTest {
   }
 
   // --- An operation outside the profile's table -----------------------------------------------
-
-  @Test
-  fun anOperationTheProfileLacksIsRefusedByTheWriterAndReportedByValidateFor() {
+  test("an operation the profile lacks is refused by the writer and reported by validate for") {
     fun themed(profile: ee.schimke.composeai.rccreation.common.Profile) =
       RemoteDocumentWriter(CreationDisplayInfo(100, 100, 160), null, profile).also {
         it.addThemedColor("group", 0, 0, 0xff0000ff.toInt(), 0xff00ff00.toInt())
@@ -289,9 +203,7 @@ class VersionParityEditTest {
   }
 
   // --- The header ------------------------------------------------------------------------------
-
-  @Test
-  fun theHeaderIsTheLegacyOneAtLevelSixAndAPropertyHeaderAboveIt() {
+  test("the header is the legacy one at level six and a property header above it") {
     val written = write(RcPlatformProfiles.ANDROIDX8)
     val level6 = adapt(written, RcTargetProfiles.WIDGETS_V6).header
     val direct6 = write(RcPlatformProfiles.WIDGETS_V6).header
@@ -307,8 +219,7 @@ class VersionParityEditTest {
     }
   }
 
-  @Test
-  fun theHeaderDeclaresTheProfileTheTargetReads() {
+  test("the header declares the profile the target reads") {
     val written = write(RcPlatformProfiles.ANDROIDX8)
     for ((name, profile, target) in levelSevenTargets) {
       assertEquals(
@@ -319,13 +230,8 @@ class VersionParityEditTest {
     }
   }
 
-  private fun RcHeader.profiles(): Int =
-    (properties.single { it.key == RcHeader.DOC_PROFILES }.value as RcHeaderValue.IntValue).value
-
   // --- Density behaviour (level 8 and above only) ----------------------------------------------
-
-  @Test
-  fun aDpDocumentIsRefusedForATargetBelowLevelEightAsTheWriterRefusesIt() {
+  test("a dp document is refused for a target below level eight as the writer refuses it") {
     assertFailsWith<IllegalArgumentException> {
       write(RcPlatformProfiles.ANDROIDX7, RemoteDensityBehavior.Dp)
     }
@@ -347,8 +253,7 @@ class VersionParityEditTest {
     assertEquals(emptyList(), written.validateFor(RcTargetProfiles.ANDROIDX))
   }
 
-  @Test
-  fun aDpDocumentWritesItsSizesInDpAndALegacyOneInPixels() {
+  test("a dp document writes its sizes in dp and a legacy one in pixels") {
     fun padding(behavior: RemoteDensityBehavior) =
       write(RcPlatformProfiles.ANDROIDX8, behavior)
         .operations
@@ -361,9 +266,7 @@ class VersionParityEditTest {
   }
 
   // --- The reverse: a document for a lower level, for a higher one -----------------------------
-
-  @Test
-  fun aLowerLevelDocumentIsPlayableOnAHigherLevelPlayerAsItIs() {
+  test("a lower level document is playable on a higher level player as it is") {
     // Level 6 or 7 to level 8: the forms of the lower levels (the legacy header, the CanvasContent,
     // the legacy border) are read by every player above, so nothing is rewritten or lost.
     for (profile in listOf(RcPlatformProfiles.WIDGETS_V6, RcPlatformProfiles.ANDROIDX7)) {
@@ -374,3 +277,82 @@ class VersionParityEditTest {
     }
   }
 }
+
+/** Where the writer's document for a level 6 target differs, and `adaptTo`'s does not. */
+private object KnownDivergence {
+  /**
+   * `PaintTracker` writes a `wght` font axis, with its name as a `TextData` inside the canvas,
+   * wherever the profile has no `CoreText`; where it has, an empty axis. `adaptTo` leaves the empty
+   * axis. The platform's player draws both alike (`PlatformPlayerAdaptedDocumentTest`).
+   */
+  fun withoutAxisName(shape: List<String>, document: RcDocument): List<String> =
+    document.operations
+      .withIndex()
+      .filterNot { (_, operation) -> operation is RcTextData && operation.text == "wght" }
+      .map { (index, _) -> shape[index] }
+}
+
+@Composable
+private fun Content() {
+  RemoteColumn(RemoteModifier.fillMaxSize()) {
+    RemoteBox(
+      RemoteModifier.size(40.rdp)
+        .border(2.rdp, RemoteColor(Color.Red))
+        .padding(4.rdp)
+        .background(RemoteColor(Color.Blue)),
+    )
+    RemoteText("Hi".rs, fontSize = 14.rsp)
+    RemoteCanvas(RemoteModifier.fillMaxWidth().height(10.rdp)) {
+      drawRect(
+        RemotePaint { color = RemoteColor(Color.Green) },
+        RemoteOffset(0f.rf, 0f.rf),
+        RemoteSize(width * 0.5f.rf, height),
+      )
+      drawCircle(
+        RemotePaint { color = RemoteColor(Color.Green) },
+        4f.rf,
+        RemoteOffset(10f.rf, 10f.rf),
+      )
+    }
+  }
+}
+
+private fun write(
+  profile: Profile,
+  behavior: RemoteDensityBehavior = RemoteDensityBehavior.Legacy,
+): RcDocument = RcDocumentCodec.decode(writeBytes(profile, behavior))
+
+private fun writeBytes(
+  profile: Profile,
+  behavior: RemoteDensityBehavior = RemoteDensityBehavior.Legacy,
+): ByteArray = runBlocking {
+  captureCommonRemoteDocument(
+    RemoteCreationDisplayInfo(360, 200, 320, densityBehavior = behavior),
+    profile = profile,
+  ) {
+    Content()
+  }
+}
+
+private val display = RcDisplay(density = 2f)
+
+private val androidx7 = RcTargetProfile.of(7, RcProfiles.ANDROIDX)
+
+/** The profiles that read documents up to level 7, with the target `adaptTo` is given for each. */
+private val levelSevenTargets =
+  listOf(
+    Triple("ANDROIDX7", RcPlatformProfiles.ANDROIDX7, androidx7),
+    Triple("WIDGETS_V7", RcPlatformProfiles.WIDGETS_V7, RcTargetProfiles.WIDGETS_V7),
+  )
+
+private fun adapt(document: RcDocument, target: RcTargetProfile): RcDocument {
+  val adaptation = document.adaptTo(target, RcApproximation.values().toSet(), display)
+  assertEquals(emptyList(), adaptation.violations, target.name)
+  return adaptation.document
+}
+
+private fun shape(document: RcDocument): List<String> =
+  document.operations.map { it::class.simpleName.orEmpty() }
+
+private fun RcHeader.profiles(): Int =
+  (properties.single { it.key == RcHeader.DOC_PROFILES }.value as RcHeaderValue.IntValue).value

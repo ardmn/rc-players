@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalRcPlayerApi::class)
+
 package ee.schimke.composeai.rcplayer.compose.perf
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.RcFrameScheduleTrace
 import ee.schimke.composeai.rcplayer.compose.RcLiveDocument
@@ -14,7 +17,6 @@ import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 import java.io.File
 import java.lang.management.ManagementFactory
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -31,7 +33,7 @@ import kotlin.test.assertTrue
  * Each run also writes its timeline to `build/rc-idle/<name>.json` (Chrome trace format), which
  * `ui.perfetto.dev` opens.
  */
-class RcIdleBudgetTest {
+val RcIdleBudgetTest by testSuite {
   /**
    * The single frame a tick draws shows that tick's second: the bar is as wide as the second, in
    * the canvas face (which reads the clock in draw) and in a layout tree (which reads it in
@@ -42,29 +44,28 @@ class RcIdleBudgetTest {
    * follow the new document's clock reads, so it ticks each second as if it were shown first. A
    * loop kept from the static document followed its clock-read holder, and never ticked.
    */
-  @Test
-  fun aDocumentSwappedInAtTheSameCallSiteTicks() {
+  testSuite("a document swapped in at the same call site ticks") {
     for ((name, face) in
       listOf(
         "seconds" to RcIdleFixtures.secondsFace,
         "continuous" to RcIdleFixtures.continuousFace,
       )) {
-      val run =
-        RcIdleHarness.run(
-          RcIdleFixtures.staticFace,
-          durationMillis = 5_000,
-          replacement = 1_000L to face,
+      test(name) {
+        val run =
+          RcIdleHarness.run(
+            RcIdleFixtures.staticFace,
+            durationMillis = 5_000,
+            replacement = 1_000L to face,
+          )
+        assertTrue(
+          run.rendersIn(2_000, 5_000).size >= 3,
+          "$name: the swapped-in document draws its clock: ${run.summary()}",
         )
-      assertTrue(
-        run.rendersIn(2_000, 5_000).size >= 3,
-        "$name: the swapped-in document draws its clock: ${run.summary()}",
-      )
+      }
     }
   }
 
-  @OptIn(ExperimentalRcPlayerApi::class)
-  @Test
-  fun clockLoopsFollowAReplacementStateInTheSameStream() {
+  test("clock loops follow a replacement state in the same stream") {
     for (face in listOf(RcIdleFixtures.secondsFace, RcIdleFixtures.continuousFace)) {
       val first = RcIdleFixtures.staticFace
       val live = RcLiveDocument(RcDocumentCodec.encode(first))
@@ -86,26 +87,27 @@ class RcIdleBudgetTest {
     }
   }
 
-  @Test
-  fun eachTickDrawsItsOwnSecondInOneFrame() {
+  testSuite("each tick draws its own second in one frame") {
     for ((name, inLayout) in listOf("canvas" to false, "layout" to true)) {
-      val run =
-        RcIdleHarness.run(RcIdleFixtures.secondOfMinuteBar(inLayout), durationMillis = 10_000)
-      val first = run.boundaries(1_000).first()
-      val ticks = run.renders.indices.filter { run.renders[it] >= first }
+      test(name) {
+        val run =
+          RcIdleHarness.run(RcIdleFixtures.secondOfMinuteBar(inLayout), durationMillis = 10_000)
+        val first = run.boundaries(1_000).first()
+        val ticks = run.renders.indices.filter { run.renders[it] >= first }
 
-      assertEquals(
-        run.boundaries(1_000).size,
-        ticks.size,
-        "$name: one render per tick: ${run.summary()}",
-      )
-      for (index in ticks) {
-        val second = (run.startEpochMillis + run.renders[index]) / 1_000 % 60
         assertEquals(
-          second.toInt(),
-          run.barWidths[index],
-          "$name: render at ${run.renders[index]} ms shows second $second",
+          run.boundaries(1_000).size,
+          ticks.size,
+          "$name: one render per tick: ${run.summary()}",
         )
+        for (index in ticks) {
+          val second = (run.startEpochMillis + run.renders[index]) / 1_000 % 60
+          assertEquals(
+            second.toInt(),
+            run.barWidths[index],
+            "$name: render at ${run.renders[index]} ms shows second $second",
+          )
+        }
       }
     }
   }
@@ -114,8 +116,7 @@ class RcIdleBudgetTest {
    * A draw that asks for the next frame ([RcImpulseProcess]) gets exactly that frame: one per vsync
    * while the impulse runs, the first on the vsync after the first draw, then quiet.
    */
-  @Test
-  fun anImpulseDrawsEachRequestedFrameOnce() {
+  test("an impulse draws each requested frame once") {
     val run =
       record("impulse", RcIdleHarness.run(RcIdleFixtures.impulseFace, durationMillis = 3_000))
     val frames = run.framesIn(0, run.durationMillis)
@@ -132,8 +133,7 @@ class RcIdleBudgetTest {
    * A face that reads only minutes and hours (HH:MM, the ambient shape) wakes once a minute, on the
    * minute, and draws that minute in one frame.
    */
-  @Test
-  fun aMinutesFaceTicksOnceAMinuteOnTheBoundary() {
+  test("a minutes face ticks once a minute on the boundary") {
     val run =
       record("minutes", RcIdleHarness.run(RcIdleFixtures.minutesFace, durationMillis = 185_000))
     val minutes = run.boundaries(60_000)
@@ -156,8 +156,7 @@ class RcIdleBudgetTest {
   }
 
   /** A face that shows a date and no time ticks once a minute too, to catch midnight. */
-  @Test
-  fun aDateFaceTicksOnceAMinute() {
+  test("a date face ticks once a minute") {
     val run = RcIdleHarness.run(RcIdleFixtures.dateFace, durationMillis = 125_000)
     val minute = run.boundaries(60_000).first()
 
@@ -169,8 +168,7 @@ class RcIdleBudgetTest {
   }
 
   /** A face showing seconds and minutes ticks every second: the faster read wins. */
-  @Test
-  fun aFaceReadingSecondsAndMinutesTicksEverySecond() {
+  test("a face reading seconds and minutes ticks every second") {
     val run = RcIdleHarness.run(RcIdleFixtures.secondsAndMinutesFace, durationMillis = 5_000)
     val second = run.boundaries(1_000).first()
 
@@ -178,8 +176,7 @@ class RcIdleBudgetTest {
     assertTrue(run.wakesIn(0, run.durationMillis).all { it.name == "rc:wake/secondTick" })
   }
 
-  @Test
-  fun aContinuousFaceDrawsEveryVsync() {
+  test("a continuous face draws every vsync") {
     val run =
       record("continuous", RcIdleHarness.run(RcIdleFixtures.continuousFace, durationMillis = 3_000))
     val window = run.framesIn(1_000, 3_000)
@@ -191,8 +188,7 @@ class RcIdleBudgetTest {
     assertEquals(listOf(0L, 3L), run.counterValues(RcFrameScheduleTrace.CLOCK_READS))
   }
 
-  @Test
-  fun aComplicationUpdateDrawsOnceAndGoesQuiet() {
+  test("a complication update draws once and goes quiet") {
     val name = RcIdleFixtures.COMPLICATION_NAME
     val run =
       record(
@@ -220,8 +216,7 @@ class RcIdleBudgetTest {
     )
   }
 
-  @Test
-  fun theDisabledPathAllocatesNothing() {
+  test("the disabled path allocates nothing") {
     // RC_IDLE_BENCHMARKS.md §2.5: with nothing listening, the instrumentation costs a gate check
     // and
     // allocates nothing — the cost every player user pays.
@@ -261,10 +256,10 @@ class RcIdleBudgetTest {
     assertTrue(large < 1_024, "100k disabled frames allocated $large bytes")
     assertTrue(large - small < 1_024, "allocation grew with frames: $small -> $large bytes")
   }
+}
 
-  private fun record(name: String, run: RcIdleRun): RcIdleRun {
-    File("build/rc-idle").apply { mkdirs() }.resolve("$name.json").writeText(run.chromeTrace)
-    println("rc-idle $name: ${run.summary()}")
-    return run
-  }
+private fun record(name: String, run: RcIdleRun): RcIdleRun {
+  File("build/rc-idle").apply { mkdirs() }.resolve("$name.json").writeText(run.chromeTrace)
+  println("rc-idle $name: ${run.summary()}")
+  return run
 }

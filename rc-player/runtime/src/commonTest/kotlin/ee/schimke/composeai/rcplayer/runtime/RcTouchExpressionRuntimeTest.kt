@@ -1,15 +1,14 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHapticType
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class RcTouchExpressionRuntimeTest {
-  @Test
-  fun evaluatesDeltaTouchCoordinatesAgainstValueAtDown() {
+val RcTouchExpressionRuntimeTest by testSuite {
+  test("evaluates delta touch coordinates against value at down") {
     val operation = touch(RcTouchExpression.STOP_INSTANTLY, expression = listOf(reference(13)))
     val runtime = RcTouchExpressionRuntime(operation)
 
@@ -18,8 +17,7 @@ class RcTouchExpressionRuntimeTest {
     assertEquals(5f, runtime.onDrag(85f, 0f, 0f, 0f, ::resolve))
   }
 
-  @Test
-  fun snapsAllAuthoritativeNotchKinds() {
+  test("snaps all authoritative notch kinds") {
     val even = RcTouchExpressionRuntime(touch(RcTouchExpression.STOP_NOTCHES_EVEN, listOf(4f)))
     assertEquals(75f, even.stopTarget(68f, 0f, 100f, ::resolve))
 
@@ -36,8 +34,7 @@ class RcTouchExpressionRuntimeTest {
     assertEquals(48f, absolute.stopTarget(55f, 0f, 100f, ::resolve))
   }
 
-  @Test
-  fun aTouchEffectFiresAsTheValueCrossesANotchAsAndroidXDoes() {
+  test("a touch effect fires as the value crosses a notch as AndroidX does") {
     // Kobento's `convert` writes touchEffects = 3: AndroidX's KEYBOARD_TAP haptic.
     val even =
       RcTouchExpressionRuntime(touch(RcTouchExpression.STOP_NOTCHES_EVEN, listOf(4f), effects = 3))
@@ -49,8 +46,7 @@ class RcTouchExpressionRuntimeTest {
     assertNull(even.touchEffect(40f, 0f, 100f, ::resolve))
   }
 
-  @Test
-  fun eachStopModeFiresWhereAndroidXFires() {
+  test("each stop mode fires where AndroidX fires") {
     fun first(mode: Int, spec: List<Float>, from: Float, to: Float): RcHapticType? {
       val runtime = RcTouchExpressionRuntime(touch(mode, spec, effects = 1))
       runtime.onDown(currentValue = from, x = 0f, y = 0f, ::resolve)
@@ -66,8 +62,7 @@ class RcTouchExpressionRuntimeTest {
     assertNull(first(RcTouchExpression.STOP_GENTLY, emptyList(), 0f, 100f))
   }
 
-  @Test
-  fun noTouchEffectAndAVariableEffectAreHonoured() {
+  test("no touch effect and a variable effect are honoured") {
     val none = RcTouchExpressionRuntime(touch(RcTouchExpression.STOP_INSTANTLY))
     assertNull(none.touchEffect(5f, 0f, 100f, ::resolve))
 
@@ -85,27 +80,27 @@ class RcTouchExpressionRuntimeTest {
     )
     assertNull(variable.touchEffect(6f, 0f, 100f, ::resolve) { null })
   }
-
-  private fun touch(
-    stopMode: Int,
-    stopSpec: List<Float> = emptyList(),
-    expression: List<RcFloatWord> = emptyList(),
-    effects: Int = 0,
-  ) =
-    RcTouchExpression(
-      id = 41,
-      defaultValue = RcFloatWord.literal(0f),
-      min = RcFloatWord.literal(0f),
-      max = RcFloatWord.literal(100f),
-      velocityId = RcFloatWord.literal(Float.NaN),
-      touchEffects = effects,
-      expression = expression,
-      stopMode = stopMode,
-      stopSpec = stopSpec.map(RcFloatWord::literal),
-      easingSpec = emptyList(),
-    )
-
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private fun resolve(word: RcFloatWord): Float = word.value
 }
+
+private fun touch(
+  stopMode: Int,
+  stopSpec: List<Float> = emptyList(),
+  expression: List<RcFloatWord> = emptyList(),
+  effects: Int = 0,
+) =
+  RcTouchExpression(
+    id = 41,
+    defaultValue = RcFloatWord.literal(0f),
+    min = RcFloatWord.literal(0f),
+    max = RcFloatWord.literal(100f),
+    velocityId = RcFloatWord.literal(Float.NaN),
+    touchEffects = effects,
+    expression = expression,
+    stopMode = stopMode,
+    stopSpec = stopSpec.map(RcFloatWord::literal),
+    easingSpec = emptyList(),
+  )
+
+private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private fun resolve(word: RcFloatWord): Float = word.value

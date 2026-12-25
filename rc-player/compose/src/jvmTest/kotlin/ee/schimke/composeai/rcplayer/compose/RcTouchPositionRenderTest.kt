@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -14,6 +16,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -33,14 +36,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
-class RcTouchPositionRenderTest {
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aDocumentReadsWhereThePointerIs() {
+val RcTouchPositionRenderTest by testSuite {
+  test("a document reads where the pointer is") {
     // A bar as wide as the pointer's x, read through AndroidX's touch-position slot 13 — which
     // `CoreDocument` loads on every touch event, and which this player never published: the bar
     // stayed at 0 however the document was touched.
@@ -88,8 +88,7 @@ class RcTouchPositionRenderTest {
     }
   }
 
-  @Test
-  fun aDrawCallReadingThePointerDirectlyRepaints() {
+  test("a draw call reading the pointer directly repaints") {
     // No expression in between: the rect's right edge *is* touch x. The player has to find that
     // reference to know a touch changes the picture.
     val red = 0xffff0000.toInt()
@@ -130,9 +129,7 @@ class RcTouchPositionRenderTest {
    * View player then gets `ACTION_CANCEL` and nothing after it, so the bar keeps the last x it saw
    * rather than following the finger through the rest of the drag.
    */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aGestureTakenByAnAncestorStopsMovingThePointer() {
+  test("a gesture taken by an ancestor stops moving the pointer") {
     val scene =
       ImageComposeScene(width = 100, height = 10, density = Density(1f)) {
         Box(
@@ -176,9 +173,7 @@ class RcTouchPositionRenderTest {
    * already consumed: the dashboard's scrolling list does. That is the ancestor's taking too, not
    * the document's, and publishing on recomposed the card under the finger on every frame.
    */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aGestureAnAncestorTakesOnItsInitialPassStopsMovingThePointer() {
+  test("a gesture an ancestor takes on its initial pass stops moving the pointer") {
     val scene =
       ImageComposeScene(width = 100, height = 10, density = Density(1f)) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { consumeMovesPastSlopOnInitialPass() }) {
@@ -206,27 +201,8 @@ class RcTouchPositionRenderTest {
     }
   }
 
-  /** Consumes, on the initial pass, every move of a gesture once it has passed the touch slop. */
-  private suspend fun androidx.compose.ui.input.pointer.PointerInputScope
-    .consumeMovesPastSlopOnInitialPass() = awaitEachGesture {
-    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-    var taken = false
-    while (true) {
-      val event = awaitPointerEvent(PointerEventPass.Initial)
-      val change = event.changes.firstOrNull { it.id == down.id } ?: break
-      if (!change.pressed) break
-      if (taken) change.consume()
-      else if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-        // The slop-crossing move goes through; the list starts dragging from the next one.
-        taken = true
-      }
-    }
-  }
-
   /** With nothing outside taking it, the bar follows the finger to the end of the drag. */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aDragNoAncestorTakesKeepsMovingThePointer() {
+  test("a drag no ancestor takes keeps moving the pointer") {
     val scene =
       ImageComposeScene(width = 100, height = 10, density = Density(1f)) {
         RcComposePlayer(barAsWideAsTouchX(100), Modifier.fillMaxSize())
@@ -251,9 +227,7 @@ class RcTouchPositionRenderTest {
    * A drag the document scrolls itself is the document's gesture, and AndroidX keeps loading the
    * pointer through it. Only a consumer outside the player cancels.
    */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aDragTheDocumentScrollsItselfKeepsMovingThePointer() {
+  test("a drag the document scrolls itself keeps moving the pointer") {
     val scene =
       ImageComposeScene(width = 40, height = 50, density = Density(1f)) {
         RcComposePlayer(scrollingRowAboveATouchBar(), Modifier.fillMaxSize())
@@ -280,81 +254,94 @@ class RcTouchPositionRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun scrollingRowAboveATouchBar(): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val cells =
-      (0 until 5).flatMap { index ->
-        listOf(
-          RcCanvasLayout(10 + index, 100 + index),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-          end,
-        )
-      }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 50, modern = false),
+@OptIn(ExperimentalComposeUiApi::class) private const val RED = 0xffff0000.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class) private const val NAN_REFERENCE = 0x7fc00000
+
+@OptIn(ExperimentalComposeUiApi::class) private const val TOUCH_X = 13
+
+@OptIn(ExperimentalComposeUiApi::class) private const val BAR_WIDTH = 100
+
+@OptIn(ExperimentalComposeUiApi::class) private const val SCROLL_POSITION = 41
+
+@OptIn(ExperimentalComposeUiApi::class) private const val SCROLL_MAX = 42
+
+@OptIn(ExperimentalComposeUiApi::class) private const val SCROLL_NOTCH_MAX = 43
+
+/** AndroidX `AnimatedFloatExpression.ADD`: `OFFSET + 1` in an `0xff8`-prefixed NaN. */
+private val ADD = RcFloatWord(0xffb10001.toInt())
+
+/** Consumes, on the initial pass, every move of a gesture once it has passed the touch slop. */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope
+  .consumeMovesPastSlopOnInitialPass() = awaitEachGesture {
+  val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+  var taken = false
+  while (true) {
+    val event = awaitPointerEvent(PointerEventPass.Initial)
+    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+    if (!change.pressed) break
+    if (taken) change.consume()
+    else if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+      // The slop-crossing move goes through; the list starts dragging from the next one.
+      taken = true
+    }
+  }
+}
+
+private fun scrollingRowAboveATouchBar(): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val cells =
+    (0 until 5).flatMap { index ->
       listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcColumnLayout(3, 30, 1, 1, RcFloatWord.literal(0f)),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(50f)),
-        RcLayoutContent(4),
-        RcRowLayout(5, 50, 1, 4, RcFloatWord.literal(0f)),
+        RcCanvasLayout(10 + index, 100 + index),
         RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
         RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        RcScrollModifier(
-          RcScrollModifier.HORIZONTAL,
-          RcFloatWord(NAN_REFERENCE or SCROLL_POSITION),
-          RcFloatWord(NAN_REFERENCE or SCROLL_MAX),
-          RcFloatWord(NAN_REFERENCE or SCROLL_NOTCH_MAX),
-        ),
-        RcTouchExpression(
-          id = SCROLL_POSITION,
-          defaultValue = RcFloatWord.literal(0f),
-          min = RcFloatWord.literal(0f),
-          max = RcFloatWord(NAN_REFERENCE or SCROLL_MAX),
-          velocityId = RcFloatWord.literal(Float.NaN),
-          touchEffects = 0,
-          expression = listOf(RcFloatWord(NAN_REFERENCE or TOUCH_X)),
-          stopMode = RcTouchExpression.STOP_INSTANTLY,
-          stopSpec = emptyList(),
-          easingSpec = emptyList(),
-        ),
         end,
-        RcLayoutContent(6),
-      ) +
-        cells +
-        listOf(
-          end,
-          end,
-          RcCanvasLayout(7, 70),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
-          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-          RcPaintData(listOf(4, RED)),
-          RcDraw4(
-            RcOpcodes.DRAW_RECT,
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(0f),
-            RcFloatWord(NAN_REFERENCE or TOUCH_X),
-            RcFloatWord.literal(10f),
-          ),
-          end,
-          end,
-          end,
-          end,
-          end,
-          end,
-        ),
-    )
-  }
-
-  private fun barAsWideAsTouchX(width: Int) =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = width, legacyHeight = 10, modern = false),
+      )
+    }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 50, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcColumnLayout(3, 30, 1, 1, RcFloatWord.literal(0f)),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(50f)),
+      RcLayoutContent(4),
+      RcRowLayout(5, 50, 1, 4, RcFloatWord.literal(0f)),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcScrollModifier(
+        RcScrollModifier.HORIZONTAL,
+        RcFloatWord(NAN_REFERENCE or SCROLL_POSITION),
+        RcFloatWord(NAN_REFERENCE or SCROLL_MAX),
+        RcFloatWord(NAN_REFERENCE or SCROLL_NOTCH_MAX),
+      ),
+      RcTouchExpression(
+        id = SCROLL_POSITION,
+        defaultValue = RcFloatWord.literal(0f),
+        min = RcFloatWord.literal(0f),
+        max = RcFloatWord(NAN_REFERENCE or SCROLL_MAX),
+        velocityId = RcFloatWord.literal(Float.NaN),
+        touchEffects = 0,
+        expression = listOf(RcFloatWord(NAN_REFERENCE or TOUCH_X)),
+        stopMode = RcTouchExpression.STOP_INSTANTLY,
+        stopSpec = emptyList(),
+        easingSpec = emptyList(),
+      ),
+      end,
+      RcLayoutContent(6),
+    ) +
+      cells +
       listOf(
+        end,
+        end,
+        RcCanvasLayout(7, 70),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(10f)),
+        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
         RcPaintData(listOf(4, RED)),
         RcDraw4(
           RcOpcodes.DRAW_RECT,
@@ -363,18 +350,27 @@ class RcTouchPositionRenderTest {
           RcFloatWord(NAN_REFERENCE or TOUCH_X),
           RcFloatWord.literal(10f),
         ),
+        end,
+        end,
+        end,
+        end,
+        end,
+        end,
       ),
-    )
-
-  private companion object {
-    const val RED = 0xffff0000.toInt()
-    const val NAN_REFERENCE = 0x7fc00000
-    const val TOUCH_X = 13
-    const val BAR_WIDTH = 100
-    const val SCROLL_POSITION = 41
-    const val SCROLL_MAX = 42
-    const val SCROLL_NOTCH_MAX = 43
-    /** AndroidX `AnimatedFloatExpression.ADD`: `OFFSET + 1` in an `0xff8`-prefixed NaN. */
-    val ADD = RcFloatWord(0xffb10001.toInt())
-  }
+  )
 }
+
+private fun barAsWideAsTouchX(width: Int) =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = width, legacyHeight = 10, modern = false),
+    listOf(
+      RcPaintData(listOf(4, RED)),
+      RcDraw4(
+        RcOpcodes.DRAW_RECT,
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(0f),
+        RcFloatWord(NAN_REFERENCE or TOUCH_X),
+        RcFloatWord.literal(10f),
+      ),
+    ),
+  )

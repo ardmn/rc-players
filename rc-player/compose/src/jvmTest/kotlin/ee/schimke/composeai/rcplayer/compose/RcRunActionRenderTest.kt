@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -27,34 +30,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertTrue
 
-class RcRunActionRenderTest {
-  // Read a document-local marker immediately after each RunAction, without using
-  // a host callback as a frame counter.
-  private class PaintLog : RcDrawObserver {
-    val markers = mutableListOf<Float>()
-
-    override fun onTextRun(run: RcTextRun) = Unit
-
-    override fun onConditional(branch: RcBranch) {
-      markers += branch.left
-    }
-  }
-
-  private fun marker(value: Float) = RcValueFloatChangeAction(100, RcFloatWord.literal(value))
-
-  private fun readMarker() =
-    RcConditionalOperations(
-      RcConditionalOperations.EQUAL,
-      RcFloatWord(0x7fc00000 or 100),
-      RcFloatWord.literal(0f),
-    )
-
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun impulseInitializesOnceThenProcessesOnTheNextFrame() =
+val RcRunActionRenderTest by testSuite {
+  test("impulse initializes once then processes on the next frame") {
     runSkikoComposeUiTest(size = Size(20f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val log = PaintLog()
@@ -114,10 +93,9 @@ class RcRunActionRenderTest {
       assertTrue(log.markers.count { it == 77f } == 1)
       assertTrue(events.isEmpty())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun wakeInSchedulesARepeatingComposeRepaint() =
+  test("wake in schedules a repeating compose repaint") {
     runSkikoComposeUiTest(size = Size(20f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val log = PaintLog()
@@ -166,9 +144,9 @@ class RcRunActionRenderTest {
       assertTrue(log.markers.count { it == 78f } > beforeWake)
       assertTrue(events.isEmpty())
     }
+  }
 
-  @Test
-  fun composePaintingRunsLocalChangesWithoutHostCallbacks() {
+  test("compose painting runs local changes without host callbacks") {
     val log = PaintLog()
     val events = mutableListOf<RcPlayerEvent>()
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
@@ -210,3 +188,24 @@ class RcRunActionRenderTest {
     }
   }
 }
+
+// Read a document-local marker immediately after each RunAction, without using
+// a host callback as a frame counter.
+private class PaintLog : RcDrawObserver {
+  val markers = mutableListOf<Float>()
+
+  override fun onTextRun(run: RcTextRun) = Unit
+
+  override fun onConditional(branch: RcBranch) {
+    markers += branch.left
+  }
+}
+
+private fun marker(value: Float) = RcValueFloatChangeAction(100, RcFloatWord.literal(value))
+
+private fun readMarker() =
+  RcConditionalOperations(
+    RcConditionalOperations.EQUAL,
+    RcFloatWord(0x7fc00000 or 100),
+    RcFloatWord.literal(0f),
+  )

@@ -10,8 +10,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import kotlin.test.Test
 import kotlin.test.assertNotEquals
 
 /**
@@ -24,11 +24,12 @@ import kotlin.test.assertNotEquals
  * overwrote it, so the Wasm player's stepper looked dead (compose-preview-server#1221).
  */
 @OptIn(ExperimentalTestApi::class)
-class RcStepperClickTest {
-  @Test
-  fun eachButtonMovesTheValueAndTheChangeSticks() {
+val RcStepperClickTest by testSuite {
+  test("each button moves the value and the change sticks") {
     val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/Stepper-ideal-default-compact.rc"))
+      checkNotNull(
+          object {}.javaClass.getResourceAsStream("/rc-fixtures/Stepper-ideal-default-compact.rc"),
+        )
         .use { it.readBytes() }
     val document = RcDocumentCodec.decode(bytes)
     runSkikoComposeUiTest(size = Size(400f, 400f), density = Density(1f)) {

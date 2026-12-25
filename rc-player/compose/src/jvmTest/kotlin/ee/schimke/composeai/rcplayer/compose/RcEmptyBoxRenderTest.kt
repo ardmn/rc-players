@@ -2,17 +2,16 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.*
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
-class RcEmptyBoxRenderTest {
-  @Test
-  fun emptyBoxPaintsItsAuthoredBoundsAtBothDensities() {
+val RcEmptyBoxRenderTest by testSuite {
+  test("empty box paints its authored bounds at both densities") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),

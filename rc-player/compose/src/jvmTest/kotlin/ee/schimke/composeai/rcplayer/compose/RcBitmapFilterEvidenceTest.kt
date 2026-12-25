@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmap
@@ -10,7 +11,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import java.io.File
-import kotlin.test.Test
 import org.jetbrains.skia.EncodedImageFormat
 
 /**
@@ -23,11 +23,9 @@ import org.jetbrains.skia.EncodedImageFormat
  *   -Prc.bitmapFilter.out=<abs dir>
  * ```
  */
-class RcBitmapFilterEvidenceTest {
-
-  @Test
-  fun renderFilterBitmapEvidence() {
-    val out = System.getProperty("rc.bitmapFilter.out") ?: return
+val RcBitmapFilterEvidenceTest by testSuite {
+  test("render filter bitmap evidence") {
+    val out = System.getProperty("rc.bitmapFilter.out") ?: return@test
     val size = 192f
     val checker =
       ByteArray(4 * 4 * 4) { i ->
@@ -76,9 +74,7 @@ class RcBitmapFilterEvidenceTest {
       scene.close()
     }
   }
-
-  private companion object {
-    /** `PaintBundle.FILTER_BITMAP`; its on/off value rides in the high 16 bits. */
-    const val FILTER_BITMAP = 17
-  }
 }
+
+/** `PaintBundle.FILTER_BITMAP`; its on/off value rides in the high 16 bits. */
+private const val FILTER_BITMAP = 17

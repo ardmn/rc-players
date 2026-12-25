@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -9,7 +10,6 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -18,23 +18,8 @@ import kotlin.test.assertTrue
  * the layout tree the player would build, have no new profile violations — and, played, give every
  * value it still defines exactly what the original gave it.
  */
-class RcCorpusOptimizeTest {
-  private val corpus =
-    File("../../scripts/rc-catalog-corpus/corpus")
-      .listFiles { file -> file.extension == "rc" }!!
-      .sortedBy { it.name }
-
-  /** A clock that never moves, so two documents played side by side see the same instant. */
-  private val frozen =
-    object : RcTimeSource {
-      override fun currentTimeMillis(): Long = EPOCH
-
-      override fun snapshot(epochMillis: Long): RcTimeSnapshot =
-        RcTimeSource.System.snapshot(EPOCH).copy(offsetSeconds = 0)
-    }
-
-  @Test
-  fun optimizingKeepsEveryCorpusDocumentPlayingTheSame() {
+val RcCorpusOptimizeTest by testSuite {
+  test("optimizing keeps every corpus document playing the same") {
     assertTrue(corpus.size > 100, "Corpus not found")
     var before = 0
     var after = 0
@@ -91,33 +76,45 @@ class RcCorpusOptimizeTest {
           .joinToString { "${it.key} ${it.value * 100 / after}%" },
     )
   }
+}
 
-  /** Plays both documents at one frozen instant and compares every value [optimized] defines. */
-  private fun assertSameValues(original: RcDocument, optimized: RcDocument, name: String) {
-    fun play(document: RcDocument): RcPlayerState {
-      val state = RcPlayerState(document, timeSource = frozen)
-      state.applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations)
-      return state
+private const val EPOCH = 1_760_000_000_000L
+
+private val corpus =
+  File("../../scripts/rc-catalog-corpus/corpus")
+    .listFiles { file -> file.extension == "rc" }!!
+    .sortedBy { it.name }
+
+/** A clock that never moves, so two documents played side by side see the same instant. */
+private val frozen =
+  object : RcTimeSource {
+    override fun currentTimeMillis(): Long = EPOCH
+
+    override fun snapshot(epochMillis: Long): RcTimeSnapshot =
+      RcTimeSource.System.snapshot(EPOCH).copy(offsetSeconds = 0)
+  }
+
+/** Plays both documents at one frozen instant and compares every value [optimized] defines. */
+private fun assertSameValues(original: RcDocument, optimized: RcDocument, name: String) {
+  fun play(document: RcDocument): RcPlayerState {
+    val state = RcPlayerState(document, timeSource = frozen)
+    state.applyLayoutContentStateOperations(RcDocumentLinker.link(document).operations)
+    return state
+  }
+  val expected = play(original)
+  val actual = play(optimized)
+  optimized.operations
+    .flatMap { it.definedIds().orEmpty() }
+    .distinct()
+    .forEach { id ->
+      val word = RcFloatWord(0x7fc00000 or id)
+      assertEquals(
+        expected.resolve(word).toRawBits(),
+        actual.resolve(word).toRawBits(),
+        "$name float $id",
+      )
+      assertEquals(expected.integer(id), actual.integer(id), "$name integer $id")
+      assertEquals(expected.text(id), actual.text(id), "$name text $id")
+      assertEquals(expected.color(id), actual.color(id), "$name color $id")
     }
-    val expected = play(original)
-    val actual = play(optimized)
-    optimized.operations
-      .flatMap { it.definedIds().orEmpty() }
-      .distinct()
-      .forEach { id ->
-        val word = RcFloatWord(0x7fc00000 or id)
-        assertEquals(
-          expected.resolve(word).toRawBits(),
-          actual.resolve(word).toRawBits(),
-          "$name float $id",
-        )
-        assertEquals(expected.integer(id), actual.integer(id), "$name integer $id")
-        assertEquals(expected.text(id), actual.text(id), "$name text $id")
-        assertEquals(expected.color(id), actual.color(id), "$name color $id")
-      }
-  }
-
-  private companion object {
-    const val EPOCH = 1_760_000_000_000L
-  }
 }

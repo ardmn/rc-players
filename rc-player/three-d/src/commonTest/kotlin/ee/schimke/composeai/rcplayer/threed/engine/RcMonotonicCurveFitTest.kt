@@ -1,23 +1,13 @@
 package ee.schimke.composeai.rcplayer.threed.engine
 
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.random.Random
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
-class RcMonotonicCurveFitTest {
-  private fun knots(random: Random, n: Int): DoubleArray {
-    var acc = 0.0
-    return DoubleArray(n) { i ->
-      // Repeated knots on purpose: a zero-length span is where an interval search goes wrong.
-      if (i > 0 && random.nextInt(5) != 0) acc += random.nextInt(4).toDouble()
-      acc
-    }
-  }
-
-  @Test
-  fun binarySearchMatchesTheReferenceScanBitForBit() {
+val RcMonotonicCurveFitTest by testSuite {
+  test("binary search matches the reference scan bit for bit") {
     val random = Random(42)
     var compared = 0
     repeat(300) {
@@ -57,8 +47,7 @@ class RcMonotonicCurveFitTest {
     assertTrue(compared > 10_000)
   }
 
-  @Test
-  fun aLongTubeBuildsInLinearishTime() {
+  test("a long tube builds in linearish time") {
     // 100,000 control points, explicit density 1, three sides: the case that scanned every knot
     // for every ring.
     val points = 100_000
@@ -79,5 +68,14 @@ class RcMonotonicCurveFitTest {
       )
     assertTrue(start.elapsedNow().inWholeMilliseconds < 10_000, "built in ${start.elapsedNow()}")
     assertTrue(mesh.triangleCount > 0)
+  }
+}
+
+private fun knots(random: Random, n: Int): DoubleArray {
+  var acc = 0.0
+  return DoubleArray(n) { i ->
+    // Repeated knots on purpose: a zero-length span is where an interval search goes wrong.
+    if (i > 0 && random.nextInt(5) != 0) acc += random.nextInt(4).toDouble()
+    acc
   }
 }
