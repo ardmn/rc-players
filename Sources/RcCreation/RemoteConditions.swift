@@ -52,11 +52,12 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
 
     /// This condition with each host Bool read as 0 or 1: a host may write any integer, and
     /// `select` indexes its two texts with the result (TextLookup.java:166).
-    var index: Node {
+    var zeroOrOneIndex: Node {
       switch self {
       case .variable(_, .bool): RemoteInt(node: self).signum().magnitude.node
-      case .unary(let operation, let operand): .unary(operation, operand.index)
-      case .binary(let operation, let lhs, let rhs): .binary(operation, lhs.index, rhs.index)
+      case .unary(let operation, let operand): .unary(operation, operand.zeroOrOneIndex)
+      case .binary(let operation, let lhs, let rhs):
+        .binary(operation, lhs.zeroOrOneIndex, rhs.zeroOrOneIndex)
       case .constant, .variable, .floatView, .state: self
       }
     }
@@ -258,7 +259,7 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
       return RemoteBool(int: RemoteInt(node: negated)).select(ifTrue: ifFalse, ifFalse: ifTrue)
     }
     return RemoteString(
-      node: .select(condition: int.node.index, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
+      node: .select(condition: int.node.zeroOrOneIndex, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
   }
 }
 

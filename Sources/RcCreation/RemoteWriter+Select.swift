@@ -24,8 +24,8 @@ extension RemoteWriter {
     }
     let indexWord = try floatWord(index)
     let textID = newDataID()
-    // TextLookup, not TextLookupInt, which goes stale on a branch change (TextLookupInt.java:84-88
-    // at be1fd5a015b8); it follows only with FEATURE_ARRAY_LISTENERS (CoreDocument.java:126).
+    // Not TextLookupInt: stale on a branch change (TextLookupInt.java:84-88 at be1fd5a015b8). This
+    // needs FEATURE_ARRAY_LISTENERS, on by default (CoreDocument.java:126); a header can turn it off.
     declare(.textLookup(TextLookup(textId: textID, dataSetId: listID, index: indexWord)))
     return textID
   }
