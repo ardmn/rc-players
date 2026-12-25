@@ -5,7 +5,8 @@ import Testing
 @testable import RcCreation
 
 private let opacityChains: [[Double]] = [
-  [], [1], [0.5], [0], [0.5, 0.5], [2], [2, 0.5], [-1], [-1, -1], [.nan],
+  [], [1], [0.5], [0], [0.5, 0.5], [0.3, 3], [0.42],  // lint-ok: rounding edges
+  [2], [2, 0.5], [-1], [-1, -1], [.nan],
   [1e40], [.infinity],  // lint-ok: factors past a wire float's range
 ]
 
@@ -34,8 +35,8 @@ private let containerRGB: UInt32 = 0xFF0000
 private let higBlue = (light: UInt32(0x007AFF), dark: UInt32(0x0A84FF))  // lint-ok: HIG values
 private let higRed = (light: UInt32(0xFF3B30), dark: UInt32(0xFF453A))  // lint-ok: HIG values
 
-/// What the host writes: an opaque colour, then one that is 128/255 opaque.
-private let hostWrites: [UInt32] = [0xFF12_3456, 0x8065_4321]
+/// What the host writes: opaque, 128/255 opaque, and 25/255, which 0.42 takes to a rounding edge.
+private let hostWrites: [UInt32] = [0xFF12_3456, 0x8065_4321, 0x1912_3456]
 
 private func clampedToUnit(_ opacity: Double) -> Double {
   opacity.isNaN ? 0 : min(max(opacity, 0), 1)
@@ -46,10 +47,24 @@ private func multipliedClampingAtTheEnd(_ opacity: Double, by chain: [Double]) -
   clampedToUnit(chain.reduce(opacity, *))
 }
 
+/// A live variable's alpha as AndroidX computes it, in Float: `ColorAttribute` normalises the
+/// byte and `AnimatedFloatExpression` multiplies it.
+private func liveOpacity(alphaByte: UInt32, by chain: [Double]) -> Double {
+  let product = Float(alphaByte) / Float(maxChannel) * Float(chain.reduce(1, *))
+  return product.isNaN ? 0 : Double(min(max(product, 0), 1))
+}
+
 private struct Paint: Sendable {
   let rgb: UInt32
   let opacity: Double
 }
+
+/// `RemoteColorValue`'s named colours and their words.
+private let namedColors: [(RemoteColorValue, UInt32)] = [
+  (.black, 0xFF00_0000), (.white, 0xFFFF_FFFF), (.clear, 0),
+  (.gray, 0xFF8E_8E93), (.red, 0xFFFF_3B30), (.orange, 0xFFFF_9500), (.yellow, 0xFFFF_CC00),
+  (.green, 0xFF34_C759), (.blue, 0xFF00_7AFF), (.purple, 0xFFAF_52DE),
+]
 
 private enum Appearance: CaseIterable, Sendable {
   case light, dark
@@ -284,18 +299,17 @@ private enum ValueKind: CaseIterable, Sendable {
     let session = try NativeSwiftDocumentSession.open(
       data: document(color, as: cell.usage, in: nil).encodedData())
 
-    let storedByDefault = (cell.defaultOpacity * maxChannel).rounded() / maxChannel
+    let defaultByte = UInt32(Float(cell.defaultOpacity) * Float(maxChannel) + byteRounding)
     expectColor(
       try drawnColor(session, as: cell.usage), rgb: variableRGB,
-      opacity: multipliedClampingAtTheEnd(storedByDefault, by: cell.chain), "default")
+      opacity: liveOpacity(alphaByte: defaultByte, by: cell.chain), "default")
 
     for written in hostWrites {
       #expect(session.setColor(written, for: accent.name))
 
       expectColor(
         try drawnColor(session, as: cell.usage), rgb: written & rgbMask,
-        opacity: multipliedClampingAtTheEnd(
-          Double(written >> alphaShift) / maxChannel, by: cell.chain),
+        opacity: liveOpacity(alphaByte: written >> alphaShift, by: cell.chain),
         "after writing \(String(written, radix: 16))")
     }
   }
@@ -309,5 +323,18 @@ private enum ValueKind: CaseIterable, Sendable {
       clampedToUnit(faded.opacity) == multipliedClampingAtTheEnd(kind.opacity, by: chain))
     #expect(
       [faded.red, faded.green, faded.blue] == [kind.value.red, kind.value.green, kind.value.blue])
+  }
+
+  @Test(arguments: UInt32(0)...UInt32(maxChannel))
+  private func everyByteLevelPacksToItself(level: UInt32) {
+    let rgb = level << 16 | level << 8 | level
+    let value = RemoteColorValue.hex(rgb, opacity: Double(level) / maxChannel)
+
+    #expect(UInt32(bitPattern: value.argb) == level << alphaShift | rgb)
+  }
+
+  @Test(arguments: namedColors)
+  private func aNamedColorPacksToItsWord(color: RemoteColorValue, word: UInt32) {
+    #expect(UInt32(bitPattern: color.argb) == word)
   }
 }

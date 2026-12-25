@@ -1,6 +1,7 @@
 import RcWireOperations
 
-/// A literal colour: sRGB components and an opacity, each 0 to 1.
+/// A literal colour: sRGB components, each 0 to 1, and an opacity, which is made 0 to 1 and can
+/// leave that range through ``opacity(_:)``.
 ///
 /// A literal's value is known while the document is written; a colour that is only known as it
 /// plays is a ``RemoteColor``.
@@ -47,8 +48,9 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
   /// The packed `0xAARRGGBB` word the wire carries.
   var argb: Int32 {
     // Colour components are clamped when the value is made.
+    // In Float, as AndroidX's `Utils.toARGB` and the wire's float channels.
     func channel(_ value: Double, _ shift: UInt32) -> UInt32 {
-      UInt32((value * 255).rounded()) << shift
+      UInt32(Float(value) * 255 + 0.5) << shift
     }
     return Int32(
       bitPattern: channel(clampedOpacity, 24) | channel(red, 16) | channel(green, 8)
