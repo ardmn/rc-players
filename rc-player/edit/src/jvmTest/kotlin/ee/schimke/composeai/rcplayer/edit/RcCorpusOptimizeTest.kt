@@ -19,51 +19,68 @@ import kotlin.test.assertTrue
  * value it still defines exactly what the original gave it.
  */
 val RcCorpusOptimizeTest by testSuite {
-  test("optimizing keeps every corpus document playing the same") {
-    assertTrue(corpus.size > 100, "Corpus not found")
-    var before = 0
-    var after = 0
-    var bakedBytes = 0
-    val removedByOperation = mutableMapOf<String, Int>()
-    val sizes = mutableMapOf<String, Int>()
-    corpus.forEach { file ->
-      val bytes = file.readBytes()
-      val original = RcDocumentCodec.decode(bytes)
-      val optimized = original.optimize()
-      val encoded = RcDocumentCodec.encode(optimized)
-      assertEquals(optimized, RcDocumentCodec.decode(encoded), file.name)
-      before += bytes.size
-      after += encoded.size
+  test("the corpus is there") { assertTrue(corpus.size > 100, "Corpus not found") }
 
-      val tree = runCatching { RcLayoutTree.build(RcDocumentLinker.link(original)) }
-      if (tree.isSuccess) RcLayoutTree.build(RcDocumentLinker.link(optimized))
-      assertTrue(
-        optimized.validateFor(RcTargetProfiles.ANDROIDX).size <=
-          original.validateFor(RcTargetProfiles.ANDROIDX).size,
-        file.name,
-      )
-      if (tree.isSuccess) {
-        assertSameValues(original, optimized, file.name)
-        // A widget whose host values are baked in: unbound, the original plays its defaults, so
-        // hardcoding them and optimising must leave every value where it was.
-        val baked = original.hardcodeUnboundNamedValues().optimize()
-        RcLayoutTree.build(RcDocumentLinker.link(baked))
-        assertSameValues(original, baked, "${file.name} baked")
-        bakedBytes += RcDocumentCodec.encode(baked).size
-      }
+  testSuite("optimizing keeps the document playing the same") {
+    testFixture { OptimizeReport() }
+      .closeWith { print() }
+      .asParameterForAll {
+        for (file in corpus) {
+          test(file.name) { report ->
+            val bytes = file.readBytes()
+            val original = RcDocumentCodec.decode(bytes)
+            val optimized = original.optimize()
+            val encoded = RcDocumentCodec.encode(optimized)
+            assertEquals(optimized, RcDocumentCodec.decode(encoded))
 
-      optimized.sizeReport().byOperation.forEach { (op, size) ->
-        sizes[op] = (sizes[op] ?: 0) + size
+            val tree = runCatching { RcLayoutTree.build(RcDocumentLinker.link(original)) }
+            if (tree.isSuccess) RcLayoutTree.build(RcDocumentLinker.link(optimized))
+            assertTrue(
+              optimized.validateFor(RcTargetProfiles.ANDROIDX).size <=
+                original.validateFor(RcTargetProfiles.ANDROIDX).size,
+            )
+            if (tree.isSuccess) {
+              assertSameValues(original, optimized, "optimized")
+              // A widget whose host values are baked in: unbound, the original plays its defaults,
+              // so hardcoding them and optimising must leave every value where it was.
+              val baked = original.hardcodeUnboundNamedValues().optimize()
+              RcLayoutTree.build(RcDocumentLinker.link(baked))
+              assertSameValues(original, baked, "baked")
+              report.bakedBytes += RcDocumentCodec.encode(baked).size
+            }
+            report.add(original, optimized, before = bytes.size, after = encoded.size)
+          }
+        }
       }
-      (original.sizeReport().byOperation.keys + optimized.sizeReport().byOperation.keys).forEach {
-        val gone =
-          original.operations.count { op -> operationName(op.opcode) == it } -
-            optimized.operations.count { op -> operationName(op.opcode) == it }
-        if (gone > 0) removedByOperation[it] = (removedByOperation[it] ?: 0) + gone
-      }
+  }
+}
+
+/** What optimizing the corpus saved, printed once every document has been through it. */
+private class OptimizeReport {
+  private var documents = 0
+  private var before = 0
+  private var after = 0
+  var bakedBytes = 0
+  private val removedByOperation = mutableMapOf<String, Int>()
+  private val sizes = mutableMapOf<String, Int>()
+
+  fun add(original: RcDocument, optimized: RcDocument, before: Int, after: Int) {
+    documents++
+    this.before += before
+    this.after += after
+    optimized.sizeReport().byOperation.forEach { (op, size) -> sizes[op] = (sizes[op] ?: 0) + size }
+    (original.sizeReport().byOperation.keys + optimized.sizeReport().byOperation.keys).forEach {
+      val gone =
+        original.operations.count { op -> operationName(op.opcode) == it } -
+          optimized.operations.count { op -> operationName(op.opcode) == it }
+      if (gone > 0) removedByOperation[it] = (removedByOperation[it] ?: 0) + gone
     }
+  }
+
+  fun print() {
+    if (before == 0 || after == 0) return
     println(
-      "Corpus of ${corpus.size}: $before -> $after bytes (${100 - after * 100 / before}% smaller); " +
+      "Corpus of $documents: $before -> $after bytes (${100 - after * 100 / before}% smaller); " +
         "hardcoded and optimised: $bakedBytes bytes\n" +
         "Removed or folded: " +
         removedByOperation.entries

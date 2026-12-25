@@ -63,42 +63,63 @@ val RcCorpusEditTest by testSuite {
       )
     for (profile in profiles) {
       for (approximations in listOf(emptySet(), RcApproximation.entries.toSet())) {
-        test("${profile.name}, ${if (approximations.isEmpty()) "exact" else "approximated"}") {
-          var validBefore = 0
-          var validAfter = 0
-          val remaining = mutableMapOf<String, Int>()
-          for (file in corpus) {
-            val original = RcDocumentCodec.decode(file.readBytes())
-            val playable = runCatching {
-              RcLayoutTree.build(RcDocumentLinker.link(original))
-            }
-              .isSuccess
-            val before = original.validateFor(profile)
-            val adaptation = original.adaptTo(profile, approximations)
+        testSuite(
+          "${profile.name}, ${if (approximations.isEmpty()) "exact" else "approximated"}",
+        ) {
+          testFixture { AdaptReport() }
+            .closeWith { print() }
+            .asParameterForAll {
+              for (file in corpus) {
+                test(file.name) { report ->
+                  val original = RcDocumentCodec.decode(file.readBytes())
+                  val playable = runCatching {
+                    RcLayoutTree.build(RcDocumentLinker.link(original))
+                  }
+                    .isSuccess
+                  val before = original.validateFor(profile)
+                  val adaptation = original.adaptTo(profile, approximations)
 
-            assertTrue(
-              adaptation.violations.size <= before.size,
-              "${file.name}: $before -> ${adaptation.violations}",
-            )
-            val reread = RcDocumentCodec.decode(RcDocumentCodec.encode(adaptation.document))
-            assertEquals(adaptation.document, reread, file.name)
-            if (playable) RcLayoutTree.build(RcDocumentLinker.link(reread))
-            if (before.isEmpty()) validBefore++
-            if (adaptation.isPlayable) validAfter++
-            adaptation.violations
-              .map { it.opcode?.let(::operationName) ?: it.kind.name }
-              .distinct()
-              .forEach { remaining[it] = (remaining[it] ?: 0) + 1 }
-          }
-          println(
-            "$validBefore of ${corpus.size} valid, $validAfter after; still blocking: " +
-              remaining.entries
-                .sortedByDescending { it.value }
-                .joinToString { "${it.key} (${it.value})" },
-          )
+                  assertTrue(
+                    adaptation.violations.size <= before.size,
+                    "$before -> ${adaptation.violations}",
+                  )
+                  val reread = RcDocumentCodec.decode(RcDocumentCodec.encode(adaptation.document))
+                  assertEquals(adaptation.document, reread)
+                  if (playable) RcLayoutTree.build(RcDocumentLinker.link(reread))
+                  report.add(before.isEmpty(), adaptation)
+                }
+              }
+            }
         }
       }
     }
+  }
+}
+
+/** How much of the corpus a profile takes, printed once every document has been adapted to it. */
+private class AdaptReport {
+  private var documents = 0
+  private var validBefore = 0
+  private var validAfter = 0
+  private val remaining = mutableMapOf<String, Int>()
+
+  fun add(wasValid: Boolean, adaptation: RcProfileAdaptation) {
+    documents++
+    if (wasValid) validBefore++
+    if (adaptation.isPlayable) validAfter++
+    adaptation.violations
+      .map { it.opcode?.let(::operationName) ?: it.kind.name }
+      .distinct()
+      .forEach { remaining[it] = (remaining[it] ?: 0) + 1 }
+  }
+
+  fun print() {
+    println(
+      "$validBefore of $documents valid, $validAfter after; still blocking: " +
+        remaining.entries
+          .sortedByDescending { it.value }
+          .joinToString { "${it.key} (${it.value})" },
+    )
   }
 }
 
