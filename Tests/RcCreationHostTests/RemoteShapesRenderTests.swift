@@ -30,6 +30,7 @@
     private static let halfShort = 20.0
     private static let negativeRadius = -5.0
     private static let hugeRadius = 100.0
+    private static let radiiBeyondAnyView = [Double.infinity, 1e300, 1e6]
     private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
     private static let darkValue = RemoteColorValue.hex(0x0000FF)  // lint-ok: a primary
 
@@ -143,6 +144,69 @@
       Self.expectSameBox(ours, expected, .red)
       withKnownIssue("N3: every corner gets the largest radius") {
         Self.expectSameArea(ours, expected, .red)
+      }
+    }
+
+    enum HugeRadiusPath: CaseIterable { case fill, background, clip }
+
+    /// The players refuse a coordinate over 1 000 000 pixels, so a huge radius must not reach them.
+    @available(macOS 14, *)
+    @Test(arguments: HugeRadiusPath.allCases, [1.0, 2, 3])
+    func aHugeRadiusIsDrawnAsSwiftUIsIs(path: HugeRadiusPath, scale: Double) throws {
+      let stage = ShapeStage(scale: scale)
+      for radius in Self.radiiBeyondAnyView {
+        let expected = try swiftUIShapePicture(stage) { Self.swiftUI(path, radius: radius) }
+
+        let ours = try remoteShapePicture(stage) { Self.remote(path, radius: radius) }
+
+        try #require(expected[.red] != nil)
+        Self.expectSameBox(ours, expected, .red, stage: stage)
+        if path == .background {
+          withKnownIssue("N2: the AppKit player draws an ellipse") {
+            Self.expectSameArea(ours, expected, .red)
+          }
+        } else {
+          Self.expectSameArea(ours, expected, .red)
+        }
+      }
+    }
+
+    @Test(arguments: [true, false], [1.0, 2, 3])
+    func unevenCornersBeyondLimitsAreDrawn(isClip: Bool, scale: Double) throws {
+      let corners = RemoteUnevenRoundedRectangle.roundedCorners(
+        topLeading: .infinity, topTrailing: Self.negativeRadius, bottomLeading: Self.radiiBeyondAnyView[1],
+        bottomTrailing: Self.radiiBeyondAnyView[2])
+
+      let ours = try remoteShapePicture(ShapeStage(scale: scale)) {
+        if isClip {
+          Self.framed(Self.red).clipShape(corners)
+        } else {
+          Self.framed(RemoteZStack {}).background(Self.red, in: corners)
+        }
+      }
+
+      #expect(ours[.red] != nil)
+    }
+
+    @RemoteViewBuilder private static func remote(
+      _ path: HugeRadiusPath, radius: Double
+    ) -> some RemoteView {
+      let shape = RemoteRoundedRectangle(cornerRadius: radius)
+      switch path {
+      case .fill: framed(shape.fill(red))
+      case .background: framed(RemoteZStack {}).background(red, in: shape)
+      case .clip: framed(red).clipShape(shape)
+      }
+    }
+
+    @available(macOS 14, *)
+    @ViewBuilder private static func swiftUI(
+      _ path: HugeRadiusPath, radius: Double
+    ) -> some View {
+      let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+      switch path {
+      case .fill, .background: framed(shape.fill(redSwiftUI))
+      case .clip: framed(Rectangle().fill(redSwiftUI)).clipShape(shape)
       }
     }
 
@@ -352,11 +416,11 @@
 
     private static func expectSameBox(
       _ ours: ShapePicture, _ expected: ShapePicture, _ paint: ShapePaint,
-      sourceLocation: SourceLocation = #_sourceLocation
+      stage: ShapeStage = ShapeStage(), sourceLocation: SourceLocation = #_sourceLocation
     ) {
       #expect(
         isSameBox(
-          ours[paint]?.bounds, expected[paint]?.bounds, within: ShapeStage().edgeTolerance),
+          ours[paint]?.bounds, expected[paint]?.bounds, within: stage.edgeTolerance),
         "\(paint): ours \(String(describing: ours[paint])), SwiftUI \(String(describing: expected[paint]))",
         sourceLocation: sourceLocation)
     }

@@ -111,10 +111,15 @@ import Testing
   private static let smallestRadius: Float = 4
   private static let hugeRadius: Float = 100
   private static let radiusBeyondFloat = 1e300
+  private static let radiusOverThePlayersLimit = 1e6
+  private static let displayScales: [Double] = [1, 2, 3]
+  private static let hugeRadii = [
+    Double.infinity, radiusBeyondFloat, radiusBeyondFloatOnceScaled, radiusOverThePlayersLimit,
+  ]
   /// A `Float` in points, and over its range in pixels at scale 2.
   private static let radiusBeyondFloatOnceScaled = 2e38
-  /// The radius written for any longer one: longer than any view, a `Float` at every scale.
-  private static let largestWrittenRadius: Float = 1e30
+  /// The players refuse a longer coordinate (NativeExecutionLimits.swift:41).
+  private static let playersLargestCoordinate: Float = 1_000_000
   /// A circle and a capsule of other sizes, so that no drawing can borrow another's.
   private static let dotSide: Float = 24
   private static let pillWidth: Float = 40
@@ -146,7 +151,7 @@ import Testing
   }
 
   enum RadiusPath: CaseIterable {
-    case fill, background, clip
+    case fill, background, clip, unevenBackground, unevenClip
 
     @RemoteViewBuilder func view(radius: Double) -> some RemoteView {
       let shape = RemoteRoundedRectangle(cornerRadius: radius)
@@ -161,7 +166,15 @@ import Testing
           )
       case .background: content.background(RemoteShapesTests.red, in: shape)
       case .clip: content.clipShape(shape)
+      case .unevenBackground:
+        content.background(RemoteShapesTests.red, in: Self.uneven(radius))
+      case .unevenClip: content.clipShape(Self.uneven(radius))
       }
+    }
+
+    private static func uneven(_ radius: Double) -> RemoteUnevenRoundedRectangle {
+      .roundedCorners(
+        topLeading: radius, topTrailing: radius, bottomLeading: radius, bottomTrailing: radius)
     }
   }
 
@@ -172,25 +185,81 @@ import Testing
     #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
   }
 
-  @Test(arguments: [Double.infinity, radiusBeyondFloat, radiusBeyondFloatOnceScaled], [1.0, 3.0])
-  func aBackgroundsRadiusBeyondAnyViewIsWrittenAsTheLargest(radius: Double, scale: Double) throws {
-    let document = Self.document(scale: scale) { RadiusPath.background.view(radius: radius) }
+  @Test(arguments: hugeRadii, displayScales)
+  func aBackgroundsRadiusBeyondAnyViewStaysWithinThePlayersLimit(
+    radius: Double, scale: Double
+  ) throws {
+    for path in [RadiusPath.background, .unevenBackground] {
+      let document = Self.document(scale: scale) { path.view(radius: radius) }
 
-    let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
+      let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
 
-    let written = Self.largestWrittenRadius * Float(scale)
-    #expect(
-      drawn == [[0, 0, Self.long * Float(scale), Self.short * Float(scale), written, written]])
+      let written = try #require(drawn.first?.last)
+      #expect(written > Self.long * Float(scale))
+      #expect(written <= Self.playersLargestCoordinate)
+      #expect(
+        drawn == [[0, 0, Self.long * Float(scale), Self.short * Float(scale), written, written]])
+    }
   }
 
-  @Test(arguments: [Double.infinity, radiusBeyondFloat, radiusBeyondFloatOnceScaled], [1.0, 3.0])
-  func aClipsRadiusBeyondAnyViewIsWrittenAsTheLargest(radius: Double, scale: Double) throws {
-    let document = Self.document(scale: scale) { RadiusPath.clip.view(radius: radius) }
+  @Test(arguments: hugeRadii, displayScales)
+  func aClipsRadiusBeyondAnyViewStaysWithinThePlayersLimit(
+    radius: Double, scale: Double
+  ) throws {
+    for path in [RadiusPath.clip, .unevenClip] {
+      let document = Self.document(scale: scale) { path.view(radius: radius) }
 
-    let operations = try Self.operations(document)
+      let clips = Self.clips(try Self.operations(document))
 
-    let written = Self.largestWrittenRadius * Float(scale)
-    #expect(Self.clips(operations) == [.rounded(Array(repeating: written, count: 4))])
+      let written = try #require(Self.radii(clips).first)
+      #expect(written > Self.long * Float(scale))
+      #expect(written <= Self.playersLargestCoordinate)
+      #expect(clips == [.rounded(Array(repeating: written, count: 4))])
+    }
+  }
+
+  @Test(arguments: [true, false], displayScales)
+  func eachUnevenCornerIsHeldOnItsOwn(isClip: Bool, scale: Double) throws {
+    let corners = RemoteUnevenRoundedRectangle.roundedCorners(
+      topLeading: .infinity, topTrailing: Double(Self.negativeRadius),
+      bottomLeading: Self.radiusBeyondFloat, bottomTrailing: -.infinity)
+    let document = Self.document(scale: scale) {
+      if isClip {
+        Self.red.clipShape(corners)
+      } else {
+        RemoteZStack {}.background(Self.red, in: corners)
+      }
+    }
+
+    let clips = Self.clips(try Self.operations(document))
+
+    // topStart, topEnd, bottomStart, bottomEnd: the order of the wire.
+    let largest = try #require(Self.radii(clips).first)
+    #expect(largest > Self.long * Float(scale))
+    #expect(largest <= Self.playersLargestCoordinate)
+    #expect(clips == [.rounded([largest, 0, largest, 0])])
+  }
+
+  @Test(arguments: [true, false])
+  func anUnevenCornerThatIsNotANumberIsRefused(isClip: Bool) {
+    let corners = RemoteUnevenRoundedRectangle(topLeadingRadius: .nan)
+    let document = Self.document {
+      if isClip {
+        Self.red.clipShape(corners)
+      } else {
+        RemoteZStack {}.background(Self.red, in: corners)
+      }
+    }
+
+    #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
+  }
+
+  private static func radii(_ clips: [Clip]) -> [Float] {
+    clips.flatMap { clip -> [Float] in
+      guard case .rounded(let radii) = clip else { return [] }
+
+      return radii
+    }
   }
 
   @Test(arguments: [Double(negativeRadius), -.infinity], [1.0, 3.0])
@@ -220,8 +289,11 @@ import Testing
     }
 
     let paint = try Self.paintWords(document)
+    let colors = try Self.declaredColors(document)
 
     #expect(try paint == Self.paintWords(canvas))
+    #expect(!colors.isEmpty)
+    #expect(try colors == Self.declaredColors(canvas))
   }
 
   // MARK: Colour
