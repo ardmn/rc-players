@@ -688,7 +688,8 @@ padding and offsets between it and the handler.
 
 Of several `CLICK` modifiers on one component this player runs only one, chosen by box as nested
 Compose `clickable`s are: the innermost one holding the press. Unlike Compose, an inner click moved
-past the outer one is not pressed outside it. A component that also has a single, long or double
+past the outer one is not pressed outside it, and a small inner click gets no 48 dp touch target: a
+finger just outside it presses the outer click. A component that also has a single, long or double
 click still runs every `CLICK`. AndroidX's unified input path runs one click too, but always the last
 one written, in the outer ring as well (`ClickModifierOperation2.java:207-212` accepts the press with
 no bounds check). That path is on only when the header sets `FEATURE_UNIFIED_POINTER_INPUT` (off by
