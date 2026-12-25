@@ -761,6 +761,155 @@
       }
     }
 
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnWithASquareUnderAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          Palette.square(2)
+          if isShown { Palette.square(3) }
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            Palette.remoteSquare(2)
+            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+              Palette.remoteSquare(3)
+            }
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnWithATextUnderAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          Palette.square(2)
+          if isShown { SwiftUIText(colour: 3) }
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            Palette.remoteSquare(2)
+            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+              RemoteSolidText(colour: 3)
+            }
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnWithASpacerInEachBranchOfAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          Palette.square(2)
+          if isShown {
+            Spacer().frame(width: Self.side).background(Palette.color(3))
+          } else {
+            Spacer().frame(width: Self.side).background(Palette.color(4))
+          }
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            Palette.remoteSquare(2)
+            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+              RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(3)))
+            } else: {
+              RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(4)))
+            }
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3, 4], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnWithASpacerUnderAPlayTimeIfKeepsItsGaps(isShown: Bool) throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          Palette.square(2)
+          if isShown { Spacer().frame(width: Self.side).background(Palette.color(3)) }
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            Palette.remoteSquare(2)
+            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+              RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+                .background(.hex(Palette.rgb(3)))
+            }
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnWithASpacerShownByAPlayTimeConditionKeepsItsGaps(isShown: Bool) throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        VStack {
+          Palette.square(2)
+          if isShown { Spacer().frame(width: Self.side).background(Palette.color(3)) }
+        }
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteVStack {
+            Palette.remoteSquare(2)
+            RemoteSpacer().frame(width: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(3)))
+              .visible(if: RemoteBool(RemoteVariable("isShown", default: isShown)))
+          }
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
     private func units(_ colours: [Int]...) -> [SpacingUnit] {
       colours.map { SpacingUnit(colours: $0) }
     }

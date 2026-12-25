@@ -128,10 +128,8 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    // A row with flexible children writes its spacing as each later child's leading padding (see
-    // the writer's `takeModifiers`): the reference players measure weighted children without a
-    // row's `spacedBy`, so the gaps would push the last child out. Any other row uses
-    // `spacedBy`, which leaves no gap beside a gone child.
+    // An explicit spacing is `spacedBy`, or with flexible children each later child's leading
+    // padding, as players measure weights without `spacedBy`. An automatic row writes gap boxes.
     let members = flexibleMembers(content, alongWidth: true)
     let weighted = members.weighted > 0
     // SwiftUI has no `space…` distribution, and a gap box would count as a child of one.

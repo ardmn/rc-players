@@ -46,8 +46,22 @@ struct RemoteSpacingEdges {
       return RemoteSpacingEdges(
         leading: leading == .neutral ? .none : leading,
         trailing: trailing == .neutral ? .none : trailing)
-    case .verticalStack, .zStack, .wrapper, .root:
-      // A column or z-stack looks past spacers; the writer's own boxes need every child.
+    case .wrapper:
+      // SwiftUI has no view here: a spacer or nothing inside stays neutral unless a side refuses.
+      let combined = { (edges: [RemoteSpacingEdge]) -> RemoteSpacingEdge in
+        if edges.contains(.none) {
+          .none
+        } else if edges.isEmpty || edges.contains(.neutral) {
+          .neutral
+        } else {
+          .standard
+        }
+      }
+      return RemoteSpacingEdges(
+        leading: combined(childEdges.map(\.leading)),
+        trailing: combined(childEdges.map(\.trailing)))
+    case .verticalStack, .zStack, .root:
+      // A column or z-stack looks past spacers.
       let looksPastSpacers = kind == .verticalStack || kind == .zStack
       let combined = { (edges: [RemoteSpacingEdge]) -> RemoteSpacingEdge in
         let counted = looksPastSpacers ? edges.filter { $0 != .neutral } : edges
