@@ -171,6 +171,10 @@ extension Writer {
     container(body) { $0.u8(NativeSwiftWireOpcode.layoutContent).int(componentID) }
   }
 
+  func canvasContent(componentID: Int, _ body: (Writer) -> Void) {
+    container(body) { $0.u8(NativeSwiftWireOpcode.layoutCanvasContent).int(componentID) }
+  }
+
   /// A box with no layout animation at the top start.
   func box(componentID: Int, _ body: (Writer) -> Void = { _ in }) {
     container(body) {
