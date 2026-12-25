@@ -15,9 +15,9 @@
     @available(macOS 13.0, *)
     @Test func aGeneratedRowPaintsSwiftUIsGaps() throws {
       var mismatches: [String] = []
-      var limitationMismatches: [String] = []
       for (number, row) in Self.rows().enumerated() {
         let painted = try SpacingPixels.remoteDocument { row.remote() }
+        var limitationMismatches: [String] = []
         for difference in try row.differences(in: painted) {
           let message = "row \(number) \(row): \(difference.message)"
           if difference.isKnownLimitation {
@@ -26,13 +26,16 @@
             mismatches.append(message)
           }
         }
+        let expectsALimitation = try row.hasALimitationGap()
+        withKnownIssue("Row \(number): a limitation of the specification keeps a gap off") {
+          #expect(limitationMismatches.isEmpty, "\(limitationMismatches)")
+        } when: {
+          expectsALimitation
+        }
       }
 
       let report = mismatches.prefix(Self.reportedMismatches).joined(separator: "\n")
       #expect(mismatches.isEmpty, "\(mismatches.count) wrong gaps\n\(report)")
-      withKnownIssue("The specification's limitations keep gaps that differ from SwiftUI's") {
-        #expect(limitationMismatches.isEmpty)
-      }
     }
 
     /// The harness's control: SwiftUI's own `HStack`, read by the same pixel reader, has the
@@ -97,6 +100,40 @@
       ForEach(members.indices, id: \.self) { members[$0].swiftUI() }
     }
 
+    /// The views SwiftUI lays out as this row's own subviews.
+    var views: [SpacingMember] { members.flatMap(\.rowViews) }
+
+    /// Whether a limitation names a pair of this row, or of a row nested in it, that SwiftUI and
+    /// RcCreation space differently.
+    @available(macOS 13.0, *)
+    @MainActor func hasALimitationGap() throws -> Bool {
+      if spacing == nil {
+        let distances = try SpacingPixels.swiftUIDistances { swiftUIMembers() }
+        let sides = try views.map { try $0.limitationSides() }
+        // A gap before the first painted member, or after the last, cannot be read back.
+        let painted = members.flatMap(\.units).map {
+          !$0.colours.isEmpty && $0.unpaintedWidth == nil
+        }
+        for (pair, distance) in distances.enumerated()
+        where painted[...pair].contains(true) && painted[(pair + 1)...].contains(true) {
+          // A limitation writes no box; a framed spacer in a z-stack writes one SwiftUI has not.
+          let ends = [sides[pair].trailing, sides[pair + 1].leading]
+          if ends.contains(.noBox) && distance > 0 { return true }
+          if distance == 0, sides[pair].trailing == .extraBox,
+            try views[pair + 1].isSpacedFromASquare(leading: true)
+          {
+            return true
+          }
+          if distance == 0, sides[pair + 1].leading == .extraBox,
+            try views[pair].isSpacedFromASquare(leading: false)
+          {
+            return true
+          }
+        }
+      }
+      return try members.flatMap(\.nestedRows).contains { try $0.hasALimitationGap() }
+    }
+
     /// Where `painted` differs from SwiftUI, in this row and the rows nested in it. A difference
     /// across a pair the specification's limitations name is marked as known.
     @available(macOS 13.0, *)
@@ -107,10 +144,13 @@
       let distances = try SpacingPixels.swiftUIDistances { swiftUIMembers() }
       try #require(distances.count == max(units.count - 1, 0), "probe subviews of \(self)")
       let gaps = distances.indices.map { spacing.map { CGFloat($0) } ?? distances[$0] }
+      let sides = try views.map { try $0.limitationSides() }
       var differences = painted.differences(units: units, gaps: gaps).map { difference in
-        let isKnownLimitation = difference.pairs.contains { pair in
-          units[pair].limitationAfter || units[pair + 1].limitationBefore
-        }
+        let isKnownLimitation =
+          spacing == nil
+          && difference.pairs.contains { pair in
+            sides[pair].trailing != nil || sides[pair + 1].leading != nil
+          }
         return (isKnownLimitation: isKnownLimitation, message: difference.message)
       }
       for nested in members.flatMap(\.nestedRows) {
@@ -120,20 +160,132 @@
     }
   }
 
+  /// How a limitation of the specification makes the gap on one side of a member differ.
+  enum SpacingLimitation {
+    /// SwiftUI may space the side and RcCreation writes no gap box.
+    case noBox
+    /// RcCreation writes a gap box SwiftUI does not have.
+    case extraBox
+  }
+
   extension SpacingMember {
-    /// A `ZStack` with an empty container or a framed spacer, where SwiftUI's distance differs.
-    var holdsAZStackLimitation: Bool {
-      if case .zStack(let members) = self, members.contains(where: \.isZStackLimitation) {
-        return true
+    var rowViews: [SpacingMember] {
+      switch self {
+      case .customPair, .forEach: children.flatMap(\.rowViews)
+      case .ifFalse: []
+      default: [self]
       }
-      return children.contains { $0.holdsAZStackLimitation }
     }
 
-    private var isZStackLimitation: Bool {
+    /// The limitation on each side of this member of a row.
+    @available(macOS 13.0, *)
+    @MainActor func limitationSides() throws
+      -> (leading: SpacingLimitation?, trailing: SpacingLimitation?)
+    {
+      // Rule 6 (a) and (b): SwiftUI's distance on a side is not the same in every play state, `nil`
+      // standing for the member being absent.
+      var leading: Set<CGFloat?> = []
+      var trailing: Set<CGFloat?> = []
+      let conditions = self.conditions
+      for bits in 0..<(1 << conditions.count) {
+        let hidden = Set(conditions.indices.filter { bits >> $0 & 1 == 1 }.map { conditions[$0] })
+        let view = resolved(hiding: hidden)
+        let distances = try SpacingPixels.swiftUIDistances {
+          SpacingPalette.square(0)
+          if let view { view.swiftUI() }
+          SpacingPalette.square(0)
+        }
+        leading.insert(distances.count == 2 ? distances[0] : nil)
+        trailing.insert(distances.count == 2 ? distances[1] : nil)
+      }
+      // A framed spacer in a z-stack writes its box whatever a condition does.
+      let side = { (distances: Set<CGFloat?>, fixed: SpacingLimitation?) in
+        distances.count > 1 && fixed != .extraBox ? .noBox : fixed
+      }
+      return (
+        side(leading, staticLimitation(leading: true)),
+        side(trailing, staticLimitation(leading: false))
+      )
+    }
+
+    /// Whether SwiftUI puts a gap on that side of this member beside a square.
+    @available(macOS 13.0, *)
+    @MainActor func isSpacedFromASquare(leading: Bool) throws -> Bool {
+      let distances = try SpacingPixels.swiftUIDistances {
+        SpacingPalette.square(0)
+        swiftUI()
+        SpacingPalette.square(0)
+      }
+      return (leading ? distances.first : distances.last) ?? 0 > 0
+    }
+
+    /// The limitations no condition causes, on the side of the outermost view that has one.
+    private func staticLimitation(leading: Bool) -> SpacingLimitation? {
       switch self {
-      case .emptyRow, .emptyZStack, .spacer(.fixedLength, _, _): true
-      case .conditionalSpacer(let spacer): spacer.isZStackLimitation
+      case .paddedSpacer: return .noBox
+      // Only the trailing edge is the spacer's: the leading edge is the square's or the text's.
+      case .paddedRowEndingInSpacer, .filledRowEndingInSpacer: return leading ? nil : .noBox
+      // A z-stack of spacers and empty stacks takes no gap in either.
+      case .zStack(let members)
+      where members.contains(where: \.isAFramedSpacer)
+        && !members.allSatisfy(\.isLookedPastInAZStack):
+        return .extraBox
+      case .row(let row), .roundedRow(let row, _):
+        let views = row.views
+        return (leading ? views.first : views.last)?.staticLimitation(leading: leading)
+      case .column, .zStack, .button:
+        return children.lazy.compactMap { $0.staticLimitation(leading: leading) }.first
+      default: return nil
+      }
+    }
+
+    private var isAFramedSpacer: Bool {
+      switch self {
+      case .spacer(.fixedLength, _, _): true
+      case .conditionalSpacer(let spacer): spacer.isAFramedSpacer
       default: false
+      }
+    }
+
+    private var isLookedPastInAZStack: Bool {
+      switch self {
+      case .spacer, .conditionalSpacer, .emptyRow, .emptyZStack: true
+      default: false
+      }
+    }
+
+    /// The colours of the views a condition shows while playing.
+    private var conditions: [Int] {
+      switch self {
+      case .visibleIf(let colour), .ifWithoutElse(let colour), .titleColumn(_, let colour): [colour]
+      case .conditionalSpacer(let spacer): spacer.colours
+      default: children.flatMap(\.conditions)
+      }
+    }
+
+    /// What SwiftUI sees while the conditions of `hidden` are false; `nil` for no view.
+    private func resolved(hiding hidden: Set<Int>) -> SpacingMember? {
+      let shown = { (members: [SpacingMember]) in
+        members.compactMap { $0.resolved(hiding: hidden) }
+      }
+      let row = { (row: SpacingRow) in
+        SpacingRow(spacing: row.spacing, members: shown(row.members))
+      }
+      switch self {
+      case .visibleIf(let colour), .ifWithoutElse(let colour):
+        return hidden.contains(colour) ? nil : self
+      case .conditionalSpacer(let spacer):
+        return hidden.isDisjoint(with: spacer.colours) ? self : nil
+      case .titleColumn(let title, let subtitle):
+        return hidden.contains(subtitle) ? .column([.text(.body, title)]) : self
+      case .row(let content): return .row(row(content))
+      case .roundedRow(let content, let colour): return .roundedRow(row(content), colour)
+      case .scrollingRow(let content, let colour): return .scrollingRow(row(content), colour)
+      case .button(let label): return label.resolved(hiding: hidden).map { .button($0) }
+      case .column(let members): return .column(shown(members))
+      case .zStack(let members): return .zStack(shown(members))
+      case .customPair(let members), .forEach(let members): return .forEach(shown(members))
+      default: return self
       }
     }
 
@@ -188,9 +340,6 @@
     var inset: CGFloat = 0
     /// Its width when it paints nothing, which the gap around it then includes.
     var unpaintedWidth: CGFloat?
-    /// Whether a limitation of the specification makes the gap before, or after, it differ.
-    var limitationBefore = false
-    var limitationAfter = false
   }
 
   /// A described view; every painted leaf has its own palette colour.
@@ -371,18 +520,9 @@
       case .ifFalse: []
       case .hidden: [SpacingUnit(unpaintedWidth: CGFloat(Self.side))]
       case .emptyRow, .emptyZStack: [SpacingUnit(unpaintedWidth: 0)]
-      case .visibleIf, .ifWithoutElse, .paddedSpacer, .spacerColumn:
-        [SpacingUnit(colours: colours, limitationBefore: true, limitationAfter: true)]
-      // Only its trailing edge is the spacer's: its leading edge is the square's.
       case .paddedRowEndingInSpacer:
-        [SpacingUnit(colours: colours, inset: CGFloat(Self.padding), limitationAfter: true)]
-      case .filledRowEndingInSpacer: [SpacingUnit(colours: colours, limitationAfter: true)]
-      default:
-        [
-          SpacingUnit(
-            colours: colours, unpaintedWidth: colours.isEmpty ? 0 : nil,
-            limitationBefore: holdsAZStackLimitation, limitationAfter: holdsAZStackLimitation)
-        ]
+        [SpacingUnit(colours: colours, inset: CGFloat(Self.padding))]
+      default: [SpacingUnit(colours: colours, unpaintedWidth: colours.isEmpty ? 0 : nil)]
       }
     }
 
@@ -706,8 +846,8 @@
     }
   }
 
-  /// Rows of 1–6 members, containers of containers nested up to 3 deep. Limitation members stand
-  /// in the outer row, where the specification names their gaps; a play-time `if` also in stacks.
+  /// Rows of 1–6 members, containers of containers nested up to 3 deep. Framed and padded
+  /// limitation members stand in the outer row; play-time members stand in every automatic stack.
   struct SpacingRowGenerator {
     var random: SplitMix64
     private var nextColour = 0
@@ -738,15 +878,18 @@
       .row, .row, .column, .column, .zStack, .zStack, .customPair, .forEach, .roundedRow,
       .button,
     ]
-    private static let limitationKinds: [SpacingMember.Kind] = [
-      .visibleIf, .ifWithoutElse, .paddedSpacer, .paddedRowEndingInSpacer, .spacerColumn,
-      .filledRowEndingInSpacer,
+    private static let playTimeKinds: [SpacingMember.Kind] = [
+      .visibleIf, .ifWithoutElse, .conditionalSpacer,
     ]
-    /// What a `VStack` or `ZStack` holds; its first member is never a spacer, as a stack of
-    /// spacers alone is a limitation row.
+    private static let outerKinds: [SpacingMember.Kind] = [
+      .paddedSpacer, .paddedRowEndingInSpacer, .spacerColumn, .filledRowEndingInSpacer,
+    ]
+    /// What a `VStack` or `ZStack` holds besides spacers.
     private static let stackedKinds: [SpacingMember.Kind] = [
-      .square, .text, .row, .row, .roundedRow, .emptyRow,
+      .square, .text, .row, .row, .roundedRow, .emptyRow, .emptyZStack,
     ]
+    /// How often a stack holds one spacer and nothing else.
+    private static let loneSpacerPercent = 10
 
     init(random: SplitMix64) { self.random = random }
 
@@ -797,7 +940,8 @@
         kinds += onlyRigid ? [.row] : Self.groupKinds
       }
       // Hidden views paint nothing, so inside a container their width could not be read back.
-      if depth == 1 && !onlyRigid { kinds += Self.limitationKinds + [.scrollingRow, .hidden] }
+      if !onlyRigid { kinds += Self.playTimeKinds }
+      if depth == 1 && !onlyRigid { kinds += Self.outerKinds + [.scrollingRow, .hidden] }
       let kind = random.element(of: kinds)
       if onlyRigid && kind == .row {
         return .row(
@@ -862,7 +1006,9 @@
       case .visibleIf: return .visibleIf(colour())
       case .ifWithoutElse: return .ifWithoutElse(colour())
       case .conditionalSpacer:
-        return .conditionalSpacer(member(of: .spacer, depth: depth, inColumn: inColumn))
+        // A flexible spacer under an `if` shares no space in a row, a separate bug.
+        let fixed = SpacingMember.spacer(.fixedLength, colour(), inColumn: inColumn)
+        return .conditionalSpacer(fixed)
       case .paddedSpacer: return .paddedSpacer(colour())
       case .paddedRowEndingInSpacer: return .paddedRowEndingInSpacer(colour(), colour())
       case .spacerColumn: return .spacerColumn(colour())
@@ -895,8 +1041,13 @@
       } else {
         kinds = [.square, .text]
       }
-      var members = [member(of: random.element(of: kinds), depth: depth, inColumn: false)]
-      // A later member may be absent: a stack of absent members alone is a limitation.
+      if random.chance(Self.loneSpacerPercent) {
+        let spacer = random.element(of: SpacingMember.SpacerKind.allCases)
+        return [.spacer(spacer, colour(), inColumn: inColumn)]
+      }
+      var members = [
+        member(of: random.element(of: kinds + Self.playTimeKinds), depth: depth, inColumn: false)
+      ]
       for _ in 0..<random.int(in: 0...2) {
         if random.chance(Self.trailingSpacerPercent) {
           let spacer = random.element(of: SpacingMember.SpacerKind.allCases)
@@ -904,7 +1055,7 @@
           members.append(
             random.chance(Self.conditionalPercent) ? .conditionalSpacer(absentable) : absentable)
         } else {
-          let kind = random.element(of: kinds + [.ifWithoutElse])
+          let kind = random.element(of: kinds + [.ifWithoutElse, .visibleIf])
           members.append(member(of: kind, depth: depth, inColumn: false))
         }
       }

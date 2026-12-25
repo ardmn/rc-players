@@ -213,6 +213,33 @@
       }
     }
 
+    /// An automatic row of a square, `member` and a square.
+    @MainActor static func remoteBetweenSquares(
+      @RemoteViewBuilder member: () -> some RemoteStackContent
+    ) throws -> SpacingPixels {
+      let content = member()
+      return try remoteDocument {
+        RemoteHStack {
+          SpacingPalette.remoteSquare(0)
+          content
+          SpacingPalette.remoteSquare(1)
+        }
+      }
+    }
+
+    /// SwiftUI's distances in the row of ``remoteBetweenSquares(member:)``.
+    @available(macOS 13.0, *)
+    @MainActor static func swiftUIDistancesBetweenSquares(@ViewBuilder member: () -> some View)
+      throws -> [CGFloat]
+    {
+      let content = member()
+      return try swiftUIDistances {
+        SpacingPalette.square(0)
+        content
+        SpacingPalette.square(1)
+      }
+    }
+
     /// SwiftUI's distances in the row of ``remoteColumnBetweenSquares(member:)``.
     @available(macOS 13.0, *)
     @MainActor static func swiftUIDistancesAroundColumn(@ViewBuilder member: () -> some View) throws
@@ -264,6 +291,27 @@
       _ = renderer.cgImage
       // No layout pass means no measurement, which must not read as "no neighbours".
       return try #require(record.distances)
+    }
+  }
+
+  /// A stack that holds no view.
+  enum EmptyStack: CaseIterable {
+    case row, column, zStack
+
+    @MainActor var swiftUI: AnyView {
+      switch self {
+      case .row: AnyView(HStack {})
+      case .column: AnyView(VStack {})
+      case .zStack: AnyView(ZStack {})
+      }
+    }
+
+    var remote: AnyRemoteView {
+      switch self {
+      case .row: AnyRemoteView(RemoteHStack {})
+      case .column: AnyRemoteView(RemoteVStack {})
+      case .zStack: AnyRemoteView(RemoteZStack {})
+      }
     }
   }
 

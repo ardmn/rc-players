@@ -72,32 +72,14 @@
       #expect(actual == zeroGap)
     }
 
-    /// The specification's known limitation: SwiftUI spaces the member while it is shown.
-    @Test func aMemberShownByAPlayTimeConditionHasNoGapBesideIt() throws {
-      let isShown = RemoteBool(RemoteVariable("isShown", default: true))
-
-      try Self.expectNoGapBox {
-        Self.square()
-        Self.square().visible(if: isShown)
-        Self.square()
-      }
-    }
-
-    /// The same limitation for `RemoteIf` without `else`, directly in the row.
-    @Test func aPlayTimeIfWithoutElseInARowHasNoGapBesideIt() throws {
+    /// The specification's known limitation (a), also while the member is shown: a gap box could
+    /// not disappear with it.
+    @Test func aMemberThatMayBeGoneGetsNoGapBoxBesideIt() throws {
       let isShown = RemoteBool(RemoteVariable("isShown", default: true))
 
       try Self.expectNoGapBox {
         Self.square()
         RemoteIf(isShown) { Self.square() }
-        Self.square()
-      }
-    }
-
-    @Test func aGoneMemberHasNoGapBesideIt() throws {
-      try Self.expectNoGapBox {
-        Self.square()
-        Self.square().visibility(.gone)
         Self.square()
       }
     }
