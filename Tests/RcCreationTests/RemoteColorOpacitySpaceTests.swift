@@ -65,7 +65,7 @@ private struct Paint: Sendable {
 private let namedColors: [(RemoteColorValue, UInt32)] = [
   (.black, 0xFF00_0000), (.white, 0xFFFF_FFFF), (.clear, 0),  // lint-ok: HIG words
   (.gray, 0xFF8E_8E93), (.red, 0xFFFF_3B30), (.orange, 0xFFFF_9500),  // lint-ok: HIG words
-  (.yellow, 0xFFFF_CC00),
+  (.yellow, 0xFFFF_CC00),  // lint-ok: HIG words
   (.green, 0xFF34_C759), (.blue, 0xFF00_7AFF), (.purple, 0xFFAF_52DE),  // lint-ok: HIG words
 ]
 
