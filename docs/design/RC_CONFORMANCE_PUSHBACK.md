@@ -686,12 +686,15 @@ written before it moves or cuts it, and one written after it does not. The flat 
 targets follow the same rule. A ripple still starts under the finger: presses reach it moved by the
 padding and offsets between it and the handler.
 
-Of several `CLICK` modifiers on one component this player always runs only the innermost one holding
-the press, as Compose does; a component that also has a single, long or double click still runs
-every `CLICK`. AndroidX's unified input path runs only the innermost one too, but it is on only when
-the header sets `FEATURE_UNIFIED_POINTER_INPUT` (off by default, `CoreDocument.java:129` at
-`6640f95471fa`); its legacy path runs every click the press reaches, last first. Every click also
-still runs in AOT output and in the Swift and GPUI players.
+Of several `CLICK` modifiers on one component this player runs only one, chosen by box as nested
+Compose `clickable`s are: the innermost one holding the press. Unlike Compose, an inner click moved
+past the outer one is not pressed outside it. A component that also has a single, long or double
+click still runs every `CLICK`. AndroidX's unified input path runs one click too, but always the last
+one written, in the outer ring as well (`ClickModifierOperation2.java:207-212` accepts the press with
+no bounds check). That path is on only when the header sets `FEATURE_UNIFIED_POINTER_INPUT` (off by
+default, `CoreDocument.java:129`); the legacy path runs every click the press reaches, last first
+(both files at `6640f95471fa`). Every click also still runs in AOT output and in the Swift and GPUI
+players.
 
 The Lean-model oracles assume Compose's order. That makes CMP pass `lean_hit_test_modifiers`
 (200/200, from 185: its `p2` probes press the padding in front of `padding -> onClick -> offset` and
