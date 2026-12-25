@@ -115,7 +115,8 @@ var targets: [Target] = [
   .target(name: "RcCreationHost", dependencies: creationHostDependencies),
   .testTarget(
     name: "RcCreationHostTests",
-    dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]),
+    dependencies: ["RcCreation", "RcCreationHost", "RcNativePlayerCore"]
+      + (coreOnly ? [] : ["RcNativePlayerUIKit"])),
   .testTarget(
     name: "RcCreationAppleUITests",
     dependencies: [
