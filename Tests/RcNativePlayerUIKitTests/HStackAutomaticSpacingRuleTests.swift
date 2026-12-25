@@ -686,6 +686,27 @@
       #expect(painted.mismatches(units: units([0], [1], [2], [3]), gaps: gaps) == [])
     }
 
+    @available(macOS 13.0, *)
+    @Test func aHiddenMemberIsSpacedAsInSwiftUI() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        Palette.square(1).hidden()
+        Palette.square(2)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          Palette.remoteSquare(1).hidden()
+          Palette.remoteSquare(2)
+        }
+      }
+
+      let hidden = SpacingUnit(unpaintedWidth: Self.side)
+      let members = [SpacingUnit(colours: [0]), hidden, SpacingUnit(colours: [2])]
+      #expect(painted.mismatches(units: members, gaps: gaps) == [])
+    }
+
     private func units(_ colours: [Int]...) -> [SpacingUnit] {
       colours.map { SpacingUnit(colours: $0) }
     }

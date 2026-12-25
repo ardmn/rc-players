@@ -3,7 +3,7 @@
   import RcCreation
   import Testing
 
-  /// The rows the automatic spacing must leave as they were, compared as encoded bytes.
+  /// Rows with no gap box to write, compared as encoded bytes.
   @Suite struct HStackAutomaticSpacingBytesTests {
     // The recorded bytes hold these colours and this side: changing one needs a new recording.
     private static let red: UInt32 = 0xFF0000
@@ -70,6 +70,65 @@
       let actual = try Self.encoded(RemoteHStack {})
 
       #expect(actual == zeroGap)
+    }
+
+    /// The specification's known limitation: SwiftUI spaces the member while it is shown.
+    @Test func aMemberShownByAPlayTimeConditionHasNoGapBesideIt() throws {
+      let isShown = RemoteBool(RemoteVariable("isShown", default: true))
+
+      try Self.expectNoGapBox {
+        Self.square()
+        Self.square().visible(if: isShown)
+        Self.square()
+      }
+    }
+
+    @Test func aGoneMemberHasNoGapBesideIt() throws {
+      try Self.expectNoGapBox {
+        Self.square()
+        Self.square().visibility(.gone)
+        Self.square()
+      }
+    }
+
+    /// SwiftUI's distance beside an empty `ZStack` is 0.
+    @Test func anEmptyZStackHasNoGapBesideIt() throws {
+      try Self.expectNoGapBox {
+        Self.square()
+        RemoteZStack {}
+        Self.square()
+      }
+    }
+
+    /// SwiftUI puts nothing before the `Spacer` of `if shown { Spacer(); square }`.
+    @Test func aSwitchStateStartingWithASpacerHasNoGapBeforeIt() throws {
+      let isShown = RemoteBool(RemoteVariable("isShown", default: true))
+
+      try Self.expectNoGapBox {
+        Self.square()
+        RemoteIf(isShown) {
+          RemoteSpacer()
+          Self.square()
+        } else: {
+          Self.square()
+        }
+      }
+    }
+
+    private static func expectNoGapBox(
+      @RemoteViewBuilder members: () -> some RemoteView,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let content = members()
+      let zeroGap = try encoded(RemoteHStack(spacing: 0) { content })
+
+      let actual = try encoded(RemoteHStack { content })
+
+      #expect(actual == zeroGap, sourceLocation: sourceLocation)
+    }
+
+    private static func square() -> some RemoteView {
+      RemoteColor.hex(red).frame(width: side, height: side)
     }
 
     @RemoteViewBuilder private static func twoSquares() -> some RemoteView {
