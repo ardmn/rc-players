@@ -13,7 +13,7 @@ enum NativeSystemFontWeight {
   /// A weight between two names would cost UIKit its italic or its serif, rounded or monospaced
   /// design.
   ///
-  /// - Parameter cssWeight: The document's weight, from 100 (ultra light) to 900 (black).
+  /// - Parameter cssWeight: The document's weight, from 1 to 1000.
   /// - Returns: The nearest named weight, or regular for a NaN.
   static func nearest(cssWeight: CGFloat) -> SystemFontWeight {
     switch (cssWeight / 100).rounded() {

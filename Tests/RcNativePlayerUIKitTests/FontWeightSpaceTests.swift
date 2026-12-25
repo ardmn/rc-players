@@ -343,8 +343,11 @@
             design: family.design)
           let drawn = try drawnFace(in: view)
           let isMedium = try appleWeight(weight) == .medium
+          #expect(drawn.pointSize == expected.pointSize, "weight \(weight)")
+          #expect(drawn.isItalic == expected.isItalic, "weight \(weight)")
+          #expect(drawn.familyName == expected.familyName, "weight \(weight)")
           withKnownIssue("A medium italic is drawn regular") {
-            #expect(drawn == expected, "weight \(weight)")
+            #expect(drawn.weight == expected.weight, "weight \(weight)")
           } when: {
             italic && isMedium && family.losesMediumWeightWhenSlanted
           }
