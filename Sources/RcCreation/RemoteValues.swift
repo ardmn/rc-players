@@ -265,7 +265,7 @@ public struct RemoteString: Hashable, Sendable, ExpressibleByStringInterpolation
     case concatenation(Node, Node)
     /// The value an installed ``RemoteState``'s storage holds.
     case state(RemoteStateSlot)
-    /// `ifTrue` while `condition` is 1, `ifFalse` while 0.
+    /// `ifTrue` while `condition` holds, `ifFalse` while not; a host Bool in it may be any integer.
     case select(condition: RemoteInt.Node, ifTrue: Node, ifFalse: Node)
   }
 

@@ -4,7 +4,7 @@ extension RemoteWriter {
   /// Declares the text that is `ifFalse` or `ifTrue` by `condition`, and returns its id.
   ///
   /// - Parameters:
-  ///   - condition: An integer node, 0 or 1, read as the index: 0 for `ifFalse`, 1 for `ifTrue`.
+  ///   - condition: The integer node whose `zeroOrOneIndex` is the index: 0 for `ifFalse`.
   ///   - ifTrue: The text for index 1.
   ///   - ifFalse: The text for index 0.
   func selectTextID(
@@ -17,10 +17,11 @@ extension RemoteWriter {
     // TextLookup truncates its float index as the integer view does (TextLookup.java:166), so a
     // float comparison is read directly.
     let index: RemoteFloat
-    if case .floatView(let float) = condition {
+    let zeroOrOne = condition.zeroOrOneIndex
+    if case .floatView(let float) = zeroOrOne {
       index = RemoteFloat(node: float)
     } else {
-      index = RemoteFloat(RemoteInt(node: condition))
+      index = RemoteFloat(RemoteInt(node: zeroOrOne))
     }
     let indexWord = try floatWord(index)
     let textID = newDataID()

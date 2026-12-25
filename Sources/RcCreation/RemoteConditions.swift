@@ -259,7 +259,7 @@ public struct RemoteBool: Hashable, Sendable, ExpressibleByBooleanLiteral {
       return RemoteBool(int: RemoteInt(node: negated)).select(ifTrue: ifFalse, ifFalse: ifTrue)
     }
     return RemoteString(
-      node: .select(condition: int.node.zeroOrOneIndex, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
+      node: .select(condition: int.node, ifTrue: ifTrue.node, ifFalse: ifFalse.node))
   }
 }
 
