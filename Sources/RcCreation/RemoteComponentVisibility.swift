@@ -15,6 +15,22 @@ enum RemoteComponentVisibility {
     }
   }
 
+  /// `edges` of a component with `modifiers`. One that may be gone keeps no gap beside it: it is
+  /// neutral where it was standard, else none.
+  static func spacingEdges(
+    _ edges: RemoteSpacingEdges, visibleAs modifiers: [RemoteModifierElement]
+  ) -> RemoteSpacingEdges {
+    let alwaysLaidOut = [ComponentVisibility.visible, ComponentVisibility.invisible]
+      .map { RemoteInt(Int($0)) }
+    guard !modifiers.compactMap(visibility(of:)).allSatisfy(alwaysLaidOut.contains) else {
+      return edges
+    }
+
+    return RemoteSpacingEdges(
+      leading: edges.leading == .standard ? .neutral : .none,
+      trailing: edges.trailing == .standard ? .neutral : .none)
+  }
+
   /// The variable's live visibility.
   static func value(of variable: RemoteVariable<RemoteVisibility>) -> RemoteInt {
     RemoteInt(node: .variable(name: variable.name, declaration: .visibility(variable.defaultValue)))

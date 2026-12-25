@@ -106,16 +106,17 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   public typealias Body = Never
 
   let alignment: RemoteVerticalAlignment
-  let spacing: Double
+  let spacing: Double?
   let distribution: RemoteHorizontalDistribution
   let content: Content
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's height.
-  ///   - spacing: Points between adjacent children.
+  ///   - spacing: Points between adjacent children. `nil` is SwiftUI's own spacing for each pair,
+  ///     and no gap under a `space…` distribution.
   ///   - distribution: Where the children sit when they leave width over.
   public init(
-    alignment: RemoteVerticalAlignment = .center, spacing: Double = 0,
+    alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
     distribution: RemoteHorizontalDistribution = .leading,
     @RemoteViewBuilder content: () -> Content
   ) {
@@ -133,13 +134,18 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     // `spacedBy`, which leaves no gap beside a gone child.
     let members = flexibleMembers(content, alongWidth: true)
     let weighted = members.weighted > 0
+    // SwiftUI has no `space…` distribution, and a gap box would count as a child of one.
+    let spacesAutomatically =
+      spacing == nil && [.leading, .center, .trailing].contains(distribution)
+    let writtenSpacing = spacing ?? 0
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-      spacedBy: weighted ? 0 : try writer.pixels(spacing))
+      spacedBy: weighted ? 0 : try writer.pixels(writtenSpacing))
     try writer.writeLayout(
       .rowLayout(layout), kind: .horizontalStack, content: content,
-      rowGap: weighted ? spacing : 0, flexibleMembers: members)
+      rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
+      spacesAutomatically: spacesAutomatically)
   }
 }
 
@@ -210,7 +216,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
   /// spacing (Apple, `Spacer.init(minLength:)`), 8 points in a rendered SwiftUI `HStack` on iOS and
   /// macOS.
-  static let defaultMinLength = 8.0
+  static let defaultMinLength = RemoteSpacingEdges.standardSpacing
 
   /// Flexible space, at least SwiftUI's default minimum (8 points) along its stack (on both axes
   /// outside a row or column).
