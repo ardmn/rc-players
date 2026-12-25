@@ -106,10 +106,10 @@ import Testing
 
   @Test func aBoundsFillCoversItsFrame() throws {
     let side = RemoteFloat(Self.frameSide)
-    let session = try Self.open(
+    let session = try SessionDrawing.open(
       Self.document { Self.boundsFill(.red).frame(width: side, height: side) })
 
-    let drawn = try Self.drawn(session, .red)
+    let drawn = try SessionDrawing.drawn(session, .red)
 
     #expect(drawn == [[0, 0, Self.frameSide, Self.frameSide]])
   }
@@ -117,7 +117,7 @@ import Testing
   @Test func aCircleAtTheCentreCoversItsFrame() throws {
     let side = RemoteFloat(Self.frameSide)
     let radius = RemoteFloat(Self.halfFrameSide)
-    let session = try Self.open(
+    let session = try SessionDrawing.open(
       Self.document {
         RemoteCanvas { context, size in
           context.fill(.circle(center: size.center, radius: radius), with: .red)
@@ -125,41 +125,43 @@ import Testing
         .frame(width: side, height: side)
       })
 
-    let drawn = try Self.drawn(session, .red)
+    let drawn = try SessionDrawing.drawn(session, .red)
 
     #expect(drawn == [[Self.halfFrameSide, Self.halfFrameSide, Self.halfFrameSide]])
   }
 
   @Test func aCanvasWithNoFrameFillsTheDocument() throws {
-    let session = try Self.open(Self.document { Self.boundsFill(.red) })
+    let session = try SessionDrawing.open(Self.document { Self.boundsFill(.red) })
     let side = Float(Self.documentSide)
 
-    let drawn = try Self.drawn(session, .red)
+    let drawn = try SessionDrawing.drawn(session, .red)
 
     #expect(drawn == [[0, 0, side, side]])
   }
 
   @Test func aCanvasFollowsTheDocumentsNewSize() throws {
-    let session = try Self.open(Self.document { Self.boundsFill(.red) })
+    let session = try SessionDrawing.open(Self.document { Self.boundsFill(.red) })
     let bound = try session.snapshot().sizeBoundComponents
     let measured = Dictionary(uniqueKeysWithValues: bound.map { ($0, Self.resizedDocument) })
 
-    let drawn = try Self.drawn(session, .red, measured: measured)
+    let drawn = try SessionDrawing.drawn(session, .red, measured: measured)
 
     #expect(drawn == [[0, 0, Self.resizedDocument.width, Self.resizedDocument.height]])
   }
 
   @Test func aCanvasFollowsAFrameTheHostWrites() throws {
     let side = RemoteVariable("side", default: Double(Self.frameSide))
-    let session = try Self.open(
+    let session = try SessionDrawing.open(
       Self.document {
         Self.boundsFill(.red).frame(width: RemoteFloat(side), height: RemoteFloat(side))
       })
-    try #require(try Self.drawn(session, .red) == [[0, 0, Self.frameSide, Self.frameSide]])
+    try #require(
+      try SessionDrawing.drawn(session, .red) == [[0, 0, Self.frameSide, Self.frameSide]])
 
     try #require(session.setFloat(Self.otherFrameSide, for: side.name))
 
-    #expect(try Self.drawn(session, .red) == [[0, 0, Self.otherFrameSide, Self.otherFrameSide]])
+    #expect(
+      try SessionDrawing.drawn(session, .red) == [[0, 0, Self.otherFrameSide, Self.otherFrameSide]])
   }
 
   @Test(arguments: Container.allCases)
@@ -173,7 +175,7 @@ import Testing
       Self.boundsFill(.red).frame(width: small, height: small)
       Self.boundsFill(.blue).frame(width: large, height: large)
     }
-    let session = try Self.open(
+    let session = try SessionDrawing.open(
       Self.document {
         switch container {
         case .row: RemoteHStack { canvases() }
@@ -197,8 +199,8 @@ import Testing
         }
       })
 
-    let red = try Self.drawn(session, .red)
-    let blue = try Self.drawn(session, .blue)
+    let red = try SessionDrawing.drawn(session, .red)
+    let blue = try SessionDrawing.drawn(session, .blue)
 
     #expect(red == [[0, 0, Self.frameSide, Self.frameSide]])
     #expect(blue == [[0, 0, Self.otherFrameSide, Self.otherFrameSide]])
@@ -215,22 +217,5 @@ import Testing
 
   private static func boundsFill(_ color: RemoteColor) -> RemoteCanvas {
     RemoteCanvas { context, size in context.fill(.rect(size.bounds), with: color) }
-  }
-
-  private static func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
-    try NativeSwiftDocumentSession.open(data: document.encodedData())
-  }
-
-  /// The numbers of every command the session draws in `color`.
-  private static func drawn(
-    _ session: NativeSwiftDocumentSession, _ color: RemoteColorValue,
-    measured: [Int: NativeSwiftMeasuredSize] = [:]
-  ) throws -> [[Float]] {
-    func commands(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftDrawCommandSnapshot] {
-      node.commands + node.children.flatMap(commands)
-    }
-    return try commands(session.snapshot(measuredComponents: measured).root)
-      .filter { $0.colorARGB == UInt32(bitPattern: color.argb) }
-      .map(\.values)
   }
 }
