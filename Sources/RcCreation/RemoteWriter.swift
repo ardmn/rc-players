@@ -650,9 +650,8 @@ package final class RemoteWriter {
     try writeLayout(.boxLayout(layout), kind: .zStack, content: EmptyRemoteView())
   }
 
-  /// Runs `body` with a fill on each axis the waiting frame modifiers leave free. A fill applies
-  /// innermost, so a frame or weight from outside still decides the size, and inside the boxes of
-  /// aligned frames, so the fill is the view's.
+  /// Runs `body`, in the boxes of its aligned frames, with a fill on each axis the waiting frames
+  /// leave free. A fill is innermost, so a frame or weight from outside still decides the size.
   private func withFillOnFreeAxes(_ body: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
