@@ -12,6 +12,7 @@ import { WebRemoteContext } from './WebRemoteContext';
 import { ContextMode, RemoteContext } from '../core/RemoteContext';
 import { Header } from '../core/operations/Header';
 import { watchOnScreen } from './onScreen';
+import { cancelPacedFrame, nextTurn, requestPacedFrame } from './framePace';
 import { resolveTheme } from './theme';
 import type { MeasurementSink } from '../core/OperationMeasurement';
 import { WebCustomHost, type EmbedResolver } from './CustomHosts';
@@ -34,6 +35,7 @@ export class RcdPlayer {
     private paintContext: CanvasPaintContext | null = null;
     private remoteContext: WebRemoteContext | null = null;
     private animationFrameId: number | null = null;
+    private readonly turn = nextTurn();
     private repaintTimeoutId: ReturnType<typeof setTimeout> | null = null;
     private startTime = 0;
     private onLoad: ((doc: CoreDocument) => void) | null = null;
@@ -232,6 +234,7 @@ export class RcdPlayer {
             clearTimeout(this.repaintTimeoutId);
             this.repaintTimeoutId = null;
         }
+        cancelPacedFrame(this.turn);
         if (this.animationFrameId === null) {
             this.animationFrameId = requestAnimationFrame(this.renderFrame);
         }
@@ -503,11 +506,15 @@ export class RcdPlayer {
         const repaintDelay = unsettled ? 0 : this.document.needsRepaint();
         if (repaintDelay >= 0) {
             // LOCAL (rc-players): time going by is worth a frame only where someone can see it.
-            if (!unsettled && this.scrolledAway() && this.document.repaintsOnlyForTime()) {
+            const onlyForTime = !unsettled && this.document.repaintsOnlyForTime();
+            if (onlyForTime && this.scrolledAway()) {
                 this.frameUnseen = true;
                 return;
             }
-            if (repaintDelay <= 1) {
+            if (onlyForTime && repaintDelay <= 1) {
+                // LOCAL (rc-players): drawn less often while the page is late.
+                requestPacedFrame(this.turn, this.renderFrame);
+            } else if (repaintDelay <= 1) {
                 this.animationFrameId = requestAnimationFrame(this.renderFrame);
             } else {
                 this.repaintTimeoutId = setTimeout(() => {
@@ -531,6 +538,7 @@ export class RcdPlayer {
     private cancelRepaint(): void {
         // LOCAL (rc-players): nor does coming back on screen draw the frame that waits for it.
         this.frameUnseen = false;
+        cancelPacedFrame(this.turn);
         if (this.repaintTimeoutId !== null) {
             clearTimeout(this.repaintTimeoutId);
             this.repaintTimeoutId = null;

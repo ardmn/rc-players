@@ -2362,7 +2362,7 @@ void main() {
      * Draw one mesh with the GPU pipeline. Returns false if WebGL2 is unavailable, so the
      * caller can fall back to software rather than draw nothing.
      */
-    drawModelSpace(meshId, mesh, frame, smooth, width, height) {
+    drawModelSpace(meshId, mesh, frame2, smooth, width, height) {
       const gl = this.ensureGl();
       if (!gl) return false;
       const prog = this.ensureModelProgram(smooth);
@@ -2375,12 +2375,12 @@ void main() {
       const useTex = this.texW > 0 && mesh.uv !== null;
       gl.useProgram(prog);
       gl.bindVertexArray(gpu.vao);
-      gl.uniformMatrix4fv(this.uniform(prog, "uMVP"), false, frame.mvp);
-      gl.uniformMatrix4fv(this.uniform(prog, "uMV"), false, frame.mv);
-      gl.uniform1f(this.uniform(prog, "uSpecStrength"), frame.specStrength);
-      gl.uniform1f(this.uniform(prog, "uShininess"), frame.shininess);
-      gl.uniform1f(this.uniform(prog, "uDepthBiasC"), frame.depthBiasC);
-      const base = frame.baseColorArgb;
+      gl.uniformMatrix4fv(this.uniform(prog, "uMVP"), false, frame2.mvp);
+      gl.uniformMatrix4fv(this.uniform(prog, "uMV"), false, frame2.mv);
+      gl.uniform1f(this.uniform(prog, "uSpecStrength"), frame2.specStrength);
+      gl.uniform1f(this.uniform(prog, "uShininess"), frame2.shininess);
+      gl.uniform1f(this.uniform(prog, "uDepthBiasC"), frame2.depthBiasC);
+      const base = frame2.baseColorArgb;
       gl.uniform4f(
         this.uniform(prog, "uBaseColor"),
         (base >>> 16 & 255) / 255,
@@ -2388,14 +2388,14 @@ void main() {
         (base & 255) / 255,
         (base >>> 24 & 255) / 255
       );
-      const n = Math.min(frame.lights.length, 32);
+      const n = Math.min(frame2.lights.length, 32);
       gl.uniform1i(this.uniform(prog, "uNumLights"), n);
       if (n > 0) {
         const types = new Int32Array(n);
         const vecs = new Float32Array(n * 3);
         const cols = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) {
-          const l = frame.lights[i];
+          const l = frame2.lights[i];
           types[i] = l.type;
           vecs[i * 3] = l.x;
           vecs[i * 3 + 1] = l.y;
@@ -2421,9 +2421,9 @@ void main() {
       gl.enable(gl.CULL_FACE);
       gl.frontFace(gl.CCW);
       gl.cullFace(gl.BACK);
-      if (frame.depthBiasS !== 0) {
+      if (frame2.depthBiasS !== 0) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
-        gl.polygonOffset(frame.depthBiasS, 0);
+        gl.polygonOffset(frame2.depthBiasS, 0);
       } else {
         gl.disable(gl.POLYGON_OFFSET_FILL);
       }
@@ -5847,9 +5847,9 @@ void main() {
     out[5] = centre[1];
     return true;
   }
-  function buildMatrix(frame, flags, out) {
-    const duX = frame[0], duY = frame[1], dvX = frame[2], dvY = frame[3];
-    const originX = frame[4], originY = frame[5];
+  function buildMatrix(frame2, flags, out) {
+    const duX = frame2[0], duY = frame2[1], dvX = frame2[2], dvY = frame2[3];
+    const originX = frame2[4], originY = frame2[5];
     const duLength = Math.hypot(duX, duY);
     const dvLength = Math.hypot(dvX, dvY);
     const cross2 = duX * dvY - duY * dvX;
@@ -7636,10 +7636,10 @@ void main() {
     matrixFromMesh(meshId, u, v, flags) {
       const m = this.meshCache.get(meshId);
       if (!m) return;
-      const frame = new Float32Array(6);
-      if (!sampleFrame(m.layout, m.uCount, m.vCount, m.verts, u, v, frame)) return;
+      const frame2 = new Float32Array(6);
+      if (!sampleFrame(m.layout, m.uCount, m.vCount, m.verts, u, v, frame2)) return;
       const out = new Float32Array(6);
-      buildMatrix(frame, flags, out);
+      buildMatrix(frame2, flags, out);
       this.ctx.transform(out[0], out[1], out[2], out[3], out[4], out[5]);
     }
     drawPath(id, start, end) {
@@ -20126,14 +20126,14 @@ ${inner}`;
     }
     return { verts, normals, indices, uv: null };
   }
-  function helix(coilR, tubeR, pitch, turns, cx, cy, cz, sides) {
+  function helix(coilR, tubeR, pitch, turns2, cx, cy, cz, sides) {
     const perTurn = Math.max(8, sides * 2);
-    const stations = Math.max(2, Math.round(perTurn * Math.abs(turns)) + 1);
+    const stations = Math.max(2, Math.round(perTurn * Math.abs(turns2)) + 1);
     const path = new Float32Array(stations * 3);
-    const totalRise = fm3(pitch, turns);
+    const totalRise = fm3(pitch, turns2);
     for (let i = 0; i < stations; i++) {
       const f = fround4(i / (stations - 1));
-      const ang = 2 * Math.PI * turns * f;
+      const ang = 2 * Math.PI * turns2 * f;
       path[i * 3] = fm3(coilR, fround4(Math.cos(ang)));
       path[i * 3 + 1] = fm3(totalRise, fround4(f - 0.5));
       path[i * 3 + 2] = fm3(coilR, fround4(Math.sin(ang)));
@@ -32164,6 +32164,115 @@ ${inner}`;
     };
   }
 
+  // third_party/remote-compose-player/src/web/framePace.ts
+  var LATE = 22;
+  var SLOWEST = 4;
+  var READING = 20;
+  var RECOVERY = 6;
+  var LONGEST_RECOVERY = 96;
+  var HIDDEN = 500;
+  var FramePace = class {
+    constructor() {
+      this.apart = 1;
+      this.last = NaN;
+      this.total = 0;
+      this.frames = 0;
+      this.late = 0;
+      this.steady = 0;
+      this.recovery = RECOVERY;
+      /** The last change and the reading that led to it, until the next reading judges it. */
+      this.change = null;
+      /** What a frame takes however few cards are drawn: a 30 Hz screen, or the page's other work. */
+      this.floor = 0;
+    }
+    framesApart() {
+      return this.apart;
+    }
+    /** Forget the time since the last frame: nothing moved in between. */
+    rest() {
+      this.last = NaN;
+    }
+    frame(now) {
+      const gap = now - this.last;
+      this.last = now;
+      if (!(gap > 0 && gap < HIDDEN)) return;
+      this.total += gap;
+      if (++this.frames < READING) return;
+      const reading = this.total / this.frames;
+      this.total = this.frames = 0;
+      this.judge(reading);
+    }
+    judge(reading) {
+      const change = this.change;
+      this.change = null;
+      if (change && change.by > 0 && reading > change.reading * 0.95) {
+        this.floor = reading;
+        this.pace(-1);
+        return;
+      }
+      if (change && change.by < 0) {
+        if (reading > LATE && reading > change.reading * 1.05) {
+          this.recovery = Math.min(this.recovery * 2, LONGEST_RECOVERY);
+          this.pace(1);
+          return;
+        }
+        this.recovery = RECOVERY;
+        this.floor = reading;
+      }
+      this.steady++;
+      this.late = reading > Math.max(LATE, this.floor * 1.2) ? this.late + 1 : 0;
+      if (this.late >= 2 && this.apart < SLOWEST) {
+        this.pace(1);
+        this.change = { by: 1, reading };
+      } else if (this.steady >= this.recovery && this.apart > 1) {
+        this.pace(-1);
+        this.change = { by: -1, reading };
+      }
+    }
+    pace(by) {
+      this.apart += by;
+      this.late = this.steady = 0;
+    }
+  };
+  var pace = new FramePace();
+  var waiting2 = /* @__PURE__ */ new Map();
+  var tick = 0;
+  var frame = null;
+  function onFrame(now) {
+    frame = null;
+    tick++;
+    pace.frame(now);
+    const apart = pace.framesApart();
+    const due = [...waiting2.keys()].filter((turn) => (tick + turn) % apart === 0);
+    for (const turn of due) {
+      const draw = waiting2.get(turn);
+      waiting2.delete(turn);
+      try {
+        draw?.(now);
+      } catch (error) {
+        setTimeout(() => {
+          throw error;
+        });
+      }
+    }
+    if (waiting2.size) request();
+    else pace.rest();
+  }
+  function request() {
+    frame ?? (frame = requestAnimationFrame(onFrame));
+  }
+  var turns = 0;
+  function nextTurn() {
+    return turns++;
+  }
+  function requestPacedFrame(turn, draw) {
+    waiting2.set(turn, draw);
+    request();
+  }
+  function cancelPacedFrame(turn) {
+    waiting2.delete(turn);
+  }
+
   // third_party/remote-compose-player/src/web/theme.ts
   function resolveTheme(choice) {
     if (choice === "light") return Theme.LIGHT;
@@ -33018,7 +33127,7 @@ ${inner}`;
       for (const [name, value] of sticky) write(name, value);
       player.repaint?.();
     }
-    function tick() {
+    function tick2() {
       if (disposed) return;
       const d = player.getDocument();
       if (d && d !== doc) attach(d);
@@ -33043,8 +33152,8 @@ ${inner}`;
         }
       }
     }
-    const timer = setInterval(tick, TICK_MS);
-    tick();
+    const timer = setInterval(tick2, TICK_MS);
+    tick2();
     const remover = (list, l) => () => {
       const i = list.indexOf(l);
       if (i >= 0) list.splice(i, 1);
@@ -33139,25 +33248,25 @@ ${inner}`;
       return this.isReady ? null : this.ready;
     }
     /** @internal Which live document [frame] can be drawn from: its density, theme and the names it sets. */
-    stageKey(frame) {
-      const set = Object.keys(frame.values).filter((name) => acceptsNamed(this.types[name], frame.values[name]));
-      return JSON.stringify([frame.density, frame.theme ?? "auto", ...set.sort()]);
+    stageKey(frame2) {
+      const set = Object.keys(frame2.values).filter((name) => acceptsNamed(this.types[name], frame2.values[name]));
+      return JSON.stringify([frame2.density, frame2.theme ?? "auto", ...set.sort()]);
     }
     /**
      * @internal The live document for cards with [frame]'s set of names. A name one card sets and
      * the next leaves out would keep the first card's value, so each set of names has its own.
      */
-    stageFor(frame) {
-      const key = this.stageKey(frame);
+    stageFor(frame2) {
+      const key = this.stageKey(frame2);
       let stage = this.stages.get(key);
       if (stage) {
         this.stages.delete(key);
       } else {
-        if (this.unclaimed?.density === frame.density) {
+        if (this.unclaimed?.density === frame2.density) {
           stage = this.unclaimed.stage;
           this.unclaimed = null;
         } else {
-          stage = new Stage2(this, frame.density);
+          stage = new Stage2(this, frame2.density);
         }
         if (this.stages.size >= MAX_STAGES) {
           const [oldest, dropped] = this.stages.entries().next().value;
@@ -33212,19 +33321,19 @@ ${inner}`;
      * Draws [frame]: before returning, when the document is ready and the card has no player.
      * Resolves false when a newer call or [destroy] came first.
      */
-    async show(frame) {
+    async show(frame2) {
       if (this.destroyed) return false;
-      if (this.live && this.frame && this.prepared.stageKey(this.frame) !== this.prepared.stageKey(frame)) this.dropPlayer();
-      this.frame = frame;
+      if (this.live && this.frame && this.prepared.stageKey(this.frame) !== this.prepared.stageKey(frame2)) this.dropPlayer();
+      this.frame = frame2;
       if (!this.live) {
-        const waiting2 = this.prepared.whenReady();
-        if (waiting2) await waiting2;
-        if (this.destroyed || this.frame !== frame) return false;
-        if (!this.live) this.draw(frame);
+        const waiting3 = this.prepared.whenReady();
+        if (waiting3) await waiting3;
+        if (this.destroyed || this.frame !== frame2) return false;
+        if (!this.live) this.draw(frame2);
       }
       if (this.loading) await this.loading;
-      if (this.destroyed || this.frame !== frame) return false;
-      this.updatePlayer(frame);
+      if (this.destroyed || this.frame !== frame2) return false;
+      this.updatePlayer(frame2);
       return true;
     }
     /** Draws the last frame at another size. */
@@ -33243,9 +33352,9 @@ ${inner}`;
     redraw() {
       if (this.drawn && !this.live && this.frame) this.draw(this.frame);
     }
-    draw(frame) {
+    draw(frame2) {
       if (!this.prepared.needsPlayer) {
-        const result = this.prepared.stageFor(frame).draw(this.canvas, frame);
+        const result = this.prepared.stageFor(frame2).draw(this.canvas, frame2);
         this.measured = result.measured;
         this.drawn = true;
         this.stopWatching?.();
@@ -33256,7 +33365,7 @@ ${inner}`;
         });
         if (this.stopWatching) return;
       } else {
-        sizeCanvas(this.canvas, frame.width, frame.height, frame.density);
+        sizeCanvas(this.canvas, frame2.width, frame2.height, frame2.density);
       }
       this.startPlayer();
     }
@@ -33295,28 +33404,28 @@ ${inner}`;
       loading.catch((e) => console.warn("PreparedCard: the document could not be played", e));
     }
     /** Moves the player to [frame], drawing once. */
-    updatePlayer(frame) {
+    updatePlayer(frame2) {
       if (!this.live || this.loading) return;
-      this.bindPlayer(this.live, frame);
-      this.fitPlayer(this.live, frame);
+      this.bindPlayer(this.live, frame2);
+      this.fitPlayer(this.live, frame2);
     }
-    bindPlayer(player, frame) {
+    bindPlayer(player, frame2) {
       const context = player.getRemoteContext();
       if (!context) return;
       const release = player.holdFrames();
       try {
         let changed = false;
-        for (const [name, value] of Object.entries(frame.values)) {
+        for (const [name, value] of Object.entries(frame2.values)) {
           const text = JSON.stringify(value);
           if (this.shownValues.get(name) === text) continue;
           if (writeNamed(context, name, value)) changed = true;
           this.shownValues.set(name, text);
         }
-        player.setBitmaps(frame.bitmaps ?? {});
-        if (!frame.fitHeight && (this.canvas.width !== frame.width || this.canvas.height !== frame.height)) {
-          player.resize(frame.width, frame.height);
-        } else if (this.canvas.width !== frame.width) {
-          player.resize(frame.width, this.canvas.height);
+        player.setBitmaps(frame2.bitmaps ?? {});
+        if (!frame2.fitHeight && (this.canvas.width !== frame2.width || this.canvas.height !== frame2.height)) {
+          player.resize(frame2.width, frame2.height);
+        } else if (this.canvas.width !== frame2.width) {
+          player.resize(frame2.width, this.canvas.height);
         }
         if (changed) player.repaint();
       } finally {
@@ -33324,10 +33433,10 @@ ${inner}`;
       }
     }
     /** Takes the height the content has in the last layout. */
-    fitPlayer(player, frame) {
-      if (!frame.fitHeight) return;
-      const height = fittedHeight(frame, player.measureSize());
-      if (height !== this.canvas.height) player.resize(frame.width, height);
+    fitPlayer(player, frame2) {
+      if (!frame2.fitHeight) return;
+      const height = fittedHeight(frame2, player.measureSize());
+      if (height !== this.canvas.height) player.resize(frame2.width, height);
     }
     dropPlayer() {
       this.endPress();
@@ -33367,19 +33476,19 @@ ${inner}`;
       this.document.applyDataOperations(this.context);
     }
     /** Draws [frame] on [canvas]; `still` is false when the document wants another frame later. */
-    draw(canvas, frame) {
+    draw(canvas, frame2) {
       const { context, document: document2, paint } = this;
-      const theme = resolveTheme(frame.theme ?? "auto");
+      const theme = resolveTheme(frame2.theme ?? "auto");
       paint.forgetBuffers();
-      for (const [name, value] of Object.entries(frame.values)) writeNamed(context, name, value);
-      paint.setHostBitmaps(frame.bitmaps ?? {});
-      this.size(frame.width, frame.height);
+      for (const [name, value] of Object.entries(frame2.values)) writeNamed(context, name, value);
+      paint.setHostBitmaps(frame2.bitmaps ?? {});
+      this.size(frame2.width, frame2.height);
       const target = this.scratch.getContext("2d");
       settleLayout(() => document2, () => this.paintOn(target, theme));
       const measured = measuredSize(document2);
-      const height = frame.fitHeight ? fittedHeight(frame, measured) : frame.height;
-      if (height !== frame.height) this.size(frame.width, height);
-      sizeCanvas(canvas, frame.width, height, frame.density);
+      const height = frame2.fitHeight ? fittedHeight(frame2, measured) : frame2.height;
+      if (height !== frame2.height) this.size(frame2.width, height);
+      sizeCanvas(canvas, frame2.width, height, frame2.density);
       const visible = canvas.getContext("2d");
       this.paintOn(visible, theme);
       if (document2.needsMeasure()) settleLayout(() => document2, () => this.paintOn(visible, theme));
@@ -33408,7 +33517,7 @@ ${inner}`;
       this.document.paint(this.context, theme);
     }
   };
-  var fittedHeight = (frame, measured) => measured ? Math.max(frame.minHeight ?? 1, Math.round(measured.height)) : frame.height;
+  var fittedHeight = (frame2, measured) => measured ? Math.max(frame2.minHeight ?? 1, Math.round(measured.height)) : frame2.height;
   function sizeCanvas(canvas, width, height, density) {
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
@@ -33488,6 +33597,7 @@ ${inner}`;
       this.paintContext = null;
       this.remoteContext = null;
       this.animationFrameId = null;
+      this.turn = nextTurn();
       this.repaintTimeoutId = null;
       this.startTime = 0;
       this.onLoad = null;
@@ -33643,11 +33753,14 @@ ${inner}`;
         if (!this.document.needsMeasure()) this.settling = 0;
         const repaintDelay = unsettled ? 0 : this.document.needsRepaint();
         if (repaintDelay >= 0) {
-          if (!unsettled && this.scrolledAway() && this.document.repaintsOnlyForTime()) {
+          const onlyForTime = !unsettled && this.document.repaintsOnlyForTime();
+          if (onlyForTime && this.scrolledAway()) {
             this.frameUnseen = true;
             return;
           }
-          if (repaintDelay <= 1) {
+          if (onlyForTime && repaintDelay <= 1) {
+            requestPacedFrame(this.turn, this.renderFrame);
+          } else if (repaintDelay <= 1) {
             this.animationFrameId = requestAnimationFrame(this.renderFrame);
           } else {
             this.repaintTimeoutId = setTimeout(() => {
@@ -33709,6 +33822,7 @@ ${inner}`;
         clearTimeout(this.repaintTimeoutId);
         this.repaintTimeoutId = null;
       }
+      cancelPacedFrame(this.turn);
       if (this.animationFrameId === null) {
         this.animationFrameId = requestAnimationFrame(this.renderFrame);
       }
@@ -33874,6 +33988,7 @@ ${inner}`;
     }
     cancelRepaint() {
       this.frameUnseen = false;
+      cancelPacedFrame(this.turn);
       if (this.repaintTimeoutId !== null) {
         clearTimeout(this.repaintTimeoutId);
         this.repaintTimeoutId = null;

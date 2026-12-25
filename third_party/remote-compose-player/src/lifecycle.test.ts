@@ -21,7 +21,7 @@ function playerWithDelayedRepaint(): RcdPlayer {
     } as unknown as HTMLCanvasElement);
     // Exercise the real frame scheduler without depending on drawing or a DOM implementation.
     Object.assign(player, {
-        document: { paint() {}, needsMeasure: () => false, needsRepaint: () => 100 },
+        document: { paint() {}, needsMeasure: () => false, needsRepaint: () => 100, repaintsOnlyForTime: () => false },
         remoteContext: { setAnimationTime() {} },
         paintContext: { reset() {}, clearNeedsRepaint() {}, destroy() {} },
     });
