@@ -27,14 +27,9 @@ public struct RemoteRoundedRectangle: RemoteShape, Hashable {
   /// In points. Below 0 the corners are square; from `largestRadius` up they are a capsule's.
   public var cornerRadius: Double
 
-  /// Longer than any view, and within the players' pixel limit at every display scale
-  /// (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
-  static let largestRadius = 1e5
-
-  /// `radius` held within 0...`largestRadius`. NaN stays, for the encoder to refuse.
-  static func writtenRadius(_ radius: Double) -> Double {
-    radius.isNaN ? radius : min(max(radius, 0), largestRadius)
-  }
+  /// Longer than any view, and within the players' limit of 1 000 000 pixels up to a display scale
+  /// of 100 (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
+  static let largestRadius = 1e4
 
   public init(cornerRadius: Double) { self.cornerRadius = cornerRadius }
 
@@ -42,7 +37,8 @@ public struct RemoteRoundedRectangle: RemoteShape, Hashable {
     if cornerRadius >= Self.largestRadius {
       RemoteCapsule().outline(in: rect)
     } else {
-      .roundedRect(rect, cornerRadius: Self.writtenRadius(cornerRadius))
+      // `max` keeps a NaN in this order, for the encoder to refuse.
+      .roundedRect(rect, cornerRadius: max(cornerRadius, 0))
     }
   }
 }
@@ -94,14 +90,22 @@ public struct RemoteUnevenRoundedRectangle: Hashable, Sendable {
       bottomTrailingRadius: cornerRadius, topTrailingRadius: cornerRadius)
   }
 
-  /// Each corner as the document writes it.
+  /// The corners as the document writes them: none below 0, and all scaled by one factor so that
+  /// none passes `largestRadius`, as AndroidX keeps their proportions. A NaN stays, to be refused.
   var writtenCorners: RemoteUnevenRoundedRectangle {
-    let written = RemoteRoundedRectangle.writtenRadius
-    return RemoteUnevenRoundedRectangle(
-      topLeadingRadius: written(topLeadingRadius),
-      bottomLeadingRadius: written(bottomLeadingRadius),
-      bottomTrailingRadius: written(bottomTrailingRadius),
-      topTrailingRadius: written(topTrailingRadius))
+    let radii = [
+      \Self.topLeadingRadius, \.bottomLeadingRadius, \.bottomTrailingRadius, \.topTrailingRadius,
+    ]
+    var corners = self
+    for radius in radii where !corners[keyPath: radius].isNaN {
+      // An infinity would leave no factor.
+      corners[keyPath: radius] = min(
+        max(corners[keyPath: radius], 0), Double(Float.greatestFiniteMagnitude))
+    }
+    let largest = radii.map { corners[keyPath: $0] }.max() ?? 0
+    let factor = min(1, RemoteRoundedRectangle.largestRadius / largest)
+    for radius in radii { corners[keyPath: radius] *= factor }
+    return corners
   }
 
   /// The written radius of all four corners, if they agree.
