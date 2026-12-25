@@ -413,6 +413,9 @@ package final class RemoteWriter {
   /// An integer id's long form, as the integer actions take it (`IdEncoding.longIdOffset` + id).
   private static func longID(_ id: Int32) -> Int64 { IdEncoding.longIdOffset + Int64(id) }
 
+  /// The non-zero levels of an 8-bit alpha: this factor makes any visible alpha opaque.
+  private static let eightBitAlphaLevels: Double = 255
+
   enum ResolvedColor {
     case literal(Int32)
     case id(Int32)
@@ -440,9 +443,13 @@ package final class RemoteWriter {
       let red = channel(ColorAttribute.colorRed)
       let green = channel(ColorAttribute.colorGreen)
       let blue = channel(ColorAttribute.colorBlue)
-      let alpha = try floatID(
-        (RemoteFloat(node: .declared(channel(ColorAttribute.colorAlpha)))
-          * RemoteFloat(factor)).node)
+      // A larger factor draws nothing more, and could overflow a wire float.
+      let wireFactor = min(max(factor, 0), Self.eightBitAlphaLevels)
+      let faded =
+        RemoteFloat(node: .declared(channel(ColorAttribute.colorAlpha))) * RemoteFloat(wireFactor)
+      // AndroidX packs the alpha byte unclamped, so a factor that can leave 0...1 is clamped here.
+      let clampedOpacity = (0...1).contains(wireFactor) ? faded : faded.clamped(to: 0...1)
+      let alpha = try floatID(clampedOpacity.node)
       // The alpha's id is written in the mode word's upper 16 bits.
       guard alpha <= Int32(UInt16.max) else {
         throw RemoteEncodingError.integerOutOfRange(Int(alpha))
@@ -1263,7 +1270,7 @@ package final class RemoteWriter {
     case .literal:
       guard case .fixed(let value) = color.storage else { preconditionFailure() }
       return (
-        0, 0, (Float(value.red), Float(value.green), Float(value.blue), Float(value.opacity))
+        0, 0, (Float(value.red), Float(value.green), Float(value.blue), Float(value.clampedOpacity))
       )
     case .id(let id):
       return (colorRefFlag, id, (0, 0, 0, 0))

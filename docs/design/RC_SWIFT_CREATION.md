@@ -161,8 +161,8 @@ name.
   themselves.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
-  or through a `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour
-  (`RemoteColorValue`) is the only one with `opacity(_:)`.
+  or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`
+  multiplies the opacity of every colour, as SwiftUI's does.
   Visibility is an enum. What only encoding can check (two variables with one name and different
   defaults, a font weight outside 1...1000, a non-positive flex weight, an expression longer than a
   `FloatExpression` holds) throws `RemoteEncodingError`; nothing traps.
