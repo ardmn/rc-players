@@ -209,7 +209,11 @@ internal class StateContext(state: RemoteComposeState) : RemoteContext() {
 
   override fun getPathData(id: Int): FloatArray? = null
 
-  override fun loadVariableName(name: String, id: Int, type: Int) = Unit
+  val variableIds = mutableMapOf<String, Int>()
+
+  override fun loadVariableName(name: String, id: Int, type: Int) {
+    variableIds[name] = id
+  }
 
   override fun loadColor(id: Int, color: Int) = state.updateColor(id, color)
 

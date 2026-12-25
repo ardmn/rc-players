@@ -88,8 +88,10 @@ import Testing
     #expect(fill.colorARGB == 0xFF33_66CC)
     // The component's full size, from its bound width and height, with the corner radius.
     #expect(fill.values == [0, 0, 50, 50, 6, 6])
-    #expect(box.borderARGB == 0xFF00_0000)
-    #expect(box.borderWidth == 2)
+    // The border stands on the content, so it paints over the background.
+    let content = try #require(components(box).first)
+    #expect(content.borderARGB == 0xFF00_0000)
+    #expect(content.borderWidth == 2)
   }
 
   /// A rounded background inside a padding covers only what the padding surrounds, as SwiftUI

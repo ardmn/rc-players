@@ -269,8 +269,9 @@ struct RoundedBackgroundWire {
     /// The component AndroidX binds it to: the owner of a `LayoutContent` it stands directly in.
     let boundComponentID: Int32
     let valueID: Int32
-    /// The innermost `LayoutContent` open around the value.
-    let enclosingContent: Int32?
+    /// The `LayoutContent` the value stands directly in: AndroidX lifts no nested one
+    /// (Component.java:1794-1807).
+    let directContent: Int32?
     let isAfterRoot: Bool
     /// Whether AndroidX had read the component it binds to.
     let isFound: Bool
@@ -283,6 +284,19 @@ struct RoundedBackgroundWire {
     let contentID: Int32?
     let rect: DrawRoundRect
     let isPainted: Bool
+    let canvasIndex: Int
+  }
+
+  /// A border modifier, and the components open around it, its own last.
+  struct Border {
+    let width: Float
+    let componentIDs: [Int32]
+
+    /// Whether it stands on a component inside the box that draws `background`.
+    func isInside(_ background: Background) -> Bool {
+      guard let ownerID = background.ownerID else { return false }
+      return componentIDs.dropLast().contains(ownerID)
+    }
   }
 
   private enum Open {
@@ -294,13 +308,18 @@ struct RoundedBackgroundWire {
 
   private(set) var values: [SizeValue] = []
   private(set) var backgrounds: [Background] = []
+  private(set) var borders: [Border] = []
 
   init(_ document: RemoteDocument) throws {
-    let operations = try WireDocument.load(from: document.encode()).operations
+    try self.init(operations: WireDocument.load(from: document.encode()).operations)
+  }
+
+  init(operations: [WireOperation]) throws {
     var open: [Open] = []
     var read: Set<Int32> = []
     var isAfterRoot = false
     var isPainted = false
+    var canvasIndex = 0
     var pending: Background?
 
     for (index, operation) in operations.enumerated() {
@@ -314,6 +333,7 @@ struct RoundedBackgroundWire {
         open.append(.content(id: layoutContent.componentId, owner: owner))
       case .canvasOperations:
         isPainted = false
+        canvasIndex = index
         open.append(.canvasOperations)
       case .paintData:
         isPainted = true
@@ -321,7 +341,7 @@ struct RoundedBackgroundWire {
         if case .canvasOperations = open.last {
           pending = Background(
             index: index, ownerID: content?.owner, contentID: content?.id, rect: rect,
-            isPainted: isPainted)
+            isPainted: isPainted, canvasIndex: canvasIndex)
         }
       case .drawContent:
         if let background = pending { backgrounds.append(background) }
@@ -329,12 +349,21 @@ struct RoundedBackgroundWire {
       case .componentValue(let size)
       where size.type == ComponentValue.width || size.type == ComponentValue.height:
         var bound = size.componentId
-        if case .content(_, let owner?) = open.last { bound = owner }
+        var directContent: Int32?
+        if case .content(let contentID, let owner) = open.last {
+          directContent = contentID
+          bound = owner ?? bound
+        }
         values.append(
           SizeValue(
             index: index, type: size.type, writtenComponentID: size.componentId,
-            boundComponentID: bound, valueID: size.valueId, enclosingContent: content?.id,
+            boundComponentID: bound, valueID: size.valueId, directContent: directContent,
             isAfterRoot: isAfterRoot, isFound: read.contains(bound)))
+      case .borderModifierOperation(let border):
+        let componentIDs = open.compactMap { entry -> Int32? in
+          if case .component(let componentID) = entry { componentID } else { nil }
+        }
+        borders.append(Border(width: border.borderWidth, componentIDs: componentIDs))
       case .containerEnd:
         try #require(!open.isEmpty, "unbalanced containers at operation \(index)")
         open.removeLast()
@@ -402,12 +431,14 @@ struct RoundedBackgroundWire {
       if !Self.names(sizeValue, componentOf: background) {
         problems.append("\(name) value names another component")
       }
-      if sizeValue.enclosingContent != background.contentID {
+      if sizeValue.directContent != background.contentID {
         problems.append("\(name) value stands outside its component")
       }
       if !sizeValue.isAfterRoot { problems.append("\(name) value before the root") }
       if !sizeValue.isFound { problems.append("\(name) value before its component is read") }
-      if sizeValue.index > background.index { problems.append("\(name) value after the drawing") }
+      if sizeValue.index > background.canvasIndex {
+        problems.append("\(name) value after CanvasOperations")
+      }
     }
     return problems.map { "background at \(background.index): \($0)" }
   }

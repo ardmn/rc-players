@@ -13,7 +13,7 @@ class RccreationRoundedBackgroundTest {
   /** A row of a 24x40 frame, the same with 3 of padding, and 3 of padding inside the frame. */
   @Test
   fun aRoundedBackgroundCoversTheViewItIsAppliedTo() {
-    val drawn = paint(resource = "/rccreation-rounded-background.rc")
+    val drawn = paint(resource = "/rccreation-rounded-background.rc").frame()
 
     assertEquals(
       expected =
@@ -24,6 +24,69 @@ class RccreationRoundedBackgroundTest {
         ),
       actual = drawn.filterIsInstance<Drawn.RoundRect>(),
     )
+  }
+
+  /** A 2-wide border is stroked inset by half its width (BorderModifierOperation.java:372-385). */
+  @Test
+  fun aBorderIsPaintedOverTheRoundedBackground() {
+    val drawn = paint(resource = "/rccreation-rounded-background-border.rc").frame()
+
+    assertEquals(
+      expected =
+        listOf(
+          background(width = FRAME_WIDTH, height = FRAME_HEIGHT),
+          Drawn.RoundRect(
+            left = BORDER_INSET,
+            top = BORDER_INSET,
+            right = FRAME_WIDTH - BORDER_INSET,
+            bottom = FRAME_HEIGHT - BORDER_INSET,
+            radiusX = CORNER_RADIUS - BORDER_INSET,
+            radiusY = CORNER_RADIUS - BORDER_INSET,
+          ),
+        ),
+      actual = drawn.filterIsInstance<Drawn.RoundRect>(),
+    )
+  }
+
+  @Test
+  fun aRoundedBackgroundFollowsAWidthTheHostWrites() {
+    val session = paint(resource = "/rccreation-rounded-background-host-width.rc")
+    assertEquals(
+      expected = listOf(background(width = FRAME_WIDTH, height = FRAME_HEIGHT)),
+      actual = session.frame().filterIsInstance<Drawn.RoundRect>(),
+    )
+
+    session.write(name = "side", value = WRITTEN_WIDTH)
+
+    assertEquals(
+      expected = listOf(background(width = WRITTEN_WIDTH, height = FRAME_HEIGHT)),
+      actual = session.settledFrame().filterIsInstance<Drawn.RoundRect>(),
+    )
+  }
+
+  @Test
+  fun aRoundedBackgroundFollowsTheWindowsNewSize() {
+    val session = paint(resource = "/rccreation-rounded-background-fill.rc")
+    assertEquals(
+      expected = listOf(background(width = WINDOW_SIDE, height = WINDOW_SIDE)),
+      actual = session.frame().filterIsInstance<Drawn.RoundRect>(),
+    )
+
+    session.resize(width = RESIZED_WIDTH, height = RESIZED_HEIGHT)
+
+    assertEquals(
+      expected = listOf(background(width = RESIZED_WIDTH, height = RESIZED_HEIGHT)),
+      actual = session.settledFrame().filterIsInstance<Drawn.RoundRect>(),
+    )
+  }
+
+  /**
+   * The frame after a change still draws the old size: AndroidX draws the background from the value
+   * read before that frame's layout, so the second one is settled.
+   */
+  private fun PaintSession.settledFrame(): List<Drawn> {
+    frame()
+    return frame()
   }
 
   private fun background(width: Float, height: Float): Drawn.RoundRect =
@@ -43,5 +106,10 @@ class RccreationRoundedBackgroundTest {
     const val PADDED_WIDTH = FRAME_WIDTH + 2 * PADDING
     const val PADDED_HEIGHT = FRAME_HEIGHT + 2 * PADDING
     const val CORNER_RADIUS = 5f
+    const val BORDER_INSET = 1f
+    const val WRITTEN_WIDTH = 32f
+    const val WINDOW_SIDE = 100f
+    const val RESIZED_WIDTH = 160f
+    const val RESIZED_HEIGHT = 80f
   }
 }

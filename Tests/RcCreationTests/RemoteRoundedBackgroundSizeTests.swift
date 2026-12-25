@@ -39,7 +39,7 @@ import Testing
     let content = try #require(background.contentID)
     let values = wire.sizeValues(of: background)
     #expect(
-      [values.width?.enclosingContent, values.height?.enclosingContent] == [content, content])
+      [values.width?.directContent, values.height?.directContent] == [content, content])
   }
 
   @Test func noSizeValueStandsBeforeTheRoot() throws {
@@ -96,6 +96,95 @@ import Testing
     }
   }
 
+  @Test func aNestedSizeValueIsReported() throws {
+    let box = WireOperation.boxLayout(
+      BoxLayout(
+        componentId: Self.boxID, animationId: IdEncoding.noId,
+        horizontalPositioning: BoxLayout.center, verticalPositioning: BoxLayout.center))
+    let width = Self.sizeValue(ComponentValue.width, valueID: Self.widthID)
+    let height = Self.sizeValue(ComponentValue.height, valueID: Self.heightID)
+
+    let wire = try RoundedBackgroundWire(operations: [
+      .rootLayout(RootLayout(componentId: Self.rootID)), box,
+      .layoutContent(LayoutContent(componentId: Self.contentID)),
+      .conditionalOperations(ConditionalOperations()),
+      width, height, .containerEnd(ContainerEnd()),
+      .canvasOperations(CanvasOperations()), .paintData(PaintData(words: [])),
+      .drawRoundRect(
+        DrawRoundRect(
+          left: 0, top: 0, right: Self.word(Self.widthID), bottom: Self.word(Self.heightID),
+          radiusX: Self.cornerRadius, radiusY: Self.cornerRadius)),
+      .drawContent(DrawContent()), .containerEnd(ContainerEnd()), .containerEnd(ContainerEnd()),
+      .containerEnd(ContainerEnd()), .containerEnd(ContainerEnd()),
+    ])
+
+    let background = try #require(wire.backgrounds.first)
+    let problems = wire.problems(of: background)
+    #expect(problems.contains { $0.hasSuffix("width value stands outside its component") })
+    #expect(problems.contains { $0.hasSuffix("height value stands outside its component") })
+  }
+
+  // MARK: Borders
+
+  @Test func aBorderAfterARoundedBackgroundStandsInsideItsBox() throws {
+    let document = Self.document { Self.framedWithBackground(.red).border(.blue, width: 2) }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    let background = try #require(wire.backgrounds.first)
+    #expect(wire.borders.map { $0.isInside(background) } == [true])
+  }
+
+  @Test func aBorderOnACustomViewStandsInsideItsBodysBackground() throws {
+    let document = Self.document { Card().border(.blue, width: 2) }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    let background = try #require(wire.backgrounds.first)
+    #expect(wire.borders.map { $0.isInside(background) } == [true])
+  }
+
+  @Test func twoBordersStandInsideTheBoxInTheirOrder() throws {
+    let document = Self.document {
+      Self.framedWithBackground(.red).border(.blue, width: 2).border(.green, width: 4)
+    }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    let background = try #require(wire.backgrounds.first)
+    #expect(wire.borders.map { $0.isInside(background) } == [true, true])
+    // Outermost first, as SwiftUI applies them; both on one component.
+    #expect(wire.borders.map(\.width) == [4, 2])
+    #expect(Set(wire.borders.map(\.componentIDs)).count == 1)
+  }
+
+  @Test func aBorderInARowWithSpacingStandsInsideItsBox() throws {
+    let document = Self.document {
+      RemoteHStack(spacing: 4) {
+        Self.framedWithBackground(.red)
+        Self.framedWithBackground(.blue).border(.green, width: 2)
+      }
+    }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    try #require(wire.backgrounds.count == 2)
+    let second = wire.backgrounds[1]
+    #expect(wire.borders.map { $0.isInside(second) } == [true])
+  }
+
+  @Test func aBorderOutsideAPaddingStaysAroundTheBackgroundsBox() throws {
+    let document = Self.document {
+      Self.framedWithBackground(.red).padding(4).border(.blue, width: 2)
+    }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    let ownerID = try #require(wire.backgrounds.first?.ownerID)
+    let border = try #require(wire.borders.first)
+    #expect(!border.componentIDs.contains(ownerID))
+  }
+
   // MARK: Swift player
 
   @Test(arguments: Order.allCases)
@@ -121,11 +210,32 @@ import Testing
 
     let drawn = try SessionDrawing.drawn(session, .red)
 
+    try #require(drawn.count == 1)
+    let expected = Self.roundRect(order.box[0], order.box[1])
+    #expect(Self.originAndRadii(drawn[0]) == Self.originAndRadii(expected))
     withKnownIssue("Before a host measures, the player leaves out padding around an exact size") {
-      #expect(drawn == [Self.roundRect(order.box[0], order.box[1])])
+      #expect(drawn == [expected])
     } when: {
       order == .paddingAroundFrame
     }
+  }
+
+  @Test func aHostMeasurementGivesAPaddedFrameItsSize() throws {
+    let session = try SessionDrawing.open(
+      Self.document {
+        RemoteColor.green
+          .frame(width: RemoteFloat(Self.frameWidth), height: RemoteFloat(Self.frameHeight))
+          .padding(RemoteFloat(Self.paddingLength))
+          .background(.red, in: Self.shape)
+      })
+    let box = Order.paddingAroundFrame.box
+    let size = NativeSwiftMeasuredSize(width: box[0], height: box[1])
+    let bound = try session.snapshot().sizeBoundComponents
+    let measured = Dictionary(uniqueKeysWithValues: bound.map { ($0, size) })
+
+    let drawn = try SessionDrawing.drawn(session, .red, measured: measured)
+
+    #expect(drawn == [Self.roundRect(box[0], box[1])])
   }
 
   @Test func aBackgroundFollowsTheDocumentsNewSize() throws {
@@ -163,6 +273,29 @@ import Testing
   }
 
   // MARK: Helpers
+
+  // Ids of a hand-written document: any distinct ones above the system variables.
+  private static let rootID: Int32 = 101
+  private static let boxID: Int32 = 102
+  private static let contentID: Int32 = 103
+  private static let widthID: Int32 = 104
+  private static let heightID: Int32 = 105
+
+  private struct Card: RemoteView {
+    var body: some RemoteView { framedWithBackground(.red) }
+  }
+
+  private static func word(_ valueID: Int32) -> Float {
+    Float(bitPattern: UInt32(bitPattern: IdEncoding.asNanBits(valueID)))
+  }
+
+  private static func sizeValue(_ type: Int32, valueID: Int32) -> WireOperation {
+    .componentValue(ComponentValue(type: type, componentId: contentID, valueId: valueID))
+  }
+
+  private static func originAndRadii(_ roundRect: [Float]) -> [Float] {
+    [roundRect[0], roundRect[1], roundRect[4], roundRect[5]]
+  }
 
   private static var shape: RemoteShape {
     .roundedRectangle(cornerRadius: Double(cornerRadius))

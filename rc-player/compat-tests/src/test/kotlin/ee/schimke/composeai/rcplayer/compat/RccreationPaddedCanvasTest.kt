@@ -1,5 +1,3 @@
-@file:Suppress("RestrictedApiAndroidX")
-
 package ee.schimke.composeai.rcplayer.compat
 
 import kotlin.test.Test
@@ -14,7 +12,7 @@ class RccreationPaddedCanvasTest {
   /** A 24x40 frame with 3 of padding leaves an 18x34 content box. */
   @Test
   fun aPaddedCanvasDrawsWithItsContentSize() {
-    val drawn = paint(resource = "/rccreation-padded-canvas.rc")
+    val drawn = paint(resource = "/rccreation-padded-canvas.rc").frame()
 
     assertEquals(
       expected =

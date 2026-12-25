@@ -13,8 +13,8 @@ import androidx.compose.remote.core.operations.paint.PaintBundle
 
 private const val DOCUMENT_SIDE = 100f
 
-/** What AndroidX's `CoreDocument` draws for the fixture at [resource] in a 100x100 window. */
-internal fun paint(resource: String): List<Drawn> {
+/** AndroidX's `CoreDocument` playing the fixture at [resource], first in a 100x100 window. */
+internal fun paint(resource: String): PaintSession {
   val buffer =
     requireNotNull(Drawn::class.java.getResourceAsStream(resource)).use {
       RemoteComposeBuffer.fromInputStream(it)
@@ -24,12 +24,38 @@ internal fun paint(resource: String): List<Drawn> {
   context.mWidth = DOCUMENT_SIDE
   context.mHeight = DOCUMENT_SIDE
   context.setPaintContext(recorder)
-  CoreDocument().apply {
-    initFromBuffer(buffer)
-    initializeContext(context)
-    paint(context, Theme.UNSPECIFIED)
+  // A new size is otherwise reached through an animation, and no time passes between frames here.
+  context.setAnimationEnabled(false)
+  val document =
+    CoreDocument().apply {
+      initFromBuffer(buffer)
+      initializeContext(context)
+    }
+  return PaintSession(document = document, context = context, recorder = recorder)
+}
+
+/** One document and its state, painted frame by frame. */
+internal class PaintSession(
+  private val document: CoreDocument,
+  private val context: StateContext,
+  private val recorder: RecordingPaintContext,
+) {
+  /** Paints the next frame and returns what it drew. */
+  fun frame(): List<Drawn> {
+    recorder.drawn.clear()
+    document.paint(context, Theme.UNSPECIFIED)
+    return recorder.drawn.toList()
   }
-  return recorder.drawn
+
+  /** Writes the float the document names [name], as a host does. */
+  fun write(name: String, value: Float) {
+    context.overrideFloat(requireNotNull(context.variableIds[name]), value)
+  }
+
+  fun resize(width: Float, height: Float) {
+    context.mWidth = width
+    context.mHeight = height
+  }
 }
 
 internal sealed interface Drawn {
@@ -48,7 +74,7 @@ internal sealed interface Drawn {
 }
 
 /** Records the rects, round rects and circles painted, in local coordinates; ignores the rest. */
-private class RecordingPaintContext(context: RemoteContext) : PaintContext(context) {
+internal class RecordingPaintContext(context: RemoteContext) : PaintContext(context) {
   val drawn = mutableListOf<Drawn>()
 
   override fun drawRect(left: Float, top: Float, right: Float, bottom: Float) {
