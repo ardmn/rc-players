@@ -1,11 +1,11 @@
 package ee.schimke.composeai.rcplayer.protocol
 
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.*
 
-class RcInputConformanceTest {
-  @Test
-  fun sharedContractValidationVectors() {
-    val fixture = requireNotNull(javaClass.getResourceAsStream("/input-controls-v1.tsv"))
+val RcInputConformanceTest by testSuite {
+  test("shared contract validation vectors") {
+    val fixture = requireNotNull(object {}.javaClass.getResourceAsStream("/input-controls-v1.tsv"))
     fixture
       .bufferedReader()
       .readLines()
@@ -27,8 +27,7 @@ class RcInputConformanceTest {
       }
   }
 
-  @Test
-  fun typedFactoriesAndEmbeddedFragmentsUseTheSameContract() {
+  test("typed factories and embedded fragments use the same contract") {
     val fields =
       listOf(
         RcInputs.text("message", "Message"),

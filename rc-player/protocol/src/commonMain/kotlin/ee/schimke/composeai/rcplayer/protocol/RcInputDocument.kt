@@ -40,9 +40,10 @@ public fun rcInputDocument(fields: List<RcInputField>, width: Int = 360): RcDocu
   fields.forEachIndexed { index, field ->
     operations += rcInputComponent(field, 10 + index, 100 + index * 16)
     operations += RcWidthModifier(RcDimensionType.FILL, RcFloatWord.literal(1f))
+    // In dp: EXACT is pixels in a document with no density behaviour, too short on a dense screen.
     operations +=
       RcHeightModifier(
-        RcDimensionType.EXACT,
+        RcDimensionType.EXACT_DP,
         RcFloatWord.literal(height(field).toFloat()),
       )
     operations += end

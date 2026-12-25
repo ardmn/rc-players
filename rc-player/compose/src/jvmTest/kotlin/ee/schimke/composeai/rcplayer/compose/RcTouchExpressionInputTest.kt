@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.text.BasicText
@@ -11,17 +13,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.*
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalTestApi::class)
-class RcTouchExpressionInputTest {
-  @Test
-  fun rootExpressionsAndPaddedComponentExpressionsReadTheCurrentOuterPosition() {
+val RcTouchExpressionInputTest by testSuite {
+  test("root expressions and padded component expressions read the current outer position") {
     for (root in listOf(true, false)) runSkikoComposeUiTest(
       size = Size(100f, 100f),
       density = Density(1f),
@@ -42,8 +42,7 @@ class RcTouchExpressionInputTest {
     }
   }
 
-  @Test
-  fun velocityOnlyExpressionsClaimTheirDragAxis() {
+  test("velocity only expressions claim their drag axis") {
     for (axis in listOf(15, 16)) runSkikoComposeUiTest(
       size = Size(100f, 100f),
       density = Density(1f),
@@ -68,8 +67,7 @@ class RcTouchExpressionInputTest {
     }
   }
 
-  @Test
-  fun aChildTakingTheDragCancelsTouchActionsExactlyOnce() =
+  test("a child taking the drag cancels touch actions exactly once") {
     runSkikoComposeUiTest(size = Size(100f, 100f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val registry =
@@ -121,14 +119,14 @@ class RcTouchExpressionInputTest {
         events,
       )
     }
+  }
 
   /**
    * A slider: a component moving its own relative touch expression, with a touch-up action that
    * sends where it was left. Its drag is the component's own, so the release runs UP, not CANCEL,
    * as in AndroidX; and the document plays without a fallback.
    */
-  @Test
-  fun aComponentsOwnTouchExpressionReleasesWithTouchUp() {
+  test("a components own touch expression releases with touch up") {
     for (moved in listOf(true, false)) runSkikoComposeUiTest(
       size = Size(100f, 100f),
       density = Density(1f),
@@ -165,8 +163,7 @@ class RcTouchExpressionInputTest {
     }
   }
 
-  @Test
-  fun anEndStopExpressionSettlesAtTheNearerEndOnRelease() =
+  test("an end stop expression settles at the nearer end on release") {
     runSkikoComposeUiTest(size = Size(100f, 100f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val registry =
@@ -194,9 +191,9 @@ class RcTouchExpressionInputTest {
         events,
       )
     }
+  }
 
-  @Test
-  fun aDragTakesAHostPinnedTouchExpressionBack() =
+  test("a drag takes a host pinned touch expression back") {
     runSkikoComposeUiTest(size = Size(PLAYER_SIDE, PLAYER_SIDE), density = Density(1f)) {
       val hostValues =
         mutableStateMapOf<String, RcNamedValue>(
@@ -226,96 +223,101 @@ class RcTouchExpressionInputTest {
 
       onNodeWithText(PLAYER_SIDE.toString()).assertExists()
     }
+  }
 
-  @Test
-  fun aFreeStandingGentleStopKeepsTheFallback() {
+  test("a free standing gentle stop keeps the fallback") {
     // A component's expression settles snapping modes on release but has no fling yet.
     val report =
       document(root = false, stopMode = RcTouchExpression.STOP_GENTLY)
         .composeSupportReport(availableCustomComponents = setOf("probe"))
     assertTrue(!report.fullyRenderable, report.toString())
   }
-
-  private val sliderActions
-    get() =
-      listOf(
-        RcTouchDownModifier,
-        RcHostAction(1),
-        end,
-        RcTouchUpModifier,
-        RcHostAction(2),
-        end,
-        RcTouchCancelModifier,
-        RcHostAction(3),
-        end,
-      )
-
-  private fun document(
-    root: Boolean,
-    actions: List<RcOperation> = emptyList(),
-    expression: Boolean = true,
-    touchReference: Int = 13,
-    stopMode: Int = RcTouchExpression.STOP_ABSOLUTE_POS,
-    namesTouch: Boolean = false,
-  ): RcDocument {
-    val touch =
-      RcTouchExpression(
-        TOUCH_ID,
-        literal(0f),
-        literal(0f),
-        literal(100f),
-        literal(0f),
-        0,
-        listOf(reference(touchReference)),
-        stopMode,
-        emptyList(),
-        emptyList(),
-      )
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
-      buildList {
-        add(RcTextData(PROBE_TEXT_ID, "probe"))
-        if (namesTouch) {
-          add(
-            RcNamedVariable(TOUCH_ID, RcNamedVariable.FLOAT_TYPE, RcHostNames.userName(TOUCH_NAME)),
-          )
-        }
-        if (root && expression) add(touch)
-        add(RcRootLayout(1))
-        add(
-          RcCustomLayout(
-            2,
-            0,
-            PROBE_TEXT_ID,
-            listOf(RcCustomProperty.float(1, reference(TOUCH_ID))),
-          ),
-        )
-        add(RcWidthModifier(RcDimensionType.EXACT, literal(100f)))
-        add(RcHeightModifier(RcDimensionType.EXACT, literal(100f)))
-        add(RcPaddingModifier(literal(20f), literal(0f), literal(20f), literal(0f)))
-        // Modifiers first, as a writer puts them, then the component's own content.
-        addAll(actions)
-        if (!root && expression) add(touch)
-        add(end)
-        add(end)
-      },
-    )
-  }
-
-  private fun literal(value: Float) = RcFloatWord.literal(value)
-
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  private companion object {
-    const val PROBE_TEXT_ID = 50
-    const val TOUCH_ID = 100
-    const val TOUCH_NAME = "touchValue"
-    const val HOST_POSITION = 7f
-    const val PLAYER_SIDE = 100f
-    const val DRAG_START = 30f
-    const val FRAME_MILLIS = 16L
-    val DRAG_POINTS = listOf(50f, 70f, 90f)
-  }
 }
+
+@OptIn(ExperimentalTestApi::class) private const val PROBE_TEXT_ID = 50
+
+@OptIn(ExperimentalTestApi::class) private const val TOUCH_ID = 100
+
+@OptIn(ExperimentalTestApi::class) private const val TOUCH_NAME = "touchValue"
+
+@OptIn(ExperimentalTestApi::class) private const val HOST_POSITION = 7f
+
+@OptIn(ExperimentalTestApi::class) private const val PLAYER_SIDE = 100f
+
+@OptIn(ExperimentalTestApi::class) private const val DRAG_START = 30f
+
+@OptIn(ExperimentalTestApi::class) private const val FRAME_MILLIS = 16L
+
+@OptIn(ExperimentalTestApi::class) private val DRAG_POINTS = listOf(50f, 70f, 90f)
+
+private val sliderActions
+  get() =
+    listOf(
+      RcTouchDownModifier,
+      RcHostAction(1),
+      end,
+      RcTouchUpModifier,
+      RcHostAction(2),
+      end,
+      RcTouchCancelModifier,
+      RcHostAction(3),
+      end,
+    )
+
+private fun document(
+  root: Boolean,
+  actions: List<RcOperation> = emptyList(),
+  expression: Boolean = true,
+  touchReference: Int = 13,
+  stopMode: Int = RcTouchExpression.STOP_ABSOLUTE_POS,
+  namesTouch: Boolean = false,
+): RcDocument {
+  val touch =
+    RcTouchExpression(
+      TOUCH_ID,
+      literal(0f),
+      literal(0f),
+      literal(100f),
+      literal(0f),
+      0,
+      listOf(reference(touchReference)),
+      stopMode,
+      emptyList(),
+      emptyList(),
+    )
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+    buildList {
+      add(RcTextData(PROBE_TEXT_ID, "probe"))
+      if (namesTouch) {
+        add(
+          RcNamedVariable(TOUCH_ID, RcNamedVariable.FLOAT_TYPE, RcHostNames.userName(TOUCH_NAME)),
+        )
+      }
+      if (root && expression) add(touch)
+      add(RcRootLayout(1))
+      add(
+        RcCustomLayout(
+          2,
+          0,
+          PROBE_TEXT_ID,
+          listOf(RcCustomProperty.float(1, reference(TOUCH_ID))),
+        ),
+      )
+      add(RcWidthModifier(RcDimensionType.EXACT, literal(100f)))
+      add(RcHeightModifier(RcDimensionType.EXACT, literal(100f)))
+      add(RcPaddingModifier(literal(20f), literal(0f), literal(20f), literal(0f)))
+      // Modifiers first, as a writer puts them, then the component's own content.
+      addAll(actions)
+      if (!root && expression) add(touch)
+      add(end)
+      add(end)
+    },
+  )
+}
+
+@OptIn(ExperimentalTestApi::class) private fun literal(value: Float) = RcFloatWord.literal(value)
+
+@OptIn(ExperimentalTestApi::class) private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+@OptIn(ExperimentalTestApi::class) private val end = RcNoArg(RcOpcodes.CONTAINER_END)

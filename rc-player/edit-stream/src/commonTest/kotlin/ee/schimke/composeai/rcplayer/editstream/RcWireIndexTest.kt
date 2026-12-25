@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.editstream
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcDrawText
@@ -10,7 +11,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,26 +23,8 @@ import kotlin.test.assertTrue
  * players run on: the scan finds each operation and its ids, a renumbering is a remap, and a
  * changeset for another document, or one that claims more than it carries, fails.
  */
-class RcWireIndexTest {
-  private fun bytes(operations: List<RcOperation>): ByteArray =
-    RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 1, 0)), operations))
-
-  private fun label(id: Int, text: String, y: Float): List<RcOperation> =
-    listOf(
-      RcTextData(id, text),
-      RcDrawText(id, 0, text.length, 0, text.length, word(0f), word(y), false),
-    )
-
-  private fun word(value: Float) = RcFloatWord.literal(value)
-
-  private val before =
-    bytes((label(42, "Wi-Fi", 10f) + label(43, "Bluetooth", 20f) + label(44, "10:41", 30f)))
-
-  private fun replay(previous: RcWireIndex, changeset: ByteArray): RcWireIndex =
-    RcSlotTable.of(previous).also { it.apply(changeset) }.index()
-
-  @Test
-  fun aScanFindsEachOperationAndTheIdsItNames() {
+val RcWireIndexTest by testSuite {
+  test("a scan finds each operation and the ids it names") {
     val index = RcWireIndex.of(before)
     assertEquals(7, index.operationCount)
     for (i in 1 until index.operationCount) assertEquals(index.end(i - 1), index.start(i))
@@ -53,8 +35,7 @@ class RcWireIndexTest {
     assertEquals(RcDocumentCodec.decode(before), index.document())
   }
 
-  @Test
-  fun aChangesetKeepsEveryOperationItLeftAlone() {
+  test("a changeset keeps every operation it left alone") {
     val after = bytes((label(42, "Wi-Fi", 10f) + label(44, "10:42", 30f)))
     val previous = RcWireIndex.of(before)
     val replayed = replay(previous, RcChangeset.derive(previous, RcWireIndex.of(after)))
@@ -65,8 +46,7 @@ class RcWireIndexTest {
     assertEquals(RcDocumentCodec.decode(after), replayed.document())
   }
 
-  @Test
-  fun aRemapMovesEveryIdAnInsertionRenumbered() {
+  test("a remap moves every id an insertion renumbered") {
     // A label declared first renumbers the three after it.
     val after =
       bytes(
@@ -85,8 +65,7 @@ class RcWireIndexTest {
     assertEquals(RcDocumentCodec.decode(after), replayed.document())
   }
 
-  @Test
-  fun aChangesetForAnotherDocumentFailsRatherThanMakeADifferentOne() {
+  test("a changeset for another document fails rather than make a different one") {
     val after = bytes(label(42, "Wi-Fi", 10f))
     val previous = RcWireIndex.of(before)
     val changeset = RcChangeset.derive(previous, RcWireIndex.of(after))
@@ -101,8 +80,7 @@ class RcWireIndexTest {
   }
 
   /** A remap step count read off the packet must fit the bytes left, before it sizes arrays. */
-  @Test
-  fun aRemapStepCountPastThePacketFailsBeforeAllocating() {
+  test("a remap step count past the packet fails before allocating") {
     val previous = RcWireIndex.of(before)
     val changeset =
       byteArrayOf(RcChangeset.CHANGESET.toByte()) +
@@ -115,8 +93,7 @@ class RcWireIndexTest {
   }
 
   /** Runs that each fit the limit are still held to it together, copied and scanned alike. */
-  @Test
-  fun theOperationLimitCoversEveryRunTogether() {
+  test("the operation limit covers every run together") {
     val previous = RcWireIndex.of(before)
     val builder =
       RcWireIndex.Builder(ByteArray(0), 4, RcWireLimits(maxDocumentBytes = 1, maxOperations = 10))
@@ -126,8 +103,7 @@ class RcWireIndexTest {
   }
 
   /** A host's own limits hold for the versions after the first scan. */
-  @Test
-  fun anIndexKeepsTheLimitsItWasScannedUnder() {
+  test("an index keeps the limits it was scanned under") {
     // A string past the default 4,000 bytes, allowed by the host, still decodes later. Its ids
     // moved, so the replay decodes it again: under the host's limits, not the defaults.
     val long = "x".repeat(5_000)
@@ -139,15 +115,32 @@ class RcWireIndexTest {
     assertContentEquals(moved, replayed.bytes)
     assertEquals(RcTextData(43, long), replayed.operation(1))
   }
+}
 
-  private fun varint(value: Int): ByteArray {
-    val out = ArrayList<Byte>()
-    var v = value
-    while (v ushr 7 != 0) {
-      out += ((v and 0x7f) or 0x80).toByte()
-      v = v ushr 7
-    }
-    out += v.toByte()
-    return out.toByteArray()
+private fun bytes(operations: List<RcOperation>): ByteArray =
+  RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 1, 0)), operations))
+
+private fun label(id: Int, text: String, y: Float): List<RcOperation> =
+  listOf(
+    RcTextData(id, text),
+    RcDrawText(id, 0, text.length, 0, text.length, word(0f), word(y), false),
+  )
+
+private fun word(value: Float) = RcFloatWord.literal(value)
+
+private val before =
+  bytes((label(42, "Wi-Fi", 10f) + label(43, "Bluetooth", 20f) + label(44, "10:41", 30f)))
+
+private fun replay(previous: RcWireIndex, changeset: ByteArray): RcWireIndex =
+  RcSlotTable.of(previous).also { it.apply(changeset) }.index()
+
+private fun varint(value: Int): ByteArray {
+  val out = ArrayList<Byte>()
+  var v = value
+  while (v ushr 7 != 0) {
+    out += ((v and 0x7f) or 0x80).toByte()
+    v = v ushr 7
   }
+  out += v.toByte()
+  return out.toByteArray()
 }

@@ -210,8 +210,12 @@ export class WebRemoteContext extends RemoteContext {
         // A host-set string wins over the document's own DATA_TEXT, which the data pass
         // reloads every frame — as RemoteComposeState.updateData does for other data.
         if (this.mRemoteComposeState.isDataOverridden(id)) return;
+        // LOCAL (rc-players): tell what draws this text, as the reference's updateData does. A text
+        // joined from others kept the size of its first value, and was clipped to it.
+        const changed = this.canvasPaintContext.getText(id) !== text;
         this.mRemoteComposeState.cacheDataWithId(id, text);
         this.canvasPaintContext.loadText(id, text);
+        if (changed) this.mRemoteComposeState.markVariableDirty(id);
     }
 
     getText(id: number): string | null {

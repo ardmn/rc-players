@@ -1,12 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.geometry.Offset
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
-class RcPathTextTest {
-  @Test
-  fun placesGlyphCenterOnPathAndUsesTangentAngle() {
+val RcPathTextTest by testSuite {
+  test("places glyph center on path and uses tangent angle") {
     val placement =
       computePathTextPlacement(
         position = Offset(40f, 60f),

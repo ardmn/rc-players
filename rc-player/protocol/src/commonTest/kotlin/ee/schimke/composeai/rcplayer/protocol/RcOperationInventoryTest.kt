@@ -1,13 +1,12 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcOperationInventoryTest {
-  @Test
-  fun everyImplementedManifestEntryHasExactlyOneCodecAndViceVersa() {
+val RcOperationInventoryTest by testSuite {
+  test("every implemented manifest entry has exactly one codec and vice versa") {
     val decodable =
       RcOperationInventory.entries
         .filter {
@@ -23,8 +22,7 @@ class RcOperationInventoryTest {
     assertEquals(codecs.size, RcDocumentCodec.supportedOperations.size)
   }
 
-  @Test
-  fun inventoryIsUniqueOrderedAndHasAnExplicitDisposition() {
+  test("inventory is unique ordered and has an explicit disposition") {
     val entries = RcOperationInventory.entries
 
     assertEquals(entries.sortedBy { it.opcode }, entries)
@@ -33,13 +31,11 @@ class RcOperationInventoryTest {
     assertTrue(entries.all { it.cluster in 0..8 })
   }
 
-  @Test
-  fun inventoryHasNoTemporaryParseOnlyOperations() {
+  test("inventory has no temporary parse only operations") {
     assertTrue(RcOperationInventory.entries.none { it.status == RcOperationStatus.PARSE_ONLY })
   }
 
-  @Test
-  fun profilesExcludeUnavailableReservedAndParseOnlyOperations() {
+  test("profiles exclude unavailable reserved and parse only operations") {
     val unavailable = setOf(4, 132, 162, 195)
     val reserved = (251..255).toSet()
 
@@ -66,8 +62,7 @@ class RcOperationInventoryTest {
     )
   }
 
-  @Test
-  fun drawTextOnCircleIsInTheCmpProfilesButNotTheAndroidXOne() {
+  test("draw text on circle is in the cmp profiles but not the AndroidX one") {
     // The two halves of yschimke/wear-m3-catalog#321, as an assertion. This player implements the
     // operation, so it belongs in the CMP profiles; the authoritative Java registry still has no
     // reader for it, so advertising it to a producer targeting that player would hand back a
@@ -82,8 +77,7 @@ class RcOperationInventoryTest {
     assertFalse(RcOperationProfiles.ANDROIDX_JAVA_ALPHA18.supports(RcOpcodes.DRAW_TEXT_ON_CIRCLE))
   }
 
-  @Test
-  fun appleAndDesktopProfilesAreDistinctContractsWithSharedCoverageToday() {
+  test("apple and desktop profiles are distinct contracts with shared coverage today") {
     assertEquals(
       RcOperationProfiles.CMP_IOS_ALPHA18.opcodes,
       RcOperationProfiles.CMP_MACOS_ALPHA18.opcodes,
@@ -97,8 +91,7 @@ class RcOperationInventoryTest {
     assertEquals("cmp-desktop-alpha18", RcOperationProfiles.CMP_DESKTOP_ALPHA18.name)
   }
 
-  @Test
-  fun androidXBaselineAndExperimentalEmbeddedProfilesStayDistinct() {
+  test("AndroidX baseline and experimental embedded profiles stay distinct") {
     assertTrue(RcOperationProfiles.ANDROIDX_JAVA_ALPHA18.supports(RcOpcodes.DRAW_RECT))
     assertTrue(
       RcOperationProfiles.ANDROIDX_EMBEDDED_EXPERIMENTAL_ALPHA18.supports(RcOpcodes.DRAW_RECT),
@@ -115,25 +108,30 @@ class RcOperationInventoryTest {
     )
   }
 
-  @Test
-  fun supportMatrixHasExactlyOneRowPerOperationAndTarget() {
-    assertEquals(
-      RcOperationInventory.entries.size * RcOperationTarget.entries.size,
-      RcOperationSupportMatrix.entries.size,
-    )
-    RcOperationTarget.entries.forEach { target ->
-      val rows = RcOperationSupportMatrix.byTarget.getValue(target)
-      assertEquals(RcOperationInventory.entries.size, rows.size)
-      assertEquals(RcOperationInventory.entries.map { it.opcode }, rows.map { it.operation.opcode })
+  testSuite("support matrix has exactly one row per operation and target") {
+    test("the matrix has a cell for each") {
       assertEquals(
-        RcOperationProfiles.byTarget.getValue(target).opcodes,
-        rows.filter { it.supported }.mapTo(linkedSetOf()) { it.operation.opcode },
+        RcOperationInventory.entries.size * RcOperationTarget.entries.size,
+        RcOperationSupportMatrix.entries.size,
       )
+    }
+    for (target in RcOperationTarget.entries) {
+      test("$target") {
+        val rows = RcOperationSupportMatrix.byTarget.getValue(target)
+        assertEquals(RcOperationInventory.entries.size, rows.size)
+        assertEquals(
+          RcOperationInventory.entries.map { it.opcode },
+          rows.map { it.operation.opcode },
+        )
+        assertEquals(
+          RcOperationProfiles.byTarget.getValue(target).opcodes,
+          rows.filter { it.supported }.mapTo(linkedSetOf()) { it.operation.opcode },
+        )
+      }
     }
   }
 
-  @Test
-  fun supportMatrixKeepsCmpOnlyAndWasmSpecificResultsVisible() {
+  test("support matrix keeps cmp only and wasm specific results visible") {
     assertFalse(
       RcOperationSupportMatrix.entry(
           RcOpcodes.DRAW_TEXT_ON_CIRCLE,

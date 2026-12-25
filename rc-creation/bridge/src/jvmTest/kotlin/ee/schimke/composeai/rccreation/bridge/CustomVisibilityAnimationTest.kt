@@ -8,6 +8,7 @@ import androidx.compose.remote.core.operations.layout.Component
 import androidx.compose.remote.core.operations.layout.Container
 import androidx.compose.remote.core.operations.layout.animation.AnimationSpec
 import androidx.compose.runtime.remember
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.Utils
@@ -34,7 +35,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import java.io.ByteArrayInputStream
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
@@ -43,43 +43,8 @@ import kotlinx.coroutines.runBlocking
  * buffer, decodes through the CMP protocol codec to the operations remote-core alpha22 runs: the
  * function, defined ahead of the layout with its body inline, and an `AnimationSpec` naming it.
  */
-class CustomVisibilityAnimationTest {
-  private val displayInfo = RemoteCreationDisplayInfo(360, 480, 160)
-
-  private fun captureBytes(): Pair<Int, ByteArray> = runBlocking {
-    val writer =
-      RemoteDocumentWriter(
-        displayInfo.width,
-        displayInfo.height,
-        displayInfo.densityBehavior.wireValue,
-      )
-    // The buffer is drawn back wiped from the right as progress grows.
-    val dissolve = writer.defineVisibilityAnimation { component, progress, width, height, x, y ->
-      val buffer = createOffscreenBitmap(component)
-      drawComponentToBitmap(component, buffer)
-      val kept = floatExpression(width, 1f, progress, SUB, MUL)
-      val right = floatExpression(x, kept, ADD)
-      val bottom = floatExpression(y, height, ADD)
-      save()
-      clipRect(x, y, right, bottom)
-      drawBitmap(buffer, x, y, floatExpression(x, width, ADD), bottom, 0)
-      restore()
-    }
-    captureCommonRemoteDocumentInto(writer, displayInfo) {
-      RemoteBox(
-        RemoteModifier.size(40.rdp)
-          .visibility(remember { MutableRemoteInt(1) })
-          .animateEnterExit(exit = rcCustomExitTransition(dissolve)),
-      ) {}
-    }
-    dissolve to writer.encodeToByteArray()
-  }
-
-  private fun capture(): Pair<Int, List<RcOperation>> =
-    captureBytes().let { (dissolve, bytes) -> dissolve to RcDocumentCodec.decode(bytes).operations }
-
-  @Test
-  fun theFunctionIsDefinedAheadOfTheLayoutWithItsBodyInline() {
+val CustomVisibilityAnimationTest by testSuite {
+  test("the function is defined ahead of the layout with its body inline") {
     val (dissolve, operations) = capture()
     val start = operations.indexOfFirst { it is RcFloatFunctionDefine }
     val end = operations.indexOfFirst { it is RcNoArg && it.opcode == CONTAINER_END }
@@ -125,8 +90,7 @@ class CustomVisibilityAnimationTest {
     assertEquals(RcNoArg(RESTORE), operations[end - 1])
   }
 
-  @Test
-  fun theComponentNamesTheFunctionAsItsCustomExit() {
+  test("the component names the function as its custom exit") {
     val (dissolve, operations) = capture()
     val spec = operations.filterIsInstance<RcAnimationSpec>().single()
     assertEquals(RcLayoutAnimation.Custom, spec.exitAnimation)
@@ -135,8 +99,7 @@ class CustomVisibilityAnimationTest {
     assertEquals(-1, spec.enterFunctionId)
   }
 
-  @Test
-  fun nothingTheBodyDeclaresIsReusedByTheContent() {
+  test("nothing the body declares is reused by the content") {
     val (dissolve, operations) = capture()
     val end = operations.indexOfFirst { it is RcNoArg && it.opcode == CONTAINER_END }
     val bodyIds = (dissolve..dissolve + 11).toSet()
@@ -151,8 +114,7 @@ class CustomVisibilityAnimationTest {
   }
 
   /** AndroidX remote-core alpha22 reads the same document, function and spec alike. */
-  @Test
-  fun androidxReadsTheDocument() {
+  test("AndroidX reads the document") {
     val (dissolve, bytes) = captureBytes()
     val document = CoreDocument()
     document.initFromBuffer(RemoteComposeBuffer.fromInputStream(ByteArrayInputStream(bytes)))
@@ -164,34 +126,73 @@ class CustomVisibilityAnimationTest {
     )
     assertEquals(dissolve, androidxSpec(document.operations).exitFunctionId)
   }
-
-  /** The one component's spec: AndroidX folds an `AnimationSpec` into the component it follows. */
-  private fun androidxSpec(operations: List<Operation>): AnimationSpec =
-    androidxSpecs(operations).single { it.exitFunctionId != -1 }
-
-  private fun androidxSpecs(operations: List<Operation>): List<AnimationSpec> =
-    operations.flatMap { operation ->
-      when (operation) {
-        is Component -> listOfNotNull(operation.animationSpec) + androidxSpecs(operation.list)
-        is Container -> androidxSpecs(operation.list)
-        else -> emptyList()
-      }
-    }
-
-  private fun ref(id: Int) = RcFloatWord(Utils.asNan(id).toRawBits())
-
-  private fun lit(value: Float) = RcFloatWord.literal(value)
-
-  private fun op(value: Float) = RcFloatWord(value.toRawBits())
-
-  private companion object {
-    val ADD = AnimatedFloatExpression.ADD
-    val SUB = AnimatedFloatExpression.SUB
-    val MUL = AnimatedFloatExpression.MUL
-    const val CLIP_RECT = 39
-    const val SAVE = 130
-    const val RESTORE = 131
-    const val DRAW_CONTENT = 139
-    const val CONTAINER_END = 214
-  }
 }
+
+private val ADD = AnimatedFloatExpression.ADD
+
+private val SUB = AnimatedFloatExpression.SUB
+
+private val MUL = AnimatedFloatExpression.MUL
+
+private const val CLIP_RECT = 39
+
+private const val SAVE = 130
+
+private const val RESTORE = 131
+
+private const val DRAW_CONTENT = 139
+
+private const val CONTAINER_END = 214
+
+private val displayInfo = RemoteCreationDisplayInfo(360, 480, 160)
+
+private fun captureBytes(): Pair<Int, ByteArray> = runBlocking {
+  val writer =
+    RemoteDocumentWriter(
+      displayInfo.width,
+      displayInfo.height,
+      displayInfo.densityBehavior.wireValue,
+    )
+  // The buffer is drawn back wiped from the right as progress grows.
+  val dissolve = writer.defineVisibilityAnimation { component, progress, width, height, x, y ->
+    val buffer = createOffscreenBitmap(component)
+    drawComponentToBitmap(component, buffer)
+    val kept = floatExpression(width, 1f, progress, SUB, MUL)
+    val right = floatExpression(x, kept, ADD)
+    val bottom = floatExpression(y, height, ADD)
+    save()
+    clipRect(x, y, right, bottom)
+    drawBitmap(buffer, x, y, floatExpression(x, width, ADD), bottom, 0)
+    restore()
+  }
+  captureCommonRemoteDocumentInto(writer, displayInfo) {
+    RemoteBox(
+      RemoteModifier.size(40.rdp)
+        .visibility(remember { MutableRemoteInt(1) })
+        .animateEnterExit(exit = rcCustomExitTransition(dissolve)),
+    ) {}
+  }
+  dissolve to writer.encodeToByteArray()
+}
+
+private fun capture(): Pair<Int, List<RcOperation>> =
+  captureBytes().let { (dissolve, bytes) -> dissolve to RcDocumentCodec.decode(bytes).operations }
+
+/** The one component's spec: AndroidX folds an `AnimationSpec` into the component it follows. */
+private fun androidxSpec(operations: List<Operation>): AnimationSpec =
+  androidxSpecs(operations).single { it.exitFunctionId != -1 }
+
+private fun androidxSpecs(operations: List<Operation>): List<AnimationSpec> =
+  operations.flatMap { operation ->
+    when (operation) {
+      is Component -> listOfNotNull(operation.animationSpec) + androidxSpecs(operation.list)
+      is Container -> androidxSpecs(operation.list)
+      else -> emptyList()
+    }
+  }
+
+private fun ref(id: Int) = RcFloatWord(Utils.asNan(id).toRawBits())
+
+private fun lit(value: Float) = RcFloatWord.literal(value)
+
+private fun op(value: Float) = RcFloatWord(value.toRawBits())

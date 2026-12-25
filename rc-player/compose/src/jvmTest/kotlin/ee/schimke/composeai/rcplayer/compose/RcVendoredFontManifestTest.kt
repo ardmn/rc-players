@@ -1,8 +1,8 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.io.RandomAccessFile
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -30,32 +30,8 @@ import kotlin.test.assertTrue
  * variable file is listed once per weight it covers, so for one the check is that the declared
  * weight lies inside its `fvar` `wght` range instead.
  */
-class RcVendoredFontManifestTest {
-
-  private val fontsDir = File(FONTS_DIR)
-
-  private fun families(): List<Pair<String, List<Pair<String, Int>>>> {
-    val manifest = File(fontsDir, "fonts.json")
-    assertTrue(manifest.isFile, "no manifest at ${manifest.absolutePath}")
-    // Deliberately parsed with the player's own reader rather than a test-only JSON dependency,
-    // matching RcCmpRenderHarness.
-    val root = rcParseJson(manifest.readText()) as RcJsonValue.Obj
-    val list = (root.entries.getValue("families") as RcJsonValue.Arr).items
-    return list.map { entry ->
-      val obj = (entry as RcJsonValue.Obj).entries
-      val name = (obj.getValue("name") as RcJsonValue.Str).value
-      val fonts =
-        (obj.getValue("fonts") as RcJsonValue.Arr).items.map { font ->
-          val f = (font as RcJsonValue.Obj).entries
-          (f.getValue("file") as RcJsonValue.Str).value to
-            (f.getValue("weight") as RcJsonValue.Num).value.toInt()
-        }
-      name to fonts
-    }
-  }
-
-  @Test
-  fun `every declared face is committed beside the manifest`() {
+val RcVendoredFontManifestTest by testSuite {
+  test("every declared face is committed beside the manifest") {
     val missing =
       families().flatMap { (name, fonts) ->
         fonts.filterNot { (file, _) -> File(fontsDir, file).isFile }.map { "$name -> ${it.first}" }
@@ -67,31 +43,31 @@ class RcVendoredFontManifestTest {
     )
   }
 
-  @Test
-  fun `every declared weight matches the face's own usWeightClass`() {
+  testSuite("every declared weight matches the face's own usWeightClass") {
     for ((name, fonts) in families()) {
-      for ((file, declared) in fonts) {
-        weightRange(File(fontsDir, file))?.let { range ->
-          assertTrue(
-            declared.toFloat() in range,
-            "$name: $file is declared weight $declared, outside its wght axis $range",
+      test(name) {
+        for ((file, declared) in fonts) {
+          weightRange(File(fontsDir, file))?.let { range ->
+            assertTrue(
+              declared.toFloat() in range,
+              "$name: $file is declared weight $declared, outside its wght axis $range",
+            )
+            continue
+          }
+          val actual = usWeightClass(File(fontsDir, file)) ?: continue
+          assertEquals(
+            declared,
+            actual,
+            "$name: $file is declared weight $declared but its OS/2 table says $actual. The CSS2 " +
+              "endpoint returns @font-face blocks in DESCENDING weight, so naming downloads in the " +
+              "order they arrive swaps the pair",
           )
-          continue
         }
-        val actual = usWeightClass(File(fontsDir, file)) ?: continue
-        assertEquals(
-          declared,
-          actual,
-          "$name: $file is declared weight $declared but its OS/2 table says $actual. The CSS2 " +
-            "endpoint returns @font-face blocks in DESCENDING weight, so naming downloads in the " +
-            "order they arrive swaps the pair",
-        )
       }
     }
   }
 
-  @Test
-  fun `the branded families the remote-m3 typeface themes name are all present`() {
+  test("the branded families the remote-m3 typeface themes name are all present") {
     val names = families().map { it.first }.toSet()
     // `google:Inter` is the one that was missing; the rest guard against a regeneration dropping a
     // family that is still referenced. See the class doc.
@@ -100,50 +76,70 @@ class RcVendoredFontManifestTest {
     val absent = required.filterNot { it in names }
     assertTrue(absent.isEmpty(), "the vendored manifest no longer declares $absent — got $names")
   }
+}
 
-  /** `OS/2.usWeightClass`, or null when the file has no `OS/2` table. */
-  private fun usWeightClass(file: File): Int? =
-    RandomAccessFile(file, "r").use { raf ->
-      tableOffset(raf, "OS/2")?.let {
-        raf.seek(it + 4)
-        raf.readUnsignedShort()
+private const val FONTS_DIR = "../../rc-player/wasm/dist-assets/fonts"
+
+private val fontsDir = File(FONTS_DIR)
+
+private fun families(): List<Pair<String, List<Pair<String, Int>>>> {
+  val manifest = File(fontsDir, "fonts.json")
+  assertTrue(manifest.isFile, "no manifest at ${manifest.absolutePath}")
+  // Deliberately parsed with the player's own reader rather than a test-only JSON dependency,
+  // matching RcCmpRenderHarness.
+  val root = rcParseJson(manifest.readText()) as RcJsonValue.Obj
+  val list = (root.entries.getValue("families") as RcJsonValue.Arr).items
+  return list.map { entry ->
+    val obj = (entry as RcJsonValue.Obj).entries
+    val name = (obj.getValue("name") as RcJsonValue.Str).value
+    val fonts =
+      (obj.getValue("fonts") as RcJsonValue.Arr).items.map { font ->
+        val f = (font as RcJsonValue.Obj).entries
+        (f.getValue("file") as RcJsonValue.Str).value to
+          (f.getValue("weight") as RcJsonValue.Num).value.toInt()
       }
-    }
+    name to fonts
+  }
+}
 
-  /** The `fvar` `wght` axis's `min..max`, or null for a static face or one without that axis. */
-  private fun weightRange(file: File): ClosedFloatingPointRange<Float>? =
-    RandomAccessFile(file, "r").use { raf ->
-      val fvar = tableOffset(raf, "fvar") ?: return@use null
-      raf.seek(fvar + 4)
-      val axesOffset = raf.readUnsignedShort()
-      raf.skipBytes(2)
-      val axisCount = raf.readUnsignedShort()
-      val axisSize = raf.readUnsignedShort()
-      (0 until axisCount).firstNotNullOfOrNull { i ->
-        raf.seek(fvar + axesOffset + i.toLong() * axisSize)
-        val tag = ByteArray(4).also { raf.readFully(it) }.decodeToString()
-        val min = raf.readInt() / 65536f
-        raf.skipBytes(4)
-        val max = raf.readInt() / 65536f
-        if (tag == "wght") min..max else null
-      }
+/** `OS/2.usWeightClass`, or null when the file has no `OS/2` table. */
+private fun usWeightClass(file: File): Int? =
+  RandomAccessFile(file, "r").use { raf ->
+    tableOffset(raf, "OS/2")?.let {
+      raf.seek(it + 4)
+      raf.readUnsignedShort()
     }
+  }
 
-  /** The offset of table [tag] in [raf]'s font, or null when it has none. */
-  private fun tableOffset(raf: RandomAccessFile, tag: String): Long? {
-    raf.seek(4)
-    val tables = raf.readUnsignedShort()
-    for (i in 0 until tables) {
-      raf.seek(12L + 16L * i)
-      val name = ByteArray(4).also { raf.readFully(it) }.decodeToString()
+/** The `fvar` `wght` axis's `min..max`, or null for a static face or one without that axis. */
+private fun weightRange(file: File): ClosedFloatingPointRange<Float>? =
+  RandomAccessFile(file, "r").use { raf ->
+    val fvar = tableOffset(raf, "fvar") ?: return@use null
+    raf.seek(fvar + 4)
+    val axesOffset = raf.readUnsignedShort()
+    raf.skipBytes(2)
+    val axisCount = raf.readUnsignedShort()
+    val axisSize = raf.readUnsignedShort()
+    (0 until axisCount).firstNotNullOfOrNull { i ->
+      raf.seek(fvar + axesOffset + i.toLong() * axisSize)
+      val tag = ByteArray(4).also { raf.readFully(it) }.decodeToString()
+      val min = raf.readInt() / 65536f
       raf.skipBytes(4)
-      val offset = raf.readInt().toLong() and 0xffffffffL
-      if (name == tag) return offset
+      val max = raf.readInt() / 65536f
+      if (tag == "wght") min..max else null
     }
-    return null
   }
 
-  private companion object {
-    const val FONTS_DIR = "../../rc-player/wasm/dist-assets/fonts"
+/** The offset of table [tag] in [raf]'s font, or null when it has none. */
+private fun tableOffset(raf: RandomAccessFile, tag: String): Long? {
+  raf.seek(4)
+  val tables = raf.readUnsignedShort()
+  for (i in 0 until tables) {
+    raf.seek(12L + 16L * i)
+    val name = ByteArray(4).also { raf.readFully(it) }.decodeToString()
+    raf.skipBytes(4)
+    val offset = raf.readInt().toLong() and 0xffffffffL
+    if (name == tag) return offset
   }
+  return null
 }

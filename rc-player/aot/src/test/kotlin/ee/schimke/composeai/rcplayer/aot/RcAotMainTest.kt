@@ -1,15 +1,14 @@
 package ee.schimke.composeai.rcplayer.aot
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import kotlin.io.path.createTempDirectory
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-class RcAotMainTest {
-  @Test
-  fun internalVisibilityRewritesTopLevelDeclarationsOnly() {
+val RcAotMainTest by testSuite {
+  test("internal visibility rewrites top level declarations only") {
     val source =
       """
       public object CardRcDocument {
@@ -30,8 +29,7 @@ class RcAotMainTest {
     assertEquals(source, RcAotMain.withVisibility(source, "public"))
   }
 
-  @Test
-  fun aStrictRefusalNamesEveryDocumentAndTheWayOut() {
+  test("a strict refusal names every document and the way out") {
     val message =
       RcAotMain.refusalMessage(
         linkedMapOf("a.rc" to "layout Image", "b.rc" to "modifier graphics layer"),
@@ -42,8 +40,7 @@ class RcAotMainTest {
     assertTrue(message.contains("mode = \"player\""))
   }
 
-  @Test
-  fun twoDocumentsThatGenerateOneFileAreRefused() {
+  test("two documents that generate one file are refused") {
     val corpus =
       generateSequence(File("").absoluteFile) { it.parentFile }
         .map { it.resolve("scripts/rc-catalog-corpus/corpus") }

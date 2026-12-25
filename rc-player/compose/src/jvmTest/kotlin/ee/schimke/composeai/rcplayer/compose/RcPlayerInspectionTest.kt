@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
@@ -26,7 +29,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -42,62 +44,8 @@ import kotlin.test.assertTrue
  * The second is that the published vocabulary is AndroidX's, not this player's Kotlin type names,
  * which is what makes a cross-player comparison mean anything.
  */
-class RcPlayerInspectionTest {
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  private companion object {
-    const val UNRESOLVED_ID = 999
-    const val INVISIBLE_ID = 998
-  }
-
-  /** A root containing one fixed-size box — the smallest document with a real component tree. */
-  private val document =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcBoxLayout(
-          componentId = 3,
-          animationId = -1,
-          horizontalPositioning = 1,
-          verticalPositioning = 4,
-        ),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        end,
-        end,
-        end,
-      ),
-    )
-
-  @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-  private fun publishedComponents(
-    inspecting: Boolean,
-    document: RcDocument = this.document,
-  ): List<SemanticsNode> {
-    val scene =
-      ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
-        CompositionLocalProvider(LocalRcInspection provides inspecting) {
-          RcComposePlayer(document, Modifier.fillMaxSize())
-        }
-      }
-    return try {
-      scene.render(0L)
-      buildList {
-        fun walk(node: SemanticsNode) {
-          if (node.config.getOrElseNullable(RcComponentIdKey) { null } != null) add(node)
-          node.children.forEach(::walk)
-        }
-        scene.semanticsOwners.firstOrNull()?.unmergedRootSemanticsNode?.let(::walk)
-      }
-    } finally {
-      scene.close()
-    }
-  }
-
-  @Test
-  fun publishesNothingWhenNobodyIsInspecting() {
+val RcPlayerInspectionTest by testSuite {
+  test("publishes nothing when nobody is inspecting") {
     assertEquals(
       emptyList(),
       publishedComponents(inspecting = false),
@@ -113,9 +61,7 @@ class RcPlayerInspectionTest {
    * here because either one alone is satisfiable by accident: a container that never scrolled
    * reports `y: 0` too.
    */
-  @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-  @Test
-  fun publishesAScrollContainersOffsetAndKeepsItOutOfItsChildrensPositions() {
+  test("publishes a scroll containers offset and keeps it out of its childrens positions") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
@@ -189,8 +135,7 @@ class RcPlayerInspectionTest {
    * its own visibility. The player does not compose that subtree, but still publishes its
    * components, so a gold that asserts them finds them.
    */
-  @Test
-  fun publishesTheComponentsInsideAGoneOneAsGone() {
+  test("publishes the components inside a gone one as gone") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
@@ -229,8 +174,7 @@ class RcPlayerInspectionTest {
    * GONE itself, as it reports those inside a GONE one GONE. A component beside the INVISIBLE one
    * keeps its own visibility.
    */
-  @Test
-  fun publishesTheComponentsInsideAnInvisibleOneAsInvisible() {
+  test("publishes the components inside an invisible one as invisible") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
@@ -274,8 +218,7 @@ class RcPlayerInspectionTest {
     assertEquals(mapOf(3 to 2, 5 to 2, 7 to 2, 9 to 0, 11 to 1), published - 1)
   }
 
-  @Test
-  fun publishesTheComponentTreeWhenInspecting() {
+  test("publishes the component tree when inspecting") {
     val components = publishedComponents(inspecting = true)
     assertTrue(components.isNotEmpty(), "inspection was on and nothing was published")
 
@@ -285,5 +228,56 @@ class RcPlayerInspectionTest {
       kinds.none { it.startsWith("Rc") },
       "this player's own type names leaked into the published tree: $kinds",
     )
+  }
+}
+
+private const val UNRESOLVED_ID = 999
+
+private const val INVISIBLE_ID = 998
+
+private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+/** A root containing one fixed-size box — the smallest document with a real component tree. */
+private val document =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 100, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcBoxLayout(
+        componentId = 3,
+        animationId = -1,
+        horizontalPositioning = 1,
+        verticalPositioning = 4,
+      ),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      end,
+      end,
+      end,
+    ),
+  )
+
+private fun publishedComponents(
+  inspecting: Boolean,
+  playing: RcDocument = document,
+): List<SemanticsNode> {
+  val scene =
+    ImageComposeScene(width = 100, height = 100, density = Density(1f)) {
+      CompositionLocalProvider(LocalRcInspection provides inspecting) {
+        RcComposePlayer(playing, Modifier.fillMaxSize())
+      }
+    }
+  return try {
+    scene.render(0L)
+    buildList {
+      fun walk(node: SemanticsNode) {
+        if (node.config.getOrElseNullable(RcComponentIdKey) { null } != null) add(node)
+        node.children.forEach(::walk)
+      }
+      scene.semanticsOwners.firstOrNull()?.unmergedRootSemanticsNode?.let(::walk)
+    }
+  } finally {
+    scene.close()
   }
 }

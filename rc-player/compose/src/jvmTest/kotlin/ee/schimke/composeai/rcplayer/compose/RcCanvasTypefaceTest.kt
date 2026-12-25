@@ -5,18 +5,17 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTextAnchored
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertTrue
 
-class RcCanvasTypefaceTest {
-  @Test
-  fun canvasTextAsksTheHostForItsDefaultFace() {
+val RcCanvasTypefaceTest by testSuite {
+  test("canvas text asks the host for its default face") {
     // `CoreText` resolves an unnamed family through the host's loader; canvas text went straight to
     // Compose's built-in face, so a host (or the conformance lane's Ahem) could restyle one kind of
     // text and not the other.

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
@@ -21,7 +22,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.referencesContinuousSystemVariable
 import ee.schimke.composeai.rcplayer.protocol.referencesMovingSystemVariable
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -35,30 +35,8 @@ import kotlin.test.assertTrue
  * completely empty frame that way (#4264) — track and arc alike — while every other player animated
  * it. So these assert the *values*, not merely that something was loaded.
  */
-class RcSystemVariableTest {
-
-  /** 2026-08-19T16:30:45.250, a Wednesday, in a zone two hours ahead of UTC. */
-  private val clock =
-    object : RcTimeSource {
-      override fun currentTimeMillis(): Long = EPOCH_MILLIS
-
-      override fun snapshot(epochMillis: Long) =
-        RcTimeSnapshot(
-          epochMillis = epochMillis,
-          year = 2026,
-          month = 8,
-          dayOfMonth = 19,
-          dayOfYear = 231,
-          hour = 16,
-          minute = 30,
-          second = 45,
-          isoDayOfWeek = 3,
-          offsetSeconds = 7_200,
-        )
-    }
-
-  @Test
-  fun everyTimeVariableAndroidXPublishesIsLoadedAtTheTopOfAFrame() {
+val RcSystemVariableTest by testSuite {
+  test("every time variable AndroidX publishes is loaded at the top of a frame") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
 
@@ -79,8 +57,7 @@ class RcSystemVariableTest {
     assertEquals(EPOCH_MILLIS / 1000, state.integer(RcSystemVariables.EPOCH_SECOND)?.toLong())
   }
 
-  @Test
-  fun theAnimationClockFollowsTheFrameTimeAndReportsNoDeltaOnTheFirstFrame() {
+  test("the animation clock follows the frame time and reports no delta on the first frame") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
 
@@ -94,8 +71,7 @@ class RcSystemVariableTest {
     assertEquals(0.25f, state.system(RcSystemVariables.ANIMATION_DELTA_TIME))
   }
 
-  @Test
-  fun anExpressionOverTheContinuousClockEvaluatesToANumberAndMovesBetweenFrames() {
+  test("an expression over the continuous clock evaluates to a number and moves between frames") {
     // `CONTINUOUS_SEC * 2` — the shape `remote-m3`'s indeterminate progress sweep is built from.
     val expression =
       RcFloatExpression(
@@ -127,8 +103,7 @@ class RcSystemVariableTest {
     )
   }
 
-  @Test
-  fun aDocumentsOwnDeclarationOutranksTheSystemVariableAtTheSameId() {
+  test("a documents own declaration outranks the system variable at the same id") {
     // No conforming writer reaches here — `RemoteComposeState.START_ID` is 42 and everything below
     // belongs to `RemoteContext` — but a hand-built document can, and its own constant standing is
     // less surprising than the clock silently replacing it.
@@ -146,8 +121,7 @@ class RcSystemVariableTest {
     assertEquals(1845.25f, state.system(RcSystemVariables.CONTINUOUS_SEC))
   }
 
-  @Test
-  fun namingASystemVariableDoesNotClaimIt() {
+  test("naming a system variable does not claim it") {
     // AndroidX's `NamedVariable` registers a name against an id and writes no value, so naming the
     // calendar fields — how `clock_digital_calendar` exposes them to its host — must leave the
     // player loading them. Counting the name as a claim drew every named field as 0.
@@ -170,8 +144,7 @@ class RcSystemVariableTest {
     assertEquals(RcSystemVariables.YEAR, state.namedVariable("cal_year")?.id)
   }
 
-  @Test
-  fun aHostOverrideOfANamedSystemVariableHoldsUntilCleared() {
+  test("a host override of a named system variable holds until cleared") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -192,8 +165,7 @@ class RcSystemVariableTest {
     assertEquals(2026f, state.system(RcSystemVariables.YEAR))
   }
 
-  @Test
-  fun aHostWriteToASystemIdClaimsItForGood() {
+  test("a host write to a system id claims it for good") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
 
@@ -205,8 +177,7 @@ class RcSystemVariableTest {
     assertEquals(1845.25f, state.system(RcSystemVariables.CONTINUOUS_SEC))
   }
 
-  @Test
-  fun aDocumentThatReadsOnlyWholeSecondsDoesNotNeedEveryFrame() {
+  test("a document that reads only whole seconds does not need every frame") {
     fun documentReading(id: Int) =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -226,8 +197,7 @@ class RcSystemVariableTest {
     )
   }
 
-  @Test
-  fun onlyWholeSecondsAskForATickEachSecond() {
+  test("only whole seconds ask for a tick each second") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
     state.beginFrame(timeSeconds = 0f, epochMillis = EPOCH_MILLIS)
@@ -253,8 +223,7 @@ class RcSystemVariableTest {
     }
   }
 
-  @Test
-  fun aClockIsReadWhenTheDocumentReadsIt() {
+  test("a clock is read when the document reads it") {
     // Loading the clock at the top of a frame is not reading it.
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
@@ -272,8 +241,7 @@ class RcSystemVariableTest {
     assertTrue(state.readsContinuousClock)
   }
 
-  @Test
-  fun aClockAnExpressionReadsIsReadWhenTheExpressionIsUsed() {
+  test("a clock an expression reads is read when the expression is used") {
     // A "live" badge's pulse over the clock, which the player evaluates each composition whether
     // or not the badge is shown. Only reading its value asks for frames.
     val pulse =
@@ -303,8 +271,7 @@ class RcSystemVariableTest {
     assertTrue(state.readsContinuousClock)
   }
 
-  @Test
-  fun aClockAnExpressionReadsIsReadWhenItsValueIsReadAsAnInteger() {
+  test("a clock an expression reads is read when its value is read as an integer") {
     // A component's visibility reads its id as an integer.
     val pulse =
       RcFloatExpression(
@@ -321,8 +288,7 @@ class RcSystemVariableTest {
     assertTrue(state.readsContinuousClock)
   }
 
-  @Test
-  fun aPathsCommandsAreNotReads() {
+  test("a paths commands are not reads") {
     // AndroidX marks path commands with NaN-boxed words: MOVE is 10 and LINE 11, the ids of
     // OFFSET_TO_UTC and WEEK_DAY, and CUBIC is 14, the touch position's Y. An icon is not a clock.
     fun command(id: Int) = RcFloatWord(PATH_COMMAND or id)
@@ -354,8 +320,7 @@ class RcSystemVariableTest {
     assertFalse(state.publishTouchPosition(1f, 2f), "an icon repainted on every pointer move")
   }
 
-  @Test
-  fun aDocumentThatReadsThePointerRepaintsWhenItMoves() {
+  test("a document that reads the pointer repaints when it moves") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
     state.beginFrame(timeSeconds = 0f, epochMillis = EPOCH_MILLIS)
@@ -364,8 +329,7 @@ class RcSystemVariableTest {
     assertTrue(state.publishTouchPosition(3f, 4f))
   }
 
-  @Test
-  fun aClaimedSystemIdIsNotAClock() {
+  test("a claimed system id is not a clock") {
     // A document that declares its own value at a reserved id reads its own value, not the clock.
     val state =
       RcPlayerState(
@@ -380,8 +344,7 @@ class RcSystemVariableTest {
     assertFalse(state.readsClock)
   }
 
-  @Test
-  fun anUnsetIdBelowFortyTwoIsItsOwnValue() {
+  test("an unset id below forty two is its own value") {
     // Creation code writes some enum constants as bare ids. 40 is below 42 and nothing writes it.
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
     assertEquals(40, state.integer(40))
@@ -397,8 +360,7 @@ class RcSystemVariableTest {
    * AndroidX `RemoteComposeState.updateFloat` mirrors it into the integers and the embedded player
    * resolves it (androidx/androidx@c73c596e9). It resolved 0 here.
    */
-  @Test
-  fun anIntegerExpressionOverTheClockReadsItTruncated() {
+  test("an integer expression over the clock reads it truncated") {
     // `TIME_IN_SEC % 60`: the seconds digit of a digital clock.
     val expression =
       RcIntegerExpression(
@@ -426,8 +388,7 @@ class RcSystemVariableTest {
     assertFalse(literal.referencesMovingSystemVariable())
   }
 
-  @Test
-  fun aDrawIdWithTheDereferenceBitIsReadThroughAnInteger() {
+  test("a draw id with the dereference bit is read through an integer") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), listOf(RcIntegerConstant(150, 77))))
     assertEquals(77, state.drawId(0x40000000 or 150))
@@ -435,8 +396,7 @@ class RcSystemVariableTest {
     assertEquals(150, state.drawId(150))
   }
 
-  @Test
-  fun aDocumentThatReadsAMovingClockAsksForContinuousFrames() {
+  test("a document that reads a moving clock asks for continuous frames") {
     fun documentReading(id: Int) =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -465,8 +425,7 @@ class RcSystemVariableTest {
     )
   }
 
-  @Test
-  fun aParticleSystemThatReadsTheClockAsksForFramesItCannotRequestItself() {
+  test("a particle system that reads the clock asks for frames it cannot request itself") {
     // The deadlock this covers is specific to `ParticlesCompare`. `RcParticleRuntime.forEach` asks
     // for the next frame while any particle is unfrozen, so a loop keeps itself alive whatever the
     // scan says. `compare` asks only when a comparison MATCHED — deliberately, because the
@@ -676,8 +635,7 @@ class RcSystemVariableTest {
     )
   }
 
-  @Test
-  fun theDensityBuiltInsAreLoadedAndDefaultToAnUnscaledHost() {
+  test("the density built ins are loaded and default to an unscaled host") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
 
@@ -694,8 +652,7 @@ class RcSystemVariableTest {
     assertEquals(14f * 1.3f * 2.2625f, state.system(RcSystemVariables.FONT_SIZE))
   }
 
-  @Test
-  fun theWindowIsTheDeclaredSizeInPixelsAtThePlayedDensity() {
+  test("the window is the declared size in pixels at the played density") {
     fun header(behavior: Int) =
       RcHeader(
         RcVersion(1, 0, 0),
@@ -729,16 +686,14 @@ class RcSystemVariableTest {
     assertEquals(216f, px.system(RcSystemVariables.WINDOW_WIDTH))
   }
 
-  @Test
-  fun theWindowSizeIsNotAClock() {
+  test("the window size is not a clock") {
     // A responsive document reads its window; that must not wake the player every second.
     assertFalse(RcSystemVariables.WINDOW_WIDTH in RcSystemVariables.CLOCK)
     assertFalse(RcSystemVariables.WINDOW_HEIGHT in RcSystemVariables.CLOCK)
     assertTrue(RcSystemVariables.WINDOW_WIDTH in RcSystemVariables.ALL)
   }
 
-  @Test
-  fun aDensityThatWouldPoisonADocumentIsIgnoredRatherThanStored() {
+  test("a density that would poison a document is ignored rather than stored") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
     state.setHostDensity(density = 3f, fontScale = 1.5f)
@@ -754,8 +709,7 @@ class RcSystemVariableTest {
     assertEquals(14f * 1.5f * 3f, state.system(RcSystemVariables.FONT_SIZE))
   }
 
-  @Test
-  fun eachHostDensityArgumentIsJudgedOnItsOwn() {
+  test("each host density argument is judged on its own") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()), timeSource = clock)
     state.setHostDensity(density = 3f, fontScale = 1.5f)
@@ -770,8 +724,7 @@ class RcSystemVariableTest {
     assertEquals(14f * 2f * 3f, state.system(RcSystemVariables.FONT_SIZE))
   }
 
-  @Test
-  fun aHostCaptureTextSizeResolvesToANumberInsteadOfNaN() {
+  test("a host capture text size resolves to a number instead of NaN") {
     // The shape a `RemoteDensity.Host` capture writes for a 15sp text: `([33] 14.0 / [27] / 15.0
     // *)`
     // — recover the host's font scale from the two built-ins, then apply it to the authored size.
@@ -805,14 +758,36 @@ class RcSystemVariableTest {
     assertFalse(size.isNaN(), "a deferred-density text size resolved to NaN")
     assertEquals(15f * 1.5f, size)
   }
-
-  private fun RcPlayerState.system(id: Int): Float = resolve(RcFloatWord(NAN_REFERENCE or id))
-
-  internal companion object {
-    const val EPOCH_MILLIS = 1_787_243_445_250L
-    const val PULSE = 100
-    const val SCALED = 101
-    const val NAN_REFERENCE = 0x7fc00000
-    const val PATH_COMMAND = 0xff800000.toInt()
-  }
 }
+
+internal const val EPOCH_MILLIS = 1_787_243_445_250L
+
+private const val PULSE = 100
+
+private const val SCALED = 101
+
+private const val NAN_REFERENCE = 0x7fc00000
+
+private const val PATH_COMMAND = 0xff800000.toInt()
+
+/** 2026-08-19T16:30:45.250, a Wednesday, in a zone two hours ahead of UTC. */
+private val clock =
+  object : RcTimeSource {
+    override fun currentTimeMillis(): Long = EPOCH_MILLIS
+
+    override fun snapshot(epochMillis: Long) =
+      RcTimeSnapshot(
+        epochMillis = epochMillis,
+        year = 2026,
+        month = 8,
+        dayOfMonth = 19,
+        dayOfYear = 231,
+        hour = 16,
+        minute = 30,
+        second = 45,
+        isoDayOfWeek = 3,
+        offsetSeconds = 7_200,
+      )
+  }
+
+private fun RcPlayerState.system(id: Int): Float = resolve(RcFloatWord(NAN_REFERENCE or id))

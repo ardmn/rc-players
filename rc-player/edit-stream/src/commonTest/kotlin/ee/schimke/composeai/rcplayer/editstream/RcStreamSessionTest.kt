@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.editstream
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Ack
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Changeset
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Companion.FEATURE_REMAP
@@ -20,7 +21,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,78 +34,8 @@ import kotlin.test.assertTrue
  * every way of falling out of step (lost state, a reconnect, a restarted creator, a lost message, a
  * bad replay, a slow player, a one-way channel) ends with the player holding the newest version.
  */
-class RcStreamSessionTest {
-  /** A settings screen: [rows] labelled rows, then a clock. Each row renumbers the ids after it. */
-  private fun screen(rows: Int, clock: String = "10:41"): ByteArray {
-    val operations = ArrayList<RcOperation>()
-    var id = 42
-    fun label(text: String, y: Float) {
-      operations += RcTextData(id, text)
-      operations +=
-        RcDrawText(id, 0, text.length, 0, text.length, RcFloatWord.literal(0f), word(y), false)
-      id++
-    }
-    for (row in 0 until rows) label("Row $row", 10f * row)
-    label(clock, 500f)
-    return RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 1, 0)), operations))
-  }
-
-  private fun word(value: Float) = RcFloatWord.literal(value)
-
-  /**
-   * A creator and a player joined by a channel that encodes and decodes every frame, as a socket
-   * would. [deliver] decides whether a downstream message gets through.
-   */
-  private inner class Session(
-    val source: RcStreamSource = RcStreamSource(RcStreamOptions(maxInFlight = 100)),
-    val player: RcStreamReceiver = RcStreamReceiver(),
-    oneWay: Boolean = false,
-    val autoAck: Boolean = true,
-    var deliver: (Downstream) -> Boolean = { true },
-  ) {
-    var sender = source.connect(oneWay)
-    val received = ArrayList<Downstream>()
-    val upstream = ArrayList<Upstream>()
-    val updates = ArrayList<RcStreamReceiver.Update>()
-
-    fun start() = toPlayer(sender.start())
-
-    fun publish(document: ByteArray) = toPlayer(source.publish(document)[sender].orEmpty())
-
-    fun reconnect() {
-      sender.close()
-      sender = source.connect(sender.oneWay)
-      start()
-    }
-
-    fun toPlayer(messages: List<Downstream>) {
-      for (message in messages) {
-        val frame = RcStreamMessage.decodeDownstream(message.encode())!!
-        assertEquals(message, frame)
-        received += frame
-        if (!deliver(frame)) continue
-        val update = player.receive(frame)
-        if (update.version != null) updates += update
-        val back = update.upstream + listOfNotNull(if (autoAck) player.ack(update) else null)
-        toCreator(back)
-      }
-    }
-
-    fun toCreator(messages: List<Upstream>) {
-      for (message in messages) {
-        val frame = RcStreamMessage.decodeUpstream(message.encode())!!
-        assertEquals(message, frame)
-        upstream += frame
-        toPlayer(sender.onUpstream(frame))
-      }
-    }
-
-    fun assertHolds(document: ByteArray) =
-      assertContentEquals(document, player.current?.bytes, "the player holds the newest version")
-  }
-
-  @Test
-  fun aPlayerFollowsEveryVersionByChangesets() {
+val RcStreamSessionTest by testSuite {
+  test("a player follows every version by changesets") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -118,7 +48,10 @@ class RcStreamSessionTest {
     assertIs<Start>(s.received[0])
     assertIs<Document>(s.received[1])
     assertTrue(s.received.drop(2).all { it is Changeset }, "${s.received}")
-    assertTrue(s.received.drop(2).all { (it as Changeset).changeset.size < 64 }, "${s.received}")
+    assertTrue(
+      s.received.drop(2).all { (it as Changeset).changeset.size < 64 },
+      "${s.received}",
+    )
     val hello = s.upstream.first()
     assertEquals(
       Hello(s.source.stream, held = 0L, features = FEATURE_REMAP),
@@ -127,8 +60,7 @@ class RcStreamSessionTest {
   }
 
   /** Every version after the first is a changeset, and says which groups it changed. */
-  @Test
-  fun eachChangesetSaysWhatItChanged() {
+  test("each changeset says what it changed") {
     val versions = listOf(screen(3, "10:42"), screen(4, "10:42"), screen(4, "10:43"), screen(2))
     val s = Session(RcStreamSource(RcStreamOptions(maxInFlight = 100)))
     s.publish(screen(3))
@@ -145,8 +77,7 @@ class RcStreamSessionTest {
     assertTrue(s.upstream.none { it is Resync }, "${s.upstream}")
   }
 
-  @Test
-  fun eachVersionSaysHowItContinuesTheOneBefore() {
+  test("each version says how it continues the one before") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -160,8 +91,7 @@ class RcStreamSessionTest {
     assertEquals(null, resent.remap, "a player that lost its version starts afresh")
   }
 
-  @Test
-  fun aPlayerThatCannotRemapGetsChangesetsThatMoveNoIds() {
+  test("a player that cannot remap gets changesets that move no ids") {
     val s = Session(player = RcStreamReceiver(features = 0))
     s.publish(screen(3))
     s.start()
@@ -179,8 +109,7 @@ class RcStreamSessionTest {
     )
   }
 
-  @Test
-  fun aReconnectContinuesFromTheVersionThePlayerHolds() {
+  test("a reconnect continues from the version the player holds") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -196,8 +125,7 @@ class RcStreamSessionTest {
     )
   }
 
-  @Test
-  fun aReconnectAfterTheVersionLeftTheRingGetsAWholeDocument() {
+  test("a reconnect after the version left the ring gets a whole document") {
     val s = Session(source = RcStreamSource(RcStreamOptions(ringSize = 2, maxInFlight = 100)))
     s.publish(screen(3))
     s.start()
@@ -209,8 +137,7 @@ class RcStreamSessionTest {
     assertIs<Document>(s.received.last())
   }
 
-  @Test
-  fun aPlayerAwayWhileManyVersionsWereMadeGetsOneChangesetToTheNewest() {
+  test("a player away while many versions were made gets one changeset to the newest") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -231,8 +158,7 @@ class RcStreamSessionTest {
     assertTrue(changeset.changeset.size < screen(3).size)
   }
 
-  @Test
-  fun aPlayerWhoseVersionNoLongerFitsTheHistoryGetsAWholeDocument() {
+  test("a player whose version no longer fits the history gets a whole document") {
     val budget = screen(3).size + 40 // The oldest version whole, and about one changeset.
     val s = Session(source = RcStreamSource(RcStreamOptions(historyBytes = budget)))
     s.publish(screen(3))
@@ -246,8 +172,7 @@ class RcStreamSessionTest {
     assertIs<Document>(s.received.last())
   }
 
-  @Test
-  fun forgettingTheHistorySendsAPlayerThatComesBackAWholeDocument() {
+  test("forgetting the history sends a player that comes back a whole document") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -260,8 +185,7 @@ class RcStreamSessionTest {
     assertIs<Document>(s.received.last())
   }
 
-  @Test
-  fun anOlderVersionStillKeptIsMadeWholeAgainToStartFrom() {
+  test("an older version still kept is made whole again to start from") {
     val source = RcStreamSource()
     val versions = (40..50).map { screen(3, "10:$it") }
     versions.forEach { source.publish(it) }
@@ -272,8 +196,7 @@ class RcStreamSessionTest {
     assertNull(source.version(RcWireIndex.of(screen(4)).contentHash64))
   }
 
-  @Test
-  fun whatChangedOverSeveralVersionsIsWhatChangedInAny() {
+  test("what changed over several versions is what changed in any") {
     val first = RcCapturedChanges(setOf(1, 2, 3), setOf(1))
     val second = RcCapturedChanges(setOf(1, 2), setOf(2), stableIds = false)
     val both = first.then(second)
@@ -283,8 +206,7 @@ class RcStreamSessionTest {
     assertTrue(!both.unchanged(1) && !both.unchanged(2) && !both.unchanged(3))
   }
 
-  @Test
-  fun aPlayerMovedToAnotherDocumentOfTheStreamContinuesWithAChangeset() {
+  test("a player moved to another document of the stream continues with a changeset") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -302,8 +224,7 @@ class RcStreamSessionTest {
     assertFailsWith<IllegalArgumentException> { RcStreamSource().adopt(s.sender) }
   }
 
-  @Test
-  fun aRestoredCreatorIsTheSameStreamAndSendsOnlyWhatChanged() {
+  test("a restored creator is the same stream and sends only what changed") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -329,8 +250,7 @@ class RcStreamSessionTest {
     assertEquals(0, resumed.received.count { it is Document }, "${resumed.received}")
   }
 
-  @Test
-  fun aSavedStreamThatIsNotWholeIsRefused() {
+  test("a saved stream that is not whole is refused") {
     val source = RcStreamSource()
     source.publish(screen(3))
     source.publish(screen(3, "10:42"))
@@ -345,8 +265,7 @@ class RcStreamSessionTest {
     assertEquals(0, RcStreamSource.restore(RcStreamSource().save()).keptVersions)
   }
 
-  @Test
-  fun closingEndsTheStreamForGoodForEveryPlayer() {
+  test("closing ends the stream for good for every player") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -368,8 +287,7 @@ class RcStreamSessionTest {
     assertEquals(listOf<Upstream>(Hello(s.source.stream, held = 0L)), update.upstream)
   }
 
-  @Test
-  fun aLostLastUpdateIsRecoveredBeforeEnd() {
+  test("a lost last update is recovered before end") {
     for (oneWay in listOf(false, true)) {
       val s = Session(oneWay = oneWay)
       s.publish(screen(3))
@@ -387,8 +305,7 @@ class RcStreamSessionTest {
     }
   }
 
-  @Test
-  fun anAcknowledgedFinalVersionNeedsOnlyEnd() {
+  test("an acknowledged final version needs only end") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -398,8 +315,7 @@ class RcStreamSessionTest {
     )
   }
 
-  @Test
-  fun aFailedRecoveryDeltaEscalatesToAWholeDocument() {
+  test("a failed recovery delta escalates to a whole document") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -424,8 +340,7 @@ class RcStreamSessionTest {
     s.assertHolds(screen(3, "10:43"))
   }
 
-  @Test
-  fun finishingDeliversTheFinalVersionBeforeEnd() {
+  test("finishing delivers the final version before end") {
     // A player that does not ack: two versions in flight, so the third waits.
     val s = Session(RcStreamSource(RcStreamOptions(maxInFlight = 2)), autoAck = false)
     s.publish(screen(3))
@@ -458,8 +373,7 @@ class RcStreamSessionTest {
     )
   }
 
-  @Test
-  fun aPlayerHoldingASnapshotFromElsewhereContinuesFromIt() {
+  test("a player holding a snapshot from elsewhere continues from it") {
     val source = RcStreamSource()
     source.publish(screen(3))
     source.publish(screen(3, "10:42"))
@@ -477,8 +391,7 @@ class RcStreamSessionTest {
     assertFailsWith<IllegalArgumentException> { player.hold(source.stream, byteArrayOf(1, 2)) }
   }
 
-  @Test
-  fun framesCarrySeveralMessagesInOneBody() {
+  test("frames carry several messages in one body") {
     val messages =
       listOf(Start(7L), Changeset(1, 2, 3, byteArrayOf(4, 5)), End(RcStreamMessage.END_DONE))
     assertEquals(messages, RcStreamMessage.decodeFrames(RcStreamMessage.encodeFrames(messages)))
@@ -489,8 +402,7 @@ class RcStreamSessionTest {
     }
   }
 
-  @Test
-  fun aRestartedCreatorIsANewStreamAndSendsAWholeDocument() {
+  test("a restarted creator is a new stream and sends a whole document") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -506,8 +418,9 @@ class RcStreamSessionTest {
     assertIs<Document>(restarted.received.last())
   }
 
-  @Test
-  fun aLostMessageIsAskedForOnceAndTheNextChangesetComesFromWhatThePlayerHolds() {
+  test(
+    "a lost message is asked for once and the next changeset comes from what the player holds",
+  ) {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -520,11 +433,13 @@ class RcStreamSessionTest {
     assertEquals(1, resyncs.size)
     assertEquals(RcStreamMessage.RESYNC_UNKNOWN_FROM, resyncs.single().reason)
     assertEquals(RcWireIndex.of(screen(3)).contentHash64, resyncs.single().held)
-    assertIs<Changeset>(s.received.last(), "the answer is a changeset from what the player holds")
+    assertIs<Changeset>(
+      s.received.last(),
+      "the answer is a changeset from what the player holds",
+    )
   }
 
-  @Test
-  fun aChangesetThatFailsToApplyIsAnsweredWithAWholeDocument() {
+  test("a changeset that fails to apply is answered with a whole document") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -551,8 +466,7 @@ class RcStreamSessionTest {
     assertIs<Document>(s.received.last())
   }
 
-  @Test
-  fun aPlayerThatLostItsVersionGetsAWholeOne() {
+  test("a player that lost its version gets a whole one") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -566,8 +480,7 @@ class RcStreamSessionTest {
     assertIs<Document>(s.received.last())
   }
 
-  @Test
-  fun aSlowPlayerGetsOneEditListFromWhatItAcknowledgedToTheNewest() {
+  test("a slow player gets one edit list from what it acknowledged to the newest") {
     val s = Session(source = RcStreamSource(RcStreamOptions(maxInFlight = 2)), autoAck = false)
     s.publish(screen(3))
     s.start()
@@ -586,8 +499,7 @@ class RcStreamSessionTest {
     assertEquals(RcWireIndex.of(screen(3, "10:42")).contentHash64, last.from)
   }
 
-  @Test
-  fun aOneWayStreamSendsKeyframesAndNeedsNothingBack() {
+  test("a one way stream sends keyframes and needs nothing back") {
     val s =
       Session(
         source = RcStreamSource(RcStreamOptions(keyframeEvery = 3)),
@@ -602,8 +514,7 @@ class RcStreamSessionTest {
     assertEquals("DEEDEEDE", kinds)
   }
 
-  @Test
-  fun playersOnTheSameVersionShareOneDerivation() {
+  test("players on the same version share one derivation") {
     val source = RcStreamSource(RcStreamOptions(maxInFlight = 100))
     val a = Session(source = source)
     val b = Session(source = source)
@@ -615,8 +526,7 @@ class RcStreamSessionTest {
     assertSame(changesets[0], changesets[1])
   }
 
-  @Test
-  fun everyMessageSurvivesItsEncodingAndUnknownOnesAreSkipped() {
+  test("every message survives its encoding and unknown ones are skipped") {
     val messages =
       listOf(
         RcStreamMessage.Start(-5L, oneWay = true),
@@ -633,7 +543,10 @@ class RcStreamSessionTest {
         Event(RcStreamEvent.HostNamedAction("n", RcStreamValue.IntegerValue(-3))),
         Event(RcStreamEvent.HostNamedAction("t", RcStreamValue.TextValue("héllo"))),
         Event(
-          RcStreamEvent.HostNamedAction("l", RcStreamValue.FloatListValue(floatArrayOf(1f, 2f))),
+          RcStreamEvent.HostNamedAction(
+            "l",
+            RcStreamValue.FloatListValue(floatArrayOf(1f, 2f)),
+          ),
         ),
         Event(RcStreamEvent.HostNamedAction("x", RcStreamValue.None)),
       )
@@ -646,15 +559,14 @@ class RcStreamSessionTest {
     }
   }
 
-  @Test
-  fun aCountPastTheFrameIsRefusedBeforeItSizesAnAllocation() {
-    // A named action whose float list claims 2^61 + 2^30 items: times four, the size overflowed.
+  test("a count past the frame is refused before it sizes an allocation") {
+    // A named action whose float list claims 2^61 + 2^30 items: times four, the size
+    // overflowed.
     val frame = "45030004808080808480808020".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     assertFailsWith<IllegalArgumentException> { RcStreamMessage.decode(frame) }
   }
 
-  @Test
-  fun aDocumentWithoutAHeaderIsRefusedAndTheVersionHeldKept() {
+  test("a document without a header is refused and the version held kept") {
     val s = Session()
     s.publish(screen(3))
     s.start()
@@ -678,4 +590,77 @@ class RcStreamSessionTest {
     )
     s.assertHolds(screen(3))
   }
+}
+
+/** A settings screen: [rows] labelled rows, then a clock. Each row renumbers the ids after it. */
+private fun screen(rows: Int, clock: String = "10:41"): ByteArray {
+  val operations = ArrayList<RcOperation>()
+  var id = 42
+  fun label(text: String, y: Float) {
+    operations += RcTextData(id, text)
+    operations +=
+      RcDrawText(id, 0, text.length, 0, text.length, RcFloatWord.literal(0f), word(y), false)
+    id++
+  }
+  for (row in 0 until rows) label("Row $row", 10f * row)
+  label(clock, 500f)
+  return RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 1, 0)), operations))
+}
+
+private fun word(value: Float) = RcFloatWord.literal(value)
+
+/**
+ * A creator and a player joined by a channel that encodes and decodes every frame, as a socket
+ * would. [deliver] decides whether a downstream message gets through.
+ */
+private class Session(
+  val source: RcStreamSource = RcStreamSource(RcStreamOptions(maxInFlight = 100)),
+  val player: RcStreamReceiver = RcStreamReceiver(),
+  oneWay: Boolean = false,
+  val autoAck: Boolean = true,
+  var deliver: (Downstream) -> Boolean = { true },
+) {
+  var sender = source.connect(oneWay)
+  val received = ArrayList<Downstream>()
+  val upstream = ArrayList<Upstream>()
+  val updates = ArrayList<RcStreamReceiver.Update>()
+
+  fun start() = toPlayer(sender.start())
+
+  fun publish(document: ByteArray) = toPlayer(source.publish(document)[sender].orEmpty())
+
+  fun reconnect() {
+    sender.close()
+    sender = source.connect(sender.oneWay)
+    start()
+  }
+
+  fun toPlayer(messages: List<Downstream>) {
+    for (message in messages) {
+      val frame = RcStreamMessage.decodeDownstream(message.encode())!!
+      assertEquals(message, frame)
+      received += frame
+      if (!deliver(frame)) continue
+      val update = player.receive(frame)
+      if (update.version != null) updates += update
+      val back = update.upstream + listOfNotNull(if (autoAck) player.ack(update) else null)
+      toCreator(back)
+    }
+  }
+
+  fun toCreator(messages: List<Upstream>) {
+    for (message in messages) {
+      val frame = RcStreamMessage.decodeUpstream(message.encode())!!
+      assertEquals(message, frame)
+      upstream += frame
+      toPlayer(sender.onUpstream(frame))
+    }
+  }
+
+  fun assertHolds(document: ByteArray) =
+    assertContentEquals(
+      document,
+      player.current?.bytes,
+      "the player holds the newest version",
+    )
 }

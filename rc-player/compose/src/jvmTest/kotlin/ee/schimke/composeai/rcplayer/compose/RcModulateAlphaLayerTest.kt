@@ -3,10 +3,10 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -19,16 +19,13 @@ import kotlin.test.assertTrue
  * these apart where the offset's layer makes no visible difference (an alpha of 1, an offset before
  * a layer that is itself a child layer), so they are pinned here.
  */
-class RcModulateAlphaLayerTest {
-
-  @Test
-  fun anUnboundLayerFadesNothing() {
+val RcModulateAlphaLayerTest by testSuite {
+  test("an unbound layer fades nothing") {
     assertFalse(RcModulateAlphaLayer(modulateAlpha(), enclosing = null).childLayersMissAlpha)
   }
 
   /** At an alpha of 1 there is nothing to miss, so an offset keeps its layer. */
-  @Test
-  fun onlyAnAlphaBelowOneWithoutABlurIsMissed() {
+  test("only an alpha below one without a blur is missed") {
     val layer = RcModulateAlphaLayer(modulateAlpha(), enclosing = null)
     layer.bind(alpha = { 1f }, blurX = { 0f }, blurY = { 0f })
     assertFalse(layer.childLayersMissAlpha, "alpha 1")
@@ -46,15 +43,13 @@ class RcModulateAlphaLayerTest {
    * `RenderLayoutNode` keeps a holder across a new document whose layer is equal to the last one's
    * (`remember` compares keys with `==`), so the component's chain has to find it by the same rule.
    */
-  @Test
-  fun anEqualButNewLayerFindsItsHolder() {
+  test("an equal but new layer finds its holder") {
     val holder = RcModulateAlphaLayer(modulateAlpha(), enclosing = null)
     assertSame(holder, holder.ownedBy(modulateAlpha()))
     assertSame(holder, holder.drawnIntoOffset(modulateAlpha(), afterLayer = true))
   }
 
-  @Test
-  fun anOffsetIsDrawnIntoTheLayerItsPositionInTheChainPutsItIn() {
+  test("an offset is drawn into the layer its position in the chain puts it in") {
     val outer = RcModulateAlphaLayer(modulateAlpha(0.25f), enclosing = null)
     val own = RcModulateAlphaLayer(modulateAlpha(), enclosing = outer)
     // Before the component's own layer, an offset is drawn into the enclosing one, after it into
@@ -73,8 +68,7 @@ class RcModulateAlphaLayerTest {
    * A new reader (a new document's eased values) re-places the offsets that read the layer, even
    * one whose component skipped recomposition.
    */
-  @Test
-  fun bindingNewReadersInvalidatesThePlacementThatReadTheOldOnes() {
+  test("binding new readers invalidates the placement that read the old ones") {
     val layer = RcModulateAlphaLayer(modulateAlpha(), enclosing = null)
     layer.bind(alpha = { 1f }, blurX = { 0f }, blurY = { 0f })
     val invalidations = observe { layer.childLayersMissAlpha }
@@ -88,8 +82,7 @@ class RcModulateAlphaLayerTest {
    * A clock-driven alpha changes every frame; the offsets under it are placed again only when the
    * decision flips, not on each frame.
    */
-  @Test
-  fun anAlphaThatMovesBelowOneDoesNotReplaceEachFrame() {
+  test("an alpha that moves below one does not replace each frame") {
     val alpha = mutableFloatStateOf(0.5f)
     val layer = RcModulateAlphaLayer(modulateAlpha(), enclosing = null)
     layer.bind(alpha = { alpha.floatValue }, blurX = { 0f }, blurY = { 0f })
@@ -103,36 +96,36 @@ class RcModulateAlphaLayerTest {
     Snapshot.sendApplyNotifications()
     assertEquals(1, invalidations(), "the decision flipped")
   }
-
-  /**
-   * Reads [block] as placement does, through a [SnapshotStateObserver], and returns how many times
-   * it has been invalidated since.
-   */
-  private fun observe(block: () -> Unit): () -> Int {
-    var count = 0
-    val observer = SnapshotStateObserver { it() }
-    observer.start()
-    val scope = Any()
-    lateinit var onChanged: (Any) -> Unit
-    onChanged = {
-      count++
-      observer.observeReads(scope, onChanged, block)
-    }
-    observer.observeReads(scope, onChanged, block)
-    return { count }
-  }
-
-  private fun modulateAlpha(alpha: Float = 0.5f) =
-    RcGraphicsLayerModifier(
-      listOf(
-        RcGraphicsLayerAttribute.FloatValue(
-          RcGraphicsLayerModifier.ALPHA,
-          RcFloatWord.literal(alpha),
-        ),
-        RcGraphicsLayerAttribute.IntValue(
-          RcGraphicsLayerModifier.COMPOSITING_STRATEGY,
-          RcGraphicsLayerModifier.COMPOSITING_STRATEGY_MODULATE_ALPHA,
-        ),
-      ),
-    )
 }
+
+/**
+ * Reads [block] as placement does, through a [SnapshotStateObserver], and returns how many times it
+ * has been invalidated since.
+ */
+private fun observe(block: () -> Unit): () -> Int {
+  var count = 0
+  val observer = SnapshotStateObserver { it() }
+  observer.start()
+  val scope = Any()
+  lateinit var onChanged: (Any) -> Unit
+  onChanged = {
+    count++
+    observer.observeReads(scope, onChanged, block)
+  }
+  observer.observeReads(scope, onChanged, block)
+  return { count }
+}
+
+private fun modulateAlpha(alpha: Float = 0.5f) =
+  RcGraphicsLayerModifier(
+    listOf(
+      RcGraphicsLayerAttribute.FloatValue(
+        RcGraphicsLayerModifier.ALPHA,
+        RcFloatWord.literal(alpha),
+      ),
+      RcGraphicsLayerAttribute.IntValue(
+        RcGraphicsLayerModifier.COMPOSITING_STRATEGY,
+        RcGraphicsLayerModifier.COMPOSITING_STRATEGY_MODULATE_ALPHA,
+      ),
+    ),
+  )

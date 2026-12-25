@@ -5,14 +5,14 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.*
 import ee.schimke.composeai.rcplayer.runtime.RcInputDrafts
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-class RcInputComponentsTest {
-  @Test
-  fun typingSurvivesLiveDocumentReplacementAndSubmitsOnce() =
+val RcInputComponentsTest by testSuite {
+  test("typing survives live document replacement and submits once") {
     runSkikoComposeUiTest(size = Size(360f, 240f), density = Density(1f)) {
       val drafts = RcInputDrafts()
       val document =
@@ -55,9 +55,35 @@ class RcInputComponentsTest {
       onNode(hasSetTextAction()).performImeAction()
       runOnIdle { assertEquals(listOf(mapOf("message" to "Hello 🏡")), submissions) }
     }
+  }
 
-  @Test
-  fun submitOmitsRemovedFieldsButRetainsRemainingDrafts() =
+  for (density in listOf(2.625f, 4f)) {
+    for ((control, matcher) in
+      listOf(
+        "choice" to hasContentDescription("Room"),
+        "text field" to hasSetTextAction(),
+        "Send button" to hasText("Send"),
+      )) {
+      test("a message form's $control has its full height at density $density") {
+        // A field that is too short squeezes its controls, so compare with density 1.
+        assertEquals(
+          messageFormControlHeight(matcher, 1f),
+          messageFormControlHeight(matcher, density),
+          1f,
+        )
+      }
+    }
+
+    test("a message form can be sent at density $density") {
+      val submissions = mutableListOf<String>()
+      messageFormTest(density, onSubmit = { submissions += it }) {
+        onNodeWithText("Send").performClick()
+        runOnIdle { assertEquals(listOf("send"), submissions) }
+      }
+    }
+  }
+
+  test("submit omits removed fields but retains remaining drafts") {
     runSkikoComposeUiTest(size = Size(360f, 360f), density = Density(1f)) {
       val drafts = RcInputDrafts()
       val document =
@@ -97,9 +123,9 @@ class RcInputComponentsTest {
         assertEquals(listOf(mapOf("room" to "Living room", "message" to "Keep me")), submissions)
       }
     }
+  }
 
-  @Test
-  fun readOnlyHostShowsAlternativeAndNeverAcceptsInput() =
+  test("read only host shows alternative and never accepts input") {
     runSkikoComposeUiTest(size = Size(360f, 240f), density = Density(1f)) {
       val registry =
         rcInputComponents(RcInputDrafts(), onSubmit = { _, _ -> fail("Read-only submit") })
@@ -115,9 +141,9 @@ class RcInputComponentsTest {
       onNodeWithText("Open in app to edit").assertExists()
       onNodeWithText("Send").assertDoesNotExist()
     }
+  }
 
-  @Test
-  fun choiceUsesOnlyDeclaredOptions() =
+  test("choice uses only declared options") {
     runSkikoComposeUiTest(size = Size(360f, 240f), density = Density(1f)) {
       val drafts = RcInputDrafts()
       setContent {
@@ -135,9 +161,9 @@ class RcInputComponentsTest {
       onNodeWithText("Living room").performClick()
       runOnIdle { assertEquals("Living room", drafts.snapshot()["room"]) }
     }
+  }
 
-  @Test
-  fun expandedControlsReturnStringsAndRejectInvalidNumericSubmit() =
+  test("expanded controls return strings and reject invalid numeric submit") {
     runSkikoComposeUiTest(size = Size(360f, 440f), density = Density(1f)) {
       val drafts = RcInputDrafts()
       val submissions = mutableListOf<Map<String, String>>()
@@ -177,9 +203,9 @@ class RcInputComponentsTest {
         )
       }
     }
+  }
 
-  @Test
-  fun disabledControlAndReadOnlyExpandedControlsStayNonInteractive() =
+  test("disabled control and read only expanded controls stay non interactive") {
     runSkikoComposeUiTest(size = Size(360f, 440f), density = Density(1f)) {
       setContent {
         RcComposePlayer(
@@ -197,9 +223,9 @@ class RcInputComponentsTest {
       onAllNodes(hasClickAction()).assertCountEquals(0)
       onAllNodesWithText("Open in app to edit").assertCountEquals(3)
     }
+  }
 
-  @Test
-  fun disabledFieldsAreExcludedAndActionCaptionsAreAuthored() =
+  test("disabled fields are excluded and action captions are authored") {
     runSkikoComposeUiTest(size = Size(360f, 280f), density = Density(1f)) {
       val submissions = mutableListOf<Map<String, String>>()
       val registry =
@@ -224,9 +250,9 @@ class RcInputComponentsTest {
       onNodeWithText("Apply").performClick()
       runOnIdle { assertEquals(listOf(mapOf("message" to "hello")), submissions) }
     }
+  }
 
-  @Test
-  fun opcodeSupportAloneDoesNotAdvertiseInputCapability() {
+  test("opcode support alone does not advertise input capability") {
     val document = rcInputDocument(listOf(RcInputField("message", "Message")))
     assertFalse(document.composeSupportReport().fullyRenderable)
     val registry = rcInputComponents(RcInputDrafts(), editable = false)
@@ -235,3 +261,49 @@ class RcInputComponentsTest {
     )
   }
 }
+
+/** The drawn height, in dp, of the message form's control that [matcher] finds. */
+@OptIn(ExperimentalTestApi::class)
+private fun messageFormControlHeight(matcher: SemanticsMatcher, density: Float): Float {
+  var height = 0f
+  messageFormTest(density) {
+    height = onNode(matcher).fetchSemanticsNode().boundsInRoot.height / density
+  }
+  return height
+}
+
+/** Runs [block] on a message form, a choice and a multiline message, on a 392 x 400 dp screen. */
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+private fun messageFormTest(
+  density: Float,
+  onSubmit: (String) -> Unit = {},
+  block: suspend SkikoComposeUiTest.() -> Unit,
+) =
+  runSkikoComposeUiTest(
+    size = Size(392f * density, 400f * density),
+    density = Density(density),
+  ) {
+    setContent {
+      RcComposePlayer(
+        rcInputDocument(
+          listOf(
+            RcInputField("room", "Room", "Kitchen", listOf("Kitchen", "Living room")),
+            RcInputField(
+              "message",
+              "Message",
+              "Dinner is ready\nCome down",
+              multiline = true,
+              submit = "send",
+            ),
+          ),
+        ),
+        customComponents =
+          rcInputComponents(
+            RcInputDrafts(),
+            editable = true,
+            onSubmit = { action, _ -> onSubmit(action) },
+          ),
+      )
+    }
+    block()
+  }

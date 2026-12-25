@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -26,7 +27,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireException
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.threed.engine.RcPrimitive3D
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
@@ -43,15 +43,13 @@ import org.jetbrains.skia.Image
  * document paints nothing but the shape, so a host surface keeps alpha and composites it over a
  * room; and a host camera moves the view without re-sending the document.
  */
-class Rc3DRenderTest {
-  @Test
-  fun withoutTheExtensionADocumentFailsToDecodeAsOnAndroidX() {
+val Rc3DRenderTest by testSuite {
+  test("without the extension a document fails to decode as on AndroidX") {
     val bytes = Rc3DDocuments.litCube(Rc3D.MODE_SOFTWARE_SMOOTH).encode()
     assertFailsWith<RcWireException> { RcDocumentCodec.decode(bytes) }
   }
 
-  @Test
-  fun everyOperationRoundTripsThroughTheWire() {
+  test("every operation round trips through the wire") {
     val document = Rc3DDocuments.everyOperation().build()
     val extensions = Rc3DExtension.wireExtensions
     val bytes = RcDocumentCodec.encode(document, extensions)
@@ -64,8 +62,7 @@ class Rc3DRenderTest {
     assertTrue(bytes.contentEquals(RcDocumentCodec.encode(decoded, extensions)))
   }
 
-  @Test
-  fun softwareCubePaintsOnlyTheCube() {
+  test("software cube paints only the cube") {
     val pixels =
       render(
         Rc3DDocuments.litCube(Rc3D.MODE_SOFTWARE_SMOOTH).encode(),
@@ -74,8 +71,7 @@ class Rc3DRenderTest {
     assertTransparentCornersAndOpaqueCentre(pixels)
   }
 
-  @Test
-  fun gpuCubeCoversTheSamePixelsAsTheSoftwareCube() {
+  test("gpu cube covers the same pixels as the software cube") {
     val software =
       render(
         Rc3DDocuments.litCube(Rc3D.MODE_SOFTWARE_SMOOTH).encode(),
@@ -94,8 +90,7 @@ class Rc3DRenderTest {
     )
   }
 
-  @Test
-  fun forcingSoftwareOverridesAnAcceleratedMode() {
+  test("forcing software overrides an accelerated mode") {
     val doc = Rc3DDocuments.litCube(Rc3D.MODE_CANVAS_SMOOTH).encode()
     val forced = render(doc, Rc3DOptions(renderer = Rc3DRenderer.Software))
     val software =
@@ -106,15 +101,13 @@ class Rc3DRenderTest {
     assertTrue(forced.contentEquals(software))
   }
 
-  @Test
-  fun autoDrawsALoneConvexSoftwareMeshOnTheGpu() {
+  test("auto draws a lone convex software mesh on the gpu") {
     val bytes = Rc3DDocuments.litCube(Rc3D.MODE_SOFTWARE_SMOOTH).encode()
     val gpu = render(bytes, Rc3DOptions(renderer = Rc3DRenderer.Gpu))
     assertTrue(render(bytes).contentEquals(gpu), "a lone cube needs no depth buffer")
   }
 
-  @Test
-  fun autoKeepsATranslucentSoftwareMeshOnTheSoftwareRasterizer() {
+  test("auto keeps a translucent software mesh on the software rasterizer") {
     val translucent =
       Rc3DDocumentBuilder(SIZE, SIZE)
         .apply {
@@ -141,8 +134,7 @@ class Rc3DRenderTest {
     assertTrue(render(translucent).contentEquals(software))
   }
 
-  @Test
-  fun autoKeepsATexturedSoftwareMeshOnTheSoftwareRasterizer() {
+  test("auto keeps a textured software mesh on the software rasterizer") {
     // The software rasterizer maps a texture perspective-correct and the vertex path does not, so
     // a textured software-mode draw stays there even when it is a lone convex mesh.
     val image = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB)
@@ -194,8 +186,7 @@ class Rc3DRenderTest {
     assertTrue(render(textured).contentEquals(software))
   }
 
-  @Test
-  fun autoKeepsTheSoftwareRasterizerWhereDepthMatters() {
+  test("auto keeps the software rasterizer where depth matters") {
     // A torus is not convex: its front faces overlap, and only the depth buffer orders them.
     val torus =
       Rc3DDocumentBuilder(SIZE, SIZE)
@@ -235,8 +226,7 @@ class Rc3DRenderTest {
     )
   }
 
-  @Test
-  fun aHostCameraMovesTheViewWithoutReSendingTheDocument() {
+  test("a host camera moves the view without re sending the document") {
     val bytes = Rc3DDocuments.hostCameraCube().encode()
     val front = Rc3DHostCamera(eye = floatArrayOf(0f, 0f, 4f))
     val side = Rc3DHostCamera(eye = floatArrayOf(2.5f, 1.5f, 2.5f))
@@ -248,8 +238,7 @@ class Rc3DRenderTest {
     assertTransparentCornersAndOpaqueCentre(fromSide)
   }
 
-  @Test
-  fun aSceneListenerCanTakeOverDrawing() {
+  test("a scene listener can take over drawing") {
     val draws = mutableListOf<Rc3DMeshDraw>()
     val pixels =
       render(
@@ -264,8 +253,7 @@ class Rc3DRenderTest {
     assertNotEquals(1f, draw.model[0])
   }
 
-  @Test
-  fun aSceneListenerGetsWholeFramesWithStableKeysAndMeshVersions() {
+  test("a scene listener gets whole frames with stable keys and mesh versions") {
     val frames = mutableListOf<Rc3DFrame>()
     val listener =
       object : Rc3DSceneListener {
@@ -298,8 +286,7 @@ class Rc3DRenderTest {
     assertTrue(versions.distinct().size >= times.size, "a new version per time: $versions")
   }
 
-  @Test
-  fun aDrawTheListenerKeepsIsDrawnByThePlayerAnyway() {
+  test("a draw the listener keeps is drawn by the player anyway") {
     // drawInPlayer = false hands every mesh to the listener; one it cannot take over comes back.
     val keepAll =
       object : Rc3DSceneListener {
@@ -312,8 +299,7 @@ class Rc3DRenderTest {
     assertTrue(kept.contentEquals(render(bytes)), "drawn exactly as the player draws it")
   }
 
-  @Test
-  fun parametricAndExpressionMeshesRender() {
+  test("parametric and expression meshes render") {
     for (document in listOf(Rc3DDocuments.torus(), Rc3DDocuments.heightField())) {
       val pixels = render(document.encode())
       assertTrue(pixels.count { (it ushr 24) == 255 } > SIZE * SIZE / 10)
@@ -321,16 +307,14 @@ class Rc3DRenderTest {
     }
   }
 
-  @Test
-  fun aClockDrivenRotationRedrawsEveryFrame() {
+  test("a clock driven rotation redraws every frame") {
     val bytes = Rc3DDocuments.spinningCube().encode()
     val frames = renderFrames(bytes, listOf(0L, 250_000_000L, 500_000_000L))
     assertNotEquals(frames[0].toList(), frames[1].toList())
     assertNotEquals(frames[1].toList(), frames[2].toList())
   }
 
-  @Test
-  fun aCompositeUploadClearsWhereTheLastMeshWas() {
+  test("a composite upload clears where the last mesh was") {
     // Each composite uploads only its mesh's rectangle, so a reused bitmap must also clear the
     // rectangle it showed last time; outside both, the engine's buffer is transparent anyway.
     val w = 8
@@ -349,8 +333,7 @@ class Rc3DRenderTest {
     assertEquals(0xFF00FF00.toInt(), shown[6 * w + 6], "the second shows")
   }
 
-  @Test
-  fun aLaterSoftwareMeshDoesNotRepaintAnEarlierOneOver2D() {
+  test("a later software mesh does not repaint an earlier one over2 d") {
     // Mesh A at the centre, an opaque 2D square over it, then mesh B off to one side. B's
     // composite must not carry A's pixels back over the square.
     val pixels = render(Rc3DDocuments.meshLabelMesh().encode())
@@ -358,8 +341,7 @@ class Rc3DRenderTest {
     assertTrue(pixels[SIZE / 2 * SIZE + SIZE - 12] ushr 24 == 255, "mesh B was drawn")
   }
 
-  @Test
-  fun aSurfaceReadsTheDocumentsArraysAndRebuildsWhenOneChanges() {
+  test("a surface reads the documents arrays and rebuilds when one changes") {
     // The height field's height is `heights[0]`: a plane that moves with the host's array.
     val bytes = Rc3DDocuments.arrayHeightField().encode()
     fun heights(h: Float) = mapOf("USER:heights" to RcNamedValue.FloatArrayValue(listOf(h)))
@@ -369,8 +351,7 @@ class Rc3DRenderTest {
     assertNotEquals(low.toList(), high.toList())
   }
 
-  @Test
-  fun aVectorExpressionDrivesTheLight() {
+  test("a vector expression drives the light") {
     // The light direction is normalize(vec3(namedX, -1, -1)): moving the named value moves the
     // shading, which only happens if the vector program kept its opcodes and wrote its outputs.
     val bytes = Rc3DDocuments.vectorLitCube().encode()
@@ -379,32 +360,33 @@ class Rc3DRenderTest {
     assertNotEquals(left.toList(), right.toList())
   }
 
-  @Test
-  fun aScaledDocumentScalesItsMeshesWithIts2D() {
+  testSuite("a scaled document scales its meshes with its 2D") {
+
     // A document scaled to fit a player twice its size: the mesh must cover twice the area, not
     // be projected across the canvas and then scaled again by the root transform.
     for (mode in listOf(Rc3D.MODE_SOFTWARE_SMOOTH, Rc3D.MODE_CANVAS_SMOOTH)) {
-      val small = opaqueBounds(render(Rc3DDocuments.litCube(mode).encode()), SIZE)
-      val big =
-        opaqueBounds(
-          render(
-            Rc3DDocuments.litCube(mode, scaleFit = true).encode(),
-            size = SIZE * 2,
-            fill = true,
-          ),
-          SIZE * 2,
-        )
-      for (i in 0 until 4) {
-        assertTrue(
-          abs(big[i] - small[i] * 2) <= 3,
-          "mode $mode: ${big.toList()} vs ${small.toList()}",
-        )
+      test("mode $mode") {
+        val small = opaqueBounds(render(Rc3DDocuments.litCube(mode).encode()), SIZE)
+        val big =
+          opaqueBounds(
+            render(
+              Rc3DDocuments.litCube(mode, scaleFit = true).encode(),
+              size = SIZE * 2,
+              fill = true,
+            ),
+            SIZE * 2,
+          )
+        for (i in 0 until 4) {
+          assertTrue(
+            abs(big[i] - small[i] * 2) <= 3,
+            "mode $mode: ${big.toList()} vs ${small.toList()}",
+          )
+        }
       }
     }
   }
 
-  @Test
-  fun aScaledSoftwareMeshIsRasterizedAtTheCanvasResolution() {
+  test("a scaled software mesh is rasterized at the canvas resolution") {
     // Scaled up 2x, the software buffer is the canvas's pixels, not the document's units: the
     // result matches the same scene authored at the larger size, not an upscaled blur of it.
     val software = Rc3DOptions(renderer = Rc3DRenderer.Software)
@@ -425,8 +407,7 @@ class Rc3DRenderTest {
     assertTrue(differ == 0, "$differ pixels differ")
   }
 
-  @Test
-  fun aScaledDocumentDrawingIntoABitmapUsesTheBitmapsSize() {
+  test("a scaled document drawing into a bitmap uses the bitmaps size") {
     // DRAW_TO_BITMAP targets a canvas of the bitmap's own pixels, with no root scale: the 3D
     // there fills the bitmap, and the bitmap is then drawn scaled like any 2D.
     val half = SIZE / 2
@@ -491,96 +472,93 @@ class Rc3DRenderTest {
       assertTrue(abs(expected[i] - actual[i]) <= 3, "${actual.toList()} vs ${expected.toList()}")
     }
   }
+}
 
-  /** Left, top, right and bottom of the pixels with any alpha. */
-  private fun opaqueBounds(pixels: IntArray, size: Int): IntArray {
-    var l = size
-    var t = size
-    var r = -1
-    var b = -1
-    for (i in pixels.indices) {
-      if (pixels[i] ushr 24 == 0) continue
-      val x = i % size
-      val y = i / size
-      l = minOf(l, x)
-      t = minOf(t, y)
-      r = maxOf(r, x)
-      b = maxOf(b, y)
-    }
-    return intArrayOf(l, t, r, b)
-  }
+internal const val SIZE = 128
 
-  private fun assertTransparentCornersAndOpaqueCentre(pixels: IntArray) {
-    for (index in listOf(0, SIZE - 1, SIZE * (SIZE - 1), SIZE * SIZE - 1)) {
-      assertEquals(0, pixels[index] ushr 24, "corner $index is transparent")
-    }
-    assertEquals(255, pixels[SIZE / 2 * SIZE + SIZE / 2] ushr 24, "the centre is opaque")
-  }
+/** About one 60 Hz frame. */
+private const val ONE_FRAME_NANOS = 16_000_000L
 
-  internal companion object {
-    const val SIZE = 128
+internal fun render(
+  bytes: ByteArray,
+  options: Rc3DOptions = Rc3DOptions(),
+  namedValues: Map<String, RcNamedValue> = emptyMap(),
+  size: Int = SIZE,
+  fill: Boolean = false,
+): IntArray = renderFrames(bytes, listOf(0L), options, namedValues, size, fill).single()
 
-    /** About one 60 Hz frame. */
-    private const val ONE_FRAME_NANOS = 16_000_000L
-
-    fun render(
-      bytes: ByteArray,
-      options: Rc3DOptions = Rc3DOptions(),
-      namedValues: Map<String, RcNamedValue> = emptyMap(),
-      size: Int = SIZE,
-      fill: Boolean = false,
-    ): IntArray = renderFrames(bytes, listOf(0L), options, namedValues, size, fill).single()
-
-    @OptIn(ExperimentalComposeUiApi::class)
-    fun renderFrames(
-      bytes: ByteArray,
-      nanos: List<Long>,
-      options: Rc3DOptions = Rc3DOptions(),
-      namedValues: Map<String, RcNamedValue> = emptyMap(),
-      size: Int = SIZE,
-      /** Fill the scene rather than take the document's own size. */
-      fill: Boolean = false,
-    ): List<IntArray> {
-      val extensions = RcPlayerExtensions(Rc3DExtension(options))
-      val values = mutableStateMapOf<String, RcNamedValue>().apply { putAll(namedValues) }
-      // The documents move on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
-      // the same millisecond are identical, so the clock here follows the frame time.
-      val clock = FrameLockedWallClock()
-      val scene =
-        ImageComposeScene(width = size, height = size, density = Density(1f)) {
-          CompositionLocalProvider(
-            LocalRcPlayerExtensions provides extensions,
-            LocalRcTimeSource provides clock,
-          ) {
-            RcComposePlayer(
-              bytes,
-              if (fill) Modifier.fillMaxSize() else Modifier,
-              namedValues = values,
-            )
-          }
-        }
-      fun renderAt(frameNanos: Long): Image {
-        clock.moveTo(frameNanos)
-        return scene.render(frameNanos)
-      }
-      try {
-        return nanos.map { time ->
-          // Prime with the frame before, as the player's frame loop re-arms after each frame.
-          if (time > 0) renderAt(time - ONE_FRAME_NANOS)
-          val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
-          check(renderAt(time).readPixels(bitmap))
-          IntArray(size * size) { bitmap.getColor(it % size, it / size) }
-        }
-      } finally {
-        scene.close()
+@OptIn(ExperimentalComposeUiApi::class)
+internal fun renderFrames(
+  bytes: ByteArray,
+  nanos: List<Long>,
+  options: Rc3DOptions = Rc3DOptions(),
+  namedValues: Map<String, RcNamedValue> = emptyMap(),
+  size: Int = SIZE,
+  /** Fill the scene rather than take the document's own size. */
+  fill: Boolean = false,
+): List<IntArray> {
+  val extensions = RcPlayerExtensions(Rc3DExtension(options))
+  val values = mutableStateMapOf<String, RcNamedValue>().apply { putAll(namedValues) }
+  // The documents move on `CONTINUOUS_SEC`, the wall clock; on the system clock two frames in
+  // the same millisecond are identical, so the clock here follows the frame time.
+  val clock = FrameLockedWallClock()
+  val scene =
+    ImageComposeScene(width = size, height = size, density = Density(1f)) {
+      CompositionLocalProvider(
+        LocalRcPlayerExtensions provides extensions,
+        LocalRcTimeSource provides clock,
+      ) {
+        RcComposePlayer(
+          bytes,
+          if (fill) Modifier.fillMaxSize() else Modifier,
+          namedValues = values,
+        )
       }
     }
+  fun renderAt(frameNanos: Long): Image {
+    clock.moveTo(frameNanos)
+    return scene.render(frameNanos)
   }
+  try {
+    return nanos.map { time ->
+      // Prime with the frame before, as the player's frame loop re-arms after each frame.
+      if (time > 0) renderAt(time - ONE_FRAME_NANOS)
+      val bitmap = Bitmap().apply { allocN32Pixels(size, size) }
+      check(renderAt(time).readPixels(bitmap))
+      IntArray(size * size) { bitmap.getColor(it % size, it / size) }
+    }
+  } finally {
+    scene.close()
+  }
+}
+
+/** Left, top, right and bottom of the pixels with any alpha. */
+private fun opaqueBounds(pixels: IntArray, size: Int): IntArray {
+  var l = size
+  var t = size
+  var r = -1
+  var b = -1
+  for (i in pixels.indices) {
+    if (pixels[i] ushr 24 == 0) continue
+    val x = i % size
+    val y = i / size
+    l = minOf(l, x)
+    t = minOf(t, y)
+    r = maxOf(r, x)
+    b = maxOf(b, y)
+  }
+  return intArrayOf(l, t, r, b)
+}
+
+private fun assertTransparentCornersAndOpaqueCentre(pixels: IntArray) {
+  for (index in listOf(0, SIZE - 1, SIZE * (SIZE - 1), SIZE * SIZE - 1)) {
+    assertEquals(0, pixels[index] ushr 24, "corner $index is transparent")
+  }
+  assertEquals(255, pixels[SIZE / 2 * SIZE + SIZE / 2] ushr 24, "the centre is opaque")
 }
 
 /** The documents the render tests and the evidence generator play. */
 internal object Rc3DDocuments {
-  private const val SIZE = Rc3DRenderTest.SIZE
 
   private fun Rc3DDocumentBuilder.standardCamera(): Rc3DDocumentBuilder =
     perspectiveCamera(

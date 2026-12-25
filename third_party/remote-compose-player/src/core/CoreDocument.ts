@@ -11,7 +11,7 @@ import type { IntMap } from './operations/utilities/IntMap';
 import { Header } from './operations/Header';
 import { ContainerEnd } from './operations/layout/ContainerEnd';
 import { RootLayoutComponent } from './operations/layout/RootLayoutComponent';
-import type { Component } from './operations/layout/Component';
+import { Component, Visibility } from './operations/layout/Component';
 import type { Container } from './operations/layout/Container';
 import { TimeVariables } from './TimeVariables';
 import { BackgroundModifier, ClickModifier, MultiClickModifier, TouchDownModifier, TouchUpModifier,
@@ -29,6 +29,7 @@ import { ColorTheme } from './operations/ColorTheme';
 import { IntegerConstant } from './operations/IntegerConstant';
 import { LongConstant } from './operations/LongConstant';
 import { BooleanConstant } from './operations/BooleanConstant';
+import { ColorExpression } from './operations/ColorExpression';
 import { FloatExpression } from './operations/FloatExpression';
 import { IntegerExpression } from './operations/IntegerExpression';
 import { TextFromFloat } from './operations/TextFromFloat';
@@ -583,6 +584,7 @@ export class CoreDocument implements ExpansionDocument {
         this.seedPlatformTextSize(context);
         this.mTimeVariables.updateTime(context);
         this.registerVariables(context, this.mOperations);
+        this.mAnimationTimeReaders = null;
         this.applyOperations(context, this.mOperations);
         context.setMode(ContextMode.UNSET);
     }
@@ -803,9 +805,72 @@ export class CoreDocument implements ExpansionDocument {
         const pc2 = context.getPaintContext();
         if ((pc2 && pc2.doesNeedsRepaint()) || (this.mRootLayoutComponent && (this.mRootLayoutComponent.needsRepaint() || this.mRootLayoutComponent.needsBoundsAnimation()))) {
             this.mNeedsRepaintFlag = 1;
+            this.mRepaintsForTime = false;
         } else {
             this.mNeedsRepaintFlag = this.mRemoteComposeState.getOpsToUpdate(context, this.mClock.millis());
+            if (this.mNeedsRepaintFlag !== 1 && this.showsAnimationTime()) this.mNeedsRepaintFlag = 1;
+            this.mRepaintsForTime = true;
         }
+    }
+
+    // LOCAL (rc-players): what reads ANIMATION_TIME, and the components it is drawn in.
+    private mAnimationTimeReaders: Array<{ hides: boolean; components: Component[] }> | null = null;
+    private mRepaintsForTime = false;
+
+    /**
+     * LOCAL (rc-players): whether the last paint asked for another only because time passes, so a
+     * host may put it off while nobody sees the document.
+     */
+    repaintsOnlyForTime(): boolean { return this.mRepaintsForTime; }
+
+    /**
+     * LOCAL (rc-players): whether something on show reads ANIMATION_TIME, which changes with every
+     * frame. The reference checks the clock variables only, so a pulsing badge never moved. What is
+     * hidden doesn't count: one template often holds a badge few of its cards show.
+     */
+    private showsAnimationTime(): boolean {
+        this.mAnimationTimeReaders ??= this.findAnimationTimeReaders();
+        return this.mAnimationTimeReaders.some(({ hides, components }) => hides || components.every(
+            (c) => !Visibility.isGone(c.mVisibility) && !Visibility.isInvisible(c.mVisibility)));
+    }
+
+    /** What finally draws or lays out with ANIMATION_TIME, through any expressions in between. */
+    private findAnimationTimeReaders(): Array<{ hides: boolean; components: Component[] }> {
+        const state = this.mRemoteComposeState;
+        if (!state.getListeners(RemoteContext.ID_ANIMATION_TIME)?.length) return [];
+        const within = new Map<unknown, Component[]>();
+        const place = (ops: Operation[], components: Component[]): void => {
+            for (const op of ops) {
+                const inside = op instanceof Component ? [...components, op] : components;
+                within.set(op, inside);
+                const children = (op as any).getList?.();
+                if (Array.isArray(children)) place(children, inside);
+            }
+        };
+        place(this.mOperations, []);
+        const found: Array<{ hides: boolean; components: Component[] }> = [];
+        const seen = new Set<unknown>();
+        const follow = (id: number): void => {
+            for (const op of state.getListeners(id) ?? []) {
+                if (seen.has(op)) continue;
+                seen.add(op);
+                // An expression is often declared outside the one component that uses it.
+                const result = CoreDocument.resultId(op);
+                if (result !== null && state.hasListener(result)) { follow(result); continue; }
+                // What decides a visibility has to run while its component is hidden, to show it.
+                found.push({ hides: typeof (op as any).evaluateInLayout === 'function', components: within.get(op) ?? [] });
+            }
+        };
+        follow(RemoteContext.ID_ANIMATION_TIME);
+        return found;
+    }
+
+    /** The variable an expression writes, or null for an operation that uses values itself. */
+    private static resultId(op: unknown): number | null {
+        if (op instanceof FloatExpression || op instanceof ColorExpression) return op.mId;
+        if (op instanceof IntegerExpression) return op.getId();
+        if (op instanceof TextFromFloat || op instanceof TextMerge) return (op as any).mTextId;
+        return null;
     }
 
     needsRepaint(): number { return this.mNeedsRepaintFlag; }

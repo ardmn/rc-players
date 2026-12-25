@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -14,13 +15,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSnapshot
 import ee.schimke.composeai.rcplayer.runtime.RcTimeSource
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
-class RcTimeSourceRenderTest {
-  @Test
-  fun aHostClockDrivesANamedCalendarField() {
+val RcTimeSourceRenderTest by testSuite {
+  test("a host clock drives a named calendar field") {
     // A bar as wide as the day of the month, which the document names `day` — the shape a watch
     // face's date complication takes. The host's clock says the 19th, so the bar ends at x = 19.
     //
@@ -61,26 +60,24 @@ class RcTimeSourceRenderTest {
       scene.close()
     }
   }
-
-  private object NineteenthOfTheMonth : RcTimeSource {
-    // 2026-08-19T16:30:45Z.
-    override fun currentTimeMillis(): Long = 1_787_157_045_000L
-
-    override fun snapshot(epochMillis: Long): RcTimeSnapshot =
-      RcTimeSnapshot(
-        epochMillis = epochMillis,
-        year = 2026,
-        month = 8,
-        dayOfMonth = 19,
-        dayOfYear = 231,
-        hour = 16,
-        minute = 30,
-        second = 45,
-        isoDayOfWeek = 3,
-      )
-  }
-
-  private companion object {
-    const val NAN_REFERENCE = 0x7fc00000
-  }
 }
+
+private object NineteenthOfTheMonth : RcTimeSource {
+  // 2026-08-19T16:30:45Z.
+  override fun currentTimeMillis(): Long = 1_787_157_045_000L
+
+  override fun snapshot(epochMillis: Long): RcTimeSnapshot =
+    RcTimeSnapshot(
+      epochMillis = epochMillis,
+      year = 2026,
+      month = 8,
+      dayOfMonth = 19,
+      dayOfYear = 231,
+      hour = 16,
+      minute = 30,
+      second = 45,
+      isoDayOfWeek = 3,
+    )
+}
+
+private const val NAN_REFERENCE = 0x7fc00000

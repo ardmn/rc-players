@@ -3,6 +3,7 @@ package ee.schimke.composeai.rccreation.bridge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
@@ -15,7 +16,6 @@ import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import ee.schimke.composeai.rcplayer.editstream.RcSlotTable
 import ee.schimke.composeai.rcplayer.editstream.rcComponentIdOfKey
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlinx.coroutines.runBlocking
 
@@ -24,54 +24,8 @@ import kotlinx.coroutines.runBlocking
  * each changeset makes the next document byte for byte, on one table edited in place, and names the
  * groups it changed. Prints each step's size.
  */
-class RcChangesetTrialTest {
-  private data class Item(val id: String, val title: String, val detail: String)
-
-  private val base =
-    listOf(
-      Item("a", "Apples", "6"),
-      Item("b", "Bread", "1 loaf"),
-      Item("c", "Cheese", "200 g"),
-      Item("d", "Dates", "a box"),
-      Item("e", "Eggs", "12"),
-    )
-
-  private val steps: List<Pair<String, List<Item>>> =
-    listOf(
-      "start" to base,
-      "edit a detail" to base.map { if (it.id == "c") it.copy(detail = "250 g") else it },
-      "insert at top" to listOf(Item("z", "Zucchini", "2")) + base,
-      "remove middle" to (listOf(Item("z", "Zucchini", "2")) + base).filter { it.id != "c" },
-      "move last to top" to
-        (listOf(Item("e", "Eggs", "12"), Item("z", "Zucchini", "2")) +
-          base.filter { it.id != "c" && it.id != "e" }),
-      "reverse" to base.reversed(),
-    )
-
-  @Composable
-  @RemoteComposable
-  private fun Screen(items: List<Item>) {
-    RemoteColumn {
-      RemoteText("Shopping".rs)
-      for (item in items) {
-        key(item.id) {
-          RemoteRow {
-            RemoteBox { RemoteText(item.title.rs) }
-            RemoteText(item.detail.rs)
-          }
-        }
-      }
-    }
-  }
-
-  private fun capture(items: List<Item>): ByteArray = runBlocking {
-    captureCommonRemoteDocument(RemoteCreationDisplayInfo(400, 600, 160)) {
-      CompositionLocalProvider(LocalKeyedComponentIds provides true) { Screen(items) }
-    }
-  }
-
-  @Test
-  fun eachChangesetMakesTheNextDocumentOnOneTable() {
+val RcChangesetTrialTest by testSuite {
+  test("each changeset makes the next document on one table") {
     val documents = steps.map { (name, items) -> name to capture(items) }
     val table = RcSlotTable.of(documents.first().second)
     for (k in 1 until documents.size) {
@@ -94,5 +48,50 @@ class RcChangesetTrialTest {
           ),
       )
     }
+  }
+}
+
+private data class ChangesetItem(val id: String, val title: String, val detail: String)
+
+private val base =
+  listOf(
+    ChangesetItem("a", "Apples", "6"),
+    ChangesetItem("b", "Bread", "1 loaf"),
+    ChangesetItem("c", "Cheese", "200 g"),
+    ChangesetItem("d", "Dates", "a box"),
+    ChangesetItem("e", "Eggs", "12"),
+  )
+
+private val steps: List<Pair<String, List<ChangesetItem>>> =
+  listOf(
+    "start" to base,
+    "edit a detail" to base.map { if (it.id == "c") it.copy(detail = "250 g") else it },
+    "insert at top" to listOf(ChangesetItem("z", "Zucchini", "2")) + base,
+    "remove middle" to (listOf(ChangesetItem("z", "Zucchini", "2")) + base).filter { it.id != "c" },
+    "move last to top" to
+      (listOf(ChangesetItem("e", "Eggs", "12"), ChangesetItem("z", "Zucchini", "2")) +
+        base.filter { it.id != "c" && it.id != "e" }),
+    "reverse" to base.reversed(),
+  )
+
+@Composable
+@RemoteComposable
+private fun Screen(items: List<ChangesetItem>) {
+  RemoteColumn {
+    RemoteText("Shopping".rs)
+    for (item in items) {
+      key(item.id) {
+        RemoteRow {
+          RemoteBox { RemoteText(item.title.rs) }
+          RemoteText(item.detail.rs)
+        }
+      }
+    }
+  }
+}
+
+private fun capture(items: List<ChangesetItem>): ByteArray = runBlocking {
+  captureCommonRemoteDocument(RemoteCreationDisplayInfo(400, 600, 160)) {
+    CompositionLocalProvider(LocalKeyedComponentIds provides true) { Screen(items) }
   }
 }

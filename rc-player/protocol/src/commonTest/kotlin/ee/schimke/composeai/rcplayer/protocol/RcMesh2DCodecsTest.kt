@@ -1,23 +1,13 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcMesh2DCodecsTest {
-  private fun roundTrip(vararg operations: RcOperation): List<RcOperation> {
-    val document = RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), operations.toList())
-    return RcDocumentCodec.decode(RcDocumentCodec.encode(document)).operations
-  }
-
-  private fun word(value: Float) = RcFloatWord.literal(value)
-
-  private fun id(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  @Test
-  fun aParametricMeshRoundTripsItsNineGroups() {
+val RcMesh2DCodecsTest by testSuite {
+  test("a parametric mesh round trips its nine groups") {
     val mesh =
       RcAddMesh2D(
         meshId = 50,
@@ -35,8 +25,7 @@ class RcMesh2DCodecsTest {
     assertEquals(listOf(mesh), roundTrip(mesh))
   }
 
-  @Test
-  fun anAntialiasedMeshCarriesItsSkirtWidth() {
+  test("an antialiased mesh carries its skirt width") {
     val mesh =
       RcAddMesh2D(
         meshId = 51,
@@ -52,8 +41,7 @@ class RcMesh2DCodecsTest {
     assertEquals(listOf(mesh), roundTrip(mesh))
   }
 
-  @Test
-  fun literalMeshesRoundTripAndHalfFloatsWiden() {
+  test("literal meshes round trip and half floats widen") {
     val values =
       RcAddMesh2D(
         meshId = 52,
@@ -77,8 +65,7 @@ class RcMesh2DCodecsTest {
     assertTrue(widened.vertices.all { kotlin.math.abs(it.value - 1f / 3f) < 1e-3f })
   }
 
-  @Test
-  fun aSplineStripRoundTripsItsWidths() {
+  test("a spline strip round trips its widths") {
     val strip =
       RcAddMesh2D(
         meshId = 54,
@@ -94,15 +81,13 @@ class RcMesh2DCodecsTest {
     assertEquals(listOf(strip), roundTrip(strip))
   }
 
-  @Test
-  fun drawAndMatrixRoundTrip() {
+  test("draw and matrix round trip") {
     val draw = RcDrawMesh2D(50, RcDrawMesh2D.BLEND_MODULATE, 7)
     val matrix = RcMatrixFromMesh2D(50, word(0.5f), id(41), RcMatrixFromMesh2D.FLAG_ROTATION)
     assertEquals(listOf(draw, matrix), roundTrip(draw, matrix))
   }
 
-  @Test
-  fun anOverlongExpressionGroupIsRejected() {
+  test("an overlong expression group is rejected") {
     val mesh =
       RcAddMesh2D(
         meshId = 55,
@@ -119,14 +104,24 @@ class RcMesh2DCodecsTest {
     }
   }
 
-  @Test
-  fun meshesAreExperimentalOnlyInTheAndroidxProfiles() {
+  testSuite("meshes are experimental only in the AndroidX profiles") {
     for (opcode in
       listOf(RcOpcodes.ADD_MESH_2D, RcOpcodes.DRAW_MESH_2D, RcOpcodes.MATRIX_FROM_MESH_2D)) {
-      assertFalse(RcOperationProfiles.ANDROIDX_JAVA_ALPHA18.supports(opcode))
-      assertTrue(RcOperationProfiles.ANDROIDX_EMBEDDED_EXPERIMENTAL_ALPHA18.supports(opcode))
-      assertTrue(RcOperationProfiles.CMP_DESKTOP_ALPHA18.supports(opcode))
-      assertTrue(RcOperationProfiles.CMP_WASM_ALPHA18.supports(opcode))
+      test("opcode $opcode") {
+        assertFalse(RcOperationProfiles.ANDROIDX_JAVA_ALPHA18.supports(opcode))
+        assertTrue(RcOperationProfiles.ANDROIDX_EMBEDDED_EXPERIMENTAL_ALPHA18.supports(opcode))
+        assertTrue(RcOperationProfiles.CMP_DESKTOP_ALPHA18.supports(opcode))
+        assertTrue(RcOperationProfiles.CMP_WASM_ALPHA18.supports(opcode))
+      }
     }
   }
 }
+
+private fun roundTrip(vararg operations: RcOperation): List<RcOperation> {
+  val document = RcDocument(RcHeader(RcVersion(1, 0, 0), modern = false), operations.toList())
+  return RcDocumentCodec.decode(RcDocumentCodec.encode(document)).operations
+}
+
+private fun word(value: Float) = RcFloatWord.literal(value)
+
+private fun id(id: Int) = RcFloatWord(0x7fc00000 or id)

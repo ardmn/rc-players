@@ -4,13 +4,13 @@ import androidx.compose.remote.core.operations.DrawCircle
 import androidx.compose.remote.core.operations.FloatExpression
 import androidx.compose.remote.core.operations.layout.LoopOperation
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.layout.RemoteOffset
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.ri
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -20,15 +20,8 @@ import kotlin.test.assertTrue
  * loop, where AndroidX computes it again for each value of the index. An expression outside the
  * loop is computed once a frame, whatever it reads.
  */
-class CanvasLoopReadBackTest {
-  private val paint
-    get() = RemotePaint { color = RemoteColor(Color.Red) }
-
-  private fun centres(bytes: ByteArray): List<Float> =
-    androidxPaints(bytes, 200, 100).filter { it.name == "circle" }.map { it.arguments[0] }
-
-  @Test
-  fun aLoopDrawsAtEachIndex() {
+val CanvasLoopReadBackTest by testSuite {
+  test("a loop draws at each index") {
     val bytes = captureCanvasBytes {
       loop(0f.rf, 4f.rf, 1f.rf) { index ->
         drawCircle(paint, 4f.rf, RemoteOffset(index * 20f + 10f, 10f.rf))
@@ -53,8 +46,7 @@ class CanvasLoopReadBackTest {
   }
 
   /** The index with two host values, read twice in the body. */
-  @Test
-  fun anExpressionOfTheIndexAndOtherValuesIsEvaluatedPerIteration() {
+  test("an expression of the index and other values is evaluated per iteration") {
     val bytes = captureCanvasBytes {
       val step = RemoteFloat.createNamedRemoteFloat("step", 20f)
       val origin = RemoteFloat.createNamedRemoteFloat("origin", 10f)
@@ -76,8 +68,7 @@ class CanvasLoopReadBackTest {
     }
   }
 
-  @Test
-  fun aLoopOverAnIntegerIndexDrawsAtEachIndex() {
+  test("a loop over an integer index draws at each index") {
     val bytes = captureCanvasBytes {
       remoteCanvas.loop(1, 4.ri) { index ->
         drawCircle(paint, 4f.rf, RemoteOffset(index.toRemoteFloat() * 20f + 10f, 10f.rf))
@@ -89,8 +80,7 @@ class CanvasLoopReadBackTest {
     assertEquals(1f, loop.field<Float>("mStep"))
   }
 
-  @Test
-  fun nestedLoopsReadBothIndices() {
+  test("nested loops read both indices") {
     val bytes = captureCanvasBytes {
       loop(0f.rf, 2f.rf, 1f.rf) { row ->
         loop(0f.rf, 3f.rf, 1f.rf) { column ->
@@ -101,3 +91,9 @@ class CanvasLoopReadBackTest {
     assertEquals(listOf(0f, 20f, 40f, 100f, 120f, 140f), centres(bytes))
   }
 }
+
+private val paint
+  get() = RemotePaint { color = RemoteColor(Color.Red) }
+
+private fun centres(bytes: ByteArray): List<Float> =
+  androidxPaints(bytes, 200, 100).filter { it.name == "circle" }.map { it.arguments[0] }

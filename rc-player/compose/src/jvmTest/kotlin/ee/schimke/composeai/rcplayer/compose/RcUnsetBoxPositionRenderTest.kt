@@ -2,10 +2,10 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -17,10 +17,8 @@ import org.jetbrains.skia.Bitmap
  * check reported "horizontal position 0 is not implemented" and the Wasm lane refused the whole
  * document over that one box. Here it has to pass the check and draw its purple toggle button.
  */
-class RcUnsetBoxPositionRenderTest {
-
-  @Test
-  fun materialToggleButtonIsRenderableAndDrawsItsButton() {
+val RcUnsetBoxPositionRenderTest by testSuite {
+  test("material toggle button is renderable and draws its button") {
     val document = fixture()
     assertTrue(
       document.operations.filterIsInstance<RcBoxLayout>().any {
@@ -51,21 +49,23 @@ class RcUnsetBoxPositionRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun fixture(): RcDocument {
-    val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
-          "missing fixture /rc-fixtures/$FIXTURE"
-        }
-        .use { it.readBytes() }
-    return RcDocumentCodec.decode(bytes)
-  }
+private const val FIXTURE = "MaterialToggleButton-400x450.rc"
 
-  private companion object {
-    const val FIXTURE = "MaterialToggleButton-400x450.rc"
-    const val WIDTH = 400
-    const val HEIGHT = 450
-    const val BACKGROUND = 0x121212
-    const val BUTTON = 0x6200EE
-  }
+private const val WIDTH = 400
+
+private const val HEIGHT = 450
+
+private const val BACKGROUND = 0x121212
+
+private const val BUTTON = 0x6200EE
+
+private fun fixture(): RcDocument {
+  val bytes =
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
+        "missing fixture /rc-fixtures/$FIXTURE"
+      }
+      .use { it.readBytes() }
+  return RcDocumentCodec.decode(bytes)
 }

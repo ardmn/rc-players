@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
@@ -45,7 +46,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTouchUpModifier
 import ee.schimke.composeai.rcplayer.protocol.RcUpdateDynamicFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -53,11 +53,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-class RcLayoutTreeTest {
-  private val header = RcHeader(RcVersion(1, 0, 0), modern = false)
-
-  @Test
-  fun customCopyKeepsRemoteChildrenAndTheOriginalDestructuringContract() {
+val RcLayoutTreeTest by testSuite {
+  test("custom copy keeps remote children and the original destructuring contract") {
     val modifiers = RcLayoutModifiers()
     val child = RcLayoutNode.Custom(RcCustomLayout(2, 0, 50, emptyList()), modifiers)
     val parent =
@@ -69,8 +66,7 @@ class RcLayoutTreeTest {
     assertEquals(modifiers, copiedModifiers)
   }
 
-  @Test
-  fun emptyBoxRetainsItsIdentityAndModifiersWithoutInventingContent() {
+  test("empty box retains its identity and modifiers without inventing content") {
     val root =
       requireNotNull(
         treeOf(
@@ -87,15 +83,13 @@ class RcLayoutTreeTest {
     assertNull(box.content)
   }
 
-  @Test
-  fun aBoxCannotSilentlyDiscardChildrenOutsideItsContent() {
+  test("a box cannot silently discard children outside its content") {
     assertFailsWith<RcLayoutException> {
       treeOf(RcRootLayout(1), RcBoxLayout(2, 20, 1, 4), RcBoxLayout(3, 30, 1, 4), ends = 3)
     }
   }
 
-  @Test
-  fun retainsCustomComponentsAndTheirLayoutModifiers() {
+  test("retains custom components and their layout modifiers") {
     val custom =
       RcCustomLayout(
         componentId = 3,
@@ -121,8 +115,7 @@ class RcLayoutTreeTest {
     assertEquals(20f, node.modifiers.width?.value?.value)
   }
 
-  @Test
-  fun validatesNestedComponentValueTargetsAndConflictingOutputs() {
+  test("validates nested component value targets and conflicting outputs") {
     // CoreDocument discovers ComponentValue recursively, including inside CanvasOperations.
     requireNotNull(
       treeOf(
@@ -155,8 +148,7 @@ class RcLayoutTreeTest {
     }
   }
 
-  @Test
-  fun retainsRippleInPaintDecoratorWireOrder() {
+  test("retains ripple in paint decorator wire order") {
     val root =
       requireNotNull(
         treeOf(
@@ -173,8 +165,7 @@ class RcLayoutTreeTest {
     assertEquals(listOf(RcRippleModifier), canvas.modifiers.paintDecorators)
   }
 
-  @Test
-  fun preservesClickActionsAsAnImmutableModifierBlock() {
+  test("preserves click actions as an immutable modifier block") {
     val root =
       requireNotNull(
         treeOf(
@@ -202,8 +193,7 @@ class RcLayoutTreeTest {
    * before it moves where the component is pressed, one after it does not
    * (`interactivity_click_before_and_after_offset`).
    */
-  @Test
-  fun recordsHowManyOperationsPrecedeTheFirstPressHandler() {
+  test("records how many operations precede the first press handler") {
     fun handlerPosition(vararg modifiers: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
       assertIs<RcLayoutNode.Box>(
           requireNotNull(
@@ -241,8 +231,7 @@ class RcLayoutTreeTest {
     assertNull(handlerPosition(width, offset))
   }
 
-  @Test
-  fun preservesScrollTouchExpressionAsAnImmutableModifierBlock() {
+  test("preserves scroll touch expression as an immutable modifier block") {
     val touch =
       RcTouchExpression(
         id = 41,
@@ -291,8 +280,7 @@ class RcLayoutTreeTest {
    * place in the chain, as AndroidX's compositional measure applies each. The deprecated single
    * fields still name the last.
    */
-  @Test
-  fun keepsEveryScrollModifierAtItsPlaceInTheChain() {
+  test("keeps every scroll modifier at its place in the chain") {
     fun scroll(direction: Int) =
       RcScrollModifier(
         direction,
@@ -331,8 +319,7 @@ class RcLayoutTreeTest {
     assertEquals(horizontal to 2, box.modifiers.scroll?.operation to box.modifiers.scrollPosition)
   }
 
-  @Test
-  fun extractsMarqueeAsAnImmutableModifier() {
+  test("extracts marquee as an immutable modifier") {
     val marquee =
       RcMarqueeModifier(
         iterations = 3,
@@ -352,8 +339,7 @@ class RcLayoutTreeTest {
     assertEquals(marquee, canvas.modifiers.marquee)
   }
 
-  @Test
-  fun preservesTouchLifecycleActionsInWireOrder() {
+  test("preserves touch lifecycle actions in wire order") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val root =
       requireNotNull(
@@ -389,8 +375,7 @@ class RcLayoutTreeTest {
     )
   }
 
-  @Test
-  fun preservesMultiClickActionsInWireOrder() {
+  test("preserves multi click actions in wire order") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val root =
       requireNotNull(
@@ -426,8 +411,7 @@ class RcLayoutTreeTest {
     )
   }
 
-  @Test
-  fun extractsAccessibilityModifiersInWireOrder() {
+  test("extracts accessibility modifiers in wire order") {
     val first =
       RcAccessibilitySemantics(10, RcAccessibilitySemantics.ROLE_BUTTON, 11, 12, 0, true, false)
     val second =
@@ -442,8 +426,7 @@ class RcLayoutTreeTest {
     assertEquals(listOf(first, second), canvas.modifiers.accessibility)
   }
 
-  @Test
-  fun preservesAndEvaluatesLayoutComputeAsAnImmutableModifierBlock() {
+  test("preserves and evaluates layout compute as an immutable modifier block") {
     val operations =
       listOf(
         RcDynamicFloatList(42, RcFloatWord.literal(6f)),
@@ -473,8 +456,7 @@ class RcLayoutTreeTest {
     )
   }
 
-  @Test
-  fun extractsAlignByAsTypedChildLayoutMetadata() {
+  test("extracts align by as typed child layout metadata") {
     val root =
       requireNotNull(
         treeOf(
@@ -492,8 +474,7 @@ class RcLayoutTreeTest {
     assertEquals(5, canvas.modifiers.alignBy?.flags)
   }
 
-  @Test
-  fun extractsCollapsiblePriorityFromAChildWithoutMutatingTheTree() {
+  test("extracts collapsible priority from a child without mutating the tree") {
     val root =
       requireNotNull(
         treeOf(
@@ -516,8 +497,7 @@ class RcLayoutTreeTest {
     assertEquals(12f, child.modifiers.collapsiblePriority?.priority?.value)
   }
 
-  @Test
-  fun linksFlowAsAnImmutableLayoutContainer() {
+  test("links flow as an immutable layout container") {
     val root =
       requireNotNull(
         treeOf(
@@ -537,8 +517,7 @@ class RcLayoutTreeTest {
     assertIs<RcLayoutNode.Canvas>(flow.content.children.single())
   }
 
-  @Test
-  fun linksStateLayoutAndItsChildStates() {
+  test("links state layout and its child states") {
     val root =
       requireNotNull(
         treeOf(
@@ -557,8 +536,7 @@ class RcLayoutTreeTest {
     assertIs<RcLayoutNode.Canvas>(state.content.children.single())
   }
 
-  @Test
-  fun extractsModifiersContentAndCanvasPaintWithoutMutatingTheLinkedTree() {
+  test("extracts modifiers content and canvas paint without mutating the linked tree") {
     val operations =
       listOf(
         RcRootLayout(1),
@@ -603,8 +581,7 @@ class RcLayoutTreeTest {
     assertEquals(operations, linked.source.operations)
   }
 
-  @Test
-  fun laysOutDirectLayoutChildrenAsAContainersContent() {
+  test("lays out direct layout children as a containers content") {
     val root =
       requireNotNull(
         treeOf(
@@ -620,8 +597,7 @@ class RcLayoutTreeTest {
     assertEquals(2, column.content.componentId)
   }
 
-  @Test
-  fun treatsDirectOperationsAsCanvasContentWithoutACanvasOperationsWrapper() {
+  test("treats direct operations as canvas content without a canvas operations wrapper") {
     val root = requireNotNull(treeOf(RcRootLayout(1), RcNoArg(RcOpcodes.MATRIX_SAVE), ends = 1))
 
     assertEquals(
@@ -632,8 +608,7 @@ class RcLayoutTreeTest {
     )
   }
 
-  @Test
-  fun promotesCanvasOperationsFromLayoutContentToItsComponent() {
+  test("promotes canvas operations from layout content to its component") {
     val root =
       requireNotNull(
         treeOf(
@@ -655,8 +630,7 @@ class RcLayoutTreeTest {
     )
   }
 
-  @Test
-  fun rejectsMissingContentAndDuplicateIdsButKeepsFirstRequiredDimension() {
+  test("rejects missing content and duplicate ids but keeps first required dimension") {
     assertFailsWith<RcLayoutException> {
       treeOf(RcRootLayout(1), RcStateLayout(2, 20, 1, 4, 40), ends = 2)
     }
@@ -688,8 +662,7 @@ class RcLayoutTreeTest {
    * uniqueness: `interactivity_click_before_and_after_offset` has three content wrappers at -1. Ids
    * a document can name stay unique.
    */
-  @Test
-  fun contentWrappersMayShareTheUnsetIdWhileNamedIdsStayUnique() {
+  test("content wrappers may share the unset id while named ids stay unique") {
     val root =
       requireNotNull(
         treeOf(
@@ -725,14 +698,12 @@ class RcLayoutTreeTest {
    * measured, so the document has no layout tree but still plays (`text_style_and_layout_text`,
    * `wire_component_value_and_custom_layout`).
    */
-  @Test
-  fun aLayoutComponentOutsideARootLeavesTheDocumentWithoutALayoutTree() {
+  test("a layout component outside a root leaves the document without a layout tree") {
     assertNull(treeOf(RcCustomLayout(30, 0, 1, emptyList()), RcRippleModifier, ends = 1))
     assertNull(treeOf(RcBoxLayout(2, -1, 1, 4), RcLayoutContent(3), ends = 2))
   }
 
-  @Test
-  fun retainsLeafLayoutContentIdsForComponentValues() {
+  test("retains leaf layout content ids for component values") {
     val coreText =
       RcCoreText(
         42,
@@ -757,8 +728,7 @@ class RcLayoutTreeTest {
     assertEquals(4, assertIs<RcLayoutNode.CoreText>(content.children.single()).contentComponentId)
   }
 
-  @Test
-  fun resolvesImmutableTextStyleInheritanceBeforeCoreTextRendering() {
+  test("resolves immutable text style inheritance before core text rendering") {
     val parent =
       RcTextStyle(
         listOf(
@@ -816,8 +786,7 @@ class RcLayoutTreeTest {
     )
   }
 
-  @Test
-  fun acceptsAlpha16CoreTextWithoutOptionalComponentOrAnimationIds() {
+  test("accepts alpha16 core text without optional component or animation ids") {
     val core =
       RcCoreText(
         textId = 7,
@@ -833,8 +802,7 @@ class RcLayoutTreeTest {
     assertEquals(core.properties, text.resolvedStyle)
   }
 
-  @Test
-  fun textInputLayoutBuildsAsStartTopBox() {
+  test("text input layout builds as start top box") {
     val root =
       requireNotNull(
         treeOf(
@@ -868,14 +836,16 @@ class RcLayoutTreeTest {
     val child = assertIs<RcLayoutNode.Text>(box.content?.children?.single())
     assertEquals(12, child.operation.componentId)
   }
-
-  private fun treeOf(
-    vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation,
-    ends: Int,
-  ) =
-    RcLayoutTree.build(
-      RcDocumentLinker.link(
-        RcDocument(header, operations.toList() + List(ends) { RcNoArg(RcOpcodes.CONTAINER_END) }),
-      ),
-    )
 }
+
+private val header = RcHeader(RcVersion(1, 0, 0), modern = false)
+
+private fun treeOf(
+  vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation,
+  ends: Int,
+) =
+  RcLayoutTree.build(
+    RcDocumentLinker.link(
+      RcDocument(header, operations.toList() + List(ends) { RcNoArg(RcOpcodes.CONTAINER_END) }),
+    ),
+  )

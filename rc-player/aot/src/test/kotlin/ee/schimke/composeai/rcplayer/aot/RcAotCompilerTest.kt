@@ -1,20 +1,16 @@
 package ee.schimke.composeai.rcplayer.aot
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeAction
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-class RcAotCompilerTest {
-  private val corpus = File("../../scripts/rc-catalog-corpus/corpus")
-  private val button = File(corpus, "button-filled__ideal__default__compact.rc").readBytes()
-
-  @Test
-  fun namesAreKotlinIdentifiers() {
+val RcAotCompilerTest by testSuite {
+  test("names are kotlin identifiers") {
     assertEquals(
       "AppcardIdealDefaultCompactRc",
       rcAotIdentifier("appcard__ideal__default__compact.rc"),
@@ -24,8 +20,7 @@ class RcAotCompilerTest {
     assertEquals("onPrimary", rcAotParameterName("USER:WearM3.onPrimary"))
   }
 
-  @Test
-  fun literalsRoundTrip() {
+  test("literals round trip") {
     assertEquals("\"a\\\"b\\\\c\\\$d\\n\"", RcAotLiteralEmitter.stringLiteral("a\"b\\c\$d\n"))
     assertEquals("Float.fromBits(2143289344)", RcAotLiteralEmitter.floatLiteral(Float.NaN))
     assertEquals("Int.MIN_VALUE", RcAotLiteralEmitter.intLiteral(Int.MIN_VALUE))
@@ -33,15 +28,13 @@ class RcAotCompilerTest {
     assertEquals("\"\\u0000\u00ffA\"", RcAotLiteralEmitter.latin1Literal(byteArrayOf(0, -1, 65)))
   }
 
-  @Test
-  fun longStringsAreSplitBelowTheClassFileConstantLimit() {
+  test("long strings are split below the class file constant limit") {
     val literal = RcAotLiteralEmitter.stringLiteral("x".repeat(70_000))
     assertTrue(literal.startsWith("(\""))
     assertEquals(3, Regex("\"x+\"").findAll(literal).count())
   }
 
-  @Test
-  fun documentModeWritesConstructorCallsInChunks() {
+  test("document mode writes constructor calls in chunks") {
     val output =
       RcAotCompiler.compile(
         "button.rc",
@@ -55,8 +48,7 @@ class RcAotCompilerTest {
     assertTrue("const val USER_WEAR_M3_PRIMARY: String = \"USER:WearM3.primary\"" in output.source)
   }
 
-  @Test
-  fun bytesModeEmbedsTheEncodedDocument() {
+  test("bytes mode embeds the encoded document") {
     val output =
       RcAotCompiler.compile(
         "button.rc",
@@ -67,8 +59,7 @@ class RcAotCompilerTest {
     assertTrue("operations.add(" !in output.source)
   }
 
-  @Test
-  fun directModeWritesComposeWithTypedNamedValues() {
+  test("direct mode writes compose with typed named values") {
     val output = RcAotDirectCompiler.compile("button.rc", button, "p")
     assertTrue("primary: Color = Color(0xFFE9DDFF.toInt())" in output.source)
     assertTrue("mutableIntStateOf(0)" in output.source)
@@ -79,8 +70,7 @@ class RcAotCompilerTest {
     assertTrue("drawPath(" in output.source)
   }
 
-  @Test
-  fun directModeExposesANamedIntegerAsAParameter() {
+  test("direct mode exposes a named integer as a parameter") {
     val document = RcDocumentCodec.decode(button)
     val target =
       document.operations
@@ -99,16 +89,14 @@ class RcAotCompilerTest {
     assertTrue("remember(selected) { mutableIntStateOf(selected) }" in output.source)
   }
 
-  @Test
-  fun directModeRefusesWhatItCannotCompile() {
+  test("direct mode refuses what it cannot compile") {
     val appcard = File(corpus, "appcard__ideal__default__compact.rc").readBytes()
     val refusal =
       assertFailsWith<RcAotUnsupportedValue> { RcAotDirectCompiler.compile("a.rc", appcard, "p") }
     assertEquals("layout Image", refusal.message)
   }
 
-  @Test
-  fun directModeCompilesKeyframeListsAndTheAnimationClock() {
+  test("direct mode compiles keyframe lists and the animation clock") {
     val spinner = File("../aot-sample/fixtures/lottie/spinner.rc").readBytes()
     val source = RcAotDirectCompiler.compile("spinner.rc", spinner, "p").source
     assertTrue("val rcTime = rcAnimationTime()" in source, source)
@@ -119,9 +107,12 @@ class RcAotCompilerTest {
     )
   }
 
-  @Test
-  fun directModeWithoutTheClockKeepsNone() {
+  test("direct mode without the clock keeps none") {
     val source = RcAotDirectCompiler.compile("button.rc", button, "p").source
     assertTrue("rcAnimationTime()" !in source)
   }
 }
+
+private val corpus = File("../../scripts/rc-catalog-corpus/corpus")
+
+private val button = File(corpus, "button-filled__ideal__default__compact.rc").readBytes()

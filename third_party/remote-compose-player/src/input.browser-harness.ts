@@ -3,4 +3,4 @@ export { CanvasPaintContext } from './web/CanvasPaintContext';
 export { WebInputComponents, Input } from './web/InputComponents';
 export { WebCustomHost } from './web/CustomHosts';
 export { inputDocument } from './web/InputDocument';
-export { createPlayer } from './web/main';
+export { createPlayer, RcdPlayer } from './web/main';

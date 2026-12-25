@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAlignByModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
@@ -83,15 +86,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
-class RcLayoutRenderTest {
-  @Test
-  fun fillMaxWidthPreservesItsFraction() {
+val RcLayoutRenderTest by testSuite {
+  test("fill max width preserves its fraction") {
     val red = 0xffff0000.toInt()
     val document =
       RcDocument(
@@ -123,8 +124,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun rootStateOperationsFeedComponentModifiers() {
+  test("root state operations feed component modifiers") {
     val grey = 0xffb0b0b0.toInt()
     val blue = 0xff2196f3.toInt()
     val progressId = 46
@@ -183,8 +183,7 @@ class RcLayoutRenderTest {
   }
 
   /** Measure version 4 and earlier; version 5 subtracts the gaps before sharing. */
-  @Test
-  fun weightedRowAddsSpacingAfterDistributingTheFullRemainingWidth() {
+  test("weighted row adds spacing after distributing the full remaining width") {
     val red = 0xffff0000.toInt()
     val child = { componentId: Int ->
       listOf<RcOperation>(
@@ -237,8 +236,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun paddingBeforeExactSizePositionsSubsequentPaint() {
+  test("padding before exact size positions subsequent paint") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 24, modern = false),
@@ -285,15 +283,13 @@ class RcLayoutRenderTest {
    * over the solid background, as the reference paints `CanvasOperations` after every modifier, and
    * from the component's own origin, every padding undone.
    */
-  @Test
-  fun canvasDecorationAfterAnEndMarginPaintsOverTheBackground() {
+  test("canvas decoration after an end margin paints over the background") {
     val bitmap = renderMarginCard(marginLeft = 0f, marginTop = 0f, marginRight = 20f)
     assertEquals(PURPLE, bitmap.getColor(5, 5), "the brush paints over the background")
     assertEquals(GRAY, bitmap.getColor(60, 30), "the background shows where the brush doesn't")
   }
 
-  @Test
-  fun canvasDecorationAfterALeadingMarginStartsAtTheComponentsOrigin() {
+  test("canvas decoration after a leading margin starts at the components origin") {
     // A left and top margin: the brush draws from the component's origin, not shifted into it.
     val bitmap = renderMarginCard(marginLeft = 20f, marginTop = 10f, marginRight = 0f)
     assertEquals(PURPLE, bitmap.getColor(30, 30), "the brush paints over the background")
@@ -301,70 +297,7 @@ class RcLayoutRenderTest {
     assertEquals(GRAY, bitmap.getColor(45, 30), "the brush stops 40 from the origin")
   }
 
-  private fun renderMarginCard(marginLeft: Float, marginTop: Float, marginRight: Float): Bitmap {
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 60, modern = false),
-        listOf(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcCanvasLayout(3, 30),
-          width(100f),
-          height(60f),
-          RcPaddingModifier(
-            RcFloatWord.literal(marginLeft),
-            RcFloatWord.literal(marginTop),
-            RcFloatWord.literal(marginRight),
-            RcFloatWord.literal(0f),
-          ),
-          RcBackgroundModifier(
-            flags = 0,
-            colorId = 0,
-            reserved1 = 0,
-            reserved2 = 0,
-            red = RcFloatWord.literal(0.5f),
-            green = RcFloatWord.literal(0.5f),
-            blue = RcFloatWord.literal(0.5f),
-            alpha = RcFloatWord.literal(1f),
-            shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-          ),
-          RcNoArg(RcOpcodes.MODIFIER_DRAW_CONTENT),
-          RcPaddingModifier(
-            RcFloatWord.literal(10f),
-            RcFloatWord.literal(10f),
-            RcFloatWord.literal(10f),
-            RcFloatWord.literal(10f),
-          ),
-          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-          RcPaintData(listOf(4, PURPLE)),
-          RcDraw4(
-            RcOpcodes.DRAW_RECT,
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(40f),
-            RcFloatWord.literal(60f),
-          ),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-        ),
-      )
-    val scene =
-      ImageComposeScene(width = 100, height = 60, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(100, 60) }
-      check(scene.render().readPixels(bitmap))
-      return bitmap
-    } finally {
-      scene.close()
-    }
-  }
-
-  @Test
-  fun canvasDecorationPaintsAtFullBoundsBeforeContentPadding() {
+  test("canvas decoration paints at full bounds before content padding") {
     val purple = 0xff3b3444.toInt()
     val document =
       RcDocument(
@@ -411,9 +344,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun marqueeClipsAndScrollsOverflowingLayoutContent() =
+  test("marquee clips and scrolls overflowing layout content") {
     runSkikoComposeUiTest(size = Size(80f, 20f), density = Density(1f)) {
       val red = 0xffff0000.toInt()
       val blue = 0xff0000ff.toInt()
@@ -458,10 +389,9 @@ class RcLayoutRenderTest {
       assertEquals(blue, scrolled[30, 10].toArgb(), "the marquee must scroll as the clock advances")
       assertEquals(0, scrolled[60, 10].toArgb(), "scrolled content stays clipped")
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun verticalScrollRevealsOverflowingContent() =
+  test("vertical scroll reveals overflowing content") {
     runSkikoComposeUiTest(
       size = androidx.compose.ui.geometry.Size(40f, 40f),
       density = Density(1f),
@@ -524,10 +454,9 @@ class RcLayoutRenderTest {
 
       assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun nestedVerticalScrollWrapsContentAndDelegatesScrollToOuter() =
+  test("nested vertical scroll wraps content and delegates scroll to outer") {
     runSkikoComposeUiTest(
       size = androidx.compose.ui.geometry.Size(40f, 40f),
       density = Density(1f),
@@ -601,10 +530,9 @@ class RcLayoutRenderTest {
       )
       assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun nestedHorizontalScrollWrapsContentAndDelegatesScrollToOuter() =
+  test("nested horizontal scroll wraps content and delegates scroll to outer") {
     runSkikoComposeUiTest(
       size = androidx.compose.ui.geometry.Size(40f, 40f),
       density = Density(1f),
@@ -652,10 +580,9 @@ class RcLayoutRenderTest {
 
       assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun nestedBoundedVerticalScrollStillScrollsIndependently() =
+  test("nested bounded vertical scroll still scrolls independently") {
     runSkikoComposeUiTest(
       size = androidx.compose.ui.geometry.Size(40f, 40f),
       density = Density(1f),
@@ -738,10 +665,9 @@ class RcLayoutRenderTest {
       )
       assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun verticalScrollInsideHostVerticalScrollWrapsWithoutCrashing() =
+  test("vertical scroll inside host vertical scroll wraps without crashing") {
     runSkikoComposeUiTest(
       size = androidx.compose.ui.geometry.Size(40f, 40f),
       density = Density(1f),
@@ -791,17 +717,9 @@ class RcLayoutRenderTest {
 
       assertEquals(0xff0000ff.toInt(), onRoot().captureToImage().toPixelMap()[20, 20].toArgb())
     }
+  }
 
-  private fun scrollModifier(direction: Int, baseId: Int) =
-    RcScrollModifier(
-      direction,
-      RcFloatWord(0x7fc00000 or baseId),
-      RcFloatWord(0x7fc00000 or (baseId + 1)),
-      RcFloatWord(0x7fc00000 or (baseId + 2)),
-    )
-
-  @Test
-  fun layoutComputePositionMovesRenderedComponent() {
+  test("layout compute position moves rendered component") {
     val blue = 0xff0000ff.toInt()
     val operations =
       listOf<RcOperation>(
@@ -843,8 +761,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun layoutComputeMeasureChangesRenderedComponentBounds() {
+  test("layout compute measure changes rendered component bounds") {
     val red = 0xffff0000.toInt()
     val operations =
       listOf<RcOperation>(
@@ -888,8 +805,7 @@ class RcLayoutRenderTest {
    * component as measured — what the native Swift player does — instead of failing the layout pass
    * on `values[2]` or `roundToInt()`.
    */
-  @Test
-  fun aBoundsListTooShortOrNotFiniteLeavesTheComponentAsMeasured() {
+  test("a bounds list too short or not finite leaves the component as measured") {
     val red = 0xffff0000.toInt()
     fun document(type: Int = RcLayoutCompute.MEASURE, vararg body: RcOperation) =
       RcDocument(
@@ -947,8 +863,7 @@ class RcLayoutRenderTest {
     assertEquals(60 * 50, redPixels(infinite, null))
   }
 
-  @Test
-  fun rowAlignByFirstBaselineMovesTheSmallerTextComponentDown() {
+  test("row align by first baseline moves the smaller text component down") {
     val green = 0xff00ff00.toInt()
     val red = 0xffff0000.toInt()
     val operations =
@@ -995,8 +910,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun collapsibleSelectionUsesAndroidXPriorityOrderAndFirstOverflowCutoff() {
+  test("collapsible selection uses AndroidX priority order and first overflow cutoff") {
     assertContentEquals(
       booleanArrayOf(false, true, true),
       selectCollapsibleChildren(
@@ -1015,18 +929,15 @@ class RcLayoutRenderTest {
     )
   }
 
-  @Test
-  fun collapsibleRowRetainsRankedChildrenButPlacesThemInWireOrder() {
+  test("collapsible row retains ranked children but places them in wire order") {
     assertCollapsiblePixels(horizontal = true)
   }
 
-  @Test
-  fun collapsibleColumnRetainsRankedChildrenButPlacesThemInWireOrder() {
+  test("collapsible column retains ranked children but places them in wire order") {
     assertCollapsiblePixels(horizontal = false)
   }
 
-  @Test
-  fun wrappedCoreTextIsAsWideAsItsWidestLine() {
+  test("wrapped core text is as wide as its widest line") {
     // Compose lays wrapped text out across the whole available width and reports that width;
     // AndroidX's CoreText reports its widest line. The background shows which: two words that
     // wrap onto two lines must leave the right-hand side of the 100 px root unpainted.
@@ -1073,8 +984,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun aFillWrittenWithAPlainNaNFillsItsParent() {
+  test("a fill written with a plain NaN fills its parent") {
     // AndroidX writes FILL with the quiet NaN 0x7fc00000 when there is no fraction. Its payload is
     // 0, which `Utils.isVariable` rejects as a reference; reading it as slot 0 gave a fraction of 0
     // and a 0 x 0 box, so neither its background nor its click target existed.
@@ -1110,8 +1020,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun aCollapsibleRowThatKeepsNothingIsGoneBackgroundAndAll() {
+  test("a collapsible row that keeps nothing is gone background and all") {
     // AndroidX marks the container itself GONE when none of its children fit
     // (`computeVisibleChildren`), so it paints nothing — its own background included — and takes
     // no space. Dropping only the children left a blue 60 x 100 slab behind.
@@ -1152,8 +1061,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun aVisibilityNamingTheLiteralVisibleIdShowsTheComponent() {
+  test("a visibility naming the literal visible id shows the component") {
     // `Visibility.VISIBLE` written as the bare id 1, with no integer declared there: AndroidX reads
     // an unset id below 42 as its own value, so the component shows.
     val document =
@@ -1177,8 +1085,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun aCollapsibleRowWhoseChildrenAreAllGoneIsGoneToo() {
+  test("a collapsible row whose children are all gone is gone too") {
     // A GONE child measures nothing, so it always "fits" and is kept — but it shows nothing, so a
     // row that keeps only GONE children has nothing to show and must not paint its background.
     val document =
@@ -1211,8 +1118,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun collapsibleRowDropsAChildWiderThanItselfInsteadOfSqueezingIt() {
+  test("collapsible row drops a child wider than itself instead of squeezing it") {
     // AndroidX's fit test measures each child with the main axis unbounded, so a 100px child is
     // 100px and does not fit a 60px row. Measuring within the row clamped it to 60 — exactly the
     // space available — so it always fit, and was drawn squeezed where AndroidX draws nothing.
@@ -1247,8 +1153,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun collapsibleColumnDistributesWeightedChildrenProportionally() {
+  test("collapsible column distributes weighted children proportionally") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 30, legacyHeight = 60, modern = false),
@@ -1283,8 +1188,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun collapsibleColumnChargesSpacingBeforeDistributingWeights() {
+  test("collapsible column charges spacing before distributing weights") {
     // The gaps between retained children come out of the space the weights divide. Charging only
     // the unweighted sizes made the shares fill the whole axis, and the last child was clipped by
     // exactly the total gap.
@@ -1324,8 +1228,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun flowWrapsAndHonorsMaximumItemsAndLines() {
+  test("flow wraps and honors maximum items and lines") {
     val green = 0xff00ff00.toInt()
     val red = 0xffff0000.toInt()
     val blue = 0xff0000ff.toInt()
@@ -1362,8 +1265,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun legacyFlowSpacingRemainsInPhysicalPixelsAtHighDensity() {
+  test("legacy flow spacing remains in physical pixels at high density") {
     val green = 0xff00ff00.toInt()
     val red = 0xffff0000.toInt()
     val document =
@@ -1397,8 +1299,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun fractionalPixelPaddingDoesNotAccumulateIndependentEdgeRounding() {
+  test("fractional pixel padding does not accumulate independent edge rounding") {
     val red = 0xffff0000.toInt()
     val green = 0xff00ff00.toInt()
     val blue = 0xff0000ff.toInt()
@@ -1435,8 +1336,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun coreTextRendersInheritedSparseStyle() {
+  test("core text renders inherited sparse style") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 40, modern = false),
@@ -1507,8 +1407,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun textLayoutMeasuresAndCentersAndroidxText() {
+  test("text layout measures and centers AndroidX text") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 40, modern = false),
@@ -1560,8 +1459,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun boxEndBottomPlacesCanvasAtAndroidxCoordinates() {
+  test("box end bottom places canvas at AndroidX coordinates") {
     val red = 0xffff0000.toInt()
     val document =
       RcDocument(
@@ -1609,8 +1507,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun aMeasureVersion4FitBoxChildsOwnVisibilityModifierDoesNotHideIt() {
+  test("a measure version4 fit box childs own visibility modifier does not hide it") {
     // `fitbox_child_visibility`'s document: the modifier's id names a *text* slot ("visible"),
     // which
     // resolves to no integer, and the fallback for an unresolvable id is GONE. Under measure
@@ -1622,8 +1519,7 @@ class RcLayoutRenderTest {
     assertEquals(0, bitmap.getColor(5, 5), "and the FitBox paints nothing around it")
   }
 
-  @Test
-  fun aCompositionalFitBoxChildsOwnVisibilityModifierHidesIt() {
+  test("a compositional fit box childs own visibility modifier hides it") {
     // The same document under measure version 5, the default for one that declares none:
     // `measureInnerCompositional` skips a child its own visibility makes GONE, so the FitBox has
     // nothing to show and is GONE itself, as `fitbox_child_visibility` asserts.
@@ -1632,46 +1528,7 @@ class RcLayoutRenderTest {
     assertEquals(0, bitmap.getColor(60, 60), "and so is the FitBox")
   }
 
-  private fun renderFitBoxWithAGoneChild(properties: List<RcHeaderProperty>): Bitmap {
-    val document =
-      RcDocument(
-        RcHeader(
-          RcVersion(1, 0, 0),
-          properties,
-          legacyWidth = 120,
-          legacyHeight = 120,
-          modern = false,
-        ),
-        listOf<RcOperation>(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcFitBoxLayout(3, 30, horizontalPositioning = 2, verticalPositioning = 2),
-          width(120f),
-          height(120f),
-          RcLayoutContent(4),
-          RcTextData(42, "visible"),
-          RcBoxLayout(5, 50, 2, 2),
-          width(80f),
-          height(80f),
-          solidBackground(1f, 0f, 0f),
-          RcVisibilityModifier(42),
-        ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
-      )
-    val scene =
-      ImageComposeScene(width = 120, height = 120, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(120, 120) }
-      check(scene.render().readPixels(bitmap))
-      return bitmap
-    } finally {
-      scene.close()
-    }
-  }
-
-  @Test
-  fun aStateLayoutSizesToItsBranchWithoutItsOwnPadding() {
+  test("a state layout sizes to its branch without its own padding") {
     // `state_layout_padding_container`: the reference reports the container at the active child's
     // 80x80 with the child at (0, 0) — neither the `fillMaxSize` nor the `padding: 20` reaches its
     // geometry, so the child starts at the origin rather than inset by the padding.
@@ -1714,8 +1571,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun fitBoxProbesAlternativesAtTheSizeTheyWillBeRendered() {
+  test("fit box probes alternatives at the size they will be rendered") {
     // A visibility-decorated alternative must probe at the size it will be *rendered* at. Resolving
     // its modifier during the probe measures it as 0x0, so it always "fits", is selected, and then
     // renders at full size — displacing the alternative that actually fits.
@@ -1768,8 +1624,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun fitBoxPaintsOnlyTheFirstChildWhoseIntrinsicSizeFits() {
+  test("fit box paints only the first child whose intrinsic size fits") {
     val red = 0xffff0000.toInt()
     val green = 0xff00ff00.toInt()
     val operations =
@@ -1805,8 +1660,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun drawContentComposesComponentChildrenAtItsExactPaintPosition() {
+  test("draw content composes component children at its exact paint position") {
     val red = 0xffff0000.toInt()
     val green = 0xff00ff00.toInt()
     val blue = 0xff0000ff.toInt()
@@ -1858,8 +1712,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun canvasContentReceivesTheCanvasLayoutContentBounds() {
+  test("canvas content receives the canvas layout content bounds") {
     val green = 0xff00ff00.toInt()
     val document =
       RcDocument(
@@ -1903,8 +1756,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun nestedComponentValuesDriveDirectLayoutContentDrawingAfterGeometrySettles() {
+  test("nested component values drive direct layout content drawing after geometry settles") {
     val green = 0xff00ff00.toInt()
     val reference: (Int) -> RcFloatWord = { RcFloatWord(0x7fc00000 or it) }
     val document =
@@ -1953,8 +1805,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun backgroundAndRoundedClipDecorateComponentContentInWireOrder() {
+  test("background and rounded clip decorate component content in wire order") {
     val red = 0xffff0000.toInt()
     val green = 0xff00ff00.toInt()
     val document =
@@ -2008,8 +1859,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun modernBorderPaintsInsideMeasuredComponentBounds() {
+  test("modern border paints inside measured component bounds") {
     val blue = 0xff0000ff.toInt()
     val document =
       RcDocument(
@@ -2055,8 +1905,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun offsetAndZIndexPlaceAndOrderOverlappingSiblings() {
+  test("offset and z index place and order overlapping siblings") {
     val red = 0xffff0000.toInt()
     val green = 0xff00ff00.toInt()
     val document =
@@ -2111,8 +1960,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun aSiblingWithoutAVisibilityModifierTakesItsZIndexOnce() {
+  test("a sibling without a visibility modifier takes its z index once") {
     // Green can change visibility, so it is wrapped and ordered by its wrapper; red cannot, so it
     // is ordered by its own node. Red's 6 is below green's 10 — unless red counts its 6 twice.
     val red = 0xffff0000.toInt()
@@ -2168,8 +2016,7 @@ class RcLayoutRenderTest {
   }
 
   /** Measure version 4 and earlier, which apply the ranges before the exact sizes. */
-  @Test
-  fun dimensionRangesUseRemoteDpAtNonUnitDensity() {
+  test("dimension ranges use remote dp at non unit density") {
     val red = 0xffff0000.toInt()
     val document =
       RcDocument(
@@ -2225,8 +2072,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun invisibleReservesLayoutSpaceWhileGoneDoesNot() {
+  test("invisible reserves layout space while gone does not") {
     val green = 0xff00ff00.toInt()
     val red = 0xffff0000.toInt()
     val yellow = 0xffffff00.toInt()
@@ -2271,8 +2117,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun graphicsLayerTranslatesTheWholeMeasuredComponent() {
+  test("graphics layer translates the whole measured component") {
     val red = 0xffff0000.toInt()
     val document =
       RcDocument(
@@ -2328,8 +2173,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun graphicsLayerAlphaCompositesTheComponentsOwnBackground() {
+  test("graphics layer alpha composites the components own background") {
     // `collapsible_column_child_graphicslayer` and its siblings: the layer's alpha has to reach
     // the fill the component paints for itself. A layer at its wire position lands after the
     // background's `drawBehind`, which has already painted to the parent canvas, so the alpha
@@ -2386,9 +2230,7 @@ class RcLayoutRenderTest {
    * draws it. Measured under the new window's fixed constraints, a root still at its old size would
    * otherwise be coerced up and centred in the difference.
    */
-  @OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
-  @Test
-  fun aRootAnimatingTowardAResizeStaysAtTheOrigin() =
+  test("a root animating toward a resize stays at the origin") {
     runSkikoComposeUiTest(size = Size(100f, 100f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val document =
@@ -2413,9 +2255,9 @@ class RcLayoutRenderTest {
       val root = onNode(SemanticsMatcher.keyIsDefined(RcComponentIdKey)).fetchSemanticsNode()
       assertEquals(Offset.Zero, root.positionInRoot, "the root starts at the window's top-left")
     }
+  }
 
-  @Test
-  fun graphicsLayerRotatesAboutAWrittenCentreOrigin() {
+  test("graphics layer rotates about a written centre origin") {
     val red = 0xffff0000.toInt()
     val document = centerPivotDocument()
     val scene =
@@ -2434,9 +2276,8 @@ class RcLayoutRenderTest {
   }
 
   /** Writes PR evidence when explicitly requested; ordinary test runs remain side-effect free. */
-  @Test
-  fun writeGraphicsPivotEvidence() {
-    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return
+  test("write graphics pivot evidence") {
+    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return@test
     directory.mkdirs()
     val scene =
       ImageComposeScene(width = 40, height = 30, density = Density(1f)) {
@@ -2449,41 +2290,7 @@ class RcLayoutRenderTest {
     }
   }
 
-  private fun centerPivotDocument() =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 30, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcCanvasLayout(3, 30),
-        width(20f),
-        height(10f),
-        RcGraphicsLayerModifier(
-          listOf(
-            RcGraphicsLayerAttribute.FloatValue(
-              RcGraphicsLayerModifier.ROTATION_Z,
-              RcFloatWord.literal(180f),
-            ),
-            // The writer writes a centre origin explicitly; an absent one is the top-left.
-            RcGraphicsLayerAttribute.FloatValue(
-              RcGraphicsLayerModifier.TRANSFORM_ORIGIN_X,
-              RcFloatWord.literal(0.5f),
-            ),
-            RcGraphicsLayerAttribute.FloatValue(
-              RcGraphicsLayerModifier.TRANSFORM_ORIGIN_Y,
-              RcFloatWord.literal(0.5f),
-            ),
-          ),
-        ),
-        solidBackground(1f, 0f, 0f),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-      ),
-    )
-
-  @Test
-  fun imageLayoutScalesInlineBitmapIntoMeasuredBounds() {
+  test("image layout scales inline bitmap into measured bounds") {
     val red = 0xffff0000.toInt()
     val green = 0xff00ff00.toInt()
     val document =
@@ -2532,8 +2339,7 @@ class RcLayoutRenderTest {
    * rects are AndroidX's `ImageScaling.adjustDrawToType` results, which the Compose `ContentScale`
    * mapping reproduces exactly for these even-sized cases.
    */
-  @Test
-  fun imageLayoutPlacesEachScaleType() {
+  test("image layout places each scale type") {
     data class Placement(
       val left: Int,
       val top: Int,
@@ -2584,260 +2390,401 @@ class RcLayoutRenderTest {
     }
   }
 
-  @Test
-  fun imageLayoutAppliesAlphaThroughThePainter() {
+  test("image layout applies alpha through the painter") {
     val pixels = renderImageLayout(20, 10, scaleType = 6, alpha = 0.5f)
     val alpha = pixels[20 * 40 + 5] ushr 24
     assertTrue(alpha in 126..129, "alpha was $alpha")
   }
+}
 
-  private fun renderImageLayout(
-    bitmapWidth: Int,
-    bitmapHeight: Int,
-    scaleType: Int,
-    alpha: Float,
-  ): IntArray {
-    val data = ByteArray(bitmapWidth * bitmapHeight * 4)
-    for (y in 0 until bitmapHeight) {
-      for (x in 0 until bitmapWidth) {
-        val i = (y * bitmapWidth + x) * 4
-        if (x < bitmapWidth / 2) data[i] = 0xff.toByte() else data[i + 1] = 0xff.toByte()
-        data[i + 3] = 0xff.toByte()
-      }
-    }
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
-        listOf(
-          RcBitmapData(
-            imageId = 10,
-            width = bitmapWidth,
-            height = bitmapHeight,
-            type = RcBitmapData.TYPE_RAW8888,
-            encoding = RcBitmapData.ENCODING_INLINE,
-            data = data,
-          ),
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcImageLayout(3, 30, bitmapId = 10, scaleType, alpha = RcFloatWord.literal(alpha)),
-          width(40f),
-          height(40f),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
-          RcNoArg(RcOpcodes.CONTAINER_END),
+/** A header that declares measure version 4, `ENFORCE_CONSTRAINTS`. */
+private val MEASURE_VERSION_4 =
+  listOf(
+    RcHeaderProperty(
+      RcHeader.FEATURE_MEASURE_VERSION,
+      RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
+    ),
+  )
+
+private const val PURPLE = 0xff3b3444.toInt()
+
+private const val GRAY = 0xff808080.toInt()
+
+private const val RED = 0xffff0000.toInt()
+
+private const val GREEN = 0xff00ff00.toInt()
+
+private fun renderMarginCard(marginLeft: Float, marginTop: Float, marginRight: Float): Bitmap {
+  val document =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 100, legacyHeight = 60, modern = false),
+      listOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcCanvasLayout(3, 30),
+        width(100f),
+        height(60f),
+        RcPaddingModifier(
+          RcFloatWord.literal(marginLeft),
+          RcFloatWord.literal(marginTop),
+          RcFloatWord.literal(marginRight),
+          RcFloatWord.literal(0f),
         ),
-      )
-    val scene =
-      ImageComposeScene(width = 40, height = 40, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(40, 40) }
-      check(scene.render().readPixels(bitmap))
-      return IntArray(40 * 40) { bitmap.getColor(it % 40, it / 40) }
-    } finally {
-      scene.close()
+        RcBackgroundModifier(
+          flags = 0,
+          colorId = 0,
+          reserved1 = 0,
+          reserved2 = 0,
+          red = RcFloatWord.literal(0.5f),
+          green = RcFloatWord.literal(0.5f),
+          blue = RcFloatWord.literal(0.5f),
+          alpha = RcFloatWord.literal(1f),
+          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+        ),
+        RcNoArg(RcOpcodes.MODIFIER_DRAW_CONTENT),
+        RcPaddingModifier(
+          RcFloatWord.literal(10f),
+          RcFloatWord.literal(10f),
+          RcFloatWord.literal(10f),
+          RcFloatWord.literal(10f),
+        ),
+        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+        RcPaintData(listOf(4, PURPLE)),
+        RcDraw4(
+          RcOpcodes.DRAW_RECT,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(40f),
+          RcFloatWord.literal(60f),
+        ),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+    )
+  val scene =
+    ImageComposeScene(width = 100, height = 60, density = Density(1f)) {
+      RcComposePlayer(document)
     }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(100, 60) }
+    check(scene.render().readPixels(bitmap))
+    return bitmap
+  } finally {
+    scene.close()
   }
+}
 
-  private fun canvas(componentId: Int, size: Float, color: Int): List<RcOperation> =
-    listOf(
-      RcCanvasLayout(componentId, componentId * 10),
-      width(size),
-      height(size),
-      RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-      RcPaintData(listOf(4, color)),
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(size),
-        RcFloatWord.literal(size),
+private fun scrollModifier(direction: Int, baseId: Int) =
+  RcScrollModifier(
+    direction,
+    RcFloatWord(0x7fc00000 or baseId),
+    RcFloatWord(0x7fc00000 or (baseId + 1)),
+    RcFloatWord(0x7fc00000 or (baseId + 2)),
+  )
+
+private fun renderFitBoxWithAGoneChild(properties: List<RcHeaderProperty>): Bitmap {
+  val document =
+    RcDocument(
+      RcHeader(
+        RcVersion(1, 0, 0),
+        properties,
+        legacyWidth = 120,
+        legacyHeight = 120,
+        modern = false,
       ),
-      RcNoArg(RcOpcodes.CONTAINER_END),
-      RcNoArg(RcOpcodes.CONTAINER_END),
+      listOf<RcOperation>(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcFitBoxLayout(3, 30, horizontalPositioning = 2, verticalPositioning = 2),
+        width(120f),
+        height(120f),
+        RcLayoutContent(4),
+        RcTextData(42, "visible"),
+        RcBoxLayout(5, 50, 2, 2),
+        width(80f),
+        height(80f),
+        solidBackground(1f, 0f, 0f),
+        RcVisibilityModifier(42),
+      ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
     )
-
-  private fun paddedCanvas(componentId: Int, color: Int): List<RcOperation> =
-    listOf(
-      RcCanvasLayout(componentId, componentId * 10),
-      RcPaddingModifier(
-        RcFloatWord.literal(31.5f),
-        RcFloatWord.literal(31.5f),
-        RcFloatWord.literal(31.5f),
-        RcFloatWord.literal(31.5f),
-      ),
-      width(126f),
-      height(126f),
-      RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-      RcPaintData(listOf(4, color)),
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(126f),
-        RcFloatWord.literal(126f),
-      ),
-      RcNoArg(RcOpcodes.CONTAINER_END),
-      RcNoArg(RcOpcodes.CONTAINER_END),
-    )
-
-  private fun assertCollapsiblePixels(horizontal: Boolean) {
-    val red = 0xffff0000.toInt()
-    val green = 0xff00ff00.toInt()
-    val blue = 0xff0000ff.toInt()
-    val orientation =
-      if (horizontal) RcCollapsiblePriorityModifier.HORIZONTAL
-      else RcCollapsiblePriorityModifier.VERTICAL
-    val layout: RcOperation =
-      if (horizontal) {
-        RcCollapsibleRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f))
-      } else {
-        RcCollapsibleColumnLayout(3, 30, 1, 4, RcFloatWord.literal(0f))
-      }
-    val width = if (horizontal) 70 else 40
-    val height = if (horizontal) 40 else 70
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = width, legacyHeight = height, modern = false),
-        listOf(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          layout,
-          width(width.toFloat()),
-          height(height.toFloat()),
-          RcLayoutContent(4),
-        ) +
-          collapsibleCanvas(5, 40f, red, orientation, 1f) +
-          collapsibleCanvas(6, 40f, green, orientation, 3f) +
-          collapsibleCanvas(7, 20f, blue, orientation, 2f) +
-          List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
-      )
-    val scene =
-      ImageComposeScene(width = width, height = height, density = Density(1f)) {
-        RcComposePlayer(document)
-      }
-    try {
-      val image = scene.render()
-      val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
-      check(image.readPixels(bitmap))
-
-      assertEquals(green, bitmap.getColor(5, 5))
-      assertEquals(blue, bitmap.getColor(if (horizontal) 45 else 5, if (horizontal) 5 else 45))
-      assertEquals(0, bitmap.getColor(if (horizontal) 65 else 5, if (horizontal) 5 else 65))
-    } finally {
-      scene.close()
+  val scene =
+    ImageComposeScene(width = 120, height = 120, density = Density(1f)) {
+      RcComposePlayer(document)
     }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(120, 120) }
+    check(scene.render().readPixels(bitmap))
+    return bitmap
+  } finally {
+    scene.close()
   }
+}
 
-  /** A collapsible child whose main-axis size is a weight rather than a fixed dimension. */
-  private fun weightedCollapsibleBox(
-    componentId: Int,
-    crossSize: Float,
-    red: Float,
-    green: Float,
-    blue: Float,
-    weight: Float,
-  ): List<RcOperation> =
+private fun centerPivotDocument() =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 30, modern = false),
     listOf(
-      RcBoxLayout(componentId, componentId * 10, 1, 4),
-      width(crossSize),
-      RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(weight)),
-      RcCollapsiblePriorityModifier(
-        RcCollapsiblePriorityModifier.VERTICAL,
-        RcFloatWord.literal(weight),
-      ),
-      solidBackground(red = red, green = green, blue = blue),
-      RcNoArg(RcOpcodes.CONTAINER_END),
-    )
-
-  private fun collapsibleCanvas(
-    componentId: Int,
-    size: Float,
-    color: Int,
-    orientation: Int,
-    priority: Float,
-  ): List<RcOperation> =
-    listOf(
-      RcCanvasLayout(componentId, componentId * 10),
-      width(size),
-      height(size),
-      RcCollapsiblePriorityModifier(orientation, RcFloatWord.literal(priority)),
-      RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-      RcPaintData(listOf(4, color)),
-      rect(size),
-      RcNoArg(RcOpcodes.CONTAINER_END),
-      RcNoArg(RcOpcodes.CONTAINER_END),
-    )
-
-  private fun visibilityCanvas(componentId: Int, color: Int, visibilityId: Int): List<RcOperation> =
-    listOf(
-      RcCanvasLayout(componentId, componentId * 10),
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcCanvasLayout(3, 30),
       width(20f),
-      height(20f),
-      RcVisibilityModifier(visibilityId),
-      RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-      RcPaintData(listOf(4, color)),
-      rect(20f),
+      height(10f),
+      RcGraphicsLayerModifier(
+        listOf(
+          RcGraphicsLayerAttribute.FloatValue(
+            RcGraphicsLayerModifier.ROTATION_Z,
+            RcFloatWord.literal(180f),
+          ),
+          // The writer writes a centre origin explicitly; an absent one is the top-left.
+          RcGraphicsLayerAttribute.FloatValue(
+            RcGraphicsLayerModifier.TRANSFORM_ORIGIN_X,
+            RcFloatWord.literal(0.5f),
+          ),
+          RcGraphicsLayerAttribute.FloatValue(
+            RcGraphicsLayerModifier.TRANSFORM_ORIGIN_Y,
+            RcFloatWord.literal(0.5f),
+          ),
+        ),
+      ),
+      solidBackground(1f, 0f, 0f),
       RcNoArg(RcOpcodes.CONTAINER_END),
       RcNoArg(RcOpcodes.CONTAINER_END),
-    )
+      RcNoArg(RcOpcodes.CONTAINER_END),
+    ),
+  )
 
-  private fun rect(size: Float) =
+private fun renderImageLayout(
+  bitmapWidth: Int,
+  bitmapHeight: Int,
+  scaleType: Int,
+  alpha: Float,
+): IntArray {
+  val data = ByteArray(bitmapWidth * bitmapHeight * 4)
+  for (y in 0 until bitmapHeight) {
+    for (x in 0 until bitmapWidth) {
+      val i = (y * bitmapWidth + x) * 4
+      if (x < bitmapWidth / 2) data[i] = 0xff.toByte() else data[i + 1] = 0xff.toByte()
+      data[i + 3] = 0xff.toByte()
+    }
+  }
+  val document =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 40, legacyHeight = 40, modern = false),
+      listOf(
+        RcBitmapData(
+          imageId = 10,
+          width = bitmapWidth,
+          height = bitmapHeight,
+          type = RcBitmapData.TYPE_RAW8888,
+          encoding = RcBitmapData.ENCODING_INLINE,
+          data = data,
+        ),
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcImageLayout(3, 30, bitmapId = 10, scaleType, alpha = RcFloatWord.literal(alpha)),
+        width(40f),
+        height(40f),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      ),
+    )
+  val scene =
+    ImageComposeScene(width = 40, height = 40, density = Density(1f)) {
+      RcComposePlayer(document)
+    }
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(40, 40) }
+    check(scene.render().readPixels(bitmap))
+    return IntArray(40 * 40) { bitmap.getColor(it % 40, it / 40) }
+  } finally {
+    scene.close()
+  }
+}
+
+private fun canvas(componentId: Int, size: Float, color: Int): List<RcOperation> =
+  listOf(
+    RcCanvasLayout(componentId, componentId * 10),
+    width(size),
+    height(size),
+    RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+    RcPaintData(listOf(4, color)),
     RcDraw4(
       RcOpcodes.DRAW_RECT,
       RcFloatWord.literal(0f),
       RcFloatWord.literal(0f),
       RcFloatWord.literal(size),
       RcFloatWord.literal(size),
-    )
+    ),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+  )
 
-  private fun textLayout(componentId: Int, textId: Int, fontSize: Float) =
-    RcTextLayout(
-      componentId = componentId,
-      animationId = componentId * 10,
-      textId = textId,
-      color = 0xff000000.toInt(),
-      fontSize = RcFloatWord.literal(fontSize),
-      fontStyle = 0,
-      fontWeight = RcFloatWord.literal(400f),
-      fontFamilyId = -1,
-      textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
-      overflow = RcTextLayout.OVERFLOW_CLIP,
-      maxLines = 1,
-    )
+private fun paddedCanvas(componentId: Int, color: Int): List<RcOperation> =
+  listOf(
+    RcCanvasLayout(componentId, componentId * 10),
+    RcPaddingModifier(
+      RcFloatWord.literal(31.5f),
+      RcFloatWord.literal(31.5f),
+      RcFloatWord.literal(31.5f),
+      RcFloatWord.literal(31.5f),
+    ),
+    width(126f),
+    height(126f),
+    RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+    RcPaintData(listOf(4, color)),
+    RcDraw4(
+      RcOpcodes.DRAW_RECT,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(126f),
+      RcFloatWord.literal(126f),
+    ),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+  )
 
-  private fun solidBackground(red: Float, green: Float, blue: Float) =
-    RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(red),
-      green = RcFloatWord.literal(green),
-      blue = RcFloatWord.literal(blue),
-      alpha = RcFloatWord.literal(1f),
-      shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-    )
-
-  private companion object {
-    /** A header that declares measure version 4, `ENFORCE_CONSTRAINTS`. */
-    val MEASURE_VERSION_4 =
+private fun assertCollapsiblePixels(horizontal: Boolean) {
+  val red = 0xffff0000.toInt()
+  val green = 0xff00ff00.toInt()
+  val blue = 0xff0000ff.toInt()
+  val orientation =
+    if (horizontal) RcCollapsiblePriorityModifier.HORIZONTAL
+    else RcCollapsiblePriorityModifier.VERTICAL
+  val layout: RcOperation =
+    if (horizontal) {
+      RcCollapsibleRowLayout(3, 30, 1, 4, RcFloatWord.literal(0f))
+    } else {
+      RcCollapsibleColumnLayout(3, 30, 1, 4, RcFloatWord.literal(0f))
+    }
+  val width = if (horizontal) 70 else 40
+  val height = if (horizontal) 40 else 70
+  val document =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = width, legacyHeight = height, modern = false),
       listOf(
-        RcHeaderProperty(
-          RcHeader.FEATURE_MEASURE_VERSION,
-          RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
-        ),
-      )
-    const val PURPLE = 0xff3b3444.toInt()
-    const val GRAY = 0xff808080.toInt()
-    const val RED = 0xffff0000.toInt()
-    const val GREEN = 0xff00ff00.toInt()
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        layout,
+        width(width.toFloat()),
+        height(height.toFloat()),
+        RcLayoutContent(4),
+      ) +
+        collapsibleCanvas(5, 40f, red, orientation, 1f) +
+        collapsibleCanvas(6, 40f, green, orientation, 3f) +
+        collapsibleCanvas(7, 20f, blue, orientation, 2f) +
+        List(4) { RcNoArg(RcOpcodes.CONTAINER_END) },
+    )
+  val scene =
+    ImageComposeScene(width = width, height = height, density = Density(1f)) {
+      RcComposePlayer(document)
+    }
+  try {
+    val image = scene.render()
+    val bitmap = Bitmap().apply { allocN32Pixels(width, height) }
+    check(image.readPixels(bitmap))
+
+    assertEquals(green, bitmap.getColor(5, 5))
+    assertEquals(blue, bitmap.getColor(if (horizontal) 45 else 5, if (horizontal) 5 else 45))
+    assertEquals(0, bitmap.getColor(if (horizontal) 65 else 5, if (horizontal) 5 else 65))
+  } finally {
+    scene.close()
   }
-
-  private fun width(value: Float) =
-    RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))
-
-  private fun height(value: Float) =
-    RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))
 }
+
+/** A collapsible child whose main-axis size is a weight rather than a fixed dimension. */
+private fun weightedCollapsibleBox(
+  componentId: Int,
+  crossSize: Float,
+  red: Float,
+  green: Float,
+  blue: Float,
+  weight: Float,
+): List<RcOperation> =
+  listOf(
+    RcBoxLayout(componentId, componentId * 10, 1, 4),
+    width(crossSize),
+    RcHeightModifier(RcDimensionType.WEIGHT, RcFloatWord.literal(weight)),
+    RcCollapsiblePriorityModifier(
+      RcCollapsiblePriorityModifier.VERTICAL,
+      RcFloatWord.literal(weight),
+    ),
+    solidBackground(red = red, green = green, blue = blue),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+  )
+
+private fun collapsibleCanvas(
+  componentId: Int,
+  size: Float,
+  color: Int,
+  orientation: Int,
+  priority: Float,
+): List<RcOperation> =
+  listOf(
+    RcCanvasLayout(componentId, componentId * 10),
+    width(size),
+    height(size),
+    RcCollapsiblePriorityModifier(orientation, RcFloatWord.literal(priority)),
+    RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+    RcPaintData(listOf(4, color)),
+    rect(size),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+  )
+
+private fun visibilityCanvas(componentId: Int, color: Int, visibilityId: Int): List<RcOperation> =
+  listOf(
+    RcCanvasLayout(componentId, componentId * 10),
+    width(20f),
+    height(20f),
+    RcVisibilityModifier(visibilityId),
+    RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+    RcPaintData(listOf(4, color)),
+    rect(20f),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+    RcNoArg(RcOpcodes.CONTAINER_END),
+  )
+
+private fun rect(size: Float) =
+  RcDraw4(
+    RcOpcodes.DRAW_RECT,
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(size),
+    RcFloatWord.literal(size),
+  )
+
+private fun textLayout(componentId: Int, textId: Int, fontSize: Float) =
+  RcTextLayout(
+    componentId = componentId,
+    animationId = componentId * 10,
+    textId = textId,
+    color = 0xff000000.toInt(),
+    fontSize = RcFloatWord.literal(fontSize),
+    fontStyle = 0,
+    fontWeight = RcFloatWord.literal(400f),
+    fontFamilyId = -1,
+    textAlignAndFlags = RcTextLayout.ALIGN_LEFT,
+    overflow = RcTextLayout.OVERFLOW_CLIP,
+    maxLines = 1,
+  )
+
+private fun solidBackground(red: Float, green: Float, blue: Float) =
+  RcBackgroundModifier(
+    flags = 0,
+    colorId = 0,
+    reserved1 = 0,
+    reserved2 = 0,
+    red = RcFloatWord.literal(red),
+    green = RcFloatWord.literal(green),
+    blue = RcFloatWord.literal(blue),
+    alpha = RcFloatWord.literal(1f),
+    shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+  )
+
+private fun width(value: Float) = RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))
+
+private fun height(value: Float) =
+  RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(value))

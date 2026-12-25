@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -19,7 +20,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -28,11 +28,8 @@ import kotlin.test.assertTrue
  * them, so a document using them is renderable — except where there is no component to size one to,
  * which fails in core as it does here.
  */
-class RcComponentOffscreenSupportTest {
-  private val header = RcHeader(RcVersion(1, 0, 0), modern = false)
-
-  @Test
-  fun aCustomVisibilityFunctionCapturingItsComponentIsRenderable() {
+val RcComponentOffscreenSupportTest by testSuite {
+  test("a custom visibility function capturing its component is renderable") {
     val document =
       layoutDocument(
         before =
@@ -65,8 +62,7 @@ class RcComponentOffscreenSupportTest {
     assertTrue(report.fullyRenderable, report.issues.toString())
   }
 
-  @Test
-  fun aDrawModifierCapturingAComponentByIdIsRenderable() {
+  test("a draw modifier capturing a component by id is renderable") {
     val document =
       layoutDocument(
         before = listOf(buffer(821, component = 5)),
@@ -85,8 +81,7 @@ class RcComponentOffscreenSupportTest {
   }
 
   /** `createBitmap(id, width, height)`: a blank bitmap the player allocates to draw into. */
-  @Test
-  fun anEmptyBitmapToDrawIntoIsRenderable() {
+  test("an empty bitmap to draw into is renderable") {
     val document =
       RcDocument(
         header,
@@ -114,8 +109,7 @@ class RcComponentOffscreenSupportTest {
    * A document without a layout has no component, so a buffer drawn into has nothing to be sized
    * to: core's `DrawToBitmap` then has no bitmap to draw into, and neither does the player.
    */
-  @Test
-  fun aBufferWithNoComponentToSizeItToIsBlocking() {
+  test("a buffer with no component to size it to is blocking") {
     val document =
       RcDocument(
         header,
@@ -136,49 +130,49 @@ class RcComponentOffscreenSupportTest {
     )
     assertEquals(RcComposeSupportSeverity.BLOCKING, issues.single().severity)
   }
-
-  private fun layoutDocument(
-    before: List<RcOperation> = emptyList(),
-    modifiers: List<RcOperation> = emptyList(),
-    canvas: List<RcOperation> = emptyList(),
-  ): RcDocument =
-    RcDocument(
-      header,
-      before +
-        listOf(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcCanvasLayout(5, -1),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        ) +
-        modifiers +
-        listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS)) +
-        canvas +
-        listOf(END, END, END, END),
-    )
-
-  private fun buffer(id: Int, component: Int = 0) =
-    RcBitmapData(
-      id,
-      1,
-      1,
-      RcBitmapData.TYPE_RAW8888,
-      RcBitmapData.ENCODING_COMPONENT_OFFSCREEN_BUFFER,
-      if (component == 0) ByteArray(0) else ByteArray(4) { (component shr (24 - it * 8)).toByte() },
-    )
-
-  private fun drawBitmap(id: Int) =
-    RcDrawBitmap(
-      id,
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(40f),
-      RcFloatWord.literal(20f),
-      0,
-    )
-
-  private companion object {
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
-  }
 }
+
+private val END = RcNoArg(RcOpcodes.CONTAINER_END)
+
+private val header = RcHeader(RcVersion(1, 0, 0), modern = false)
+
+private fun layoutDocument(
+  before: List<RcOperation> = emptyList(),
+  modifiers: List<RcOperation> = emptyList(),
+  canvas: List<RcOperation> = emptyList(),
+): RcDocument =
+  RcDocument(
+    header,
+    before +
+      listOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcCanvasLayout(5, -1),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+      ) +
+      modifiers +
+      listOf(RcNoArg(RcOpcodes.CANVAS_OPERATIONS)) +
+      canvas +
+      listOf(END, END, END, END),
+  )
+
+private fun buffer(id: Int, component: Int = 0) =
+  RcBitmapData(
+    id,
+    1,
+    1,
+    RcBitmapData.TYPE_RAW8888,
+    RcBitmapData.ENCODING_COMPONENT_OFFSCREEN_BUFFER,
+    if (component == 0) ByteArray(0) else ByteArray(4) { (component shr (24 - it * 8)).toByte() },
+  )
+
+private fun drawBitmap(id: Int) =
+  RcDrawBitmap(
+    id,
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(40f),
+    RcFloatWord.literal(20f),
+    0,
+  )

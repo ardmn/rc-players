@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalRcPlayerApi::class)
+
 package ee.schimke.composeai.rcplayer.demos
 
 import androidx.compose.foundation.background
@@ -7,6 +9,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
@@ -32,7 +35,6 @@ import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcVersionTransition
 import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import kotlin.math.abs
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
@@ -43,32 +45,8 @@ import org.jetbrains.skia.Bitmap
  * each width in between, as a container is, it was wrapped and cut at every width it passed and
  * read as neither text.
  */
-@OptIn(ExperimentalRcPlayerApi::class)
-class RcVersionTextMorphTest {
-  private val width = 400
-  private val height = 200
-
-  /**
-   * [words] at the top-left, or [lower] by 100 px: a change of layout, which a version animates.
-   */
-  private fun capture(words: String, lower: Boolean = false): ByteArray = runBlocking {
-    captureCommonRemoteDocument(RemoteCreationDisplayInfo(width, height, 160)) {
-      CompositionLocalProvider(LocalKeyedComponentIds provides true) {
-        RemoteBox(RemoteModifier.fillMaxSize()) {
-          RemoteText(
-            words.rs,
-            RemoteModifier.componentId(MaxExplicitComponentId - 7)
-              .padding(top = if (lower) 100.rf else 0.rf),
-            color = RemoteColor(Color.Red),
-            fontSize = 40.rsp,
-          )
-        }
-      }
-    }
-  }
-
-  @Test
-  fun aSharedTextWhoseWordsChangeKeepsItsWholeLineWhileItMorphs() {
+val RcVersionTextMorphTest by testSuite {
+  test("a shared text whose words change keeps its whole line while it morphs") {
     val wide = capture("MMMMMMMM")
     val live = RcLiveDocument(wide)
     val scene =
@@ -118,8 +96,7 @@ class RcVersionTextMorphTest {
    * both fade in with the version, together. The text's own fade (for a text that does move) is not
    * played on top of it, which would leave it fainter than the box all the way in.
    */
-  @Test
-  fun aTextOnlyTheNewVersionHasFadesInWithEverythingElse() {
+  test("a text only the new version has fades in with everything else") {
     val first = runBlocking {
       captureCommonRemoteDocument(RemoteCreationDisplayInfo(width, height, 160)) {
         CompositionLocalProvider(LocalKeyedComponentIds provides true) {
@@ -181,18 +158,39 @@ class RcVersionTextMorphTest {
       scene.close()
     }
   }
+}
 
-  /** How strongly the reddest pixel in [columns] x [rows] is drawn, 0 to 255, on white. */
-  private fun ink(bitmap: Bitmap, columns: IntRange, rows: IntRange): Int = columns.maxOf { x ->
-    rows.maxOf { y -> 255 - (bitmap.getColor(x, y) ushr 8 and 0xFF) }
-  }
+@OptIn(ExperimentalRcPlayerApi::class) private val width = 400
 
-  /** The columns holding any red. */
-  private fun redColumns(bitmap: Bitmap): List<Int> =
-    (0 until width).filter { x ->
-      (0 until height).any { y ->
-        val c = bitmap.getColor(x, y)
-        (c ushr 16 and 0xFF) > 180 && (c ushr 8 and 0xFF) < 150 && (c and 0xFF) < 150
+@OptIn(ExperimentalRcPlayerApi::class) private val height = 200
+
+/** [words] at the top-left, or [lower] by 100 px: a change of layout, which a version animates. */
+private fun capture(words: String, lower: Boolean = false): ByteArray = runBlocking {
+  captureCommonRemoteDocument(RemoteCreationDisplayInfo(width, height, 160)) {
+    CompositionLocalProvider(LocalKeyedComponentIds provides true) {
+      RemoteBox(RemoteModifier.fillMaxSize()) {
+        RemoteText(
+          words.rs,
+          RemoteModifier.componentId(MaxExplicitComponentId - 7)
+            .padding(top = if (lower) 100.rf else 0.rf),
+          color = RemoteColor(Color.Red),
+          fontSize = 40.rsp,
+        )
       }
     }
+  }
 }
+
+/** How strongly the reddest pixel in [columns] x [rows] is drawn, 0 to 255, on white. */
+private fun ink(bitmap: Bitmap, columns: IntRange, rows: IntRange): Int = columns.maxOf { x ->
+  rows.maxOf { y -> 255 - (bitmap.getColor(x, y) ushr 8 and 0xFF) }
+}
+
+/** The columns holding any red. */
+private fun redColumns(bitmap: Bitmap): List<Int> =
+  (0 until width).filter { x ->
+    (0 until height).any { y ->
+      val c = bitmap.getColor(x, y)
+      (c ushr 16 and 0xFF) > 180 && (c ushr 8 and 0xFF) < 150 && (c and 0xFF) < 150
+    }
+  }

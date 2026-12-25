@@ -73,18 +73,29 @@ Swift enum or constant namespace for a protocol field, list every known value fr
 wire implementation and replace that field's literals throughout the native Swift core and hosts.
 Keep any unknown-value fallback explicit where the wire contract requires one.
 
-### Tests run on JUnit 6
+### Write tests with TestBalloon
 
-`build-logic`'s `configureJUnit()` puts every test task on the JUnit Platform. Write tests with
-`kotlin.test`, and Robolectric ones as `@ExtendWith(RobolectricExtension::class)` classes. A class
-that needs a JUnit 4 rule (Compose's `createAndroidComposeRule`, AndroidX's own tests) imports
-`org.junit.Test`, not `kotlin.test.Test`, and its module adds `libs.junit.vintage.engine`; with
-`kotlin.test.Test` the wrong engine picks it up.
+A module that applies `composeai.testballoon-conventions` writes its tests as TestBalloon suites,
+on every target it has:
 
-JUnit runs on the JVM only. Where a `commonTest` test would loop over cases, so that the first
-failure hides the rest, generate one named test per case with TestBalloon's `testSuite`, as
-`rc-player-protocol` does; it runs on Wasm and Apple too. Its Android host tests need
-`libs.junit.vintage.engine`, or they are silently skipped.
+- `val RcFooTest by testSuite { test("what it does") { … } }`, asserting with `kotlin.test`.
+- Never loop over cases inside a test, where the first failure hides the rest: loop around `test`,
+  so each case is a test with its own name. An expensive setup the cases share is a `testFixture`.
+- Helpers are private top-level functions; only state a test changes goes in a fixture
+  (`testFixture { object { … } } asContextForEach { … }`).
+- A test has a minute unless its `testConfig` says otherwise, and runs in a `TestScope`: don't call
+  `runTest` inside one (on Wasm its failure is lost).
+- Select one with a trailing wildcard: `--tests '*RcFooTest*'`.
+
+### JUnit 6 runs the rest
+
+`build-logic`'s `configureJUnit()` puts every test task on the JUnit Platform, where JUnit classes
+and suites run side by side. These stay JUnit: Robolectric tests, as
+`@ExtendWith(RobolectricExtension::class)` classes (TestBalloon does not support this Robolectric
+yet); the tests of vendored code; and the render harnesses that `scripts/` select by class and
+method name. A class that needs a JUnit 4 rule (Compose's `createAndroidComposeRule`, AndroidX's own
+tests) imports `org.junit.Test`, not `kotlin.test.Test`, and its module adds
+`libs.junit.vintage.engine`; with `kotlin.test.Test` the wrong engine picks it up.
 
 ### Never hand-edit `Package.swift`'s `url` or `checksum`
 

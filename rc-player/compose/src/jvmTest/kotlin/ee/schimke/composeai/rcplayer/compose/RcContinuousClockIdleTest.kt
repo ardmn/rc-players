@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.Modifier
@@ -8,10 +10,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.referencesMovingSystemVariable
-import kotlin.test.Test
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -23,11 +25,10 @@ import kotlin.test.assertTrue
  *
  * Refused frames are not lost: the clock picks up again once the policy allows them.
  */
-@OptIn(ExperimentalTestApi::class)
-class RcContinuousClockIdleTest {
-
-  @Test
-  fun aContinuouslyAnimatingDocumentLetsATestGoIdleAndAnimatesOnceFramesAreDrivenByHand() =
+val RcContinuousClockIdleTest by testSuite {
+  test(
+    "a continuously animating document lets a test go idle and animates once frames are driven by hand",
+  ) {
     runSkikoComposeUiTest(size = Size(200f, 200f), density = Density(1f)) {
       val document = fixture()
       assertTrue(document.referencesMovingSystemVariable(), "the fixture no longer animates")
@@ -51,17 +52,16 @@ class RcContinuousClockIdleTest {
         }
       assertNotEquals(before.toList(), after.toList(), "the clock did not resume once allowed")
     }
-
-  private fun fixture(): RcDocument {
-    val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
-          "missing fixture /rc-fixtures/$FIXTURE"
-        }
-        .use { it.readBytes() }
-    return RcDocumentCodec.decode(bytes)
   }
+}
 
-  private companion object {
-    const val FIXTURE = "IndeterminateCircularProgress-400x400.rc"
-  }
+private const val FIXTURE = "IndeterminateCircularProgress-400x400.rc"
+
+private fun fixture(): RcDocument {
+  val bytes =
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
+        "missing fixture /rc-fixtures/$FIXTURE"
+      }
+      .use { it.readBytes() }
+  return RcDocumentCodec.decode(bytes)
 }

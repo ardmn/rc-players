@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.edit.RcProfileViolation.Kind
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
@@ -37,14 +38,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcTargetProfileTest {
-  @Test
-  fun densityInsideAMacroRequiresPerDisplayAdaptation() {
+val RcTargetProfileTest by testSuite {
+  test("density inside a macro requires per display adaptation") {
     val body = RcWireWriter()
     fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
     val zero = RcFloatWord.literal(0f)
@@ -74,8 +73,7 @@ class RcTargetProfileTest {
     }
   }
 
-  @Test
-  fun aDpSizeAndAPaddingOfTheDensityAreWrittenInForAndroid16() {
+  test("a dp size and a padding of the density are written in for android16") {
     val density = ref(ee.schimke.composeai.rcplayer.protocol.RcSystemVariables.DENSITY)
     val source =
       document(
@@ -115,38 +113,7 @@ class RcTargetProfileTest {
     assertFalse(needsDisplay(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f))))
   }
 
-  /**
-   * A level 8 AndroidX header, as `RcPlatformProfiles.ANDROIDX` writes one, with the measure
-   * version this repository's writer declares (which [adaptTo] would otherwise add).
-   */
-  private fun androidxDocument(vararg operations: RcOperation) =
-    RcDocument(
-      RcHeader(
-        RcVersion(1, 2, 0),
-        properties =
-          listOf(
-            RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
-            RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
-            RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(RcProfiles.ANDROIDX)),
-            RcHeaderProperty(
-              RcHeader.FEATURE_MEASURE_VERSION,
-              RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_COMPOSITIONAL),
-            ),
-          ),
-      ),
-      operations.toList(),
-    )
-
-  private val coreText = RcCoreText(42, listOf(RcTextStyleProperty.IntValue(1, 7)))
-
-  private fun image(alpha: RcFloatWord) = RcImageLayout(7, -1, bitmapId = 50, scaleType = 1, alpha)
-
-  private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private fun RcProfileAdaptation.kinds() = violations.map { it.kind }
-
-  @Test
-  fun theProfileTablesFollowAndroidX() {
+  test("the profile tables follow AndroidX") {
     val v6 = RcTargetProfiles.WIDGETS_V6.supportedOpcodes
     assertTrue(RcOpcodes.LAYOUT_TEXT in v6 && RcOpcodes.DATA_SHADER in v6)
     assertFalse(RcOpcodes.CORE_TEXT in v6 || RcOpcodes.DATA_FONT in v6 || RcOpcodes.REM in v6)
@@ -166,8 +133,7 @@ class RcTargetProfileTest {
     assertFalse(RcOpcodes.DATA_FONT in both)
   }
 
-  @Test
-  fun anAndroidXDocumentFailsOnBaklavaWidgetsForEachReason() {
+  test("an AndroidX document fails on baklava widgets for each reason") {
     val document =
       androidxDocument(
         RcFloatConstant(60, RcFloatWord.literal(0.5f)),
@@ -196,8 +162,7 @@ class RcTargetProfileTest {
   }
 
   /** Android 16's player reads a property header too: only the level it declares matters. */
-  @Test
-  fun aLevelSixPropertyHeaderPlaysOnBaklavaWidgets() {
+  test("a level six property header plays on baklava widgets") {
     val document =
       RcDocument(
         RcHeader(
@@ -215,8 +180,7 @@ class RcTargetProfileTest {
     assertEquals(emptyList(), document.validateFor(RcTargetProfiles.WIDGETS_V6))
   }
 
-  @Test
-  fun adaptingForBaklavaFoldsConstantsDropsRemarksAndWritesTheLevelSixHeader() {
+  test("adapting for baklava folds constants drops remarks and writes the level six header") {
     val document =
       androidxDocument(
         RcRemark("generated"),
@@ -238,8 +202,7 @@ class RcTargetProfileTest {
     )
   }
 
-  @Test
-  fun aHostBoundValueIsNotFoldedUntilItIsHardcoded() {
+  test("a host bound value is not folded until it is hardcoded") {
     val document =
       androidxDocument(
         RcFloatConstant(60, RcFloatWord.literal(0.5f)),
@@ -256,39 +219,8 @@ class RcTargetProfileTest {
     assertTrue(baked.isPlayable, baked.violations.toString())
   }
 
-  private fun padding(all: RcFloatWord) = RcPaddingModifier(all, all, all, all)
-
-  private fun background(flags: Int, colorId: Int, rgba: Float) =
-    RcBackgroundModifier(
-      flags,
-      colorId,
-      0,
-      0,
-      RcFloatWord.literal(rgba),
-      RcFloatWord.literal(rgba),
-      RcFloatWord.literal(rgba),
-      RcFloatWord.literal(rgba),
-      RcBackgroundModifier.SHAPE_RECTANGLE,
-    )
-
-  private fun border(flags: Int, colorId: Int, width: RcFloatWord) =
-    RcBorderModifier(
-      flags,
-      colorId,
-      0,
-      0,
-      width,
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(1f),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(0f),
-      RcFloatWord.literal(1f),
-      RcBackgroundModifier.SHAPE_RECTANGLE,
-    )
-
   /** Android 16 reads paddings, backgrounds and borders as literals: newer writers do not. */
-  @Test
-  fun baklavaReadsPaddingsBackgroundsAndBordersOnlyAsLiterals() {
+  test("baklava reads paddings backgrounds and borders only as literals") {
     val colorReference = RcBackgroundModifier.COLOR_REFERENCE_FLAG
     val document =
       androidxDocument(
@@ -317,8 +249,7 @@ class RcTargetProfileTest {
     assertTrue(document.validateFor(RcTargetProfiles.ANDROIDX).isEmpty())
   }
 
-  @Test
-  fun adaptingForBaklavaInlinesConstantPaddingsAndColourReferences() {
+  test("adapting for baklava inlines constant paddings and colour references") {
     val colorReference = RcBackgroundModifier.COLOR_REFERENCE_FLAG
     val document =
       androidxDocument(
@@ -353,8 +284,7 @@ class RcTargetProfileTest {
   /**
    * A player that decodes level 8 but reads paddings only as literals: as Baklava, at any level.
    */
-  @Test
-  fun aPlayerWithoutVariableFloatFieldsGetsLiteralPaddingsAtItsOwnLevel() {
+  test("a player without variable float fields gets literal paddings at its own level") {
     val target = RcTargetProfiles.ANDROIDX.without(RcPlayerFeature.VARIABLE_FLOAT_FIELDS)
     val variable =
       androidxDocument(
@@ -385,8 +315,7 @@ class RcTargetProfileTest {
   }
 
   /** Kobento's MCU player: colours by id are fine, a variable padding is not. Each on its own. */
-  @Test
-  fun floatFieldsAndModifierColourReferencesAreSeparateFeatures() {
+  test("float fields and modifier colour references are separate features") {
     val colorReference = RcBackgroundModifier.COLOR_REFERENCE_FLAG
     val document =
       androidxDocument(
@@ -410,27 +339,7 @@ class RcTargetProfileTest {
     assertEquals(5, dynamicFields(RcTargetProfiles.WIDGETS_V6).count { it.startsWith("MODIFIER_") })
   }
 
-  /** A text component around nothing: the layout, its content wrapper, and both ends. */
-  private fun text(color: Int, flags: Int): Array<RcOperation> =
-    arrayOf(textLayout(color, flags), RcLayoutContent(-3), END, END)
-
-  private fun textLayout(color: Int, flags: Int) =
-    RcTextLayout(
-      componentId = 7,
-      animationId = -1,
-      textId = 42,
-      color = color,
-      fontSize = RcFloatWord.literal(14f),
-      fontStyle = 0,
-      fontWeight = RcFloatWord.literal(400f),
-      fontFamilyId = -1,
-      textAlignAndFlags = RcTextLayout.ALIGN_LEFT or (flags shl 16),
-      overflow = 1,
-      maxLines = Int.MAX_VALUE,
-    )
-
-  @Test
-  fun aPlayerWithoutDynamicTextColorGetsTheColour() {
+  test("a player without dynamic text color gets the colour") {
     val target = RcTargetProfiles.ANDROIDX.without(RcPlayerFeature.DYNAMIC_TEXT_COLOR)
     val constant =
       androidxDocument(
@@ -458,8 +367,7 @@ class RcTargetProfileTest {
   }
 
   /** Android 16 draws a text colour id as an ARGB value: nothing. */
-  @Test
-  fun androidSixteenGetsATextColourAsTheColour() {
+  test("android sixteen gets a text colour as the colour") {
     val target = RcTargetProfiles.WIDGETS_V6
     val constant =
       androidxDocument(
@@ -480,8 +388,7 @@ class RcTargetProfileTest {
   }
 
   /** The platform's widget player fills the whole parent for a fraction given as a variable. */
-  @Test
-  fun aLauncherGetsAFillFractionAsALiteral() {
+  test("a launcher gets a fill fraction as a literal") {
     val share = RcFloatWord(0x7f800000 or 61)
     fun document(vararg definition: RcOperation) =
       androidxDocument(
@@ -524,8 +431,7 @@ class RcTargetProfileTest {
   }
 
   /** A fraction worked out from the display is right on one display only. */
-  @Test
-  fun aFillFractionFromTheDisplayNeedsTheDisplay() {
+  test("a fill fraction from the display needs the display") {
     val share = RcFloatWord(0x7f800000 or 61)
     fun document(definition: RcOperation) =
       androidxDocument(definition, RcWidthModifier(RcDimensionType.FILL, share))
@@ -539,8 +445,7 @@ class RcTargetProfileTest {
     assertFalse(constant.needsDisplay(RcTargetProfiles.WIDGETS_V7))
   }
 
-  @Test
-  fun withoutKeepsWhatEachOtherCallTookOff() {
+  test("without keeps what each other call took off") {
     val target =
       RcTargetProfiles.ANDROIDX.without(RcOpcodes.CORE_TEXT)
         .without(RcPlayerFeature.VARIABLE_FLOAT_FIELDS)
@@ -558,8 +463,9 @@ class RcTargetProfileTest {
    * A level 7 header with legacy density behaviour has borders and offsets in pixels; the level 6
    * form Android 16 reads has them in dp, so rewriting the header needs the client's density.
    */
-  @Test
-  fun rewritingTheHeaderForBaklavaConvertsPixelBordersAndOffsetsByTheDisplaysDensity() {
+  test(
+    "rewriting the header for baklava converts pixel borders and offsets by the displays density",
+  ) {
     val document =
       androidxDocument(
         border(0, 0, RcFloatWord.literal(3f)),
@@ -586,8 +492,7 @@ class RcTargetProfileTest {
     )
   }
 
-  @Test
-  fun aVariableBorderWidthCannotBeConvertedEvenWithTheDensity() {
+  test("a variable border width cannot be converted even with the density") {
     val document =
       androidxDocument(
         RcFloatConstant(60, RcFloatWord.literal(3f)),
@@ -599,8 +504,7 @@ class RcTargetProfileTest {
     assertTrue(served.document.header.modern)
   }
 
-  @Test
-  fun aLevelSixHeaderOverLevelSevenOperationsIsUpgradedToDeclareThem() {
+  test("a level six header over level seven operations is upgraded to declare them") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 100, modern = false),
@@ -618,8 +522,7 @@ class RcTargetProfileTest {
     assertEquals(RcProfiles.ANDROIDX, adapted.document.header.profiles)
   }
 
-  @Test
-  fun macrosAreInlinedForAPlayerWithoutThem() {
+  test("macros are inlined for a player without them") {
     val body = RcWireWriter().also { RcDocumentCodec.encodeOperation(it, RcTextData(70, "hi")) }
     val document =
       androidxDocument(
@@ -640,8 +543,7 @@ class RcTargetProfileTest {
     assertEquals("hi", text.text)
   }
 
-  @Test
-  fun aTargetDecodesSkipGuardsAgainstItsOwnLevel() {
+  test("a target decodes skip guards against its own level") {
     // A writer guarding level 7 content: skip it on any player below level 7.
     val guarded =
       RcWireWriter()
@@ -663,8 +565,7 @@ class RcTargetProfileTest {
     )
   }
 
-  @Test
-  fun aConstantAnotherProducerAlsoWritesIsNotFolded() {
+  test("a constant another producer also writes is not folded") {
     val document =
       androidxDocument(
         RcFloatConstant(60, RcFloatWord.literal(0.5f)),
@@ -675,15 +576,13 @@ class RcTargetProfileTest {
     assertEquals(listOf(Kind.DYNAMIC_VALUE), document.adaptTo(RcTargetProfiles.WIDGETS_V6).kinds())
   }
 
-  @Test
-  fun textOnACircleIsDecodedOnlyByWear() {
+  test("text on a circle is decoded only by wear") {
     assertFalse(RcOpcodes.DRAW_TEXT_ON_CIRCLE in RcTargetProfiles.WIDGETS_V6.supportedOpcodes)
     assertFalse(RcOpcodes.DRAW_TEXT_ON_CIRCLE in RcTargetProfiles.ANDROIDX.supportedOpcodes)
     assertTrue(RcOpcodes.DRAW_TEXT_ON_CIRCLE in RcTargetProfiles.WEAR_WIDGETS.supportedOpcodes)
   }
 
-  @Test
-  fun aConstantWrittenUnderAConditionIsNotFolded() {
+  test("a constant written under a condition is not folded") {
     val document =
       androidxDocument(
         RcConditionalOperations(
@@ -699,8 +598,7 @@ class RcTargetProfileTest {
     assertEquals(listOf(Kind.DYNAMIC_VALUE), document.adaptTo(RcTargetProfiles.WIDGETS_V6).kinds())
   }
 
-  @Test
-  fun aConstantAnIntegerActionAlsoWritesIsNotFolded() {
+  test("a constant an integer action also writes is not folded") {
     val document =
       androidxDocument(
         RcFloatConstant(60, RcFloatWord.literal(0.5f)),
@@ -713,3 +611,82 @@ class RcTargetProfileTest {
     assertEquals(listOf(Kind.DYNAMIC_VALUE), document.adaptTo(RcTargetProfiles.WIDGETS_V6).kinds())
   }
 }
+
+/**
+ * A level 8 AndroidX header, as `RcPlatformProfiles.ANDROIDX` writes one, with the measure version
+ * this repository's writer declares (which [adaptTo] would otherwise add).
+ */
+private fun androidxDocument(vararg operations: RcOperation) =
+  RcDocument(
+    RcHeader(
+      RcVersion(1, 2, 0),
+      properties =
+        listOf(
+          RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
+          RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
+          RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(RcProfiles.ANDROIDX)),
+          RcHeaderProperty(
+            RcHeader.FEATURE_MEASURE_VERSION,
+            RcHeaderValue.IntValue(RcHeader.MEASURE_VERSION_COMPOSITIONAL),
+          ),
+        ),
+    ),
+    operations.toList(),
+  )
+
+private val coreText = RcCoreText(42, listOf(RcTextStyleProperty.IntValue(1, 7)))
+
+private fun image(alpha: RcFloatWord) = RcImageLayout(7, -1, bitmapId = 50, scaleType = 1, alpha)
+
+private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private fun RcProfileAdaptation.kinds() = violations.map { it.kind }
+
+private fun padding(all: RcFloatWord) = RcPaddingModifier(all, all, all, all)
+
+private fun background(flags: Int, colorId: Int, rgba: Float) =
+  RcBackgroundModifier(
+    flags,
+    colorId,
+    0,
+    0,
+    RcFloatWord.literal(rgba),
+    RcFloatWord.literal(rgba),
+    RcFloatWord.literal(rgba),
+    RcFloatWord.literal(rgba),
+    RcBackgroundModifier.SHAPE_RECTANGLE,
+  )
+
+private fun border(flags: Int, colorId: Int, width: RcFloatWord) =
+  RcBorderModifier(
+    flags,
+    colorId,
+    0,
+    0,
+    width,
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(1f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(0f),
+    RcFloatWord.literal(1f),
+    RcBackgroundModifier.SHAPE_RECTANGLE,
+  )
+
+/** A text component around nothing: the layout, its content wrapper, and both ends. */
+private fun text(color: Int, flags: Int): Array<RcOperation> =
+  arrayOf(textLayout(color, flags), RcLayoutContent(-3), END, END)
+
+private fun textLayout(color: Int, flags: Int) =
+  RcTextLayout(
+    componentId = 7,
+    animationId = -1,
+    textId = 42,
+    color = color,
+    fontSize = RcFloatWord.literal(14f),
+    fontStyle = 0,
+    fontWeight = RcFloatWord.literal(400f),
+    fontFamilyId = -1,
+    textAlignAndFlags = RcTextLayout.ALIGN_LEFT or (flags shl 16),
+    overflow = 1,
+    maxLines = Int.MAX_VALUE,
+  )

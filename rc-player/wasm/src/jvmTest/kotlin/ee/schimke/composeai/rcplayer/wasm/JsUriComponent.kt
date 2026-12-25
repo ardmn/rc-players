@@ -1,10 +1,10 @@
 package ee.schimke.composeai.rcplayer.wasm
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -63,9 +63,8 @@ internal fun decodeUriComponent(text: String): String {
 }
 
 /** The test decoder is held to `decodeURIComponent`'s results, as V8 (Node) gives them. */
-class JsUriComponentTest {
-  @Test
-  fun decodesAsDecodeUriComponent() {
+val JsUriComponentTest by testSuite {
+  test("decodes as decode uri component") {
     assertEquals("a+b c", decodeUriComponent("a+b%20c"))
     assertEquals("é😀", decodeUriComponent("%C3%A9%F0%9F%98%80"))
     assertEquals("%", decodeUriComponent("%25"))
@@ -74,11 +73,13 @@ class JsUriComponentTest {
     }
   }
 
-  @Test
-  fun refusesWhatDecodeUriComponentRefuses() {
+  testSuite("refuses what decode uri component refuses") {
+
     // Each throws a URIError in the browser.
     for (text in listOf("%", "%2", "%G0", "a%", "%FF", "%C3", "%E0%A4%A", "%ED%A0%80", "%C0%AF")) {
-      assertFailsWith<IllegalArgumentException>(text) { decodeUriComponent(text) }
+      test(text) {
+        assertFailsWith<IllegalArgumentException>(text) { decodeUriComponent(text) }
+      }
     }
   }
 }

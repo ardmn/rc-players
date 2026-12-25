@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -43,13 +46,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertTrue
 
-class RcAnimationRenderTest {
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun boundsAndSiblingPlacementApproachTheAndroidXTargetTogether() =
+val RcAnimationRenderTest by testSuite {
+  test("bounds and sibling placement approach the AndroidX target together") {
     runSkikoComposeUiTest(size = Size(60f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val end = RcNoArg(RcOpcodes.CONTAINER_END)
@@ -127,10 +127,9 @@ class RcAnimationRenderTest {
       assertTrue(complete[35, 10].toArgb() == 0xffff0000.toInt())
       assertTrue(complete[45, 10].toArgb() == 0xff0000ff.toInt())
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun fadeOutUsesTheAndroidXVisibilityDurationOnTheManualFrameClock() =
+  test("fade out uses the AndroidX visibility duration on the manual frame clock") {
     runSkikoComposeUiTest(size = Size(20f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       val events = mutableListOf<RcPlayerEvent>()
@@ -211,10 +210,9 @@ class RcAnimationRenderTest {
         "expected the red component to be gone, got $finalColor",
       )
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun anInvisibleComponentThatTurnsGoneExitsUnpainted() =
+  test("an invisible component that turns gone exits unpainted") {
     runSkikoComposeUiTest(size = Size(20f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       setContent {
@@ -245,10 +243,9 @@ class RcAnimationRenderTest {
         }
       }
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun aRotateEnterDoesNotTurnBackDuringTheExit() =
+  test("a rotate enter does not turn back during the exit") {
     runSkikoComposeUiTest(size = Size(20f, 20f), density = Density(1f)) {
       mainClock.autoAdvance = false
       // Red on the left half only, so a turn shows up as red on the right.
@@ -284,64 +281,65 @@ class RcAnimationRenderTest {
         }
       }
     }
-
-  private fun visibilityDocument(
-    initialVisibility: Int,
-    enter: RcLayoutAnimation,
-    exit: RcLayoutAnimation,
-    redWidth: Float,
-    clickOnParent: Boolean = false,
-  ): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val hide = listOf(RcClickModifier, RcValueIntegerChangeAction(10, 0), end)
-    // An INVISIBLE component takes no press, so a test that hides one from there taps its parent.
-    val parent =
-      if (clickOnParent) {
-        listOf(
-          RcBoxLayout(5, -1, 1, 4),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        ) + hide + RcLayoutContent(6)
-      } else emptyList()
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
-      listOf(
-        RcIntegerConstant(10, initialVisibility),
-        RcRootLayout(1),
-        RcLayoutContent(2),
-      ) +
-        parent +
-        listOf(
-          RcCanvasLayout(3, 30),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-          RcAnimationSpec(
-            animationId = 1,
-            motionDurationMillis = RcFloatWord.literal(300f),
-            motionEasingType = 4,
-            visibilityDurationMillis = RcFloatWord.literal(300f),
-            visibilityEasingType = 4,
-            enterAnimation = enter,
-            exitAnimation = exit,
-          ),
-          RcVisibilityModifier(10),
-        ) +
-        (if (clickOnParent) emptyList() else hide) +
-        listOf(
-          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-          RcPaintData(listOf(4, 0xffff0000.toInt())),
-          RcDraw4(
-            RcOpcodes.DRAW_RECT,
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(redWidth),
-            RcFloatWord.literal(20f),
-          ),
-          end,
-          end,
-        ) +
-        (if (clickOnParent) listOf(end, end) else emptyList()) +
-        listOf(end, end),
-    )
   }
+}
+
+private fun visibilityDocument(
+  initialVisibility: Int,
+  enter: RcLayoutAnimation,
+  exit: RcLayoutAnimation,
+  redWidth: Float,
+  clickOnParent: Boolean = false,
+): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val hide = listOf(RcClickModifier, RcValueIntegerChangeAction(10, 0), end)
+  // An INVISIBLE component takes no press, so a test that hides one from there taps its parent.
+  val parent =
+    if (clickOnParent) {
+      listOf(
+        RcBoxLayout(5, -1, 1, 4),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+      ) + hide + RcLayoutContent(6)
+    } else emptyList()
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 20, legacyHeight = 20, modern = false),
+    listOf(
+      RcIntegerConstant(10, initialVisibility),
+      RcRootLayout(1),
+      RcLayoutContent(2),
+    ) +
+      parent +
+      listOf(
+        RcCanvasLayout(3, 30),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+        RcAnimationSpec(
+          animationId = 1,
+          motionDurationMillis = RcFloatWord.literal(300f),
+          motionEasingType = 4,
+          visibilityDurationMillis = RcFloatWord.literal(300f),
+          visibilityEasingType = 4,
+          enterAnimation = enter,
+          exitAnimation = exit,
+        ),
+        RcVisibilityModifier(10),
+      ) +
+      (if (clickOnParent) emptyList() else hide) +
+      listOf(
+        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+        RcPaintData(listOf(4, 0xffff0000.toInt())),
+        RcDraw4(
+          RcOpcodes.DRAW_RECT,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(redWidth),
+          RcFloatWord.literal(20f),
+        ),
+        end,
+        end,
+      ) +
+      (if (clickOnParent) listOf(end, end) else emptyList()) +
+      listOf(end, end),
+  )
 }

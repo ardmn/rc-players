@@ -78,7 +78,7 @@ struct RemoteSpacingEdges {
     case .padding(let insets):
       RemoteSpacingEdges(
         leading: leading.padded(by: insets.leading), trailing: trailing.padded(by: insets.trailing))
-    case .frame(let width, _):
+    case .frame(let width, _, _, _):
       RemoteSpacingEdges(
         leading: leading.framed(settingWidth: width != nil),
         trailing: trailing.framed(settingWidth: width != nil))
@@ -144,6 +144,16 @@ struct RemoteSpacingEdges {
         leading: stackSide(leading), trailing: stackSide(trailing.reversed()))
     case .verticalStack, .zStack, .root:
       return RemoteSpacingEdges(leading: stackSide(leading), trailing: stackSide(trailing))
+    }
+  }
+}
+
+extension RemoteModifierElement {
+  /// Whether this modifier can change how an automatic row spaces its view.
+  var changesSpacing: Bool {
+    switch self {
+    case .padding, .frame, .scroll: true
+    default: RemoteComponentVisibility.visibility(of: self) != nil
     }
   }
 }

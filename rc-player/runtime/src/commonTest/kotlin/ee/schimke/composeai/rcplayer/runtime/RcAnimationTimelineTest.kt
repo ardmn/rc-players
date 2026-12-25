@@ -1,18 +1,17 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSequence
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutAnimation
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcAnimationTimelineTest {
-  @Test
-  fun floatExpressionReportsOnlyItsActiveTweenWindow() {
+val RcAnimationTimelineTest by testSuite {
+  test("float expression reports only its active tween window") {
     var target = 0f
     val targetReference = RcFloatWord(0x7fc00000 or 100)
     val runtime =
@@ -37,8 +36,7 @@ class RcAnimationTimelineTest {
     assertFalse(runtime.isAnimating(1.25f), "a finite tween must stop requesting frames")
   }
 
-  @Test
-  fun evaluatesMotionAndVisibilityOnTheirIndependentAndroidXDurations() {
+  test("evaluates motion and visibility on their independent AndroidX durations") {
     val timeline =
       RcAnimationTimeline(
         RcAnimationSpec(
@@ -60,8 +58,7 @@ class RcAnimationTimelineTest {
     assertTrue(timeline.progress(2_000f).isDone)
   }
 
-  @Test
-  fun reproducesEveryNonParticleAndroidXVisibilityTransform() {
+  test("reproduces every non particle AndroidX visibility transform") {
     val base =
       RcAnimationSpec(
         animationId = 1,
@@ -99,8 +96,7 @@ class RcAnimationTimelineTest {
     assertFalse(base.copy(exitAnimation = RcLayoutAnimation.Rotate).hasPortableVisibilityAnimation)
   }
 
-  @Test
-  fun customAndSequencedAnimationsReadTheirLowByteAsAndroidXDoes() {
+  test("custom and sequenced animations read their low byte as AndroidX does") {
     val custom =
       RcAnimationSpec(
         animationId = 1,

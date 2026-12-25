@@ -1,9 +1,9 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -13,24 +13,8 @@ import kotlin.test.assertNull
  * scroll in the lists the player reads.
  */
 @Suppress("DEPRECATION")
-class RcLayoutModifiersTest {
-  private fun scroll(direction: Int) =
-    RcScrollBlock(
-      RcScrollModifier(
-        direction,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-      ),
-      emptyList(),
-    )
-
-  private val vertical = scroll(RcScrollModifier.VERTICAL)
-  private val horizontal = scroll(RcScrollModifier.HORIZONTAL)
-  private val offset = RcOffsetModifier(RcFloatWord.literal(1f), RcFloatWord.literal(2f))
-
-  @Test
-  fun theDeprecatedConstructorArgumentsBecomeTheLists() {
+val RcLayoutModifiersTest by testSuite {
+  test("the deprecated constructor arguments become the lists") {
     val modifiers =
       RcLayoutModifiers(ordered = listOf(offset), scroll = vertical, scrollPosition = 1)
     assertEquals(listOf(vertical), modifiers.scrolls)
@@ -40,22 +24,19 @@ class RcLayoutModifiersTest {
   }
 
   /** A scroll with no position has always been applied after every operation. */
-  @Test
-  fun aDeprecatedScrollWithoutAPositionGoesAfterEveryOperation() {
+  test("a deprecated scroll without a position goes after every operation") {
     val modifiers = RcLayoutModifiers(ordered = listOf(offset), scroll = vertical)
     assertEquals(listOf(1), modifiers.scrollPositions)
   }
 
-  @Test
-  fun theListsNameTheDeprecatedFields() {
+  test("the lists name the deprecated fields") {
     val modifiers =
       RcLayoutModifiers(scrolls = listOf(vertical, horizontal), scrollPositions = listOf(0, 1))
     assertEquals(horizontal, modifiers.scroll)
     assertEquals(1, modifiers.scrollPosition)
   }
 
-  @Test
-  fun copyingWithTheDeprecatedScrollReplacesTheLists() {
+  test("copying with the deprecated scroll replaces the lists") {
     val modifiers =
       RcLayoutModifiers(scrolls = listOf(vertical, horizontal), scrollPositions = listOf(0, 0))
     val copied = modifiers.copy(scroll = vertical, scrollPosition = 0)
@@ -68,23 +49,23 @@ class RcLayoutModifiersTest {
   }
 
   /** The new API removes scrolling with empty lists; the deprecated defaults must not undo it. */
-  @Test
-  fun copyingWithEmptyListsRemovesEveryScroll() {
+  testSuite("copying with empty lists removes every scroll") {
     for (modifiers in
       listOf(
         RcLayoutModifiers(scrolls = listOf(vertical, horizontal), scrollPositions = listOf(0, 0)),
         RcLayoutModifiers(scroll = vertical, scrollPosition = 0),
       )) {
-      val copied = modifiers.copy(scrolls = emptyList(), scrollPositions = emptyList())
-      assertEquals(emptyList(), copied.scrolls)
-      assertEquals(emptyList(), copied.scrollPositions)
-      assertNull(copied.scroll)
-      assertNull(copied.scrollPosition)
+      test("$modifiers") {
+        val copied = modifiers.copy(scrolls = emptyList(), scrollPositions = emptyList())
+        assertEquals(emptyList(), copied.scrolls)
+        assertEquals(emptyList(), copied.scrollPositions)
+        assertNull(copied.scroll)
+        assertNull(copied.scrollPosition)
+      }
     }
   }
 
-  @Test
-  fun copyingAnythingElseKeepsEveryScroll() {
+  test("copying anything else keeps every scroll") {
     val modifiers =
       RcLayoutModifiers(scrolls = listOf(vertical, horizontal), scrollPositions = listOf(0, 0))
     val copied = modifiers.copy(ordered = listOf(offset))
@@ -94,8 +75,7 @@ class RcLayoutModifiersTest {
     assertEquals(modifiers.copy().hashCode(), modifiers.hashCode())
   }
 
-  @Test
-  fun destructuringStillReadsEveryField() {
+  test("destructuring still reads every field") {
     val modifiers =
       RcLayoutModifiers(scrolls = listOf(vertical, horizontal), scrollPositions = listOf(0, 1))
     assertEquals(horizontal, modifiers.component15())
@@ -103,3 +83,20 @@ class RcLayoutModifiersTest {
     assertEquals(listOf(0, 1), modifiers.component22())
   }
 }
+
+private fun scroll(direction: Int) =
+  RcScrollBlock(
+    RcScrollModifier(
+      direction,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+    ),
+    emptyList(),
+  )
+
+private val vertical = scroll(RcScrollModifier.VERTICAL)
+
+private val horizontal = scroll(RcScrollModifier.HORIZONTAL)
+
+private val offset = RcOffsetModifier(RcFloatWord.literal(1f), RcFloatWord.literal(2f))

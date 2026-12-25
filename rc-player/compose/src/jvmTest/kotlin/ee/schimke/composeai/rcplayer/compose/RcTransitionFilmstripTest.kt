@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -34,7 +37,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.io.File
-import kotlin.test.Test
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Color
@@ -44,13 +46,9 @@ import org.jetbrains.skia.Rect
 import org.jetbrains.skia.Surface
 
 /** Writes the PR's filmstrip. Not a check — set `RC_FILMSTRIP` to a path to run it. */
-class RcTransitionFilmstripTest {
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun writeFilmstrip() {
-    val target = System.getenv("RC_FILMSTRIP") ?: return
+val RcTransitionFilmstripTest by testSuite {
+  test("write filmstrip") {
+    val target = System.getenv("RC_FILMSTRIP") ?: return@test
     val frames = mutableListOf<Bitmap>()
     runSkikoComposeUiTest(size = Size(120f, 120f), density = Density(1f)) {
       mainClock.autoAdvance = false
@@ -82,61 +80,63 @@ class RcTransitionFilmstripTest {
     File(target).parentFile?.mkdirs()
     File(target).writeBytes(surface.makeImageSnapshot().encodeToData()!!.bytes)
   }
+}
 
-  private fun document(): RcDocument {
-    val operations =
-      listOf<RcOperation>(
-        RcIntegerConstant(20, 0),
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcStateLayout(3, 30, horizontalPositioning = 1, verticalPositioning = 4, indexId = 20),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
-        spec(30),
-        RcClickModifier,
-        RcValueIntegerChangeAction(20, 1),
-        end,
-        RcLayoutContent(4),
-      ) + branch(5, 1, 4) + branch(6, 3, 5) + List(4) { end }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 120, legacyHeight = 120, modern = false),
-      operations,
-    )
-  }
+private val end = RcNoArg(RcOpcodes.CONTAINER_END)
 
-  private fun branch(componentId: Int, horizontal: Int, vertical: Int): List<RcOperation> =
-    listOf(
-      RcBoxLayout(componentId, 0, horizontal, vertical),
+private fun document(): RcDocument {
+  val operations =
+    listOf<RcOperation>(
+      RcIntegerConstant(20, 0),
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcStateLayout(3, 30, horizontalPositioning = 1, verticalPositioning = 4, indexId = 20),
       RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
       RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
-      RcLayoutContent(componentId * 100),
-      RcCanvasLayout(componentId * 100 + 1, 500),
-      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-      spec(500),
-      RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-      RcPaintData(listOf(4, 0xff1a73e8.toInt())),
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(40f),
-        RcFloatWord.literal(40f),
-      ),
+      spec(30),
+      RcClickModifier,
+      RcValueIntegerChangeAction(20, 1),
       end,
-      end,
-      end,
-      end,
-    )
-
-  private fun spec(animationId: Int) =
-    RcAnimationSpec(
-      animationId = animationId,
-      motionDurationMillis = RcFloatWord.literal(300f),
-      motionEasingType = 4,
-      visibilityDurationMillis = RcFloatWord.literal(300f),
-      visibilityEasingType = 4,
-      enterAnimation = RcLayoutAnimation.FadeIn,
-      exitAnimation = RcLayoutAnimation.FadeOut,
-    )
+      RcLayoutContent(4),
+    ) + branch(5, 1, 4) + branch(6, 3, 5) + List(4) { end }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 120, legacyHeight = 120, modern = false),
+    operations,
+  )
 }
+
+private fun branch(componentId: Int, horizontal: Int, vertical: Int): List<RcOperation> =
+  listOf(
+    RcBoxLayout(componentId, 0, horizontal, vertical),
+    RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
+    RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(120f)),
+    RcLayoutContent(componentId * 100),
+    RcCanvasLayout(componentId * 100 + 1, 500),
+    RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+    RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+    spec(500),
+    RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+    RcPaintData(listOf(4, 0xff1a73e8.toInt())),
+    RcDraw4(
+      RcOpcodes.DRAW_RECT,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(40f),
+      RcFloatWord.literal(40f),
+    ),
+    end,
+    end,
+    end,
+    end,
+  )
+
+private fun spec(animationId: Int) =
+  RcAnimationSpec(
+    animationId = animationId,
+    motionDurationMillis = RcFloatWord.literal(300f),
+    motionEasingType = 4,
+    visibilityDurationMillis = RcFloatWord.literal(300f),
+    visibilityEasingType = 4,
+    enterAnimation = RcLayoutAnimation.FadeIn,
+    exitAnimation = RcLayoutAnimation.FadeOut,
+  )

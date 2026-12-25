@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalRcCreationApi::class)
+
 package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.runtime.mutableIntStateOf
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
@@ -10,7 +13,6 @@ import ee.schimke.composeai.rcplayer.editstream.RcStreamOptions
 import ee.schimke.composeai.rcplayer.editstream.RcStreamReceiver
 import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -29,69 +31,69 @@ import kotlinx.coroutines.withTimeout
  * back after a gap and gets one changeset for everything it missed, and a close that ends every
  * player's stream for good.
  */
-@OptIn(ExperimentalRcCreationApi::class)
-class RcDocumentHostTest {
-  @Test
-  fun aPlayerThatComesBackAfterAGapGetsOneChangesetAndACloseEndsItForGood() = runBlocking {
-    val count = mutableIntStateOf(0)
-    val player = RcStreamReceiver()
-    withTimeout(60_000) {
-      val scope = CoroutineScope(coroutineContext)
-      val host =
-        scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
-          RemoteColumn {
-            RemoteText("Title".rs)
-            RemoteText("Count ${count.intValue}".rs)
+val RcDocumentHostTest by testSuite {
+  test("a player that comes back after a gap gets one changeset and a close ends it for good") {
+    runBlocking {
+      val count = mutableIntStateOf(0)
+      val player = RcStreamReceiver()
+      withTimeout(60_000) {
+        val scope = CoroutineScope(coroutineContext)
+        val host =
+          scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
+            RemoteColumn {
+              RemoteText("Title".rs)
+              RemoteText("Count ${count.intValue}".rs)
+            }
+          }
+
+        // Nobody connected: each change is still rendered, and kept.
+        while (host.keptVersions() < 1) delay(5)
+        for (n in 1..5) {
+          count.intValue = n
+          while (host.keptVersions() < n + 1) delay(5)
+        }
+
+        val first = follow(host, player, until = "Count 5")
+        assertIs<RcStreamMessage.Start>(first.first())
+        assertIs<RcStreamMessage.Document>(first[1])
+
+        // The player leaves; ten more versions are made while it is away.
+        for (n in 6..15) {
+          count.intValue = n
+          while (host.keptVersions() < n + 1) delay(5)
+        }
+        val back = follow(host, player, until = "Count 15")
+        val versions = back.filter { it !is RcStreamMessage.Start }
+        assertEquals(1, versions.size, "one message for the ten versions missed: $versions")
+        val changeset = assertIs<RcStreamMessage.Changeset>(versions.single())
+        assertTrue(changeset.changeset.size < player.current!!.bytes.size)
+
+        // Closed while a player follows it: the player is told, and its stream completes.
+        val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
+        val received = ArrayList<RcStreamMessage.Downstream>()
+        val following = launch {
+          host.connect(upstream.receiveAsFlow()).collect { message ->
+            received += message
+            val update = player.receive(message)
+            update.upstream.forEach { upstream.send(it) }
+            player.ack(update)?.let { upstream.send(it) }
           }
         }
+        while (received.isEmpty()) delay(5)
+        host.close()
+        following.join()
+        assertEquals(RcStreamMessage.End(RcStreamMessage.END_DONE), received.last())
+        assertEquals(RcStreamMessage.END_DONE, player.endReason)
+        assertEquals(listOf("Title", "Count 15"), player.current!!.texts())
 
-      // Nobody connected: each change is still rendered, and kept.
-      while (host.keptVersions() < 1) delay(5)
-      for (n in 1..5) {
-        count.intValue = n
-        while (host.keptVersions() < n + 1) delay(5)
+        // A player connecting after the close is told at once, with the final version.
+        val late = host.connect().toList()
+        assertEquals(RcStreamMessage.Start(host.stream), late.first())
+        assertTrue(
+          assertIs<RcStreamMessage.Document>(late[1]).bytes.contentEquals(player.current!!.bytes),
+        )
+        assertEquals(RcStreamMessage.End(RcStreamMessage.END_DONE), late.last())
       }
-
-      val first = follow(host, player, until = "Count 5")
-      assertIs<RcStreamMessage.Start>(first.first())
-      assertIs<RcStreamMessage.Document>(first[1])
-
-      // The player leaves; ten more versions are made while it is away.
-      for (n in 6..15) {
-        count.intValue = n
-        while (host.keptVersions() < n + 1) delay(5)
-      }
-      val back = follow(host, player, until = "Count 15")
-      val versions = back.filter { it !is RcStreamMessage.Start }
-      assertEquals(1, versions.size, "one message for the ten versions missed: $versions")
-      val changeset = assertIs<RcStreamMessage.Changeset>(versions.single())
-      assertTrue(changeset.changeset.size < player.current!!.bytes.size)
-
-      // Closed while a player follows it: the player is told, and its stream completes.
-      val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
-      val received = ArrayList<RcStreamMessage.Downstream>()
-      val following = launch {
-        host.connect(upstream.receiveAsFlow()).collect { message ->
-          received += message
-          val update = player.receive(message)
-          update.upstream.forEach { upstream.send(it) }
-          player.ack(update)?.let { upstream.send(it) }
-        }
-      }
-      while (received.isEmpty()) delay(5)
-      host.close()
-      following.join()
-      assertEquals(RcStreamMessage.End(RcStreamMessage.END_DONE), received.last())
-      assertEquals(RcStreamMessage.END_DONE, player.endReason)
-      assertEquals(listOf("Title", "Count 15"), player.current!!.texts())
-
-      // A player connecting after the close is told at once, with the final version.
-      val late = host.connect().toList()
-      assertEquals(RcStreamMessage.Start(host.stream), late.first())
-      assertTrue(
-        assertIs<RcStreamMessage.Document>(late[1]).bytes.contentEquals(player.current!!.bytes),
-      )
-      assertEquals(RcStreamMessage.End(RcStreamMessage.END_DONE), late.last())
     }
   }
 
@@ -100,191 +102,195 @@ class RcDocumentHostTest {
    * and font scale for the layout), on one stream, and a player whose display changes moves to that
    * display's composition with a changeset, not a new document.
    */
-  @Test
-  fun eachPlayerIsRenderedForItsOwnDisplay() = runBlocking {
-    withTimeout(60_000) {
-      val scope = CoroutineScope(coroutineContext)
-      val host =
-        scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
-          val display = LocalRcStreamDisplay.current
-          val greeting = if (display?.locale?.startsWith("fr") == true) "Bonjour" else "Hello"
-          RemoteColumn {
-            RemoteText(greeting.rs)
-            RemoteText("Scale ${display?.fontScale ?: 1f}".rs)
+  test("each player is rendered for its own display") {
+    runBlocking {
+      withTimeout(60_000) {
+        val scope = CoroutineScope(coroutineContext)
+        val host =
+          scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
+            val display = LocalRcStreamDisplay.current
+            val greeting = if (display?.locale?.startsWith("fr") == true) "Bonjour" else "Hello"
+            RemoteColumn {
+              RemoteText(greeting.rs)
+              RemoteText("Scale ${display?.fontScale ?: 1f}".rs)
+            }
           }
-        }
-      val english = Player(host, this)
-      val french = Player(host, this)
-      english.awaitText("Hello")
-      french.awaitText("Hello")
+        val english = HostPlayer(host, this)
+        val french = HostPlayer(host, this)
+        english.awaitText("Hello")
+        french.awaitText("Hello")
 
-      // The French player says what it renders at: it moves to a composition of its own.
-      val before = french.received.size
-      french.upstream.send(
-        RcStreamMessage.Display(800, 600, 2f, fontScale = 1.5f, locale = "fr-FR"),
-      )
-      french.awaitText("Bonjour")
-      french.awaitText("Scale 1.5")
-      assertEquals(800, french.player.current!!.document().header.width)
-      val moved = french.received.drop(before)
-      assertTrue(moved.none { it is RcStreamMessage.Document }, "moved by a changeset: $moved")
-      assertEquals(2, host.displays())
+        // The French player says what it renders at: it moves to a composition of its own.
+        val before = french.received.size
+        french.upstream.send(
+          RcStreamMessage.Display(800, 600, 2f, fontScale = 1.5f, locale = "fr-FR"),
+        )
+        french.awaitText("Bonjour")
+        french.awaitText("Scale 1.5")
+        assertEquals(800, french.player.current!!.document().header.width)
+        val moved = french.received.drop(before)
+        assertTrue(moved.none { it is RcStreamMessage.Document }, "moved by a changeset: $moved")
+        assertEquals(2, host.displays())
 
-      // The other player is still rendered for the host's display.
-      assertEquals(listOf("Hello", "Scale 1.0"), english.player.current!!.texts())
-      assertEquals(400, english.player.current!!.document().header.width)
+        // The other player is still rendered for the host's display.
+        assertEquals(listOf("Hello", "Scale 1.0"), english.player.current!!.texts())
+        assertEquals(400, english.player.current!!.document().header.width)
 
-      // Only the locale changes: the content is composed for it again.
-      french.upstream.send(
-        RcStreamMessage.Display(800, 600, 2f, fontScale = 1.5f, locale = "en-GB"),
-      )
-      french.awaitText("Hello")
-      // The French display has no player left, so it is no longer composed.
-      assertEquals(2, host.displays())
+        // Only the locale changes: the content is composed for it again.
+        french.upstream.send(
+          RcStreamMessage.Display(800, 600, 2f, fontScale = 1.5f, locale = "en-GB"),
+        )
+        french.awaitText("Hello")
+        // The French display has no player left, so it is no longer composed.
+        assertEquals(2, host.displays())
 
-      // A display no player is on any more stops being composed.
-      french.job.cancel()
-      french.job.join()
-      while (host.displays() != 1) delay(5)
-      english.job.cancel()
-      host.close()
+        // A display no player is on any more stops being composed.
+        french.job.cancel()
+        french.job.join()
+        while (host.displays() != 1) delay(5)
+        english.job.cancel()
+        host.close()
+      }
     }
   }
 
-  @Test
-  fun aSavedHostKeepsEveryDisplaysVersions() = runBlocking {
-    withTimeout(60_000) {
-      val scope = CoroutineScope(coroutineContext)
-      val host =
-        scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
-          val display = LocalRcStreamDisplay.current
-          RemoteText(if (display?.locale?.startsWith("fr") == true) "Bonjour".rs else "Hello".rs)
+  test("a saved host keeps every displays versions") {
+    runBlocking {
+      withTimeout(60_000) {
+        val scope = CoroutineScope(coroutineContext)
+        val host =
+          scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
+            val display = LocalRcStreamDisplay.current
+            RemoteText(if (display?.locale?.startsWith("fr") == true) "Bonjour".rs else "Hello".rs)
+          }
+        val french = HostPlayer(host, this)
+        french.awaitText("Hello")
+        val display = RcStreamMessage.Display(800, 600, 2f, locale = "fr-FR")
+        french.upstream.send(display)
+        french.awaitText("Bonjour")
+
+        val saved = RcDocumentHostSaved.read(host.save(), RcStreamOptions())
+        assertEquals(listOf(null, display), saved.map { it.first })
+        assertEquals(host.stream, saved[1].second.stream)
+        assertEquals(french.player.current!!.contentHash64, saved[1].second.latest!!.contentHash64)
+
+        val whole = host.save()
+        assertFailsWith<IllegalArgumentException> {
+          RcDocumentHostSaved.read(whole.copyOf(whole.size - 3), RcStreamOptions())
         }
-      val french = Player(host, this)
-      french.awaitText("Hello")
-      val display = RcStreamMessage.Display(800, 600, 2f, locale = "fr-FR")
-      french.upstream.send(display)
-      french.awaitText("Bonjour")
-
-      val saved = RcDocumentHostSaved.read(host.save(), RcStreamOptions())
-      assertEquals(listOf(null, display), saved.map { it.first })
-      assertEquals(host.stream, saved[1].second.stream)
-      assertEquals(french.player.current!!.contentHash64, saved[1].second.latest!!.contentHash64)
-
-      val whole = host.save()
-      assertFailsWith<IllegalArgumentException> {
-        RcDocumentHostSaved.read(whole.copyOf(whole.size - 3), RcStreamOptions())
+        assertFailsWith<IllegalArgumentException> {
+          RcDocumentHostSaved.read("RCSS".encodeToByteArray(), RcStreamOptions())
+        }
+        french.job.cancel()
+        host.close()
       }
-      assertFailsWith<IllegalArgumentException> {
-        RcDocumentHostSaved.read("RCSS".encodeToByteArray(), RcStreamOptions())
-      }
-      french.job.cancel()
-      host.close()
     }
   }
 
   /** A finished document keeps each display's final version for the players that come later. */
-  @Test
-  fun aFinishedDocumentKeepsEachDisplaysFinalVersion() = runBlocking {
-    withTimeout(60_000) {
-      val scope = CoroutineScope(coroutineContext)
-      val host =
-        scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
-          val display = LocalRcStreamDisplay.current
-          RemoteText(if (display?.locale?.startsWith("fr") == true) "Bonjour".rs else "Hello".rs)
-        }
-      val french = Player(host, this)
-      french.awaitText("Hello")
-      val display = RcStreamMessage.Display(800, 600, 2f, locale = "fr-FR")
-      french.upstream.send(display)
-      french.awaitText("Bonjour")
+  test("a finished document keeps each displays final version") {
+    runBlocking {
+      withTimeout(60_000) {
+        val scope = CoroutineScope(coroutineContext)
+        val host =
+          scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
+            val display = LocalRcStreamDisplay.current
+            RemoteText(if (display?.locale?.startsWith("fr") == true) "Bonjour".rs else "Hello".rs)
+          }
+        val french = HostPlayer(host, this)
+        french.awaitText("Hello")
+        val display = RcStreamMessage.Display(800, 600, 2f, locale = "fr-FR")
+        french.upstream.send(display)
+        french.awaitText("Bonjour")
 
-      // The French player's stream ends with the document; its display is not dropped for that.
-      host.finish()
-      french.job.join()
-      assertEquals(RcStreamMessage.END_DONE, french.player.endReason)
+        // The French player's stream ends with the document; its display is not dropped for that.
+        host.finish()
+        french.job.join()
+        assertEquals(RcStreamMessage.END_DONE, french.player.endReason)
 
-      val late = RcStreamReceiver()
-      host.connect(display = display).collect { late.receive(it) }
-      assertEquals(RcStreamMessage.END_DONE, late.endReason)
-      assertEquals(listOf("Bonjour"), late.current!!.texts())
+        val late = RcStreamReceiver()
+        host.connect(display = display).collect { late.receive(it) }
+        assertEquals(RcStreamMessage.END_DONE, late.endReason)
+        assertEquals(listOf("Bonjour"), late.current!!.texts())
+      }
     }
   }
 
   /** [RcDocumentHost.forgetHistory] also drops the history of displays nobody is on now. */
-  @Test
-  fun forgettingHistoryAlsoForgetsDisplaysNobodyIsOn() = runBlocking {
-    val count = mutableIntStateOf(0)
-    withTimeout(60_000) {
-      val scope = CoroutineScope(coroutineContext)
-      val host =
-        scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
-          RemoteText("Count ${count.intValue}".rs)
+  test("forgetting history also forgets displays nobody is on") {
+    runBlocking {
+      val count = mutableIntStateOf(0)
+      withTimeout(60_000) {
+        val scope = CoroutineScope(coroutineContext)
+        val host =
+          scope.rcDocumentHost(RemoteCreationDisplayInfo(400, 300, 160)) {
+            RemoteText("Count ${count.intValue}".rs)
+          }
+        val french = HostPlayer(host, this)
+        french.awaitText("Count 0")
+        french.upstream.send(RcStreamMessage.Display(800, 600, 2f, locale = "fr-FR"))
+        while (host.displays() != 2) delay(5)
+        for (n in 1..3) {
+          count.intValue = n
+          french.awaitText("Count $n")
         }
-      val french = Player(host, this)
-      french.awaitText("Count 0")
-      french.upstream.send(RcStreamMessage.Display(800, 600, 2f, locale = "fr-FR"))
-      while (host.displays() != 2) delay(5)
-      for (n in 1..3) {
-        count.intValue = n
-        french.awaitText("Count $n")
-      }
-      french.job.cancel()
-      french.job.join()
-      while (host.displays() != 1) delay(5)
+        french.job.cancel()
+        french.job.join()
+        while (host.displays() != 1) delay(5)
 
-      val before = RcDocumentHostSaved.read(host.save(), RcStreamOptions())
-      assertTrue(before[1].second.keptVersions > 1, "the idle display kept its versions")
-      host.forgetHistory()
-      val after = RcDocumentHostSaved.read(host.save(), RcStreamOptions())
-      assertEquals(listOf(1, 1), after.map { it.second.keptVersions })
-      host.close()
+        val before = RcDocumentHostSaved.read(host.save(), RcStreamOptions())
+        assertTrue(before[1].second.keptVersions > 1, "the idle display kept its versions")
+        host.forgetHistory()
+        val after = RcDocumentHostSaved.read(host.save(), RcStreamOptions())
+        assertEquals(listOf(1, 1), after.map { it.second.keptVersions })
+        host.close()
+      }
+    }
+  }
+}
+
+private class HostPlayer(host: RcDocumentHost, scope: CoroutineScope) {
+  val player = RcStreamReceiver()
+  val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
+  val received = java.util.concurrent.CopyOnWriteArrayList<RcStreamMessage.Downstream>()
+  val job = scope.launch {
+    host.connect(upstream.receiveAsFlow()).collect { message ->
+      received += message
+      val update = player.receive(message)
+      update.upstream.forEach { upstream.send(it) }
+      player.ack(update)?.let { upstream.send(it) }
     }
   }
 
-  private class Player(host: RcDocumentHost, scope: CoroutineScope) {
-    val player = RcStreamReceiver()
-    val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
-    val received = java.util.concurrent.CopyOnWriteArrayList<RcStreamMessage.Downstream>()
-    val job = scope.launch {
-      host.connect(upstream.receiveAsFlow()).collect { message ->
-        received += message
-        val update = player.receive(message)
-        update.upstream.forEach { upstream.send(it) }
-        player.ack(update)?.let { upstream.send(it) }
-      }
-    }
-
-    suspend fun awaitText(text: String) {
-      while (player.current?.texts()?.contains(text) != true) delay(5)
-    }
-
-    private fun RcWireIndex.texts(): List<String> =
-      document().operations.filterIsInstance<RcTextData>().map { it.text }
-  }
-
-  /** Connects [player] to [host] until it shows [until], then leaves; what it was sent. */
-  private suspend fun CoroutineScope.follow(
-    host: RcDocumentHost,
-    player: RcStreamReceiver,
-    until: String,
-  ): List<RcStreamMessage.Downstream> {
-    val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
-    val received = ArrayList<RcStreamMessage.Downstream>()
-    val job = launch {
-      host.connect(upstream.receiveAsFlow()).collect { message ->
-        received += message
-        val update = player.receive(message)
-        update.upstream.forEach { upstream.send(it) }
-        player.ack(update)?.let { upstream.send(it) }
-      }
-    }
-    while (player.current?.texts()?.contains(until) != true) delay(5)
-    job.cancel()
-    job.join()
-    return received
+  suspend fun awaitText(text: String) {
+    while (player.current?.texts()?.contains(text) != true) delay(5)
   }
 
   private fun RcWireIndex.texts(): List<String> =
     document().operations.filterIsInstance<RcTextData>().map { it.text }
 }
+
+/** Connects [player] to [host] until it shows [until], then leaves; what it was sent. */
+private suspend fun CoroutineScope.follow(
+  host: RcDocumentHost,
+  player: RcStreamReceiver,
+  until: String,
+): List<RcStreamMessage.Downstream> {
+  val upstream = Channel<RcStreamMessage.Upstream>(Channel.UNLIMITED)
+  val received = ArrayList<RcStreamMessage.Downstream>()
+  val job = launch {
+    host.connect(upstream.receiveAsFlow()).collect { message ->
+      received += message
+      val update = player.receive(message)
+      update.upstream.forEach { upstream.send(it) }
+      player.ack(update)?.let { upstream.send(it) }
+    }
+  }
+  while (player.current?.texts()?.contains(until) != true) delay(5)
+  job.cancel()
+  job.join()
+  return received
+}
+
+private fun RcWireIndex.texts(): List<String> =
+  document().operations.filterIsInstance<RcTextData>().map { it.text }
