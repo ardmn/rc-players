@@ -440,7 +440,9 @@ import Testing
     #expect(operations[(text + 1)..<content].map(\.opCode) == [.paddingModifierOperation])
     let marker = try #require(operations[..<text].lastIndex { $0.opCode == .drawContentOperation })
     #expect(operations[marker + 1].opCode == .layoutContent)
-    #expect(operations[marker + 2].opCode == .canvasOperations)
+    // AndroidX binds the size only inside the component it has read.
+    let drawing = try #require(operations[marker...].firstIndex { $0.opCode == .canvasOperations })
+    #expect(operations[(marker + 2)..<drawing].map(\.opCode) == [.componentValue, .componentValue])
   }
 
   @Test func conflictingVariablesFailToEncode() {

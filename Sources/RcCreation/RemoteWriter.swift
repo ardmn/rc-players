@@ -5,8 +5,9 @@ import RcWireOperations
 ///
 /// Values a view reads (text, variables, expressions, colours) are declared in their own list,
 /// written between the header and the root, so every id is defined before it is read and each
-/// distinct value is declared once however many views read it. A canvas's size is the exception:
-/// it is bound in the body, after any expression over it (`size.center`) is declared.
+/// distinct value is declared once however many views read it. The size of a canvas or
+/// of a rounded background is the exception: it is bound in the body, after any expression over it
+/// (`size.center`) is declared.
 package final class RemoteWriter {
   /// Pixels per point.
   let displayScale: Float
@@ -962,18 +963,13 @@ package final class RemoteWriter {
     return id
   }
 
-  /// The id of one dimension of the open `CanvasContent`: a canvas's size without its padding.
-  private func drawingSize(_ type: Int32, of drawingID: Int32) -> Int32 {
+  /// The id of one dimension of the open content: of a `CanvasContent` without the canvas's padding,
+  /// of a `LayoutContent` with its component's.
+  private func drawingSize(_ type: Int32, of contentID: Int32) -> Int32 {
     let sizeID = newDataID()
     // Not a declaration: AndroidX finds only a component it has read (CoreDocument.java:1564-1572).
-    emit(.componentValue(ComponentValue(type: type, componentId: drawingID, valueId: sizeID)))
+    emit(.componentValue(ComponentValue(type: type, componentId: contentID, valueId: sizeID)))
     return sizeID
-  }
-
-  private func componentValue(_ type: Int32, _ componentID: Int32) -> Int32 {
-    let id = newDataID()
-    declare(.componentValue(ComponentValue(type: type, componentId: componentID, valueId: id)))
-    return id
   }
 
   private func drawOperation(_ command: RemoteGraphicsContext.Command)
@@ -1082,15 +1078,15 @@ package final class RemoteWriter {
   }
 
   /// A component's drawing behind its children, in AndroidX's `drawWithContent` shape:
-  /// `CanvasOperations`, the component's size bound to its `LayoutContent`, each background as a
-  /// `DrawRoundRect` over that size, then `DrawContent` where the children are drawn.
+  /// the component's size bound in its `LayoutContent`, then `CanvasOperations`: each background as
+  /// a `DrawRoundRect` over that size, and `DrawContent` where the children are drawn.
   private func writeDrawBehind(_ drawBehinds: [DrawBehind], contentID: Int32)
     throws(RemoteEncodingError)
   {
     guard !drawBehinds.isEmpty else { return }
+    let width = RemoteFloat(node: .declared(drawingSize(ComponentValue.width, of: contentID)))
+    let height = RemoteFloat(node: .declared(drawingSize(ComponentValue.height, of: contentID)))
     emit(.canvasOperations(CanvasOperations()))
-    let width = RemoteFloat(node: .declared(componentValue(ComponentValue.width, contentID)))
-    let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
       let words = try paintWords(

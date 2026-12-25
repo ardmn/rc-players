@@ -171,7 +171,8 @@ name.
   appearance.
 - **Declarations come first.** Every value a view reads is declared between the header and the
   root, once per distinct value, so ids are defined before any reader and the body is only layout.
-  A canvas's size is the exception: bound in the body, after any expression over it (`size.center`).
+  The size of a canvas or of a rounded background is the exception: bound in the body, after any
+  expression over it (`size.center`).
 - **Operation shapes follow AndroidX's writer.** A layout is its operation, its modifiers,
   `LayoutContent` and two `ContainerEnd`s; a canvas adds `CanvasContent`, and binds its size
   inside it, since AndroidX finds only a component it has already read. `TextLayout` is used
