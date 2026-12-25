@@ -27,11 +27,30 @@ extension RemoteWriter {
     if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
     defer { pendingModifiers = saved }
 
-    // SwiftUI's frame is layout only, so what describes the view belongs to the element that acts:
-    // the box when only it has the tap, else the view.
-    let outer = saved[..<index]
-    let isTap = { (modifier: RemoteModifierElement) in
-      if case .tap = modifier { true } else { false }
+    let split = Self.splittingAroundFrame(outer: Array(saved[..<index]), inner: inner)
+    pendingModifiers =
+      split.box + [.frame(width: width, height: height)]
+      + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
+    try writeComponent(.boxLayout(box(at: alignment ?? .center)), kind: .wrapper) {
+      () throws(RemoteEncodingError) in
+      pendingModifiers = split.view
+      try inAlignedFrames(isImage: isImage, body)
+    }
+  }
+
+  /// The modifiers waiting around an aligned frame, for its box and for the view in it.
+  ///
+  /// A bare frame paints nothing, so SwiftUI taps only the view: what acts and what describes it
+  /// goes there. A button's label, or a tap on a background around the frame, acts on all of it.
+  private static func splittingAroundFrame(
+    outer: [RemoteModifierElement], inner: [RemoteModifierElement]
+  ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
+    let isBackground = { (modifier: RemoteModifierElement) in
+      if case .background = modifier { true } else { false }
+    }
+    let boxActs = outer.indices.contains { index in
+      guard case .tap(_, let isButton) = outer[index] else { return false }
+      return isButton || outer[index...].contains(where: isBackground)
     }
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
@@ -40,26 +59,16 @@ extension RemoteWriter {
       default: false
       }
     }
-    let boxActs = outer.contains(where: isTap)
-    let boxTakesInner = boxActs && !inner.contains(where: isTap)
-    let fromInner = inner.compactMap { modifier in
-      if case .zIndex = modifier {
-        modifier
-      } else if describesView(modifier) {
-        boxTakesInner ? modifier : nil
-      } else {
-        RemoteComponentVisibility.onEnclosingFrame(modifier)
-      }
+    if boxActs {
+      return (
+        box: outer + inner.filter(describesView), view: inner.filter { !describesView($0) }
+      )
     }
-    pendingModifiers =
-      outer.filter { boxActs || !describesView($0) } + [.frame(width: width, height: height)]
-      + fromInner
-    try writeComponent(.boxLayout(box(at: alignment ?? .center)), kind: .wrapper) {
-      () throws(RemoteEncodingError) in
-      pendingModifiers =
-        outer.filter { !boxActs && describesView($0) }
-        + inner.filter { !boxTakesInner || !describesView($0) }
-      try inAlignedFrames(isImage: isImage, body)
+    let standsOnView = { (modifier: RemoteModifierElement) in
+      if case .tap = modifier { true } else { describesView(modifier) }
     }
+    return (
+      box: outer.filter { !standsOnView($0) }, view: outer.filter(standsOnView) + inner
+    )
   }
 }

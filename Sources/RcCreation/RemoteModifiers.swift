@@ -229,7 +229,8 @@ enum RemoteModifierElement: Sendable {
   case visibility(RemoteVisibility)
   case visibilityVariable(RemoteVariable<RemoteVisibility>)
   case visibleIf(RemoteBool)
-  case tap([RemoteAction])
+  /// A button acts on its whole label, a tap gesture on what is painted.
+  case tap([RemoteAction], isButton: Bool = false)
   case accessibilityLabel(RemoteString)
   case accessibilityValue(RemoteString)
   case accessibilityRole(RemoteAccessibilityRole)

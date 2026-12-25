@@ -1224,7 +1224,7 @@ package final class RemoteWriter {
       emit(.zIndexModifierOperation(ZIndexModifierOperation(value: try Self.finite(Float(value)))))
     case .visibility, .visibilityVariable, .visibleIf:
       preconditionFailure("visibility modifiers merge into one ComponentVisibility")
-    case .tap(let actions):
+    case .tap(let actions, _):
       // Resolve every id first: a declaration never lands inside the click container, but the
       // ids it needs must exist before the actions are emitted.
       let resolved = try actions.map { (action) throws(RemoteEncodingError) -> WireOperation? in

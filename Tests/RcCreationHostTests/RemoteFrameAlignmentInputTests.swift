@@ -9,6 +9,7 @@
   extension RemoteFrameAlignmentRenderTests {
     /// A point of the matrix's frame that C does not cover, in points.
     private static let emptyPartOfTheFrame = CGPoint(x: 10, y: 30)
+    private static let pointOnTheChild = CGPoint(x: 80, y: 30)
 
     @Test func f3ATapAfterTheFrameRunsOnItsEmptyPart() throws {
       let receivers = try tapReceivers(at: Self.emptyPartOfTheFrame) {
@@ -57,7 +58,7 @@
     }
 
     private func actingButton(_ label: String) -> LivePlayer.Element {
-      LivePlayer.Element(role: NSAccessibility.Role.button.rawValue, label: label, acts: true)
+      LivePlayer.Element(role: NSAccessibility.Role.button.rawValue, label: label, events: [1])
     }
 
     @Test func f7ALabelAfterAFramedButtonNamesTheButton() throws {
@@ -87,14 +88,13 @@
       #expect(found.aligned == found.unaligned)
     }
 
-    // The box acts and hides the text, so its label is read alone, as SwiftUI reads it.
     @Test func f7ATapAndALabelAfterAFrameAreOneElementThatActs() throws {
       let found = try elements(of: RemoteText("Delete")) {
         $0.onTapGesture(.host(id: 1)).accessibilityLabel("Remove")
       }
 
       #expect(found.unaligned.map(\.acts) == [true])
-      #expect(found.aligned == [actingButton("Remove")])
+      #expect(found.aligned == found.unaligned)
     }
 
     /// One cell: what describes the view and the tap, each before or after the frame.
@@ -187,18 +187,93 @@
         $0.onTapGesture(.host(id: 1))
       }
 
-      #expect(found.aligned == [actingButton("Close")])
+      #expect(found.aligned.map(\.acts) == [true])
+      #expect(found.aligned == found.unaligned)
     }
 
-    /// Two taps are two elements: what stands before the frame stays with the inner one.
-    @Test func f7ALabelOfAViewWithItsOwnTapStaysOnItInATappedFrame() throws {
+    @Test func f7TwoTapsBothRunAsWithAnUnalignedFrame() throws {
       let inner = RemoteText("X").onTapGesture(.host(id: 1)).accessibilityLabel("Close")
 
       let found = try elements(of: inner) {
         $0.onTapGesture(.host(id: 2)).accessibilityLabel("Row")
       }
 
-      #expect(found.aligned.contains { $0.label.contains("Close") && $0.acts })
+      #expect(Set(found.aligned.flatMap(\.events)) == [1, 2])
+      #expect(found.aligned == found.unaligned)
+    }
+
+    @Test func f7AFramedToggleUnderATapKeepsItsRoleValueAndAction() throws {
+      let toggle = deleteButton.accessibilityValue("on").accessibilityRole(.toggle)
+
+      let found = try elements(of: toggle) { $0.onTapGesture(.host(id: 2)) }
+
+      #expect(found.aligned.contains { $0.stateValue == "on" && $0.acts })
+      #expect(found.aligned == found.unaligned)
+    }
+
+    @Test func f7AHiddenChildOfATappedFrameStaysUnread() throws {
+      let view = RemoteZStack { RemoteText("X").accessibilityLabel("Detail") }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Public")
+
+      let found = try elements(of: view) { $0.onTapGesture(.host(id: 1)) }
+
+      #expect(found.aligned == found.unaligned)
+    }
+
+    /// A click in SwiftUI on a hidden view in a frame runs nothing, on the view or beside it.
+    @Test(arguments: [RemoteVisibility.invisible, .gone])
+    func f7AHiddenViewInATappedFrameIsNeitherReadNorTapped(visibility: RemoteVisibility) throws {
+      func scene() -> some RemoteView {
+        child.accessibilityLabel("Close").visibility(visibility)
+          .frame(width: 100, height: 60, alignment: .trailing)
+          .onTapGesture(.host(id: 1))
+      }
+      let player = try LivePlayer(scene)
+      defer { player.close() }
+
+      #expect(player.pressedElements() == [])
+      #expect(try tapReceivers(at: Self.pointOnTheChild, scene) == 0)
+    }
+
+    /// SwiftUI taps what is painted: a frame alone paints nothing.
+    @Test func f3ATapAfterABareFrameRunsOnlyOnTheView() throws {
+      func scene() -> some RemoteView {
+        child.frame(width: 100, height: 60, alignment: .trailing).onTapGesture(.host(id: 1))
+      }
+
+      #expect(try tapReceivers(at: Self.pointOnTheChild, scene) > 0)
+      #expect(try tapReceivers(at: Self.emptyPartOfTheFrame, scene) == 0)
+    }
+
+    @Test func f3ATapUnderTheFramesBackgroundRunsOnlyOnTheView() throws {
+      let receivers = try tapReceivers(at: Self.emptyPartOfTheFrame) {
+        child.frame(width: 100, height: 60, alignment: .trailing)
+          .onTapGesture(.host(id: 1))
+          .background(Paint.blue.remote)
+      }
+
+      #expect(receivers == 0)
+    }
+
+    @Test func f3AHiddenViewOnAPaintedFrameLeavesTheFrameTapped() throws {
+      let receivers = try tapReceivers(at: Self.pointOnTheChild) {
+        child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1))
+      }
+
+      #expect(receivers > 0)
+    }
+
+    /// SwiftUI's default button takes a press anywhere in its label's frame.
+    @Test func f3AButtonRunsOnTheEmptyPartOfItsLabelsFrame() throws {
+      let receivers = try tapReceivers(at: Self.emptyPartOfTheFrame) {
+        RemoteButton(action: .host(id: 1)) {
+          child.frame(width: 100, height: 60, alignment: .trailing)
+        }
+      }
+
+      #expect(receivers > 0)
     }
 
     @Test func f8ATapBeforeTheFrameDoesNotRunOnItsEmptyPart() throws {
@@ -206,8 +281,7 @@
         child.onTapGesture(.host(id: 1)).frame(width: 100, height: 60, alignment: .trailing)
           .background(Paint.blue.remote)
       }
-      let pointOnTheChild = CGPoint(x: 80, y: 30)
-      #expect(try tapReceivers(at: pointOnTheChild, content) > 0)
+      #expect(try tapReceivers(at: Self.pointOnTheChild, content) > 0)
 
       let receivers = try tapReceivers(at: Self.emptyPartOfTheFrame, content)
 

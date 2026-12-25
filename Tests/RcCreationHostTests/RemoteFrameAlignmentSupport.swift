@@ -151,13 +151,15 @@
       let role: String
       let label: String
       var stateValue: String? = nil
-      /// Whether a press on it reaches the host.
-      let acts: Bool
+      /// The ids of the host actions a press on it runs.
+      let events: [Int]
+
+      var acts: Bool { !events.isEmpty }
     }
 
-    /// The events the document sent the host.
+    /// The ids of the actions the document sent the host.
     private final class Events {
-      var count = 0
+      var ids: [Int] = []
     }
 
     let view: NSView
@@ -167,7 +169,10 @@
     init(@RemoteViewBuilder _ content: () -> some RemoteView) throws {
       let events = events
       view = try NativeAppKitWindowController.makeView(
-        data: remoteDocument(content).encodedData(), onEvent: { _ in events.count += 1 })
+        data: remoteDocument(content).encodedData(),
+        onEvent: { event in
+          if case .action(let id) = event { events.ids.append(id) }
+        })
       let frame = NSRect(
         x: 0, y: 0, width: FrameCanvas.pixelWidth, height: FrameCanvas.pixelHeight)
       window = NSWindow(
@@ -190,12 +195,12 @@
     /// Every element, pressed once each, in order.
     func pressedElements() -> [Element] {
       accessibilityElements.map { element in
-        let before = events.count
+        events.ids = []
         _ = element.accessibilityPerformPress()
         return Element(
           role: element.accessibilityRole()?.rawValue ?? "",
           label: element.accessibilityLabel() ?? "",
-          stateValue: element.accessibilityValue() as? String, acts: events.count > before)
+          stateValue: element.accessibilityValue() as? String, events: events.ids)
       }
     }
 
