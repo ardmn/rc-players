@@ -149,7 +149,7 @@ public struct RemoteDocument: Sendable {
   private static let androidxProfile: Int64 = 0x200
 
   /// The profile a player needs to read `operations`. `ColorTheme` is the only operation the writer
-  /// uses that is not in AndroidX's baseline (Operations.java:488-506 at 81a15b38f0c7).
+  /// uses that AndroidX keeps out of its baseline (Operations.java:489-508 at 81a15b38f0c7).
   private static func requiredProfile(of operations: [WireOperation]) -> Int64? {
     let hasThemedColor = operations.contains {
       if case .colorTheme = $0 { true } else { false }
