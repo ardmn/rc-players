@@ -272,6 +272,18 @@ import Testing
     #expect(try drawnColors(try open(document)).contains(0xFF12_3456))
   }
 
+  @Test func aBorderedButtonIsFilledWithItsHostVariableTint() throws {
+    let accent = RemoteVariable("accent", default: RemoteColorValue.hex(0x123456))
+    let document = RemoteDocument(width: 390, height: 100) {
+      RemoteButton("Go", action: .host("go"))
+        .buttonStyle(.bordered)
+        .tint(RemoteColor(accent))
+    }
+
+    // The tint at 15%: 0.15 of an opaque 255 is 0x26.
+    #expect(try drawnColors(try open(document)).contains(0x2612_3456))
+  }
+
   @Test func widgetFamiliesHaveTheirSizes() throws {
     for family in RemoteWidgetFamily.allCases {
       let widget = RemoteWidget(family: family, displayScale: 2) { RemoteText("Hi") }
