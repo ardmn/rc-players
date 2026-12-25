@@ -111,7 +111,7 @@ private struct SeededGenerator: RandomNumberGenerator {
   private static let increment: UInt64 = 0x9E37_79B9_7F4A_7C15
   private static let firstMix: UInt64 = 0xBF58_476D_1CE4_E5B9
   private static let secondMix: UInt64 = 0x94D0_49BB_1331_11EB
-  private static let (firstShift, secondShift, lastShift) = (30, 27, 31)
+  private static let (firstShift, secondShift, lastShift) = (30, 27, 31)  // lint-ok: SplitMix64's
 
   var state: UInt64
 
