@@ -38,9 +38,6 @@ extension RemoteWriter {
     }
   }
 
-  /// What `RemoteButton` puts around its label, outermost first: its tap, role and grouping.
-  private static let buttonModifierCount = 3
-
   /// The modifiers waiting around an aligned frame, for its box and for the view in it.
   ///
   /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
@@ -60,6 +57,9 @@ extension RemoteWriter {
     let isLabel = { (modifier: RemoteModifierElement) in
       if case .accessibilityLabel = modifier { true } else { false }
     }
+    let isGrouping = { (modifier: RemoteModifierElement) in
+      if case .accessibilityChildren = modifier { true } else { false }
+    }
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
       case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
@@ -69,8 +69,9 @@ extension RemoteWriter {
     }
     let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
     let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
-    let buttonEnd = outer.lastIndex(where: isButton).map { $0 + buttonModifierCount }
-    let boxEnd = max(buttonEnd ?? 0, tappedBackground.map { $0 + 1 } ?? 0)
+    let boxEnd =
+      [outer.lastIndex(where: isButton), tappedBackground].compactMap { $0 }.max().map { $0 + 1 }
+      ?? 0
 
     let bare = outer[boxEnd...]
     if boxEnd == 0 || (bare + inner).contains(where: isTap) {
@@ -83,11 +84,11 @@ extension RemoteWriter {
     }
 
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
-    // that one describes itself unless the box has a label.
-    let undescribed = inner.filter { !describesView($0) }
+    // that one describes itself unless the box has a label, and then only groups its children.
     if inner.contains(where: RemoteComponentVisibility.mayHide) {
-      return (outer, outer.contains(where: isLabel) ? undescribed : inner)
+      let grouping = inner.filter { !describesView($0) || isGrouping($0) }
+      return (outer, outer.contains(where: isLabel) ? grouping : inner)
     }
-    return (outer + inner.filter(describesView), undescribed)
+    return (outer + inner.filter(describesView), inner.filter { !describesView($0) })
   }
 }

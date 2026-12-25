@@ -396,6 +396,20 @@
         clickable.map { $0.accessibility?.role } == [Int(CoreSemantics.roleButton), nil])
     }
 
+    @Test func f3AButtonOnATappedBackgroundKeepsItsTapOnItsWholeLabel() throws {
+      let document = remoteDocument {
+        RemoteButton(action: .host(id: 1)) {
+          child.frame(width: 100, height: 60, alignment: .trailing)
+        }
+        .background(Paint.blue.remote).onTapGesture(.host(id: 2))
+      }
+      let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
+
+      let clickable = clickable(try session.snapshot().root)
+
+      #expect(clickable.map { $0.accessibility?.role } == [Int(CoreSemantics.roleButton)])
+    }
+
     private func clickable(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
       (node.isClickable ? [node] : []) + node.children.flatMap(clickable)
     }
@@ -473,11 +487,25 @@
       #expect(found.map(\.role) == [NSAccessibility.Role.checkBox.rawValue])
     }
 
-    @Test func f7ALabelOnAPlainFrameNamesTheTappedViewInItThatMayHide() throws {
+    @Test func f7ALabelOnABareFrameNamesTheTappedViewInItThatMayHide() throws {
       let shown = RemoteVariable<RemoteVisibility>("shown", default: .visible)
       let player = try LivePlayer {
         child.visibility(shown).frame(width: 100, height: 60, alignment: .trailing)
           .onTapGesture(.host(id: 1)).accessibilityLabel("Row")
+      }
+      defer { player.close() }
+
+      #expect(player.pressedElements() == [actingButton("Row")])
+    }
+
+    @Test func f7AViewThatMayHideStillIgnoresItsChildrenInALabelledFrame() throws {
+      let shown = RemoteVariable<RemoteVisibility>("shown", default: .visible)
+      let player = try LivePlayer {
+        RemoteZStack { RemoteText("X").accessibilityLabel("Detail") }
+          .accessibilityElement(children: .ignore).visibility(shown)
+          .frame(width: 100, height: 60, alignment: .trailing)
+          .accessibilityLabel("Row").background(Paint.blue.remote)
+          .onTapGesture(.host(id: 1))
       }
       defer { player.close() }
 
