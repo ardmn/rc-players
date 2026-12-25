@@ -1,6 +1,7 @@
 import Foundation
 import RcCreation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcWireOperations
 import Testing
 
 /// What `frame(..., alignment:)` promises without a picture.
@@ -84,6 +85,26 @@ import Testing
 
     let bytes = try unaligned.encodedData().base64EncodedString()
     #expect(bytes == Self.bytesWithoutAlignment)
+  }
+
+  // SwiftUI's `minLength` holds along the stack alone; only the outer of two frames is a box.
+  @Test func aSpacerInAFramesBoxKeepsItsMinimumToItsRow() throws {
+    let row = document {
+      RemoteHStack {
+        RemoteSpacer(minLength: 30).frame(alignment: .leading).frame(alignment: .leading)
+      }
+    }
+
+    let operations = try WireDocument.load(from: row.encode()).operations
+
+    let minimumWidths = operations.filter { operation in
+      if case .widthInModifierOperation = operation { true } else { false }
+    }
+    let minimumHeights = operations.filter { operation in
+      if case .heightInModifierOperation = operation { true } else { false }
+    }
+    #expect(minimumWidths.count == 1)
+    #expect(minimumHeights.isEmpty)
   }
 
   @Test func theFramesBoxTakesTheViewsZIndex() throws {
