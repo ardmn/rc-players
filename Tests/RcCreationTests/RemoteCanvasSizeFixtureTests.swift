@@ -14,8 +14,8 @@ import Testing
   private static let paddingLength: RemoteFloat = 3
   private static let markRadius: RemoteFloat = 4
   // Fixed colours: an adaptive one writes `ColorTheme`, which AndroidX refuses without a profile.
-  private static let fillColor = RemoteColor.hex(0x336699) // lint-ok: any fixed colour
-  private static let markColor = RemoteColor.hex(0xCC3300) // lint-ok: any other one
+  private static let fillColor = RemoteColor.hex(0x336699)  // lint-ok: any fixed colour
+  private static let markColor = RemoteColor.hex(0xCC3300)  // lint-ok: any other one
 
   @Test func theWriterStillProducesTheDocumentAndroidXReads() throws {
     let document = RemoteDocument(
