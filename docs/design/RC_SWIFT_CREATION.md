@@ -124,9 +124,13 @@ What differs from SwiftUI's shapes today:
 
 - A padding on a filled shape is ignored by the AppKit player.
 - A `.frame` around a `.frame` stretches the shape to the outer one.
-- Two shapes without a frame do not share a stack.
+- A shape without a frame along a stack's axis takes the whole length and leaves none for the
+  views after it.
+- A circle or a capsule without a frame on an axis takes all the space offered on that axis. A
+  circle centres itself in it, where SwiftUI's takes a square. On a scroll view's axis, neither is
+  drawn without a frame.
 - A filled or background rounded rectangle whose radius is over half its shorter side has
-  elliptical corners on the Apple players.
+  elliptical corners on the AppKit player.
 - `background(_:in:)` takes no capsule or circle yet.
 
 ## Moving from the `RemoteShape` enum
