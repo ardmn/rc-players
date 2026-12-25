@@ -197,7 +197,7 @@ class AndroidxHostValueParityTest {
 }
 
 /** Just enough of a `RemoteContext` to run data operations against a `RemoteComposeState`. */
-private class StateContext(state: RemoteComposeState) : RemoteContext() {
+internal class StateContext(state: RemoteComposeState) : RemoteContext() {
   init {
     mRemoteComposeState = state
   }
