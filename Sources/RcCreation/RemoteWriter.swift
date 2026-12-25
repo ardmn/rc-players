@@ -834,7 +834,8 @@ package final class RemoteWriter {
       }
       if length == nil {
         // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
-        let nearestStackAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
+        let nearestStackAxisIsWidth = Self.stackAxisIsWidth(
+          parents.last { $0 != .wrapper })  // lint-ok: moved line; n is the view depth
         // In a box inside a stack the spacer shares nothing with the stack's other children.
         let flexibleMembersInStack =
           if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }

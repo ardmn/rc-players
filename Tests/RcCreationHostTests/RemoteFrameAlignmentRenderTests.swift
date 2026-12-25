@@ -662,13 +662,13 @@
       }
       let ours = try remotePicture {
         RemoteVStack(spacing: 0) {
-          removed().frame(width: 100, height: 60, alignment: .trailing)
+          removed().frame(width: 100, height: 60, alignment: .trailing)  // lint-ok: matrix frame
             .background(Paint.blue.remote)
-          green(20, 20)
+          green(20, 20)  // lint-ok: matrix sibling
         }
       }
       let expected = try swiftUIPicture {
-        VStack(spacing: 0) { swiftUIGreen(20, 20) }
+        VStack(spacing: 0) { swiftUIGreen(20, 20) }  // lint-ok: matrix sibling
       }
 
       expectSameBoxes(ours, expected, [.red, .blue, .green])

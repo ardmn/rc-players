@@ -369,8 +369,7 @@ extension RemoteView {
   ///   - maxWidth: How much of the offered width the frame takes.
   ///   - maxHeight: How much of the offered height the frame takes.
   ///   - alignment: Where the view sits in the frame.
-  // Disfavoured so that `frame(alignment:)` is not ambiguous.
-  @_disfavoredOverload
+  @_disfavoredOverload  // Else `frame(alignment:)` is ambiguous.
   public func frame(
     maxWidth: RemoteMaxLength? = nil, maxHeight: RemoteMaxLength? = nil,
     alignment: RemoteAlignment
