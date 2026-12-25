@@ -560,12 +560,12 @@ package final class RemoteWriter {
     emit(.containerEnd(ContainerEnd()))
     let edges = RemoteSpacingEdges.spacingEdges(
       of: kind, childEdges: closed.childEdges, modifiedBy: modifiers)
-    try insertGapBox(at: bodyIndex, before: edges)
+    try addChild(edges: edges, startingAt: bodyIndex)
   }
 
-  /// Gives the open component its next child's `edges`. An automatic row also inserts a gap box at
+  /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
   /// `bodyIndex`, where that child starts, when SwiftUI would space it from the one before.
-  private func insertGapBox(at bodyIndex: Int, before edges: RemoteSpacingEdges)
+  private func addChild(edges: RemoteSpacingEdges, startingAt bodyIndex: Int)
     throws(RemoteEncodingError)
   {
     guard let row = parents.indices.last else { return }
@@ -966,7 +966,7 @@ package final class RemoteWriter {
       emit(.containerEnd(ContainerEnd()))
       let edges = RemoteSpacingEdges.spacingEdges(
         of: .leaf, childEdges: [], modifiedBy: modifiers)
-      try insertGapBox(at: bodyIndex, before: edges)
+      try addChild(edges: edges, startingAt: bodyIndex)
     }
   }
 
