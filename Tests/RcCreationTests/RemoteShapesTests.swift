@@ -182,9 +182,12 @@ import Testing
     }
 
     let paint = try Self.paintWords(shape)
+    let colors = try Self.declaredColors(shape)
 
     #expect(!paint.isEmpty)
     #expect(try paint == Self.paintWords(canvas))
+    #expect(try colors == Self.declaredColors(canvas))
+    #expect(colors.isEmpty == (fill == .literal || fill == .secondary))
   }
 
   @Test(arguments: [true, false])
@@ -535,6 +538,18 @@ import Testing
   private static func paintWords(_ document: RemoteDocument) throws -> [String] {
     try operations(document).compactMap {
       if case .paintData(let paint) = $0 { String(describing: paint.words) } else { nil }
+    }
+  }
+
+  /// What each colour id of a paint stands for, without the id.
+  private static func declaredColors(_ document: RemoteDocument) throws -> [String] {
+    try operations(document).compactMap {
+      switch $0 {
+      case .colorTheme(let theme): "theme \(theme.lightModeFallback) \(theme.darkModeFallback)"
+      case .colorConstant(let constant): "constant \(constant.color)"
+      case .namedVariable(let variable): "named \(variable.name) \(variable.varType)"
+      default: nil
+      }
     }
   }
 
