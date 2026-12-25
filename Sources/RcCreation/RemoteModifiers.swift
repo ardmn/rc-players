@@ -423,8 +423,9 @@ extension RemoteView {
 
   /// Fills `shape` behind the content, without clipping the content, as SwiftUI's does. A rounded
   /// shape is drawn on a box around the content (AndroidX's `drawWithContent`), so content that
-  /// overflows, through an offset say, still shows; the modifiers applied after the background
-  /// go on a box around that one, a border on one inside it. A shape with uneven corners clips the content, as one radius
+  /// overflows, through an offset say, still shows. The modifiers applied after it go on a box
+  /// around that one, except a border that no padding, frame, offset or clip separates from it: that
+  /// goes inside, over the background. A shape with uneven corners clips the content, as one radius
   /// is all the wire's rounded rectangle takes.
   public func background(_ color: RemoteColor, in shape: RemoteShape) -> RemoteModifiedContent<Self>
   {

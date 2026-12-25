@@ -153,7 +153,7 @@ name.
   the background go on a box around it, so nothing moves or shrinks what the background covers. A `border`
   after the background, with nothing between them that moves, resizes or clips the view, is written on
   a box of its own inside, so it paints over the background. It paints under the content, which SwiftUI's
-  covers: an opaque view hides its border in AndroidX.
+  covers: an opaque view, or a plain `background(_:)`, hides its border in AndroidX.
 
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |
