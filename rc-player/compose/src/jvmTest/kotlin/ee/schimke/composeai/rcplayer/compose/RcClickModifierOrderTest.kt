@@ -338,6 +338,39 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
+  fun aPressOnAFlattenedRowWithADirectChildOutlivesAChangeOfItsClickCount() {
+    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
+    val oneClick = listOf(click(FIRST_HANDLER))
+    val twoClicks = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
+    val oneNewClick = listOf(click(THIRD_HANDLER))
+    val twoNewClicks = listOf(click(THIRD_HANDLER), padding(), click(FOURTH_HANDLER))
+
+    for ((before, after) in listOf(oneClick to twoNewClicks, twoClicks to oneNewClick)) {
+      var shown by mutableStateOf(withDirectChild(row, before))
+      val events = mutableListOf<RcPlayerEvent>()
+
+      runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+        setContent {
+          CompositionLocalProvider(
+            LocalRcFlattenLayout provides true,
+            LocalRcDeferLayoutAnimations provides true,
+          ) {
+            RcComposePlayer(shown, onEvent = events::add)
+          }
+        }
+        waitForIdle()
+        pressDown(RING)
+        shown = withDirectChild(row, after)
+        waitForIdle()
+        release()
+        waitForIdle()
+      }
+
+      assertEquals(hostActions(THIRD_HANDLER), events, "${before.size} to ${after.size} modifiers")
+    }
+  }
+
+  @Test
   fun aTapRunsNoLongClickOfARowWithADirectChildWhenFlattened() {
     val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
 

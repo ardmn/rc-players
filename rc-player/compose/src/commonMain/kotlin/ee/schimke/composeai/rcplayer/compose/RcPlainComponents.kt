@@ -50,17 +50,20 @@ internal fun rcPlainComponents(
   val plain = HashSet<Int>()
   fun visit(node: RcLayoutNode, parentId: Int?) {
     if (node.componentId in inputs) return
-    // Children written with no content component get one with their container's id, which says
-    // nothing about the container.
+    val children = node.layoutChildren()
+    // Children written with no content component get one with their container's id, so the set
+    // cannot tell the two apart: neither is flat.
+    val sharesItsId =
+      node.componentId == parentId || children.any { it.componentId == node.componentId }
     if (
-      node.componentId != parentId &&
+      !sharesItsId &&
         node.isPlainKind() &&
         node.hasPlainModifiers() &&
         node.geometryComponentIds().none { it in measured }
     ) {
       plain += node.componentId
     }
-    node.layoutChildren().forEach { visit(it, parentId = node.componentId) }
+    children.forEach { visit(it, parentId = node.componentId) }
   }
   visit(layout, parentId = null)
   return plain
