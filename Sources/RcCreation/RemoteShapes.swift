@@ -90,9 +90,14 @@ public struct RemoteUnevenRoundedRectangle: Hashable, Sendable {
       bottomTrailingRadius: cornerRadius, topTrailingRadius: cornerRadius)
   }
 
-  /// The corners as the document writes them: none below 0, and all scaled by one factor so that
-  /// none passes `largestRadius`, as AndroidX keeps their proportions. A NaN stays, to be refused.
-  var writtenCorners: RemoteUnevenRoundedRectangle {
+  /// Just within the players' limit of 1 000 000 pixels, which rounding could pass
+  /// (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
+  static let largestPixelRadius = 999_999.0
+
+  /// The corners as the document writes them, in points: none below 0, and all scaled by one factor
+  /// so that none passes `largestPixelRadius`, as AndroidX keeps their proportions. A NaN stays, to
+  /// be refused.
+  func writtenCorners(displayScale: Float) -> RemoteUnevenRoundedRectangle {
     let radii = [
       \Self.topLeadingRadius, \.bottomLeadingRadius, \.bottomTrailingRadius, \.topTrailingRadius,
     ]
@@ -100,17 +105,17 @@ public struct RemoteUnevenRoundedRectangle: Hashable, Sendable {
     for radius in radii where !corners[keyPath: radius].isNaN {
       // An infinity would leave no factor.
       corners[keyPath: radius] = min(
-        max(corners[keyPath: radius], 0), Double(Float.greatestFiniteMagnitude))
+        max(corners[keyPath: radius], 0), Double.greatestFiniteMagnitude)
     }
     let largest = radii.map { corners[keyPath: $0] }.max() ?? 0
-    let factor = min(1, RemoteRoundedRectangle.largestRadius / largest)
+    let factor = min(1, Self.largestPixelRadius / Double(displayScale) / largest)
     for radius in radii { corners[keyPath: radius] *= factor }
     return corners
   }
 
   /// The written radius of all four corners, if they agree.
-  var evenRadius: Double? {
-    let corners = writtenCorners
+  func evenRadius(displayScale: Float) -> Double? {
+    let corners = writtenCorners(displayScale: displayScale)
     let first = RemoteUnevenRoundedRectangle(cornerRadius: corners.topLeadingRadius)
     return corners == first ? corners.topLeadingRadius : nil
   }

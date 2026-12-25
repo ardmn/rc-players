@@ -1201,7 +1201,7 @@ package final class RemoteWriter {
       case .rectangle:
         emit(.clipRectModifierOperation(ClipRectModifierOperation()))
       case .corners(let shape):
-        let corners = shape.writtenCorners
+        let corners = shape.writtenCorners(displayScale: displayScale)
         emit(
           .roundedClipRectModifierOperation(
             RoundedClipRectModifierOperation(

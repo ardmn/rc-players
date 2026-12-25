@@ -221,7 +221,7 @@ import Testing
   @Test(arguments: [true, false], displayScales)
   func negativeAndHugeUnevenCornersAreWrittenInTheirPlaces(isClip: Bool, scale: Double) throws {
     let corners = RemoteUnevenRoundedRectangle.roundedCorners(
-      topLeading: .infinity, topTrailing: Double(Self.negativeRadius),
+      topLeading: Self.radiusBeyondFloat, topTrailing: Double(Self.negativeRadius),
       bottomLeading: Self.radiusBeyondFloat, bottomTrailing: -.infinity)
     let document = Self.document(scale: scale) {
       if isClip {
@@ -240,13 +240,14 @@ import Testing
     #expect(clips == [.rounded([largest, 0, largest, 0])])
   }
 
-  /// AndroidX scales all four radii by one factor, so their proportions stay
-  /// (RoundRect.kt:68-75, at 4ef22a572b4b): 2 to 1 here, so 26.67 and 13.33 on 60 by 40.
-  @Test(arguments: [true, false], displayScales)
-  func unevenCornersBeyondTheLimitKeepTheirProportions(isClip: Bool, scale: Double) throws {
+  /// AndroidX's `Path.addRoundRect` (AndroidPaintContext.java:1551 at 81a15b38f0c7) scales all four
+  /// radii by one factor, so their proportions stay: 2 to 1 here, so 26.67 and 13.33 on 60 by 40.
+  @Test(arguments: [2 * radiusOverThePlayersLimit, radiusBeyondFloat], displayScales)
+  func unevenCornersBeyondTheLimitKeepTheirProportions(radius: Double, scale: Double) throws {
     let corners = RemoteUnevenRoundedRectangle.roundedCorners(
-      topLeading: 200_000, topTrailing: 100_000, bottomLeading: 100_000, bottomTrailing: 100_000)
-    let document = Self.document(scale: scale) { Self.cornered(corners, isClip: isClip) }
+      topLeading: radius, topTrailing: radius / 2, bottomLeading: radius / 2,
+      bottomTrailing: radius / 2)
+    let document = Self.document(scale: scale) { Self.red.clipShape(corners) }
 
     let clips = Self.clips(try Self.operations(document))
     try SessionDrawing.open(document)
@@ -255,6 +256,21 @@ import Testing
     #expect(largest > Self.long * Float(scale))
     #expect(largest <= Self.playersLargestCoordinate)
     #expect(clips == [.rounded([largest, largest / 2, largest / 2, largest / 2])])
+  }
+
+  /// A radius the players take is written as it is, however long: 12 000 points.
+  @Test(arguments: [0.1, 1.0])
+  func aLongRadiusWithinTheLimitIsWrittenAsItIs(scale: Double) throws {
+    let radius = 12_000.0
+    let document = Self.document(scale: scale) {
+      Self.red.clipShape(
+        RemoteUnevenRoundedRectangle.roundedCorners(
+          topLeading: radius, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0))
+    }
+
+    let clips = Self.clips(try Self.operations(document))
+
+    #expect(clips == [.rounded([Float(radius) * Float(scale), 0, 0, 0])])
   }
 
   @Test(arguments: [true, false], displayScales)

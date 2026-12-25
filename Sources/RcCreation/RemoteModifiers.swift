@@ -259,7 +259,7 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     // all a `DrawRoundRect` takes.
     // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
     if case .background(let color, clip: .corners(let shape)) = modifier,
-      let cornerRadius = shape.evenRadius, !isSpacer(content)
+      let cornerRadius = shape.evenRadius(displayScale: writer.displayScale), !isSpacer(content)
     {
       return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
     }
