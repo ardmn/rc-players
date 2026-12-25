@@ -109,6 +109,7 @@ name.
 | Environment | `RemoteEnvironmentKey`, `RemoteEnvironmentValues`, `environment(_:_:)`, `RemoteEnvironmentReader`, `tint` | nothing: read while writing |
 | Images and paths | `RemoteImage` (a view), `RemotePath` (SVG path data) that a canvas fills or strokes | `BitmapData`, `PathData`, draw ops |
 | Drawing | `RemoteCanvas { context, size in … }` with `fill` and `stroke` of rects, rounded rects, ellipses, circles and lines | `CanvasLayout`, `CanvasContent`, `ComponentValue`, `PaintData`, draw ops |
+| Shapes | `RemoteRectangle`, `RemoteRoundedRectangle(cornerRadius:)`, `RemoteCircle`, `RemoteCapsule` as views, with `fill(_:)`; your own as a `RemoteShape` | `CanvasLayout`, `DrawRect`, `DrawRoundRect`, `DrawCircle` |
 | Colour | `RemoteColorValue` (literal), `RemoteColor.fixed`, `.adaptive(light:dark:)`, `.variable`; the hierarchical `.primary`, `.secondary`, `.tertiary`, `.quaternary`; a colour is also a view | `ColorTheme`, `ColorConstant`, `NamedVariable`; for a variable foreground dimmed, `ColorAttribute` and `ColorExpression` |
 | Modifiers | `frame`, `flexWeight`, `padding`, `offset`, `zIndex`, `background`, `clipShape`, `border`, `visibility`, `hidden`, `visible(if:)`, `onTapGesture`; `RemoteButton`; your own with `RemoteViewModifier` and `modifier(_:)` | the matching modifier ops; a rounded `background` as `DrawContentOperation` + `CanvasOperations` |
 | Accessibility | `accessibilityLabel`, `accessibilityValue`, `accessibilityRole`, `accessibilityElement(children:)` | one `CoreSemantics` per view |

@@ -24,7 +24,7 @@ import Testing
   private static let borderColor = RemoteColor.hex(0x00AA44)  // lint-ok: a third one
 
   @Test func theWriterStillProducesTheDocumentAndroidXReads() throws {
-    let shape = RemoteShape.roundedRectangle(cornerRadius: Self.cornerRadius)
+    let shape = RemoteRoundedRectangle(cornerRadius: Self.cornerRadius)
     let view = Self.fillColor
     let document = RemoteDocument(
       width: Self.documentSide, height: Self.documentSide, displayScale: 1
@@ -119,7 +119,7 @@ import Testing
       in: Self.appKitFixtureDirectory)
   }
 
-  private static var shape: RemoteShape { .roundedRectangle(cornerRadius: cornerRadius) }
+  private static var shape: RemoteRoundedRectangle { .roundedRectangle(cornerRadius: cornerRadius) }
 
   private static func document(
     @RemoteViewBuilder _ content: () -> some RemoteView

@@ -1,20 +1,5 @@
 import RcWireOperations
 
-/// The outline of a background or a clip.
-public enum RemoteShape: Hashable, Sendable {
-  case rectangle
-  /// A rectangle with each corner rounded by its own radius, in points.
-  case roundedCorners(
-    topLeading: Double, topTrailing: Double, bottomLeading: Double, bottomTrailing: Double)
-
-  /// A rectangle with every corner rounded by `cornerRadius` points.
-  public static func roundedRectangle(cornerRadius: Double) -> RemoteShape {
-    .roundedCorners(
-      topLeading: cornerRadius, topTrailing: cornerRadius, bottomLeading: cornerRadius,
-      bottomTrailing: cornerRadius)
-  }
-}
-
 /// A view's edges, for ``RemoteView/padding(_:_:)``.
 public struct RemoteEdgeSet: OptionSet, Hashable, Sendable {
   public let rawValue: UInt8
@@ -220,9 +205,9 @@ enum RemoteModifierElement: Sendable {
   /// leaves that axis free.
   case minimumSize(width: Double?, height: Double?)
   case padding(RemoteEdgeInsets)
-  case background(RemoteColor, RemoteShape)
+  case background(RemoteColor, clip: RemoteClip)
   case border(RemoteColor, width: Double, cornerRadius: Double)
-  case clip(RemoteShape)
+  case clip(RemoteClip)
   case offset(x: RemoteFloat, y: RemoteFloat)
   case zIndex(Double)
   case visibility(RemoteVisibility)
@@ -273,10 +258,10 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     // the background never clips it. A shape with uneven corners still clips, as one radius is
     // all a `DrawRoundRect` takes.
     // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
-    if case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
-      a == b, b == c, c == d, !isSpacer(content)
+    if case .background(let color, clip: .corners(let shape)) = modifier,
+      let cornerRadius = shape.evenRadius, !isSpacer(content)
     {
-      return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
+      return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -418,7 +403,7 @@ extension RemoteView {
 
   /// Fills the view's bounds behind its content.
   public func background(_ color: RemoteColor) -> RemoteModifiedContent<Self> {
-    modifier(.background(color, .rectangle))
+    modifier(.background(color, clip: .rectangle))
   }
 
   /// Fills `shape` behind the content, without clipping the content, as SwiftUI's does. A rounded
@@ -427,14 +412,39 @@ extension RemoteView {
   /// around that one, except a border that no padding, frame, offset or clip separates from it: that
   /// goes inside, over the background. A shape with uneven corners clips the content, as one radius
   /// is all the wire's rounded rectangle takes.
-  public func background(_ color: RemoteColor, in shape: RemoteShape) -> RemoteModifiedContent<Self>
+  public func background(_ color: RemoteColor, in shape: RemoteUnevenRoundedRectangle)
+    -> RemoteModifiedContent<Self>
   {
-    modifier(.background(color, shape))
+    modifier(.background(color, clip: .corners(shape)))
+  }
+
+  /// Fills `shape` behind the content, without clipping the content.
+  public func background(_ color: RemoteColor, in shape: RemoteRoundedRectangle)
+    -> RemoteModifiedContent<Self>
+  {
+    background(color, in: RemoteUnevenRoundedRectangle(cornerRadius: shape.cornerRadius))
+  }
+
+  /// Fills the view's bounds behind its content.
+  public func background(_ color: RemoteColor, in shape: RemoteRectangle)
+    -> RemoteModifiedContent<Self>
+  {
+    background(color)
+  }
+
+  /// Clips the view and its content to its bounds.
+  public func clipShape(_ shape: RemoteRectangle) -> RemoteModifiedContent<Self> {
+    modifier(.clip(.rectangle))
   }
 
   /// Clips the view and its content to `shape`.
-  public func clipShape(_ shape: RemoteShape) -> RemoteModifiedContent<Self> {
-    modifier(.clip(shape))
+  public func clipShape(_ shape: RemoteRoundedRectangle) -> RemoteModifiedContent<Self> {
+    clipShape(RemoteUnevenRoundedRectangle(cornerRadius: shape.cornerRadius))
+  }
+
+  /// Clips the view and its content to `shape`.
+  public func clipShape(_ shape: RemoteUnevenRoundedRectangle) -> RemoteModifiedContent<Self> {
+    modifier(.clip(.corners(shape)))
   }
 
   /// Strokes the view's outline, `width` points wide, with corners rounded by `cornerRadius`.

@@ -635,7 +635,7 @@ package final class RemoteWriter {
   /// A box that fills the space it is offered on every axis its frame does not fix, painted
   /// `background`: a ``RemoteColor`` used as a view.
   func writeFillingBox(background: RemoteColor) throws(RemoteEncodingError) {
-    try withModifier(.background(background, .rectangle)) { () throws(RemoteEncodingError) in
+    try withModifier(.background(background, clip: .rectangle)) { () throws(RemoteEncodingError) in
       try withFillOnFreeAxes { () throws(RemoteEncodingError) in
         try writeBox()
       }
@@ -995,7 +995,7 @@ package final class RemoteWriter {
       return .drawRect(DrawRect(left: left, top: top, right: right, bottom: bottom))
     case .roundedRect(let rect, let cornerRadius):
       let (left, top, right, bottom) = try box(rect)
-      let radius = try pixels(cornerRadius)
+      let radius = try pixelWord(cornerRadius)
       return .drawRoundRect(
         DrawRoundRect(
           left: left, top: top, right: right, bottom: bottom, radiusX: radius, radiusY: radius))
@@ -1171,8 +1171,8 @@ package final class RemoteWriter {
           PaddingModifierOperation(
             left: try pixelWord(insets.leading), top: try pixelWord(insets.top),
             right: try pixelWord(insets.trailing), bottom: try pixelWord(insets.bottom))))
-    case .background(let color, let shape):
-      if shape != .rectangle { try write(.clip(shape)) }
+    case .background(let color, let clip):
+      if clip != .rectangle { try write(.clip(clip)) }
       let (flags, colorID, channels) = try colorFields(
         color,
         colorRefFlag: BackgroundModifierOperation.colorRef)
@@ -1196,16 +1196,18 @@ package final class RemoteWriter {
             // ignored.
             shapeType: cornerRadius > 0
               ? BorderModifierOperation.roundedRectangle : BorderModifierOperation.rectangle)))
-    case .clip(let shape):
-      switch shape {
+    case .clip(let clip):
+      switch clip {
       case .rectangle:
         emit(.clipRectModifierOperation(ClipRectModifierOperation()))
-      case .roundedCorners(let topLeading, let topTrailing, let bottomLeading, let bottomTrailing):
+      case .corners(let shape):
         emit(
           .roundedClipRectModifierOperation(
             RoundedClipRectModifierOperation(
-              topStart: try pixels(topLeading), topEnd: try pixels(topTrailing),
-              bottomStart: try pixels(bottomLeading), bottomEnd: try pixels(bottomTrailing))))
+              topStart: try pixels(shape.topLeadingRadius),
+              topEnd: try pixels(shape.topTrailingRadius),
+              bottomStart: try pixels(shape.bottomLeadingRadius),
+              bottomEnd: try pixels(shape.bottomTrailingRadius))))
       }
     case .offset(let x, let y):
       emit(

@@ -149,7 +149,7 @@ import Testing
   @RemoteViewBuilder private static func backed(
     _ view: some RemoteView, _ scene: Scene
   ) -> some RemoteView {
-    let shape = RemoteShape.roundedRectangle(cornerRadius: cornerRadius)
+    let shape = RemoteRoundedRectangle(cornerRadius: cornerRadius)
     switch scene.padding {
     case .none: bordered(view.background(.red, in: shape), scene)
     case .beforeBackground:
