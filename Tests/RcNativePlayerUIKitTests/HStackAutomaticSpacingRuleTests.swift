@@ -11,6 +11,10 @@
     private typealias Palette = SpacingPalette
     private static let side = CGFloat(SpacingMember.side)
     private static let retinaScale = 2
+    private static let explicitSpacing = 4.0
+    /// The palette colours of the two squares, of a member between them and of the closing bar.
+    private static let comparedColours = 0..<6
+    private static let barColour = 5
 
     @available(macOS 13.0, *)
     @Test func twoNeighboursAreSpacedAsInSwiftUI() throws {
@@ -590,7 +594,6 @@
       #expect(painted.mismatches(units: units([0], [1]), gaps: gaps) == [])
     }
 
-    /// The specification's known limitation: the framed row's spacer edge stays at 0.
     @available(macOS 13.0, *)
     @Test func aFilledRowEndingInASpacerIsSpacedAsInSwiftUI() throws {
       let gaps = try SpacingPixels.swiftUIDistances {
@@ -615,9 +618,7 @@
         }
       }
 
-      withKnownIssue("A framed row ending in a spacer loses the gap after it") {
-        #expect(painted.mismatches(units: units([0, 1], [2]), gaps: gaps) == [])
-      }
+      #expect(painted.mismatches(units: units([0, 1], [2]), gaps: gaps) == [])
     }
 
     @available(macOS 13.0, *)
@@ -766,9 +767,7 @@
         }
       }
 
-      withKnownIssue("A framed spacer in a z-stack keeps the gaps SwiftUI drops") {
-        #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
-      }
+      #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
     }
 
     @available(macOS 13.0, *)
@@ -1297,7 +1296,7 @@
       }
 
       let painted = try SpacingPixels.remoteDocument {
-        RemoteScrollView(pageCount: pageCount) {
+        RemoteScrollView(.horizontal, pageCount: pageCount) {
           RemoteHStack {
             Palette.remoteSquare(0)
             Palette.remoteSquare(1)
@@ -1308,6 +1307,242 @@
       #expect(painted.mismatches(units: units([0], [1]), gaps: gaps) == [])
     }
 
+    @available(macOS 13.0, *)
+    @Test func aSettingsRowWithAFilledTitleRowKeepsTheGapBeforeItsChevron() throws {
+      let gaps = try SpacingPixels.swiftUIDistances {
+        Palette.square(0)
+        HStack {
+          SwiftUIText(colour: 2)
+          Spacer().frame(height: Self.side).background(Palette.color(3))
+        }
+        .frame(maxWidth: .infinity)
+        Palette.square(1)
+      }
+
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          RemoteHStack {
+            RemoteSolidText(colour: 2)
+            RemoteSpacer().frame(height: RemoteFloat(SpacingMember.side))
+              .background(.hex(Palette.rgb(3)))
+          }
+          .frame(maxWidth: .infinity)
+          .flexWeight(1)
+          Palette.remoteSquare(1)
+        }
+      }
+
+      #expect(painted.mismatches(units: units([0], [2, 3], [1]), gaps: gaps) == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: FramedMember.allCases)
+    func aPaddedOrFramedMemberIsSpacedAsInSwiftUI(member: FramedMember) throws {
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member.swiftUI) {
+        member.remote
+      }
+
+      #expect(mismatches == [])
+    }
+
+    /// An inset read while playing may be zero, so it gives no gap: SwiftUI's at 4 is a limitation.
+    @available(macOS 13.0, *)
+    @Test(arguments: [0.0, 4.0])
+    func aRowEndingInASpacerWithAPlayTimeTrailingInsetHasSwiftUIsGaps(inset: Double) throws {
+      let member = HStack {
+        SpacingPalette.square(2)
+        Spacer()
+      }
+      .padding(.trailing, CGFloat(inset)).background(Palette.color(4))
+
+      try withKnownIssue("No gap beside a side that changes while playing") {
+        let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+          RemoteHStack {
+            Palette.remoteSquare(2)
+            RemoteSpacer()
+          }
+          .padding(.trailing, RemoteFloat(RemoteVariable("inset", default: inset)))
+          .background(.hex(Palette.rgb(4)))
+          .flexWeight(1)
+        }
+        #expect(mismatches == [])
+      } when: {
+        inset > 0
+      }
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aFilledRowWithASpacerUnderAPlayTimeIfIsSpacedOnBothSides(isShown: Bool) throws {
+      let member = HStack {
+        SpacingPalette.square(2)
+        if isShown { Spacer() }
+      }
+      .frame(maxWidth: .infinity).background(Palette.color(4))
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteHStack {
+          Palette.remoteSquare(2)
+          RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) { RemoteSpacer() }
+        }
+        .frame(maxWidth: .infinity).background(.hex(Palette.rgb(4))).flexWeight(1)
+      }
+
+      #expect(mismatches == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnHoldingAFilledRowUnderAPlayTimeIfIsSpacedOnBothSides(isShown: Bool) throws {
+      let member = VStack {
+        if isShown {
+          HStack {
+            SpacingPalette.square(2)
+            Spacer()
+          }
+          .frame(maxWidth: .infinity)
+        }
+        SpacingPalette.square(3)
+      }
+      .background(Palette.color(4))
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+            RemoteHStack {
+              Palette.remoteSquare(2)
+              RemoteSpacer()
+            }
+          }
+          .frame(maxWidth: .infinity)
+          Palette.remoteSquare(3)
+        }
+        .background(.hex(Palette.rgb(4))).flexWeight(1)
+      }
+
+      #expect(mismatches == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func aColumnOfOneSquarePerBranchIsSpacedOnBothSides(isShown: Bool) throws {
+      let member = VStack {
+        if isShown { SpacingPalette.square(2) } else { SpacingPalette.square(3) }
+      }
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+            Palette.remoteSquare(2)
+          } else: {
+            Palette.remoteSquare(3)
+          }
+        }
+      }
+
+      #expect(mismatches == [])
+    }
+
+    /// Two views that take turns: each `visible(if:)` counts on its own.
+    @available(macOS 13.0, *)
+    @Test func aColumnOfTwoViewsThatTakeTurnsHasSwiftUIsGaps() throws {
+      let member = VStack { SpacingPalette.square(2) }
+
+      try withKnownIssue("No gap beside a member that may be absent") {
+        let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+          RemoteVStack {
+            Palette.remoteSquare(2)
+              .visible(if: RemoteBool(RemoteVariable("first", default: true)))
+            Palette.remoteSquare(3)
+              .visible(if: RemoteBool(RemoteVariable("second", default: false)))
+          }
+        }
+        #expect(mismatches == [])
+      }
+    }
+
+    /// An explicit row's own gap is padding it writes, which must not space the spacer it is on.
+    @available(macOS 13.0, *)
+    @Test(arguments: [true, false])
+    func anExplicitRowStartingWithAnIfAndASpacerIsSpacedAsInSwiftUI(isShown: Bool) throws {
+      let member = HStack(spacing: CGFloat(Self.explicitSpacing)) {
+        if isShown { SpacingPalette.square(2) }
+        Spacer()
+        SpacingPalette.color(3).frame(maxWidth: .infinity).frame(height: Self.side)
+      }
+
+      try withKnownIssue("No gap beside a side that changes while playing") {
+        let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+          RemoteHStack(spacing: Self.explicitSpacing) {
+            RemoteIf(RemoteBool(RemoteVariable("isShown", default: isShown))) {
+              Palette.remoteSquare(2)
+            }
+            RemoteSpacer()
+            RemoteColor.hex(Palette.rgb(3)).frame(height: RemoteFloat(SpacingMember.side))
+              .flexWeight(1)
+          }
+          .flexWeight(1)
+        }
+        #expect(mismatches == [])
+      } when: {
+        isShown
+      }
+    }
+
+    /// Where the automatic row of a square, a member and a square paints unlike the same row with
+    /// SwiftUI's own two gaps written out, for every palette colour. A flexible bar closes both
+    /// rows, so that a gap moves the second square even beside an unpainted flexible member.
+    @available(macOS 13.0, *)
+    private static func mismatchesWithSwiftUIGaps(
+      swiftUI: some View, @RemoteViewBuilder remote: () -> some RemoteStackContent
+    ) throws -> [String] {
+      let gaps = try SpacingPixels.swiftUIDistancesBetweenSquares { swiftUI }
+      try #require(gaps.count == 2)
+      let barGap = try #require(
+        SpacingPixels.swiftUIDistancesBetweenSquares {}.first)
+      let member = remote()
+      let bar = RemoteColor.hex(Palette.rgb(barColour))
+        .frame(height: RemoteFloat(SpacingMember.side))
+        .flexWeight(1)
+      let row = { (gaps: [CGFloat]) throws -> SpacingPixels in
+        try SpacingPixels.remoteDocument {
+          RemoteHStack(spacing: 0) {
+            Palette.remoteSquare(0)
+            if gaps[0] > 0 { RemoteSpacer(length: RemoteFloat(Float(gaps[0]))) }
+            member
+            if gaps[1] > 0 { RemoteSpacer(length: RemoteFloat(Float(gaps[1]))) }
+            Palette.remoteSquare(1)
+            RemoteSpacer(length: RemoteFloat(Float(barGap)))
+            bar
+          }
+        }
+      }
+      let expected = try row(gaps)
+      let painted = try SpacingPixels.remoteDocument {
+        RemoteHStack {
+          Palette.remoteSquare(0)
+          member
+          Palette.remoteSquare(1)
+          bar
+        }
+      }
+      let extent = { (pixels: SpacingPixels, colour: Int) in
+        pixels.extent(of: [colour]).map { "\($0.minX)...\($0.maxX)" } ?? "unpainted"
+      }
+      // The comparison must see the second square, and a gap must move something it sees.
+      #expect(extent(expected, 1) != "unpainted")
+      if gaps.contains(where: { $0 > 0 }) {
+        let unspaced = try row([0, 0])
+        #expect(comparedColours.contains { extent(expected, $0) != extent(unspaced, $0) })
+      }
+      return comparedColours.compactMap { colour in
+        guard extent(painted, colour) != extent(expected, colour) else { return nil }
+        return "colour \(colour) at \(extent(painted, colour)), expected "
+          + "\(extent(expected, colour)) with gaps \(gaps)"
+      }
+    }
+
     private static func shownSquare(_ colour: Int, isShown: Bool) -> some RemoteView {
       RemoteIf(RemoteBool(RemoteVariable("isShown\(colour)", default: isShown))) {
         SpacingPalette.remoteSquare(colour)
@@ -1316,6 +1551,252 @@
 
     private func units(_ colours: [Int]...) -> [SpacingUnit] {
       colours.map { SpacingUnit(colours: $0) }
+    }
+  }
+
+  /// The rows of the specification's table of paddings and frames, each a member between two
+  /// squares. A stack's only view keeps its own type, as SwiftUI spaces an `AnyView` differently.
+  /// Colours 2 and 3 are the member's views and 4 its background, which changes no spacing.
+  enum FramedMember: CaseIterable {
+    case rowEndingInSpacer, fixedHeightRow, zeroPaddedRow, verticallyPaddedRow
+    case leadingPaddedRow, filledRow, fixedWidthRow, trailingPaddedRow
+    case fixedWidthEmptyRow, fixedHeightEmptyRow, leadingPaddedEmptyRow
+    case fixedWidthSpacer, leadingPaddedSpacer, zeroPaddedFixedWidthSpacer
+    case leadingPaddedFixedWidthSpacer, fixedWidthLeadingPaddedSpacer
+    case leadingPaddedFixedHeightSpacer
+    case columnOfAFixedHeightSpacer, columnOfAFixedLengthSpacer, zStackOfAFixedLengthSpacer
+    case zStackOfAFixedHeightSpacer, zStackOfAZeroPaddedSpacer, zStackOfAZeroPaddedEmptyRow
+    case zStackOfABackgroundSpacer, zStackOfAPlainSpacer
+    case filledRowOfASpacer, filledZStackOfASpacer, columnOfAFilledRowOfASpacer
+    case columnOfAFilledZStackOfASpacer, rowOfASpacerFramedTwice
+    case filledRowOfTwoSpacers, filledZStackOfTwoSpacers
+
+    private static let width: Float = 60
+    private static let height: Float = 40
+    private static let inset: Float = 4
+    private static let spacerLength = SpacingMember.fixedSpacerLength
+
+    @available(macOS 13.0, *)
+    @MainActor @ViewBuilder var swiftUI: some View {
+      let width = CGFloat(Self.width)
+      let height = CGFloat(Self.height)
+      let inset = CGFloat(Self.inset)
+      let row = HStack {
+        SpacingPalette.square(2)
+        Spacer()
+      }
+      let background = SpacingPalette.color(4)
+      let square = SpacingPalette.square(2)
+      switch self {
+      case .rowEndingInSpacer: row.background(background)
+      case .fixedHeightRow: row.frame(height: height).background(background)
+      case .zeroPaddedRow: row.padding(0).background(background)
+      case .verticallyPaddedRow: row.padding(.vertical, inset).background(background)
+      case .leadingPaddedRow: row.padding(.leading, inset).background(background)
+      case .filledRow: row.frame(maxWidth: .infinity).background(background)
+      case .fixedWidthRow: row.frame(width: width).background(background)
+      case .trailingPaddedRow: row.padding(.trailing, inset).background(background)
+      case .fixedWidthEmptyRow: HStack {}.frame(width: width)
+      case .fixedHeightEmptyRow: HStack {}.frame(height: height)
+      case .leadingPaddedEmptyRow: HStack {}.padding(.leading, inset)
+      case .fixedWidthSpacer: Spacer().frame(width: width).background(background)
+      case .leadingPaddedSpacer: Spacer().padding(.leading, inset).background(background)
+      case .zeroPaddedFixedWidthSpacer:
+        Spacer().padding(0).frame(width: width).background(background)
+      case .leadingPaddedFixedWidthSpacer:
+        Spacer().padding(.leading, inset).frame(width: width).background(background)
+      case .fixedWidthLeadingPaddedSpacer:
+        Spacer().frame(width: width).padding(.leading, inset).background(background)
+      case .leadingPaddedFixedHeightSpacer:
+        Spacer().padding(.leading, inset).frame(height: height).background(background)
+      case .columnOfAFixedHeightSpacer:
+        VStack {
+          Spacer().frame(height: height)
+          square
+        }
+        .background(background)
+      case .columnOfAFixedLengthSpacer:
+        VStack {
+          square
+          Spacer().frame(height: Self.spacerLength)
+        }
+      case .zStackOfAFixedLengthSpacer:
+        ZStack {
+          Spacer().frame(width: Self.spacerLength)
+          square
+        }
+      case .zStackOfAFixedHeightSpacer:
+        ZStack {
+          Spacer().frame(height: height)
+          square
+        }
+        .background(background)
+      case .zStackOfAZeroPaddedSpacer:
+        ZStack {
+          Spacer().padding(0)
+          square
+        }
+        .background(background)
+      case .zStackOfAZeroPaddedEmptyRow:
+        ZStack {
+          HStack {}.padding(0)
+          square
+        }
+      case .zStackOfABackgroundSpacer:
+        ZStack {
+          Spacer().background(SpacingPalette.color(3))
+          square
+        }
+        .background(background)
+      case .zStackOfAPlainSpacer:
+        ZStack {
+          Spacer()
+          square
+        }
+        .background(background)
+      case .filledRowOfASpacer:
+        HStack { Spacer() }.frame(maxWidth: .infinity).background(background)
+      case .filledZStackOfASpacer:
+        ZStack { Spacer() }.frame(maxWidth: .infinity).background(background)
+      case .columnOfAFilledRowOfASpacer:
+        VStack {
+          HStack { Spacer() }.frame(maxWidth: .infinity)
+        }
+        .background(background)
+      case .columnOfAFilledZStackOfASpacer:
+        VStack {
+          ZStack { Spacer() }.frame(maxWidth: .infinity)
+        }
+        .background(background)
+      case .rowOfASpacerFramedTwice:
+        HStack { Spacer() }.frame(height: height).frame(width: width).background(background)
+      case .filledRowOfTwoSpacers:
+        HStack {
+          Spacer()
+          Spacer()
+        }
+        .frame(maxWidth: .infinity).background(background)
+      case .filledZStackOfTwoSpacers:
+        ZStack {
+          Spacer()
+          Spacer()
+        }
+        .frame(maxWidth: .infinity).background(background)
+      }
+    }
+
+    /// The same member; a flex weight stands for the width SwiftUI gives it in a row.
+    @MainActor @RemoteViewBuilder var remote: some RemoteStackContent {
+      let width = RemoteFloat(Self.width)
+      let height = RemoteFloat(Self.height)
+      let inset = RemoteFloat(Self.inset)
+      let length = RemoteFloat(Float(Self.spacerLength))
+      let row = RemoteHStack {
+        SpacingPalette.remoteSquare(2)
+        RemoteSpacer()
+      }
+      let background = RemoteColor.hex(SpacingPalette.rgb(4))
+      let square = SpacingPalette.remoteSquare(2)
+      switch self {
+      case .rowEndingInSpacer: row.background(background).flexWeight(1)
+      case .fixedHeightRow: row.frame(height: height).background(background).flexWeight(1)
+      case .zeroPaddedRow: row.padding(0).background(background).flexWeight(1)
+      case .verticallyPaddedRow:
+        row.padding(.vertical, inset).background(background).flexWeight(1)
+      case .leadingPaddedRow: row.padding(.leading, inset).background(background).flexWeight(1)
+      case .filledRow: row.frame(maxWidth: .infinity).background(background).flexWeight(1)
+      case .fixedWidthRow: row.frame(width: width).background(background)
+      case .trailingPaddedRow: row.padding(.trailing, inset).background(background).flexWeight(1)
+      case .fixedWidthEmptyRow: RemoteHStack {}.frame(width: width)
+      case .fixedHeightEmptyRow: RemoteHStack {}.frame(height: height)
+      case .leadingPaddedEmptyRow: RemoteHStack {}.padding(.leading, inset)
+      case .fixedWidthSpacer: RemoteSpacer().frame(width: width).background(background)
+      case .leadingPaddedSpacer: RemoteSpacer().padding(.leading, inset).background(background)
+      case .zeroPaddedFixedWidthSpacer:
+        RemoteSpacer().padding(0).frame(width: width).background(background)
+      case .leadingPaddedFixedWidthSpacer:
+        RemoteSpacer().padding(.leading, inset).frame(width: width).background(background)
+      case .fixedWidthLeadingPaddedSpacer:
+        RemoteSpacer().frame(width: width).padding(.leading, inset).background(background)
+      case .leadingPaddedFixedHeightSpacer:
+        RemoteSpacer().padding(.leading, inset).frame(height: height).background(background)
+      case .columnOfAFixedHeightSpacer:
+        RemoteVStack {
+          RemoteSpacer().frame(height: height)
+          square
+        }
+        .background(background)
+      case .columnOfAFixedLengthSpacer:
+        RemoteVStack {
+          square
+          RemoteSpacer(length: length)
+        }
+      case .zStackOfAFixedLengthSpacer:
+        RemoteZStack {
+          RemoteSpacer(length: length)
+          square
+        }
+      case .zStackOfAFixedHeightSpacer:
+        RemoteZStack {
+          RemoteSpacer().frame(height: height)
+          square
+        }
+        .background(background).flexWeight(1)
+      case .zStackOfAZeroPaddedSpacer:
+        RemoteZStack {
+          RemoteSpacer().padding(0)
+          square
+        }
+        .background(background).flexWeight(1)
+      case .zStackOfAZeroPaddedEmptyRow:
+        RemoteZStack {
+          RemoteHStack {}.padding(0)
+          square
+        }
+      case .zStackOfABackgroundSpacer:
+        RemoteZStack {
+          RemoteSpacer().background(.hex(SpacingPalette.rgb(3)))
+          square
+        }
+        .background(background).flexWeight(1)
+      case .zStackOfAPlainSpacer:
+        RemoteZStack {
+          RemoteSpacer()
+          square
+        }
+        .background(background).flexWeight(1)
+      case .filledRowOfASpacer:
+        RemoteHStack { RemoteSpacer() }.frame(maxWidth: .infinity).background(background)
+          .flexWeight(1)
+      case .filledZStackOfASpacer:
+        RemoteZStack { RemoteSpacer() }.frame(maxWidth: .infinity).background(background)
+          .flexWeight(1)
+      case .columnOfAFilledRowOfASpacer:
+        RemoteVStack {
+          RemoteHStack { RemoteSpacer() }.frame(maxWidth: .infinity)
+        }
+        .background(background).flexWeight(1)
+      case .columnOfAFilledZStackOfASpacer:
+        RemoteVStack {
+          RemoteZStack { RemoteSpacer() }.frame(maxWidth: .infinity)
+        }
+        .background(background).flexWeight(1)
+      case .rowOfASpacerFramedTwice:
+        RemoteHStack { RemoteSpacer() }.frame(height: height).frame(width: width)
+          .background(background)
+      case .filledRowOfTwoSpacers:
+        RemoteHStack {
+          RemoteSpacer()
+          RemoteSpacer()
+        }
+        .frame(maxWidth: .infinity).background(background).flexWeight(1)
+      case .filledZStackOfTwoSpacers:
+        RemoteZStack {
+          RemoteSpacer()
+          RemoteSpacer()
+        }
+        .frame(maxWidth: .infinity).background(background).flexWeight(1)
+      }
     }
   }
 

@@ -42,6 +42,14 @@
       ),
     ]
 
+    /// A `ZStack` of a spacer and a square, encoded by the code before automatic spacing.
+    private static let recordedZStackWithASpacer = """
+      AASMAAEAAAABAAAAAAAAAAQABQAEAAAAZAAGAAQAAAAUBAcABD+AAAAAGwAEAAAAAcj/////yv////7/////AAAA\
+      AgAAAALJ/////cr////8/////wAAAAEAAAAEEAAAAAE/gAAAQwAAAAE/gAAA50EAAAB/f///6EEAAAB/f///yf//\
+      //vW1sr////6/////wAAAAEAAAAEEAAAAABBIAAAQwAAAABBIAAANwAAAAAAAAAAAAAAAAAAAAA/gAAAAAAAAAAA\
+      AAA/gAAAAAAAAMn////51tbW1tY=
+      """
+
     @Test(arguments: recordedRows)
     func explicitSpacingWritesTheSameBytesAsBefore(spacing: Double, base64: String) throws {
       let actual = try Self.encoded(RemoteHStack(spacing: spacing) { Self.twoSquares() })
@@ -72,16 +80,14 @@
       #expect(actual == zeroGap)
     }
 
-    /// The specification's known limitation (a), also while the member is shown: a gap box could
-    /// not disappear with it.
-    @Test func aMemberThatMayBeGoneGetsNoGapBoxBesideIt() throws {
-      let isShown = RemoteBool(RemoteVariable("isShown", default: true))
+    @Test func aPlainSpacerOutsideARowOrColumnWritesTheSameBytesAsBefore() throws {
+      let actual = try Self.encoded(
+        RemoteZStack {
+          RemoteSpacer()
+          Self.square()
+        })
 
-      try Self.expectNoGapBox {
-        Self.square()
-        RemoteIf(isShown) { Self.square() }
-        Self.square()
-      }
+      #expect(actual == Self.recordedZStackWithASpacer)
     }
 
     /// SwiftUI's distance beside an empty `ZStack` is 0.

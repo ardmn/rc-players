@@ -12,6 +12,33 @@ struct RemoteSpacingEdge: OptionSet {
   static let empty = RemoteSpacingEdge(rawValue: 1 << 3)
   /// No view at all.
   static let absent = RemoteSpacingEdge(rawValue: 1 << 4)
+  /// A spacer with a padding or a frame of its own, which a z-stack no longer looks past.
+  static let framedSpacer = RemoteSpacingEdge(rawValue: 1 << 5)
+  /// A stack whose one view is a spacer: no gap, even in a frame that sets its width.
+  static let loneSpacer = RemoteSpacingEdge(rawValue: 1 << 6)
+
+  /// This side, with any of `outcomes` turned into `outcome`.
+  func replacing(_ outcomes: Self, with outcome: Self) -> Self {
+    isDisjoint(with: outcomes) ? self : subtracting(outcomes).union(outcome)
+  }
+
+  /// This side inside a padding or a frame that gives it no spacing.
+  private var insideLayout: Self {
+    replacing(.spacer, with: .framedSpacer).replacing([.loneSpacer, .empty], with: .none)
+  }
+
+  /// This side inside a padding of `inset`, which is spaced like a view unless it is zero.
+  func padded(by inset: RemoteFloat) -> Self {
+    if inset.constant == 0 { return insideLayout }
+    let spaced =
+      subtracting(.absent).isEmpty ? self : union(.standard).intersection([.standard, .absent])
+    return inset.constant == nil ? insideLayout.union(spaced) : spaced
+  }
+
+  /// This side inside a frame: one that sets the width is spaced like a view, unless around a spacer.
+  func framed(settingWidth setsWidth: Bool) -> Self {
+    (setsWidth ? replacing([.none, .empty, .framedSpacer], with: .standard) : self).insideLayout
+  }
 }
 
 /// A component's two sides along a row, which decide the gaps of an automatic ``RemoteHStack``.
@@ -35,7 +62,22 @@ struct RemoteSpacingEdges {
       scrolls
       ? RemoteSpacingEdges(leading: [.standard], trailing: [.standard])
       : combining(childEdges, in: kind)
-    return RemoteComponentVisibility.spacingEdges(edges, visibleAs: modifiers)
+    let modified = modifiers.reversed().reduce(edges) { $0.modified(by: $1) }
+    return RemoteComponentVisibility.spacingEdges(modified, visibleAs: modifiers)
+  }
+
+  /// These edges inside one modifier.
+  private func modified(by modifier: RemoteModifierElement) -> RemoteSpacingEdges {
+    switch modifier {
+    case .padding(let insets):
+      RemoteSpacingEdges(
+        leading: leading.padded(by: insets.leading), trailing: trailing.padded(by: insets.trailing))
+    case .frame(let width, _):
+      RemoteSpacingEdges(
+        leading: leading.framed(settingWidth: width != nil),
+        trailing: trailing.framed(settingWidth: width != nil))
+    default: self
+    }
   }
 
   /// The edges a component of `kind` takes from its children's.
@@ -46,19 +88,21 @@ struct RemoteSpacingEdges {
     let trailing = childEdges.map(\.trailing)
     // One side of a stack, from its children's same side, the outermost first.
     let stackSide = { (children: [RemoteSpacingEdge]) -> RemoteSpacingEdge in
+      // SwiftUI takes a stack of one view for that view, so a frame around it finds the spacer.
+      if children == [.loneSpacer] || (children == [.spacer] && kind != .verticalStack) {
+        return .loneSpacer
+      }
       // A z-stack looks past spacers and empty stacks.
       let lookedPast: RemoteSpacingEdge = kind == .zStack ? [.spacer, .empty] : []
       var side: RemoteSpacingEdge = []
       var allMayBeAbsent = true
       var allMayBeLookedPast = true
       for child in children {
-        var outcomes = child.subtracting(lookedPast.union(.absent))
-        // A column spaces a spacer like a view, a row does not.
-        if outcomes.remove(.spacer) != nil {
-          outcomes.formUnion(kind == .horizontalStack ? [.none] : [.standard])
-        }
-        if outcomes.remove(.empty) != nil { outcomes.formUnion([.none]) }
-        side.formUnion(outcomes)
+        // A column spaces a spacer like a view, a row and a z-stack do not.
+        side.formUnion(
+          child.subtracting(lookedPast.union(.absent))
+            .replacing([.spacer, .framedSpacer], with: kind == .verticalStack ? .standard : .none)
+            .replacing([.empty, .loneSpacer], with: .none))
         if child.isDisjoint(with: lookedPast.union(.absent)) { allMayBeLookedPast = false }
         if !child.contains(.absent) {
           allMayBeAbsent = false
@@ -74,7 +118,7 @@ struct RemoteSpacingEdges {
       }
       return side
     }
-    // The writer's own box is whichever of its children is there.
+    // The writer's own box holds any one state's views, so a side may be any child's.
     let boxSide = { (children: [RemoteSpacingEdge]) -> RemoteSpacingEdge in
       children.isEmpty ? [.absent] : children.reduce([]) { $0.union($1) }
     }

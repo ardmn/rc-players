@@ -564,7 +564,8 @@ package final class RemoteWriter {
     emit(.containerEnd(ContainerEnd()))
     emit(.containerEnd(ContainerEnd()))
     try addChild(
-      edges: .spacingEdges(of: kind, childEdges: closed.childEdges, modifiedBy: modifiers),
+      // `saved` leaves out the row's gap padding, which is not the author's.
+      edges: .spacingEdges(of: kind, childEdges: closed.childEdges, modifiedBy: saved),
       startingAt: bodyIndex)
   }
 
@@ -863,9 +864,8 @@ package final class RemoteWriter {
     case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
     case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
     case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
-    // Outside a stack there is nothing to share: the spacer takes what it is offered.
-    case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
-    case (_?, nil): modifiers = [.flexWeight(1)]
+    // A weight, not a frame, which would space it as the author's own frame does.
+    case (_, nil): modifiers = [.flexWeight(1)]
     }
     if length == nil {
       // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
@@ -1188,15 +1188,19 @@ package final class RemoteWriter {
       guard weight > 0, weight.isFinite else {
         throw RemoteEncodingError.invalidFlexWeight(weight)
       }
-      // Only a stack's builder accepts a flex-weighted view, so the parent is a stack.
-      if Self.stackAxisIsWidth(parents.last?.kind) == false {
-        emit(
-          .heightModifierOperation(
-            HeightModifierOperation(type: HeightModifierOperation.weight, value: Float(weight))))
-      } else {
+      // Only a stack's builder accepts a flex-weighted view; elsewhere it is a plain spacer's,
+      // which takes what it is offered.
+      switch Self.stackAxisIsWidth(parents.last?.kind) {
+      case true?:
         emit(
           .widthModifierOperation(
             WidthModifierOperation(type: WidthModifierOperation.weight, value: Float(weight))))
+      case false?:
+        emit(
+          .heightModifierOperation(
+            HeightModifierOperation(type: HeightModifierOperation.weight, value: Float(weight))))
+      case nil:
+        try write(.frame(width: .fill(1), height: .fill(1)))
       }
     case .minimumSize(let width, let height):
       // AndroidX's `widthIn` writes an open maximum as the largest float (`WidthInModifier.kt:34`

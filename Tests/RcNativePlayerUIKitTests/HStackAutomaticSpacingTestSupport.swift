@@ -162,11 +162,12 @@
       differences(units: units, gaps: gaps, scale: scale).map(\.message)
     }
 
-    /// ``mismatches(units:gaps:scale:)``, each with the indices of the `gaps` it spans.
+    /// ``mismatches(units:gaps:scale:)``, each with the indices of the `gaps` it spans and how many
+    /// pixels short of them it is painted, `nil` for an unpainted member.
     func differences(units: [SpacingUnit], gaps: [CGFloat], scale: CGFloat = 1) -> [(
-      pairs: Range<Int>, message: String
+      pairs: Range<Int>, shortfall: CGFloat?, message: String
     )] {
-      var differences: [(pairs: Range<Int>, message: String)] = []
+      var differences: [(pairs: Range<Int>, shortfall: CGFloat?, message: String)] = []
       var previous: (index: Int, maxX: CGFloat)?
       var expected: CGFloat = 0
       for (index, unit) in units.enumerated() {
@@ -177,7 +178,7 @@
           continue
         }
         guard let painted = extent(of: unit.colours) else {
-          differences.append((index..<index, "member \(index) is not painted"))
+          differences.append((index..<index, nil, "member \(index) is not painted"))
           return differences
         }
         if let previous {
@@ -185,7 +186,7 @@
           if abs(gap - expected) > Self.tolerance * scale {
             differences.append(
               (
-                previous.index..<index,
+                previous.index..<index, expected - gap,
                 "gap \(previous.index)-\(index) painted \(gap), expected \(expected)"
               ))
           }
