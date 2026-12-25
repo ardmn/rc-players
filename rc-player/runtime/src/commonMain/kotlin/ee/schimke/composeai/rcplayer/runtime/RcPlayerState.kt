@@ -1825,18 +1825,22 @@ private constructor(
             // `onSurface`'s channels at 38% alpha — the alpha resolved to 0 and the label rendered
             // fully transparent, over a container the same expression chain painted correctly.
             //
+            // A `CanvasContent` is the same: up to API level 7 a canvas's drawing is written in
+            // one,
+            // and a text beside an icon reads the colour the icon's canvas defines there.
+            //
             // Replaying is safe to do twice: everything `applyContentStateOperation` handles is a
             // pure function of its inputs, and the draw pass re-runs the block in order anyway.
             val isContentScope =
               node.operation is RcRootLayout ||
                 node.operation is RcLayoutContent ||
+                node.operation is RcCanvasContent ||
                 node.operation.opcode == RcOpcodes.CANVAS_OPERATIONS
             val layoutId = node.operation.layoutComponentIdOrNull()
             // Only layout/content scopes eagerly replay property-bundle lookups; conditional,
             // loop, function and action containers must NOT bypass their predicates.
             val isPropertyLookupScope =
-              allowPropertyBundleLookup &&
-                (isContentScope || node.operation is RcCanvasContent || layoutId != null)
+              allowPropertyBundleLookup && (isContentScope || layoutId != null)
             applyScope(
               node.children,
               currentTheme,

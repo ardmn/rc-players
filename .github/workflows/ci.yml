@@ -519,8 +519,8 @@ jobs:
         run: .github/scripts/test-maven-publish-plan.sh
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -684,8 +684,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: temurin
-          java-version: "17.0.21+100000002"
+          distribution: zulu
+          java-version: "17"
       - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
         with:
           coo-maven-url: ${{ vars.COO_MAVEN_URL }}
@@ -880,8 +880,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Temurin macOS arm64 release asset repeatedly returned HTTP 504. Use the
-      # CDN-backed Zulu distribution for this runner while keeping the Java 17 toolchain.
+      # Azul's Zulu, as in every workflow: Temurin's macOS arm64 asset repeatedly returned HTTP
+      # 504, and Adoptium's API went offline on 2026-12-24, which failed every job that asked it.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
