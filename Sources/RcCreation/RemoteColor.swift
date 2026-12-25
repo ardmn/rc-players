@@ -116,7 +116,7 @@ public struct RemoteColor: Hashable, Sendable {
       return product.isNaN ? 0 : product
     }
     return switch storage {
-    case .fixed(let value): RemoteColor(value.opacity(factor))
+    case .fixed(let literal): RemoteColor(literal.opacity(factor))
     case .adaptive(let light, let dark):
       .adaptive(light: light.opacity(factor), dark: dark.opacity(factor))
     case .variable(let variable):
