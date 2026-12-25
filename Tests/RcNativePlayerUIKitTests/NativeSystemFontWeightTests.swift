@@ -2,6 +2,7 @@
   import Foundation
   import Testing
 
+  @_spi(RemoteComposeController) @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   #if canImport(UIKit)
@@ -12,15 +13,25 @@
     private typealias AppleFontWeight = NSFont.Weight
   #endif
 
+  private let betweenUltraLightAndThin: CGFloat = 150
+  private let betweenRegularAndMedium: CGFloat = 450
+  private let betweenSemiboldAndBold: CGFloat = 650
+  private let betweenHeavyAndBlack: CGFloat = 850
+  private let belowUltraLight: CGFloat = 50
+  private let aboveBlack: CGFloat = 950
+  /// The ends of what a document's weight can be once decoded.
+  private let lightestDocumentWeight = CGFloat(NativeSwiftTextSnapshot.weightRange.lowerBound)
+  private let heaviestDocumentWeight = CGFloat(NativeSwiftTextSnapshot.weightRange.upperBound)
+
   /// The drawn font cannot show these: a static system face rounds a weight to a named one.
   @Suite struct NativeSystemFontWeightTests {
     private static let halfway: CGFloat = 0.5
 
     @Test(arguments: [
-      (CGFloat(150), AppleFontWeight.ultraLight, AppleFontWeight.thin),
-      (450, .regular, .medium),
-      (650, .semibold, .bold),
-      (850, .heavy, .black),
+      (betweenUltraLightAndThin, AppleFontWeight.ultraLight, AppleFontWeight.thin),
+      (betweenRegularAndMedium, .regular, .medium),
+      (betweenSemiboldAndBold, .semibold, .bold),
+      (betweenHeavyAndBlack, .heavy, .black),
     ])
     private func aWeightHalfwayBetweenTwoNamesLiesHalfwayBetweenTheirRawValues(
       cssWeight: CGFloat, lighter: AppleFontWeight, heavier: AppleFontWeight
@@ -31,10 +42,10 @@
     }
 
     @Test(arguments: [
-      (CGFloat(1), AppleFontWeight.ultraLight),
-      (50, .ultraLight),
-      (950, .black),
-      (1_000, .black),
+      (lightestDocumentWeight, AppleFontWeight.ultraLight),
+      (belowUltraLight, .ultraLight),
+      (aboveBlack, .black),
+      (heaviestDocumentWeight, .black),
     ])
     private func aWeightBeyondTheNamedOnesTakesTheNearestName(
       cssWeight: CGFloat, named: AppleFontWeight
