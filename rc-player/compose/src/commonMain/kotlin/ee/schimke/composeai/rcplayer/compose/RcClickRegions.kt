@@ -55,7 +55,7 @@ internal class RcPressedClick {
   /** The index of the click the press started in, until its pointer leaves that click's box. */
   private var index: Int? = null
 
-  /** Only while an up event is dispatched: a click from a key or a service has no point. */
+  /** From an up event until its click: a click from a key or a service has no point. */
   private var releasing = false
 
   fun add(inner: RcInnerClickNode, index: Int) {
@@ -136,11 +136,17 @@ internal class RcPressedClick {
     return !changeInBox.isOutOfBounds(size = size, extendedTouchPadding = touchPadding)
   }
 
-  /** The pressed one of [clicks] when all are `CLICK`; other kinds have no box and all run. */
-  fun clicksToRun(clicks: List<RcClickActionBlock>): List<RcClickActionBlock> =
+  /**
+   * The pressed one of [clicks] when all are `CLICK`; other kinds have no box and all run. A
+   * release answers once: a click the host makes from its action has no point.
+   */
+  fun takeClicksToRun(clicks: List<RcClickActionBlock>): List<RcClickActionBlock> =
     when {
       clicks.any { it.type != RcClickActionType.CLICK } -> clicks
-      releasing -> listOfNotNull(index?.let(clicks::getOrNull))
+      releasing -> {
+        releasing = false
+        listOfNotNull(index?.let(clicks::getOrNull))
+      }
       else -> clicks.clicksWithoutPoint()
     }
 }

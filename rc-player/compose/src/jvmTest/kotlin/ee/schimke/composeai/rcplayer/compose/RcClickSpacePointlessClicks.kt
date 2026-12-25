@@ -45,7 +45,7 @@ internal fun Player.pointless(
   }
   val session = RcNativeSnapshotSession(RcDocumentCodec.encode(document))
   for (component in 0 until scene.components) {
-    val componentId = COMPONENT_ID + component * HANDLERS
+    val componentId = componentId(component)
     // A host listener switches flattening off, so only this way has one.
     listening = true
     record("host listener $component") { registered[componentId]?.toList()?.forEach { it() } }

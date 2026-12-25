@@ -26,7 +26,7 @@ internal data class Scene(
 ) {
   /** How many clicks the component has when the first finger lands. */
   val clicksAtDown: Int
-    get() = if (change == Change.ONE_CLICK_TO_TWO) 1 else clicks
+    get() = if (change == Change.ONE_CLICK_TO_SEVERAL) 1 else clicks
 
   /** How many clicks it has once the change is in. */
   val clicksAfterChange: Int

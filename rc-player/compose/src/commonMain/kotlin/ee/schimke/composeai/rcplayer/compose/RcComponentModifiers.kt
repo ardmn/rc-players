@@ -424,7 +424,7 @@ internal fun Modifier.applyComponentModifiers(
           interactionSource = pressInteractions,
           indication = null,
         ) {
-          pressedClick.clicksToRun(modifiers.clicks).forEach(state::executeClick)
+          pressedClick.takeClicksToRun(modifiers.clicks).forEach(state::executeClick)
         }
     }
     if (modifiers.touchActions.isNotEmpty()) {

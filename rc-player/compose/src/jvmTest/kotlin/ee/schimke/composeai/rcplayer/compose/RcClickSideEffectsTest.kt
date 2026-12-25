@@ -25,6 +25,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -110,6 +111,34 @@ val RcClickSideEffectsTest by testSuite {
           assertEquals(0, host.value, "$input $chain")
         }
       }
+    }
+  }
+
+  for (flatten in listOf(false, true)) {
+    test("a click the host makes from an action of a tap runs every click, flat=$flatten") {
+      val events = mutableListOf<RcPlayerEvent>()
+      runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+        var clickWithoutPoint: (() -> Boolean)? = null
+        setContent {
+          CompositionLocalProvider(LocalRcFlattenLayout provides flatten) {
+            RcComposePlayer(
+              document = document(listOf(TWO_CLICK_CHAIN)),
+              onEvent = { event ->
+                events += event
+                if (events.size == 1) clickWithoutPoint?.invoke()
+              },
+            )
+          }
+        }
+        clickWithoutPoint =
+          onNode(hasClickAction()).fetchSemanticsNode().config[SemanticsActions.OnClick].action
+
+        tap(BOX_CENTER)
+        settle()
+      }
+
+      // The tap's own click, then the host's, innermost first.
+      assertEquals(hostActions(SECOND_HANDLER, SECOND_HANDLER, FIRST_HANDLER), events)
     }
   }
 

@@ -100,7 +100,7 @@ internal enum class Change {
   FIRST_ACTION_REPLACED,
   LAST_ACTION_REPLACED,
   THREE_CLICKS_TO_TWO,
-  ONE_CLICK_TO_TWO,
+  ONE_CLICK_TO_SEVERAL,
   ALL_CLICKS_TO_ONE,
   HIDDEN;
 
@@ -111,7 +111,7 @@ internal enum class Change {
   fun replacesAction(index: Int, clicks: Int): Boolean =
     when (this) {
       ACTIONS_REPLACED,
-      ONE_CLICK_TO_TWO,
+      ONE_CLICK_TO_SEVERAL,
       ALL_CLICKS_TO_ONE -> true
       FIRST_ACTION_REPLACED -> index == 0
       LAST_ACTION_REPLACED -> index == clicks - 1
