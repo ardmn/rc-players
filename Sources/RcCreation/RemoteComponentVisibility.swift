@@ -15,21 +15,21 @@ enum RemoteComponentVisibility {
     }
   }
 
-  /// `edges` of a component with `modifiers`. One that may be gone takes no gap itself, and a column
-  /// or z-stack looks past its sides that do not refuse one.
+  /// `edges` of a component with `modifiers`: no view when one is constantly gone, and maybe no
+  /// view when one is decided while playing.
   static func spacingEdges(
     _ edges: RemoteSpacingEdges, visibleAs modifiers: [RemoteModifierElement]
   ) -> RemoteSpacingEdges {
-    let mayBeGone = modifiers.contains { modifier in
-      guard let visibility = visibility(of: modifier) else { return false }
-      return visibility != RemoteInt(Int(ComponentVisibility.visible))
-        && visibility != RemoteInt(Int(ComponentVisibility.invisible))
+    let visibilities = modifiers.compactMap(visibility(of:))
+    if visibilities.contains(gone) {
+      return RemoteSpacingEdges(leading: [.absent], trailing: [.absent])
     }
-    guard mayBeGone else { return edges }
+    let shown = [ComponentVisibility.visible, ComponentVisibility.invisible]
+      .map { RemoteInt(Int($0)) }
+    guard !visibilities.allSatisfy(shown.contains) else { return edges }
 
     return RemoteSpacingEdges(
-      leading: edges.leading == .none ? .none : .neutral,
-      trailing: edges.trailing == .none ? .none : .neutral)
+      leading: edges.leading.union(.absent), trailing: edges.trailing.union(.absent))
   }
 
   /// The variable's live visibility.

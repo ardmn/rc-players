@@ -74,6 +74,8 @@ package final class RemoteWriter {
     let kind: ParentKind
     /// Whether it is a row that puts SwiftUI's own gaps between its children.
     var spacesAutomatically = false
+    /// Whether it or a component around it is such a row, so that its children's edges matter.
+    var isInAutomaticRow = false
     /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
   }
@@ -545,7 +547,10 @@ package final class RemoteWriter {
     let contentID = newComponentID()
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
-    parents.append(OpenComponent(kind: kind, spacesAutomatically: spacesAutomatically))
+    let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
+    parents.append(
+      OpenComponent(
+        kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow))
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     let stackAxisIsWidth = Self.stackAxisIsWidth(kind)
     if let stackAxisIsWidth {
@@ -568,15 +573,15 @@ package final class RemoteWriter {
   private func addChild(edges: @autoclosure () -> RemoteSpacingEdges, startingAt bodyIndex: Int)
     throws(RemoteEncodingError)
   {
-    // Edges matter only under a row that spaces its members itself, however far up.
-    guard let row = parents.indices.last, parents.contains(where: \.spacesAutomatically) else {
-      return
-    }
+    guard let row = parents.indices.last, parents[row].isInAutomaticRow else { return }
     let edges = edges()
+    // A stack looks past a child that is no view; the writer's box counts it, as one of its states.
+    if parents[row].kind != .wrapper, edges.leading == [.absent] { return }
     let previous = parents[row].childEdges.last
     parents[row].childEdges.append(edges)
-    guard parents[row].spacesAutomatically, previous?.trailing == .standard,
-      edges.leading == .standard
+    // A side that may be anything else takes no gap: a box could not follow it while playing.
+    guard parents[row].spacesAutomatically, previous?.trailing == [.standard],
+      edges.leading == [.standard]
     else { return }
 
     // What `RemoteSpacer(length:)` writes in a row.

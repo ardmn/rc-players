@@ -113,7 +113,8 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's height.
   ///   - spacing: Points between adjacent children. `nil` is SwiftUI's own spacing for each pair,
-  ///     and no gap under a `space…` distribution.
+  ///     and no gap under a `space…` distribution. Unlike SwiftUI, there is no gap beside a member
+  ///     that may be absent while playing, or whose own side changes while playing.
   ///   - distribution: Where the children sit when they leave width over.
   public init(
     alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
