@@ -3,10 +3,8 @@ import Testing
 
 @testable import RcCreation
 
-/// Generated constants: two are equal exactly when they are encoded alike. A float is compared by
-/// its bits (`RemoteStateCacheKey.kt:581-585`), a text by its bytes
-/// (`RemoteComposeWriter.java:3127-3133`, both at be1fd5a015b8), never by Swift's own `==`.
-/// AndroidX keeps NaN out of constants (`RemoteStateCacheKey.kt:572-575`); ours keeps its bits.
+/// Two generated constants are equal exactly when their bits (`RemoteStateCacheKey.kt:581-585`) or
+/// bytes (`RemoteComposeWriter.java:3127-3133`, both at be1fd5a015b8) are, NaN in Swift only.
 @Suite struct RemoteExactValueSpaceTests {
   private static let seed: UInt64 = 533
   private static let randomFloatCount = 60
@@ -113,13 +111,14 @@ private struct SeededGenerator: RandomNumberGenerator {
   private static let increment: UInt64 = 0x9E37_79B9_7F4A_7C15
   private static let firstMix: UInt64 = 0xBF58_476D_1CE4_E5B9
   private static let secondMix: UInt64 = 0x94D0_49BB_1331_11EB
+  private static let (firstShift, secondShift, lastShift) = (30, 27, 31)
 
   var state: UInt64
 
   mutating func next() -> UInt64 {
     state &+= Self.increment
-    let first = (state ^ (state >> 30)) &* Self.firstMix
-    let second = (first ^ (first >> 27)) &* Self.secondMix
-    return second ^ (second >> 31)
+    let first = (state ^ (state >> Self.firstShift)) &* Self.firstMix
+    let second = (first ^ (first >> Self.secondShift)) &* Self.secondMix
+    return second ^ (second >> Self.lastShift)
   }
 }

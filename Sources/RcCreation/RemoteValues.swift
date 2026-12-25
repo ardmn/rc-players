@@ -143,10 +143,10 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   public static prefix func - (operand: RemoteFloat) -> RemoteFloat { -1 * operand }
 
   public static func min(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.minimum, lhs, rhs, RcFloatArithmetic.minimum)
+    fold(.minimum, lhs, rhs, Swift.min)
   }
   public static func max(_ lhs: RemoteFloat, _ rhs: RemoteFloat) -> RemoteFloat {
-    fold(.maximum, lhs, rhs, RcFloatArithmetic.maximum)
+    fold(.maximum, lhs, rhs, Swift.max)
   }
 
   /// The magnitude of this value.

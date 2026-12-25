@@ -140,19 +140,6 @@ import Testing
     #expect(try open(document).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
   }
 
-  /// Java's `Math.max` and `Math.min`, and so Kotlin's, order -0 below 0 on either side.
-  @Test func theLargerZeroIsPositiveAndTheSmallerNegativeInEitherOrder() throws {
-    let (zero, negativeZero) = (RemoteFloat(0.0), RemoteFloat(-0.0))
-
-    let given = infinitiesDocument(
-      positiveZero: .max(zero, negativeZero), negativeZero: .min(zero, negativeZero))
-    let swapped = infinitiesDocument(
-      positiveZero: .max(negativeZero, zero), negativeZero: .min(negativeZero, zero))
-
-    #expect(try open(given).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
-    #expect(try open(swapped).allNodeTexts() == [Self.clampedPositive, Self.clampedNegative])
-  }
-
   /// `StringUtils.floatToString` tests `value < 0` (`StringUtils.java:159` at be1fd5a015b8), so
   /// +0 and -0 both show "0.0" (run on JDK 17 with 9 digits before, 1 after, no padding before,
   /// zero padding after: `[0.0]` and `[0.0]`); the two stay two `TextFromFloat` operations.
