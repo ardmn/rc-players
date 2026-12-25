@@ -90,7 +90,8 @@ import Testing
     #expect(fill.values == [0, 0, 50, 50, 6, 6])
     // The border stands on the content, so it paints over the background.
     let content = try #require(components(box).first)
-    #expect(content.borderARGB == 0xFF00_0000)
+    let opaqueBlack: UInt32 = 0xFF00_0000  // lint-ok: the border colour, `.black`
+    #expect(content.borderARGB == opaqueBlack)
     #expect(content.borderWidth == 2)
   }
 
