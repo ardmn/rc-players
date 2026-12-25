@@ -96,6 +96,51 @@ import Testing
     #expect(drawn == ["\(Int(measuredWidth))"], "\(drawn)")
   }
 
+  /// A `CanvasContent` reads its canvas's size, with or without a `LayoutContent` between them.
+  @Test(arguments: [false, true])
+  func aCanvasContentReadsItsOwnCanvasSizeBeforeMeasurement(hasLayoutContent: Bool) throws {
+    let canvasSides: [Float] = [24, 40]
+    let documentBytes = ResolutionTestDocument.data(side: ResolutionTestDocument.largeSide) {
+      document in
+      document.root { root in
+        root.content(componentID: Self.anonymousContentID) { content in
+          for (index, side) in canvasSides.enumerated() {
+            Self.sizedCanvas(content, index: index, side: side, hasLayoutContent: hasLayoutContent)
+          }
+        }
+      }
+    }
+
+    let widths = try NativeSwiftDocumentSession.open(data: documentBytes).snapshot().drawnWidths
+
+    #expect(widths == canvasSides, "\(widths)")
+  }
+
+  /// A square canvas whose `CanvasContent` draws the width it reads from itself.
+  private static func sizedCanvas(
+    _ parent: Writer, index: Int, side: Float, hasLayoutContent: Bool
+  ) {
+    let firstCanvasID = 10
+    let idsPerCanvas = 3
+    let canvasID = firstCanvasID + idsPerCanvas * index
+    let (layoutContentID, contentID, widthID) = (canvasID + 1, canvasID + 2, boxWidthID + index)
+    func drawing(_ parent: Writer) {
+      parent.canvasContent(componentID: contentID) { content in
+        content.componentWidth(of: contentID, into: widthID)
+        content.drawRect(widthFrom: widthID)
+      }
+    }
+    parent.canvas(componentID: canvasID) { canvas in
+      canvas.width(.literal(side))
+      canvas.height(.literal(side))
+      if hasLayoutContent {
+        canvas.content(componentID: layoutContentID, drawing)
+      } else {
+        drawing(canvas)
+      }
+    }
+  }
+
   // MARK: - Compose module: geometry and visibility
 
   /// The row the sibling-geometry tests lay out: a row holding canvas -6, which draws the width
