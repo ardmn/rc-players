@@ -305,11 +305,11 @@ struct RoundedBackgroundWire {
 
     for (index, operation) in operations.enumerated() {
       let content = open.reversed().lazy.compactMap { entry -> (id: Int32, owner: Int32?)? in
-        if case .content(let id, let owner) = entry { (id, owner) } else { nil }
+        if case .content(let contentID, let owner) = entry { (contentID, owner) } else { nil }
       }.first
       switch operation {
       case .layoutContent(let layoutContent):
-        let owner: Int32? = if case .component(let id) = open.last { id } else { nil }
+        let owner: Int32? = if case .component(let ownerID) = open.last { ownerID } else { nil }
         read.insert(layoutContent.componentId)
         open.append(.content(id: layoutContent.componentId, owner: owner))
       case .canvasOperations:
@@ -340,10 +340,10 @@ struct RoundedBackgroundWire {
         open.removeLast()
         pending = nil
       default:
-        if let id = operation.layoutComponentID {
+        if let componentID = operation.layoutComponentID {
           if case .rootLayout = operation { isAfterRoot = true }
-          read.insert(id)
-          open.append(.component(id))
+          read.insert(componentID)
+          open.append(.component(componentID))
         } else if operation.opensPlainContainer {
           open.append(.other)
         }
@@ -355,8 +355,8 @@ struct RoundedBackgroundWire {
   /// The values the round rect's right and bottom name, `nil` where one names no size value.
   func sizeValues(of background: Background) -> (width: SizeValue?, height: SizeValue?) {
     func value(_ number: Float, _ type: Int32) -> SizeValue? {
-      let id = IdEncoding.idFromNanBits(Int32(bitPattern: number.bitPattern))
-      return values.first { $0.valueID == id && $0.type == type }
+      let valueID = IdEncoding.idFromNanBits(Int32(bitPattern: number.bitPattern))
+      return values.first { $0.valueID == valueID && $0.type == type }
     }
     return (
       value(background.rect.right, ComponentValue.width),
@@ -392,22 +392,22 @@ struct RoundedBackgroundWire {
       ("width", ComponentValue.width, bound.width),
       ("height", ComponentValue.height, bound.height),
     ]
-    for (name, type, value) in sides {
+    for (name, type, sizeValue) in sides {
       let count = valueCount(of: background, type: type)
       if count != 1 { problems.append("\(count) \(name) values") }
-      guard let value else {
+      guard let sizeValue else {
         problems.append("its \(name) is no \(name) value")
         continue
       }
-      if !Self.names(value, componentOf: background) {
+      if !Self.names(sizeValue, componentOf: background) {
         problems.append("\(name) value names another component")
       }
-      if value.enclosingContent != background.contentID {
+      if sizeValue.enclosingContent != background.contentID {
         problems.append("\(name) value stands outside its component")
       }
-      if !value.isAfterRoot { problems.append("\(name) value before the root") }
-      if !value.isFound { problems.append("\(name) value before its component is read") }
-      if value.index > background.index { problems.append("\(name) value after the drawing") }
+      if !sizeValue.isAfterRoot { problems.append("\(name) value before the root") }
+      if !sizeValue.isFound { problems.append("\(name) value before its component is read") }
+      if sizeValue.index > background.index { problems.append("\(name) value after the drawing") }
     }
     return problems.map { "background at \(background.index): \($0)" }
   }
