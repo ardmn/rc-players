@@ -473,6 +473,68 @@
       #expect(found.map(\.role) == [NSAccessibility.Role.checkBox.rawValue])
     }
 
+    @Test func f7ALabelOnAPlainFrameNamesTheTappedViewInItThatMayHide() throws {
+      let shown = RemoteVariable<RemoteVisibility>("shown", default: .visible)
+      let player = try LivePlayer {
+        child.visibility(shown).frame(width: 100, height: 60, alignment: .trailing)
+          .onTapGesture(.host(id: 1)).accessibilityLabel("Row")
+      }
+      defer { player.close() }
+
+      #expect(player.pressedElements() == [actingButton("Row")])
+    }
+
+    /// Where a view that may hide has a tap of its own.
+    enum HiddenTap: CaseIterable { case onTheFrame, onTheView }
+
+    /// SwiftUI's accessibility tree: a button "Close", though the view in its label is hidden.
+    @Test(arguments: HiddenTap.allCases)
+    func f7AButtonKeepsTheLabelOfItsFrameWhenATappedViewInItIsHidden(tap: HiddenTap) throws {
+      let player = try LivePlayer {
+        RemoteButton(action: .host(id: 2)) {
+          Self.frameOfAHiddenView(tap: tap).accessibilityLabel("Close")
+        }
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.label) == ["Close"])
+      #expect(found.map(\.events) == [[2]])
+    }
+
+    /// SwiftUI's accessibility tree: "Row", with the value and role of the frame.
+    @Test(arguments: HiddenTap.allCases)
+    func f7ATappedFrameKeepsItsDescriptionWhenATappedViewInItIsHidden(tap: HiddenTap) throws {
+      let player = try LivePlayer {
+        Self.frameOfAHiddenView(tap: tap)
+          .accessibilityLabel("Row").accessibilityValue("on").accessibilityRole(.toggle)
+          .background(Paint.blue.remote)
+          .onTapGesture(.host(id: 2))
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.label) == ["Row"])
+      #expect(found.map(\.stateValue) == ["on"])
+      #expect(found.map(\.role) == [NSAccessibility.Role.checkBox.rawValue])
+      #expect(found.map(\.events) == [[2]])
+    }
+
+    @RemoteViewBuilder
+    private static func frameOfAHiddenView(tap: HiddenTap) -> some RemoteView {
+      let view = Paint.red.remote.frame(width: 20, height: 20)
+      switch tap {
+      case .onTheFrame:
+        view.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+          .onTapGesture(.host(id: 1))
+      case .onTheView:
+        view.onTapGesture(.host(id: 1)).visibility(.invisible)
+          .frame(width: 100, height: 60, alignment: .trailing)
+      }
+    }
+
     /// One element, described from outside, however the view's visibility is given.
     @Test(arguments: [RemoteVisibility.invisible, .visible])
     func f7WhatDescribesTheFrameWinsOverItsViewsOwn(visibility: RemoteVisibility) throws {

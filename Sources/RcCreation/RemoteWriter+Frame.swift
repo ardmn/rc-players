@@ -74,8 +74,12 @@ extension RemoteWriter {
 
     let bare = outer[boxEnd...]
     if boxEnd == 0 || (bare + inner).contains(where: isTap) {
-      let box = outer[..<boxEnd] + bare.filter { !isTap($0) && !describesView($0) }
-      return (Array(box), bare.filter { isTap($0) || describesView($0) } + inner)
+      // The view takes its tap, and what describes the frame unless the box acts too.
+      let belongsToView = { (modifier: RemoteModifierElement) in
+        isTap(modifier) || (boxEnd == 0 && describesView(modifier))
+      }
+      let box = outer[..<boxEnd] + bare.filter { !belongsToView($0) }
+      return (Array(box), bare.filter(belongsToView) + inner)
     }
 
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
