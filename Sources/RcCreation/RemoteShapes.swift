@@ -27,12 +27,13 @@ public struct RemoteRoundedRectangle: RemoteShape, Hashable {
   /// In points. Below 0 the corners are square; from `largestRadius` up they are a capsule's.
   public var cornerRadius: Double
 
-  /// Longer than any view, and still a `Float` once scaled to pixels.
-  static let largestRadius = 1e30
+  /// Longer than any view, and within the players' pixel limit at every display scale
+  /// (NativeExecutionLimits.swift, `maximumCoordinateMagnitude`).
+  static let largestRadius = 1e5
 
-  /// `cornerRadius` held within 0...`largestRadius`. NaN stays, for the encoder to refuse.
-  var writtenRadius: Double {
-    cornerRadius.isNaN ? cornerRadius : min(max(cornerRadius, 0), Self.largestRadius)
+  /// `radius` held within 0...`largestRadius`. NaN stays, for the encoder to refuse.
+  static func writtenRadius(_ radius: Double) -> Double {
+    radius.isNaN ? radius : min(max(radius, 0), largestRadius)
   }
 
   public init(cornerRadius: Double) { self.cornerRadius = cornerRadius }
@@ -41,7 +42,7 @@ public struct RemoteRoundedRectangle: RemoteShape, Hashable {
     if cornerRadius >= Self.largestRadius {
       RemoteCapsule().outline(in: rect)
     } else {
-      .roundedRect(rect, cornerRadius: writtenRadius)
+      .roundedRect(rect, cornerRadius: Self.writtenRadius(cornerRadius))
     }
   }
 }
@@ -93,9 +94,21 @@ public struct RemoteUnevenRoundedRectangle: Hashable, Sendable {
       bottomTrailingRadius: cornerRadius, topTrailingRadius: cornerRadius)
   }
 
-  /// The radius of all four corners, if they agree.
+  /// Each corner as the document writes it.
+  var writtenCorners: RemoteUnevenRoundedRectangle {
+    let written = RemoteRoundedRectangle.writtenRadius
+    return RemoteUnevenRoundedRectangle(
+      topLeadingRadius: written(topLeadingRadius),
+      bottomLeadingRadius: written(bottomLeadingRadius),
+      bottomTrailingRadius: written(bottomTrailingRadius),
+      topTrailingRadius: written(topTrailingRadius))
+  }
+
+  /// The written radius of all four corners, if they agree.
   var evenRadius: Double? {
-    self == RemoteUnevenRoundedRectangle(cornerRadius: topLeadingRadius) ? topLeadingRadius : nil
+    let corners = writtenCorners
+    let first = RemoteUnevenRoundedRectangle(cornerRadius: corners.topLeadingRadius)
+    return corners == first ? corners.topLeadingRadius : nil
   }
 }
 

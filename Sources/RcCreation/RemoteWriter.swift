@@ -1201,13 +1201,14 @@ package final class RemoteWriter {
       case .rectangle:
         emit(.clipRectModifierOperation(ClipRectModifierOperation()))
       case .corners(let shape):
+        let corners = shape.writtenCorners
         emit(
           .roundedClipRectModifierOperation(
             RoundedClipRectModifierOperation(
-              topStart: try pixels(shape.topLeadingRadius),
-              topEnd: try pixels(shape.topTrailingRadius),
-              bottomStart: try pixels(shape.bottomLeadingRadius),
-              bottomEnd: try pixels(shape.bottomTrailingRadius))))
+              topStart: try pixels(corners.topLeadingRadius),
+              topEnd: try pixels(corners.topTrailingRadius),
+              bottomStart: try pixels(corners.bottomLeadingRadius),
+              bottomEnd: try pixels(corners.bottomTrailingRadius))))
       }
     case .offset(let x, let y):
       emit(
