@@ -174,7 +174,8 @@
     @Test(arguments: [true, false], [1.0, 2, 3])
     func unevenCornersBeyondLimitsAreDrawn(isClip: Bool, scale: Double) throws {
       let corners = RemoteUnevenRoundedRectangle.roundedCorners(
-        topLeading: .infinity, topTrailing: Self.negativeRadius, bottomLeading: Self.radiiBeyondAnyView[1],
+        topLeading: .infinity, topTrailing: Self.negativeRadius,
+        bottomLeading: Self.radiiBeyondAnyView[1],
         bottomTrailing: Self.radiiBeyondAnyView[2])
 
       let ours = try remoteShapePicture(ShapeStage(scale: scale)) {
