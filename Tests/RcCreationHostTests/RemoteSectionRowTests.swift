@@ -36,6 +36,22 @@
       #expect(box.minX == Self.rowInset)
     }
 
+    @Test(arguments: [RemoteAlignment.leading, nil])
+    func aRowOnARoundedBackgroundStartsAtTheRowsInset(alignment: RemoteAlignment?) throws {
+      let shape = RemoteShape.roundedRectangle(cornerRadius: 4)
+      let row =
+        if let alignment {
+          AnyRemoteView(
+            child.frame(width: 100, alignment: alignment).background(Paint.blue.remote, in: shape))
+        } else {
+          AnyRemoteView(child.background(Paint.blue.remote, in: shape))
+        }
+
+      let box = try #require(try picture(of: row).bounds(of: .red))
+
+      #expect(box.minX == Self.rowInset)
+    }
+
     @Test func aRowWithASpacerReachesBothInsets() throws {
       let row = RemoteHStack {
         child

@@ -216,10 +216,10 @@ enum RemoteModifierElement: Sendable {
   }
 
   /// A frame with an `alignment` is a box around the view, which places the view in it. One without
-  /// is a box only around such a frame, and places it at `placingAligned`.
+  /// is a box only around such a frame or a rounded background, and places it at `placing`.
   case frame(
     width: Length?, height: Length?, alignment: RemoteAlignment? = nil,
-    placingAligned: RemoteAlignment = .center)
+    placing: RemoteAlignment = .center)
   /// The least length the view takes on each axis, in points, even when offered less; `nil`
   /// leaves that axis free.
   case minimumSize(width: Double?, height: Double?)
@@ -351,10 +351,10 @@ extension RemoteView {
     modifier(.frame(width: .exact(width), height: .fill(maxHeight.fraction)))
   }
 
-  /// The whole width of a list's row. A row that is an aligned frame of its own starts at the
-  /// leading edge.
+  /// The whole width of a list's row. A row that needs a box, such as an aligned frame, starts at
+  /// the leading edge of it.
   package func listRowWidth() -> RemoteModifiedContent<Self> {
-    modifier(.frame(width: .fill(1), height: nil, placingAligned: .leading))
+    modifier(.frame(width: .fill(1), height: nil, placing: .leading))
   }
 
   /// A frame of a fixed width, height or both that places the view at `alignment`; a `nil` axis

@@ -605,7 +605,7 @@ package final class RemoteWriter {
     let background = RoundedBackgroundBox(
       drawBehind: DrawBehind(color: color, cornerRadius: try pixels(cornerRadius)), content: content
     )
-    try writeInOuterBox(content: background)
+    try writeInOuterBox(alignment: waitingFramePlacing, content: background)
   }
 
   /// `content`, with the modifiers waiting for it (and a row's gap) on a box around it rather than
