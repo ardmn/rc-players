@@ -437,7 +437,8 @@ extension RemoteView {
   /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func hidden() -> RemoteModifiedContent<Self> { visibility(.invisible) }
 
-  /// Shows the view while `condition` holds and removes it, taking no space, while it does not.
+  /// Shows the view while `condition` is positive and removes it, taking no space, while it is
+  /// zero or negative.
   ///
   /// Combines with the view's other visibility modifiers as `visibility(_:)` with a value does.
   public func visible(if condition: RemoteBool) -> RemoteModifiedContent<Self> {

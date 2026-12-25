@@ -201,7 +201,9 @@ extension RemoteVariable where Value == Int {
 }
 
 /// A condition the player evaluates as it plays: a `RemoteVariable<Bool>`, a comparison of
-/// integers, or `!`, `&&` and `||` over those. It is an integer, 1 or 0, on the wire.
+/// integers, or `!`, `&&` and `||` over those. On the wire it is any integer a host may write:
+/// positive is true, zero or negative false. `RemoteIf`, `RemoteSwitch` and `RemoteToggle` still
+/// show their false state for any value but 1.
 ///
 /// ```swift
 /// let isOn = RemoteVariable("wifi", default: true)

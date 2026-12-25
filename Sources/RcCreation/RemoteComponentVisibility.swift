@@ -36,9 +36,13 @@ enum RemoteComponentVisibility {
     return gone + noneIsGone * (largest - gone)
   }
 
-  /// `visible` while `condition` holds, `gone` while it does not.
+  /// `visible` while `condition` is positive, `gone` while it is zero or negative.
   private static func visibility(if condition: RemoteBool) -> RemoteInt {
-    // `ComponentVisibility.visible` is `gone` + 1, so the condition (1 or 0) lifts `gone` to it.
-    condition.int + gone
+    // A host may write any integer into a Bool; AndroidX selects only on `> 0`
+    // (IntegerExpressionEvaluator.java:258 at eea249910d72).
+    let shown = RemoteInt.max(condition.int.signum(), 0)
+    // `visible` is `gone` + 1 (Component.java:548-549 at eea249910d72); skip adding `gone` while
+    // it is 0.
+    return ComponentVisibility.gone == 0 ? shown : gone + shown
   }
 }
