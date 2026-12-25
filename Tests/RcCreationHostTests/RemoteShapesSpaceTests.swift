@@ -52,14 +52,21 @@
         let isMarkerPushedOut = ours[.blue] == nil && scene.canPushTheMarkerOut
         let paints: [ShapePaint] = isMarkerPushedOut ? [.red] : ShapePaint.allCases
         var strict = paints.flatMap { Self.paintDifferences(ours, expected, of: $0, scene) }
-        var excusable = Self.coverDifferences(ours, expected, of: .red, scene)
-        let marker = Self.coverDifferences(ours, expected, of: .blue, scene)
+        var excusable: [String] = []
+        for paint in paints {
+          let excused = paint == .red ? scene.excusedOfTheShape : scene.excusedOfTheMarker
+          for (quantity, difference) in Self.coverDifferences(ours, expected, of: paint, scene) {
+            if excused.contains(quantity) {
+              excusable.append(difference)
+            } else {
+              strict.append(difference)
+            }
+          }
+        }
         if let move = scene.markerMove {
-          excusable += marker
           let colours = isMarkerPushedOut ? "the shape's colour, marker pushed out" : "colours"
           checked["\(colours); \(move)", default: 0] += 1
         } else {
-          strict += marker
           checked[
             scene.knownIssue == nil ? "everything" : "colours and marker", default: 0] += 1
         }
@@ -70,8 +77,6 @@
           ) {
             #expect(excusable.isEmpty, "\(excusable)")
           }
-        } else {
-          strict += excusable
         }
         Self.recordSecondaryOpacity(ours, expected, scene)
         if !strict.isEmpty { mismatches.append("\(scene): \(strict)") }
@@ -142,29 +147,41 @@
       min(painted.bounds.width, painted.bounds.height) * scale >= fewestPixelsAcross
     }
 
+    /// Each way ours covers other pixels than SwiftUI's, apart, so that a known issue excuses
+    /// only what it explains.
     private static func coverDifferences(
       _ ours: ShapePicture, _ expected: ShapePicture, of paint: ShapePaint, _ scene: Scene
-    ) -> [String] {
-      var box = ours[paint]?.bounds
-      var expectedBox = expected[paint]?.bounds
-      if scene.isPositionLeftOut {
-        box = box.map { CGRect(origin: .zero, size: $0.size) }
-        expectedBox = expectedBox.map { CGRect(origin: .zero, size: $0.size) }
+    ) -> [(Quantity, String)] {
+      let box = ours[paint]?.bounds
+      let expectedBox = expected[paint]?.bounds
+      let tolerance = scene.stage.edgeTolerance
+      var differing: [Quantity] = []
+      if !scene.isPositionLeftOut
+        && !isSameBox(
+          box.map { CGRect(origin: $0.origin, size: .zero) },
+          expectedBox.map { CGRect(origin: $0.origin, size: .zero) }, within: tolerance)
+      {
+        differing.append(.position)
+      }
+      if !isSameBox(
+        box.map { CGRect(origin: .zero, size: $0.size) },
+        expectedBox.map { CGRect(origin: .zero, size: $0.size) }, within: tolerance)
+      {
+        differing.append(.size)
       }
       let areaTolerance = areaTolerance(
         expectedBox?.size ?? .zero, isEdgeInsideAPixel: scene.isEdgeInsideAPixel,
         scale: scene.scale)
-      let area = ours[paint]?.area ?? 0
-      let expectedArea = expected[paint]?.area ?? 0
-      if isSameBox(box, expectedBox, within: scene.stage.edgeTolerance)
-        && abs(area - expectedArea) <= areaTolerance
-      {
-        return []
+      if abs((ours[paint]?.area ?? 0) - (expected[paint]?.area ?? 0)) > areaTolerance {
+        differing.append(.area)
       }
-      return [
-        "\(paint) ours \(String(describing: ours[paint])), "
-          + "SwiftUI \(String(describing: expected[paint]))"
-      ]
+      return differing.map {
+        (
+          $0,
+          "\(paint) \($0): ours \(String(describing: ours[paint])), "
+            + "SwiftUI \(String(describing: expected[paint]))"
+        )
+      }
     }
 
     /// Adds one row of pixels along the longer side when an edge falls inside a pixel.
@@ -175,6 +192,7 @@
         + (isEdgeInsideAPixel ? max(size.width, size.height) / scale : 0)
     }
 
+    enum Quantity { case position, size, area }
     enum Shape: CaseIterable { case rectangle, roundedRectangle, circle, capsule }
     enum Radius: CaseIterable { case zero, half, eight, halfShortSide, hundred }
     enum Frame: CaseIterable { case none, width, height, both }
@@ -329,14 +347,32 @@
       var knownIssue: String? {
         if padding > 0 { return "N1, padding on a filling canvas" }
         if parent == .row && width == nil { return "a stack does not share its length" }
-        let tolerance = RemoteShapesSpaceTests.areaTolerance(
-          area, isEdgeInsideAPixel: isEdgeInsideAPixel, scale: scale)
         if isCircleCentredInTheOffer { return "a circle takes the whole offer, not a square" }
-        if shape == .roundedRectangle && ellipticalCornerExcess > tolerance {
-          return "N2, a large radius draws an ellipse"
-        }
+        if isEllipticalCornerSeen { return "N2, a large radius draws an ellipse" }
         if shape == .roundedRectangle && isEllipticalEndThin { return Self.thinEndIssue }
         return nil
+      }
+
+      /// What of the shape's box and area the scene's known issues explain.
+      var excusedOfTheShape: Set<Quantity> {
+        var excused: Set<Quantity> = []
+        if padding > 0 { excused.formUnion([.position, .size, .area]) }
+        if parent == .row && width == nil { excused.formUnion([.position, .size, .area]) }
+        if isCircleCentredInTheOffer { excused.insert(.position) }
+        if isEllipticalCornerSeen { excused.insert(.area) }
+        if isEllipticalEndThin && shape == .roundedRectangle {
+          excused.formUnion([.position, .size])
+        }
+        return excused
+      }
+
+      /// A known issue may move the row's marker, never resize it.
+      var excusedOfTheMarker: Set<Quantity> { markerMove == nil ? [] : [.position] }
+
+      private var isEllipticalCornerSeen: Bool {
+        let tolerance = RemoteShapesSpaceTests.areaTolerance(
+          area, isEdgeInsideAPixel: isEdgeInsideAPixel, scale: scale)
+        return shape == .roundedRectangle && ellipticalCornerExcess > tolerance
       }
 
       /// A shape that takes a row's whole width leaves its marker no room on the stage.
