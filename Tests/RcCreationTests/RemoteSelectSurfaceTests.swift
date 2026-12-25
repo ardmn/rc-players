@@ -257,21 +257,25 @@ import Testing
     #expect(shown == holds.map { $0 ? Self.yesText : Self.noText })
   }
 
-  /// A host 2 is outside the Bool contract; AndroidX reads any non-zero as true
-  /// (RemoteBoolean.kt:214-224). `visible(if:)` writes it as the visibility, where 2 is invisible.
-  @Test func aHostTwoShowsTrueInEveryReader() throws {
+  /// AndroidX at host 2: `StateLayout` shows state 0 (StateLayout.java:283-289, 695-717),
+  /// visibility 2 is invisible (Component.java:770), and `select` reads it as true.
+  @Test func aHostTwoIsReadByRemoteIfSwitchAndVisibleIfAsAndroidXReadsIt() throws {
     let outOfContractHostInt = 2
     let session = try open(ConditionReadersView(condition: host.a))
 
     #expect(session.setInteger(outOfContractHostInt, for: host.boolA.name))
 
-    #expect(try session.shownTexts() == ConditionReaders.shownWhenTrue)
+    let shown = try session.shownTexts()
     let seen = try session.seenTexts()
-    #expect(
-      seen.filter { $0 != ConditionReaders.visibleText }
-        == ConditionReaders.shownWhenTrue.filter { $0 != ConditionReaders.visibleText })
-    withKnownIssue("visible(if:) writes a host 2 as invisible") {
-      #expect(seen == ConditionReaders.shownWhenTrue)
+    withKnownIssue("RemoteIf clamps a host 2 to the last state") {
+      #expect(shown.contains(ConditionReaders.ifNotText))
     }
+    withKnownIssue("RemoteSwitch clamps a host 2 to the last state") {
+      #expect(shown.contains(ConditionReaders.switchNotText))
+    }
+    #expect(shown.contains(ConditionReaders.visibleText))
+    #expect(!seen.contains(ConditionReaders.visibleText))
+    #expect(seen.contains(ConditionReaders.selectText))
+    #expect(shown.count == ConditionReaders.shownWhenTrue.count)
   }
 }

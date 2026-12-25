@@ -189,17 +189,15 @@ struct ConditionHost {
   var b: RemoteBool { RemoteBool(boolB) }
   var x: RemoteInt { RemoteInt(intX) }
   var y: RemoteInt { RemoteInt(intY) }
-  /// A host float operand: the player refuses to write NaN or infinity into a float (`setFloat`
-  /// returns false), so a host reaches them as `value / divisor`; a finite one has divisor 1.
+  /// A host float operand: the player refuses to write NaN into a float (`setFloat` returns
+  /// false), so a host reaches it as `value / divisor`; any other value has divisor 1.
   var f: RemoteFloat { RemoteFloat(floatF) / RemoteFloat(divisorF) }
   var g: RemoteFloat { RemoteFloat(floatG) / RemoteFloat(divisorG) }
 
-  /// The writes that make operand `f` (or `g`) evaluate to `value`: 0/0, 1/0 or -1/0 for a NaN or
-  /// an infinity.
+  /// The writes that make operand `f` (or `g`) evaluate to `value`: 0/0 for a NaN.
   func floatWrites(_ value: Float, toG: Bool = false) -> [ReaderHostWrite] {
     let (valueName, divisorName) = toG ? (floatG.name, divisorG.name) : (floatF.name, divisorF.name)
-    let (numerator, divisor): (Float, Float) =
-      value.isNaN ? (0, 0) : value.isInfinite ? (value.sign == .minus ? -1 : 1, 0) : (value, 1)
+    let (numerator, divisor): (Float, Float) = value.isNaN ? (0, 0) : (value, 1)
     return [.float(valueName, numerator), .float(divisorName, divisor)]
   }
 }
