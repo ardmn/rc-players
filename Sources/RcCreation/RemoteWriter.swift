@@ -438,9 +438,11 @@ package final class RemoteWriter {
       let red = channel(ColorAttribute.colorRed)
       let green = channel(ColorAttribute.colorGreen)
       let blue = channel(ColorAttribute.colorBlue)
-      let alpha = try floatID(
-        (RemoteFloat(node: .declared(channel(ColorAttribute.colorAlpha)))
-          * RemoteFloat(factor)).node)
+      let faded =
+        RemoteFloat(node: .declared(channel(ColorAttribute.colorAlpha))) * RemoteFloat(factor)
+      // AndroidX packs the alpha byte unclamped, so a factor that can leave 0...1 is clamped here.
+      let clampedOpacity = (0...1).contains(factor) ? faded : faded.clamped(to: 0...1)
+      let alpha = try floatID(clampedOpacity.node)
       // The alpha's id is written in the mode word's upper 16 bits.
       guard alpha <= Int32(UInt16.max) else {
         throw RemoteEncodingError.integerOutOfRange(Int(alpha))

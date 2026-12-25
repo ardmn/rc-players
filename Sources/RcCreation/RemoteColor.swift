@@ -2,8 +2,8 @@ import RcWireOperations
 
 /// A literal colour: sRGB components and an opacity, each 0 to 1.
 ///
-/// A literal can be adjusted (``opacity(_:)``) because its value is known while the document is
-/// written. A colour that is only known as it plays is a ``RemoteColor``.
+/// A literal's value is known while the document is written; a colour that is only known as it
+/// plays is a ``RemoteColor``.
 public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
   public var remoteHostValue: RemoteHostValue { .color(UInt32(bitPattern: argb)) }
 
@@ -27,9 +27,9 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
     return RemoteColorValue(red: channel(16), green: channel(8), blue: channel(0), opacity: opacity)
   }
 
-  /// This colour at another opacity.
-  public func opacity(_ opacity: Double) -> RemoteColorValue {
-    RemoteColorValue(red: red, green: green, blue: blue, opacity: opacity)
+  /// This colour with its opacity multiplied by `factor`, as SwiftUI's `opacity(_:)`.
+  public func opacity(_ factor: Double) -> RemoteColorValue {
+    RemoteColorValue(red: red, green: green, blue: blue, opacity: opacity * factor)
   }
 
   /// The packed `0xAARRGGBB` word the wire carries.
@@ -107,30 +107,23 @@ public struct RemoteColor: Hashable, Sendable {
 
   init(storage: Storage) { self.storage = storage }
 
-  /// This colour at another opacity: for a literal or a light/dark pair, whose values are known
-  /// while the document is written. A variable's value is only known as the document plays, so
-  /// it returns `nil`.
-  public func opacity(_ opacity: Double) -> RemoteColor? {
-    switch storage {
-    case .fixed(let value): RemoteColor(value.opacity(opacity))
-    case .adaptive(let light, let dark):
-      .adaptive(light: light.opacity(opacity), dark: dark.opacity(opacity))
-    case .variable, .variableWithOpacity, .hierarchical: nil
+  /// This colour with its opacity multiplied by `factor`, as SwiftUI's `opacity(_:)`: a
+  /// variable's on the player, as its value is only known there.
+  public func opacity(_ factor: Double) -> RemoteColor {
+    // The wire reads a NaN as an id, so a NaN product is kept as 0.
+    func product(_ opacity: Double) -> Double {
+      let product = opacity * factor
+      return product.isNaN ? 0 : product
     }
-  }
-
-  /// This colour with its opacity multiplied by `factor`, as a hierarchical style dims the
-  /// foreground: a variable's on the player, as its value is only known there.
-  func multiplyingOpacity(_ factor: Double) -> RemoteColor {
-    switch storage {
-    case .fixed(let value): RemoteColor(value.opacity(value.opacity * factor))
+    return switch storage {
+    case .fixed(let value): RemoteColor(value.opacity(factor))
     case .adaptive(let light, let dark):
-      .adaptive(
-        light: light.opacity(light.opacity * factor), dark: dark.opacity(dark.opacity * factor))
-    case .variable(let variable): RemoteColor(storage: .variableWithOpacity(variable, factor))
+      .adaptive(light: light.opacity(factor), dark: dark.opacity(factor))
+    case .variable(let variable):
+      RemoteColor(storage: .variableWithOpacity(variable, product(1)))
     case .variableWithOpacity(let variable, let opacity):
-      RemoteColor(storage: .variableWithOpacity(variable, opacity * factor))
-    case .hierarchical(let opacity): RemoteColor(storage: .hierarchical(opacity * factor))
+      RemoteColor(storage: .variableWithOpacity(variable, product(opacity)))
+    case .hierarchical(let opacity): RemoteColor(storage: .hierarchical(product(opacity)))
     }
   }
 
@@ -144,7 +137,7 @@ public struct RemoteColor: Hashable, Sendable {
       } else {
         foreground
       }
-    return base.multiplyingOpacity(opacity)
+    return base.opacity(opacity)
   }
 
   public static let black = RemoteColor(.black)
