@@ -2,13 +2,14 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -58,43 +59,38 @@ internal class RcPressedClick {
   fun holds(index: Int, position: Offset, clickable: LayoutCoordinates): Boolean {
     if (index == 0) return true
     val box = placedBox(index) ?: return false
-    return position.nearestIn(clickable) in clickable.localBoundingBoxOf(box)
+    // A press the touch target takes from outside belongs to the nearest edge.
+    val nearest =
+      Offset(
+        x = position.x.coerceIn(0f, (clickable.size.width - 1f).coerceAtLeast(0f)),
+        y = position.y.coerceIn(0f, (clickable.size.height - 1f).coerceAtLeast(0f)),
+      )
+    return nearest in clickable.localBoundingBoxOf(box)
   }
 
   /**
-   * Whether a finger that moved to [position] is still in the click at [index]: as for a
-   * `clickable`, its whole box counts, clipped or not, and at least [leastTarget] of it.
+   * Whether the pointer of [change] is still in the click at [index], by the rule that cancels a
+   * `clickable` of that box. A box smaller than [leastTarget] reaches past its edges for a finger.
    */
   fun keeps(
     index: Int,
-    position: Offset,
+    change: PointerInputChange,
     clickable: LayoutCoordinates,
     leastTarget: Size,
   ): Boolean {
     if (index == 0) return true
     val box = placedBox(index) ?: return false
-    val bounds = clickable.localBoundingBoxOf(box, clipBounds = false)
-    val reachX = ((leastTarget.width - bounds.width) / 2).coerceAtLeast(0f)
-    val reachY = ((leastTarget.height - bounds.height) / 2).coerceAtLeast(0f)
-    val target =
-      Rect(
-        left = bounds.left - reachX,
-        top = bounds.top - reachY,
-        right = bounds.right + reachX,
-        bottom = bounds.bottom + reachY,
+    val touchPadding =
+      Size(
+        width = ((leastTarget.width - box.size.width) / 2).coerceAtLeast(0f),
+        height = ((leastTarget.height - box.size.height) / 2).coerceAtLeast(0f),
       )
-    return position.nearestIn(clickable) in target
+    val changeInBox = change.copy(currentPosition = box.localPositionOf(clickable, change.position))
+    return !changeInBox.isOutOfBounds(size = box.size, extendedTouchPadding = touchPadding)
   }
 
   private fun placedBox(index: Int): LayoutCoordinates? =
     innerBoxes[index]?.takeIf { it.isAttached }
-
-  /** A press the touch target takes from outside belongs to the nearest edge. */
-  private fun Offset.nearestIn(clickable: LayoutCoordinates): Offset =
-    Offset(
-      x = x.coerceIn(0f, (clickable.size.width - 1f).coerceAtLeast(0f)),
-      y = y.coerceIn(0f, (clickable.size.height - 1f).coerceAtLeast(0f)),
-    )
 
   /** The pressed one of [clicks], or every one of them for a click without a point. */
   fun clicksToRun(clicks: List<RcClickActionBlock>): List<RcClickActionBlock> =
@@ -143,18 +139,18 @@ internal class RcPressedClickNode(
       val moved = changes.firstOrNull {
         it.id == pointer && it.pressed && it.positionChangedIgnoreConsumed()
       }
-      if (moved != null && pressed.index?.let { keeps(it, moved.position) } == false) {
+      if (moved != null && pressed.index?.let { keeps(it, moved) } == false) {
         pressed.index = null
       }
     }
     pressed.releasing = changes.all { it.changedToUpIgnoreConsumed() }
   }
 
-  private fun keeps(index: Int, position: Offset): Boolean {
+  private fun keeps(index: Int, change: PointerInputChange): Boolean {
     val leastTarget = currentValueOf(LocalViewConfiguration).minimumTouchTargetSize
     return pressed.keeps(
       index = index,
-      position = position,
+      change = change,
       clickable = requireLayoutCoordinates(),
       leastTarget = with(requireDensity()) { leastTarget.toSize() },
     )

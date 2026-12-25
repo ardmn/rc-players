@@ -37,7 +37,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcAnimationTimelineKt {
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcClickActionBlock {
 	public fun <init> (Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;)V
-	public fun <init> (Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;I)V
+	public fun <init> (Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;II)V
 	public synthetic fun <init> (Ljava/util/List;Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;
@@ -46,6 +46,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcClickActionBlock {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChildren ()Ljava/util/List;
 	public final fun getPosition ()I
+	public final fun getScrollsBefore ()I
 	public final fun getType ()Lee/schimke/composeai/rcplayer/runtime/RcClickActionType;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

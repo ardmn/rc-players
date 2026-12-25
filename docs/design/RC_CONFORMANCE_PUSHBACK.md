@@ -688,10 +688,10 @@ padding and offsets between it and the handler.
 
 Of several `CLICK` modifiers on one component this player always runs only the innermost one holding
 the press, as Compose does; a component that also has a single, long or double click still runs
-every `CLICK`. So does AndroidX's unified input path, but that path is on only when the
-header sets `FEATURE_UNIFIED_POINTER_INPUT` (off by default, `CoreDocument.java:129` at
-`6640f95471fa`); its legacy path runs every click, last first. Every click also still runs in AOT
-output and in the Swift and GPUI players.
+every `CLICK`. AndroidX's unified input path runs only the innermost one too, but it is on only when
+the header sets `FEATURE_UNIFIED_POINTER_INPUT` (off by default, `CoreDocument.java:129` at
+`6640f95471fa`); its legacy path runs every click the press reaches, last first. Every click also
+still runs in AOT output and in the Swift and GPUI players.
 
 The Lean-model oracles assume Compose's order. That makes CMP pass `lean_hit_test_modifiers`
 (200/200, from 185: its `p2` probes press the padding in front of `padding -> onClick -> offset` and

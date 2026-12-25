@@ -460,19 +460,24 @@ class RcLayoutTreeTest {
 
   @Test
   fun copyingAClickKeepsItsPosition() {
-    val click = RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 3)
+    val click =
+      RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 3, scrollsBefore = 1)
 
     val copied = click.copy(type = RcClickActionType.SINGLE)
 
     assertEquals(3, copied.position)
+    assertEquals(1, copied.scrollsBefore)
   }
 
   @Test
-  fun clicksThatDifferOnlyInPositionAreNotEqual() {
-    val first = RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 0)
-    val second = RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 1)
+  fun clicksThatDifferOnlyInTheirPlaceAreNotEqual() {
+    fun clickAt(position: Int, scrollsBefore: Int) =
+      RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position, scrollsBefore)
 
-    assertNotEquals(first, second)
+    val click = clickAt(position = 0, scrollsBefore = 0)
+
+    assertNotEquals(click, clickAt(position = 1, scrollsBefore = 0))
+    assertNotEquals(click, clickAt(position = 0, scrollsBefore = 1))
   }
 
   @Test

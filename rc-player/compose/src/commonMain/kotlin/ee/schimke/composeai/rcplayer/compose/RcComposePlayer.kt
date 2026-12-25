@@ -4571,11 +4571,20 @@ private fun Modifier.applyComponentModifiers(
 
   // The first click's box is the `clickable`'s.
   var nestedClicksPlaced = 1
+  // What a padding run has inset before an inner click that splits it, and where it goes on.
+  var insetBeforeClick = RcPaddingInset()
+  var splitRunPosition = -1
+  var scrollsApplied = 0
 
-  /** Reports the box of each inner one of [nestedClicks] written at [position]. */
+  /**
+   * Reports the box of each inner one of [nestedClicks] written at [position] and before the next
+   * scroll.
+   */
   fun placeNestedClicksAt(position: Int) {
     if (clicksDeclined || pressedClick == null) return
-    while (nestedClicks.getOrNull(nestedClicksPlaced)?.position == position) {
+    while (true) {
+      val click = nestedClicks.getOrNull(nestedClicksPlaced) ?: break
+      if (click.position != position || click.scrollsBefore > scrollsApplied) break
       val index = nestedClicksPlaced++
       result = result.onPlaced { pressedClick.place(index, box = it) }
     }
@@ -4591,7 +4600,6 @@ private fun Modifier.applyComponentModifiers(
   // `verticalScroll -> horizontalScroll` scrolls both axes. Under inspection each reports the
   // offset it draws its content under, and the component publishes their sum.
   val scrollOffsets = if (LocalRcInspection.current) mutableListOf<State<Offset>>() else null
-  var scrollsApplied = 0
   fun scrollsAt(position: Int): Boolean =
     scrollsApplied < modifiers.scrolls.size &&
       modifiers.scrollPositions.getOrElse(scrollsApplied) { position } <= position
@@ -4599,6 +4607,8 @@ private fun Modifier.applyComponentModifiers(
   @Composable
   fun applyScrollsAt(position: Int) {
     while (scrollsAt(position)) {
+      // A layer still to come goes inside the scroll, and these boxes inside the layer.
+      if (graphicsLayerApplied || modifiers.graphicsLayer == null) placeNestedClicksAt(position)
       val index = scrollsApplied++
       val scroll = modifiers.scrolls[index]
       result =
@@ -4673,14 +4683,22 @@ private fun Modifier.applyComponentModifiers(
         is RcDimensionConstraintsModifier ->
           if (compositional) result.applyDimensionConstraint(operation, state, density) else result
         is RcPaddingModifier -> {
-          var left = 0f
-          var top = 0f
-          var right = 0f
-          var bottom = 0f
+          val before =
+            if (splitRunPosition == operationIndex) insetBeforeClick else RcPaddingInset()
+          var left = before.left
+          var top = before.top
+          var right = before.right
+          var bottom = before.bottom
           var next = operationIndex
           while (next < modifiers.ordered.size) {
             if (next > operationIndex && modifiers.breaksPaddingRunAt(next)) break
             val padding = modifiers.ordered[next] as? RcPaddingModifier ?: break
+            if (
+              next > operationIndex && next == nestedClicks.getOrNull(nestedClicksPlaced)?.position
+            ) {
+              splitRunPosition = next
+              break
+            }
             left += state.dpTypedPixels(state.resolve(padding.left), density)
             top += state.dpTypedPixels(state.resolve(padding.top), density)
             right += state.dpTypedPixels(state.resolve(padding.right), density)
@@ -4688,13 +4706,27 @@ private fun Modifier.applyComponentModifiers(
             next++
           }
           operationIndex = next - 1
-          viewportPaddingWidth += left.coerceAtLeast(0f) + right.coerceAtLeast(0f)
-          viewportPaddingHeight += top.coerceAtLeast(0f) + bottom.coerceAtLeast(0f)
-          insetStart += rcPaddingStartPixels(left)
-          insetTop += rcPaddingStartPixels(top)
-          insetEnd += rcPaddingEndPixels(left, right)
-          insetBottom += rcPaddingEndPixels(top, bottom)
-          result.rcPaddingPixels(left = left, top = top, right = right, bottom = bottom, density)
+          val inset = RcPaddingInset(left = left, top = top, right = right, bottom = bottom)
+          insetBeforeClick = inset
+          viewportPaddingWidth += inset.width - before.width
+          viewportPaddingHeight += inset.height - before.height
+          // Clicks do not move the content: a split run insets what it would in one piece.
+          val start = (inset.startPixels - before.startPixels).coerceAtLeast(0)
+          val topEdge = (inset.topPixels - before.topPixels).coerceAtLeast(0)
+          val end = (inset.endPixels - before.endPixels).coerceAtLeast(0)
+          val bottomEdge = (inset.bottomPixels - before.bottomPixels).coerceAtLeast(0)
+          insetStart += start
+          insetTop += topEdge
+          insetEnd += end
+          insetBottom += bottomEdge
+          with(density) {
+            result.padding(
+              start = start.toDp(),
+              top = topEdge.toDp(),
+              end = end.toDp(),
+              bottom = bottomEdge.toDp(),
+            )
+          }
         }
         is RcOffsetModifier ->
           result.rcOffset(offsetDrawnInto()) { rcOffsetPixels(listOf(operation), state, density) }
@@ -4911,9 +4943,7 @@ private fun rcChainOrigin(
  * handlers go on, which sit between the paddings on either side of them.
  */
 internal fun RcLayoutModifiers.breaksPaddingRunAt(index: Int): Boolean =
-  index in scrollPositions ||
-    pressHandlerPosition == index ||
-    nestedClicks().any { it.position == index }
+  index in scrollPositions || pressHandlerPosition == index
 
 /**
  * An interaction source whose presses reach [target] moved by [inset]: the presses of a handler in
@@ -4949,7 +4979,7 @@ private fun rcInsetPresses(
 }
 
 /**
- * Compose's `padding`, fed whole-pixel edges.
+ * What a run of paddings insets, in physical pixels.
  *
  * AndroidX keeps padding in physical pixels until measure, then rounds the combined inset on each
  * axis. Compose's Dp padding rounds each edge independently, which adds a pixel whenever both wire
@@ -4957,25 +4987,18 @@ private fun rcInsetPresses(
  * rounded on its own and the end edge takes the rest of the rounded total. Whole pixels survive the
  * Dp round trip exactly, and the combined inset matches AndroidX.
  */
-private fun Modifier.rcPaddingPixels(
-  left: Float,
-  top: Float,
-  right: Float,
-  bottom: Float,
-  density: Density,
-): Modifier {
-  val start = rcPaddingStartPixels(left)
-  val topEdge = rcPaddingStartPixels(top)
-  val end = rcPaddingEndPixels(left, right)
-  val bottomEdge = rcPaddingEndPixels(top, bottom)
-  return with(density) {
-    this@rcPaddingPixels.padding(
-      start = start.toDp(),
-      top = topEdge.toDp(),
-      end = end.toDp(),
-      bottom = bottomEdge.toDp(),
-    )
-  }
+private class RcPaddingInset(
+  val left: Float = 0f,
+  val top: Float = 0f,
+  val right: Float = 0f,
+  val bottom: Float = 0f,
+) {
+  val width = left.coerceAtLeast(0f) + right.coerceAtLeast(0f)
+  val height = top.coerceAtLeast(0f) + bottom.coerceAtLeast(0f)
+  val startPixels = rcPaddingStartPixels(left)
+  val topPixels = rcPaddingStartPixels(top)
+  val endPixels = rcPaddingEndPixels(left, right)
+  val bottomPixels = rcPaddingEndPixels(top, bottom)
 }
 
 /** The leading edge (start, or top) of a padding run, in the whole pixels the chain applies. */
@@ -5978,7 +6001,12 @@ internal fun RcLayoutModifiers.removingOrdered(
     pressHandlerPosition = pressHandlerPosition?.let(::moved),
     clicks =
       clicks.map {
-        RcClickActionBlock(children = it.children, type = it.type, position = moved(it.position))
+        RcClickActionBlock(
+          children = it.children,
+          type = it.type,
+          position = moved(it.position),
+          scrollsBefore = it.scrollsBefore,
+        )
       },
   )
 }

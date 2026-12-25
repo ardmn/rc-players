@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -279,13 +280,11 @@ class RcClickSpaceTest : RcClickSpaceModel() {
         }
       // The press keeps its click by index; a document without that index runs nothing (S5).
       if (chosen >= scene.clicksAfterChange) return@flatMap emptyList()
-      // Later moves are judged against the box where it is now (S4), grown to the touch target
-      // (S3).
-      val box = scene.ownClickBoxes(moved = moved)[chosen].grownToTouchTarget()
-      val componentBox = scene.componentBox(moved = moved)
+      // Later moves are judged where the box is now (S4), neither clamped nor cut (S3).
+      val box = scene.ownClickBoxes(moved = moved)[chosen]
       // A move of 0 px is rest.
       val moves = press.path.zipWithNext().filter { (from, to) -> from != to }.map { it.second }
-      val left = chosen > 0 && moves.any { !box.holds(it.inside(componentBox)) }
+      val left = chosen > 0 && moves.any { box.cancelsAt(it, scene.gesture.mouse) }
       val newIds = if (scene.change.replacesAction(chosen, scene.clicks)) REPLACED else 0
       if (left) emptyList() else hostActions(handler(component, chosen) + newIds)
     }
@@ -299,7 +298,7 @@ class RcClickSpaceTest : RcClickSpaceModel() {
    */
   private fun pressOn(scene: Scene, component: Int, firstSurvives: Boolean): Press {
     val origin = scene.originOf(component)
-    val first = firstFingerPath(scene).map { it + scene.originOf(scene.pressed) - origin }
+    val first = scene.fingerPath().map { it + scene.originOf(scene.pressed) - origin }
     val second = scene.secondPoint() - origin
     val secondPresses =
       scene.gesture.secondFinger &&
@@ -317,7 +316,10 @@ class RcClickSpaceTest : RcClickSpaceModel() {
   /** Where the second finger moves to, in the scene, if it moves. */
   private fun secondTarget(scene: Scene): Offset? {
     if (!scene.gesture.secondMoves) return null
-    return Offset(scene.originOf(scene.pressed).x + scene.leavingX(), scene.secondPoint().y)
+    // To the right only: the second finger keeps its height.
+    val box = scene.ownClickBoxes()[scene.chosenClick(scene.downPoint(), scene.clicksAtDown)]
+    val past = box.grownToTouchTarget().right + 1
+    return Offset(scene.originOf(scene.pressed).x + past, scene.secondPoint().y)
   }
 
   /** A click without a point: every click where the first alone ran. */
@@ -327,19 +329,6 @@ class RcClickSpaceTest : RcClickSpaceModel() {
       if (event.id() != handler(component, 0)) listOf(event)
       else (scene.clicks - 1 downTo 0).flatMap { hostActions(handler(component, it)) }
     }
-
-  private fun firstFingerPath(scene: Scene): List<Offset> {
-    val down = scene.downPoint()
-    val away = Offset(scene.leavingX(), down.y)
-    return when (scene.gesture) {
-      Gesture.LEAVE,
-      Gesture.LEAVE_INSIDE_TOUCH_TARGET -> listOf(down, away)
-      Gesture.LEAVE_AND_RETURN -> listOf(down, away, down)
-      Gesture.DRIFT -> listOf(down, down + Offset(1f, 0f))
-      Gesture.LEAVE_TO_CUT_OFF -> listOfNotNull(down, scene.cutOffPoint())
-      else -> listOf(down)
-    }
-  }
 
   private inner class Player(val test: SkikoComposeUiTest) {
     var generation by mutableStateOf(0)
@@ -454,15 +443,16 @@ class RcClickSpaceTest : RcClickSpaceModel() {
 
   /** Plays the scene's gesture; [afterDown] runs once, with the first finger down. */
   private fun SkikoComposeUiTest.gesture(scene: Scene, afterDown: () -> Unit) {
-    val path = firstFingerPath(scene).map { it + scene.originOf(scene.pressed) }
+    val path = scene.fingerPath().map { it + scene.originOf(scene.pressed) }
     val down = path.first()
-    if (scene.gesture == Gesture.MOUSE) {
+    if (scene.gesture.mouse) {
       onRoot().performMouseInput {
         moveTo(down)
         press()
       }
       afterDown()
       onRoot().performMouseInput {
+        path.drop(1).forEach { moveTo(it) }
         release()
         // A cursor left inside would clash with the next scene's touch.
         exit()
@@ -616,24 +606,10 @@ class RcClickSpaceTest : RcClickSpaceModel() {
         }
         .toSet()
     println("modifier positions ${positions.size}")
-    // The leaving point stays on the component, so the grown box alone decides.
-    val smallInner = scenes.filter { scene ->
-      val chosen = scene.chosenClick(scene.downPoint(), scene.clicksAtDown)
-      val box = scene.clickBoxes()[chosen]
-      chosen > 0 &&
-        minOf(box.width, box.height) < TOUCH_TARGET &&
-        scene.leavingX() < scene.componentBox().right
-    }
-    val leaving = smallInner.groupingBy { it.gesture }.eachCount()
     val cutOff = scenes.count { it.gesture == Gesture.LEAVE_TO_CUT_OFF }
     println("leaves to a cut-off part of the inner box: $cutOff")
     assertTrue(cutOff > 0, "no press leaves for a cut-off part of its inner box")
-    println("presses of an inner box under 48 px: ${smallInner.size} $leaving")
-    assertTrue((leaving[Gesture.LEAVE] ?: 0) > 0, "no small box left past its touch target")
-    assertTrue(
-      (leaving[Gesture.LEAVE_INSIDE_TOUCH_TARGET] ?: 0) > 0,
-      "no small box left inside its touch target",
-    )
+    assertLeavesOfSmallInnerBoxes(scenes)
     val flattened = scenes.filter {
       it.flatten && it.change != Change.BOX_MOVES && it.change != Change.HIDDEN
     }
@@ -654,6 +630,48 @@ class RcClickSpaceTest : RcClickSpaceModel() {
     )
     assertEquals(setOf(false, true), scenes.map { it.flatten }.toSet())
     assertEquals(setOf(MIN_CLICKS, MAX_CLICKS), scenes.map { it.clicks }.toSet())
+  }
+
+  /** Both sides of each edge that cancels an inner box under 48 px, for touch and mouse. */
+  private fun assertLeavesOfSmallInnerBoxes(scenes: List<Scene>) {
+    fun chosenBox(scene: Scene): Rect? {
+      val chosen = scene.chosenClick(scene.downPoint(), scene.clicksAtDown)
+      return if (chosen > 0) scene.ownClickBoxes()[chosen] else null
+    }
+    val small = scenes.filter { scene ->
+      chosenBox(scene)?.let { minOf(it.width, it.height) < TOUCH_TARGET } == true
+    }
+    val gestures =
+      listOf(Gesture.LEAVE, Gesture.LEAVE_ONTO_EDGE, Gesture.MOUSE_LEAVE, Gesture.MOUSE_STAYS)
+    val ends =
+      small
+        .filter { it.gesture in gestures }
+        .groupingBy { scene ->
+          val down = scene.downPoint()
+          val end = scene.fingerPath().last()
+          val toward = if (end.x < down.x || end.y < down.y) "left or top" else "right or bottom"
+          "${scene.gesture} $toward"
+        }
+        .eachCount()
+    println("leaves of an inner box under 48 px: $ends")
+    for (gesture in gestures) {
+      for (toward in listOf("left or top", "right or bottom")) {
+        assertTrue("$gesture $toward" in ends, "no small box: $gesture $toward")
+      }
+    }
+    // The inner box is moved off a small component: past its reach, inside the component's.
+    val movedOff = small.count { scene ->
+      val end = scene.fingerPath().last()
+      val component = scene.componentBox()
+      val inner = requireNotNull(chosenBox(scene))
+      scene.gesture == Gesture.LEAVE &&
+        minOf(component.width, component.height) < TOUCH_TARGET &&
+        inner.center != component.center &&
+        !component.cancelsAt(end, mouse = false) &&
+        inner.cancelsAt(end, mouse = false)
+    }
+    println("leaves a moved inner box inside a small component's reach: $movedOff")
+    assertTrue(movedOff > 0, "no finger between the reach of a moved inner box and its component")
   }
 
   private fun RcPlayerEvent.id(): Int = (this as RcPlayerEvent.HostAction).actionId

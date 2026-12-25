@@ -5,6 +5,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.semantics.Role
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -24,12 +26,15 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
+import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerAttribute
+import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
@@ -39,6 +44,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRowLayout
+import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
@@ -202,6 +208,38 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
+  fun aLayerWrittenBeforeTheClicksMovesTheirBoxes() {
+    val chain = listOf(movedLayer(), click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
+
+    assertEquals(hostActions(FIRST_HANDLER), tapAt(RING + LAYER_SHIFT, chain))
+    assertEquals(hostActions(SECOND_HANDLER), tapAt(BOX_CENTER + LAYER_SHIFT, chain))
+  }
+
+  @Test
+  fun aLayerMovesAClickWrittenRightBeforeAScroll() {
+    val scroll = listOf(RcScrollModifier(RcScrollModifier.VERTICAL, ZERO, ZERO, ZERO), END)
+    val chain = listOf(movedLayer(), click(FIRST_HANDLER), click(SECOND_HANDLER), scroll)
+    val onlyInTheMovedBox = Offset(BOX_SIDE + LAYER_SHIFT.x / 2, BOX_SIDE / 2)
+
+    assertEquals(hostActions(SECOND_HANDLER), tapAt(onlyInTheMovedBox, chain))
+  }
+
+  @Test
+  fun clicksBetweenPaddingsDoNotMoveTheContent() {
+    // AndroidX sums a run of paddings and rounds the sum: four of 10.4 px are 41.6 px on the left,
+    // 42 px, and 83.2 px on both sides, 83 px. So 100 - 83 = 17 px are left for the content.
+    val content = redBackground()
+    val chain =
+      (FIRST_HANDLER..FOURTH_HANDLER).flatMap {
+        listOf(click(it), padding(FRACTIONAL_INSET))
+      }
+
+    val drawn = redPixelsAcross(chain + listOf(content))
+
+    assertEquals(42 until 42 + 17, drawn)
+  }
+
+  @Test
   fun aTapOnAMovedInnerClickOutsideTheOuterBoxRunsNothing() {
     val offset =
       listOf<RcOperation>(RcOffsetModifier(RcFloatWord.literal(OFFSET_X), RcFloatWord.literal(0f)))
@@ -288,6 +326,8 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   @Test
   fun aSecondFingerDoesNotChangeTheChosenClick() {
+    // AndroidX follows only the first finger (PointerInputManager.java, `mTrackedPointerId`,
+    // 6640f95471fa). Compose would cancel the click when the second one leaves it.
     val chain = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
     val gestures =
       listOf<Triple<String, Int, TouchInjectionScope.() -> Unit>>(
@@ -619,6 +659,51 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     assertEquals(Rect(OFFSET_X, 0f, OFFSET_X + BOX_SIDE, BOX_SIDE), facts.bounds)
   }
 
+  private fun movedLayer(): List<RcOperation> =
+    listOf(
+      RcGraphicsLayerModifier(
+        listOf(
+          RcGraphicsLayerAttribute.FloatValue(
+            RcGraphicsLayerModifier.TRANSLATION_X,
+            RcFloatWord.literal(LAYER_SHIFT.x),
+          ),
+        ),
+      ),
+    )
+
+  private fun redBackground(): List<RcOperation> =
+    listOf(
+      RcBackgroundModifier(
+        flags = 0,
+        colorId = 0,
+        reserved1 = 0,
+        reserved2 = 0,
+        red = RcFloatWord.literal(1f),
+        green = RcFloatWord.literal(0f),
+        blue = RcFloatWord.literal(0f),
+        alpha = RcFloatWord.literal(1f),
+        shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+      ),
+    )
+
+  /** The columns a box carrying [chain] paints red, across its middle. */
+  private fun redPixelsAcross(chain: List<List<RcOperation>>): IntRange {
+    var red = IntRange.EMPTY
+    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+      setContent { RcComposePlayer(document(listOf(chain))) }
+      waitForIdle()
+      val pixels = onRoot().captureToImage().toPixelMap()
+      val middle = BOX_CENTER.y.toInt()
+      val columns =
+        (0 until BOX_SIDE.toInt()).filter { x ->
+          val color = pixels[x, middle]
+          color.red == 1f && color.green == 0f
+        }
+      if (columns.isNotEmpty()) red = columns.first()..columns.last()
+    }
+    return red
+  }
+
   /** What the semantics tree says about the clickable component of [chain]. */
   private fun clickNodeFacts(
     chain: List<List<RcOperation>>,
@@ -677,6 +762,9 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     )
 
   private companion object {
+    /** Less than a box, so the moved box overlaps its own place. */
+    val LAYER_SHIFT = Offset(60f, 0f)
+    val ZERO = RcFloatWord.literal(0f)
     const val RIPPLE_FRAME_MILLIS = 48L
     const val RIPPLE_TOLERANCE_PX = 2f
     const val OFFSET_X = 20f

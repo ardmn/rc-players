@@ -91,9 +91,10 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     val secondFinger: Boolean = false,
     val secondMoves: Boolean = false,
     val firstUpFirst: Boolean = false,
+    val mouse: Boolean = false,
   ) {
     TAP,
-    MOUSE,
+    MOUSE(mouse = true),
     DOUBLE_TAP,
     HOLD,
     SECOND_UP_FIRST_STILL(secondFinger = true),
@@ -102,7 +103,9 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     FIRST_UP_FIRST_MOVING(secondFinger = true, secondMoves = true, firstUpFirst = true),
     LEAVE,
     LEAVE_AND_RETURN,
-    LEAVE_INSIDE_TOUCH_TARGET,
+    LEAVE_ONTO_EDGE,
+    MOUSE_LEAVE(mouse = true),
+    MOUSE_STAYS(mouse = true),
     LEAVE_TO_CUT_OFF,
     DRIFT,
   }
@@ -196,6 +199,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
           // Paddings must leave the box a width.
           chain.sumOf { it?.inset?.toDouble() ?: 0.0 } < RcClickChainTestBase.BOX_SIDE / 2 &&
           unambiguous() &&
+          sameCancelUnderEitherRounding() &&
           (gesture != Gesture.LEAVE_TO_CUT_OFF || cutOffPoint() != null) &&
           !(component.isText && surroundings == Surroundings.WITH_CLICKABLE_CHILD) &&
           !(change == Change.THREE_CLICKS_TO_TWO && clicks < MAX_CLICKS) &&
@@ -304,11 +308,47 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
       return boxes.indices.lastOrNull { it > 0 && boxes[it].holds(point) } ?: 0
     }
 
-    /** Where a finger leaving the chosen box goes: 1 px past or short of where it cancels. */
-    fun leavingX(): Float {
-      val cancel =
-        ownClickBoxes()[chosenClick(downPoint(), clicksAtDown)].grownToTouchTarget().right
-      return if (gesture == Gesture.LEAVE_INSIDE_TOUCH_TARGET) cancel - 1 else cancel + 1
+    /**
+     * Where a finger leaving the chosen box toward [side] goes: [past] px beyond the edge that
+     * cancels. A box with no bottom edge is left to the right instead.
+     */
+    fun leavingPoint(past: Float = 1f): Offset {
+      val down = downPoint()
+      val own = ownClickBoxes()[chosenClick(down, clicksAtDown)]
+      val edge = if (gesture.mouse) own else own.grownToTouchTarget()
+      return when (side) {
+        Side.LEFT -> Offset(edge.left - past, down.y)
+        Side.TOP -> Offset(down.x, edge.top - past)
+        Side.RIGHT -> Offset(edge.right + past, down.y)
+        Side.BOTTOM ->
+          if (edge.bottom < FAR / 2) Offset(down.x, edge.bottom + past)
+          else Offset(edge.right + past, down.y)
+      }
+    }
+
+    /** The first finger's positions, in the component's coordinates. */
+    fun fingerPath(): List<Offset> {
+      val down = downPoint()
+      return when (gesture) {
+        Gesture.LEAVE,
+        Gesture.MOUSE_LEAVE -> listOf(down, leavingPoint())
+        Gesture.LEAVE_ONTO_EDGE,
+        Gesture.MOUSE_STAYS -> listOf(down, leavingPoint(past = 0f))
+        Gesture.LEAVE_AND_RETURN -> listOf(down, leavingPoint(), down)
+        Gesture.DRIFT -> listOf(down, down + Offset(1f, 0f))
+        Gesture.LEAVE_TO_CUT_OFF -> listOfNotNull(down, cutOffPoint())
+        else -> listOf(down)
+      }
+    }
+
+    private fun sameCancelUnderEitherRounding(): Boolean {
+      val path = fingerPath()
+      val chosen = chosenClick(path.first(), clicksAtDown)
+      fun cancels(rounded: Int): List<Boolean> {
+        val box = ownClickBoxes(rounded)[chosen]
+        return path.drop(1).map { box.cancelsAt(it, gesture.mouse) }
+      }
+      return cancels(NARROWEST_INSET) == cancels(WIDEST_INSET)
     }
 
     /**
@@ -735,6 +775,15 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
         x.coerceIn(box.left, maxOf(box.left, box.right - EDGE)),
         y.coerceIn(box.top, maxOf(box.top, box.bottom - EDGE)),
       )
+
+    /** Compose's `isOutOfBounds`: the edge is still inside, and only touch has a reach (S3). */
+    fun Rect.cancelsAt(point: Offset, mouse: Boolean): Boolean {
+      val edge = if (mouse) this else grownToTouchTarget()
+      return point.x < edge.left ||
+        point.x > edge.right ||
+        point.y < edge.top ||
+        point.y > edge.bottom
+    }
 
     /** Left and top edges are inside, right and bottom outside. */
     fun Rect.holds(point: Offset): Boolean =
