@@ -162,10 +162,6 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     /** How many clicks the moving offset stands after: none moves the whole component. */
     val clicksBeforeMove: Int,
   ) {
-    /** Whether the number of clicks takes the component out of or into the flat layout. */
-    val changesFlatLayout: Boolean
-      get() = flatten && (change == Change.ONE_CLICK_TO_TWO || change == Change.ALL_CLICKS_TO_ONE)
-
     /** How many clicks the component has when the first finger lands. */
     val clicksAtDown: Int
       get() = if (change == Change.ONE_CLICK_TO_TWO) 1 else clicks
@@ -617,11 +613,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
         Component.COLUMN_CONTENT ->
           listOf(RcLayoutContent(componentId + CONTENT_OFFSET)) + child(scene, componentId) + END
       }
-    // Any offset, even of zero, keeps a component with one click out of the flat layout.
-    val severalClicks = after == (scene.change == Change.ONE_CLICK_TO_TWO)
-    val notFlat =
-      if (firstOnly && scene.changesFlatLayout && severalClicks) listOf(offset(0f)) else emptyList()
-    return listOf(layout) + visibility + blackBox() + ripples + chain + notFlat + content + END
+    return listOf(layout) + visibility + blackBox() + ripples + chain + content + END
   }
 
   /** A tall transparent child, holding a small clickable one when the surroundings ask for it. */

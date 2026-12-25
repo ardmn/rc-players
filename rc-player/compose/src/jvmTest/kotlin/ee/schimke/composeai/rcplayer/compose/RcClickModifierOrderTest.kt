@@ -338,36 +338,45 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
   }
 
   @Test
-  fun aPressOnAFlattenedRowWithADirectChildOutlivesAChangeOfItsClickCount() {
+  fun aPressInTheFlatLayoutOutlivesAChangeOfTheClickCount() {
     val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
     val oneClick = listOf(click(FIRST_HANDLER))
     val twoClicks = listOf(click(FIRST_HANDLER), padding(), click(SECOND_HANDLER))
     val oneNewClick = listOf(click(THIRD_HANDLER))
     val twoNewClicks = listOf(click(THIRD_HANDLER), padding(), click(FOURTH_HANDLER))
+    val components =
+      mapOf<String, (List<List<RcOperation>>) -> RcDocument>(
+        "box" to { chain -> document(listOf(chain)) },
+        "row with a direct child" to { chain -> withDirectChild(row, chain) },
+      )
 
-    for ((before, after) in listOf(oneClick to twoNewClicks, twoClicks to oneNewClick)) {
-      var shown by mutableStateOf(withDirectChild(row, before))
-      val events = mutableListOf<RcPlayerEvent>()
-
-      runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
-        setContent {
-          CompositionLocalProvider(
-            LocalRcFlattenLayout provides true,
-            LocalRcDeferLayoutAnimations provides true,
-          ) {
-            RcComposePlayer(shown, onEvent = events::add)
-          }
-        }
-        waitForIdle()
-        pressDown(RING)
-        shown = withDirectChild(row, after)
-        waitForIdle()
-        release()
-        waitForIdle()
-      }
-
-      assertEquals(hostActions(THIRD_HANDLER), events, "${before.size} to ${after.size} modifiers")
+    for ((name, documentWith) in components) {
+      assertEquals(
+        hostActions(THIRD_HANDLER),
+        holdInTheRingWhileFlattened(documentWith(oneClick), documentWith(twoNewClicks)),
+        "$name, one click to two",
+      )
+      assertEquals(
+        hostActions(THIRD_HANDLER),
+        holdInTheRingWhileFlattened(documentWith(twoClicks), documentWith(oneNewClick)),
+        "$name, two clicks to one",
+      )
     }
+  }
+
+  @Test
+  fun aPressOnAFlattenedRowWithADirectChildOutlivesAnOffsetItGains() {
+    // The flat layout has no offsets, so the row must not be in it before the offset either.
+    val row = RcRowLayout(CONTAINER_ID, NO_ANIMATION, START, TOP, RcFloatWord.literal(0f))
+    val offset = listOf<RcOperation>(RcOffsetModifier(ZERO, ZERO))
+
+    val events =
+      holdInTheRingWhileFlattened(
+        before = withDirectChild(row, listOf(click(FIRST_HANDLER))),
+        after = withDirectChild(row, listOf(click(THIRD_HANDLER), offset)),
+      )
+
+    assertEquals(hostActions(THIRD_HANDLER), events)
   }
 
   @Test
@@ -794,6 +803,33 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     val drawn = redPixelsAcross(chain + listOf(redBackground()))
 
     assertEquals(left until left + (BOX_SIDE.toInt() - bothSides), drawn)
+  }
+
+  /** What a press in [RING] runs when [before] is replaced by [after] while it is held. */
+  private fun holdInTheRingWhileFlattened(
+    before: RcDocument,
+    after: RcDocument,
+  ): List<RcPlayerEvent> {
+    var shown by mutableStateOf(before)
+    val events = mutableListOf<RcPlayerEvent>()
+
+    runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
+      setContent {
+        CompositionLocalProvider(
+          LocalRcFlattenLayout provides true,
+          LocalRcDeferLayoutAnimations provides true,
+        ) {
+          RcComposePlayer(shown, onEvent = events::add)
+        }
+      }
+      waitForIdle()
+      pressDown(RING)
+      shown = after
+      waitForIdle()
+      release()
+      waitForIdle()
+    }
+    return events
   }
 
   private fun horizontalPadding(left: Float, right: Float): List<RcOperation> =

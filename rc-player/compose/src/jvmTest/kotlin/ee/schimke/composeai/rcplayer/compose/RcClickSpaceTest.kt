@@ -228,17 +228,11 @@ class RcClickSpaceTest : RcClickSpaceModel() {
   private class Failure(val ownerDiffers: Boolean, val message: String)
 
   private fun Player.check(scene: Scene): Failure? {
-    // Nested clicks are never laid out flat, so neither is the reference, unless the component
-    // leaves or enters the flat layout during the press: then the reference does too.
-    val reference = press(scene, firstOnly = true, flatten = scene.changesFlatLayout)
+    val reference = press(scene, firstOnly = true)
     // Whether the first finger's press survives the change is asked of that finger alone.
     val alone =
       if (scene.gesture.secondFinger && scene.change != Change.NONE)
-        press(
-          scene.copy(gesture = Gesture.TAP),
-          firstOnly = true,
-          flatten = scene.changesFlatLayout,
-        )
+        press(scene.copy(gesture = Gesture.TAP), firstOnly = true)
       else null
     val expected = expected(scene, reference, alone)
     val actual = press(scene, firstOnly = false)

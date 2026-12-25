@@ -46,6 +46,9 @@ internal class RcPressedClick {
   /** The clicks written inside the first one, by their index among the clicks. */
   val innerClicks = HashMap<Int, RcInnerClickNode>()
 
+  /** The insets of the inner clicks in the flat layout, which knows them only once it measures. */
+  var flatInsets: List<IntRect> = emptyList()
+
   /** The index of the click the press started in, until its pointer leaves that click's box. */
   var index: Int? = null
 
@@ -98,11 +101,12 @@ internal class RcPressedClick {
 }
 
 /**
- * Marks where the click at [index] is in the chain, its box [inset] from what is laid out there.
+ * Marks where the click at [index] is in the chain, its box [inset] from what is laid out there, or
+ * by its [RcPressedClick.flatInsets] when null.
  */
 internal data class RcInnerClickElement(
   val index: Int,
-  val inset: IntRect,
+  val inset: IntRect?,
   val pressed: RcPressedClick,
 ) : ModifierNodeElement<RcInnerClickNode>() {
   override fun create(): RcInnerClickNode = RcInnerClickNode(index, inset, pressed)
@@ -123,7 +127,7 @@ internal data class RcInnerClickElement(
 /** The box of one inner click, for [RcPressedClick]; it lays nothing out. */
 internal class RcInnerClickNode(
   var index: Int,
-  var inset: IntRect,
+  var inset: IntRect?,
   var pressed: RcPressedClick,
 ) : Modifier.Node() {
   override fun onAttach() = enter()
@@ -139,8 +143,12 @@ internal class RcInnerClickNode(
     if (pressed.innerClicks[index] === this) pressed.innerClicks.remove(index)
   }
 
+  private fun placedInset(): IntRect =
+    inset ?: pressed.flatInsets.getOrElse(index - 1) { IntRect.Zero }
+
   fun boxSize(): IntSize {
     val laidOut = requireLayoutCoordinates().size
+    val inset = placedInset()
     return IntSize(
       width = (laidOut.width - inset.left - inset.right).coerceAtLeast(0),
       height = (laidOut.height - inset.top - inset.bottom).coerceAtLeast(0),
@@ -149,7 +157,8 @@ internal class RcInnerClickNode(
 
   /** [position], in the space of [clickable], from the top left corner of the box. */
   fun positionInBox(position: Offset, clickable: LayoutCoordinates): Offset =
-    requireLayoutCoordinates().localPositionOf(clickable, position) - inset.topLeft.toOffset()
+    requireLayoutCoordinates().localPositionOf(clickable, position) -
+      placedInset().topLeft.toOffset()
 }
 
 /** Tells [pressed] which of [clicks] a press on the component's one `clickable` is in. */

@@ -4992,7 +4992,10 @@ private fun Modifier.rcPaddingPixels(
   }
 }
 
-/** The whole pixels [rcPaddingPixels] insets each side by, the left and right ones as drawn. */
+/**
+ * The whole pixels [rcPaddingPixels] insets each side by, the left and right ones as drawn: the
+ * wire's left is the start, so in right-to-left layout it is the physical right.
+ */
 private fun rcPaddingInset(
   left: Float,
   top: Float,
@@ -10942,6 +10945,8 @@ private class RcFlatOut {
   val holeAt = LinkedHashMap<Int, Triple<androidx.compose.ui.layout.Placeable, Int, Int>>()
   /** Where each plain clickable was placed, outermost first. */
   val targets = ArrayList<RcFlatTargetBounds>()
+  /** The box of each click written inside a clickable's first one, in wire order. */
+  val innerClicks = HashMap<Int, ArrayList<IntRect>>()
   /** Where each plain text was placed, by component id. */
   val texts = HashMap<Int, androidx.compose.ui.unit.IntRect>()
 }
@@ -10985,8 +10990,8 @@ private fun RcFlatTextSemantics(text: RcFlat.Text) {
   }
 }
 
-/** A plain clickable's tap target's layout id. */
-private data class RcFlatTarget(val componentId: Int)
+/** A plain clickable's tap target's layout id, with the [pressed] click it runs. */
+private data class RcFlatTarget(val componentId: Int, val pressed: RcPressedClick? = null)
 
 /** A plain clickable's bounds in the flat container, which its tap target covers. */
 private class RcFlatTargetBounds(
@@ -10995,7 +11000,16 @@ private class RcFlatTargetBounds(
   val y: Int,
   val width: Int,
   val height: Int,
-)
+) {
+  /** How far each side of [box] is inside this target. */
+  fun insetOf(box: IntRect) =
+    IntRect(
+      left = box.left - x,
+      top = box.top - y,
+      right = x + width - box.right,
+      bottom = y + height - box.bottom,
+    )
+}
 
 /**
  * Lays out [container]'s content (its own modifiers are already in [modifier]) as one layout node:
@@ -11090,12 +11104,17 @@ private fun RcFlatContainer(
       // they have no pointer input of their own.
       clickables.forEach { (node, nodeTexts) ->
         androidx.compose.runtime.key(RcFlatTarget(node.componentId)) {
+          val clicks = node.modifiers.clicks
+          val pressed = remember { RcPressedClick() }
+          val clickable =
+            Modifier.layoutId(RcFlatTarget(node.componentId, pressed))
+              .then(RcPressedClickElement(clicks, pressed))
+              .clickable(interactionSource = null, indication = null) {
+                pressed.clicksToRun(clicks).forEach(state::executeClick)
+              }
           val target =
-            Modifier.layoutId(RcFlatTarget(node.componentId)).clickable(
-              interactionSource = null,
-              indication = null,
-            ) {
-              node.modifiers.clicks.forEach(state::executeClick)
+            (1 until clicks.size).fold(clickable) { chain, index ->
+              chain.then(RcInnerClickElement(index, inset = null, pressed = pressed))
             }
           if (nodeTexts.size <= 1) {
             Box(
@@ -11172,11 +11191,15 @@ private fun RcFlatContainer(
   ) { measurables, constraints ->
     val byId = HashMap<Int, androidx.compose.ui.layout.Measurable>()
     val targets = HashMap<Int, androidx.compose.ui.layout.Measurable>()
+    val pressedClicks = HashMap<Int, RcPressedClick>()
     val textNodes = HashMap<Int, androidx.compose.ui.layout.Measurable>()
     measurables.forEach { measurable ->
       when (val id = measurable.layoutId) {
         is Int -> byId[id] = measurable
-        is RcFlatTarget -> targets[id.componentId] = measurable
+        is RcFlatTarget -> {
+          targets[id.componentId] = measurable
+          id.pressed?.let { pressedClicks[id.componentId] = it }
+        }
         is RcFlatTextNode -> textNodes[id.componentId] = measurable
       }
     }
@@ -11189,6 +11212,8 @@ private fun RcFlatContainer(
     // are measured: they place their texts' nodes by it.
     val inTargets = HashMap<Int, androidx.compose.ui.unit.IntRect>()
     out.targets.forEach { target ->
+      pressedClicks[target.componentId]?.flatInsets =
+        out.innerClicks[target.componentId].orEmpty().map(target::insetOf)
       ownedTexts[target.componentId]
         ?.takeIf { it.size > 1 }
         ?.forEach { text ->
@@ -11306,7 +11331,7 @@ private class RcFlatEngine(
    * [node]'s modifiers from [index] on, outermost first, around [inner]; with the component's tap
    * target at the box the chain has at its click's wire position, as the component's own clickable
    * is (see `applyComponentModifiers`): inside the padding written before the click, around the
-   * padding written after it.
+   * padding written after it. The boxes of its inner clicks are told by the same rule.
    */
   private fun chain(
     node: RcLayoutNode,
@@ -11319,11 +11344,25 @@ private class RcFlatEngine(
     val measured = chainFrom(node, index, constraints, widthSet, heightSet, inner)
     val modifiers = node.modifiers
     val handler = modifiers.pressHandlerPosition ?: return measured
-    if (modifiers.clicks.isEmpty() || index != min(handler, modifiers.ordered.size)) return measured
+    val isTarget = modifiers.clicks.isNotEmpty() && index == min(handler, modifiers.ordered.size)
+    val innerClicks = modifiers.innerClicksAt(index)
+    if (!isTarget && innerClicks == 0) return measured
     return RcFlatMeasured(measured.width, measured.height) { x, y, out ->
-      out.targets += RcFlatTargetBounds(node.componentId, x, y, measured.width, measured.height)
+      if (isTarget) {
+        out.targets += RcFlatTargetBounds(node.componentId, x, y, measured.width, measured.height)
+      }
+      val box = IntRect(IntOffset(x, y), IntSize(measured.width, measured.height))
+      repeat(innerClicks) { out.addInnerClick(node, box) }
       measured.place(x, y, out)
     }
+  }
+
+  /** How many clicks but the first one are written at [position]. */
+  private fun RcLayoutModifiers.innerClicksAt(position: Int): Int =
+    nestedClicks().drop(1).count { it.position == position }
+
+  private fun RcFlatOut.addInnerClick(node: RcLayoutNode, box: IntRect) {
+    innerClicks.getOrPut(node.componentId, ::ArrayList) += box
   }
 
   private fun chainFrom(
@@ -11349,32 +11388,35 @@ private class RcFlatEngine(
         var right = 0f
         var bottom = 0f
         var next = index
+        val rtl = scope.layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val innerClickInsets = ArrayList<IntRect>()
         while (next < ordered.size) {
           if (next > index && node.modifiers.breaksPaddingRunAt(next)) break
           val padding = ordered[next] as? RcPaddingModifier ?: break
+          if (next > index) {
+            repeat(node.modifiers.innerClicksAt(next)) {
+              innerClickInsets += rcPaddingInset(left, top, right, bottom, rtl)
+            }
+          }
           left += px(state.resolve(padding.left))
           top += px(state.resolve(padding.top))
           right += px(state.resolve(padding.right))
           bottom += px(state.resolve(padding.bottom))
           next++
         }
-        // As `rcPaddingPixels`: the start edge rounded on its own, the end edge what the rounded
-        // total leaves; and the wire's left is the start, so in right-to-left layout it is the
-        // physical right.
-        val start = rcPaddingStartPixels(left)
-        val end = rcPaddingEndPixels(left, right)
-        val l =
-          if (scope.layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) end else start
-        val t = rcPaddingStartPixels(top)
+        val inset = rcPaddingInset(left, top, right, bottom, rtl)
         val horizontal = rcCombinedPaddingPixels(left, right)
         val vertical = rcCombinedPaddingPixels(top, bottom)
         val content =
           chain(node, next, constraints.offset(-horizontal, -vertical), widthSet, heightSet, inner)
-        RcFlatMeasured(
-          constraints.constrainWidth(content.width + horizontal),
-          constraints.constrainHeight(content.height + vertical),
-        ) { x, y, out ->
-          content.place(x + l, y + t, out)
+        val width = constraints.constrainWidth(content.width + horizontal)
+        val height = constraints.constrainHeight(content.height + vertical)
+        RcFlatMeasured(width, height) { x, y, out ->
+          innerClickInsets.forEach {
+            val box = IntRect(x + it.left, y + it.top, x + width - it.right, y + height - it.bottom)
+            out.addInnerClick(node, box)
+          }
+          content.place(x + inset.left, y + inset.top, out)
         }
       }
       is RcBackgroundModifier,
