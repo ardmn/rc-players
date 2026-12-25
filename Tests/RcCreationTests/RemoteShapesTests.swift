@@ -112,7 +112,7 @@ import Testing
   private static let hugeRadius: Float = 100
   private static let radiusBeyondFloat = 1e300
   private static let radiusOverThePlayersLimit = 1e6
-  private static let displayScales: [Double] = [1, 2, 3]
+  private static let displayScales: [Double] = [1, 2, 3, 11, 100]
   private static let hugeRadii = [
     Double.infinity, radiusBeyondFloat, radiusBeyondFloatOnceScaled, radiusOverThePlayersLimit,
   ]
@@ -219,7 +219,7 @@ import Testing
   }
 
   @Test(arguments: [true, false], displayScales)
-  func eachUnevenCornerIsHeldOnItsOwn(isClip: Bool, scale: Double) throws {
+  func negativeAndHugeUnevenCornersAreWrittenInTheirPlaces(isClip: Bool, scale: Double) throws {
     let corners = RemoteUnevenRoundedRectangle.roundedCorners(
       topLeading: .infinity, topTrailing: Double(Self.negativeRadius),
       bottomLeading: Self.radiusBeyondFloat, bottomTrailing: -.infinity)
@@ -240,18 +240,60 @@ import Testing
     #expect(clips == [.rounded([largest, 0, largest, 0])])
   }
 
-  @Test(arguments: [true, false])
-  func anUnevenCornerThatIsNotANumberIsRefused(isClip: Bool) {
-    let corners = RemoteUnevenRoundedRectangle(topLeadingRadius: .nan)
-    let document = Self.document {
-      if isClip {
-        Self.red.clipShape(corners)
-      } else {
-        RemoteZStack {}.background(Self.red, in: corners)
-      }
-    }
+  /// AndroidX scales all four radii by one factor, so their proportions stay
+  /// (RoundRect.kt:68-75, at 4ef22a572b4b): 2 to 1 here, so 26.67 and 13.33 on 60 by 40.
+  @Test(arguments: [true, false], displayScales)
+  func unevenCornersBeyondTheLimitKeepTheirProportions(isClip: Bool, scale: Double) throws {
+    let corners = RemoteUnevenRoundedRectangle.roundedCorners(
+      topLeading: 200_000, topTrailing: 100_000, bottomLeading: 100_000, bottomTrailing: 100_000)
+    let document = Self.document(scale: scale) { Self.cornered(corners, isClip: isClip) }
 
-    #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
+    let clips = Self.clips(try Self.operations(document))
+    try SessionDrawing.open(document)
+
+    let largest = try #require(Self.radii(clips).first)
+    #expect(largest > Self.long * Float(scale))
+    #expect(largest <= Self.playersLargestCoordinate)
+    #expect(clips == [.rounded([largest, largest / 2, largest / 2, largest / 2])])
+  }
+
+  @Test(arguments: [true, false], displayScales)
+  func oneInfiniteCornerEncodesAndOpens(isClip: Bool, scale: Double) throws {
+    let corners = RemoteUnevenRoundedRectangle.roundedCorners(
+      topLeading: .infinity, topTrailing: 8, bottomLeading: 8, bottomTrailing: 8)
+    let document = Self.document(scale: scale) { Self.cornered(corners, isClip: isClip) }
+
+    let clips = Self.clips(try Self.operations(document))
+    try SessionDrawing.open(document)
+
+    let radii = Self.radii(clips)
+    let largest = try #require(radii.first)
+    #expect(largest > Self.long * Float(scale))
+    #expect(largest <= Self.playersLargestCoordinate)
+    // Next to an infinite radius the others are nothing, as one common factor makes them.
+    #expect(radii.dropFirst().allSatisfy { $0 >= 0 && $0 < 1 })
+  }
+
+  @Test(arguments: [true, false], [Double.infinity, radiusOverThePlayersLimit])
+  func aCornerThatIsNotANumberBesideAHugeOneIsRefused(isClip: Bool, huge: Double) {
+    for corners in [
+      RemoteUnevenRoundedRectangle(topLeadingRadius: .nan, topTrailingRadius: huge),
+      RemoteUnevenRoundedRectangle(topLeadingRadius: huge, topTrailingRadius: .nan),
+    ] {
+      let document = Self.document { Self.cornered(corners, isClip: isClip) }
+
+      #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
+    }
+  }
+
+  @RemoteViewBuilder private static func cornered(
+    _ corners: RemoteUnevenRoundedRectangle, isClip: Bool
+  ) -> some RemoteView {
+    if isClip {
+      red.clipShape(corners)
+    } else {
+      RemoteZStack {}.background(red, in: corners)
+    }
   }
 
   private static func radii(_ clips: [Clip]) -> [Float] {

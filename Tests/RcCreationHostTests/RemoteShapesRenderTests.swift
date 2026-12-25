@@ -151,64 +151,78 @@
 
     /// The players refuse a coordinate over 1 000 000 pixels, so a huge radius must not reach them.
     @available(macOS 14, *)
-    @Test(arguments: HugeRadiusPath.allCases, [1.0, 2, 3])
+    @Test(arguments: HugeRadiusPath.allCases, [1.0, 2, 3, 11, 100])
     func aHugeRadiusIsDrawnAsSwiftUIsIs(path: HugeRadiusPath, scale: Double) throws {
-      let stage = ShapeStage(scale: scale)
+      let unit = Self.unit(atScale: scale)
+      let stage = ShapeStage(width: 100 * unit, height: 60 * unit, scale: scale)
       for radius in Self.radiiBeyondAnyView {
-        let expected = try swiftUIShapePicture(stage) { Self.swiftUI(path, radius: radius) }
+        let expected = try swiftUIShapePicture(stage) { Self.swiftUI(path, radius: radius, unit: unit) }
 
-        let ours = try remoteShapePicture(stage) { Self.remote(path, radius: radius) }
+        let ours = try remoteShapePicture(stage) { Self.remote(path, radius: radius, unit: unit) }
 
         try #require(expected[.red] != nil)
         Self.expectSameBox(ours, expected, .red, stage: stage)
         if path == .background {
           withKnownIssue("N2: the AppKit player draws an ellipse") {
-            Self.expectSameArea(ours, expected, .red)
+            Self.expectSameArea(ours, expected, .red, unit: unit)
           }
         } else {
-          Self.expectSameArea(ours, expected, .red)
+          Self.expectSameArea(ours, expected, .red, unit: unit)
         }
       }
     }
 
-    @Test(arguments: [true, false], [1.0, 2, 3])
+    @Test(arguments: [true, false], [1.0, 2, 3, 11, 100])
     func unevenCornersBeyondLimitsAreDrawn(isClip: Bool, scale: Double) throws {
       let corners = RemoteUnevenRoundedRectangle.roundedCorners(
         topLeading: .infinity, topTrailing: Self.negativeRadius,
         bottomLeading: Self.radiiBeyondAnyView[1],
         bottomTrailing: Self.radiiBeyondAnyView[2])
 
-      let ours = try remoteShapePicture(ShapeStage(scale: scale)) {
+      let unit = Self.unit(atScale: scale)
+      let ours = try remoteShapePicture(
+        ShapeStage(width: 100 * unit, height: 60 * unit, scale: scale)
+      ) {
         if isClip {
-          Self.framed(Self.red).clipShape(corners)
+          Self.framed(Self.red, unit: unit).clipShape(corners)
         } else {
-          Self.framed(RemoteZStack {}).background(Self.red, in: corners)
+          Self.framed(RemoteZStack {}, unit: unit).background(Self.red, in: corners)
         }
       }
 
       #expect(ours[.red] != nil)
     }
 
+    /// A hundredth of the pixels at the largest scale, which would else take a minute a picture.
+    private static func unit(atScale scale: Double) -> CGFloat { scale > 11 ? 0.1 : 1 }
+
     @RemoteViewBuilder private static func remote(
-      _ path: HugeRadiusPath, radius: Double
+      _ path: HugeRadiusPath, radius: Double, unit: CGFloat
     ) -> some RemoteView {
       let shape = RemoteRoundedRectangle(cornerRadius: radius)
       switch path {
-      case .fill: framed(shape.fill(red))
-      case .background: framed(RemoteZStack {}).background(red, in: shape)
-      case .clip: framed(red).clipShape(shape)
+      case .fill: framed(shape.fill(red), unit: unit)
+      case .background: framed(RemoteZStack {}, unit: unit).background(red, in: shape)
+      case .clip: framed(red, unit: unit).clipShape(shape)
       }
     }
 
     @available(macOS 14, *)
     @ViewBuilder private static func swiftUI(
-      _ path: HugeRadiusPath, radius: Double
+      _ path: HugeRadiusPath, radius: Double, unit: CGFloat
     ) -> some View {
       let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+      let size = CGSize(width: long * unit, height: short * unit)
       switch path {
-      case .fill, .background: framed(shape.fill(redSwiftUI))
-      case .clip: framed(Rectangle().fill(redSwiftUI)).clipShape(shape)
+      case .fill, .background: shape.fill(redSwiftUI).frame(width: size.width, height: size.height)
+      case .clip:
+        Rectangle().fill(redSwiftUI).frame(width: size.width, height: size.height).clipShape(shape)
       }
+    }
+
+    private static func framed(_ view: some RemoteView, unit: CGFloat) -> some RemoteView {
+      view.frame(
+        width: RemoteFloat(Float(long * unit)), height: RemoteFloat(Float(short * unit)))
     }
 
     enum Resized: CaseIterable { case circle, capsule }
@@ -427,13 +441,13 @@
     }
 
     private static func expectSameArea(
-      _ ours: ShapePicture, _ expected: ShapePicture, _ paint: ShapePaint,
+      _ ours: ShapePicture, _ expected: ShapePicture, _ paint: ShapePaint, unit: CGFloat = 1,
       sourceLocation: SourceLocation = #_sourceLocation
     ) {
       let area = ours[paint]?.area ?? 0
       let expectedArea = expected[paint]?.area ?? 0
       #expect(
-        abs(area - expectedArea) <= areaTolerance, "\(paint): \(area) is not \(expectedArea)",
+        abs(area - expectedArea) <= areaTolerance * unit * unit, "\(paint): \(area) is not \(expectedArea)",
         sourceLocation: sourceLocation)
     }
   }
