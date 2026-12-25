@@ -45,13 +45,18 @@ extension RemoteWriter {
   private static func splittingAroundFrame(
     outer: [RemoteModifierElement], inner: [RemoteModifierElement]
   ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
+    let isTap = { (modifier: RemoteModifierElement) in
+      if case .tap = modifier { true } else { false }
+    }
+    let isButton = { (modifier: RemoteModifierElement) in
+      if case .tap(_, isButton: true) = modifier { true } else { false }
+    }
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
     }
-    let boxActs = outer.indices.contains { index in
-      guard case .tap(_, let isButton) = outer[index] else { return false }
-      return isButton || outer[index...].contains(where: isBackground)
-    }
+    let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
+    let boxActs =
+      outer.contains(where: isButton) || outer[outermostTap...].contains(where: isBackground)
     let describesView = { (modifier: RemoteModifierElement) in
       switch modifier {
       case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
@@ -65,7 +70,7 @@ extension RemoteWriter {
       )
     }
     let standsOnView = { (modifier: RemoteModifierElement) in
-      if case .tap = modifier { true } else { describesView(modifier) }
+      isTap(modifier) || describesView(modifier)
     }
     return (
       box: outer.filter { !standsOnView($0) }, view: outer.filter(standsOnView) + inner

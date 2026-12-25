@@ -159,7 +159,7 @@
 
     /// The ids of the actions the document sent the host.
     private final class Events {
-      var ids: [Int] = []
+      var actionIDs: [Int] = []
     }
 
     let view: NSView
@@ -171,7 +171,7 @@
       view = try NativeAppKitWindowController.makeView(
         data: remoteDocument(content).encodedData(),
         onEvent: { event in
-          if case .action(let id) = event { events.ids.append(id) }
+          if case .action(let actionID) = event { events.actionIDs.append(actionID) }
         })
       let frame = NSRect(
         x: 0, y: 0, width: FrameCanvas.pixelWidth, height: FrameCanvas.pixelHeight)
@@ -195,12 +195,12 @@
     /// Every element, pressed once each, in order.
     func pressedElements() -> [Element] {
       accessibilityElements.map { element in
-        events.ids = []
+        events.actionIDs = []
         _ = element.accessibilityPerformPress()
         return Element(
           role: element.accessibilityRole()?.rawValue ?? "",
           label: element.accessibilityLabel() ?? "",
-          stateValue: element.accessibilityValue() as? String, events: events.ids)
+          stateValue: element.accessibilityValue() as? String, events: events.actionIDs)
       }
     }
 

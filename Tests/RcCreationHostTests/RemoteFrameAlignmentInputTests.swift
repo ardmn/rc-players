@@ -97,7 +97,8 @@
       #expect(found.aligned == found.unaligned)
     }
 
-    /// One cell: what describes the view and the tap, each before or after the frame.
+    /// One cell: what describes the view and the tap, each before or after the frame, and whether
+    /// a background makes the whole frame act.
     struct SemanticsCell: CustomTestStringConvertible {
       enum Side: CaseIterable { case before, after }
       enum Described: CaseIterable { case label, value, role, children }
@@ -105,13 +106,20 @@
       let described: Described
       let describedSide: Side
       let tapSide: Side
+      let isPainted: Bool
 
-      var testDescription: String { "\(described) \(describedSide), tap \(tapSide)" }
+      var testDescription: String {
+        "\(described) \(describedSide), tap \(tapSide), \(isPainted ? "painted" : "bare")"
+      }
 
       static let all = Described.allCases.flatMap { described in
         Side.allCases.flatMap { describedSide in
-          Side.allCases.map { tapSide in
-            SemanticsCell(described: described, describedSide: describedSide, tapSide: tapSide)
+          Side.allCases.flatMap { tapSide in
+            [false, true].map { isPainted in
+              SemanticsCell(
+                described: described, describedSide: describedSide, tapSide: tapSide,
+                isPainted: isPainted)
+            }
           }
         }
       }
@@ -148,6 +156,7 @@
       #expect(aligned.map(\.role) == plain.map(\.role))
       #expect(aligned.map(\.stateValue) == plain.map(\.stateValue))
       if cell.described == .label { #expect(aligned.allSatisfy { $0.label.hasPrefix("Close") }) }
+      if cell.described == .value { #expect(aligned.map(\.stateValue) == ["on"]) }
     }
 
     @RemoteViewBuilder private func sceneOf(
@@ -155,9 +164,11 @@
     ) -> some RemoteView {
       let text = cell.describe(RemoteText("X"), on: .before)
       if cell.tapSide == .before {
-        cell.describe(framed(text.onTapGesture(.host(id: 1)), alignment), on: .after)
+        cell.describe(
+          painted(framed(text.onTapGesture(.host(id: 1)), alignment), cell.isPainted), on: .after)
       } else {
-        cell.describe(framed(text, alignment).onTapGesture(.host(id: 1)), on: .after)
+        cell.describe(
+          painted(framed(text, alignment), cell.isPainted).onTapGesture(.host(id: 1)), on: .after)
       }
     }
 
@@ -169,6 +180,12 @@
       } else {
         view.frame(width: 100)
       }
+    }
+
+    @RemoteViewBuilder private func painted(_ view: some RemoteView, _ isPainted: Bool)
+      -> some RemoteView
+    {
+      if isPainted { view.background(Paint.blue.remote) } else { view }
     }
 
     /// What the view says before the frame, with the tap after it: one element, as with no box.
