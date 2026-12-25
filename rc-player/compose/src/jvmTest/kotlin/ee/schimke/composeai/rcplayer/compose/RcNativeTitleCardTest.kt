@@ -1,13 +1,12 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class RcNativeTitleCardTest {
-  @Test
-  fun exportsTheMorningRunCardAsNativeLayoutAndText() {
+val RcNativeTitleCardTest by testSuite {
+  test("exports the morning run card as native layout and text") {
     val document =
       File(
           "../../third_party/rc-embedded-player/src/test/resources/rc-fixtures/TitleCardRemote-640x480.rc",
@@ -37,7 +36,7 @@ class RcNativeTitleCardTest {
     assertEquals(listOf("Morning run", "5.2 km · 28 min"), labels.map { it.text })
     assertEquals(listOf(16f, 15f), labels.map { it.textSize })
   }
-
-  private fun RcNativeNodeSnapshot.flatten(): List<RcNativeNodeSnapshot> =
-    listOf(this) + children.flatMap { it.flatten() }
 }
+
+private fun RcNativeNodeSnapshot.flatten(): List<RcNativeNodeSnapshot> =
+  listOf(this) + children.flatMap { it.flatten() }

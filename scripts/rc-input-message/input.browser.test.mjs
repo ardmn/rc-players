@@ -161,6 +161,37 @@ test('boolean, numeric and bounded-range controls return values and block invali
 });
 
 
+test('controls keep their CSS size on a high-density screen', async () => {
+  const browser=await chromium.launch({headless:true});
+  try {
+    const sizes=[];
+    for(const density of [1,2.625]) {
+      const page=await browser.newPage({deviceScaleFactor:density});
+      await page.setContent('<style>body{margin:0}#host{position:relative}canvas{display:block;width:360px;height:600px}</style><div id="host"><canvas></canvas></div>');
+      await page.addScriptTag({content:readFileSync(process.env.RC_INPUT_HARNESS_JS,'utf8')});
+      sizes.push(await page.evaluate(async density=>{
+        const canvas=document.querySelector('canvas');
+        canvas.width=360*density;canvas.height=600*density;
+        const player=new InputTest.RcdPlayer(canvas);
+        player.setDensity(density);
+        player.configureInputs({editable:true});
+        await new Promise((resolve,reject)=>{
+          player.setOnLoad(resolve);
+          player.loadFromArrayBuffer(InputTest.inputDocument([{key:'message',label:'Message',multiline:true,submit:'send'}])).catch(reject);
+        });
+        player.repaint();
+        const box=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.width,r.height].map(Math.round);};
+        return {message:box('textarea'),send:box('button')};
+      },density));
+      await page.getByRole('textbox',{name:'Message'}).fill('Dinner');
+      await page.getByRole('button',{name:'Send'}).click();
+      await page.close();
+    }
+    assert(sizes[0].send[1] >= 18,'the Send button is a readable size');
+    assert.deepEqual(sizes[1],sizes[0]);
+  } finally {await browser.close();}
+});
+
 test('unknown input versions use a canvas alternative without fetching an embedded document', async () => {
   const browser=await chromium.launch({headless:true});
   try {

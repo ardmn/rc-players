@@ -2,19 +2,17 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcImageAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
 /** The published remote-m3 image-background button that must render in every browser player. */
-class RcImageBackgroundRenderTest {
-
-  @Test
-  fun imageTextureAndShaderMatrixRenderThePublishedButton() {
+val RcImageBackgroundRenderTest by testSuite {
+  test("image texture and shader matrix render the published button") {
     val document = fixture()
     assertTrue(document.operations.any { it is RcImageAttribute })
     assertTrue(document.operations.filterIsInstance<RcPaintData>().any { 24 in it.words })
@@ -38,19 +36,19 @@ class RcImageBackgroundRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun fixture(): RcDocument {
-    val bytes =
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
-          "missing fixture /rc-fixtures/$FIXTURE"
-        }
-        .use { it.readBytes() }
-    return RcDocumentCodec.decode(bytes)
-  }
+private const val FIXTURE = "ImageBackgroundRemoteButton-454x200.rc"
 
-  private companion object {
-    const val FIXTURE = "ImageBackgroundRemoteButton-454x200.rc"
-    const val WIDTH = 454
-    const val HEIGHT = 200
-  }
+private const val WIDTH = 454
+
+private const val HEIGHT = 200
+
+private fun fixture(): RcDocument {
+  val bytes =
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$FIXTURE")) {
+        "missing fixture /rc-fixtures/$FIXTURE"
+      }
+      .use { it.readBytes() }
+  return RcDocumentCodec.decode(bytes)
 }

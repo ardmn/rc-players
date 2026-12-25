@@ -4,6 +4,7 @@ import androidx.compose.remote.core.operations.DrawText
 import androidx.compose.remote.core.operations.PaintData
 import androidx.compose.remote.core.operations.TextAttribute
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocumentInto
@@ -26,7 +27,6 @@ import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rccreation.compose.state.rsp
 import ee.schimke.composeai.rccreation.compose.text.RemoteTextStyle
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 
@@ -36,49 +36,9 @@ import kotlinx.coroutines.runBlocking
  * measurement is made at the size it asks for, and each draw is made at the size its paint asks
  * for, the draw whose position is the measurement included.
  */
-class CanvasTextMeasureReadBackTest {
-  private fun text(size: Float) = RemotePaint {
-    color = RemoteColor(Color.Black)
-    textSize = size.rf
-  }
-
-  private fun capture(onDraw: RemoteDrawScope.(RemoteTextMeasurer) -> Unit): ByteArray =
-    runBlocking {
-      val display = RemoteCreationDisplayInfo(200, 100, 160)
-      val writer =
-        RemoteDocumentWriter(
-          display.width,
-          display.height,
-          display.densityBehavior.wireValue,
-          profiles = ProfileAndroidx or ProfileExperimental,
-        )
-      captureCommonRemoteDocumentInto(writer, display) {
-        val measurer = rememberRemoteTextMeasurer()
-        RemoteCanvas(RemoteModifier.fillMaxSize()) { onDraw(measurer) }
-      }
-      writer.encodeToByteArray()
-    }
-
-  /** The text size AndroidX had set at each measurement and each text it drew, in order. */
-  private fun sizes(bytes: ByteArray): List<String> =
-    androidxPaints(bytes, 200, 100)
-      .filter { it.name == "textBounds" || it.name == "textRun" }
-      .map { "${it.name}@${it.textSize.toInt()}" }
-
-  /** The paints, measurements and texts of the document, in the order written. */
-  private fun order(bytes: ByteArray): List<String> =
-    androidxOperations(bytes).flattened().mapNotNull {
-      when (it) {
-        is PaintData -> "paint"
-        is TextAttribute -> "measure"
-        is DrawText -> "text"
-        else -> null
-      }
-    }
-
+val CanvasTextMeasureReadBackTest by testSuite {
   /** Text drawn with a 12 px paint at a position taken from a 20 px measurement, then again. */
-  @Test
-  fun aMeasurementDoesNotChangeThePaintOfTheDrawThatReadsIt() {
+  test("a measurement does not change the paint of the draw that reads it") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       drawText("HHH".rs, measured.size.width, 20f.rf, text(12f))
@@ -91,8 +51,7 @@ class CanvasTextMeasureReadBackTest {
   }
 
   /** A draw that sets no paint of its own keeps the one `usePaint` set before the measurement. */
-  @Test
-  fun aMeasurementDoesNotChangeThePaintADrawInherits() {
+  test("a measurement does not change the paint a draw inherits") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       usePaint(text(12f)) { drawText("HHH".rs, measured.size.width, 20f.rf, RemotePaint()) }
@@ -104,8 +63,7 @@ class CanvasTextMeasureReadBackTest {
    * Two attributes of one measurement, the second first read in a block that may not run: each is
    * measured at 20 px, and every draw is at its own paint's size whether the block runs or not.
    */
-  @Test
-  fun measurementsInAndAroundAConditionalBlock() {
+  test("measurements in and around a conditional block") {
     fun bytes(shown: Boolean) = capture { measurer ->
       val flag = RemoteBoolean.createNamedRemoteBoolean("shown", shown)
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
@@ -125,8 +83,7 @@ class CanvasTextMeasureReadBackTest {
    * being worked out, so there is no paint to send again yet. The paint is worked out once more
    * when the measurement is written, and sent whole.
    */
-  @Test
-  fun aPaintWhoseTextSizeIsAMeasurement() {
+  test("a paint whose text size is a measurement") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       // The recording context measures every text as 0 wide.
@@ -142,8 +99,7 @@ class CanvasTextMeasureReadBackTest {
   }
 
   /** The same for a stroke width and for a colour: any property of the paint being applied. */
-  @Test
-  fun aPaintWhoseStrokeWidthOrColourIsAMeasurement() {
+  test("a paint whose stroke width or colour is a measurement") {
     val stroked = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       val paint = text(12f).apply { strokeWidth = measured.size.height + 3f }
@@ -163,8 +119,7 @@ class CanvasTextMeasureReadBackTest {
   }
 
   /** The paint of `usePaint` itself is a measurement, and the draw under it reads another. */
-  @Test
-  fun usePaintWithAMeasuredPaintAndAMeasuredDraw() {
+  test("use paint with a measured paint and a measured draw") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       val sized = RemotePaint { textSize = measured.size.width + 14f }
@@ -183,8 +138,7 @@ class CanvasTextMeasureReadBackTest {
    * A measurement first read by a transform, between `usePaint` and a draw that inherits its paint:
    * no draw is being written, so the paint is sent again when the draw is.
    */
-  @Test
-  fun aMeasurementReadByATransformBeforeADrawThatInheritsItsPaint() {
+  test("a measurement read by a transform before a draw that inherits its paint") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       usePaint(text(12f)) {
@@ -200,8 +154,7 @@ class CanvasTextMeasureReadBackTest {
    * An expression of a measurement that two draws read is written once, ahead of both and outside
    * either: the first paint after it is whole.
    */
-  @Test
-  fun aMeasurementHoistedAheadOfTheDrawsThatShareIt() {
+  test("a measurement hoisted ahead of the draws that share it") {
     val bytes = capture { measurer ->
       val x =
         measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp)).size.width + 4f
@@ -215,8 +168,7 @@ class CanvasTextMeasureReadBackTest {
   }
 
   /** A measurement whose own font size is another measurement: each is made at its own size. */
-  @Test
-  fun aMeasurementOfAMeasurement() {
+  test("a measurement of a measurement") {
     val bytes = capture { measurer ->
       val inner = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       val outer =
@@ -234,8 +186,7 @@ class CanvasTextMeasureReadBackTest {
   }
 
   /** In a loop's body the measurement is made, and the paint sent again, on every pass. */
-  @Test
-  fun aMeasurementInALoopBody() {
+  test("a measurement in a loop body") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       drawText("a".rs, 0f.rf, 20f.rf, text(12f))
@@ -254,8 +205,7 @@ class CanvasTextMeasureReadBackTest {
   }
 
   /** In a pattern's body: each call measures and draws at its own sizes, whatever precedes it. */
-  @Test
-  fun aMeasurementInAPatternBody() {
+  test("a measurement in a pattern body") {
     val bytes = capture { measurer ->
       val measured = measurer.measureSingleLine("HH".rs, RemoteTextStyle(fontSize = 20.rsp))
       val label = remoteCanvas.definePattern {
@@ -276,8 +226,7 @@ class CanvasTextMeasureReadBackTest {
    * no place where it is written: nothing is sent again there, and each canvas starts with a whole
    * paint of its own.
    */
-  @Test
-  fun aMeasurementReadByALayoutModifier() {
+  test("a measurement read by a layout modifier") {
     val bytes = runBlocking {
       val display = RemoteCreationDisplayInfo(200, 100, 160)
       val writer =
@@ -303,3 +252,41 @@ class CanvasTextMeasureReadBackTest {
     assertEquals(listOf("paint", "measure", "paint", "text", "paint", "text"), order(bytes))
   }
 }
+
+private fun text(size: Float) = RemotePaint {
+  color = RemoteColor(Color.Black)
+  textSize = size.rf
+}
+
+private fun capture(onDraw: RemoteDrawScope.(RemoteTextMeasurer) -> Unit): ByteArray = runBlocking {
+  val display = RemoteCreationDisplayInfo(200, 100, 160)
+  val writer =
+    RemoteDocumentWriter(
+      display.width,
+      display.height,
+      display.densityBehavior.wireValue,
+      profiles = ProfileAndroidx or ProfileExperimental,
+    )
+  captureCommonRemoteDocumentInto(writer, display) {
+    val measurer = rememberRemoteTextMeasurer()
+    RemoteCanvas(RemoteModifier.fillMaxSize()) { onDraw(measurer) }
+  }
+  writer.encodeToByteArray()
+}
+
+/** The text size AndroidX had set at each measurement and each text it drew, in order. */
+private fun sizes(bytes: ByteArray): List<String> =
+  androidxPaints(bytes, 200, 100)
+    .filter { it.name == "textBounds" || it.name == "textRun" }
+    .map { "${it.name}@${it.textSize.toInt()}" }
+
+/** The paints, measurements and texts of the document, in the order written. */
+private fun order(bytes: ByteArray): List<String> =
+  androidxOperations(bytes).flattened().mapNotNull {
+    when (it) {
+      is PaintData -> "paint"
+      is TextAttribute -> "measure"
+      is DrawText -> "text"
+      else -> null
+    }
+  }

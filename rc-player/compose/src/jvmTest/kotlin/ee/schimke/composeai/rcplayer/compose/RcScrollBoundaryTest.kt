@@ -3,14 +3,12 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlinx.coroutines.test.runTest
 
-class RcScrollBoundaryTest {
-  @Test
-  fun onlyTheScrollableAxisKeepsRemainderAndFling() = runTest {
+val RcScrollBoundaryTest by testSuite {
+  test("only the scrollable axis keeps remainder and fling") {
     val vertical = RcScrollBoundaryConnection(RcScrollModifier.VERTICAL) { true }
     val horizontal = RcScrollBoundaryConnection(RcScrollModifier.HORIZONTAL) { true }
     val available = Offset(7f, 11f)
@@ -26,8 +24,7 @@ class RcScrollBoundaryTest {
     assertEquals(Velocity(7f, 0f), horizontal.onPostFling(Velocity.Zero, Velocity(7f, 11f)))
   }
 
-  @Test
-  fun contentThatFitsPassesScrollToTheHost() = runTest {
+  test("content that fits passes scroll to the host") {
     val connection = RcScrollBoundaryConnection(RcScrollModifier.VERTICAL) { false }
     assertEquals(
       Offset.Zero,

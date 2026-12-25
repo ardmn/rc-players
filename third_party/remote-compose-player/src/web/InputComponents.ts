@@ -129,6 +129,8 @@ export class WebInputComponents {
         defaults.set(key, component.text(Input.VALUE));
         const context = pc.getCanvas();
         const matrix = context.getTransform();
+        // The controls are sized in CSS pixels, the document in density pixels.
+        const density = pc.getContext()?.getDensity() || 1;
         let polygon = [{x:0,y:0},{x:w,y:0},{x:w,y:h},{x:0,y:h}].map(p => mapInputPoint(matrix, p));
         const clip = pc.getInputClip();
         for (const rectangle of clip.rectangles) polygon = intersectInputClip(polygon, rectangle);
@@ -138,8 +140,9 @@ export class WebInputComponents {
             this.entries.get(identity)?.root.remove(); this.entries.delete(identity);
             // Arbitrary path clips/offscreen surfaces stay on the canvas, which applies their
             // exact clip. Never place an interactive overlay outside an unrepresentable region.
-            context.save(); context.font = '14px system-ui'; context.fillStyle = '#555';
-            context.fillText(`${component.text(Input.LABEL)} · Open in app to edit`, 4, 20, Math.max(1, w-8));
+            context.save(); context.scale(density, density);
+            context.font = '14px system-ui'; context.fillStyle = '#555';
+            context.fillText(`${component.text(Input.LABEL)} · Open in app to edit`, 4, 20, Math.max(1, w/density-8));
             context.restore();
             return true;
         }
@@ -248,17 +251,22 @@ export class WebInputComponents {
             if (entry.control.value !== value) entry.control.value = value;
             if (component.text(Input.VALUE) !== value) component.returnText(Input.VALUE_RETURN, value);
         } else entry.root.textContent = `${component.text(Input.LABEL)}: ${value} · ${component.integer(Input.ENABLED, 1) !== 1 ? "Unavailable" : "Open in app to edit"}`;
-        if (!plain || this.canvasExport) this.paintControl(context,component,config,value,writable,w,h);
+        if (!plain || this.canvasExport) {
+            context.save(); context.scale(density, density);
+            this.paintControl(context,component,config,value,writable,w/density,h/density);
+            context.restore();
+        }
         if (restoreFocus) entry.control?.focus();
         const m = matrix;
         entry.root.hidden = !polygon.length || context.globalAlpha <= 0;
         entry.root.style.opacity = String(context.globalAlpha);
         if (entry.root.hidden) entry.control?.blur();
-        entry.root.style.clipPath = polygon.length ? `polygon(${polygon.map(p => { const local = inverseInputPoint(m, p); return `${local.x}px ${local.y}px`; }).join(',')})` : 'inset(100%)';
+        entry.root.style.clipPath = polygon.length ? `polygon(${polygon.map(p => { const local = inverseInputPoint(m, p); return `${local.x/density}px ${local.y/density}px`; }).join(',')})` : 'inset(100%)';
         const sx = this.canvas.clientWidth / this.canvas.width, sy = this.canvas.clientHeight / this.canvas.height;
+        const scaleX = sx * density, scaleY = sy * density;
         entry.root.style.left = `${this.canvas.offsetLeft}px`; entry.root.style.top = `${this.canvas.offsetTop}px`;
-        entry.root.style.width = `${w}px`; entry.root.style.height = `${h}px`;
-        entry.root.style.transform = `matrix(${m.a*sx},${m.b*sy},${m.c*sx},${m.d*sy},${m.e*sx},${m.f*sy})`;
+        entry.root.style.width = `${w/density}px`; entry.root.style.height = `${h/density}px`;
+        entry.root.style.transform = `matrix(${m.a*scaleX},${m.b*scaleY},${m.c*scaleX},${m.d*scaleY},${m.e*sx},${m.f*sy})`;
         return true;
     }
 }

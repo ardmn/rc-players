@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.runtime.Composable
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
@@ -28,7 +29,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,20 +42,8 @@ import kotlinx.coroutines.runBlocking
  * it (`RemoteStateDomainTest`, `RemoteFontVariationTest`, `RemoteComponentTest`,
  * `RemoteColorTest`).
  */
-class CreationRefresh21a1a95e4Test {
-  private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArray = runBlocking {
-    captureCommonRemoteDocument(RemoteCreationDisplayInfo(360, 480, 160), content = content)
-  }
-
-  private fun operations(content: @Composable @RemoteComposable () -> Unit): List<RcOperation> =
-    RcDocumentCodec.decode(capture(content)).operations
-
-  // de4a9909e: custom RemoteValue.Domain namespaces.
-
-  private object HomeDomain : RemoteValue.Domain("HOME")
-
-  @Test
-  fun domainsNameAndPrefixTheirVariables() {
+val CreationRefresh21a1a95e4Test by testSuite {
+  test("domains name and prefix their variables") {
     val home = RemoteValue.Domain("HOME")
     assertEquals("USER", RemoteValue.Domain.User.toString())
     assertEquals("SYSTEM", RemoteValue.Domain.System.toString())
@@ -69,8 +57,7 @@ class CreationRefresh21a1a95e4Test {
     assertEquals("HOME:sun.elevation", home.prefixed("sun.elevation"))
   }
 
-  @Test
-  fun domainsAreEqualByNamespace() {
+  test("domains are equal by namespace") {
     val home = RemoteValue.Domain("HOME")
     assertEquals<RemoteValue.Domain>(RemoteValue.Domain.User, RemoteValue.Domain("USER"))
     assertEquals(RemoteValue.Domain.User.hashCode(), RemoteValue.Domain("USER").hashCode())
@@ -85,15 +72,13 @@ class CreationRefresh21a1a95e4Test {
     assertNotEquals<RemoteValue.Domain>(RemoteValue.Domain.None, home)
   }
 
-  @Test
-  fun aDomainNamespaceIsNeitherEmptyNorQualified() {
+  test("a domain namespace is neither empty nor qualified") {
     assertFailsWith<IllegalArgumentException> { RemoteValue.Domain("") }
     assertFailsWith<IllegalArgumentException> { RemoteValue.Domain("HOME:SUB") }
     assertFailsWith<IllegalArgumentException> { RemoteValue.Domain(":HOME") }
   }
 
-  @Test
-  fun namedStatesAcrossDomainsWriteDistinctQualifiedVariables() {
+  test("named states across domains write distinct qualified variables") {
     val names = operations {
       val card = RemoteFloat.createNamedRemoteFloat("temperature", 21.5f)
       val home = RemoteFloat.createNamedRemoteFloat("temperature", 14f, RemoteValue.Domain("HOME"))
@@ -111,9 +96,7 @@ class CreationRefresh21a1a95e4Test {
   }
 
   // 6979e8551: RemoteFontVariation.weight / width / slant.
-
-  @Test
-  fun fontVariationFactoriesNameTheirAxes() {
+  test("font variation factories name their axes") {
     assertEquals(RemoteFontVariation.Setting("wght", 500f.rf), RemoteFontVariation.weight(500.rf))
     assertEquals(RemoteFontVariation.Setting("wdth", 80f.rf), RemoteFontVariation.width(80f.rf))
     assertEquals(
@@ -131,9 +114,7 @@ class CreationRefresh21a1a95e4Test {
   }
 
   // 02bc68077: RemoteComponent.positionInParent / positionInRoot.
-
-  @Test
-  fun aComponentsPositionsAreItsOwnComponentValues() {
+  test("a components positions are its own component values") {
     val operations = operations {
       RemoteBox(RemoteModifier.size(40.rdp)) {
         val component = remoteComponent()
@@ -164,9 +145,7 @@ class CreationRefresh21a1a95e4Test {
   }
 
   // af1bac731: named colours and dps default to a Remote* value, constant or not.
-
-  @Test
-  fun aNamedColorWithAConstantDefaultIsANamedConstant() {
+  test("a named color with a constant default is a named constant") {
     val operations = operations {
       val fill = rememberNamedRemoteColor("theme.surface", RemoteColor(0xFF1C1B1F.toInt()))
       RemoteBox(RemoteModifier.size(40.rdp).background(fill)) {}
@@ -180,8 +159,7 @@ class CreationRefresh21a1a95e4Test {
     )
   }
 
-  @Test
-  fun aNamedColorWithADynamicDefaultNamesAnExpressionOfIt() {
+  test("a named color with a dynamic default names an expression of it") {
     val operations = operations {
       val red = RemoteFloat.createNamedRemoteFloat("red", 0.2f)
       val fill =
@@ -200,8 +178,7 @@ class CreationRefresh21a1a95e4Test {
     assertTrue(operations.filterIsInstance<RcColorExpression>().any { it.outId == alias.first })
   }
 
-  @Test
-  fun aNamedDpTakesARemoteDpDefault() {
+  test("a named dp takes a remote dp default") {
     val named = operations {
       val inset = rememberNamedRemoteDp("inset", 8.rdp)
       RemoteBox(RemoteModifier.size(40.rdp).padding(inset)) {}
@@ -213,9 +190,7 @@ class CreationRefresh21a1a95e4Test {
   }
 
   // af1bac731: the graphics layer scope holds Remote* types and writes what the arguments do.
-
-  @Test
-  fun theGraphicsLayerScopeWritesWhatTheArgumentsDo() {
+  test("the graphics layer scope writes what the arguments do") {
     val scoped = capture {
       RemoteBox(
         RemoteModifier.size(40.rdp).graphicsLayer {
@@ -238,3 +213,14 @@ class CreationRefresh21a1a95e4Test {
     assertContentEquals(arguments, scoped)
   }
 }
+
+// de4a9909e: custom RemoteValue.Domain namespaces.
+
+private object HomeDomain : RemoteValue.Domain("HOME")
+
+private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArray = runBlocking {
+  captureCommonRemoteDocument(RemoteCreationDisplayInfo(360, 480, 160), content = content)
+}
+
+private fun operations(content: @Composable @RemoteComposable () -> Unit): List<RcOperation> =
+  RcDocumentCodec.decode(capture(content)).operations

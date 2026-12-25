@@ -12,12 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.aot.sample.custom.direct.CustomComponentRc as DirectCustom
 import ee.schimke.composeai.rcplayer.aot.sample.custom.player.CustomComponentRc as PlayerCustom
 import ee.schimke.composeai.rcplayer.aot.sample.custom.player.CustomComponentRcDocument
 import ee.schimke.composeai.rcplayer.compose.RcCustomComponentRegistry
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
@@ -25,12 +25,8 @@ import kotlin.test.assertTrue
  * player and through the direct Compose output alike: the properties each mode hands the renderer
  * and the remote children it places are the same.
  */
-class RcAotCustomComponentTest {
-  private val width = CustomComponentRcDocument.WIDTH
-  private val height = CustomComponentRcDocument.HEIGHT
-
-  @Test
-  fun bothModesDrawTheSameHostRenderer() {
+val RcAotCustomComponentTest by testSuite {
+  test("both modes draw the same host renderer") {
     val player =
       RcAotCompare.render(width, height) {
         PlayerCustom(
@@ -79,34 +75,39 @@ class RcAotCustomComponentTest {
     val differing = RcAotCompare.differing(player, direct)
     assertTrue(differing < 1.0, "the modes draw the same renderer differently: $differing%")
   }
+}
 
-  @Composable
-  private fun Card(
-    title: String,
-    value: Float,
-    color: Int,
-    count: Int,
-    modifier: Modifier,
-    children: @Composable () -> Unit,
-  ) {
-    Column(modifier.background(Color(color))) {
-      Row {
-        BasicText("$title $count")
-        Box(Modifier.fillMaxWidth(value).height(6.dp).background(Color.White))
-      }
-      children()
+private const val TITLE = 1
+
+private const val VALUE = 2
+
+private const val COLOR = 3
+
+private const val COUNT = 4
+
+private val width = CustomComponentRcDocument.WIDTH
+
+private val height = CustomComponentRcDocument.HEIGHT
+
+@Composable
+private fun Card(
+  title: String,
+  value: Float,
+  color: Int,
+  count: Int,
+  modifier: Modifier,
+  children: @Composable () -> Unit,
+) {
+  Column(modifier.background(Color(color))) {
+    Row {
+      BasicText("$title $count")
+      Box(Modifier.fillMaxWidth(value).height(6.dp).background(Color.White))
     }
+    children()
   }
+}
 
-  @Composable
-  private fun Badge(text: String, modifier: Modifier) {
-    BasicText(text, modifier.background(Color.Yellow))
-  }
-
-  private companion object {
-    const val TITLE = 1
-    const val VALUE = 2
-    const val COLOR = 3
-    const val COUNT = 4
-  }
+@Composable
+private fun Badge(text: String, modifier: Modifier) {
+  BasicText(text, modifier.background(Color.Yellow))
 }

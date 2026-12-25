@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -16,40 +17,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty.FloatValue
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty.IntArrayValue
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty.IntValue
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class RcCoreTextConversionTest {
-  private fun androidx(vararg operations: RcOperation) =
-    RcDocument(
-      RcHeader(
-        RcVersion(1, 2, 0),
-        properties =
-          listOf(
-            RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
-            RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
-            RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(RcProfiles.ANDROIDX)),
-          ),
-      ),
-      operations.toList(),
-    )
-
-  /** A `CoreText` component as AndroidX writes one: the text, its content wrapper, two ends. */
-  private fun text(vararg properties: ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty) =
-    arrayOf(
-      RcCoreText(42, listOf(IntValue(1, 7), *properties)),
-      RcLayoutContent(-7),
-      END,
-      END,
-    )
-
-  private fun f(value: Float) = RcFloatWord.literal(value)
-
-  private fun RcDocument.layout() = operations.filterIsInstance<RcTextLayout>().single()
-
-  @Test
-  fun aCoreTextTheOlderLayoutCanSayIsConvertedFieldForField() {
+val RcCoreTextConversionTest by testSuite {
+  test("a core text the older layout can say is converted field for field") {
     val adaptation =
       androidx(
           *text(
@@ -85,16 +57,14 @@ class RcCoreTextConversionTest {
     )
   }
 
-  @Test
-  fun aThemeColourBecomesTheDynamicColourFlag() {
+  test("a theme colour becomes the dynamic colour flag") {
     val layout = androidx(*text(IntValue(4, 65))).adaptTo(WearWithoutCoreText).document.layout()
     assertEquals(65, layout.color)
     assertEquals(RcTextLayout.FLAG_DYNAMIC_COLOR, layout.flags)
     assertEquals(1, layout.textAlign)
   }
 
-  @Test
-  fun aStyleChainIsAppliedAndItsStylesDroppedWhereTheTargetHasNone() {
+  test("a style chain is applied and its styles dropped where the target has none") {
     val base = RcTextStyle(listOf(IntValue(1, 5), FloatValue(5, f(40f))))
     val bold = RcTextStyle(listOf(IntValue(1, 6), IntValue(24, 5), FloatValue(7, f(700f))))
     val adapted = androidx(base, bold, *text(IntValue(24, 6))).adaptTo(WearWithoutCoreText)
@@ -104,8 +74,7 @@ class RcCoreTextConversionTest {
     assertEquals(f(40f) to f(700f), adapted.document.layout().let { it.fontSize to it.fontWeight })
   }
 
-  @Test
-  fun typographicRefinementsConvertOnlyWhenApproximationIsAskedFor() {
+  test("typographic refinements convert only when approximation is asked for") {
     val document =
       androidx(
         *text(
@@ -135,16 +104,14 @@ class RcCoreTextConversionTest {
     )
   }
 
-  @Test
-  fun decorationAlwaysBlocksAConversion() {
+  test("decoration always blocks a conversion") {
     val adapted =
       androidx(*text(BooleanValue(18, true))).adaptTo(WearWithoutCoreText, approximateText = true)
     assertTrue(adapted.document.operations.any { it is RcCoreText })
     assertEquals(false, adapted.isPlayable)
   }
 
-  @Test
-  fun aTextThePlayersWouldStyleDifferentlyIsLeftAlone() {
+  test("a text the players would style differently is left alone") {
     // AndroidX lets the style's 40 win over an explicit default; the CMP player keeps the 36.
     val style = RcTextStyle(listOf(IntValue(1, 5), FloatValue(5, f(40f))))
     val adapted =
@@ -152,8 +119,7 @@ class RcCoreTextConversionTest {
     assertTrue(adapted.document.operations.any { it is RcCoreText })
   }
 
-  @Test
-  fun aStyleWhoseParentIsDeclaredLaterIsNotConverted() {
+  test("a style whose parent is declared later is not converted") {
     // The player applies the child before it has loaded the parent, so it never inherits it.
     val child = RcTextStyle(listOf(IntValue(1, 6), IntValue(24, 5)))
     val parent = RcTextStyle(listOf(IntValue(1, 5), FloatValue(5, f(40f))))
@@ -161,3 +127,30 @@ class RcCoreTextConversionTest {
     assertTrue(adapted.document.operations.any { it is RcCoreText })
   }
 }
+
+private fun androidx(vararg operations: RcOperation) =
+  RcDocument(
+    RcHeader(
+      RcVersion(1, 2, 0),
+      properties =
+        listOf(
+          RcHeaderProperty(RcHeader.DOC_WIDTH, RcHeaderValue.IntValue(200)),
+          RcHeaderProperty(RcHeader.DOC_HEIGHT, RcHeaderValue.IntValue(100)),
+          RcHeaderProperty(DOC_PROFILES, RcHeaderValue.IntValue(RcProfiles.ANDROIDX)),
+        ),
+    ),
+    operations.toList(),
+  )
+
+/** A `CoreText` component as AndroidX writes one: the text, its content wrapper, two ends. */
+private fun text(vararg properties: ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty) =
+  arrayOf(
+    RcCoreText(42, listOf(IntValue(1, 7), *properties)),
+    RcLayoutContent(-7),
+    END,
+    END,
+  )
+
+private fun f(value: Float) = RcFloatWord.literal(value)
+
+private fun RcDocument.layout() = operations.filterIsInstance<RcTextLayout>().single()

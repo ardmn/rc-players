@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.editstream
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Changeset
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Display
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Document
@@ -13,7 +14,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,55 +25,8 @@ import kotlin.test.assertTrue
  * `.rcrec` (docs/design/RC_STREAM_RECORDING.md): documents' streams recorded, read back and sought,
  * one alone and several that open and end at different times.
  */
-class RcStreamRecordingTest {
-  private fun screen(rows: Int, clock: String): ByteArray {
-    val operations = ArrayList<RcOperation>()
-    var id = 42
-    fun label(text: String, y: Float) {
-      operations += RcTextData(id, text)
-      operations +=
-        RcDrawText(
-          id,
-          0,
-          text.length,
-          0,
-          text.length,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(y),
-          false,
-        )
-      id++
-    }
-    for (row in 0 until rows) label("Row $row", 10f * row)
-    label(clock, 500f)
-    return RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 1, 0)), operations))
-  }
-
-  /** 70 versions a tenth of a second apart, with an image, a rotation, a tap and a marker. */
-  private fun record(finish: Boolean = true): Pair<ByteArray, List<Pair<Long, ByteArray>>> {
-    val out = ArrayList<Byte>()
-    val recorder =
-      RcStreamRecorder(
-        sink = { out.addAll(it.toList()) },
-        meta = mapOf(RcStreamRecordingFormat.META_TITLE to "Clock", "device" to "phone"),
-      )
-    recorder.asset(0, "https://example.test/a.png", "image/png", byteArrayOf(1, 2, 3))
-    val track = recorder.track(0, mapOf(RcStreamRecordingFormat.META_TITLE to "Screen"))
-    val versions = ArrayList<Pair<Long, ByteArray>>()
-    for (i in 0 until 70) {
-      val micros = i * 100_000L
-      val document = screen(rows = 1 + i % 5, clock = "10:${(i % 60).toString().padStart(2, '0')}")
-      if (track.version(micros, document)) versions += micros to document
-      if (i == 10) track.display(micros + 1, Display(915, 412, 2.625f, 1f, false, "en-US"))
-      if (i == 20) track.event(micros + 1, Event(RcStreamEvent.HostAction(7)))
-      if (i == 40) recorder.marker(micros + 1, "halfway")
-    }
-    if (finish) recorder.finish(7_000_000)
-    return out.toByteArray() to versions
-  }
-
-  @Test
-  fun aRecordingReadsBackItsVersionsAtTheirTimes() {
+val RcStreamRecordingTest by testSuite {
+  test("a recording reads back its versions at their times") {
     val (file, versions) = record()
     val recording = RcStreamRecording.read(file)
     assertTrue(recording.complete)
@@ -109,8 +62,7 @@ class RcStreamRecordingTest {
     assertTrue(track.messages.any { it.value == Event(RcStreamEvent.HostAction(7)) })
   }
 
-  @Test
-  fun theIndexNamesEachKeyframe() {
+  test("the index names each keyframe") {
     val (file, _) = record()
     val recording = RcStreamRecording.read(file)
     val trailer = RcStreamRecordingFormat.TRAILER_MAGIC
@@ -127,26 +79,12 @@ class RcStreamRecordingTest {
     assertEquals(recording.keyframes, index(file))
   }
 
-  /** The keyframes the trailer's index lists. */
-  private fun index(file: ByteArray): List<RcStreamRecording.Keyframe> {
-    val trailer = RcStreamRecordingFormat.TRAILER_MAGIC
-    val at = RcStreamReader(file, file.size - trailer.size - 8).u64()
-    val r = RcStreamReader(file, at.toInt())
-    r.varint()
-    assertEquals(RcStreamRecordingFormat.RECORDING_TRACK.toLong(), r.varint())
-    val p = RcStreamReader(r.bytes(), 1)
-    return List(p.varint().toInt()) {
-      RcStreamRecording.Keyframe(p.varint().toInt(), p.varint(), p.varint(), p.u64())
-    }
-  }
-
   /**
    * Three documents on one timeline: a screen for the whole recording, a dialog that opens late and
    * ends early, and a toast that opens after the dialog has gone and is never ended. Each changes
    * on its own, their versions interleave, and each reads back at its own times.
    */
-  @Test
-  fun documentsThatOpenLateAndEndEarlyReadBackEachAtItsTimes() {
+  test("documents that open late and end early read back each at its times") {
     val out = ArrayList<Byte>()
     val recorder = RcStreamRecorder(sink = { out.addAll(it.toList()) })
     val main = recorder.track(0, mapOf(RcStreamRecordingFormat.META_TITLE to "Screen"))
@@ -214,8 +152,7 @@ class RcStreamRecordingTest {
     assertEquals(recording.keyframes, index(out.toByteArray()))
   }
 
-  @Test
-  fun aRecordingCutShortPlaysToItsLastWholeRecord() {
+  test("a recording cut short plays to its last whole record") {
     val (file, versions) = record(finish = false)
     val cut = file.copyOf(file.size - 3)
     val recording = RcStreamRecording.read(cut)
@@ -226,8 +163,7 @@ class RcStreamRecordingTest {
   }
 
   /** A file whose trailer is missing or cut is not complete, and plays all the same. */
-  @Test
-  fun aRecordingWithoutItsWholeTrailerIsNotComplete() {
+  test("a recording without its whole trailer is not complete") {
     val (file, versions) = record()
     val trailer = 8 + RcStreamRecordingFormat.TRAILER_MAGIC.size
     for (cut in listOf(trailer, trailer - 1, 1)) {
@@ -239,8 +175,7 @@ class RcStreamRecordingTest {
   }
 
   /** A version whose bytes are not the ones its hash names is refused, not skipped. */
-  @Test
-  fun aDamagedVersionIsRefused() {
+  test("a damaged version is refused") {
     val (file, versions) = record()
     val recording = RcStreamRecording.read(file)
     val keyframe = recording.keyframes.first()
@@ -259,8 +194,7 @@ class RcStreamRecordingTest {
   }
 
   /** A record cut off in its payload adds nothing, its time included. */
-  @Test
-  fun aCutRecordAddsNoTime() {
+  test("a cut record adds no time") {
     val (file, versions) = record(finish = false)
     val recording = RcStreamRecording.read(file.copyOf(file.size - 3))
     assertEquals(versions[versions.size - 2].first, recording.durationMicros)
@@ -271,8 +205,7 @@ class RcStreamRecordingTest {
    * and up kept), a scroll, keys and text (withheld unless kept), and a back press that went to no
    * document. It changes nothing a player shows.
    */
-  @Test
-  fun inputIsRecordedBesideTheVersionsAndTypedTextIsWithheld() {
+  test("input is recorded beside the versions and typed text is withheld") {
     fun record(keepText: Boolean): Pair<RcStreamRecording, List<Boolean>> {
       val out = ArrayList<Byte>()
       val recorder = RcStreamRecorder(sink = { out.addAll(it.toList()) }, keepText = keepText)
@@ -353,10 +286,68 @@ class RcStreamRecordingTest {
     )
   }
 
-  @Test
-  fun anotherFileIsRefused() {
+  test("another file is refused") {
     assertFailsWith<IllegalArgumentException> {
       RcStreamRecording.read("RCSSnope".encodeToByteArray())
     }
+  }
+}
+
+private fun screen(rows: Int, clock: String): ByteArray {
+  val operations = ArrayList<RcOperation>()
+  var id = 42
+  fun label(text: String, y: Float) {
+    operations += RcTextData(id, text)
+    operations +=
+      RcDrawText(
+        id,
+        0,
+        text.length,
+        0,
+        text.length,
+        RcFloatWord.literal(0f),
+        RcFloatWord.literal(y),
+        false,
+      )
+    id++
+  }
+  for (row in 0 until rows) label("Row $row", 10f * row)
+  label(clock, 500f)
+  return RcDocumentCodec.encode(RcDocument(RcHeader(RcVersion(1, 1, 0)), operations))
+}
+
+/** 70 versions a tenth of a second apart, with an image, a rotation, a tap and a marker. */
+private fun record(finish: Boolean = true): Pair<ByteArray, List<Pair<Long, ByteArray>>> {
+  val out = ArrayList<Byte>()
+  val recorder =
+    RcStreamRecorder(
+      sink = { out.addAll(it.toList()) },
+      meta = mapOf(RcStreamRecordingFormat.META_TITLE to "Clock", "device" to "phone"),
+    )
+  recorder.asset(0, "https://example.test/a.png", "image/png", byteArrayOf(1, 2, 3))
+  val track = recorder.track(0, mapOf(RcStreamRecordingFormat.META_TITLE to "Screen"))
+  val versions = ArrayList<Pair<Long, ByteArray>>()
+  for (i in 0 until 70) {
+    val micros = i * 100_000L
+    val document = screen(rows = 1 + i % 5, clock = "10:${(i % 60).toString().padStart(2, '0')}")
+    if (track.version(micros, document)) versions += micros to document
+    if (i == 10) track.display(micros + 1, Display(915, 412, 2.625f, 1f, false, "en-US"))
+    if (i == 20) track.event(micros + 1, Event(RcStreamEvent.HostAction(7)))
+    if (i == 40) recorder.marker(micros + 1, "halfway")
+  }
+  if (finish) recorder.finish(7_000_000)
+  return out.toByteArray() to versions
+}
+
+/** The keyframes the trailer's index lists. */
+private fun index(file: ByteArray): List<RcStreamRecording.Keyframe> {
+  val trailer = RcStreamRecordingFormat.TRAILER_MAGIC
+  val at = RcStreamReader(file, file.size - trailer.size - 8).u64()
+  val r = RcStreamReader(file, at.toInt())
+  r.varint()
+  assertEquals(RcStreamRecordingFormat.RECORDING_TRACK.toLong(), r.varint())
+  val p = RcStreamReader(r.bytes(), 1)
+  return List(p.varint().toInt()) {
+    RcStreamRecording.Keyframe(p.varint().toInt(), p.varint(), p.varint(), p.u64())
   }
 }

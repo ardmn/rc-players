@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -15,7 +16,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -33,10 +33,8 @@ import org.jetbrains.skia.Bitmap
  * The face is the repo's vendored Roboto Flex (the wasm catalog's own default), used here as raw
  * bytes exactly as the browser lane's host manifest supplies it.
  */
-class RcFontAxisRenderTest {
-
-  @Test
-  fun `a wdth axis changes the drawn face rather than being dropped`() {
+val RcFontAxisRenderTest by testSuite {
+  test("a wdth axis changes the drawn face rather than being dropped") {
     val face = robotoFlex()
     // Vendored in this repository, so its absence is a broken checkout rather than an
     // environment this test may skip in — see the note on VARIABLE_FACE_PATH.
@@ -54,64 +52,63 @@ class RcFontAxisRenderTest {
         "(narrow=$narrow, wide=$wide)",
     )
   }
+}
 
-  /**
-   * One text run naming `google:Roboto Flex` at [wdth], shaped the way a captured `RemoteText`
-   * carries it: family as a text id (property 8), axis tags as text ids (property 20), axis values
-   * as floats (property 21).
-   */
-  private fun document(wdth: Float): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      listOf(
-        RcRootLayout(-2),
-        RcBoxLayout(-3, -1, 2, 2),
-        RcLayoutContent(-4),
-        RcTextData(42, "HHHHHHHH"),
-        RcTextData(43, "google:Roboto Flex"),
-        RcTextData(44, "wdth"),
-        RcCoreText(
-          textId = 42,
-          properties =
-            listOf(
-              RcTextStyleProperty.IntValue(3, 0xff000000.toInt()),
-              RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(40f)),
-              RcTextStyleProperty.IntValue(8, 43),
-              RcTextStyleProperty.IntArrayValue(20, listOf(44)),
-              RcTextStyleProperty.FloatArrayValue(21, listOf(RcFloatWord.literal(wdth))),
-            ),
-        ),
-        RcLayoutContent(-5),
-      ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
-    )
+private const val WIDTH = 600
 
-  /** Columns containing any ink — the run's set width, which is what an axis instance changes. */
-  private fun inkWidth(document: RcDocument, fonts: Map<String, RcFontFaces>): Int {
-    val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        RcComposePlayer(document, typefaces = RcBundledTypefaceLoader(fonts))
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-      check(scene.render(0L).readPixels(bitmap))
-      return (0 until WIDTH).count { x -> (0 until HEIGHT).any { y -> bitmap.getColor(x, y) != 0 } }
-    } finally {
-      scene.close()
+private const val HEIGHT = 80
+
+/**
+ * The wasm catalog's vendored variable face, read from the repo rather than copied: the browser
+ * lane serves this exact file, so the test exercises the same bytes the lane does. Relative to this
+ * module's directory, which is a Gradle `Test` task's working directory.
+ */
+private const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"
+
+/**
+ * One text run naming `google:Roboto Flex` at [wdth], shaped the way a captured `RemoteText`
+ * carries it: family as a text id (property 8), axis tags as text ids (property 20), axis values as
+ * floats (property 21).
+ */
+private fun document(wdth: Float): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    listOf(
+      RcRootLayout(-2),
+      RcBoxLayout(-3, -1, 2, 2),
+      RcLayoutContent(-4),
+      RcTextData(42, "HHHHHHHH"),
+      RcTextData(43, "google:Roboto Flex"),
+      RcTextData(44, "wdth"),
+      RcCoreText(
+        textId = 42,
+        properties =
+          listOf(
+            RcTextStyleProperty.IntValue(3, 0xff000000.toInt()),
+            RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(40f)),
+            RcTextStyleProperty.IntValue(8, 43),
+            RcTextStyleProperty.IntArrayValue(20, listOf(44)),
+            RcTextStyleProperty.FloatArrayValue(21, listOf(RcFloatWord.literal(wdth))),
+          ),
+      ),
+      RcLayoutContent(-5),
+    ) + List(5) { RcNoArg(RcOpcodes.CONTAINER_END) },
+  )
+
+/** Columns containing any ink — the run's set width, which is what an axis instance changes. */
+private fun inkWidth(document: RcDocument, fonts: Map<String, RcFontFaces>): Int {
+  val scene =
+    ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
+      RcComposePlayer(document, typefaces = RcBundledTypefaceLoader(fonts))
     }
-  }
-
-  private fun robotoFlex(): ByteArray? =
-    File(VARIABLE_FACE_PATH).takeIf { it.isFile }?.readBytes()?.takeIf { it.isNotEmpty() }
-
-  private companion object {
-    const val WIDTH = 600
-    const val HEIGHT = 80
-
-    /**
-     * The wasm catalog's vendored variable face, read from the repo rather than copied: the browser
-     * lane serves this exact file, so the test exercises the same bytes the lane does. Relative to
-     * this module's directory, which is a Gradle `Test` task's working directory.
-     */
-    const val VARIABLE_FACE_PATH = "../../rc-player/wasm/dist-assets/fonts/RobotoFlex.ttf"
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+    check(scene.render(0L).readPixels(bitmap))
+    return (0 until WIDTH).count { x -> (0 until HEIGHT).any { y -> bitmap.getColor(x, y) != 0 } }
+  } finally {
+    scene.close()
   }
 }
+
+private fun robotoFlex(): ByteArray? =
+  File(VARIABLE_FACE_PATH).takeIf { it.isFile }?.readBytes()?.takeIf { it.isNotEmpty() }

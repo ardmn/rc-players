@@ -1,10 +1,10 @@
 package ee.schimke.composeai.rcplayer.protocol
 
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.*
 
-class RcInputDocumentTest {
-  @Test
-  fun formUsesTypedChannelsAndSurvivesWireRoundTrip() {
+val RcInputDocumentTest by testSuite {
+  test("form uses typed channels and survives wire round trip") {
     val document =
       rcInputDocument(
         listOf(
@@ -40,8 +40,21 @@ class RcInputDocumentTest {
     }
   }
 
-  @Test
-  fun duplicateKeysAndEmbeddedChoiceNewlinesAreRejected() {
+  test("field heights are in dp") {
+    val document =
+      rcInputDocument(
+        listOf(
+          RcInputField("room", "Room"),
+          RcInputField("message", "Message", multiline = true, submit = "send"),
+        ),
+      )
+    assertEquals(
+      listOf(80f, 136f).map { RcHeightModifier(RcDimensionType.EXACT_DP, RcFloatWord.literal(it)) },
+      document.operations.filterIsInstance<RcHeightModifier>().drop(1),
+    )
+  }
+
+  test("duplicate keys and embedded choice newlines are rejected") {
     assertFailsWith<IllegalArgumentException> {
       rcInputDocument(listOf(RcInputField("same", "A"), RcInputField("same", "B")))
     }

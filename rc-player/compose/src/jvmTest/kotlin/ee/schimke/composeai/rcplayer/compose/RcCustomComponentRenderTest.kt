@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.clickable
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCustomProperty
@@ -26,12 +29,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 
-class RcCustomComponentRenderTest {
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun hostCanRenderRemoteChildrenAndReadAnUnregisteredSlot() =
+val RcCustomComponentRenderTest by testSuite {
+  test("host can render remote children and read an unregistered slot") {
     runSkikoComposeUiTest(size = Size(200f, 40f), density = Density(1f)) {
       val registry =
         RcCustomComponentRegistry(
@@ -73,10 +73,9 @@ class RcCustomComponentRenderTest {
       waitForIdle()
       onNodeWithText("Remote child").assertExists()
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun hostComponentReadsLivePropertiesAndWritesReturnChannels() =
+  test("host component reads live properties and writes return channels") {
     runSkikoComposeUiTest(size = Size(80f, 20f), density = Density(1f)) {
       val registry =
         RcCustomComponentRegistry(
@@ -95,10 +94,9 @@ class RcCustomComponentRenderTest {
       waitForIdle()
       onNodeWithText("Count:7.0").assertExists()
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun hostComponentResolvesIdBackedIntegerAndColourProperties() =
+  test("host component resolves id backed integer and colour properties") {
     runSkikoComposeUiTest(size = Size(200f, 20f), density = Density(1f)) {
       // Both properties carry an *id* rather than a value, so what the component reads is whatever
       // the document holds under it — the case a theme or a host override goes through.
@@ -144,45 +142,50 @@ class RcCustomComponentRenderTest {
       waitForIdle()
       onNodeWithText("42/ff1a73e8").assertExists()
     }
+  }
+}
 
-  private fun document(): RcDocument {
-    val reference = RcFloatWord(0x7fc00000 or VALUE_ID)
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 20, modern = false),
-      listOf(
-        RcFloatConstant(VALUE_ID, RcFloatWord.literal(1f)),
-        RcTextData(CONFIG_ID, "slot:counter"),
-        RcTextData(LABEL_ID, "Count"),
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcCustomLayout(
-          componentId = 3,
-          animationId = 30,
-          configId = CONFIG_ID,
-          properties =
-            listOf(
-              RcCustomProperty.float(VALUE, reference),
-              RcCustomProperty.floatReturn(RESULT, reference),
-              RcCustomProperty.string(LABEL, LABEL_ID),
-            ),
-        ),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(80f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        end,
-        end,
-        end,
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val COLOR_ID = 45
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val VALUE = 1
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val RESULT = 2
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val LABEL = 3
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val VALUE_ID = 30
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val CONFIG_ID = 40
+
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class) private const val LABEL_ID = 41
+
+private fun document(): RcDocument {
+  val reference = RcFloatWord(0x7fc00000 or VALUE_ID)
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 20, modern = false),
+    listOf(
+      RcFloatConstant(VALUE_ID, RcFloatWord.literal(1f)),
+      RcTextData(CONFIG_ID, "slot:counter"),
+      RcTextData(LABEL_ID, "Count"),
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcCustomLayout(
+        componentId = 3,
+        animationId = 30,
+        configId = CONFIG_ID,
+        properties =
+          listOf(
+            RcCustomProperty.float(VALUE, reference),
+            RcCustomProperty.floatReturn(RESULT, reference),
+            RcCustomProperty.string(LABEL, LABEL_ID),
+          ),
       ),
-    )
-  }
-
-  private companion object {
-    const val COLOR_ID = 45
-    const val VALUE = 1
-    const val RESULT = 2
-    const val LABEL = 3
-    const val VALUE_ID = 30
-    const val CONFIG_ID = 40
-    const val LABEL_ID = 41
-  }
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(80f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+      end,
+      end,
+      end,
+    ),
+  )
 }

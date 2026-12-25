@@ -34,6 +34,12 @@ extension NativeSwiftDocumentSession {
     return shown
   }
 
+  /// The texts of every node in the snapshot, parents before children, nodes that are gone
+  /// (not shown) included.
+  func allNodeTexts() throws -> [String] {
+    try flatten(snapshot().root).compactMap(\.text?.value)
+  }
+
   private func texts(in root: NativeSwiftNodeSnapshot, notUnder hidden: [Int]) -> [String] {
     func walk(_ node: NativeSwiftNodeSnapshot) -> [String] {
       if hidden.contains(node.visibility) { return [] }

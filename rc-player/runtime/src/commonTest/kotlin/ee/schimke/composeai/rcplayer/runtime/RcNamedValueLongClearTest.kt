@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -11,7 +12,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttributeType
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -25,27 +25,8 @@ import kotlin.test.assertNull
  * read as now too, the same rule, and the lookup reads 0; the native Swift player does the same
  * (`NativeSwiftNamedValueClearTests`).
  */
-class RcNamedValueLongClearTest {
-  private val attribute =
-    RcTimeAttribute(24, 1, RcTimeAttributeType.FromArgumentSeconds, listOf(13))
-  private val lookup = RcDataMapLookup(30, 20, 21)
-
-  private fun document(withConstant: Boolean) =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0)),
-      listOfNotNull(
-        RcLongConstant(1, 1_700_000_000_000L),
-        if (withConstant) RcLongConstant(13, 1_699_999_000_000L) else null,
-        RcNamedVariable(13, RcNamedVariable.LONG_TYPE, "USER:start"),
-        RcTextData(21, "k"),
-        RcIdMap(20, listOf(RcDataMapEntry("k", RcIdMap.TYPE_LONG, 13))),
-        attribute,
-        lookup,
-      ),
-    )
-
-  @Test
-  fun aLongWithAConstantClearsToTheConstantAndTheSeededHostValueIsNotRecorded() {
+val RcNamedValueLongClearTest by testSuite {
+  test("a long with a constant clears to the constant and the seeded host value is not recorded") {
     val state =
       RcPlayerState(document(true), namedValues = mapOf("start" to RcNamedValue.LongValue(5L)))
     assertEquals(5L, state.long(13))
@@ -53,8 +34,7 @@ class RcNamedValueLongClearTest {
     assertEquals(1_699_999_000_000L, state.long(13))
   }
 
-  @Test
-  fun aLongWithNoConstantSeededByTheHostClearsToNothing() {
+  test("a long with no constant seeded by the host clears to nothing") {
     val state =
       RcPlayerState(document(false), namedValues = mapOf("start" to RcNamedValue.LongValue(5L)))
     assertEquals(5L, state.long(13))
@@ -62,8 +42,7 @@ class RcNamedValueLongClearTest {
     assertNull(state.long(13))
   }
 
-  @Test
-  fun aLaterDocumentWithAConstantDoesNotChangeAnEarlierStatesClear() {
+  test("a later document with a constant does not change an earlier states clear") {
     val first = RcPlayerState(document(false))
     val second = RcPlayerState(document(true))
     first.setNamedValue("start", RcNamedValue.LongValue(5L))
@@ -75,8 +54,7 @@ class RcNamedValueLongClearTest {
   }
 
   /** A host long read as a `fromArgument` time attribute's argument, then cleared. */
-  @Test
-  fun aClearedArgumentLongWithNoConstantStillEvaluates() {
+  test("a cleared argument long with no constant still evaluates") {
     val state =
       RcPlayerState(
         document(false),
@@ -92,8 +70,7 @@ class RcNamedValueLongClearTest {
   }
 
   /** A host long read through a long data-map entry, then cleared: the lookup reads 0. */
-  @Test
-  fun aClearedDataMapLongWithNoConstantStillEvaluates() {
+  test("a cleared data map long with no constant still evaluates") {
     val state =
       RcPlayerState(document(false), namedValues = mapOf("start" to RcNamedValue.LongValue(7L)))
     state.applyDataOperation(lookup)
@@ -107,8 +84,7 @@ class RcNamedValueLongClearTest {
    * The interval is a `long` subtraction in AndroidX (`TimeAttribute.java:260`), which wraps:
    * Long.MAX_VALUE minus Long.MIN_VALUE is -1 ms. The native Swift player wraps the same way.
    */
-  @Test
-  fun anIntervalBetweenTheExtremeLongsWrapsAsAndroidXDoes() {
+  test("an interval between the extreme longs wraps as AndroidX does") {
     val hours = RcTimeAttribute(25, 1, RcTimeAttributeType.FromArgumentHours, listOf(13))
     val state =
       RcPlayerState(
@@ -131,8 +107,7 @@ class RcNamedValueLongClearTest {
    * `java.time` (year 292,278,994), on the JVM and on Kotlin/Native alike: the date library covers
    * every `long` of milliseconds, so `setLong(Long.MAX_VALUE)` does not throw on iOS.
    */
-  @Test
-  fun aYearReadFromTheLargestLongDoesNotThrow() {
+  test("a year read from the largest long does not throw") {
     val year = RcTimeAttribute(26, 13, RcTimeAttributeType.Year, emptyList())
     val state =
       RcPlayerState(
@@ -146,3 +121,21 @@ class RcNamedValueLongClearTest {
     assertEquals(292_278_994f, state.float(26))
   }
 }
+
+private val attribute = RcTimeAttribute(24, 1, RcTimeAttributeType.FromArgumentSeconds, listOf(13))
+
+private val lookup = RcDataMapLookup(30, 20, 21)
+
+private fun document(withConstant: Boolean) =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0)),
+    listOfNotNull(
+      RcLongConstant(1, 1_700_000_000_000L),
+      if (withConstant) RcLongConstant(13, 1_699_999_000_000L) else null,
+      RcNamedVariable(13, RcNamedVariable.LONG_TYPE, "USER:start"),
+      RcTextData(21, "k"),
+      RcIdMap(20, listOf(RcDataMapEntry("k", RcIdMap.TYPE_LONG, 13))),
+      attribute,
+      lookup,
+    ),
+  )

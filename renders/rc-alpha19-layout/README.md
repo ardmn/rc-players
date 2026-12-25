@@ -13,8 +13,8 @@ Regenerate the current-player images with:
 ```sh
 RC_LAYOUT_EVIDENCE_DIR=renders/rc-alpha19-layout \
   ./gradlew :rc-player-compose:jvmTest \
-  --tests '*writeDpPaddingEvidence' \
-  --tests '*writeGraphicsPivotEvidence'
+  --tests '*RcCapturedPixelsDensityTest*' \
+  --tests '*RcLayoutRenderTest*'
 ```
 
 The harness writes `dp-padding.png` and `graphics-pivot.png`; rename them with the relevant

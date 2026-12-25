@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -21,7 +22,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -30,10 +30,8 @@ import kotlin.test.assertEquals
  * offers. Hosts used to need a layout modifier measuring the player with unbounded constraints to
  * get this.
  */
-class RcRootWrapSizeTest {
-
-  @Test
-  fun aPlayerInABoundedColumnWrapsItsContent() {
+val RcRootWrapSizeTest by testSuite {
+  test("a player in a bounded column wraps its content") {
     var size = IntSize.Zero
     val scene =
       ImageComposeScene(width = 80, height = 100, density = Density(1f)) {
@@ -48,8 +46,7 @@ class RcRootWrapSizeTest {
     }
   }
 
-  @Test
-  fun aPlayerInABoundedRowWrapsItsContent() {
+  test("a player in a bounded row wraps its content") {
     var size = IntSize.Zero
     val scene =
       ImageComposeScene(width = 80, height = 100, density = Density(1f)) {
@@ -63,8 +60,7 @@ class RcRootWrapSizeTest {
     }
   }
 
-  @Test
-  fun aHostThatPinsOneDimensionGetsOnlyThatOneFilled() {
+  test("a host that pins one dimension gets only that one filled") {
     var size = IntSize.Zero
     val scene =
       ImageComposeScene(width = 80, height = 100, density = Density(1f)) {
@@ -83,8 +79,7 @@ class RcRootWrapSizeTest {
     }
   }
 
-  @Test
-  fun aHostThatPinsTheSizeStillGetsItFilled() {
+  test("a host that pins the size still gets it filled") {
     var size = IntSize.Zero
     val scene =
       ImageComposeScene(width = 80, height = 100, density = Density(1f)) {
@@ -97,21 +92,21 @@ class RcRootWrapSizeTest {
       scene.close()
     }
   }
-
-  private fun document(): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 100, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcBoxLayout(3, -1, 1, 4),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        RcLayoutContent(4),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-      ),
-    )
 }
+
+private fun document(): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 100, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcBoxLayout(3, -1, 1, 4),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+      RcLayoutContent(4),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+    ),
+  )

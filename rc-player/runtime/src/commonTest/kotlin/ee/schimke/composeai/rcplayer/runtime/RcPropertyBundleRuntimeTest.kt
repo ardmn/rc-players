@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -12,14 +13,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleLookup
 import ee.schimke.composeai.rcplayer.protocol.RcPropertyBundleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcPropertyKeys
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcPropertyBundleRuntimeTest {
-  @Test
-  fun lookupResolvesExplicitSelfAndContentEnclosingBundles() {
+val RcPropertyBundleRuntimeTest by testSuite {
+  test("lookup resolves explicit self and content enclosing bundles") {
     val document =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
@@ -90,8 +89,7 @@ class RcPropertyBundleRuntimeTest {
     assertEquals(11, state.integer(60))
   }
 
-  @Test
-  fun setComponentPropertyEnforcesMaxEntriesCap() {
+  test("set component property enforces max entries cap") {
     val document =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
@@ -110,8 +108,7 @@ class RcPropertyBundleRuntimeTest {
     assertEquals(123, state.componentProperty(10, 0))
   }
 
-  @Test
-  fun floatAnimationFallsBackToStandardOnMalformedOrUnknownEasing() {
+  test("float animation falls back to standard on malformed or unknown easing") {
     val standard = RcFloatAnimation(listOf(RcFloatWord.literal(1f), RcFloatWord(1)))
     standard.setInitial(0f)
     standard.setTarget(100f)
@@ -136,8 +133,7 @@ class RcPropertyBundleRuntimeTest {
     assertEquals(expected, unknownType.value(0.5f), 0.001f)
   }
 
-  @Test
-  fun themedPropertyBundleLookupRespectsRequestedTheme() {
+  test("themed property bundle lookup respects requested theme") {
     val document =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),
@@ -187,8 +183,7 @@ class RcPropertyBundleRuntimeTest {
     assertEquals(2, darkState.integer(50))
   }
 
-  @Test
-  fun setComponentPropertyPreservesFrameClock() {
+  test("set component property preserves frame clock") {
     val document =
       RcDocument(
         header = RcHeader(RcVersion(1, 1, 0), legacyWidth = 100, legacyHeight = 100),

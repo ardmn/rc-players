@@ -1113,6 +1113,7 @@ HSPLee/schimke/composeai/rcplayer/protocol/RcTextFromFloat;->getFlags()I
 HSPLee/schimke/composeai/rcplayer/protocol/RcTextFromFloat;->getOpcode()I
 HSPLee/schimke/composeai/rcplayer/protocol/RcTextFromFloat;->getOutId()I
 HSPLee/schimke/composeai/rcplayer/protocol/RcTextFromFloat;->getValue-tGZKRUM()I
+Lee/schimke/composeai/rcplayer/protocol/RcTextInputLayout;
 Lee/schimke/composeai/rcplayer/protocol/RcTextLayout;
 HSPLee/schimke/composeai/rcplayer/protocol/RcTextLayout;-><clinit>()V
 Lee/schimke/composeai/rcplayer/protocol/RcTextLayout$Companion;
@@ -1172,10 +1173,6 @@ Lee/schimke/composeai/rcplayer/protocol/RcTransform2;
 Lee/schimke/composeai/rcplayer/protocol/RcUpdateDynamicFloatList;
 Lee/schimke/composeai/rcplayer/protocol/RcValueFloatChangeAction;
 Lee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;
-HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;-><init>(II)V
-HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;->getExpressionId()I
-HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;->getOpcode()I
-HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;->getTargetValueId()I
 Lee/schimke/composeai/rcplayer/protocol/RcValueIntegerChangeAction;
 Lee/schimke/composeai/rcplayer/protocol/RcValueIntegerExpressionChangeAction;
 HSPLee/schimke/composeai/rcplayer/protocol/RcValueIntegerExpressionChangeAction;-><init>(JJ)V
@@ -1354,6 +1351,10 @@ HSPLee/schimke/composeai/rcplayer/protocol/TextFromFloatCodec;->decode(Lee/schim
 HSPLee/schimke/composeai/rcplayer/protocol/TextFromFloatCodec;->encode(Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcOperation;)V
 HSPLee/schimke/composeai/rcplayer/protocol/TextFromFloatCodec;->encode(Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcTextFromFloat;)V
 HSPLee/schimke/composeai/rcplayer/protocol/TextFromFloatCodec;->getSpec()Lee/schimke/composeai/rcplayer/protocol/RcOperationSpec;
+Lee/schimke/composeai/rcplayer/protocol/TextInputLayoutCodec;
+HSPLee/schimke/composeai/rcplayer/protocol/TextInputLayoutCodec;-><clinit>()V
+HSPLee/schimke/composeai/rcplayer/protocol/TextInputLayoutCodec;-><init>()V
+HSPLee/schimke/composeai/rcplayer/protocol/TextInputLayoutCodec;->getSpec()Lee/schimke/composeai/rcplayer/protocol/RcOperationSpec;
 Lee/schimke/composeai/rcplayer/protocol/TextLayoutCodec;
 HSPLee/schimke/composeai/rcplayer/protocol/TextLayoutCodec;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/protocol/TextLayoutCodec;-><init>()V
@@ -1433,10 +1434,6 @@ HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatChangeActionCodec;->getSpec
 Lee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;
 HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;-><init>()V
-HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->decode(Lee/schimke/composeai/rcplayer/protocol/RcWireReader;)Lee/schimke/composeai/rcplayer/protocol/RcOperation;
-HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->decode(Lee/schimke/composeai/rcplayer/protocol/RcWireReader;)Lee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;
-HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->encode(Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcOperation;)V
-HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->encode(Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;)V
 HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->getSpec()Lee/schimke/composeai/rcplayer/protocol/RcOperationSpec;
 Lee/schimke/composeai/rcplayer/protocol/ValueIntegerChangeActionCodec;
 HSPLee/schimke/composeai/rcplayer/protocol/ValueIntegerChangeActionCodec;-><clinit>()V

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
@@ -13,72 +14,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcFlattenGraphicsLayersTest {
-  private val end = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  private fun layer(vararg attrs: Pair<Int, RcFloatWord>): RcGraphicsLayerModifier =
-    RcGraphicsLayerModifier(
-      attrs.map { (index, word) -> RcGraphicsLayerAttribute.FloatValue(index, word) },
-    )
-
-  private fun bgLiteral(alpha: Float = 1f): RcBackgroundModifier =
-    RcBackgroundModifier(
-      flags = 0,
-      colorId = 0,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(0.2f),
-      green = RcFloatWord.literal(0.4f),
-      blue = RcFloatWord.literal(0.6f),
-      alpha = RcFloatWord.literal(alpha),
-      shapeType = 0,
-    )
-
-  private fun bgColorRef(colorId: Int): RcBackgroundModifier =
-    RcBackgroundModifier(
-      flags = RcBackgroundModifier.COLOR_REFERENCE_FLAG,
-      colorId = colorId,
-      reserved1 = 0,
-      reserved2 = 0,
-      red = RcFloatWord.literal(0f),
-      green = RcFloatWord.literal(0f),
-      blue = RcFloatWord.literal(0f),
-      alpha = RcFloatWord.literal(0f),
-      shapeType = 0,
-    )
-
-  private fun parentWithChildLayer(
-    childLayer: RcGraphicsLayerModifier,
-    childHeight: RcHeightModifier = RcHeightModifier(1, RcFloatWord.literal(0f)), // FILL
-    childBg: RcBackgroundModifier = bgLiteral(1f),
-    extraPrefix: List<RcOperation> = emptyList(),
-    extraChildOps: List<RcOperation> = emptyList(),
-  ): RcDocument =
-    document(
-      *extraPrefix.toTypedArray(),
-      RcBoxLayout(1, 0, 0, 0),
-      RcHeightModifier(0, RcFloatWord.literal(200f)), // EXACT 200px
-      RcLayoutContent(-1),
-      RcBoxLayout(2, 0, 0, 0),
-      childHeight,
-      childLayer,
-      childBg,
-      RcLayoutContent(-1),
-      *extraChildOps.toTypedArray(),
-      end,
-      end,
-      end,
-      end,
-    )
-
-  @Test
-  fun stripsIdentityLayerAndKeepsComponent() {
+val RcFlattenGraphicsLayersTest by testSuite {
+  test("strips identity layer and keeps component") {
     val doc =
       parentWithChildLayer(
         layer(
@@ -92,8 +34,7 @@ class RcFlattenGraphicsLayersTest {
     assertEquals(2, flattened.operations.count { it is RcBoxLayout })
   }
 
-  @Test
-  fun dropsInvisibleLayerSubtree() {
+  test("drops invisible layer subtree") {
     for (invisibleLayer in
       listOf(
         layer(RcGraphicsLayerModifier.ROTATION_X to RcFloatWord.literal(86f)),
@@ -107,8 +48,7 @@ class RcFlattenGraphicsLayersTest {
     }
   }
 
-  @Test
-  fun scalesFillHeightByCosineOfRotationX() {
+  test("scales fill height by cosine of rotation x") {
     val doc =
       parentWithChildLayer(
         layer(RcGraphicsLayerModifier.ROTATION_X to RcFloatWord.literal(60f)),
@@ -122,8 +62,7 @@ class RcFlattenGraphicsLayersTest {
     assertEquals(100f, heights[1].value.value, 0.5f)
   }
 
-  @Test
-  fun foldsTranslucentAlphaIntoSingleColorIdBackgroundOrSingleImage() {
+  test("folds translucent alpha into single color id background or single image") {
     val bgDoc =
       parentWithChildLayer(
         layer(RcGraphicsLayerModifier.ALPHA to RcFloatWord.literal(0.5f)),
@@ -153,8 +92,7 @@ class RcFlattenGraphicsLayersTest {
     assertEquals(0.4f, img.alpha.value, 0.01f)
   }
 
-  @Test
-  fun retainsTranslucentLayerWithOverlappingDrawsOrUnsupportedContent() {
+  test("retains translucent layer with overlapping draws or unsupported content") {
     val overlapping =
       parentWithChildLayer(
         layer(RcGraphicsLayerModifier.ALPHA to RcFloatWord.literal(0.5f)),
@@ -188,8 +126,7 @@ class RcFlattenGraphicsLayersTest {
     assertSame(withText, withText.flattenGraphicsLayers())
   }
 
-  @Test
-  fun leavesDynamicAndNonUnitScaleLayersUntouched() {
+  test("leaves dynamic and non unit scale layers untouched") {
     val dynamic =
       parentWithChildLayer(layer(RcGraphicsLayerModifier.ALPHA to RcFloatWord(0x7fc00000 or 42)))
     assertSame(dynamic, dynamic.flattenGraphicsLayers())
@@ -199,9 +136,65 @@ class RcFlattenGraphicsLayersTest {
     assertSame(scaled, scaled.flattenGraphicsLayers())
   }
 
-  @Test
-  fun returnsSameDocumentWhenNoGraphicsLayersExist() {
+  test("returns same document when no graphics layers exist") {
     val doc = document(*rootLayout(*box(10).toTypedArray()).toTypedArray())
     assertSame(doc, doc.flattenGraphicsLayers())
   }
 }
+
+private val end = RcNoArg(RcOpcodes.CONTAINER_END)
+
+private fun layer(vararg attrs: Pair<Int, RcFloatWord>): RcGraphicsLayerModifier =
+  RcGraphicsLayerModifier(
+    attrs.map { (index, word) -> RcGraphicsLayerAttribute.FloatValue(index, word) },
+  )
+
+private fun bgLiteral(alpha: Float = 1f): RcBackgroundModifier =
+  RcBackgroundModifier(
+    flags = 0,
+    colorId = 0,
+    reserved1 = 0,
+    reserved2 = 0,
+    red = RcFloatWord.literal(0.2f),
+    green = RcFloatWord.literal(0.4f),
+    blue = RcFloatWord.literal(0.6f),
+    alpha = RcFloatWord.literal(alpha),
+    shapeType = 0,
+  )
+
+private fun bgColorRef(colorId: Int): RcBackgroundModifier =
+  RcBackgroundModifier(
+    flags = RcBackgroundModifier.COLOR_REFERENCE_FLAG,
+    colorId = colorId,
+    reserved1 = 0,
+    reserved2 = 0,
+    red = RcFloatWord.literal(0f),
+    green = RcFloatWord.literal(0f),
+    blue = RcFloatWord.literal(0f),
+    alpha = RcFloatWord.literal(0f),
+    shapeType = 0,
+  )
+
+private fun parentWithChildLayer(
+  childLayer: RcGraphicsLayerModifier,
+  childHeight: RcHeightModifier = RcHeightModifier(1, RcFloatWord.literal(0f)), // FILL
+  childBg: RcBackgroundModifier = bgLiteral(1f),
+  extraPrefix: List<RcOperation> = emptyList(),
+  extraChildOps: List<RcOperation> = emptyList(),
+): RcDocument =
+  document(
+    *extraPrefix.toTypedArray(),
+    RcBoxLayout(1, 0, 0, 0),
+    RcHeightModifier(0, RcFloatWord.literal(200f)), // EXACT 200px
+    RcLayoutContent(-1),
+    RcBoxLayout(2, 0, 0, 0),
+    childHeight,
+    childLayer,
+    childBg,
+    RcLayoutContent(-1),
+    *extraChildOps.toTypedArray(),
+    end,
+    end,
+    end,
+    end,
+  )

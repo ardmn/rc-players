@@ -6,13 +6,13 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.intercept.Interceptor
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.headersOf
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.runBlocking
@@ -27,14 +27,12 @@ import org.jetbrains.skia.Image
  * makes the choice arbitrary, for the player and for the app's own default clients. An app that
  * configures its own client injects it instead.
  */
-class RcHttpEngineTest {
-  @Test
-  fun defaultClientUsesOkHttp() {
+val RcHttpEngineTest by testSuite {
+  test("default client uses ok http") {
     HttpClient().use { client -> assertEquals("OkHttpEngine", client.engine::class.simpleName) }
   }
 
-  @Test
-  fun injectedClientFetchesDocumentImages() {
+  test("injected client fetches document images") {
     val requested = mutableListOf<String>()
     val png =
       Image.makeFromBitmap(Bitmap().apply { allocN32Pixels(2, 2) })
@@ -70,8 +68,7 @@ class RcHttpEngineTest {
     assertEquals(2, image.width)
   }
 
-  @Test
-  fun injectedClientKeepsTheSingletonsComponents() {
+  test("injected client keeps the singletons components") {
     // An app's own interceptor on its Coil singleton still runs when the client is injected.
     val intercepted = mutableListOf<String>()
     val png =
@@ -125,8 +122,7 @@ class RcHttpEngineTest {
     }
   }
 
-  @Test
-  fun largeImageDecodesWithinDeclaredSlotBounds() {
+  test("large image decodes within declared slot bounds") {
     val png =
       Image.makeFromBitmap(Bitmap().apply { allocN32Pixels(256, 256) })
         .encodeToData(EncodedImageFormat.PNG)!!
@@ -157,8 +153,7 @@ class RcHttpEngineTest {
     assertEquals(32, image.height)
   }
 
-  @Test
-  fun smallImageIsNotUpscaledAndZeroDimensionsKeepOriginalSize() {
+  test("small image is not upscaled and zero dimensions keep original size") {
     val png =
       Image.makeFromBitmap(Bitmap().apply { allocN32Pixels(6, 4) })
         .encodeToData(EncodedImageFormat.PNG)!!

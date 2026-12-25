@@ -1,23 +1,16 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RcTextInputLayoutSupportTest {
-  private fun issues(input: RcTextInputLayout): List<RcComposeSupportIssue> =
-    RcDocument(RcHeader(RcVersion(1, 1, 0)), listOf(input, RcNoArg(RcOpcodes.CONTAINER_END)))
-      .composeSupportReport()
-      .issues
-      .filter { it.operation == "TextInputLayout" }
-
-  @Test
-  fun aPlainSingleLineInputIsDrawnAsAndroidXDrawsIt() {
+val RcTextInputLayoutSupportTest by testSuite {
+  test("a plain single line input is drawn as AndroidX draws it") {
     assertEquals(emptyList(), issues(RcTextInputLayout(10, -1, 58, inputFlags = 1)))
     assertEquals(
       emptyList(),
@@ -25,8 +18,7 @@ class RcTextInputLayoutSupportTest {
     )
   }
 
-  @Test
-  fun aHintOrAnEditorAttributeIsSkippableSoOnlyALenientHostPlaysTheBox() {
+  test("a hint or an editor attribute is skippable so only a lenient host plays the box") {
     listOf(
         RcTextInputLayout(10, -1, 58, inputFlags = 1, hintId = 59),
         RcTextInputLayout(10, -1, 58, keyboardType = 3, inputFlags = 1),
@@ -42,3 +34,9 @@ class RcTextInputLayoutSupportTest {
       }
   }
 }
+
+private fun issues(input: RcTextInputLayout): List<RcComposeSupportIssue> =
+  RcDocument(RcHeader(RcVersion(1, 1, 0)), listOf(input, RcNoArg(RcOpcodes.CONTAINER_END)))
+    .composeSupportReport()
+    .issues
+    .filter { it.operation == "TextInputLayout" }

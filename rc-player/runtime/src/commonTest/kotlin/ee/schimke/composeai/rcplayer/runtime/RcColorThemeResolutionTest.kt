@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAndroidSystemColors
 import ee.schimke.composeai.rcplayer.protocol.RcColorTheme
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -8,7 +9,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -22,27 +22,8 @@ import kotlin.test.assertNull
  * fallback is exactly what a host with no palette would have drawn, so a document that ignores its
  * indices renders plausibly and silently stops following the system.
  */
-class RcColorThemeResolutionTest {
-
-  private val lightSentinel = 0xFF00FF00.toInt()
-  private val darkSentinel = 0xFF0000FF.toInt()
-  private val lightFallback = 0xFF65558F.toInt()
-  private val darkFallback = 0xFFD0BCFF.toInt()
-
-  /** `system_primary_light` / `system_primary_dark`, the pair a Material 3 primary records. */
-  private val lightIndex = 153
-  private val darkIndex = 150
-
-  private val lookup: (String) -> Int? = { name ->
-    when (name) {
-      "system_primary_light" -> lightSentinel
-      "system_primary_dark" -> darkSentinel
-      else -> null
-    }
-  }
-
-  @Test
-  fun theTableNamesTheResourcesADocumentsIndicesRefersTo() {
+val RcColorThemeResolutionTest by testSuite {
+  test("the table names the resources a documents indices refers to") {
     // Order is a wire contract: a document records an index, so a shifted table recolours every
     // themed document that has already been captured rather than failing loudly.
     assertEquals(196, RcAndroidSystemColors.NAMES.size)
@@ -61,29 +42,25 @@ class RcColorThemeResolutionTest {
     assertNull(RcAndroidSystemColors.nameAt(196))
   }
 
-  @Test
-  fun eachModeResolvesItsOwnIndexThroughTheHost() {
+  test("each mode resolves its own index through the host") {
     assertEquals(lightSentinel, resolve(RcTheme.LIGHT, lookup))
     assertEquals(darkSentinel, resolve(RcTheme.DARK, lookup))
   }
 
-  @Test
-  fun anUnresolvableNameKeepsTheCapturedFallback() {
+  test("an unresolvable name keeps the captured fallback") {
     // The ordinary case off Android, and below API 34 on it. Not an error — the document must still
     // render, in the colours it captured for exactly this situation.
     assertEquals(lightFallback, resolve(RcTheme.LIGHT, { null }))
     assertEquals(darkFallback, resolve(RcTheme.DARK, { null }))
   }
 
-  @Test
-  fun anUnknownColorGroupIsLeftToItsFallbacks() {
+  test("an unknown color group is left to its fallbacks") {
     // An index means nothing without knowing whose table it indexes. Resolving another vendor's
     // group against the Android table would invent a colour rather than miss one.
     assertEquals(lightFallback, resolve(RcTheme.LIGHT, lookup, group = "some-other-vendor"))
   }
 
-  @Test
-  fun aDocumentThatNamesNoGroupIsLeftToItsFallbacks() {
+  test("a document that names no group is left to its fallbacks") {
     // `colorGroupId = 0` is a document naming no table at all, not a document naming Android's.
     // `GenerateBaselineFixture` writes exactly such an operation (group 0, index 0), so treating an
     // absent group as Android would repaint it `background_dark` here while the embedded player —
@@ -103,8 +80,7 @@ class RcColorThemeResolutionTest {
     assertEquals(lightFallback, state.color(colorTheme.outId))
   }
 
-  @Test
-  fun anUnresolvedThemeIsNotSilentlyDark() {
+  test("an unresolved theme is not silently dark") {
     // `SYSTEM` / `UNSPECIFIED` are questions for the host, and this layer cannot answer one, so the
     // Compose player resolves them before they arrive (`rcResolveSystemTheme`). This test states
     // what the state layer does with one anyway — it takes the non-light branch — so that the
@@ -113,30 +89,51 @@ class RcColorThemeResolutionTest {
     assertEquals(darkSentinel, resolve(RcTheme.UNSPECIFIED, lookup))
     assertEquals(darkSentinel, resolve(RcTheme.SYSTEM, lookup))
   }
-
-  private fun resolve(
-    theme: Int,
-    systemColorLookup: (String) -> Int?,
-    group: String = RcAndroidSystemColors.GROUP,
-  ): Int {
-    val groupId = 43
-    val colorTheme =
-      RcColorTheme(
-        outId = 7,
-        colorGroupId = groupId,
-        lightModeIndex = lightIndex,
-        darkModeIndex = darkIndex,
-        lightModeFallback = lightFallback,
-        darkModeFallback = darkFallback,
-      )
-    val state = state(RcTextData(groupId, group), colorTheme, lookup = systemColorLookup)
-    state.applyColorTheme(colorTheme, theme)
-    return state.color(colorTheme.outId)
-  }
-
-  private fun state(vararg ops: RcOperation, lookup: (String) -> Int?) =
-    RcPlayerState(
-      RcDocument(RcHeader(RcVersion(1, 0, 0)), ops.toList()),
-      systemColorLookup = lookup,
-    )
 }
+
+private val lightSentinel = 0xFF00FF00.toInt()
+
+private val darkSentinel = 0xFF0000FF.toInt()
+
+private val lightFallback = 0xFF65558F.toInt()
+
+private val darkFallback = 0xFFD0BCFF.toInt()
+
+/** `system_primary_light` / `system_primary_dark`, the pair a Material 3 primary records. */
+private val lightIndex = 153
+
+private val darkIndex = 150
+
+private val lookup: (String) -> Int? = { name ->
+  when (name) {
+    "system_primary_light" -> lightSentinel
+    "system_primary_dark" -> darkSentinel
+    else -> null
+  }
+}
+
+private fun resolve(
+  theme: Int,
+  systemColorLookup: (String) -> Int?,
+  group: String = RcAndroidSystemColors.GROUP,
+): Int {
+  val groupId = 43
+  val colorTheme =
+    RcColorTheme(
+      outId = 7,
+      colorGroupId = groupId,
+      lightModeIndex = lightIndex,
+      darkModeIndex = darkIndex,
+      lightModeFallback = lightFallback,
+      darkModeFallback = darkFallback,
+    )
+  val state = state(RcTextData(groupId, group), colorTheme, lookup = systemColorLookup)
+  state.applyColorTheme(colorTheme, theme)
+  return state.color(colorTheme.outId)
+}
+
+private fun state(vararg ops: RcOperation, lookup: (String) -> Int?) =
+  RcPlayerState(
+    RcDocument(RcHeader(RcVersion(1, 0, 0)), ops.toList()),
+    systemColorLookup = lookup,
+  )

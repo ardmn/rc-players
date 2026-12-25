@@ -1,29 +1,14 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 
 /**
  * The ids AndroidX's `LoomWireBuffer` remaps by hand — packed into paint words, colour-expression
  * modes and integer-expression masks — move with a remapping reader, and nothing else does.
  */
-class RcIdRemappingTest {
-  private val mapping = mapOf(50 to 150, 51 to 151, 52 to 152, 60 to 60)
-
-  private fun remap(operation: RcOperation): RcOperation {
-    val output = RcWireWriter()
-    RcDocumentCodec.encodeOperation(output, operation)
-    return RcDocumentCodec.decodeOperations(
-        output.toByteArray(),
-        idRemapper = RcIdRemapper.expanding(mapping, mapping.values.toSet()),
-      )
-      .single()
-  }
-
-  private fun nan(id: Int) = 0x7fc00000 or id
-
-  @Test
-  fun paintIdsAndFloatIdsMoveButLiteralsStay() {
+val RcIdRemappingTest by testSuite {
+  test("paint ids and float ids move but literals stay") {
     val words =
       listOf(
         19, // COLOR_ID
@@ -52,13 +37,11 @@ class RcIdRemappingTest {
     assertEquals(RcPaintData(expected), remap(RcPaintData(words)))
   }
 
-  @Test
-  fun aShortPaintBundleKeepsWhatItHas() {
+  test("a short paint bundle keeps what it has") {
     assertEquals(RcPaintData(listOf(19)), remap(RcPaintData(listOf(19))))
   }
 
-  @Test
-  fun colorExpressionsMoveTheIdsTheirModeNames() {
+  test("color expressions move the ids their mode names") {
     // ID_COLOR_INTERPOLATE: the first colour is an id, the second a literal ARGB.
     assertEquals(
       RcColorExpression(60, 1, 150, 51, nan(152)),
@@ -71,8 +54,7 @@ class RcIdRemappingTest {
     )
   }
 
-  @Test
-  fun integerExpressionsMoveMaskedIdsButNotOperators() {
+  test("integer expressions move masked ids but not operators") {
     val add = 0x10001
     assertEquals(
       RcIntegerExpression(60, 0b101, listOf(150, 51, add)),
@@ -80,8 +62,7 @@ class RcIdRemappingTest {
     )
   }
 
-  @Test
-  fun graphicsLayerShadowColorsAreIds() {
+  test("graphics layer shadow colors are ids") {
     val layer = { spot: Int, alpha: Int ->
       RcGraphicsLayerModifier(
         listOf(
@@ -93,3 +74,17 @@ class RcIdRemappingTest {
     assertEquals(layer(150, 50), remap(layer(50, 50)))
   }
 }
+
+private val mapping = mapOf(50 to 150, 51 to 151, 52 to 152, 60 to 60)
+
+private fun remap(operation: RcOperation): RcOperation {
+  val output = RcWireWriter()
+  RcDocumentCodec.encodeOperation(output, operation)
+  return RcDocumentCodec.decodeOperations(
+      output.toByteArray(),
+      idRemapper = RcIdRemapper.expanding(mapping, mapping.values.toSet()),
+    )
+    .single()
+}
+
+private fun nan(id: Int) = 0x7fc00000 or id

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw3
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -11,13 +12,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
-class RcGradientPrimitiveRenderTest {
-  @Test
-  fun aGradientOnThePaintShadesACircle() {
+val RcGradientPrimitiveRenderTest by testSuite {
+  test("a gradient on the paint shades a circle") {
     // PaintBundle.GRADIENT (11), linear: red at x = 0 to blue at x = 40. The circle drew its
     // paint's
     // flat colour instead — `canvas_shader_gradient`'s sweep disc came out solid black.
@@ -66,8 +65,7 @@ class RcGradientPrimitiveRenderTest {
     }
   }
 
-  @Test
-  fun thePaintColoursAlphaFadesAGradient() {
+  test("the paint colours alpha fades a gradient") {
     // `RemotePaint` writes its alpha into COLOR, not a separate ALPHA: a half-transparent black
     // COLOR ahead of the gradient draws it at half alpha, as an Android `Paint` would. Only ALPHA
     // was read, so the gradient drew opaque.
@@ -113,12 +111,10 @@ class RcGradientPrimitiveRenderTest {
       scene.close()
     }
   }
-
-  private companion object {
-    /** PaintBundle.COLOR. */
-    const val COLOR = 4
-
-    /** PaintBundle.GRADIENT, linear (type 0 in the high half-word). */
-    const val GRADIENT = 11
-  }
 }
+
+/** PaintBundle.COLOR. */
+private const val COLOR = 4
+
+/** PaintBundle.GRADIENT, linear (type 0 in the high half-word). */
+private const val GRADIENT = 11

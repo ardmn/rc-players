@@ -1,12 +1,16 @@
 import { WireBuffer } from '../core/WireBuffer';
 import { Header } from '../core/operations/Header';
+import { HeightModifier } from '../core/operations/layout/modifiers/ModifierOperations';
 import { Input, inputValueIsValid } from './InputContract';
 import type { InputKind, InputChromeStyle } from './InputContract';
 
 export interface InputField {
     key: string; label: string; value?: string; options?: string[]; multiline?: boolean; submit?: string; kind?: InputKind; minimum?: number; maximum?: number; step?: number; enabled?: boolean; submitLabel?: string; chrome?: InputChromeStyle;
 }
-/** Same LAYOUT_CUSTOM stream as rcInputDocument; no HTML control is authored in the card host. */
+/**
+ * Same LAYOUT_CUSTOM stream as rcInputDocument, with its heights in dp so they follow the screen;
+ * no HTML control is authored in the card host.
+ */
 export function inputDocument(fields: InputField[], width = 360): ArrayBuffer {
     if (!fields.length || new Set(fields.map(f => f.key)).size !== fields.length ||
         !Number.isInteger(width) || width <= 0 || fields.some(f => !f.key.trim() || !f.label.trim() || f.options?.some(o => !o || o.includes('\n')))) throw new Error('Invalid input fields');
@@ -43,7 +47,7 @@ export function inputDocument(fields: InputField[], width = 360): ArrayBuffer {
         for (const [type, dataType, value] of [[1,2,base+1], [2,4,base+1], [3,2,base+2], [4,2,base+3], [5,0,f.multiline?1:0], [6,2,base+4], [7,2,base+5], [8,2,base+6], [9,2,base+7], [10,2,base+8], [11,0,f.enabled === false ? 0 : 1], [12,2,base+9], [13,0,f.chrome === 'none' ? 1 : 0]]) {
             b.writeShort(type); b.writeShort(dataType); b.writeInt(value);
         }
-        dim(16, 1, 1); dim(67, 0, height(f)); op(214);
+        dim(16, 1, 1); dim(67, HeightModifier.EXACT_DP, height(f)); op(214);
     });
     for (let i = 0; i < 3; i++) op(214);
     return b.getBuffer().slice(0, b.getSize()).buffer;

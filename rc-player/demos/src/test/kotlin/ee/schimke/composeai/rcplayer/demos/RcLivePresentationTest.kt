@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalRcPlayerApi::class)
+
 package ee.schimke.composeai.rcplayer.demos
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -5,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
@@ -15,7 +18,6 @@ import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcVersionTransition
 import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
@@ -28,22 +30,8 @@ import org.jetbrains.skia.Surface
  * through frames that are neither slide. Writes a strip of each transition's frames to
  * `build/live-presentation/` to look at.
  */
-@OptIn(ExperimentalRcPlayerApi::class)
-class RcLivePresentationTest {
-  private val width = 800
-  private val height = 450
-  private val out = File(System.getProperty("rc.demo.render.dir") ?: "build/live-presentation")
-
-  private fun capture(index: Int): ByteArray = runBlocking {
-    captureCommonRemoteDocument(RemoteCreationDisplayInfo(width, height, 160)) {
-      CompositionLocalProvider(LocalKeyedComponentIds provides true) {
-        RcLivePresentation.Presentation(index)
-      }
-    }
-  }
-
-  @Test
-  fun slideChangesAnimateForwardAndBack() {
+val RcLivePresentationTest by testSuite {
+  test("slide changes animate forward and back") {
     val versions = RcLivePresentation.slides.indices.map(::capture)
     // Forward through every slide, then back to the start: each move a changeset.
     val path = versions.indices.toList() + versions.indices.reversed().drop(1)
@@ -88,28 +76,42 @@ class RcLivePresentationTest {
       scene.close()
     }
   }
+}
 
-  private fun samePixels(a: Image, b: Image): Boolean =
-    a.encodeToData(EncodedImageFormat.PNG)!!
-      .bytes
-      .contentEquals(
-        b.encodeToData(EncodedImageFormat.PNG)!!.bytes,
-      )
+@OptIn(ExperimentalRcPlayerApi::class) private val width = 800
 
-  private fun strip(frames: List<Image>, file: File) {
-    val scale = 0.5f
-    val w = (width * scale).toInt()
-    val h = (height * scale).toInt()
-    val surface = Surface.makeRasterN32Premul(w * frames.size + 4 * (frames.size - 1), h)
-    val canvas = surface.canvas
-    canvas.clear(0xFFFFFFFF.toInt())
-    frames.forEachIndexed { i, image ->
-      canvas.save()
-      canvas.translate(i * (w + 4f), 0f)
-      canvas.scale(scale, scale)
-      canvas.drawImage(image, 0f, 0f)
-      canvas.restore()
+@OptIn(ExperimentalRcPlayerApi::class) private val height = 450
+
+private val out = File(System.getProperty("rc.demo.render.dir") ?: "build/live-presentation")
+
+private fun capture(index: Int): ByteArray = runBlocking {
+  captureCommonRemoteDocument(RemoteCreationDisplayInfo(width, height, 160)) {
+    CompositionLocalProvider(LocalKeyedComponentIds provides true) {
+      RcLivePresentation.Presentation(index)
     }
-    file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
   }
+}
+
+private fun samePixels(a: Image, b: Image): Boolean =
+  a.encodeToData(EncodedImageFormat.PNG)!!
+    .bytes
+    .contentEquals(
+      b.encodeToData(EncodedImageFormat.PNG)!!.bytes,
+    )
+
+private fun strip(frames: List<Image>, file: File) {
+  val scale = 0.5f
+  val w = (width * scale).toInt()
+  val h = (height * scale).toInt()
+  val surface = Surface.makeRasterN32Premul(w * frames.size + 4 * (frames.size - 1), h)
+  val canvas = surface.canvas
+  canvas.clear(0xFFFFFFFF.toInt())
+  frames.forEachIndexed { i, image ->
+    canvas.save()
+    canvas.translate(i * (w + 4f), 0f)
+    canvas.scale(scale, scale)
+    canvas.drawImage(image, 0f, 0f)
+    canvas.restore()
+  }
+  file.writeBytes(surface.makeImageSnapshot().encodeToData(EncodedImageFormat.PNG)!!.bytes)
 }

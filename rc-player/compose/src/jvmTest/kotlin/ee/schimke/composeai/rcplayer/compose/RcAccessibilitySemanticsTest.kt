@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
@@ -46,12 +47,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcTouchUpModifier
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RcAccessibilitySemanticsTest {
-  @Test
-  fun mapsEveryAndroidXHapticFamilyToPortableCmpFeedback() {
+@OptIn(ExperimentalTestApi::class)
+val RcAccessibilitySemanticsTest by testSuite {
+  test("maps every AndroidX haptic family to portable cmp feedback") {
     val performed = mutableListOf<HapticFeedbackType>()
     val haptics =
       object : HapticFeedback {
@@ -90,9 +90,7 @@ class RcAccessibilitySemanticsTest {
     )
   }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun dispatchesLegacyClickAreaFromRealComposeInput() =
+  test("dispatches legacy click area from real compose input") {
     runSkikoComposeUiTest(size = Size(80f, 80f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val document =
@@ -142,10 +140,9 @@ class RcAccessibilitySemanticsTest {
         events,
       )
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun dispatchesSingleLongAndDoubleMultiClickContainersFromRealComposeInput() =
+  test("dispatches single long and double multi click containers from real compose input") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val end = RcNoArg(RcOpcodes.CONTAINER_END)
@@ -194,10 +191,9 @@ class RcAccessibilitySemanticsTest {
         events,
       )
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun dispatchesTouchDownAndUpContainersFromRealComposeInput() =
+  test("dispatches touch down and up containers from real compose input") {
     runSkikoComposeUiTest(size = Size(40f, 40f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val end = RcNoArg(RcOpcodes.CONTAINER_END)
@@ -233,10 +229,9 @@ class RcAccessibilitySemanticsTest {
         events,
       )
     }
+  }
 
-  @OptIn(ExperimentalTestApi::class)
-  @Test
-  fun exposesAndroidXSemanticsThroughTheComposeTree() =
+  test("exposes AndroidX semantics through the compose tree") {
     runSkikoComposeUiTest(size = Size(80f, 80f), density = Density(1f)) {
       val events = mutableListOf<RcPlayerEvent>()
       val document =
@@ -280,4 +275,5 @@ class RcAccessibilitySemanticsTest {
       node.performTouchInput { click() }
       assertEquals(listOf<RcPlayerEvent>(RcPlayerEvent.HostAction(77)), events)
     }
+  }
 }

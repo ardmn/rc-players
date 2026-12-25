@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
@@ -29,79 +30,23 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
-class RcHardcodeComponentSizesTest {
-  private fun word(value: Float) = RcFloatWord.literal(value)
-
-  private val fill =
-    listOf(
-      RcWidthModifier(RcDimensionType.FILL, word(1f)),
-      RcHeightModifier(RcDimensionType.FILL, word(1f)),
-    )
-
-  private fun padding(all: Float) = RcPaddingModifier(word(all), word(all), word(all), word(all))
-
-  /**
-   * Box [id] with [modifiers], publishing its width and height into [id] + 1 and [id] + 2, around
-   * [content].
-   */
-  private fun measured(
-    id: Int,
-    modifiers: List<RcOperation>,
-    vararg content: RcOperation,
-  ): List<RcOperation> =
-    listOf(
-      RcBoxLayout(id, -1, 0, 0),
-      *modifiers.toTypedArray(),
-      RcComponentValue(RcComponentValue.WIDTH, id, id + 1),
-      RcComponentValue(RcComponentValue.HEIGHT, id, id + 2),
-      RcLayoutContent(id - 1),
-      *content,
-      END,
-      END,
-    )
-
-  private fun RcDocument.sizeOf(id: Int): Pair<Float?, Float?> {
-    fun value(valueId: Int) =
-      operations.filterIsInstance<RcFloatConstant>().firstOrNull { it.id == valueId }?.value?.value
-    return value(id + 1) to value(id + 2)
-  }
-
-  /**
-   * The sizes box 100 publishes, once [hardcodeLayoutSizes] has fixed those [readers] lay out by.
-   */
-  private fun laidOut(vararg readers: RcOperation): Pair<Float?, Float?> =
-    document(*rootLayout(*measured(100, fill, *readers).toTypedArray()).toTypedArray())
-      .hardcodeLayoutSizes(400f, 200f)
-      .sizeOf(100)
-
-  private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private val width = ref(101)
-  private val height = ref(102)
-
-  private fun drawn(right: RcFloatWord, bottom: RcFloatWord) =
-    RcDraw4(RcOpcodes.DRAW_RECT, word(0f), word(0f), right, bottom)
-
-  @Test
-  fun aSizeOnlyDrawingReadsStaysMeasured() {
+val RcHardcodeComponentSizesTest by testSuite {
+  test("a size only drawing reads stays measured") {
     assertEquals(null to null, laidOut(drawn(width, height)))
     val inset = RcFloatExpression(300, listOf(width, word(2f)), null)
     assertEquals(null to null, laidOut(inset, drawn(ref(300), height)))
   }
 
-  @Test
-  fun aSizeAPaintReadsIsFixedWhenTextIsMeasured() {
+  test("a size a paint reads is fixed when text is measured") {
     val paint = RcPaintData(listOf(1, width.bits)) // its text size
     assertEquals(null to null, laidOut(paint, drawn(width, height)))
     assertEquals(400f to null, laidOut(paint, RcTextMeasure(300, 301, 0), drawn(width, height)))
   }
 
-  @Test
-  fun aSizeReadByItsIdAloneIsFixed() {
+  testSuite("a size read by its id alone is fixed") {
     val readers =
       listOf(
         RcIdMap(300, listOf(RcDataMapEntry("w", RcIdMap.TYPE_FLOAT, 101))),
@@ -111,12 +56,13 @@ class RcHardcodeComponentSizesTest {
         RcValueFloatExpressionChangeAction(300, 101),
       )
     for (reader in readers) {
-      assertEquals(400f to null, laidOut(reader, drawn(width, height)), "$reader")
+      test("$reader") {
+        assertEquals(400f to null, laidOut(reader, drawn(width, height)), "$reader")
+      }
     }
   }
 
-  @Test
-  fun aSizeTheLayoutReadsIsFixedThoughItIsDrawnToo() {
+  test("a size the layout reads is fixed though it is drawn too") {
     val state = RcStateLayout(110, -1, 0, 0, 300)
     val index = RcFloatExpression(300, listOf(width, word(2f)), null)
     assertEquals(400f to null, laidOut(drawn(width, height), index, state, END))
@@ -133,8 +79,7 @@ class RcHardcodeComponentSizesTest {
     assertEquals(400f to null, laidOut(animated, drawn(ref(300), height)))
   }
 
-  @Test
-  fun aFillChainIsTheRootLessEachPadding() {
+  test("a fill chain is the root less each padding") {
     val source =
       document(
         *rootLayout(
@@ -147,8 +92,7 @@ class RcHardcodeComponentSizesTest {
     assertEquals(380f to 180f, sized.sizeOf(200), "inside the outer box's padding")
   }
 
-  @Test
-  fun aWrappingBoxTakesWhatItIsOfferedWhenItsChildrenFillIt() {
+  test("a wrapping box takes what it is offered when its children fill it") {
     val source =
       document(
         *rootLayout(*measured(100, emptyList(), *measured(200, fill).toTypedArray()).toTypedArray())
@@ -157,8 +101,7 @@ class RcHardcodeComponentSizesTest {
     assertEquals(400f to 200f, source.hardcodeComponentSizes(400f, 200f).sizeOf(100))
   }
 
-  @Test
-  fun whatTheLayoutLeavesInDoubtStaysMeasured() {
+  test("what the layout leaves in doubt stays measured") {
     // A wrapping box around nothing that fills it: its size is its content's.
     val wraps = document(*rootLayout(*measured(100, emptyList()).toTypedArray()).toTypedArray())
     assertSame(wraps, wraps.hardcodeComponentSizes(400f, 200f))
@@ -177,8 +120,7 @@ class RcHardcodeComponentSizesTest {
     assertSame(bounded, bounded.hardcodeComponentSizes(400f, 200f))
   }
 
-  @Test
-  fun aBreakpointCollapsesOnceItsSizeIsKnown() {
+  test("a breakpoint collapses once its size is known") {
     // index = width >= 300 ? 1 : 0, folded to a float, as a size breakpoint's comparison is.
     val index = 300
     val source =
@@ -215,29 +157,7 @@ class RcHardcodeComponentSizesTest {
     )
   }
 
-  /**
-   * State layout [id] with [modifiers], publishing its size into [id] + 1 and [id] + 2, over
-   * [branches].
-   */
-  private fun measuredState(
-    id: Int,
-    modifiers: List<RcOperation>,
-    vararg branches: List<RcOperation>,
-  ): List<RcOperation> =
-    listOf(
-      RcIntegerConstant(id + 3, 0),
-      RcStateLayout(id, -1, 0, 0, id + 3),
-      *modifiers.toTypedArray(),
-      RcComponentValue(RcComponentValue.WIDTH, id, id + 1),
-      RcComponentValue(RcComponentValue.HEIGHT, id, id + 2),
-      RcLayoutContent(id - 1),
-      *branches.toList().flatten().toTypedArray(),
-      END,
-      END,
-    )
-
-  @Test
-  fun aStateLayoutIsItsBranchesSizeWhateverItsOwnModifiersSay() {
+  test("a state layout is its branches size whatever its own modifiers say") {
     // Filling, around a branch that doesn't fill: the player sizes it to the branch, so it stays
     // measured.
     val around =
@@ -254,8 +174,7 @@ class RcHardcodeComponentSizesTest {
     assertEquals(400f to 200f, sized.sizeOf(200))
   }
 
-  @Test
-  fun aStateLayoutsOtherConstraintsLeaveItMeasured() {
+  test("a state layouts other constraints leave it measured") {
     // The player drops a state layout's size and padding modifiers but still applies a widthIn.
     val bounded =
       document(
@@ -268,8 +187,7 @@ class RcHardcodeComponentSizesTest {
     assertSame(bounded, bounded.hardcodeComponentSizes(400f, 200f))
   }
 
-  @Test
-  fun aComponentThatMayBeGoneStaysMeasured() {
+  test("a component that may be gone stays measured") {
     // GONE measures 0 × 0; a visibility a host can change could be GONE.
     val bound =
       document(
@@ -287,8 +205,7 @@ class RcHardcodeComponentSizesTest {
     assertEquals(400f to 200f, visible.hardcodeComponentSizes(400f, 200f).sizeOf(100))
   }
 
-  @Test
-  fun anExactSizeStaysMeasured() {
+  test("an exact size stays measured") {
     // The player clamps it to its parent's constraints, which this doesn't model.
     val exact =
       document(
@@ -307,26 +224,7 @@ class RcHardcodeComponentSizesTest {
     assertSame(exact, exact.hardcodeComponentSizes(400f, 200f))
   }
 
-  /** State layout 100 over [branches], its index [indexId] written by [index]. */
-  private fun stateOver(
-    index: List<RcOperation>,
-    indexId: Int,
-    vararg branches: List<RcOperation>,
-  ) =
-    document(
-      *index.toTypedArray(),
-      *rootLayout(
-          RcStateLayout(100, -1, 0, 0, indexId),
-          RcLayoutContent(99),
-          *branches.toList().flatten().toTypedArray(),
-          END,
-          END,
-        )
-        .toTypedArray(),
-    )
-
-  @Test
-  fun onlyTheSelectedBranchIsOfferedTheSpace() {
+  test("only the selected branch is offered the space") {
     // The other branches publish 0 × 0: a host-bound index leaves every branch measured.
     val bound =
       stateOver(
@@ -344,8 +242,7 @@ class RcHardcodeComponentSizesTest {
     assertEquals(400f to 200f, sized.sizeOf(300))
   }
 
-  @Test
-  fun aStateLayoutThatMayBeGoneDoesNotFillItsParent() {
+  test("a state layout that may be gone does not fill its parent") {
     // A wrapping box around a GONE-able state layout whose branch fills: the box may measure 0.
     val source =
       document(
@@ -370,8 +267,7 @@ class RcHardcodeComponentSizesTest {
     assertSame(source, source.hardcodeComponentSizes(400f, 200f))
   }
 
-  @Test
-  fun contentThatMayBeGoneLeavesItsChildrenMeasured() {
+  test("content that may be gone leaves its children measured") {
     // A visibility on the state layout's content wrapper: when GONE the player lays every branch
     // out as gone, so even the selected branch stays measured.
     val source =
@@ -392,3 +288,93 @@ class RcHardcodeComponentSizesTest {
     assertSame(source, source.hardcodeComponentSizes(400f, 200f))
   }
 }
+
+private fun word(value: Float) = RcFloatWord.literal(value)
+
+private val fill =
+  listOf(
+    RcWidthModifier(RcDimensionType.FILL, word(1f)),
+    RcHeightModifier(RcDimensionType.FILL, word(1f)),
+  )
+
+private fun padding(all: Float) = RcPaddingModifier(word(all), word(all), word(all), word(all))
+
+/**
+ * Box [id] with [modifiers], publishing its width and height into [id] + 1 and [id] + 2, around
+ * [content].
+ */
+private fun measured(
+  id: Int,
+  modifiers: List<RcOperation>,
+  vararg content: RcOperation,
+): List<RcOperation> =
+  listOf(
+    RcBoxLayout(id, -1, 0, 0),
+    *modifiers.toTypedArray(),
+    RcComponentValue(RcComponentValue.WIDTH, id, id + 1),
+    RcComponentValue(RcComponentValue.HEIGHT, id, id + 2),
+    RcLayoutContent(id - 1),
+    *content,
+    END,
+    END,
+  )
+
+private fun RcDocument.sizeOf(id: Int): Pair<Float?, Float?> {
+  fun value(valueId: Int) =
+    operations.filterIsInstance<RcFloatConstant>().firstOrNull { it.id == valueId }?.value?.value
+  return value(id + 1) to value(id + 2)
+}
+
+/** The sizes box 100 publishes, once [hardcodeLayoutSizes] has fixed those [readers] lay out by. */
+private fun laidOut(vararg readers: RcOperation): Pair<Float?, Float?> =
+  document(*rootLayout(*measured(100, fill, *readers).toTypedArray()).toTypedArray())
+    .hardcodeLayoutSizes(400f, 200f)
+    .sizeOf(100)
+
+private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private val width = ref(101)
+
+private val height = ref(102)
+
+private fun drawn(right: RcFloatWord, bottom: RcFloatWord) =
+  RcDraw4(RcOpcodes.DRAW_RECT, word(0f), word(0f), right, bottom)
+
+/**
+ * State layout [id] with [modifiers], publishing its size into [id] + 1 and [id] + 2, over
+ * [branches].
+ */
+private fun measuredState(
+  id: Int,
+  modifiers: List<RcOperation>,
+  vararg branches: List<RcOperation>,
+): List<RcOperation> =
+  listOf(
+    RcIntegerConstant(id + 3, 0),
+    RcStateLayout(id, -1, 0, 0, id + 3),
+    *modifiers.toTypedArray(),
+    RcComponentValue(RcComponentValue.WIDTH, id, id + 1),
+    RcComponentValue(RcComponentValue.HEIGHT, id, id + 2),
+    RcLayoutContent(id - 1),
+    *branches.toList().flatten().toTypedArray(),
+    END,
+    END,
+  )
+
+/** State layout 100 over [branches], its index [indexId] written by [index]. */
+private fun stateOver(
+  index: List<RcOperation>,
+  indexId: Int,
+  vararg branches: List<RcOperation>,
+) =
+  document(
+    *index.toTypedArray(),
+    *rootLayout(
+        RcStateLayout(100, -1, 0, 0, indexId),
+        RcLayoutContent(99),
+        *branches.toList().flatten().toTypedArray(),
+        END,
+        END,
+      )
+      .toTypedArray(),
+  )

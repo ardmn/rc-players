@@ -170,6 +170,10 @@ function variantKey(
     return `${family.toLowerCase()}|${weight}|${italic ? 'i' : 'n'}|${axisPart}`;
 }
 
+/** LOCAL (rc-players): told each time any face lands, for caches that outlive one player. */
+const fontListeners = new Set<() => void>();
+export function onWebFontsChanged(listener: () => void): void { fontListeners.add(listener); }
+
 /**
  * Run every callback waiting on [key], exactly once, and stop tracking it.
  *
@@ -182,6 +186,7 @@ function variantKey(
  */
 function notify(key: string): void {
     done.add(key);
+    fontListeners.forEach((fn) => fn());
     const listeners = waiting.get(key);
     waiting.delete(key);
     listeners?.forEach((fn) => fn());

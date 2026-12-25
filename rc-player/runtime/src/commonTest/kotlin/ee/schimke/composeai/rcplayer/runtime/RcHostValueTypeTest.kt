@@ -1,13 +1,12 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class RcHostValueTypeTest {
-  @Test
-  fun everyNameBelongsToOneType() {
+val RcHostValueTypeTest by testSuite {
+  testSuite("every name belongs to one type") {
     val names =
       listOf(
         "string",
@@ -23,12 +22,13 @@ class RcHostValueTypeTest {
         "float_array",
       )
     for (name in names) {
-      assertEquals(1, RcHostValueType.entries.count { it.hasName(name) }, name)
+      test(name) {
+        assertEquals(1, RcHostValueType.entries.count { it.hasName(name) }, name)
+      }
     }
   }
 
-  @Test
-  fun eachHostSpellingResolvesToTheSameWireType() {
+  test("each host spelling resolves to the same wire type") {
     assertEquals(RcNamedVariable.STRING_TYPE, RcHostValueType.ofName("string")?.wireType)
     assertEquals(RcNamedVariable.STRING_TYPE, RcHostValueType.ofName("text")?.wireType)
     assertEquals(RcNamedVariable.FLOAT_TYPE, RcHostValueType.ofName("dp")?.wireType)
@@ -40,8 +40,7 @@ class RcHostValueTypeTest {
     assertNull(RcHostValueType.ofName("String"))
   }
 
-  @Test
-  fun eachValueFitsExactlyItsOwnWireType() {
+  testSuite("each value fits exactly its own wire type") {
     val values =
       listOf(
         RcNamedValue.Text("a") to RcNamedVariable.STRING_TYPE,
@@ -55,14 +54,15 @@ class RcHostValueTypeTest {
       )
     val wireTypes = RcHostValueType.entries.map { it.wireType }.distinct()
     for ((value, wireType) in values) {
-      for (other in wireTypes) {
-        assertEquals(other == wireType, value.fitsWireType(other), "$value in $other")
+      test("$value") {
+        for (other in wireTypes) {
+          assertEquals(other == wireType, value.fitsWireType(other), "$value in $other")
+        }
       }
     }
   }
 
-  @Test
-  fun everyWireTypeReadsBackAsItsNonBooleanType() {
+  test("every wire type reads back as its non boolean type") {
     val expected =
       mapOf(
         RcNamedVariable.STRING_TYPE to RcHostValueType.STRING,
@@ -77,8 +77,7 @@ class RcHostValueTypeTest {
     assertNull(RcHostValueType.ofWire(99))
   }
 
-  @Test
-  fun everyTypeCanBeSuppliedByAHost() {
+  test("every type can be supplied by a host") {
     // An image as encoded bytes (RcNamedValue.Image).
     assertEquals(emptyList(), RcHostValueType.entries.filterNot { it.hostSuppliable })
     assertEquals("string", RcHostValueType.STRING.canonicalName)

@@ -21,7 +21,7 @@ Regenerate the current-player image with:
 
 ```sh
 RC_LAYOUT_EVIDENCE_DIR=$PWD/renders/rc-graphics-layer-tween \
-  ./gradlew :rc-player-compose:jvmTest --tests '*writeGraphicsLayerTweenEvidence'
+  ./gradlew :rc-player-compose:jvmTest --tests '*RcGraphicsLayerAnimationRenderTest*'
 ```
 
 The harness writes `graphics-layer-tween.png`; rename it with the relevant `-before` or `-after`

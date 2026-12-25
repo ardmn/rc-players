@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -9,13 +10,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcParticleCompare
 import ee.schimke.composeai.rcplayer.protocol.RcParticleDefine
 import ee.schimke.composeai.rcplayer.protocol.RcParticleLoop
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class RcParticleSupportTest {
-  @Test
-  fun validParticlePipelineIsFullyRenderable() {
+val RcParticleSupportTest by testSuite {
+  test("valid particle pipeline is fully renderable") {
     val document =
       document(
         definition(),
@@ -36,8 +35,7 @@ class RcParticleSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun reportsMissingDefinitionAndEquationMismatch() {
+  test("reports missing definition and equation mismatch") {
     val document =
       document(
         definition(),
@@ -60,15 +58,15 @@ class RcParticleSupportTest {
       document.composeSupportReport().issues.map { it.operation }.toSet(),
     )
   }
-
-  private fun definition() = RcParticleDefine(50, 2, listOf(100), listOf(listOf(literal(0f))))
-
-  private fun document(vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
-    RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
-
-  private fun end() = RcNoArg(RcOpcodes.CONTAINER_END)
-
-  private fun literal(value: Float) = RcFloatWord.literal(value)
-
-  private fun reference(id: Int) = RcFloatWord(0xff800000.toInt() or id)
 }
+
+private fun definition() = RcParticleDefine(50, 2, listOf(100), listOf(listOf(literal(0f))))
+
+private fun document(vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation) =
+  RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
+
+private fun end() = RcNoArg(RcOpcodes.CONTAINER_END)
+
+private fun literal(value: Float) = RcFloatWord.literal(value)
+
+private fun reference(id: Int) = RcFloatWord(0xff800000.toInt() or id)

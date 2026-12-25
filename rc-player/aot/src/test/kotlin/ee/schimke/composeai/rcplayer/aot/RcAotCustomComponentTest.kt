@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.aot
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcCustomProperty
@@ -19,7 +20,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -29,18 +29,14 @@ import kotlin.test.assertTrue
  * Custom components in both modes. [document] is also the fixture `:rc-player-aot-sample` compiles
  * and draws with a host renderer in each mode; regenerate it with `-Drc.aot.writeFixtures=true`.
  */
-class RcAotCustomComponentTest {
-  private val bytes = RcDocumentCodec.encode(document())
-
-  @Test
-  fun theSampleFixtureIsThisDocument() {
+val RcAotCustomComponentTest by testSuite {
+  test("the sample fixture is this document") {
     val fixture = File("../aot-sample/fixtures/custom-component.rc")
     if (System.getProperty("rc.aot.writeFixtures") == "true") fixture.writeBytes(bytes)
     assertContentEquals(bytes, fixture.readBytes(), "regenerate with -Drc.aot.writeFixtures=true")
   }
 
-  @Test
-  fun playerModePassesTheRegistryThroughAndNamesTheConfigs() {
+  test("player mode passes the registry through and names the configs") {
     val output =
       RcAotCompiler.compile("custom.rc", bytes, RcAotOptions("p", RcAotMode.BYTES, optimize = true))
     assertTrue(
@@ -53,8 +49,7 @@ class RcAotCustomComponentTest {
     assertTrue("const val SAMPLE_BADGE: String = \"sample:badge\"" in output.source)
   }
 
-  @Test
-  fun directModeTakesARendererPerConfig() {
+  test("direct mode takes a renderer per config") {
     val source = RcAotDirectCompiler.compile("custom.rc", bytes, "p").source
     assertTrue(
       "card: @Composable (RcAotCustomComponent, Modifier) -> Unit = { _, _ -> }" in source,
@@ -68,8 +63,7 @@ class RcAotCustomComponentTest {
     assertTrue("\"Remote child\"" in source)
   }
 
-  @Test
-  fun aNamedValueAndARendererNeverShareAParameterName() {
+  test("a named value and a renderer never share a parameter name") {
     // The config `sample:card` and a named text `card` both normalise to `card`; the renderer is
     // allocated first, so the named value has to step around it.
     val document = document()
@@ -87,8 +81,7 @@ class RcAotCustomComponentTest {
     assertTrue("card_: String" in source, source)
   }
 
-  @Test
-  fun aNamedValueNeverTakesAGeneratedName() {
+  test("a named value never takes a generated name") {
     // The remote child's lambda argument is `rcChild0`; a named text of that name read by that
     // child would otherwise be shadowed by a Modifier.
     val document = document()
@@ -103,8 +96,7 @@ class RcAotCustomComponentTest {
     assertTrue("text = rcChild0_" in source, source)
   }
 
-  @Test
-  fun aRendererNeverTakesAnExpressionLocalName() {
+  test("a renderer never takes an expression local name") {
     // `sample:f45` normalises to `f45`, the name the body gives float expression 45's local.
     val document = document()
     val renamed =
@@ -119,8 +111,7 @@ class RcAotCustomComponentTest {
     assertTrue("f45_(RcAotCustomComponent(" in source, source)
   }
 
-  @Test
-  fun nestedCustomComponentsAreBuiltOncePerNode() {
+  test("nested custom components are built once per node") {
     // A chain of nested custom components: each child is built once and shared by its content
     // lambda and its customChild, so the source grows with the chain, not with 2^depth.
     val depth = 15
@@ -147,8 +138,7 @@ class RcAotCustomComponentTest {
     )
   }
 
-  @Test
-  fun directModeRefusesReturnChannels() {
+  test("direct mode refuses return channels") {
     val document = document()
     val withReturn =
       document.copy(
@@ -165,67 +155,76 @@ class RcAotCustomComponentTest {
       }
     assertEquals("custom component property data type 4", refusal.message)
   }
-
-  companion object {
-    const val TITLE = 1
-    const val VALUE = 2
-    const val COLOR = 3
-    const val COUNT = 4
-    private const val CARD_ID = 40
-    private const val BADGE_ID = 41
-    private const val TITLE_ID = 42
-    private const val CHILD_ID = 43
-    private const val BADGE_TEXT_ID = 44
-    private const val COUNT_ID = 45
-
-    fun document(): RcDocument {
-      val end = RcNoArg(RcOpcodes.CONTAINER_END)
-      return RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 80, modern = false),
-        listOf(
-          RcTextData(CARD_ID, "sample:card"),
-          RcTextData(BADGE_ID, "sample:badge"),
-          RcTextData(TITLE_ID, "Steps"),
-          RcTextData(CHILD_ID, "Remote child"),
-          RcTextData(BADGE_TEXT_ID, "new"),
-          RcIntegerConstant(COUNT_ID, 42),
-          RcRootLayout(1),
-          RcCustomLayout(
-            componentId = 3,
-            animationId = 0,
-            configId = CARD_ID,
-            properties =
-              listOf(
-                RcCustomProperty.string(TITLE, TITLE_ID),
-                RcCustomProperty.float(VALUE, RcFloatWord.literal(0.75f)),
-                RcCustomProperty.color(COLOR, 0xff1a73e8.toInt()),
-                RcCustomProperty.intId(COUNT, COUNT_ID),
-              ),
-          ),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(200f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(80f)),
-          RcCoreText(
-            CHILD_ID,
-            listOf(
-              RcTextStyleProperty.IntValue(1, 5),
-              RcTextStyleProperty.IntValue(3, 0xff000000.toInt()),
-              RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(14f)),
-            ),
-          ),
-          end,
-          RcCustomLayout(
-            componentId = 6,
-            animationId = 0,
-            configId = BADGE_ID,
-            properties = listOf(RcCustomProperty.string(TITLE, BADGE_TEXT_ID)),
-          ),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(16f)),
-          end,
-          end,
-          end,
-        ),
-      )
-    }
-  }
 }
+
+private const val TITLE = 1
+
+private const val VALUE = 2
+
+private const val COLOR = 3
+
+private const val COUNT = 4
+
+private const val CARD_ID = 40
+
+private const val BADGE_ID = 41
+
+private const val TITLE_ID = 42
+
+private const val CHILD_ID = 43
+
+private const val BADGE_TEXT_ID = 44
+
+private const val COUNT_ID = 45
+
+private fun document(): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 200, legacyHeight = 80, modern = false),
+    listOf(
+      RcTextData(CARD_ID, "sample:card"),
+      RcTextData(BADGE_ID, "sample:badge"),
+      RcTextData(TITLE_ID, "Steps"),
+      RcTextData(CHILD_ID, "Remote child"),
+      RcTextData(BADGE_TEXT_ID, "new"),
+      RcIntegerConstant(COUNT_ID, 42),
+      RcRootLayout(1),
+      RcCustomLayout(
+        componentId = 3,
+        animationId = 0,
+        configId = CARD_ID,
+        properties =
+          listOf(
+            RcCustomProperty.string(TITLE, TITLE_ID),
+            RcCustomProperty.float(VALUE, RcFloatWord.literal(0.75f)),
+            RcCustomProperty.color(COLOR, 0xff1a73e8.toInt()),
+            RcCustomProperty.intId(COUNT, COUNT_ID),
+          ),
+      ),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(200f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(80f)),
+      RcCoreText(
+        CHILD_ID,
+        listOf(
+          RcTextStyleProperty.IntValue(1, 5),
+          RcTextStyleProperty.IntValue(3, 0xff000000.toInt()),
+          RcTextStyleProperty.FloatValue(5, RcFloatWord.literal(14f)),
+        ),
+      ),
+      end,
+      RcCustomLayout(
+        componentId = 6,
+        animationId = 0,
+        configId = BADGE_ID,
+        properties = listOf(RcCustomProperty.string(TITLE, BADGE_TEXT_ID)),
+      ),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(16f)),
+      end,
+      end,
+      end,
+    ),
+  )
+}
+
+private val bytes = RcDocumentCodec.encode(document())

@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Box
@@ -24,10 +26,10 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
@@ -38,10 +40,8 @@ import kotlinx.coroutines.CompletableDeferred
  * frames: a 16:9 picture whose height follows its own measured width, differing only in the
  * picture's URL.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-class RcDocumentSwapTest {
-  @Test
-  fun aNewDocumentKeepsTheCardsSizeAndItsPictureUntilTheNextLoads() =
+val RcDocumentSwapTest by testSuite {
+  test("a new document keeps the cards size and its picture until the next loads") {
     runSkikoComposeUiTest(size = Size(420f, 800f), density = Density(1f)) {
       val next = CompletableDeferred<ImageBitmap?>()
       val loader =
@@ -76,29 +76,32 @@ class RcDocumentSwapTest {
       assertEquals(height, cardHeight())
       assertEquals(0, red(), "the next picture replaced the previous one")
     }
-
-  private fun SkikoComposeUiTest.cardHeight(): Dp =
-    onNodeWithTag("card").getUnclippedBoundsInRoot().let { it.bottom - it.top }
-
-  private fun SkikoComposeUiTest.red(): Int {
-    val pixels = onNodeWithTag("card").captureToImage().toPixelMap()
-    var count = 0
-    for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
-      if (pixels[x, y] == Color.Red) count++
-    }
-    return count
   }
-
-  private fun RcBitmapData.isFrame(frame: Int) = data.decodeToString().endsWith("frame=$frame")
-
-  private fun fixture(name: String): RcDocument =
-    RcDocumentCodec.decode(
-      checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$name")) { "missing fixture $name" }
-        .use { it.readBytes() },
-    )
-
-  private fun solid(color: Color): ImageBitmap =
-    ImageBitmap(64, 36).also {
-      Canvas(it).drawRect(Rect(0f, 0f, 64f, 36f), Paint().apply { this.color = color })
-    }
 }
+
+private fun SkikoComposeUiTest.cardHeight(): Dp =
+  onNodeWithTag("card").getUnclippedBoundsInRoot().let { it.bottom - it.top }
+
+private fun SkikoComposeUiTest.red(): Int {
+  val pixels = onNodeWithTag("card").captureToImage().toPixelMap()
+  var count = 0
+  for (y in 0 until pixels.height) for (x in 0 until pixels.width) {
+    if (pixels[x, y] == Color.Red) count++
+  }
+  return count
+}
+
+private fun RcBitmapData.isFrame(frame: Int) = data.decodeToString().endsWith("frame=$frame")
+
+private fun fixture(name: String): RcDocument =
+  RcDocumentCodec.decode(
+    checkNotNull(object {}.javaClass.getResourceAsStream("/rc-fixtures/$name")) {
+        "missing fixture $name"
+      }
+      .use { it.readBytes() },
+  )
+
+private fun solid(color: Color): ImageBitmap =
+  ImageBitmap(64, 36).also {
+    Canvas(it).drawRect(Rect(0f, 0f, 64f, 36f), Paint().apply { this.color = color })
+  }

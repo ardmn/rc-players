@@ -5,6 +5,7 @@ import androidx.compose.remote.core.operations.FloatConstant
 import androidx.compose.remote.core.operations.FloatExpression
 import androidx.compose.remote.core.operations.PaintData
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
@@ -28,7 +29,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcMacroDefine
 import ee.schimke.composeai.rcplayer.protocol.RcMacroForEach
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -40,28 +40,14 @@ import kotlinx.coroutines.runBlocking
  * 1.0.0-alpha23) expands it when it loads, one copy of the body per item or call with the body's
  * parameters replaced.
  */
-class LoomPatternsTest {
-  private fun bytes(onDraw: RemoteDrawScope.() -> Unit): ByteArray = runBlocking {
-    val display = RemoteCreationDisplayInfo(200, 100, 160)
-    // AndroidX reads the pattern operations only under the experimental profile.
-    val writer = RemoteDocumentWriter(200, 100, profiles = ProfileAndroidx or ProfileExperimental)
-    captureCommonRemoteDocumentInto(writer, display) {
-      RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
-    }
-    writer.encodeToByteArray()
-  }
-
-  private val paint
-    get() = RemotePaint { color = RemoteColor(Color.Red) }
-
+val LoomPatternsTest by testSuite {
   /**
    * AndroidX reads the pattern operations only under its experimental profile. A capture for that
    * profile declares it in the header and loads in AndroidX's reader; a capture for the default
    * profile, AndroidX's without the experimental operations, is refused the operation, as
    * AndroidX's own writer refuses it.
    */
-  @Test
-  fun aPatternNeedsTheExperimentalProfile() {
+  test("a pattern needs the experimental profile") {
     fun capture(profile: Profile) = runBlocking {
       captureCommonRemoteDocument(RemoteCreationDisplayInfo(200, 100, 160), profile = profile) {
         RemoteCanvas(RemoteModifier.fillMaxSize()) {
@@ -76,32 +62,7 @@ class LoomPatternsTest {
     assertEquals("Operation 244 is not supported for this version", refused.message)
   }
 
-  private val level = RemoteFloat.createNamedRemoteFloat("level", 2f)
-
-  private fun written(bytes: ByteArray): List<RcOperation> =
-    RcDocumentCodec.decode(bytes).operations
-
-  /** The operations of the container [start] opens, which holds no container of its own here. */
-  private fun List<RcOperation>.bodyOf(start: RcOperation): List<RcOperation> =
-    drop(indexOf(start) + 1).takeWhile { it.opcode != CONTAINER_END }
-
-  /** The radius expression of each circle AndroidX drew: the ids it reads. */
-  private fun radiusInputs(bytes: ByteArray): List<Set<Int>> {
-    val operations = androidxOperations(bytes)
-    val expressions = operations.all<FloatExpression>().associateBy { it.mId }
-    return operations.all<DrawCircle>().map { circle ->
-      val radius = circle.field<Float>("mValue3")
-      val expression = expressions.getValue(radius.toRawBits() and 0x3fffff)
-      expression.mSrcValue
-        .filter { it.isNaN() }
-        .map { it.toRawBits() and 0x3fffff }
-        .filter { it < 0x300000 }
-        .toSet()
-    }
-  }
-
-  @Test
-  fun forEachOverAList() {
+  test("for each over a list") {
     val doc = bytes {
       remoteCanvas.forEach(listOf(level + 1f, level * 3f)) { item -> drawCircle(paint, item * 2f) }
     }
@@ -121,8 +82,7 @@ class LoomPatternsTest {
     assertEquals(items.ids.map { setOf(it) }, radiusInputs(doc))
   }
 
-  @Test
-  fun forEachOverAFloatArray() {
+  test("for each over a float array") {
     val doc = bytes {
       remoteCanvas.forEach(RemoteFloatArray(1f, 2f, 3f)) { item -> drawCircle(paint, item + 1f) }
     }
@@ -134,8 +94,7 @@ class LoomPatternsTest {
   }
 
   /** Two lists are walked as a list of pairs, each element looked up from the pair in the body. */
-  @Test
-  fun forEachOverTwoLists() {
+  test("for each over two lists") {
     val doc = bytes {
       remoteCanvas.forEach(listOf(level, level * 2f), listOf(level * 4f, level * 5f)) { a, b ->
         drawCircle(paint, a + b)
@@ -152,8 +111,7 @@ class LoomPatternsTest {
     assertEquals(List(2) { lookups.map { it.outId }.toSet() }, radiusInputs(doc))
   }
 
-  @Test
-  fun aPatternDefinedOnceAndInflatedTwice() {
+  test("a pattern defined once and inflated twice") {
     val doc = bytes {
       val dot = remoteCanvas.definePattern<RemoteFloat> { radius -> drawCircle(paint, radius + 1f) }
       dot(level)
@@ -175,8 +133,7 @@ class LoomPatternsTest {
    * as AndroidX expands it, every circle is preceded by a paint, where the canvas's one paint
    * tracker left the pattern's body without one when the paint before it was the same.
    */
-  @Test
-  fun aPatternBodyCarriesItsPaint() {
+  test("a pattern body carries its paint") {
     val blue = RemotePaint { color = RemoteColor(Color.Blue) }
     val doc = bytes {
       drawCircle(paint, level)
@@ -203,8 +160,7 @@ class LoomPatternsTest {
    * time it expands it, still finds it for the circle. What the body computes from its parameter
    * stays in the body.
    */
-  @Test
-  fun whatAPatternReadsFromOutsideIsDeclaredOutsideIt() {
+  test("what a pattern reads from outside is declared outside it") {
     val doc = bytes {
       val dot =
         remoteCanvas.definePattern<RemoteFloat> { scale -> drawCircle(paint, level * scale) }
@@ -226,17 +182,8 @@ class LoomPatternsTest {
     assertTrue(product.expression.any { it.referencedId == define.parameterIds.single() })
   }
 
-  /** Whether the radius of the last circle AndroidX drew is the id of a float it declared. */
-  private fun lastCircleReadsADeclaredFloat(bytes: ByteArray): Boolean {
-    val operations = androidxOperations(bytes)
-    val declared = operations.all<FloatConstant>().map { it.field<Int>("mId") }
-    val radius = operations.all<DrawCircle>().last().field<Float>("mValue3")
-    return radius.isNaN() && (radius.toRawBits() and 0x3fffff) in declared
-  }
-
   /** The same for a for-each body. */
-  @Test
-  fun whatAForEachBodyReadsFromOutsideIsDeclaredOutsideIt() {
+  test("what a for each body reads from outside is declared outside it") {
     val doc = bytes {
       remoteCanvas.forEach(listOf(level + 1f, level + 2f)) { item ->
         drawCircle(paint, item * level)
@@ -246,8 +193,50 @@ class LoomPatternsTest {
     assertEquals(3, androidxOperations(doc).all<DrawCircle>().size)
     assertTrue(lastCircleReadsADeclaredFloat(doc))
   }
+}
 
-  private companion object {
-    const val CONTAINER_END = 214
+private const val CONTAINER_END = 214
+
+private fun bytes(onDraw: RemoteDrawScope.() -> Unit): ByteArray = runBlocking {
+  val display = RemoteCreationDisplayInfo(200, 100, 160)
+  // AndroidX reads the pattern operations only under the experimental profile.
+  val writer = RemoteDocumentWriter(200, 100, profiles = ProfileAndroidx or ProfileExperimental)
+  captureCommonRemoteDocumentInto(writer, display) {
+    RemoteCanvas(RemoteModifier.fillMaxSize(), onDraw)
   }
+  writer.encodeToByteArray()
+}
+
+private val paint
+  get() = RemotePaint { color = RemoteColor(Color.Red) }
+
+private val level = RemoteFloat.createNamedRemoteFloat("level", 2f)
+
+private fun written(bytes: ByteArray): List<RcOperation> = RcDocumentCodec.decode(bytes).operations
+
+/** The operations of the container [start] opens, which holds no container of its own here. */
+private fun List<RcOperation>.bodyOf(start: RcOperation): List<RcOperation> =
+  drop(indexOf(start) + 1).takeWhile { it.opcode != CONTAINER_END }
+
+/** The radius expression of each circle AndroidX drew: the ids it reads. */
+private fun radiusInputs(bytes: ByteArray): List<Set<Int>> {
+  val operations = androidxOperations(bytes)
+  val expressions = operations.all<FloatExpression>().associateBy { it.mId }
+  return operations.all<DrawCircle>().map { circle ->
+    val radius = circle.field<Float>("mValue3")
+    val expression = expressions.getValue(radius.toRawBits() and 0x3fffff)
+    expression.mSrcValue
+      .filter { it.isNaN() }
+      .map { it.toRawBits() and 0x3fffff }
+      .filter { it < 0x300000 }
+      .toSet()
+  }
+}
+
+/** Whether the radius of the last circle AndroidX drew is the id of a float it declared. */
+private fun lastCircleReadsADeclaredFloat(bytes: ByteArray): Boolean {
+  val operations = androidxOperations(bytes)
+  val declared = operations.all<FloatConstant>().map { it.field<Int>("mId") }
+  val radius = operations.all<DrawCircle>().last().field<Float>("mValue3")
+  return radius.isNaN() && (radius.toRawBits() and 0x3fffff) in declared
 }

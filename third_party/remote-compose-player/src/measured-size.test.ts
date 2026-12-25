@@ -142,3 +142,18 @@ expressionRoot.invalidateMeasure(); expressionRoot.layoutTree(remote);
 remote.setAnimationTime(1); expression.apply(remote);
 assert.equal(remote.getFloat(112), 160, 'expression animation remains finite after viewport relayout');
 console.log('size queries preserve component-height variables and animated float expressions');
+
+// A prepared document draws one card after another with animation off and the clock at 0: each card
+// shows its own value, not one on the way from the last card's.
+for (const [kind, animation] of [['tween', [0.5]], ['spring', [0, 100, 10, 0.01, 1, 0]]] as const) {
+    const shared = new FloatExpression(114, new Int32Array([0x7fc00000 | 113]), new Float32Array(animation));
+    remote.setAnimationEnabled(false);
+    remote.setAnimationTime(0);
+    for (const value of [10, 20, 30]) {
+        remote.loadFloat(113, value);
+        shared.updateVariables(remote);
+        shared.apply(remote);
+        assert.equal(remote.getFloat(114), value, `${kind} shows its target with animation off`);
+    }
+}
+console.log('animated expressions take their target at once with animation off');

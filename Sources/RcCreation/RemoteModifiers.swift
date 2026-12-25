@@ -215,7 +215,11 @@ enum RemoteModifierElement: Sendable {
     case fill(Double)
   }
 
-  case frame(width: Length?, height: Length?)
+  /// A frame with an `alignment` is a box around the view, which places the view in it. One without
+  /// is a box only around such a frame or a rounded background, and places it at `placing`.
+  case frame(
+    width: Length?, height: Length?, alignment: RemoteAlignment? = nil,
+    placing: RemoteAlignment = .center)
   /// The least length the view takes on each axis, in points, even when offered less; `nil`
   /// leaves that axis free.
   case minimumSize(width: Double?, height: Double?)
@@ -228,7 +232,8 @@ enum RemoteModifierElement: Sendable {
   case visibility(RemoteVisibility)
   case visibilityVariable(RemoteVariable<RemoteVisibility>)
   case visibleIf(RemoteBool)
-  case tap([RemoteAction])
+  /// A button acts on its whole label, a tap gesture on what is painted.
+  case tap([RemoteAction], isButton: Bool = false)
   case accessibilityLabel(RemoteString)
   case accessibilityValue(RemoteString)
   case accessibilityRole(RemoteAccessibilityRole)
@@ -276,7 +281,7 @@ extension RemoteModifiedContent: RemoteFlexWeightReporting {
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
     let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
     switch (modifier, alongWidth) {
-    case (.frame(width: .exact?, _), true), (.frame(_, height: .exact?), false):
+    case (.frame(width: .exact?, _, _, _), true), (.frame(_, height: .exact?, _, _), false):
       return FlexibleMembers(weighted: members.weighted, sharing: 0)
     default: return members
     }
@@ -292,7 +297,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.writeLayout(
-      .boxLayout(writer.centeredBox()), kind: .wrapper, content: content, drawBehind: drawBehind)
+      .boxLayout(writer.box(at: .center)), kind: .wrapper, content: content, drawBehind: drawBehind)
   }
 }
 
@@ -344,6 +349,47 @@ extension RemoteView {
   /// A fixed width, and the full height the parent offers.
   public func frame(width: RemoteFloat, maxHeight: RemoteMaxLength) -> RemoteModifiedContent<Self> {
     modifier(.frame(width: .exact(width), height: .fill(maxHeight.fraction)))
+  }
+
+  /// The whole width of a list's row. A row that needs a box, such as an aligned frame, starts at
+  /// the leading edge of it.
+  package func listRowWidth() -> RemoteModifiedContent<Self> {
+    modifier(.frame(width: .fill(1), height: nil, placing: .leading))
+  }
+
+  /// A frame of a fixed width, height or both that places the view at `alignment`; a `nil` axis
+  /// keeps the view's own size.
+  ///
+  /// - Parameters:
+  ///   - width: The frame's width, in points.
+  ///   - height: The frame's height, in points.
+  ///   - alignment: Where the view sits in the frame. A spacer, and an image whose frame sets both
+  ///     axes, take the frame's size themselves.
+  public func frame(
+    width: RemoteFloat? = nil, height: RemoteFloat? = nil, alignment: RemoteAlignment
+  ) -> RemoteModifiedContent<Self> {
+    modifier(
+      .frame(
+        width: width.map { .exact($0) }, height: height.map { .exact($0) }, alignment: alignment))
+  }
+
+  /// A frame that grows to the space the parent offers on each given axis and places the view at
+  /// `alignment`.
+  ///
+  /// - Parameters:
+  ///   - maxWidth: How much of the offered width the frame takes.
+  ///   - maxHeight: How much of the offered height the frame takes.
+  ///   - alignment: Where the view sits in the frame. A spacer, and an image whose frame sets both
+  ///     axes, take the frame's size themselves.
+  @_disfavoredOverload  // Else `frame(alignment:)` is ambiguous.
+  public func frame(
+    maxWidth: RemoteMaxLength? = nil, maxHeight: RemoteMaxLength? = nil,
+    alignment: RemoteAlignment
+  ) -> RemoteModifiedContent<Self> {
+    modifier(
+      .frame(
+        width: maxWidth.map { .fill($0.fraction) }, height: maxHeight.map { .fill($0.fraction) },
+        alignment: alignment))
   }
 
   /// Takes a share of the space a stack has left after its other children, in proportion to
