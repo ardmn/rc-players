@@ -41,10 +41,10 @@ struct CanvasSizeWire {
     var dependencies: [Int32: Set<Int32>] = [:]
 
     func resolved(_ numbers: [Float]) -> Set<Int32> {
-      numbers.filter(\.isNaN).reduce(into: []) { ids, number in
-        let id = Int32(number.bitPattern & Self.nanIDMask)
-        ids.insert(id)
-        ids.formUnion(dependencies[id] ?? [])
+      numbers.filter(\.isNaN).reduce(into: []) { valueIDs, number in
+        let valueID = Int32(number.bitPattern & Self.nanIDMask)
+        valueIDs.insert(valueID)
+        valueIDs.formUnion(dependencies[valueID] ?? [])
       }
     }
 
@@ -61,14 +61,14 @@ struct CanvasSizeWire {
       case .layoutContent(let layoutContent):
         read.insert(layoutContent.componentId)
         open.append(nil)
-      case .componentValue(let value)
-      where canvasIDs.contains(value.componentId)
-        && (value.type == ComponentValue.width || value.type == ComponentValue.height):
+      case .componentValue(let size)
+      where canvasIDs.contains(size.componentId)
+        && (size.type == ComponentValue.width || size.type == ComponentValue.height):
         values.append(
           SizeValue(
-            index: index, type: value.type, componentID: value.componentId,
-            valueID: value.valueId, enclosingContent: content,
-            isFound: read.contains(value.componentId)))
+            index: index, type: size.type, componentID: size.componentId,
+            valueID: size.valueId, enclosingContent: content,
+            isFound: read.contains(size.componentId)))
       case .floatExpression(let expression):
         dependencies[expression.id] = resolved(expression.expression)
       case .drawRect(let rect):
@@ -100,23 +100,23 @@ struct CanvasSizeWire {
 
   /// The ids of every canvas's layout, of the `LayoutContent` it opens and of its `CanvasContent`.
   private static func canvasComponentIDs(_ operations: [WireOperation]) -> Set<Int32> {
-    var ids: Set<Int32> = []
+    var componentIDs: Set<Int32> = []
     var isAfterCanvasLayout = false
     for operation in operations {
       switch operation {
       case .canvasLayout(let layout):
-        ids.insert(layout.componentId)
+        componentIDs.insert(layout.componentId)
         isAfterCanvasLayout = true
       case .layoutContent(let content) where isAfterCanvasLayout:
-        ids.insert(content.componentId)
+        componentIDs.insert(content.componentId)
         isAfterCanvasLayout = false
       case .canvasContent(let content):
-        ids.insert(content.componentId)
+        componentIDs.insert(content.componentId)
       default:
         break
       }
     }
-    return ids
+    return componentIDs
   }
 
   /// What breaks the placement rule for the canvas writing `content`, whose drawing reads `sizes`.
@@ -130,15 +130,15 @@ struct CanvasSizeWire {
       let name = type == ComponentValue.width ? "width" : "height"
       if written.count > 1 { problems.append("\(written.count) \(name) values") }
       guard sizes.contains(type) else { continue }
-      guard let value = written.first else {
+      guard let sizeValue = written.first else {
         problems.append("no \(name) value names content \(content)")
         continue
       }
-      guard let first = drawn.first(where: { $0.reads.contains(value.valueID) }) else {
+      guard let first = drawn.first(where: { $0.reads.contains(sizeValue.valueID) }) else {
         problems.append("no drawing reads the \(name) value")
         continue
       }
-      if value.index > first.index { problems.append("\(name) value after its first drawing") }
+      if sizeValue.index > first.index { problems.append("\(name) value after its first drawing") }
     }
     if sizes.isEmpty && !own.isEmpty { problems.append("a size value nothing reads") }
     let sizeIDs = Set(values.map(\.valueID))

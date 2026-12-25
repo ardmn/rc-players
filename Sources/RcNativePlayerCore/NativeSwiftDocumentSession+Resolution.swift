@@ -311,8 +311,8 @@ extension NativeSwiftDocumentSession {
           // A `CanvasContent` stands in its canvas's `LayoutContent`.
           let content = node.isCanvasContent ? node.parent ?? node : node
           componentSize = estimatedDimension(
-            of: content.parent ?? content, type: dimensionType, available: documentSize, values: floats,
-            estimates: &estimates)
+            of: content.parent ?? content, type: dimensionType, available: documentSize,
+            values: floats, estimates: &estimates)
         } else {
           // As in Kotlin: an unknown component resolves to the document's size, not unset.
           componentSize = documentSize

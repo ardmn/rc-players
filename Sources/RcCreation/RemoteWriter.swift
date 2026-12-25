@@ -963,10 +963,10 @@ package final class RemoteWriter {
 
   /// The id of one dimension of the open `CanvasContent`: a canvas's size without its padding.
   private func drawingSize(_ type: Int32, of drawingID: Int32) -> Int32 {
-    let id = newDataID()
+    let sizeID = newDataID()
     // Not a declaration: AndroidX finds only a component it has read (CoreDocument.java:1564-1572).
-    emit(.componentValue(ComponentValue(type: type, componentId: drawingID, valueId: id)))
-    return id
+    emit(.componentValue(ComponentValue(type: type, componentId: drawingID, valueId: sizeID)))
+    return sizeID
   }
 
   private func componentValue(_ type: Int32, _ componentID: Int32) -> Int32 {
