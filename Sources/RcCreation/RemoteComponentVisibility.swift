@@ -15,6 +15,16 @@ enum RemoteComponentVisibility {
     }
   }
 
+  /// What the box of an aligned frame takes from `modifier`, one of its view's: the box is gone
+  /// while the view is, and stays for a view that is only hidden.
+  static func onEnclosingFrame(_ modifier: RemoteModifierElement) -> RemoteModifierElement? {
+    switch modifier {
+    case .visibility(.gone), .visibleIf: modifier
+    case .visibilityVariable(let variable): .visibleIf(value(of: variable) != gone)
+    default: nil
+    }
+  }
+
   /// The variable's live visibility.
   static func value(of variable: RemoteVariable<RemoteVisibility>) -> RemoteInt {
     RemoteInt(node: .variable(name: variable.name, declaration: .visibility(variable.defaultValue)))

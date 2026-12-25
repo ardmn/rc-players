@@ -648,6 +648,32 @@
       expectSameBoxes(ours, expected, [.red, .blue, .green])
     }
 
+    /// The ways other than a condition to remove a view.
+    enum Removal: CaseIterable { case value, variable }
+
+    @available(macOS 13, *)
+    @Test(arguments: Removal.allCases)
+    func f5AViewRemovedByItsVisibilityLeavesNoFrame(_ removal: Removal) throws {
+      @RemoteViewBuilder func removed() -> some RemoteView {
+        switch removal {
+        case .value: child.visibility(.gone)
+        case .variable: child.visibility(RemoteVariable("visibility", default: .gone))
+        }
+      }
+      let ours = try remotePicture {
+        RemoteVStack(spacing: 0) {
+          removed().frame(width: 100, height: 60, alignment: .trailing)
+            .background(Paint.blue.remote)
+          green(20, 20)
+        }
+      }
+      let expected = try swiftUIPicture {
+        VStack(spacing: 0) { swiftUIGreen(20, 20) }
+      }
+
+      expectSameBoxes(ours, expected, [.red, .blue, .green])
+    }
+
     @available(macOS 13, *)
     @Test func f6AZIndexInsideTheFramePutsItOnTop() throws {
       let ours = try remotePicture {

@@ -92,10 +92,12 @@ import Testing
     }
     let session = try NativeSwiftDocumentSession.open(data: framed.encodedData())
 
-    let outermost = try #require(try session.snapshot().root.children.first?.children.first)
+    let outermost = try #require(try session.snapshot().root.children.first)
+    let framedView = outermost.children.first?.children.first
 
     #expect(outermost.kind == .box)
     #expect(!outermost.children.isEmpty)
+    #expect(framedView?.kind == .box)
     #expect(outermost.zIndex == 1)
   }
 }

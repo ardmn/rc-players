@@ -63,7 +63,7 @@ package final class RemoteWriter {
   }
 
   /// The modifiers the next built-in view applies, outermost first.
-  private var pendingModifiers: [RemoteModifierElement] = []
+  var pendingModifiers: [RemoteModifierElement] = []
   /// The layouts enclosing the view being written, innermost last.
   private var parents: [ParentKind] = []
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
@@ -522,6 +522,24 @@ package final class RemoteWriter {
     _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
     flexibleMembers members: FlexibleMembers? = nil, drawBehind: DrawBehind? = nil
   ) throws(RemoteEncodingError) {
+    let isImage = if case .imageLayout = layout { true } else { false }
+    try inAlignedFrames(viewTakesFrameSize: isImage) { () throws(RemoteEncodingError) in
+      let sharing = Self.stackAxisIsWidth(kind).map { isWidth in
+        (members ?? flexibleMembers(content, alongWidth: isWidth)).sharing
+      }
+      try writeComponent(
+        layout, kind: kind, rowGap: rowGap, sharing: sharing, drawBehind: drawBehind
+      ) { () throws(RemoteEncodingError) in try write(content) }
+    }
+  }
+
+  /// Writes `layout` with the waiting modifiers, and `body` as its children.
+  ///
+  /// - Parameter sharing: For a row or column, how many children share its leftover space.
+  func writeComponent(
+    _ layout: WireOperation, kind: ParentKind, rowGap: Double = 0, sharing: Int? = nil,
+    drawBehind: DrawBehind? = nil, body: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
     let modifiers = takeModifiers()
     defer { pendingModifiers = saved }
@@ -536,13 +554,9 @@ package final class RemoteWriter {
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     parents.append(kind)
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
-    let stackAxisIsWidth = Self.stackAxisIsWidth(kind)
-    if let stackAxisIsWidth {
-      let members = members ?? flexibleMembers(content, alongWidth: stackAxisIsWidth)
-      stackFlexibleMembers.append(members.sharing)
-    }
-    try write(content)
-    if stackAxisIsWidth != nil { stackFlexibleMembers.removeLast() }
+    if let sharing { stackFlexibleMembers.append(sharing) }
+    try body()
+    if sharing != nil { stackFlexibleMembers.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
     parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
@@ -610,17 +624,14 @@ package final class RemoteWriter {
   func writeAlignedBox(
     alignment: RemoteAlignment, kind: ParentKind, content: some RemoteStackContent
   ) throws(RemoteEncodingError) {
-    let box = BoxLayout(
+    try writeLayout(.boxLayout(box(at: alignment)), kind: kind, content: content)
+  }
+
+  func box(at alignment: RemoteAlignment) -> BoxLayout {
+    BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: alignment.horizontal.wire,
       verticalPositioning: alignment.vertical.wire)
-    try writeLayout(.boxLayout(box), kind: kind, content: content)
-  }
-
-  func centeredBox() -> BoxLayout {
-    BoxLayout(
-      componentId: newComponentID(), animationId: IdEncoding.noId,
-      horizontalPositioning: BoxLayout.center, verticalPositioning: BoxLayout.center)
   }
 
   /// A box that fills the space it is offered on every axis its frame does not fix, painted
@@ -645,17 +656,20 @@ package final class RemoteWriter {
   private func withFillOnFreeAxes(_ body: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
-    var fixed = pendingFrameAxes { _ in true }
-    let isWeighted = pendingModifiers.contains { modifier in
-      if case .flexWeight = modifier { true } else { false }
+    // Inside the boxes, so that the fill is the view's and not an aligned frame's.
+    try inAlignedFrames(viewTakesFrameSize: false) { () throws(RemoteEncodingError) in
+      var fixed = pendingFrameAxes { _ in true }
+      let isWeighted = pendingModifiers.contains { modifier in
+        if case .flexWeight = modifier { true } else { false }
+      }
+      if isWeighted, let weightAxisIsWidth = Self.stackAxisIsWidth(parents.last) {
+        // A flex weight sizes its stack's axis.
+        if weightAxisIsWidth { fixed.width = true } else { fixed.height = true }
+      }
+      if fixed.width && fixed.height { return try body() }
+      try withModifier(
+        .frame(width: fixed.width ? nil : .fill(1), height: fixed.height ? nil : .fill(1)), body)
     }
-    if isWeighted, let weightAxisIsWidth = Self.stackAxisIsWidth(parents.last) {
-      // A flex weight sizes its stack's axis.
-      if weightAxisIsWidth { fixed.width = true } else { fixed.height = true }
-    }
-    if fixed.width && fixed.height { return try body() }
-    try withModifier(
-      .frame(width: fixed.width ? nil : .fill(1), height: fixed.height ? nil : .fill(1)), body)
   }
 
   /// The axes a waiting `.frame` modifier sets with a length `counts` accepts.
@@ -663,7 +677,7 @@ package final class RemoteWriter {
     -> (width: Bool, height: Bool)
   {
     var axes = (width: false, height: false)
-    for case .frame(let width, let height) in pendingModifiers {
+    for case .frame(let width, let height, _) in pendingModifiers {
       axes.width = axes.width || width.map(counts) == true
       axes.height = axes.height || height.map(counts) == true
     }
@@ -805,36 +819,38 @@ package final class RemoteWriter {
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
   func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
-    guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
+    try inAlignedFrames(viewTakesFrameSize: true) { () throws(RemoteEncodingError) in
+      guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
 
-    let axisIsWidth = Self.stackAxisIsWidth(parents.last)
-    var modifiers: [RemoteModifierElement]
-    switch (axisIsWidth, length) {
-    case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
-    case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
-    case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
-    // Outside a stack there is nothing to share: the spacer takes what it is offered.
-    case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
-    case (_?, nil): modifiers = [.flexWeight(1)]
-    }
-    if length == nil {
-      // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
-      let nearestStackAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
-      // In a box inside a stack the spacer shares nothing with the stack's other children.
-      let flexibleMembersInStack =
-        if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }
-      let exactFrame = pendingFrameAxes { length in
-        if case .exact = length { true } else { false }
+      let axisIsWidth = Self.stackAxisIsWidth(parents.last)
+      var modifiers: [RemoteModifierElement]
+      switch (axisIsWidth, length) {
+      case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
+      case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
+      case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
+      // Outside a stack there is nothing to share: the spacer takes what it is offered.
+      case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
+      case (_?, nil): modifiers = [.flexWeight(1)]
       }
-      let minimum = Self.spacerMinimum(
-        minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
-        flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
-      if minimum.width != nil || minimum.height != nil {
-        modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
+      if length == nil {
+        // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
+        let nearestStackAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
+        // In a box inside a stack the spacer shares nothing with the stack's other children.
+        let flexibleMembersInStack =
+          if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }
+        let exactFrame = pendingFrameAxes { length in
+          if case .exact = length { true } else { false }
+        }
+        let minimum = Self.spacerMinimum(
+          minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
+          flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
+          weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
+        if minimum.width != nil || minimum.height != nil {
+          modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
+        }
       }
+      try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
     }
-    try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible
@@ -1116,7 +1132,7 @@ package final class RemoteWriter {
 
   private func write(_ modifier: RemoteModifierElement) throws(RemoteEncodingError) {
     switch modifier {
-    case .frame(let width, let height):
+    case .frame(let width, let height, _):
       if let width {
         let (type, value) = try dimension(
           width, exact: WidthModifierOperation.exact, fill: WidthModifierOperation.fill)
