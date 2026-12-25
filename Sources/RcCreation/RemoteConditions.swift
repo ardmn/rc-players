@@ -55,10 +55,10 @@ public struct RemoteInt: Hashable, Sendable, ExpressibleByIntegerLiteral {
     var zeroOrOneIndex: Node {
       switch self {
       case .variable(_, .bool): RemoteInt(node: self).signum().magnitude.node
-      case .unary(let operation, let operand): .unary(operation, operand.zeroOrOneIndex)
       case .binary(let operation, let lhs, let rhs):
         .binary(operation, lhs.zeroOrOneIndex, rhs.zeroOrOneIndex)
-      case .constant, .variable, .floatView, .state: self
+      // A unary operator is a comparison's sign, which holds no Bool: its integers stay shared.
+      case .constant, .variable, .floatView, .state, .unary: self
       }
     }
   }
