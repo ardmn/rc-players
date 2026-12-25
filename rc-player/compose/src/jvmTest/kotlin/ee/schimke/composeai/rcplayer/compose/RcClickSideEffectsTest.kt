@@ -38,6 +38,38 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_CENTER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_SIDE
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.END
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.FIRST_BOX_ID
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.FIRST_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.FOURTH_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.NO_ANIMATION
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.PADDING_INSET
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SCENE
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SECOND_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SETTLE_MILLIS
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.START
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.THIRD_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.TOP
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.blackBox
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.click
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.document
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.documentOf
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.double
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.doubleTapAt
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.holdAt
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.hostActions
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.long
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.padding
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.play
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.pressDown
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.release
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.rippleCentre
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.single
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.tap
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.tapAt
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.touchDown
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -60,7 +92,7 @@ import kotlin.test.assertTrue
  * What several CLICK modifiers on one component keep, and which of their actions each input runs.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
-class RcClickSideEffectsTest : RcClickChainTestBase() {
+class RcClickSideEffectsTest {
 
   @Test
   fun pressingATallComponentLeavesTheHostScrollWhereItIs() = forEachHostedPress { chain, input ->

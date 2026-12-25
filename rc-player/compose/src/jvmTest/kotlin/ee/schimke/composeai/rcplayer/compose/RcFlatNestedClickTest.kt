@@ -13,6 +13,30 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_CENTER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.END
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.FIRST_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.FOURTH_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.NO_ANIMATION
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.RING
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SCENE
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SECOND_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.START
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.THIRD_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.TOP
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.blackBox
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.click
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.document
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.documentOf
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.double
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.doubleTap
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.hostActions
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.long
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.padding
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.playDocument
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.pressDown
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.release
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.tap
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -30,7 +54,7 @@ import kotlin.test.assertEquals
  * it.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
-class RcFlatNestedClickTest : RcClickChainTestBase() {
+class RcFlatNestedClickTest {
 
   @Test
   fun aRowAndAColumnWithDirectChildrenRunOneClickWhenFlattened() {

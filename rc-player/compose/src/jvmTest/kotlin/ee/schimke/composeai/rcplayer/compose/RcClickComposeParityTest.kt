@@ -17,6 +17,21 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_CENTER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.BOX_SIDE
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.FIRST_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.MIDDLE_RING
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.PADDING_INSET
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.RING
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SCENE
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SECOND_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.SETTLE_MILLIS
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.THIRD_HANDLER
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.click
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.hostActions
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.padding
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.play
+import ee.schimke.composeai.rcplayer.compose.RcClickChainTestBase.tap
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcOffsetModifier
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -30,7 +45,7 @@ import kotlin.test.assertEquals
  * differences.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
-class RcClickComposeParityTest : RcClickChainTestBase() {
+class RcClickComposeParityTest {
 
   @Test
   fun twoClicksSeparatedByPaddingRunTheInnermostUnderTheFinger() {
