@@ -24,7 +24,7 @@
     static func rgb(_ index: Int) -> UInt32 { colours[index] }
 
     static func channels(_ index: Int) -> [Int] {
-      [16, 8, 0].map { Int(rgb(index) >> $0 & 0xFF) }
+      [16, 8, 0].map { Int(rgb(index) >> $0 & 0xFF) }  // lint-ok: R13 the RGB bytes of a word
     }
 
     static func color(_ index: Int) -> Color {
@@ -64,10 +64,10 @@
 
     static func png(_ index: Int) -> [UInt8] {
       let bitmap = NSBitmapImageRep(cgImage: image(index))
-      guard let data = bitmap.representation(using: .png, properties: [:]) else {
+      guard let png = bitmap.representation(using: .png, properties: [:]) else {
         preconditionFailure("No PNG of the square")
       }
-      return [UInt8](data)
+      return [UInt8](png)
     }
   }
 
@@ -138,8 +138,8 @@
 
     /// The palette colour of an opaque RGBA pixel read as a little-endian word.
     private static func paletteIndex(of pixel: UInt32, in palette: [[Int]]) -> Int? {
-      let channels = [0, 8, 16, 24].map { Int(pixel >> $0 & 0xFF) }
-      guard channels[3] == 0xFF else { return nil }
+      let channels = [0, 8, 16, 24].map { Int(pixel >> $0 & 0xFF) }  // lint-ok: R13 the RGBA bytes of a word
+      guard channels[3] == 0xFF else { return nil }  // lint-ok: R13 an opaque alpha byte
       return palette.firstIndex { expected in
         zip(expected, channels).allSatisfy { abs($0 - $1) <= channelTolerance }
       }

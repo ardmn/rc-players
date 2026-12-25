@@ -696,7 +696,7 @@
     let colour: Int
 
     var body: some View {
-      Text(SpacingMember.word).foregroundColor(SpacingPalette.color(colour))
+      Text(SpacingMember.textContent).foregroundColor(SpacingPalette.color(colour))
         .background(SpacingPalette.color(colour))
     }
   }
@@ -705,7 +705,7 @@
     let colour: Int
 
     var body: some RemoteView {
-      RemoteText(SpacingMember.word).foregroundStyle(.hex(SpacingPalette.rgb(colour)))
+      RemoteText(SpacingMember.textContent).foregroundStyle(.hex(SpacingPalette.rgb(colour)))
         .background(.hex(SpacingPalette.rgb(colour)))
     }
   }

@@ -197,7 +197,7 @@
     static let fixedSpacerLength = 10.0
     static let padding: Float = 4
     static let cornerRadius = 4.0
-    static let word = "Text"
+    static let textContent = "Text"
     /// Wider than the three small members a scrolling row holds, so none is clipped.
     static let scrollWidth: Float = 160
     static let scrollHeight: Float = 40
@@ -573,11 +573,11 @@
 
     /// Text in its background's colour, so its box is solid and no glyph is read as another member.
     @MainActor private func solidText(_ colour: Int) -> some RemoteView {
-      RemoteText(Self.word).foregroundStyle(.hex(SpacingPalette.rgb(colour)))
+      RemoteText(Self.textContent).foregroundStyle(.hex(SpacingPalette.rgb(colour)))
     }
 
     private func swiftUIText(_ colour: Int) -> some View {
-      Text(Self.word).foregroundColor(SpacingPalette.color(colour))
+      Text(Self.textContent).foregroundColor(SpacingPalette.color(colour))
     }
   }
 

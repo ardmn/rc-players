@@ -5,6 +5,11 @@
 
   /// The rows the automatic spacing must leave as they were, compared as encoded bytes.
   @Suite struct HStackAutomaticSpacingBytesTests {
+    // The recorded bytes hold these colours and this side: changing one needs a new recording.
+    private static let red: UInt32 = 0xFF0000  // lint-ok: R13 a named colour
+    private static let blue: UInt32 = 0x0000FF  // lint-ok: R13 a named colour
+    private static let side: RemoteFloat = 10  // lint-ok: R13 the recorded squares' side
+
     /// Two squares encoded with each explicit spacing by the code before automatic spacing
     /// (8372f297d).
     private static let recordedRows: [(spacing: Double, hex: String)] = [
@@ -74,8 +79,8 @@
     }
 
     @RemoteViewBuilder private static func twoSquares() -> some RemoteView {
-      RemoteColor.hex(0xFF0000).frame(width: 10, height: 10)
-      RemoteColor.hex(0x0000FF).frame(width: 10, height: 10)
+      RemoteColor.hex(red).frame(width: side, height: side)
+      RemoteColor.hex(blue).frame(width: side, height: side)
     }
 
     private static func encoded(_ view: some RemoteView) throws -> String {
