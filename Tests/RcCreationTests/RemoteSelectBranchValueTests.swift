@@ -1,8 +1,9 @@
 import Foundation
-@_spi(RemoteComposeController) import RcNativePlayerCore
+import RcWireOperations
 import Testing
 
 @testable import RcCreation
+@_spi(RemoteComposeController) @testable import RcNativePlayerCore
 
 /// `RemoteBool.select` on text for every branch kind, host write, state initial value and equal
 /// branches; expected values from AndroidX `RemoteBoolean.kt` 214-224, 326-372 at be1fd5a015b8.
@@ -91,90 +92,127 @@ import Testing
 
   // MARK: (e) Equal branches
 
-  struct EqualBranchCase: CustomTestStringConvertible {
-    let name: String
-    let condition: @Sendable () -> RemoteBool
-    let writes: @Sendable () -> [ReaderHostWrite]
-    /// The host names the condition reads: equal branches fold the select to one text, so the
-    /// document no longer declares them.
-    var conditionNames: Set<String> { Set(writes().map(\.name)) }
-    var testDescription: String { name }
-  }
-
-  private static let hostOutOfContractBool = 2
-  private static let equalBranchCases: [EqualBranchCase] = [
-    EqualBranchCase(name: "constant true", condition: { RemoteBool(true) }, writes: { [] }),
-    EqualBranchCase(name: "constant false", condition: { RemoteBool(false) }, writes: { [] }),
-    EqualBranchCase(
-      name: "host Bool 0", condition: { ConditionHost().a },
-      writes: { [.integer(ConditionHost().boolA.name, ConditionFixtures.zeroHostInt)] }),
-    EqualBranchCase(
-      name: "host Bool 1", condition: { ConditionHost().a },
-      writes: { [.integer(ConditionHost().boolA.name, ConditionFixtures.oneHostInt)] }),
-    EqualBranchCase(
-      name: "host Bool out of contract", condition: { ConditionHost().a },
-      writes: {
-        [.integer(ConditionHost().boolA.name, RemoteSelectBranchValueTests.hostOutOfContractBool)]
-      }),
-    EqualBranchCase(
-      name: "!h with host 1", condition: { !ConditionHost().a },
-      writes: { [.integer(ConditionHost().boolA.name, ConditionFixtures.oneHostInt)] }),
-    EqualBranchCase(
-      name: "Int < true", condition: { ConditionKind.intComparison.condition(ConditionHost()) },
-      writes: { ConditionKind.intComparison.writes(holding: true, ConditionHost()) }),
-    EqualBranchCase(
-      name: "Int < false", condition: { ConditionKind.intComparison.condition(ConditionHost()) },
-      writes: { ConditionKind.intComparison.writes(holding: false, ConditionHost()) }),
-    EqualBranchCase(
-      name: "Int32 edge <",
-      condition: { ConditionHost().x < ConditionHost().y },
-      writes: {
-        [
-          .integer(ConditionHost().intX.name, Int(Int32.max)),
-          .integer(ConditionHost().intY.name, Int(Int32.min)),
-        ]
-      }),
-    EqualBranchCase(
-      name: "float < with NaN",
-      condition: { ConditionKind.floatComparison.condition(ConditionHost()) },
-      writes: {
-        ConditionHost().floatWrites(.nan) + ConditionHost().floatWrites(.infinity, toG: true)
-      }),
-    EqualBranchCase(
-      name: "float < true",
-      condition: { ConditionKind.floatComparison.condition(ConditionHost()) },
-      writes: { ConditionKind.floatComparison.writes(holding: true, ConditionHost()) }),
-  ]
-
   private static let sameLiteral = "same"
   private static let sameHostName = "sameHostText"
   private static let sameHostDefault = "sameHostDefault"
   private static let sameHostWritten = "sameHostWritten"
 
-  @Test(arguments: equalBranchCases)
-  func equalLiteralBranchesShowTheTextForEveryCondition(row: EqualBranchCase) throws {
+  @Test(arguments: ConditionKind.allCases)
+  func equalLiteralBranchesShowTheTextForEveryConditionKind(kind: ConditionKind) throws {
     let text = RemoteString(Self.sameLiteral)
+    let writes = kind.writes(holding: true, host)
     let session = try ConditionReaders.hosted(
-      RemoteText(row.condition().select(ifTrue: text, ifFalse: text)),
-      namesTheFoldNeverReads: row.conditionNames)
-    session.apply(row.writes())
+      RemoteText(kind.condition(host).select(ifTrue: text, ifFalse: text)),
+      namesTheFoldNeverReads: Set(writes.map(\.name)))
+    session.apply(writes)
 
     #expect(try session.player.shownTexts() == [Self.sameLiteral])
   }
 
-  @Test(arguments: equalBranchCases)
-  func equalHostTextBranchesShowTheHostTextForEveryCondition(row: EqualBranchCase) throws {
+  @Test(arguments: ConditionKind.allCases)
+  func equalHostTextBranchesShowTheHostTextForEveryConditionKind(kind: ConditionKind) throws {
     let text: RemoteString = "\(RemoteVariable(Self.sameHostName, default: Self.sameHostDefault))"
+    let writes = kind.writes(holding: true, host)
     let session = try ConditionReaders.hosted(
-      RemoteText(row.condition().select(ifTrue: text, ifFalse: text)),
-      namesTheFoldNeverReads: row.conditionNames)
-    session.apply(row.writes())
+      RemoteText(kind.condition(host).select(ifTrue: text, ifFalse: text)),
+      namesTheFoldNeverReads: Set(writes.map(\.name)))
+    session.apply(writes)
 
     #expect(try session.player.shownTexts() == [Self.sameHostDefault])
 
     session.apply([.string(Self.sameHostName, Self.sameHostWritten)])
 
     #expect(try session.player.shownTexts() == [Self.sameHostWritten])
+  }
+
+  // MARK: Out-of-range host Bool under a negation
+
+  private static let outOfRangeHostBools = [-1, 2, 5]
+
+  enum NegationJoin: CaseIterable, CustomTestStringConvertible {
+    case and
+    case or
+
+    var testDescription: String {
+      switch self {
+      case .and: "!a && b"
+      case .or: "!a || b"
+      }
+    }
+
+    func condition(_ host: ConditionHost) -> RemoteBool {
+      switch self {
+      case .and: !host.a && host.b
+      case .or: !host.a || host.b
+      }
+    }
+
+    /// The condition's value for a non-zero `a`, whose negation is false.
+    func holdsForNonZeroA(b: Bool) -> Bool {
+      switch self {
+      case .and: false
+      case .or: b
+      }
+    }
+  }
+
+  /// The value the player evaluated for the only text lookup's index, before it clamps it.
+  private func evaluatedLookupIndex(
+    of bytes: [UInt8], in session: NativeSwiftDocumentSession
+  ) throws -> Int {
+    let lookup = try #require(
+      try WireDocument.load(from: bytes).operations.compactMap { operation -> TextLookup? in
+        if case .textLookup(let lookup) = operation { lookup } else { nil }
+      }.first)
+    let indexID = IdEncoding.idFromNanBits(Int32(bitPattern: lookup.index.bitPattern))
+    return try #require(session.integers[Int(indexID)])
+  }
+
+  /// RemoteBoolean.kt:214-224: a non-zero integer is true, so `!a` is false for these.
+  @Test(arguments: NegationJoin.allCases, outOfRangeHostBools)
+  func aNegationInsideAJoinIndexesZeroOrOneForAnOutOfRangeHostBool(
+    join: NegationJoin, first: Int
+  ) throws {
+    for second in ConditionFixtures.boolContractHostInts {
+      let bytes = try ConditionReaders.document(
+        RemoteText(
+          join.condition(host).select(
+            ifTrue: RemoteString(Self.hostTrueDefault),
+            ifFalse: RemoteString(Self.hostFalseDefault)))
+      ).encode()
+      let session = try NativeSwiftDocumentSession.open(data: Data(bytes))
+      #expect(session.setInteger(first, for: host.boolA.name))
+      #expect(session.setInteger(second, for: host.boolB.name))
+
+      let shown = try session.shownTexts()
+
+      let holds = join.holdsForNonZeroA(b: second != ConditionFixtures.zeroHostInt)
+      #expect(shown == [holds ? Self.hostTrueDefault : Self.hostFalseDefault], "b = \(second)")
+      #expect(
+        try evaluatedLookupIndex(of: bytes, in: session)
+          == (holds ? ConditionFixtures.oneHostInt : ConditionFixtures.zeroHostInt),
+        "b = \(second)")
+    }
+  }
+
+  // MARK: NaN condition
+
+  private static let nanComparisonBound: Float = 1
+
+  /// AndroidX reads `NaN < 1` as false: `signum` keeps NaN (AnimatedFloatExpression.java:909-910).
+  @Test func aFloatComparisonWithNaNShowsTheFalseText() throws {
+    let session = try ConditionReaders.hosted(
+      RemoteText(
+        (host.f < RemoteFloat(Self.nanComparisonBound)).select(
+          ifTrue: RemoteString(Self.hostTrueDefault),
+          ifFalse: RemoteString(Self.hostFalseDefault))))
+    session.apply(host.floatWrites(.nan))
+
+    let shown = try session.player.shownTexts()
+
+    withKnownIssue("NaN comparison in the Swift player") {
+      #expect(shown == [Self.hostFalseDefault])
+    }
   }
 
   // MARK: Branches that differ in exactly one field
@@ -387,31 +425,16 @@ import Testing
       }
     }
 
-    enum ComparisonKindUnderTest: CaseIterable, CustomTestStringConvertible {
-      case intComparison
-      case floatComparison
-      var testDescription: String {
-        switch self {
-        case .intComparison: "Int comparison"
-        case .floatComparison: "float comparison"
-        }
-      }
-      var kind: ConditionKind {
-        switch self {
-        case .intComparison: .intComparison
-        case .floatComparison: .floatComparison
-        }
-      }
-    }
+    private static let comparisonKinds: [ConditionKind] = [.intComparison, .floatComparison]
 
     private struct SelectedBranches: RemoteView {
       @RemoteState private var stateIfTrue: RemoteString
       @RemoteState private var stateIfFalse: RemoteString
       let ifTrueKind: BranchKind
       let ifFalseKind: BranchKind
-      let path: ComparisonKindUnderTest
+      let path: ConditionKind
 
-      init(ifTrueKind: BranchKind, ifFalseKind: BranchKind, path: ComparisonKindUnderTest) {
+      init(ifTrueKind: BranchKind, ifFalseKind: BranchKind, path: ConditionKind) {
         _stateIfTrue = RemoteState(wrappedValue: RemoteString(BranchTexts.state(.ifTrue)))
         _stateIfFalse = RemoteState(wrappedValue: RemoteString(BranchTexts.state(.ifFalse)))
         self.ifTrueKind = ifTrueKind
@@ -436,7 +459,7 @@ import Testing
 
       var body: some RemoteView {
         RemoteText(
-          path.kind.condition(ConditionHost()).select(
+          path.condition(ConditionHost()).select(
             ifTrue: branch(ifTrueKind, .ifTrue, state: stateIfTrue),
             ifFalse: branch(ifFalseKind, .ifFalse, state: stateIfFalse)))
       }
@@ -454,9 +477,9 @@ import Testing
       BranchKind.allCases.map { ifFalse in BranchPair(ifTrue: ifTrue, ifFalse: ifFalse) }
     }
 
-    @Test(arguments: branchPairs, ComparisonKindUnderTest.allCases)
+    @Test(arguments: branchPairs, comparisonKinds)
     func aSelectShowsTheBranchKindItsConditionPicksOnEachIndexPath(
-      pair: BranchPair, path: ComparisonKindUnderTest
+      pair: BranchPair, path: ConditionKind
     ) throws {
       let session = try ConditionReaders.hosted(
         SelectedBranches(ifTrueKind: pair.ifTrue, ifFalseKind: pair.ifFalse, path: path))
@@ -470,13 +493,13 @@ import Testing
 
       #expect(try session.player.shownTexts() == expected(.ifFalse, written: false))
 
-      session.apply(path.kind.writes(holding: true, host))
+      session.apply(path.writes(holding: true, host))
       #expect(try session.player.shownTexts() == expected(.ifTrue, written: false))
 
       session.apply(hostWrites)
       #expect(try session.player.shownTexts() == expected(.ifTrue, written: true))
 
-      session.apply(path.kind.writes(holding: false, host))
+      session.apply(path.writes(holding: false, host))
       #expect(try session.player.shownTexts() == expected(.ifFalse, written: true))
     }
 

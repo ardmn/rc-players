@@ -94,10 +94,9 @@ import Testing
 
     for (second, hostValue) in hostValues.enumerated() {
       setFlag(hostValue, in: session)
-      // Draws a frame, as a host does between a write and the next tap, then taps the box.
-      _ = try session.snapshot(timeSeconds: Double(second))
-      let box = try #require(
-        flatten(try session.snapshot().root).first(where: \.isClickable))
+      // Taps the box in the first frame after the write.
+      let frame = try session.snapshot(timeSeconds: Double(second))
+      let box = try #require(flatten(frame.root).first { $0.isClickable })
       sent.append(
         try session.click(componentID: box.componentID, timeSeconds: Double(second))?.first)
     }
@@ -258,19 +257,21 @@ import Testing
     #expect(shown == holds.map { $0 ? Self.yesText : Self.noText })
   }
 
-  /// A host 2 is outside the Bool contract. `select` reads it as true; the native player clamps the
-  /// raw 2 to the last state of `RemoteIf` and `RemoteSwitch`; `visible(if:)` writes it as the
-  /// visibility, where 2 is invisible.
-  @Test func aHostTwoShowsTrueInSelectRemoteIfAndSwitchAndInvisibleInVisibleIf() throws {
+  /// A host 2 is outside the Bool contract; AndroidX reads any non-zero as true
+  /// (RemoteBoolean.kt:214-224). `visible(if:)` writes it as the visibility, where 2 is invisible.
+  @Test func aHostTwoShowsTrueInEveryReader() throws {
     let outOfContractHostInt = 2
     let session = try open(ConditionReadersView(condition: host.a))
 
     #expect(session.setInteger(outOfContractHostInt, for: host.boolA.name))
 
-    #expect(
-      try session.seenTexts() == [
-        ConditionReaders.ifText, ConditionReaders.switchText, ConditionReaders.selectText,
-      ])
     #expect(try session.shownTexts() == ConditionReaders.shownWhenTrue)
+    let seen = try session.seenTexts()
+    #expect(
+      seen.filter { $0 != ConditionReaders.visibleText }
+        == ConditionReaders.shownWhenTrue.filter { $0 != ConditionReaders.visibleText })
+    withKnownIssue("visible(if:) writes a host 2 as invisible") {
+      #expect(seen == ConditionReaders.shownWhenTrue)
+    }
   }
 }

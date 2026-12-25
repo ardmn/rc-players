@@ -8,10 +8,6 @@ import Testing
 /// A ``RemoteInt`` interpolated into text is written as its digits, read back through the native
 /// player, rather than Swift's description of the struct.
 @Suite struct RemoteIntTextTests {
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
   private func texts(_ session: NativeSwiftDocumentSession) throws -> [String] {
     try flatten(session.snapshot().root).compactMap(\.text?.value)
   }
