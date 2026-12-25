@@ -28,11 +28,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * Nested click modifiers behave as the same nest of real Compose `Modifier.clickable`s: the
- * reference is Compose itself, run in the same harness with the same touches (Clickable.kt
- * `ClickableNode`: starts on an unconsumed all-down event and consumes it, so only the innermost
- * node under the pointer runs). Each cell also states the result the specification gives; where the
- * player differs on purpose, [RcClickModifierOrderTest] says why.
+ * The same nest of real Compose `Modifier.clickable`s, given the same touches, is the reference:
+ * only the innermost one under the pointer runs. [RcClickModifierOrderTest] holds the deliberate
+ * differences.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 class RcClickComposeParityTest : RcClickChainTestBase() {
@@ -210,7 +208,7 @@ class RcClickComposeParityTest : RcClickChainTestBase() {
      */
     val CLIPPED_CORNER = Offset(8f, 8f)
 
-    val INSIDE_BOTH_BOXES = Offset(60f, BOX_SIDE / 2)
-    val INSIDE_FIRST_BOX_ONLY = Offset(10f, BOX_SIDE / 2)
+    val INSIDE_BOTH_BOXES = Offset(x = 60f, y = BOX_SIDE / 2)
+    val INSIDE_FIRST_BOX_ONLY = Offset(x = 10f, y = BOX_SIDE / 2)
   }
 }

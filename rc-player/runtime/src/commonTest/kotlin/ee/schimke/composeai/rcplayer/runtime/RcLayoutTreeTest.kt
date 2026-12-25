@@ -50,6 +50,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -424,6 +425,52 @@ class RcLayoutTreeTest {
           .actionId
       },
     )
+  }
+
+  @Test
+  fun aClickIsPositionedByTheOperationsBeforeIt() {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val side = RcFloatWord.literal(4f)
+    val padding = RcPaddingModifier(side, side, side, side)
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcCanvasLayout(3, 30),
+          RcClickModifier,
+          RcHostAction(71),
+          end,
+          padding,
+          RcClickModifier,
+          end,
+          padding,
+          RcClickModifier,
+          end,
+          ends = 3,
+        ),
+      )
+    val content = assertIs<RcLayoutNode.Content>(root.children.single())
+    val canvas = assertIs<RcLayoutNode.Canvas>(content.children.single())
+
+    assertEquals(listOf(0, 1, 2), canvas.modifiers.clicks.map { it.position })
+  }
+
+  @Test
+  fun copyingAClickKeepsItsPosition() {
+    val click = RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 3)
+
+    val copied = click.copy(type = RcClickActionType.SINGLE)
+
+    assertEquals(3, copied.position)
+  }
+
+  @Test
+  fun clicksThatDifferOnlyInPositionAreNotEqual() {
+    val first = RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 0)
+    val second = RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 1)
+
+    assertNotEquals(first, second)
   }
 
   @Test

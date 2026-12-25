@@ -49,10 +49,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * A press at a known point runs only the innermost `CLICK` whose region holds the point
- * (ClickModifierOperation2.java:207-216); a click without a point runs every one, innermost first
- * (ComponentModifiers.java:812-850). Regions follow Compose padding, not AndroidX's whole box
- * (docs/design/RC_CONFORMANCE_PUSHBACK.md section 27). A modifier's own actions run in list order.
+ * A press runs only the innermost `CLICK` that holds it (ClickModifierOperation2.java:207-216), a
+ * click without a point every one (ComponentModifiers.java:812-850); regions follow Compose padding
+ * (§27).
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalRcPlayerApi::class, ExperimentalComposeUiApi::class)
 class RcClickModifierOrderTest : RcClickChainTestBase() {
@@ -401,11 +400,11 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
         click(THIRD_HANDLER) +
         END
     val stack = listOf(RcBoxLayout(STACK_ID, NO_ANIMATION, START, TOP)) + blackBox()
-    val data = listOf<RcOperation>(RcIntegerConstant(INVISIBLE_ID, INVISIBLE_VISIBILITY))
+    val visibility = listOf<RcOperation>(RcIntegerConstant(INVISIBLE_ID, INVISIBLE_VISIBILITY))
     val document =
       documentOf(
         body = stack + RcLayoutContent(STACK_ID + 1) + siblingBelow + hiddenOnTop + END,
-        data = data,
+        data = visibility,
       )
 
     for (press in listOf(BOX_CENTER, RING)) {
@@ -583,13 +582,13 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
     const val SMALL_TARGET_INSET = 40f
 
     /** 30 px left of the small click's box: beyond the 14 px margin of its touch target. */
-    val FAR_OUTSIDE_SMALL_CLICK = Offset(10f, BOX_SIDE / 2)
+    val FAR_OUTSIDE_SMALL_CLICK = Offset(x = 10f, y = BOX_SIDE / 2)
 
     /** 10 px left of the small click's box: inside that margin. */
-    val JUST_OUTSIDE_SMALL_CLICK = Offset(30f, BOX_SIDE / 2)
+    val JUST_OUTSIDE_SMALL_CLICK = Offset(x = 30f, y = BOX_SIDE / 2)
 
     /** 10 px right of the outer box, inside an inner box moved by [OFFSET_X]. */
-    val PAST_THE_OUTER_BOX = Offset(110f, BOX_SIDE / 2)
+    val PAST_THE_OUTER_BOX = Offset(x = 110f, y = BOX_SIDE / 2)
     const val HIDDEN_BOX_ID = 10
     const val SIBLING_BOX_ID = 11
     const val STACK_ID = 12

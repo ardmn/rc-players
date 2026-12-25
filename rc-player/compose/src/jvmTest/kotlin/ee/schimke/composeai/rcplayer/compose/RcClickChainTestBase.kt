@@ -104,16 +104,6 @@ abstract class RcClickChainTestBase {
     onRoot().performTouchInput { up() }
   }
 
-  /** Moves the test clock, and with it the event time of the next touches, by [millis]. */
-  protected fun SkikoComposeUiTest.wait(millis: Long) {
-    mainClock.advanceTimeBy(millis)
-  }
-
-  /** Moves the test clock by exactly [millis], not rounded up to whole 16 ms frames. */
-  protected fun SkikoComposeUiTest.waitExactly(millis: Long) {
-    mainClock.advanceTimeBy(millis, ignoreFrameDuration = true)
-  }
-
   protected fun SkikoComposeUiTest.pressDown(press: Offset) {
     onRoot().performTouchInput { down(press) }
   }
@@ -133,12 +123,6 @@ abstract class RcClickChainTestBase {
     const val FRACTIONAL_INSET = 10.4f
     const val SETTLE_MILLIS = 1_500L
     const val HOLD_MILLIS = 1_000L
-
-    /** Compose `ViewConfiguration.doubleTapTimeoutMillis` of the test platform. */
-    const val DOUBLE_TAP_TIMEOUT_MILLIS = 300L
-
-    /** Compose `ViewConfiguration.longPressTimeoutMillis` of the test platform. */
-    const val LONG_PRESS_TIMEOUT_MILLIS = 500L
 
     const val COLUMN_ID = 2
     const val FIRST_BOX_ID = 3
