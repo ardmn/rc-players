@@ -2039,9 +2039,9 @@
       fontCompatibility: RemoteComposeAppleFontCompatibility = .standard
     ) -> UIFont {
       let weightValue = command.textWeight
-      let normalizedWeight = min(max((weightValue - 400) / 500, -1), 1)
       let size = max(command.textSize * scale, 1)
-      let base = UIFont.systemFont(ofSize: size, weight: UIFont.Weight(rawValue: normalizedWeight))
+      let weight = NativeSystemFontWeight.nearest(cssWeight: weightValue)
+      let base = UIFont.systemFont(ofSize: size, weight: weight)
       var descriptor = base.fontDescriptor
       let familyName = command.textStyle.fontFamilyName
       switch familyName?.lowercased() {
