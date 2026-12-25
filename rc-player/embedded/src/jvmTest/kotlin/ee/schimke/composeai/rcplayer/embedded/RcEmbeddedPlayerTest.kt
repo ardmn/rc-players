@@ -5,6 +5,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -323,6 +324,37 @@ class RcEmbeddedPlayerTest {
     waitUntil { onAllNodesWithText("host says second").fetchSemanticsNodes().isNotEmpty() }
     settleOffThread()
     assertEquals(1, documents.size)
+  }
+
+  @Test
+  fun hostContentDeclaredLaterIsShown() = run {
+    var names by mutableStateOf(listOf("one"))
+    val documents = mutableListOf<RcDocument>()
+    setContent {
+      RcEmbeddedPlayer(display, Modifier.size(100.dp), onDocument = { documents += it }) {
+        val bridge = LocalRcHostBridge.current
+        RemoteColumn(RemoteModifier.fillMaxSize()) {
+          for (name in names) key(name) {
+            bridge.HostContent(
+              name = name,
+              modifier = RemoteModifier.fillMaxWidth().size(20.rdp),
+              fallback = { RemoteBox(RemoteModifier.size(20.rdp)) },
+            ) { modifier ->
+              BasicText("slot $name", modifier)
+            }
+          }
+        }
+      }
+    }
+    awaitDocuments(documents, 1)
+    waitUntil { onAllNodesWithText("slot one").fetchSemanticsNodes().isNotEmpty() }
+
+    names = listOf("one", "two")
+    waitUntil { onAllNodesWithText("slot two").fetchSemanticsNodes().isNotEmpty() }
+
+    names = listOf("two")
+    waitUntil { onAllNodesWithText("slot one").fetchSemanticsNodes().isEmpty() }
+    assertEquals(1, onAllNodesWithText("slot two").fetchSemanticsNodes().size)
   }
 
   /**

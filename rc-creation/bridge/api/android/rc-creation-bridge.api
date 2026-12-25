@@ -40,6 +40,23 @@ public final class ee/schimke/composeai/rccreation/bridge/RcCompositionDriver {
 	public final fun stop ()V
 }
 
+public final class ee/schimke/composeai/rccreation/bridge/RcDeclarationGate {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun freeze ()V
+	public final fun hold ()V
+	public final fun release ()V
+}
+
+public final class ee/schimke/composeai/rccreation/bridge/RcDeclarations {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Lee/schimke/composeai/rccreation/bridge/RcDeclarationGate;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/bridge/RcDeclarationGate;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun Declare (Ljava/lang/String;Ljava/lang/Object;Landroidx/compose/runtime/Composer;I)V
+	public final fun getCurrent ()Ljava/util/Map;
+}
+
 public final class ee/schimke/composeai/rccreation/bridge/RcDocumentBridge : ee/schimke/composeai/rccreation/bridge/RcHostBridge {
 	public static final field $stable I
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/bridge/RcDocumentBridge;
