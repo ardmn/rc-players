@@ -16,7 +16,7 @@ package final class RemoteWriter {
   private(set) var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
-  private var textIDs: [String: Int32] = [:]
+  private var textIDs: [ByteExactText: Int32] = [:]
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
   private var stringIDs: [RemoteString.Node: Int32] = [:]
   private var intIDs: [Int32: Int32] = [:]
@@ -132,10 +132,10 @@ package final class RemoteWriter {
   }
 
   /// The id of the text constant `value`, declared on first use.
-  func textID(_ value: String) -> Int32 {
+  func textID(_ value: ByteExactText) -> Int32 {
     if let id = textIDs[value] { return id }
     let id = newDataID()
-    declare(.textData(TextData(textId: id, text: value)))
+    declare(.textData(TextData(textId: id, text: value.text)))
     textIDs[value] = id
     return id
   }
@@ -183,7 +183,8 @@ package final class RemoteWriter {
     case .scroll(let position, let value):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
       id = try floatID(
-        displayScale == 1 ? pixels : .binary(.divide, pixels, .constant(displayScale)))
+        displayScale == 1
+          ? pixels : .binary(.divide, pixels, .constant(BitExactFloat(displayScale))))
     case .integerView(let integer):
       // The integer's own id: the players publish its value as a float too. A float read as an
       // integer shares the float's id, so it is copied by an `IntegerExpression` first, whose
@@ -195,7 +196,7 @@ package final class RemoteWriter {
       }
     case .constant(let literal):
       id = newDataID()
-      declare(.floatConstant(FloatConstant(id: id, value: literal)))
+      declare(.floatConstant(FloatConstant(id: id, value: literal.number)))
     case .variable(let name, let defaultValue):
       let firstDefault = try floatDefault(name, defaultValue)
       // The format has no non-finite constant: a NaN reads as an id, infinity is rejected.
@@ -222,7 +223,7 @@ package final class RemoteWriter {
     throws(RemoteEncodingError)
   {
     switch node {
-    case .constant(let literal): words.append(try Self.finite(literal))
+    case .constant(let literal): words.append(try Self.finite(literal.number))
     case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
@@ -247,7 +248,7 @@ package final class RemoteWriter {
     switch node {
     case .canvasPixels(let axis): return .declared(try axisID(axis))
     case .canvasSize(let axis):
-      return .binary(.divide, .declared(try axisID(axis)), .constant(displayScale))
+      return .binary(.divide, .declared(try axisID(axis)), .constant(BitExactFloat(displayScale)))
     case .constant, .variable, .system, .declared, .scroll, .state: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
@@ -1249,7 +1250,7 @@ package final class RemoteWriter {
     case .host(let id):
       return .hostAction(HostAction(actionId: try Self.int32(id)))
     case .hostNamed(let name, let value):
-      let nameID = textID(name)
+      let nameID = textID(ByteExactText(name))
       let type: Int32
       let valueID: Int32
       switch value {
