@@ -146,6 +146,9 @@
       private static let rowSpacing = 8.0
       private static let markerSide = 10.0
       private static let foreground = ShapePaint.red
+      private static let lightValue = RemoteColorValue.hex(0xFF0000)
+      /// Drawn only if a light scene took the dark colour.
+      private static let darkValue = RemoteColorValue.hex(0x0000FF)
 
       let shape: Shape
       let radius: Radius
@@ -281,10 +284,10 @@
       }
 
       @RemoteViewBuilder private func coloured(_ shape: some RemoteShape) -> some RemoteView {
-        let red = RemoteColorValue.hex(0xFF0000)
+        let red = Self.lightValue
         switch source {
         case .literal: shape.fill(Self.foreground.remote)
-        case .adaptive: shape.fill(.adaptive(light: red, dark: .hex(0x0000FF)))
+        case .adaptive: shape.fill(.adaptive(light: red, dark: Self.darkValue))
         case .variable: shape.fill(.variable(RemoteVariable("tint", default: red)))
         case .secondary: shape.fill(.secondary).foregroundStyle(Self.foreground.remote)
         }

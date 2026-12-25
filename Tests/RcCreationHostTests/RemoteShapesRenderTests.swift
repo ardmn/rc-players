@@ -12,6 +12,26 @@
     private static let blue = ShapePaint.blue.remote
     private static let redSwiftUI = ShapePaint.red.swiftUI
     private static let blueSwiftUI = ShapePaint.blue.swiftUI
+    /// The input matrix's frame, turned for the tall cells.
+    private static let long: CGFloat = 60
+    private static let short: CGFloat = 40
+    private static let stageWidth: CGFloat = 100
+    private static let dot: CGFloat = 24
+    private static let pillWidth: CGFloat = 40
+    private static let pillHeight: CGFloat = 16
+    private static let rowSpacing = 8.0
+    private static let outerPadding: CGFloat = 8
+    private static let innerPadding: CGFloat = 10
+    private static let markerSide: CGFloat = 10
+    private static let barHeight: CGFloat = 8
+    private static let blueBarHeight: CGFloat = 20
+    private static let smallRadius = 8.0
+    private static let mediumRadius = 12.0
+    private static let halfShort = 20.0
+    private static let negativeRadius = -5.0
+    private static let hugeRadius = 100.0
+    private static let redValue = RemoteColorValue.hex(0xFF0000)
+    private static let darkValue = RemoteColorValue.hex(0x0000FF)
 
     enum Cell: CaseIterable {
       case rectangle, circleWide, circleTall, circleUnframed, capsuleWide, capsuleTall
@@ -41,12 +61,12 @@
     @available(macOS 14, *)
     @Test func aRadiusOverHalfTheShortSideRoundsAsSwiftUIsDoes() throws {
       let expected = try swiftUIShapePicture {
-        RoundedRectangle(cornerRadius: 100, style: .circular).fill(Self.redSwiftUI)
-          .frame(width: 60, height: 40)
+        RoundedRectangle(cornerRadius: Self.hugeRadius, style: .circular).fill(Self.redSwiftUI)
+          .frame(width: Self.long, height: Self.short)
       }
 
       let ours = try remoteShapePicture {
-        RemoteRoundedRectangle(cornerRadius: 100).fill(Self.red).frame(width: 60, height: 40)
+        Self.framed(RemoteRoundedRectangle(cornerRadius: Self.hugeRadius).fill(Self.red))
       }
 
       Self.expectSameBox(ours, expected, .red)
@@ -73,15 +93,22 @@
     @Test func theViewAfterAPaddedCircleStandsWhereSwiftUIPutsIt() throws {
       let expected = try swiftUIShapePicture {
         HStack(spacing: 0) {
-          Circle().fill(Self.redSwiftUI).frame(width: 24, height: 24).padding(8)
-          Rectangle().fill(Self.blueSwiftUI).frame(width: 10, height: 10)
+          Circle().fill(Self.redSwiftUI).frame(width: Self.dot, height: Self.dot)
+            .padding(Self.outerPadding)
+          Rectangle().fill(Self.blueSwiftUI)
+            .frame(width: Self.markerSide, height: Self.markerSide)
         }
       }
 
       let ours = try remoteShapePicture {
         RemoteHStack(spacing: 0) {
-          RemoteCircle().fill(Self.red).frame(width: 24, height: 24).padding(8)
-          RemoteRectangle().fill(Self.blue).frame(width: 10, height: 10)
+          RemoteCircle().fill(Self.red)
+            .frame(width: RemoteFloat(Float(Self.dot)), height: RemoteFloat(Float(Self.dot)))
+            .padding(RemoteFloat(Float(Self.outerPadding)))
+          RemoteRectangle().fill(Self.blue)
+            .frame(
+              width: RemoteFloat(Float(Self.markerSide)),
+              height: RemoteFloat(Float(Self.markerSide)))
         }
       }
 
@@ -102,14 +129,14 @@
           topLeadingRadius: 12, bottomTrailingRadius: 12, style: .circular
         )
         .fill(Self.redSwiftUI)
-        .frame(width: 60, height: 40)
+        .frame(width: Self.long, height: Self.short)
       }
 
       let ours = try remoteShapePicture {
         if isClip {
-          Self.red.frame(width: 60, height: 40).clipShape(corners)
+          Self.framed(Self.red).clipShape(corners)
         } else {
-          RemoteZStack {}.frame(width: 60, height: 40).background(Self.red, in: corners)
+          Self.framed(RemoteZStack {}).background(Self.red, in: corners)
         }
       }
 
@@ -192,36 +219,38 @@
       switch cell {
       case .rectangle: framed(RemoteRectangle().fill(red))
       case .circleWide: framed(RemoteCircle().fill(red))
-      case .circleTall: framed(RemoteCircle().fill(red), 40, 60)
+      case .circleTall: framed(RemoteCircle().fill(red), isTurned: true)
       case .circleUnframed: RemoteCircle().fill(red)
       case .capsuleWide: framed(RemoteCapsule().fill(red))
-      case .capsuleTall: framed(RemoteCapsule().fill(red), 40, 60)
+      case .capsuleTall: framed(RemoteCapsule().fill(red), isTurned: true)
       case .rounded0: framed(RemoteRoundedRectangle(cornerRadius: 0).fill(red))
-      case .rounded8: framed(RemoteRoundedRectangle(cornerRadius: 8).fill(red))
-      case .rounded12: framed(RemoteRoundedRectangle(cornerRadius: 12).fill(red))
-      case .rounded20: framed(RemoteRoundedRectangle(cornerRadius: 20).fill(red))
-      case .roundedNegative: framed(RemoteRoundedRectangle(cornerRadius: -5).fill(red))
+      case .rounded8: framed(RemoteRoundedRectangle(cornerRadius: smallRadius).fill(red))
+      case .rounded12: framed(RemoteRoundedRectangle(cornerRadius: mediumRadius).fill(red))
+      case .rounded20: framed(RemoteRoundedRectangle(cornerRadius: halfShort).fill(red))
+      case .roundedNegative: framed(RemoteRoundedRectangle(cornerRadius: negativeRadius).fill(red))
       case .foregroundStyle: framed(RemoteCircle().foregroundStyle(blue))
       case .foregroundStyleWithFill: framed(RemoteCircle().fill(red).foregroundStyle(blue))
       case .fillWithNoColour: framed(RemoteCircle().fill().foregroundStyle(blue))
       case .hairlineRectangle:
         RemoteVStack(spacing: 0) {
-          RemoteRectangle().fill(blue).frame(height: 20)
+          RemoteRectangle().fill(blue).frame(height: RemoteFloat(Float(blueBarHeight)))
           RemoteRectangle().fill(red).frame(height: 1)
         }
-      case .capsuleHeight8: RemoteCapsule().fill(red).frame(height: 8)
+      case .capsuleHeight8: RemoteCapsule().fill(red).frame(height: RemoteFloat(Float(barHeight)))
       case .circleBesideCapsule:
-        RemoteHStack(spacing: 8) {
-          RemoteCircle().fill(red).frame(width: 24, height: 24)
-          RemoteCapsule().fill(blue).frame(width: 40, height: 16)
+        RemoteHStack(spacing: rowSpacing) {
+          RemoteCircle().fill(red).frame(
+            width: RemoteFloat(Float(dot)), height: RemoteFloat(Float(dot)))
+          RemoteCapsule().fill(blue)
+            .frame(width: RemoteFloat(Float(pillWidth)), height: RemoteFloat(Float(pillHeight)))
         }
-      case .literalFill: framed(RemoteCircle().fill(.hex(0xFF0000)))
+      case .literalFill: framed(RemoteCircle().fill(RemoteColor(redValue)))
       case .adaptiveFill:
-        framed(RemoteCircle().fill(.adaptive(light: .hex(0xFF0000), dark: .hex(0x0000FF))))
+        framed(RemoteCircle().fill(.adaptive(light: redValue, dark: darkValue)))
       case .variableFill:
         framed(
           RemoteCircle().fill(
-            .variable(RemoteVariable("tint", default: RemoteColorValue.hex(0xFF0000)))))
+            .variable(RemoteVariable("tint", default: redValue))))
       case .secondaryFill: framed(RemoteCircle().fill(.secondary).foregroundStyle(red))
       }
     }
@@ -232,30 +261,30 @@
       case .rectangle: framed(Rectangle().fill(redSwiftUI))
       case .circleWide, .literalFill, .adaptiveFill, .variableFill:
         framed(Circle().fill(redSwiftUI))
-      case .circleTall: framed(Circle().fill(redSwiftUI), 40, 60)
+      case .circleTall: framed(Circle().fill(redSwiftUI), isTurned: true)
       // A lone circle: SwiftUI centres its square in the offer.
-      case .circleUnframed: framed(Circle().fill(redSwiftUI), 100, 60)
+      case .circleUnframed: Circle().fill(redSwiftUI).frame(width: stageWidth, height: long)
       case .capsuleWide: framed(Capsule(style: .circular).fill(redSwiftUI))
-      case .capsuleTall: framed(Capsule(style: .circular).fill(redSwiftUI), 40, 60)
+      case .capsuleTall: framed(Capsule(style: .circular).fill(redSwiftUI), isTurned: true)
       case .rounded0: framed(rounded(0))
-      case .rounded8: framed(rounded(8))
-      case .rounded12: framed(rounded(12))
-      case .rounded20: framed(rounded(20))
-      case .roundedNegative: framed(rounded(-5))
+      case .rounded8: framed(rounded(smallRadius))
+      case .rounded12: framed(rounded(mediumRadius))
+      case .rounded20: framed(rounded(halfShort))
+      case .roundedNegative: framed(rounded(negativeRadius))
       case .foregroundStyle: framed(Circle().foregroundStyle(blueSwiftUI))
       case .foregroundStyleWithFill:
         framed(Circle().fill(redSwiftUI).foregroundStyle(blueSwiftUI))
       case .fillWithNoColour: framed(Circle().fill().foregroundStyle(blueSwiftUI))
       case .hairlineRectangle:
         VStack(spacing: 0) {
-          Rectangle().fill(blueSwiftUI).frame(height: 20)
+          Rectangle().fill(blueSwiftUI).frame(height: blueBarHeight)
           Rectangle().fill(redSwiftUI).frame(height: 1)
         }
-      case .capsuleHeight8: Capsule(style: .circular).fill(redSwiftUI).frame(height: 8)
+      case .capsuleHeight8: Capsule(style: .circular).fill(redSwiftUI).frame(height: barHeight)
       case .circleBesideCapsule:
-        HStack(spacing: 8) {
-          Circle().fill(redSwiftUI).frame(width: 24, height: 24)
-          Capsule(style: .circular).fill(blueSwiftUI).frame(width: 40, height: 16)
+        HStack(spacing: rowSpacing) {
+          Circle().fill(redSwiftUI).frame(width: dot, height: dot)
+          Capsule(style: .circular).fill(blueSwiftUI).frame(width: pillWidth, height: pillHeight)
         }
       case .secondaryFill:
         framed(
@@ -266,17 +295,21 @@
 
     @RemoteViewBuilder private static func remote(_ cell: PaddedCell) -> some RemoteView {
       switch cell {
-      case .circle: framed(RemoteCircle().fill(red).padding(10))
-      case .capsule: framed(RemoteCapsule().fill(red).padding(10))
-      case .framedCircle: RemoteCircle().fill(red).frame(width: 24, height: 24).padding(8)
+      case .circle: framed(RemoteCircle().fill(red).padding(innerPadding))
+      case .capsule: framed(RemoteCapsule().fill(red).padding(innerPadding))
+      case .framedCircle:
+        RemoteCircle().fill(red).frame(
+          width: RemoteFloat(Float(dot)), height: RemoteFloat(Float(dot))
+        ).padding(outerPadding)
       }
     }
 
     @ViewBuilder private static func swiftUI(_ cell: PaddedCell) -> some View {
       switch cell {
-      case .circle: framed(Circle().fill(redSwiftUI).padding(10))
-      case .capsule: framed(Capsule(style: .circular).fill(redSwiftUI).padding(10))
-      case .framedCircle: Circle().fill(redSwiftUI).frame(width: 24, height: 24).padding(8)
+      case .circle: framed(Circle().fill(redSwiftUI).padding(innerPadding))
+      case .capsule: framed(Capsule(style: .circular).fill(redSwiftUI).padding(innerPadding))
+      case .framedCircle:
+        Circle().fill(redSwiftUI).frame(width: dot, height: dot).padding(outerPadding)
       }
     }
 
@@ -288,15 +321,15 @@
     }
 
     private static func framed(
-      _ view: some RemoteView, _ width: RemoteFloat = 60, _ height: RemoteFloat = 40
+      _ view: some RemoteView, isTurned: Bool = false
     ) -> some RemoteView {
-      view.frame(width: width, height: height)
+      view.frame(
+        width: RemoteFloat(Float(isTurned ? short : long)),
+        height: RemoteFloat(Float(isTurned ? long : short)))
     }
 
-    private static func framed(
-      _ view: some View, _ width: CGFloat = 60, _ height: CGFloat = 40
-    ) -> some View {
-      view.frame(width: width, height: height)
+    private static func framed(_ view: some View, isTurned: Bool = false) -> some View {
+      view.frame(width: isTurned ? short : long, height: isTurned ? long : short)
     }
 
     /// Circular corners: SwiftUI's default is continuous, which the wire has not.

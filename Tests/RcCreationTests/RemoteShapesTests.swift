@@ -12,8 +12,8 @@ import Testing
 
     var frame: (width: Float, height: Float) {
       switch self {
-      case .circleTall, .capsuleTall: (shortFrameSide, longFrameSide)
-      default: (longFrameSide, shortFrameSide)
+      case .circleTall, .capsuleTall: (RemoteShapesTests.short, RemoteShapesTests.long)
+      default: (RemoteShapesTests.long, RemoteShapesTests.short)
       }
     }
 
@@ -26,19 +26,47 @@ import Testing
     }
 
     /// In points: a circle's centre and radius, or a rectangle's edges and corner radii.
+    /// In points: a circle's centre and radius, or a rectangle's edges and corner radii.
     var points: [Float] {
       switch self {
-      case .rectangle: [0, 0, 60, 40]
-      case .circleWide: [30, 20, 20]
-      case .circleTall: [20, 30, 20]
-      case .capsuleWide: [0, 0, 60, 40, 20, 20]
-      case .capsuleTall: [0, 0, 40, 60, 20, 20]
-      case .rounded0, .roundedNegative: [0, 0, 60, 40, 0, 0]
-      case .rounded8: [0, 0, 60, 40, 8, 8]
-      case .rounded12: [0, 0, 60, 40, 12, 12]
-      case .rounded20: [0, 0, 60, 40, 20, 20]
+      case .rectangle: [0, 0, RemoteShapesTests.long, RemoteShapesTests.short]
+      case .circleWide:
+        [RemoteShapesTests.halfLong, RemoteShapesTests.halfShort, RemoteShapesTests.halfShort]
+      case .circleTall:
+        [RemoteShapesTests.halfShort, RemoteShapesTests.halfLong, RemoteShapesTests.halfShort]
+      case .capsuleWide:
+        [
+          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.halfShort,
+          RemoteShapesTests.halfShort,
+        ]
+      case .capsuleTall:
+        [
+          0, 0, RemoteShapesTests.short, RemoteShapesTests.long, RemoteShapesTests.halfShort,
+          RemoteShapesTests.halfShort,
+        ]
+      case .rounded0, .roundedNegative:
+        [0, 0, RemoteShapesTests.long, RemoteShapesTests.short, 0, 0]
+      case .rounded8:
+        [
+          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.smallRadius,
+          RemoteShapesTests.smallRadius,
+        ]
+      case .rounded12:
+        [
+          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.mediumRadius,
+          RemoteShapesTests.mediumRadius,
+        ]
+      case .rounded20:
+        [
+          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.halfShort,
+          RemoteShapesTests.halfShort,
+        ]
       // Written unchanged: the player clamps it.
-      case .rounded100: [0, 0, 60, 40, 100, 100]
+      case .rounded100:
+        [
+          0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.hugeRadius,
+          RemoteShapesTests.hugeRadius,
+        ]
       }
     }
 
@@ -48,20 +76,42 @@ import Testing
       case .circleWide, .circleTall: RemoteCircle().fill(color)
       case .capsuleWide, .capsuleTall: RemoteCapsule().fill(color)
       case .rounded0: RemoteRoundedRectangle(cornerRadius: 0).fill(color)
-      case .rounded8: RemoteRoundedRectangle(cornerRadius: 8).fill(color)
-      case .rounded12: RemoteRoundedRectangle(cornerRadius: 12).fill(color)
-      case .rounded20: RemoteRoundedRectangle(cornerRadius: 20).fill(color)
-      case .roundedNegative: RemoteRoundedRectangle(cornerRadius: -5).fill(color)
-      case .rounded100: RemoteRoundedRectangle(cornerRadius: 100).fill(color)
+      case .rounded8:
+        RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.smallRadius)).fill(color)
+      case .rounded12:
+        RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.mediumRadius)).fill(color)
+      case .rounded20:
+        RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.halfShort)).fill(color)
+      case .roundedNegative:
+        RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.negativeRadius)).fill(color)
+      case .rounded100:
+        RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.hugeRadius)).fill(color)
       }
     }
   }
 
   enum Operation: Equatable { case rectangle, roundedRectangle, circle }
 
-  private static let longFrameSide: Float = 60
-  private static let shortFrameSide: Float = 40
+  private static let long: Float = 60
+  private static let short: Float = 40
+  private static let halfLong: Float = 30
+  private static let halfShort: Float = 20
+  /// The radii of the input matrix: under half the short side, under zero and far over it.
+  private static let smallRadius: Float = 8
+  private static let mediumRadius: Float = 12
+  private static let negativeRadius: Float = -5
+  private static let hugeRadius: Float = 100
+  /// A circle and a capsule of other sizes, so that no drawing can borrow another's.
+  private static let dotSide: Float = 24
+  private static let pillWidth: Float = 40
+  private static let pillHeight: Float = 16
+  private static let barWidth: Float = 30
+  private static let barHeight: Float = 10
+  private static let roomyDocumentSide = 200.0
+  private static let outlineRadius = 3.0
   private static let documentSide = 100.0
+  private static let greenValue = RemoteColorValue.hex(0x00FF00)
+  private static let green = RemoteColor.hex(0x00FF00)
   private static let redValue = RemoteColorValue.hex(0xFF0000)
   private static let blueValue = RemoteColorValue.hex(0x0000FF)
   private static let red = RemoteColor.hex(0xFF0000)
@@ -157,28 +207,39 @@ import Testing
   // MARK: Several drawings
 
   @Test func twoShapesAndACanvasEachDrawTheirOwnSize() throws {
-    let document = Self.document(side: 200) {
+    let dot = RemoteFloat(Self.dotSide)
+    let document = Self.document(side: Self.roomyDocumentSide) {
       RemoteVStack {
-        RemoteCircle().fill(Self.red).frame(width: 24, height: 24)
-        RemoteCapsule().fill(Self.blue).frame(width: 40, height: 16)
-        Self.boundsFill(.hex(0x00FF00)).frame(width: 30, height: 10)
+        RemoteCircle().fill(Self.red).frame(width: dot, height: dot)
+        RemoteCapsule().fill(Self.blue)
+          .frame(width: RemoteFloat(Self.pillWidth), height: RemoteFloat(Self.pillHeight))
+        Self.boundsFill(Self.green)
+          .frame(width: RemoteFloat(Self.barWidth), height: RemoteFloat(Self.barHeight))
       }
     }
+    let dotRadius = Self.dotSide / 2
+    let pillRadius = Self.pillHeight / 2
 
     let session = try SessionDrawing.open(document)
 
-    #expect(try SessionDrawing.drawn(session, Self.redValue) == [[12, 12, 12]])
-    #expect(try SessionDrawing.drawn(session, Self.blueValue) == [[0, 0, 40, 16, 8, 8]])
-    #expect(try SessionDrawing.drawn(session, .hex(0x00FF00)) == [[0, 0, 30, 10]])
+    #expect(
+      try SessionDrawing.drawn(session, Self.redValue) == [[dotRadius, dotRadius, dotRadius]])
+    #expect(
+      try SessionDrawing.drawn(session, Self.blueValue)
+        == [[0, 0, Self.pillWidth, Self.pillHeight, pillRadius, pillRadius]])
+    #expect(
+      try SessionDrawing.drawn(session, Self.greenValue)
+        == [[0, 0, Self.barWidth, Self.barHeight]])
   }
 
   enum SizedByVariable: CaseIterable {
     case circle, capsule
 
-    var points: [[Float]] {
-      switch self {
-      case .circle: [[12, 12, 12], [20, 20, 20]]
-      case .capsule: [[0, 0, 24, 24, 12, 12], [0, 0, 40, 40, 20, 20]]
+    func points(side: Float) -> [Float] {
+      let half = side / 2
+      return switch self {
+      case .circle: [half, half, half]
+      case .capsule: [0, 0, side, side, half, half]
       }
     }
 
@@ -192,18 +253,18 @@ import Testing
 
   @Test(arguments: SizedByVariable.allCases)
   func aShapesRadiusFollowsASizeTheHostWrites(shape: SizedByVariable) throws {
-    let side = RemoteVariable("side", default: 24.0)
+    let side = RemoteVariable("side", default: Double(Self.dotSide))
     let session = try SessionDrawing.open(
       Self.document {
         shape.view.frame(width: RemoteFloat(side), height: RemoteFloat(side))
       })
     let before = try SessionDrawing.drawn(session, Self.redValue)
 
-    try #require(session.setFloat(40, for: side.name))
+    try #require(session.setFloat(Self.short, for: side.name))
     let after = try SessionDrawing.drawn(session, Self.redValue)
 
-    #expect(before == [shape.points[0]])
-    #expect(after == [shape.points[1]])
+    #expect(before == [shape.points(side: Self.dotSide)])
+    #expect(after == [shape.points(side: Self.short)])
   }
 
   // MARK: Containers
@@ -234,23 +295,25 @@ import Testing
 
   @Test func aCustomShapeDrawsItsOwnOutline() throws {
     let document = Self.document(scale: 2) {
-      Inset().fill(Self.red).frame(width: 60, height: 40)
+      Inset().fill(Self.red)
+        .frame(width: RemoteFloat(Self.long), height: RemoteFloat(Self.short))
     }
+    let radius = Float(Self.outlineRadius) * 2
 
     let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
 
-    #expect(drawn == [[0, 0, 120, 80, 6, 6]])
+    #expect(drawn == [[0, 0, Self.long * 2, Self.short * 2, radius, radius]])
   }
 
   @Test func shapesWithEqualRadiiAreEqual() {
-    let shape = RemoteRoundedRectangle(cornerRadius: 8)
+    let shape = RemoteRoundedRectangle(cornerRadius: Double(Self.smallRadius))
 
-    let same = RemoteRoundedRectangle(cornerRadius: 8)
-    let other = RemoteRoundedRectangle(cornerRadius: 12)
+    let same = RemoteRoundedRectangle(cornerRadius: Double(Self.smallRadius))
+    let other = RemoteRoundedRectangle(cornerRadius: Double(Self.mediumRadius))
 
     #expect(shape == same && shape.hashValue == same.hashValue)
     #expect(shape != other)
-    #expect(other.cornerRadius == 12)
+    #expect(other.cornerRadius == Double(Self.mediumRadius))
   }
 
   // MARK: Client code
@@ -259,7 +322,7 @@ import Testing
     case rectangle, roundedRectangle, roundedCorners, ternary
 
     @RemoteViewBuilder func background(_ isSmall: Bool) -> some RemoteView {
-      let content = RemoteZStack {}.frame(width: 60, height: 40)
+      let content = RemoteZStack {}.frame(width: 60, height: 40)  // lint-ok: any size
       switch self {
       case .rectangle: content.background(.hex(0xFF0000), in: .rectangle)
       case .roundedRectangle:
@@ -277,7 +340,7 @@ import Testing
     }
 
     @RemoteViewBuilder func clip(_ isSmall: Bool) -> some RemoteView {
-      let content = RemoteColor.hex(0xFF0000).frame(width: 60, height: 40)
+      let content = RemoteColor.hex(0xFF0000).frame(width: 60, height: 40)  // lint-ok: any size
       switch self {
       case .rectangle: content.clipShape(.rectangle)
       case .roundedRectangle: content.clipShape(.roundedRectangle(cornerRadius: 8))
@@ -310,8 +373,8 @@ import Testing
   }
 
   @Test func aShapeStoredAsAnyRemoteShapeDrawsItsOutline() throws {
-    let stored: any RemoteShape = .roundedRectangle(cornerRadius: 8)
-    let rect = RemoteRect(x: 0, y: 0, width: 60, height: 40)
+    let stored: any RemoteShape = .roundedRectangle(cornerRadius: Double(Self.smallRadius))
+    let rect = RemoteRect(x: 0, y: 0, width: 60, height: 40)  // lint-ok: the matrix's frame
     let document = Self.document {
       RemoteCanvas { context, _ in context.fill(stored.outline(in: rect), with: Self.red) }
     }
@@ -358,7 +421,8 @@ import Testing
     document {
       RemoteVStack {
         RemoteForEach(0..<circleCount) { _ in
-          RemoteCircle().fill(red).frame(width: 24, height: 24)
+          RemoteCircle().fill(red)
+            .frame(width: RemoteFloat(dotSide), height: RemoteFloat(dotSide))
         }
       }
     }
@@ -377,9 +441,11 @@ import Testing
       topLeading: 1, topTrailing: 2, bottomLeading: 3, bottomTrailing: 4)
     let document = Self.document(scale: 2) {
       if isClip {
-        RemoteColor.hex(0xFF0000).frame(width: 60, height: 40).clipShape(corners)
+        Self.red.frame(width: RemoteFloat(Self.long), height: RemoteFloat(Self.short))
+          .clipShape(corners)
       } else {
-        RemoteZStack {}.frame(width: 60, height: 40).background(Self.red, in: corners)
+        RemoteZStack {}.frame(width: RemoteFloat(Self.long), height: RemoteFloat(Self.short))
+          .background(Self.red, in: corners)
       }
     }
     let radiiInPixels: [Float] = [2, 4, 6, 8]
@@ -436,10 +502,14 @@ import Testing
   }
 
   private struct Dot: RemoteView {
-    var body: some RemoteView { RemoteCircle().fill(.hex(0xFF0000)).frame(width: 60, height: 40) }
+    var body: some RemoteView {
+      RemoteCircle().fill(RemoteShapesTests.red).frame(width: 60, height: 40)
+    }  // lint-ok: the table's
   }
 
   private struct Inset: RemoteShape {
-    func outline(in rect: RemoteRect) -> RemoteDrawShape { .roundedRect(rect, cornerRadius: 3) }
+    func outline(in rect: RemoteRect) -> RemoteDrawShape {
+      .roundedRect(rect, cornerRadius: RemoteShapesTests.outlineRadius)
+    }
   }
 }
