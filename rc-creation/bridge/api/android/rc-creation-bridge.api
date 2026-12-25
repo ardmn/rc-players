@@ -19,6 +19,27 @@ public final class ee/schimke/composeai/rccreation/bridge/RcComponentIds {
 	public final fun keyFor (I)Ljava/lang/Object;
 }
 
+public final class ee/schimke/composeai/rccreation/bridge/RcCompositionDriver {
+	public static final field $stable I
+	public fun <init> (Lkotlinx/coroutines/CoroutineScope;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/common/Profile;Lkotlin/jvm/functions/Function1;ZLee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineScope;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/common/Profile;Lkotlin/jvm/functions/Function1;ZLee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun awaitIdle (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun dispose ()V
+	public final fun getHasFrameAwaiters ()Z
+	public final fun getOnChangesApplied ()Lkotlin/jvm/functions/Function0;
+	public final fun getOnRenderInputsChanged ()Lkotlin/jvm/functions/Function0;
+	public final fun getRenderInputsChanged ()Z
+	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun isIdle ()Z
+	public final fun recompose (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun render ()Lee/schimke/composeai/rccreation/bridge/RcRenderedVersion;
+	public final fun sendFrame ()V
+	public final fun setContent (Lkotlin/jvm/functions/Function2;)V
+	public final fun setOnChangesApplied (Lkotlin/jvm/functions/Function0;)V
+	public final fun setOnRenderInputsChanged (Lkotlin/jvm/functions/Function0;)V
+	public final fun stop ()V
+}
+
 public final class ee/schimke/composeai/rccreation/bridge/RcDocumentBridge : ee/schimke/composeai/rccreation/bridge/RcHostBridge {
 	public static final field $stable I
 	public static final field INSTANCE Lee/schimke/composeai/rccreation/bridge/RcDocumentBridge;
@@ -77,6 +98,13 @@ public final class ee/schimke/composeai/rccreation/bridge/RcHostBridgeKt {
 	public static final fun getLocalRcHostBridge ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 	public static final fun rcBridgeName (Ljava/lang/String;)Ljava/lang/String;
 	public static final fun rcHostContentConfig (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/bridge/RcRenderedVersion {
+	public static final field $stable I
+	public fun <init> ([BLee/schimke/composeai/rcplayer/editstream/RcCapturedChanges;)V
+	public final fun getBytes ()[B
+	public final fun getCaptured ()Lee/schimke/composeai/rcplayer/editstream/RcCapturedChanges;
 }
 
 public final class ee/schimke/composeai/rccreation/bridge/RcVisibilityAnimationsKt {
