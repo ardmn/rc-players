@@ -214,7 +214,7 @@ private class RecordingPaintContext(context: RemoteContext) : PaintContext(conte
 
   override fun startGraphicsLayer(width: Int, height: Int) = Unit
 
-  override fun setGraphicsLayer(attributes: java.util.HashMap<Int, Any>) = Unit
+  override fun setGraphicsLayer(attributes: HashMap<Int, Any>) = Unit
 
   override fun endGraphicsLayer() = Unit
 
