@@ -75,7 +75,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -180,7 +179,6 @@ import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.invalidateSemantics
 import androidx.compose.ui.node.requireLayoutCoordinates
-import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -372,19 +370,11 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
-import kotlin.time.ComparableTimeMark
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 public fun RcComposePlayer(
@@ -639,15 +629,12 @@ internal fun RcComposePlayerResolved(
   // player, as before.
   val perValueInvalidation = RcValueVersions.enabled && prepared.layout != null
   val valueVersions = remember(base) { RcValueVersions() }
-  // A draw's requests for a later frame, read only by the loops that schedule it, never by
-  // composition: held in snapshot state, a request made while drawing recomposed the player and
-  // drew the frame a second time.
-  val wakeClock =
+  val frameRequests =
     remember(base) {
-      (latestTimeSource as? RcWakeClockProvider)?.wakeClock ?: TimeSource.Monotonic
+      RcFrameRequests(
+        (latestTimeSource as? RcWakeClockProvider)?.wakeClock ?: TimeSource.Monotonic,
+      )
     }
-  val wakeRequests = remember(base) { MutableStateFlow<RcWakeRequest?>(null) }
-  val nextFrameRequests = remember(base) { Channel<Unit>(Channel.CONFLATED) }
   // Keyed on the document alone. `namedValues` is deliberately *not* in the key: a host rebuilding
   // an equal map in a parent recomposition would otherwise construct a fresh `RcPlayerState` and
   // discard running animation timelines, mid-drag touch state and every variable a document action
@@ -678,20 +665,8 @@ internal fun RcComposePlayerResolved(
             when (effect) {
               is RcPlayerEffect.HapticFeedback ->
                 latestHapticFeedback.performAndroidXHaptic(effect.type)
-              is RcPlayerEffect.WakeIn -> {
-                val seconds = effect.seconds
-                if (!seconds.isNaN()) {
-                  val millis =
-                    if (!seconds.isFinite()) Int.MAX_VALUE.toLong()
-                    else (seconds * 1_000f).toLong().coerceIn(0L, Int.MAX_VALUE.toLong())
-                  val deadline = wakeClock.markNow() + millis.milliseconds
-                  val current = wakeRequests.value
-                  if (current == null || deadline < current.deadline) {
-                    wakeRequests.value = RcWakeRequest(deadline)
-                  }
-                }
-              }
-              RcPlayerEffect.NextFrame -> nextFrameRequests.trySend(Unit)
+              is RcPlayerEffect.WakeIn -> frameRequests.wakeIn(effect.seconds)
+              RcPlayerEffect.NextFrame -> frameRequests.nextFrame()
             }
           },
           // Read through `latestTimeSource` for the reason `systemColorLookup` is below: a host
@@ -953,65 +928,8 @@ internal fun RcComposePlayerResolved(
     }
   }
   val documentDeclaresFloatAnimation = prepared.declaresFloatAnimation
-  // What the document's reads of the clock ask of the player: nothing, a frame each minute, a frame
-  // each second, or a frame on every vsync for as long as it is shown (as opposed to a float tween
-  // or spring, which needs frames only while it is moving). The state records every clock read as
-  // the player evaluates the document, so this is what the document does rather than what it
-  // might: a `remote-m3` indeterminate progress sweeps over `CONTINUOUS_SEC` with no animation
-  // attached (#4264), a digital watch face reads only whole seconds, which AndroidX sleeps to the
-  // next second and so does this, and an HH:MM face reads only minutes and hours, which change on
-  // the minute.
-  //
-  // It rises with any read, and falls once the document stops reading: the loops below lower it
-  // after [QUIET_FRAMES_BEFORE_IDLE] frames, or [QUIET_TICKS_BEFORE_IDLE] ticks, in which nothing
-  // drawn read the clock at that rate. An animation that has ended (a "live" badge that is gone)
-  // then stops
-  // asking for frames, and a branch that shows again reads the clock again and raises it.
-  var clockReads by remember(prepared.lineage) { mutableIntStateOf(CLOCK_READS_NONE) }
-  // What the reads since the state last forgot them ask for.
-  val recentClockReads: () -> Int = {
-    when {
-      state.readContinuousClockRecently -> CLOCK_READS_CONTINUOUS
-      state.readSecondsClockRecently -> CLOCK_READS_EVERY_SECOND
-      state.readClockRecently -> CLOCK_READS_EVERY_MINUTE
-      else -> CLOCK_READS_NONE
-    }
-  }
-  // Called from the root draw too, so it reads the level unobserved: a draw that read it would
-  // be drawn again by the write that raises it, at the same frame time.
-  val noteClockReads: () -> Unit = {
-    val reads = recentClockReads()
-    if (reads > Snapshot.withoutReadObservation { clockReads }) clockReads = reads
-  }
-  // The loops below follow `clockReads` through `snapshotFlow`; composition never reads it. The
-  // first draw raises it from none, and a composition that read it would then recompose the player
-  // and draw the same frame again before the first tick. A stream can keep its clock across a remap
-  // while replacing the player state. Restart the loops so they inspect the new state's reads
-  // and animations while preserving the stream's time origin.
-  val documentReadsContinuousClock: () -> Boolean = { clockReads == CLOCK_READS_CONTINUOUS }
-  LaunchedEffect(prepared.lineage) {
-    snapshotFlow { clockReads }.collect(scheduleTrace::clockReads)
-  }
-  // The period of the clock tick the reads ask for, or 0 for none.
-  val tickMillisNow: () -> Long = {
-    when (clockReads) {
-      CLOCK_READS_EVERY_SECOND -> MILLIS_PER_SECOND
-      CLOCK_READS_EVERY_MINUTE -> MILLIS_PER_MINUTE
-      else -> 0L
-    }
-  }
-  // An implicit graphics-layer tween needs no document frames: it runs on Compose's own frame clock
-  // and updates only its layer (see `applyGraphicsLayer`).
-  //
-  // A host that drives the animation clock itself (`LocalRcAnimationClock`) owns time, so a
-  // document
-  // that declares any animation keeps redrawing for it as before: the player cannot tell from its
-  // own state when such a host will next move the clock.
   val animationClock = LocalRcAnimationClock.current
-  val needsContinuousFrames: () -> Boolean = {
-    documentReadsContinuousClock() || (animationClock != null && documentDeclaresFloatAnimation)
-  }
-  var frameNanos by remember { mutableLongStateOf(0L) }
+  val frameNanos = remember { mutableLongStateOf(0L) }
   val frameTime = remember { mutableFloatStateOf(0f) }
   val paintVersion =
     remember(state) {
@@ -1022,218 +940,38 @@ internal fun RcComposePlayerResolved(
         }
       }
     }
-  // The clock's holders are kept for as long as a stream plays (`prepared.lineage`): its next
-  // version carries on at the time the last one reached, as its state does (`carryFrom`).
-  var frameOriginNanos by remember(prepared.lineage) { mutableLongStateOf(Long.MIN_VALUE) }
-  // The latest frame time any loop below was handed, un-rebased, so a restarted animation loop can
-  // tell how long the player sat idle.
-  val lastFrameNanos = remember(prepared.lineage) { longArrayOf(Long.MIN_VALUE) }
-  // The wall clock as of the last frame the player was granted, as Compose samples time once per
-  // frame: every pass over the document reads this one value, rather than the clock again. A pass
-  // that is not a frame (a host value landing, a component's geometry) then moves nothing the clock
-  // drives, and a document held by its animation policy (`LocalRcInfiniteAnimationPolicy`), which
-  // is granted no frames, stays exactly where it is.
-  val frameEpochMillis =
-    remember(prepared.lineage) { longArrayOf(latestTimeSource.currentTimeMillis()) }
-  val recordFrame: (Long) -> Unit = { nanos ->
-    if (frameOriginNanos == Long.MIN_VALUE) frameOriginNanos = nanos
-    lastFrameNanos[0] = nanos
-    frameEpochMillis[0] = latestTimeSource.currentTimeMillis()
-    frameNanos = nanos - frameOriginNanos
-  }
-  LaunchedEffect(document) { withFrameNanos(recordFrame) }
-  // A frame every frame for as long as the document is shown is an infinite animation, and asked
-  // for as one (see [withInfiniteFrameNanos]): a host's `InfiniteAnimationPolicy` may pause or
-  // refuse it. A Compose UI test with `autoAdvance` refuses it, so a continuously animating
-  // document lets the test go idle instead of keeping `setContent`'s wait for idle busy forever.
-  // A host can scope that policy to this player (`LocalRcInfiniteAnimationPolicy`): a preview held
-  // at a fixed time pauses these loops, and idles on its first frame.
+  // Kept for as long as a stream plays (`prepared.lineage`): its next version carries on at the
+  // time the last one reached, as its state does (`carryFrom`).
+  val frameClock =
+    remember(prepared.lineage) { RcFrameClock(frameNanos, scheduleTrace) { latestTimeSource } }
+  // A stream can keep its clock across a remap while replacing the player state: the loops restart,
+  // so they inspect the new state's reads and animations.
+  val frames =
+    remember(frameClock, state, animationClock, documentDeclaresFloatAnimation) {
+      RcFrameScheduler(
+        clock = frameClock,
+        state = state,
+        hostDrivesClock = animationClock != null,
+        declaresFloatAnimation = documentDeclaresFloatAnimation,
+        invalidate = { invalidationVersion += 1 },
+      )
+    }
+  LaunchedEffect(prepared.lineage) { frameClock.traceClockReads() }
+  LaunchedEffect(document) { withFrameNanos(frameClock::record) }
+  // A host can scope a policy to this player (`LocalRcInfiniteAnimationPolicy`): a preview held at
+  // a fixed time pauses the never-ending loops, and idles on its first frame.
   val infiniteAnimationPolicy = LocalRcInfiniteAnimationPolicy.current
   val infiniteAnimationContext = infiniteAnimationPolicy ?: EmptyCoroutineContext
-  LaunchedEffect(
-    state,
-    infiniteAnimationPolicy,
-    animationClock,
-    documentDeclaresFloatAnimation,
-  ) {
-    snapshotFlow { needsContinuousFrames() }
-      .collectLatest { needs ->
-        if (!needs) return@collectLatest
-        withContext(infiniteAnimationContext) {
-          state.forgetRecentClockReads()
-          var quietFrames = 0
-          val onFrame: (Long) -> Unit = { nanos ->
-            scheduleTrace.wake(RcFrameReason.CONTINUOUS)
-            recordFrame(nanos)
-          }
-          while (true) {
-            withInfiniteFrameNanos(onFrame)
-            // A host that drives the clock keeps every frame; see `needsContinuousFrames`.
-            if (animationClock != null || !documentReadsContinuousClock()) continue
-            // Between two frame callbacks the player composed, laid out and drew a whole frame.
-            if (state.readContinuousClockRecently) {
-              quietFrames = 0
-              state.forgetRecentClockReads()
-            } else if (++quietFrames >= QUIET_FRAMES_BEFORE_IDLE) {
-              clockReads = recentClockReads()
-              state.forgetRecentClockReads()
-            }
-          }
-        }
-      }
+  LaunchedEffect(frames, infiniteAnimationPolicy) {
+    frames.runContinuousFrames(infiniteAnimationContext)
   }
-  // Float tweens and springs get frames only while one is moving, as AndroidX's `FloatExpression`
-  // requests a repaint only until its animation settles. Looping for as long as the document merely
-  // *declared* one kept every such document — every `remote-m3` button carries a press spring —
-  // scheduling frames forever: a static still never let a Compose test idle, and a capture paid for
-  // a recomposition per vsync.
-  //
-  // The loop runs one frame after each (re)start and stops at the first frame on which no
-  // animation is running. Whatever moves a target later — an action, a host value, a clock tick —
-  // re-evaluates the expression during composition or draw, and [wakeFloatAnimations] restarts the
-  // loop from there.
-  val floatAnimationLoop = remember(prepared.lineage) { RcFloatAnimationLoop() }
-  val wakeFloatAnimations: () -> Unit = {
-    if (
-      documentDeclaresFloatAnimation &&
-        !Snapshot.withoutReadObservation { needsContinuousFrames() } &&
-        !floatAnimationLoop.running &&
-        state.hasActiveFloatAnimations
-    ) {
-      floatAnimationLoop.wake += 1
-    }
+  LaunchedEffect(frames, frameClock.floatAnimationWake) { frames.runFloatAnimations() }
+  SideEffect { frames.noteWork() }
+  LaunchedEffect(frames, infiniteAnimationPolicy) {
+    frames.runClockTicks(infiniteAnimationContext)
   }
-  LaunchedEffect(
-    state,
-    floatAnimationLoop.wake,
-    animationClock,
-    documentDeclaresFloatAnimation,
-  ) {
-    if (!documentDeclaresFloatAnimation) return@LaunchedEffect
-    // Restarted when continuous frames stop, as a key change did, and stopped when they start.
-    snapshotFlow { needsContinuousFrames() }
-      .collectLatest { continuous ->
-        if (continuous) return@collectLatest
-        floatAnimationLoop.running = true
-        try {
-          var first = true
-          while (true) {
-            withFrameNanos { nanos ->
-              scheduleTrace.wake(RcFrameReason.FLOAT_ANIMATION)
-              // The target moved while the loop was asleep, so it was stamped with the last frame
-              // time the player had — possibly seconds ago. Resume the animation clock from there
-              // instead of jumping it across the idle gap, or a tween would start already finished.
-              // Nothing else reads this clock while the document is idle: a document that reads it
-              // directly is `needsContinuousFrames` and never sleeps.
-              if (first && floatAnimationLoop.wake > 0 && lastFrameNanos[0] != Long.MIN_VALUE) {
-                frameOriginNanos += nanos - lastFrameNanos[0]
-              }
-              recordFrame(nanos)
-            }
-            first = false
-            if (!state.hasActiveFloatAnimations) break
-          }
-        } finally {
-          floatAnimationLoop.running = false
-        }
-      }
-  }
-  SideEffect {
-    noteClockReads()
-    wakeFloatAnimations()
-  }
-  LaunchedEffect(
-    state,
-    infiniteAnimationPolicy,
-    animationClock,
-    documentDeclaresFloatAnimation,
-  ) {
-    snapshotFlow { if (needsContinuousFrames()) 0L else tickMillisNow() }
-      .collectLatest { tickMillis ->
-        if (tickMillis > 0L) {
-          // The tick's own level of reads, and what it reports: a second or a minute.
-          val tickReads =
-            if (tickMillis == MILLIS_PER_SECOND) CLOCK_READS_EVERY_SECOND
-            else CLOCK_READS_EVERY_MINUTE
-          val reason =
-            if (tickMillis == MILLIS_PER_SECOND) RcFrameReason.SECOND_TICK
-            else RcFrameReason.MINUTE_TICK
-          withContext(infiniteAnimationContext) {
-            state.forgetRecentClockReads()
-            var quietTicks = 0
-            try {
-              while (true) {
-                val now = latestTimeSource.currentTimeMillis()
-                val untilNextTick = tickMillis - now.mod(tickMillis)
-                scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, now + untilNextTick)
-                delay(untilNextTick)
-                // Before the early exit below: a tick that stops the loop still woke the CPU.
-                scheduleTrace.wake(reason)
-                // What the last ticks drew: a clock nothing shown reads at this rate any more needs
-                // slower ticks (a face that stopped showing seconds), or none.
-                val reads = recentClockReads()
-                if (reads >= tickReads) {
-                  quietTicks = 0
-                  state.forgetRecentClockReads()
-                } else if (++quietTicks >= QUIET_TICKS_BEFORE_IDLE) {
-                  clockReads = reads
-                  break
-                }
-                // A tick a second or a minute, forever: infinite too. The invalidation is written
-                // inside the frame's own callback, so this frame's composition and draw apply it:
-                // written after the frame returned, it asked for a second frame that drew the same
-                // tick again.
-                withInfiniteFrameNanos { nanos ->
-                  recordFrame(nanos)
-                  invalidationVersion += 1
-                }
-              }
-            } finally {
-              // Stopped or cancelled: this loop no longer means to wake.
-              scheduleTrace.nextWake(RcFrameScheduleTrace.CLOCK_TICK, Long.MAX_VALUE)
-            }
-          }
-        }
-      }
-  }
-  LaunchedEffect(nextFrameRequests) {
-    for (request in nextFrameRequests) {
-      // Invalidated inside the frame's callback, as the seconds tick is: this frame draws it.
-      withFrameNanos { nanos ->
-        scheduleTrace.wake(RcFrameReason.NEXT_FRAME)
-        recordFrame(nanos)
-        invalidationVersion += 1
-      }
-    }
-  }
-  // Only an earlier deadline can replace a pending wake. Count time already spent dispatching.
-  LaunchedEffect(wakeRequests) {
-    wakeRequests.collectLatest { request ->
-      val deadline = request?.deadline ?: return@collectLatest
-      val delayMillis =
-        ceil((-deadline.elapsedNow()).toDouble(kotlin.time.DurationUnit.MILLISECONDS)).toLong()
-      if (delayMillis > 0L) {
-        scheduleTrace.nextWake(
-          RcFrameScheduleTrace.WAKE_INTERVAL,
-          latestTimeSource.currentTimeMillis() + delayMillis,
-        )
-        try {
-          delay(delayMillis)
-        } finally {
-          scheduleTrace.nextWake(RcFrameScheduleTrace.WAKE_INTERVAL, Long.MAX_VALUE)
-        }
-      }
-      scheduleTrace.wake(RcFrameReason.WAKE_INTERVAL)
-      // Invalidated inside the frame's callback, as the seconds tick is: this frame draws the wake,
-      // and that draw's [RcWakeIn] arms the next one. Written after the frame returned, the
-      // invalidation asked for a second frame at the same time.
-      withFrameNanos { nanos ->
-        recordFrame(nanos)
-        wakeRequests.value = null
-        invalidationVersion += 1
-      }
-    }
-  }
+  LaunchedEffect(frameRequests) { frames.runNextFrames(frameRequests) }
+  LaunchedEffect(frameRequests) { frames.runWakes(frameRequests) }
   val linkedDocument = prepared.linked
   val layout = prepared.layout
   LaunchedEffect(linkedDocument, layout) {
@@ -1345,8 +1083,7 @@ internal fun RcComposePlayerResolved(
         RcFrameStats.counting(scheduleTrace.workStats()) {
           drawContent()
           // A canvas document evaluates its expressions here rather than in composition.
-          noteClockReads()
-          wakeFloatAnimations()
+          frames.noteWork()
         }
         // The frame's work is done: composition, layout and every component's draw.
         scheduleTrace.endFrame()
@@ -1363,9 +1100,9 @@ internal fun RcComposePlayerResolved(
     // composition/measurement rather than painting, so action mutations must invalidate this
     // branch as well as the draw layer.
     invalidationVersion
-    val frameSeconds = animationClock?.seconds() ?: (frameNanos / 1_000_000_000f)
-    scheduleTrace.frame(frameEpochMillis[0])
-    state.beginFrame(frameSeconds, frameEpochMillis[0])
+    val frameSeconds = animationClock?.seconds() ?: (frameNanos.longValue / 1_000_000_000f)
+    scheduleTrace.frame(frameClock.epochMillis)
+    state.beginFrame(frameSeconds, frameClock.epochMillis)
     // Written, never read, here — after `beginFrame`, so a draw or layer block reading it redraws
     // with this frame's values. See [LocalRcFrameTime].
     frameTime.floatValue = frameSeconds
@@ -1537,10 +1274,10 @@ internal fun RcComposePlayerResolved(
         translate(rootTransform.translateX, rootTransform.translateY)
         scale(rootTransform.scaleX, rootTransform.scaleY, Offset.Zero)
       }) {
-        scheduleTrace.frame(frameEpochMillis[0])
+        scheduleTrace.frame(frameClock.epochMillis)
         state.beginFrame(
-          animationClock?.seconds() ?: (frameNanos / 1_000_000_000f),
-          frameEpochMillis[0],
+          animationClock?.seconds() ?: (frameNanos.longValue / 1_000_000_000f),
+          frameClock.epochMillis,
         )
         rcTrace(RcTraceCategory.FRAME, "rc:drawRoot") {
           drawOperations(
@@ -1567,14 +1304,6 @@ internal fun RcComposePlayerResolved(
       }
     }
   }
-}
-
-/** The on-demand frame loop behind a document's float tweens and springs. */
-private class RcFloatAnimationLoop {
-  /** Bumped to restart the loop once it has stopped. */
-  var wake by mutableIntStateOf(0)
-  /** Read and written on the composition's thread only: effects, composition and draw. */
-  var running = false
 }
 
 /**
@@ -6014,11 +5743,6 @@ private fun Modifier.fitToLines(
 private const val LINE_EXTENT_EPSILON = 0.01f
 
 /** What a document's reads of the clock ask for, in rising order: see `clockReads`. */
-private const val CLOCK_READS_NONE = 0
-private const val CLOCK_READS_EVERY_MINUTE = 1
-private const val CLOCK_READS_EVERY_SECOND = 2
-private const val CLOCK_READS_CONTINUOUS = 3
-
 internal fun rcAhemWrap(text: String, availableWidthPx: Float, fontSizePx: Float): List<String> {
   if (fontSizePx <= 0f || availableWidthPx <= 0f) return listOf(text)
   val perLine = floor(availableWidthPx / fontSizePx).toInt().coerceAtLeast(1)
@@ -10608,45 +10332,6 @@ private fun blendMode(value: Int): BlendMode =
     else -> BlendMode.SrcOver
   }
 
-private const val MILLIS_PER_SECOND = 1_000L
-private const val MILLIS_PER_MINUTE = 60_000L
-
-/** Frames without a continuous clock read before a document stops asking for every frame. */
-private const val QUIET_FRAMES_BEFORE_IDLE = 3
-
-/**
- * Ticks without a clock read at the tick's rate before a document stops asking for one a second (it
- * drops to a minute) or a minute (to none).
- */
-private const val QUIET_TICKS_BEFORE_IDLE = 2
-
-/**
- * A frame for one of the player's never-ending loops, asked for as an infinite animation: through
- * the context's `InfiniteAnimationPolicy` when there is one, as `withInfiniteAnimationFrameNanos`
- * does.
- *
- * A policy may refuse a frame by throwing `CancellationException` (a Compose UI test does while its
- * clock advances on its own). That refusal is not the loop's own cancellation, and treating it as
- * one would end the loop for good, leaving the document frozen even once the policy allows frames
- * again. So a refused frame is asked for again a little later, and only a real cancellation of the
- * calling coroutine ends the loop.
- */
-private suspend fun withInfiniteFrameNanos(onFrame: (Long) -> Unit) {
-  while (true) {
-    val policy =
-      currentCoroutineContext()[InfiniteAnimationPolicy] ?: return withFrameNanos(onFrame)
-    try {
-      return policy.onInfiniteOperation { withFrameNanos(onFrame) }
-    } catch (refused: CancellationException) {
-      currentCoroutineContext().ensureActive()
-      delay(REFUSED_FRAME_RETRY_MILLIS)
-    }
-  }
-}
-
-/** How long a refused infinite-animation frame waits before it is asked for again. */
-private const val REFUSED_FRAME_RETRY_MILLIS = 100L
-
 /**
  * The wire's text font style (`TextLayout.fontStyle`, `CoreText` style property 6) for italic.
  * AndroidX `remote-core` draws `CoreText` and `TextLayout` with `setTextStyle(type, weight,
@@ -11910,16 +11595,3 @@ private val DRAW_COMMAND_OPCODES: Set<Int> =
     RcOpcodes.DRAW_BITMAP_TEXT_ANCHORED,
     RcOpcodes.DRAW_ARC,
   )
-
-/**
- * One [RcPlayerEffect.WakeIn] the player will honour. Compared by identity, so a draw that asks
- * again for the same interval is a new request even if the loop never saw the one before end.
- */
-private class RcWakeRequest(val deadline: ComparableTimeMark)
-
-/**
- * A monotonic clock for relative waits, driven by the coroutine scheduler in virtual-time tests.
- */
-internal interface RcWakeClockProvider {
-  val wakeClock: TimeSource.WithComparableMarks
-}
