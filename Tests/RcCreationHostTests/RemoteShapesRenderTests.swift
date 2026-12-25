@@ -31,7 +31,7 @@
     private static let negativeRadius = -5.0
     private static let hugeRadius = 100.0
     /// The usual ones, then two where a limit of 100 000 points would pass the players'.
-    nonisolated private static let displayScales: [Double] = [1, 2, 3, 11, 100]
+    nonisolated private static let displayScales: [Double] = [1, 2, 3, 11, 100]  // lint-ok: see above
     private static let largestScaleAtFullSize = 11.0
     private static let radiiBeyondAnyView = [Double.infinity, 1e300, 1e6]
     private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
