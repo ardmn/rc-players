@@ -1,9 +1,10 @@
 import RcWireOperations
 
 extension RemoteWriter {
-  /// Where the outermost waiting frame places a view that it is a box around.
+  /// Where a box that takes the waiting frames places its view: as the innermost width says, which
+  /// is the view's own.
   var waitingFramePlacing: RemoteAlignment {
-    for case .frame(_, _, _, let placing) in pendingModifiers { return placing }
+    for case .frame(_?, _, _, let placing) in pendingModifiers.reversed() { return placing }
     return .center
   }
 

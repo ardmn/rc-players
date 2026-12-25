@@ -52,6 +52,37 @@
       #expect(box.minX == Self.rowInset)
     }
 
+    /// SwiftUI centres the 40-point child in the plain 100-point frame, which ends the 140-point one.
+    @Test func aPlainFrameInsideAnAlignedRowStillCentresARoundedBackground() throws {
+      let row = child.background(Paint.blue.remote, in: .roundedRectangle(cornerRadius: 4))
+        .frame(width: 100)
+        .frame(width: 140, alignment: .trailing)
+
+      let box = try #require(try picture(of: row).bounds(of: .red))
+
+      #expect(box.minX == Self.rowInset + (140 - 100) + (100 - Self.childWidth) / 2)
+    }
+
+    /// SwiftUI's frame centres the background, and the row is as wide as the section.
+    @Test func aRowWithAWidthOfItsOwnStillCentresARoundedBackground() throws {
+      let row = child.background(Paint.blue.remote, in: .roundedRectangle(cornerRadius: 4))
+        .frame(maxWidth: .infinity)
+
+      let box = try #require(try picture(of: row).bounds(of: .red))
+
+      #expect(box.midX == Self.sectionWidth / 2)
+    }
+
+    /// A frame of a height alone leaves the row's place across to the section.
+    @Test func aRowWithAHeightOfItsOwnStartsAtTheRowsInset() throws {
+      let row = child.background(Paint.blue.remote, in: .roundedRectangle(cornerRadius: 4))
+        .frame(height: 44)
+
+      let box = try #require(try picture(of: row).bounds(of: .red))
+
+      #expect(box.minX == Self.rowInset)
+    }
+
     @Test func aRowWithASpacerReachesBothInsets() throws {
       let row = RemoteHStack {
         child
