@@ -17,7 +17,7 @@ import { isNaNBits, idFromBits, floatToRawIntBits } from '../core/operations/Uti
 import { transpileAgslToGlsl } from '../core/shader/AgslTranspiler';
 import { WebGLShaderRenderer } from './shader/WebGLShaderRenderer';
 import { RemoteComposeState } from '../core/RemoteComposeState';
-import { ensureWebFont, parseFamily, cssQuoted, registerEmbeddedFont, releaseEmbeddedFont } from './WebFonts';
+import { ensureWebFont, onWebFontsChanged, parseFamily, cssQuoted, registerEmbeddedFont, releaseEmbeddedFont } from './WebFonts';
 import type { ShaderData } from '../core/operations/ShaderData';
 import { BLEND_MODULATE as MESH_BLEND_MODULATE, sampleFrame as meshSampleFrame,
          buildMatrix as meshBuildMatrix } from '../core/operations/Mesh2DGenerator';
@@ -1124,7 +1124,6 @@ export class CanvasPaintContext extends PaintContext {
             switch (tag) {
                 case PaintBundle.TEXT_SIZE:
                     this.textSize = floatArg(arr[i++]);
-                    this.setFont();
                     break;
                 case PaintBundle.COLOR: {
                     // Does NOT clear the gradient: colour and shader are independent
@@ -1277,7 +1276,6 @@ export class CanvasPaintContext extends PaintContext {
 
                     const fontType = arr[i++];
                     this.fontFamily = this.fontStackForTypeface(fontType);
-                    this.setFont();
                     break;
                 }
                 case PaintBundle.FILTER_BITMAP:
@@ -1335,7 +1333,6 @@ export class CanvasPaintContext extends PaintContext {
                             axes,
                         );
                     }
-                    this.setFont();
                     break;
                 }
                 case PaintBundle.TEXTURE: {
@@ -1438,7 +1435,6 @@ export class CanvasPaintContext extends PaintContext {
         this.activeShaderData = null;
         this.ctx.setLineDash([]);
         this.ctx.lineDashOffset = 0;
-        this.setFont();
     }
 
     private mapBlendMode(mode: number): GlobalCompositeOperation {
@@ -1499,7 +1495,6 @@ export class CanvasPaintContext extends PaintContext {
         const state = this.paintStack.pop();
         if (state) {
             Object.assign(this, state);
-            this.setFont();
             this.ctx.globalAlpha = this.alpha * this.mLayerAlpha;
         }
     }
@@ -1914,18 +1909,42 @@ export class CanvasPaintContext extends PaintContext {
         }
     }
 
-    private mTextMeasureCache = new Map<string, any>();
+    /**
+     * LOCAL (rc-players): text metrics by font and text, shared by every player on the page, so a
+     * grid of cards measures each string once. `ctx.font` is slow to write and to read, so it is
+     * set only when a string has to be measured. A face that arrives changes what a string
+     * measures: see [checkFonts].
+     */
+    private static readonly textMetrics = new Map<string, TextMetrics>();
+    private static fontFaces = 0;
+
+    /** Drops metrics taken before the page's current faces arrived. */
+    private static checkFonts(): void {
+        if (typeof document === 'undefined' || !document.fonts) return;
+        if (!CanvasPaintContext.watchingFonts) {
+            CanvasPaintContext.watchingFonts = true;
+            onWebFontsChanged(() => CanvasPaintContext.textMetrics.clear());
+            document.fonts.addEventListener?.('loadingdone', () => CanvasPaintContext.textMetrics.clear());
+        }
+        // A face the page adds already loaded fires no event.
+        if (document.fonts.size !== CanvasPaintContext.fontFaces) {
+            CanvasPaintContext.fontFaces = document.fonts.size;
+            CanvasPaintContext.textMetrics.clear();
+        }
+    }
+    private static watchingFonts = false;
 
     private measureTextCached(text: string): any {
-        const key = `${this.ctx.font}:::${text}`;
-        let res = this.mTextMeasureCache.get(key);
+        CanvasPaintContext.checkFonts();
+        const cache = CanvasPaintContext.textMetrics;
+        const axes = this.fontAxes.length > 0 ? JSON.stringify(this.fontAxes) : '';
+        const key = `${this.fontItalic}|${this.fontWeight}|${this.textSize}|${this.fontFamily}|${axes}|${text}`;
+        let res = cache.get(key);
         if (!res) {
+            this.setFont();
             res = this.ctx.measureText(text);
-            this.mTextMeasureCache.set(key, res);
-            if (this.mTextMeasureCache.size > 2000) {
-                this.mTextMeasureCache.clear();
-                this.mTextMeasureCache.set(key, res);
-            }
+            if (cache.size >= 2000) cache.clear();
+            cache.set(key, res);
         }
         return res;
     }
@@ -1952,7 +1971,6 @@ export class CanvasPaintContext extends PaintContext {
         const s = start >= 0 ? start : 0;
         const e = end >= 0 ? Math.min(end, text.length) : text.length;
         const substr = text.substring(s, e);
-        this.setFont();
         const metrics: any = this.measureTextCached(substr);
 
         // Vertical extent, in order of preference:
@@ -2033,7 +2051,6 @@ export class CanvasPaintContext extends PaintContext {
         const e = (end === -1 || end > str.length) ? str.length : end;
         const text = str.substring(s, e);
 
-        this.setFont();
         // Guard the text size the same way getTextBounds does. A zero size here produced
         // a layout with a real width and zero height, so the text occupied no space and
         // never painted — with nothing anywhere reporting an error.
@@ -2047,7 +2064,7 @@ export class CanvasPaintContext extends PaintContext {
             const firstLine = text.split('\n', 1)[0];
             return {
                 lines: [firstLine], alignment, lineHeight,
-                width: Math.min(this.ctx.measureText(firstLine).width, maxWidth),
+                width: Math.min(this.measureTextCached(firstLine).width, maxWidth),
                 height: Math.min(lineHeight, maxHeight), naturalHeight: lineHeight, visibleLines: 1
             };
         }
@@ -2092,14 +2109,14 @@ export class CanvasPaintContext extends PaintContext {
         };
         const ellipsizeEnd = (value: string): string => {
             const parts = graphemes(value);
-            while (this.ctx.measureText(parts.join('') + '…').width > maxWidth && parts.length > 0) {
+            while (this.measureTextCached(parts.join('') + '…').width > maxWidth && parts.length > 0) {
                 parts.pop();
             }
             return parts.join('') + '…';
         };
         const ellipsizeStart = (value: string): string => {
             const parts = graphemes(value);
-            while (this.ctx.measureText('…' + parts.join('')).width > maxWidth && parts.length > 0) {
+            while (this.measureTextCached('…' + parts.join('')).width > maxWidth && parts.length > 0) {
                 parts.shift();
             }
             return '…' + parts.join('');
@@ -2108,7 +2125,7 @@ export class CanvasPaintContext extends PaintContext {
             const parts = graphemes(value);
             let left = Math.ceil(parts.length / 2);
             let right = left;
-            while (this.ctx.measureText(parts.slice(0, left).join('') + '…' +
+            while (this.measureTextCached(parts.slice(0, left).join('') + '…' +
                     parts.slice(right).join('')).width > maxWidth && (left > 0 || right < parts.length)) {
                 if ((parts.length - right) < left) left--; else right++;
             }
@@ -2119,7 +2136,7 @@ export class CanvasPaintContext extends PaintContext {
         // stricter clip cap is intentionally not copied here.
         const retainedLast = maxLines > 0 ? lines[Math.min(lines.length, maxLines) - 1] : undefined;
         const horizontalOverflow = retainedLast !== undefined &&
-            this.ctx.measureText(retainedLast).width > maxWidth;
+            this.measureTextCached(retainedLast).width > maxWidth;
         if (overflow >= 3 && overflow <= 5 && maxLines > 0 &&
                 (lines.length > maxLines || horizontalOverflow)) {
             const lastIdx = Math.min(maxLines, lines.length) - 1;

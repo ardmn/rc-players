@@ -21,7 +21,7 @@ function playerWithDelayedRepaint(): RcdPlayer {
     } as unknown as HTMLCanvasElement);
     // Exercise the real frame scheduler without depending on drawing or a DOM implementation.
     Object.assign(player, {
-        document: { paint() {}, needsRepaint: () => 100 },
+        document: { paint() {}, needsMeasure: () => false, needsRepaint: () => 100 },
         remoteContext: { setAnimationTime() {} },
         paintContext: { reset() {}, clearNeedsRepaint() {}, destroy() {} },
     });
@@ -57,3 +57,56 @@ assert.equal(frames.size, 1, 'the delay schedules exactly one animation frame');
 delayedPlayer.stop();
 assert.equal(timers.size + frames.size, 0);
 console.log('delayed repaints cancel on stop, pause, destroy and explicit repaint');
+
+// A held player draws once for any number of changes, however the holds nest.
+{
+    const held = playerWithDelayedRepaint();
+    held.stop();
+    let paints = 0;
+    let unsettled = 0;
+    Object.assign(held, {
+        document: {
+            paint() { paints++; if (unsettled > 0) unsettled--; },
+            needsMeasure: () => unsettled > 0, needsRepaint: () => -1, getRootLayoutComponent: () => null,
+        },
+    });
+    const outer = held.holdFrames();
+    const inner = held.holdFrames();
+    for (let i = 0; i < 20; i++) held.repaint();
+    inner();
+    inner();
+    assert.equal(paints, 0, 'nothing draws while a hold is open, and a second release is ignored');
+    outer();
+    assert.ok(paints >= 1 && paints <= 2, `20 changes draw once, plus one check: ${paints}`);
+
+    held.holdFrames()();
+    assert.ok(paints <= 2, 'a hold nothing asked to draw in draws nothing');
+
+    paints = 0;
+    unsettled = 3;
+    held.repaint();
+    while (frames.size > 0) {
+        const [next, run] = frames.entries().next().value!;
+        frames.delete(next);
+        run(0);
+    }
+    assert.equal(paints, 3, 'a paint that changed the layout is followed by another');
+
+    paints = 0;
+    Object.assign(held, { document: { paint() { paints++; }, needsMeasure: () => true, needsRepaint: () => -1 } });
+    held.repaint();
+    while (frames.size > 0) {
+        const [next, run] = frames.entries().next().value!;
+        frames.delete(next);
+        run(0);
+    }
+    assert.ok(paints <= 6, 'a document that never settles stops asking');
+
+    paints = 0;
+    const release = held.holdFrames();
+    held.repaint();
+    held.destroy();
+    release();
+    assert.equal(paints, 0, 'a player destroyed while held draws nothing');
+}
+console.log('held frames draw once, and a changed layout is drawn again');

@@ -4229,8 +4229,13 @@ void main() {
     const axisPart = axes.map(({ tag, value }) => `${tag}=${value}`).join(",");
     return `${family.toLowerCase()}|${weight}|${italic ? "i" : "n"}|${axisPart}`;
   }
+  var fontListeners = /* @__PURE__ */ new Set();
+  function onWebFontsChanged(listener) {
+    fontListeners.add(listener);
+  }
   function notify(key) {
     done.add(key);
+    fontListeners.forEach((fn) => fn());
     const listeners = waiting.get(key);
     waiting.delete(key);
     listeners?.forEach((fn) => fn());
@@ -5264,7 +5269,6 @@ void main() {
        * await `webFontsReady()` before painting the frame they keep.
        */
       this.onFontLoaded = null;
-      this.mTextMeasureCache = /* @__PURE__ */ new Map();
       // The alpha of the enclosing saveLayer()s (an enter/exit fade): every draw sets
       // globalAlpha from its paint, so the layer's alpha is multiplied in there. It follows the
       // canvas save stack.
@@ -5951,7 +5955,6 @@ void main() {
         switch (tag) {
           case PaintBundle.TEXT_SIZE:
             this.textSize = floatArg(arr[i++]);
-            this.setFont();
             break;
           case PaintBundle.COLOR: {
             const argb = arr[i++] | 0;
@@ -6100,7 +6103,6 @@ void main() {
             this.fontItalic = italic;
             const fontType = arr[i++];
             this.fontFamily = this.fontStackForTypeface(fontType);
-            this.setFont();
             break;
           }
           case PaintBundle.FILTER_BITMAP:
@@ -6148,7 +6150,6 @@ void main() {
                 axes
               );
             }
-            this.setFont();
             break;
           }
           case PaintBundle.TEXTURE: {
@@ -6237,7 +6238,6 @@ void main() {
       this.activeShaderData = null;
       this.ctx.setLineDash([]);
       this.ctx.lineDashOffset = 0;
-      this.setFont();
     }
     mapBlendMode(mode) {
       switch (mode) {
@@ -6367,7 +6367,6 @@ void main() {
       const state = this.paintStack.pop();
       if (state) {
         Object.assign(this, state);
-        this.setFont();
         this.ctx.globalAlpha = this.alpha * this.mLayerAlpha;
       }
     }
@@ -6736,16 +6735,30 @@ void main() {
         progress += charWidth;
       }
     }
+    /** Drops metrics taken before the page's current faces arrived. */
+    static checkFonts() {
+      if (typeof document === "undefined" || !document.fonts) return;
+      if (!_CanvasPaintContext.watchingFonts) {
+        _CanvasPaintContext.watchingFonts = true;
+        onWebFontsChanged(() => _CanvasPaintContext.textMetrics.clear());
+        document.fonts.addEventListener?.("loadingdone", () => _CanvasPaintContext.textMetrics.clear());
+      }
+      if (document.fonts.size !== _CanvasPaintContext.fontFaces) {
+        _CanvasPaintContext.fontFaces = document.fonts.size;
+        _CanvasPaintContext.textMetrics.clear();
+      }
+    }
     measureTextCached(text) {
-      const key = `${this.ctx.font}:::${text}`;
-      let res = this.mTextMeasureCache.get(key);
+      _CanvasPaintContext.checkFonts();
+      const cache = _CanvasPaintContext.textMetrics;
+      const axes = this.fontAxes.length > 0 ? JSON.stringify(this.fontAxes) : "";
+      const key = `${this.fontItalic}|${this.fontWeight}|${this.textSize}|${this.fontFamily}|${axes}|${text}`;
+      let res = cache.get(key);
       if (!res) {
+        this.setFont();
         res = this.ctx.measureText(text);
-        this.mTextMeasureCache.set(key, res);
-        if (this.mTextMeasureCache.size > 2e3) {
-          this.mTextMeasureCache.clear();
-          this.mTextMeasureCache.set(key, res);
-        }
+        if (cache.size >= 2e3) cache.clear();
+        cache.set(key, res);
       }
       return res;
     }
@@ -6765,7 +6778,6 @@ void main() {
       const s = start >= 0 ? start : 0;
       const e = end >= 0 ? Math.min(end, text.length) : text.length;
       const substr = text.substring(s, e);
-      this.setFont();
       const metrics = this.measureTextCached(substr);
       const size = this.textSize > 0 ? this.textSize : DEFAULT_TEXT_SIZE;
       const wantFontBox = (flags & 2) !== 0;
@@ -6813,7 +6825,6 @@ void main() {
       const s = start >= 0 ? start : 0;
       const e = end === -1 || end > str.length ? str.length : end;
       const text = str.substring(s, e);
-      this.setFont();
       const size = this.textSize > 0 ? this.textSize : DEFAULT_TEXT_SIZE;
       const lineHeight = size * (lineHeightMultiplier || 1.2);
       if (maxLines === 1 && (overflow === 1 || overflow === 2)) {
@@ -6822,7 +6833,7 @@ void main() {
           lines: [firstLine],
           alignment,
           lineHeight,
-          width: Math.min(this.ctx.measureText(firstLine).width, maxWidth),
+          width: Math.min(this.measureTextCached(firstLine).width, maxWidth),
           height: Math.min(lineHeight, maxHeight),
           naturalHeight: lineHeight,
           visibleLines: 1
@@ -6862,14 +6873,14 @@ void main() {
       };
       const ellipsizeEnd = (value) => {
         const parts = graphemes(value);
-        while (this.ctx.measureText(parts.join("") + "\u2026").width > maxWidth && parts.length > 0) {
+        while (this.measureTextCached(parts.join("") + "\u2026").width > maxWidth && parts.length > 0) {
           parts.pop();
         }
         return parts.join("") + "\u2026";
       };
       const ellipsizeStart = (value) => {
         const parts = graphemes(value);
-        while (this.ctx.measureText("\u2026" + parts.join("")).width > maxWidth && parts.length > 0) {
+        while (this.measureTextCached("\u2026" + parts.join("")).width > maxWidth && parts.length > 0) {
           parts.shift();
         }
         return "\u2026" + parts.join("");
@@ -6878,14 +6889,14 @@ void main() {
         const parts = graphemes(value);
         let left = Math.ceil(parts.length / 2);
         let right = left;
-        while (this.ctx.measureText(parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("")).width > maxWidth && (left > 0 || right < parts.length)) {
+        while (this.measureTextCached(parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("")).width > maxWidth && (left > 0 || right < parts.length)) {
           if (parts.length - right < left) left--;
           else right++;
         }
         return parts.slice(0, left).join("") + "\u2026" + parts.slice(right).join("");
       };
       const retainedLast = maxLines > 0 ? lines[Math.min(lines.length, maxLines) - 1] : void 0;
-      const horizontalOverflow = retainedLast !== void 0 && this.ctx.measureText(retainedLast).width > maxWidth;
+      const horizontalOverflow = retainedLast !== void 0 && this.measureTextCached(retainedLast).width > maxWidth;
       if (overflow >= 3 && overflow <= 5 && maxLines > 0 && (lines.length > maxLines || horizontalOverflow)) {
         const lastIdx = Math.min(maxLines, lines.length) - 1;
         const value = lines[lastIdx] || "";
@@ -7604,6 +7615,15 @@ void main() {
   _CanvasPaintContext.PATH_DONE = 16;
   // NanMap path command base (Java convention used in binary PathData)
   _CanvasPaintContext.NANMAP_PATH_BASE = 3145728;
+  /**
+   * LOCAL (rc-players): text metrics by font and text, shared by every player on the page, so a
+   * grid of cards measures each string once. `ctx.font` is slow to write and to read, so it is
+   * set only when a string has to be measured. A face that arrives changes what a string
+   * measures: see [checkFonts].
+   */
+  _CanvasPaintContext.textMetrics = /* @__PURE__ */ new Map();
+  _CanvasPaintContext.fontFaces = 0;
+  _CanvasPaintContext.watchingFonts = false;
   /**
    * Measure text the way the Java reference's headless MockRemoteContext does (getTextBounds:
    * always 100x10; layoutComplexText: 30 per character x 40), for conformance runs against
@@ -31782,8 +31802,10 @@ ${inner}`;
     // --- Text ---
     loadText(id, text) {
       if (this.mRemoteComposeState.isDataOverridden(id)) return;
+      const changed = this.canvasPaintContext.getText(id) !== text;
       this.mRemoteComposeState.cacheDataWithId(id, text);
       this.canvasPaintContext.loadText(id, text);
+      if (changed) this.mRemoteComposeState.markVariableDirty(id);
     }
     getText(id) {
       return this.canvasPaintContext.getText(id);
@@ -32855,6 +32877,7 @@ ${inner}`;
 
   // third_party/remote-compose-player/src/web/main.ts
   var TOUCH_SLOP = 8;
+  var MAX_SETTLE_FRAMES = 6;
   var RcdPlayer = class {
     constructor(canvas) {
       this.document = null;
@@ -32979,8 +33002,17 @@ ${inner}`;
       };
       this.naturalWidth = 0;
       this.naturalHeight = 0;
+      // LOCAL (rc-players): frames asked for while held, and how many have run only to settle layout.
+      this.holds = 0;
+      this.frameHeld = false;
+      this.settling = 0;
+      this.destroyed = false;
       this.renderFrame = (timestamp) => {
         this.animationFrameId = null;
+        if (this.holds > 0) {
+          this.frameHeld = true;
+          return;
+        }
         if (!this.document || !this.remoteContext || !this.paintContext) return;
         const elapsed = (timestamp - this.startTime) / 1e3;
         this.remoteContext.setAnimationTime(elapsed);
@@ -33008,7 +33040,9 @@ ${inner}`;
           this.variableListener(this.remoteContext.mRemoteComposeState.getFloatEntries());
         }
         if (this.isPaused) return;
-        const repaintDelay = this.document.needsRepaint();
+        const unsettled = this.document.needsMeasure() && ++this.settling < MAX_SETTLE_FRAMES;
+        if (!this.document.needsMeasure()) this.settling = 0;
+        const repaintDelay = unsettled ? 0 : this.document.needsRepaint();
         if (repaintDelay >= 0) {
           if (repaintDelay <= 1) {
             this.animationFrameId = requestAnimationFrame(this.renderFrame);
@@ -33182,6 +33216,35 @@ ${inner}`;
       const data = await response.arrayBuffer();
       return this.loadFromArrayBuffer(data);
     }
+    /**
+     * Holds drawing until the returned function is called, then draws once with the layout settled:
+     * for a host about to load a document, size it and set its values, each of which would
+     * otherwise draw. Holds nest. Release in a `finally`; releasing twice does nothing.
+     */
+    holdFrames() {
+      this.holds++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        if (--this.holds > 0 || !this.frameHeld) return;
+        this.frameHeld = false;
+        if (!this.destroyed) this.settle();
+      };
+    }
+    /**
+     * Draws until the layout stops changing. A value can reach the layout only through a paint (a
+     * joined text, a visibility), so one frame can show sizes from the values before.
+     */
+    settle() {
+      let last = "";
+      for (let pass = 0; pass < MAX_SETTLE_FRAMES; pass++) {
+        this.repaint();
+        const size = JSON.stringify(this.measureSize());
+        if (!this.document?.needsMeasure() && size === last) return;
+        last = size;
+      }
+    }
     stop() {
       this.cancelRepaint();
       if (this.pointerIsDown) {
@@ -33210,6 +33273,7 @@ ${inner}`;
      * ones.
      */
     destroy() {
+      this.destroyed = true;
       this.customHost.inputs?.dispose();
       this.stop();
       this.canvas.removeEventListener("pointerdown", this.onPointerDown);

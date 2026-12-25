@@ -352,6 +352,18 @@ player.repaint();
   layer is resampled into an image first, with the matrix `RenderNode` uses. Guarded by
   `src/layer-projection.test.ts`.
 
+- **Joined text measured again** (`src/web/WebRemoteContext.ts`, `src/web/main.ts`). `loadText` did
+  not tell a text's listeners that it changed, so a `TextMerge` line stayed clipped to its first
+  value's size. `renderFrame` also asks for another frame, at most 6 in a row, while the last paint
+  left the layout to be measured again. Guarded by `src/joined-text.test.ts` and
+  `src/lifecycle.test.ts`; pictures in `renders/ts-joined-text`.
+
+- **`RcdPlayer.holdFrames()`** (`src/web/main.ts`). A host that loads a document, sizes it and sets
+  its values drew once per step. Held, it draws once, with the layout settled, on release.
+
+- **Text metrics shared by the page** (`src/web/CanvasPaintContext.ts`, `src/web/WebFonts.ts`). Keyed
+  by font and text rather than read back from `ctx.font`, and dropped when a font face arrives.
+
 - **Measure pass: a component rendered at a size it was never asked for**
   (`operations/layout/LayoutComponent.ts`, `operations/layout/managers/LayoutManager.ts`,
   `.../RowLayout.ts`, `.../ColumnLayout.ts`). Three related divergences from Compose's measure

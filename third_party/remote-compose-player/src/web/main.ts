@@ -24,6 +24,9 @@ import { resolveDensity } from './density';
  */
 const TOUCH_SLOP = 8;
 
+/** Frames drawn in a row only because the last one changed the layout. */
+const MAX_SETTLE_FRAMES = 6;
+
 export class RcdPlayer {
     private canvas: HTMLCanvasElement;
     private ctx: CanvasRenderingContext2D;
@@ -395,8 +398,46 @@ export class RcdPlayer {
         return this.loadFromArrayBuffer(data);
     }
 
+    // LOCAL (rc-players): frames asked for while held, and how many have run only to settle layout.
+    private holds = 0;
+    private frameHeld = false;
+    private settling = 0;
+    private destroyed = false;
+
+    /**
+     * Holds drawing until the returned function is called, then draws once with the layout settled:
+     * for a host about to load a document, size it and set its values, each of which would
+     * otherwise draw. Holds nest. Release in a `finally`; releasing twice does nothing.
+     */
+    holdFrames(): () => void {
+        this.holds++;
+        let released = false;
+        return () => {
+            if (released) return;
+            released = true;
+            if (--this.holds > 0 || !this.frameHeld) return;
+            this.frameHeld = false;
+            if (!this.destroyed) this.settle();
+        };
+    }
+
+    /**
+     * Draws until the layout stops changing. A value can reach the layout only through a paint (a
+     * joined text, a visibility), so one frame can show sizes from the values before.
+     */
+    private settle(): void {
+        let last = '';
+        for (let pass = 0; pass < MAX_SETTLE_FRAMES; pass++) {
+            this.repaint();
+            const size = JSON.stringify(this.measureSize());
+            if (!this.document?.needsMeasure() && size === last) return;
+            last = size;
+        }
+    }
+
     private renderFrame = (timestamp: number): void => {
         this.animationFrameId = null;
+        if (this.holds > 0) { this.frameHeld = true; return; }
         if (!this.document || !this.remoteContext || !this.paintContext) return;
 
         const elapsed = (timestamp - this.startTime) / 1000;
@@ -444,7 +485,11 @@ export class RcdPlayer {
         if (this.isPaused) return;
 
         // Schedule next frame if needed
-        const repaintDelay = this.document.needsRepaint();
+        // LOCAL (rc-players): a paint that changed what the layout measures needs another frame,
+        // or a still document keeps the sizes from before. Bounded, for one that never settles.
+        const unsettled = this.document.needsMeasure() && ++this.settling < MAX_SETTLE_FRAMES;
+        if (!this.document.needsMeasure()) this.settling = 0;
+        const repaintDelay = unsettled ? 0 : this.document.needsRepaint();
         if (repaintDelay >= 0) {
             if (repaintDelay <= 1) {
                 this.animationFrameId = requestAnimationFrame(this.renderFrame);
@@ -487,6 +532,7 @@ export class RcdPlayer {
      * ones.
      */
     destroy(): void {
+        this.destroyed = true;
         this.customHost.inputs?.dispose();
         this.stop();
         this.canvas.removeEventListener('pointerdown', this.onPointerDown);
