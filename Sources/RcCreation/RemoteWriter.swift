@@ -1,4 +1,4 @@
-import RcWireOperations
+import RcWireOperations  // lint-ok: the frame's box is in RemoteWriter+Frame.swift
 
 /// The state of one document being encoded. Views write themselves through it; it is public only
 /// only within this package.
