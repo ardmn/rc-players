@@ -73,6 +73,22 @@ import Testing
     #expect(try session.player.shownTexts() == [Self.hostFalseWritten])
   }
 
+  // MARK: Constant conditions
+
+  /// RemoteBoolean.kt:327-333: a constant condition picks its branch as the document is written.
+  @Test(arguments: [true, false])
+  func aConstantConditionShowsTheBranchItNames(constant: Bool) throws {
+    let session = try ConditionReaders.open(
+      RemoteText(
+        RemoteBool(constant).select(
+          ifTrue: RemoteString(Self.hostTrueDefault),
+          ifFalse: RemoteString(Self.hostFalseDefault))))
+
+    let shown = try session.shownTexts()
+
+    #expect(shown == [constant ? Self.hostTrueDefault : Self.hostFalseDefault])
+  }
+
   // MARK: (e) Equal branches
 
   struct EqualBranchCase: CustomTestStringConvertible {
