@@ -5,7 +5,8 @@ import RcWireOperations
 ///
 /// Values a view reads (text, variables, expressions, colours) are declared in their own list,
 /// written between the header and the root, so every id is defined before it is read and each
-/// distinct value is declared once however many views read it.
+/// distinct value is declared once however many views read it. A canvas's size is the exception:
+/// it is bound in the body, after any expression over it (`size.center`) is declared.
 package final class RemoteWriter {
   /// Pixels per point.
   let displayScale: Float
