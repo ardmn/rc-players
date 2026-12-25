@@ -1618,8 +1618,8 @@
 
     /// The condition is the button's, not its label's: the column's other view keeps the gap.
     @available(macOS 13.0, *)
-    @Test(arguments: [false, true])
-    func aColumnEndingInAButtonShownWhilePlayingKeepsItsGaps(drawsLabel: Bool) throws {
+    @Test(arguments: ShownLabel.allCases)
+    func aColumnEndingInAButtonShownWhilePlayingKeepsItsGaps(label: ShownLabel) throws {
       let side = RemoteFloat(SpacingMember.side)
       let member = VStack {
         SpacingPalette.square(2)
@@ -1630,13 +1630,14 @@
         RemoteVStack {
           Palette.remoteSquare(2)
           RemoteButton(action: .host(id: 1)) {
-            if drawsLabel {
+            switch label {
+            case .square: Palette.remoteSquare(3)
+            case .canvas:
               RemoteCanvas { context, size in
                 context.fill(.rect(size.bounds), with: .hex(Palette.rgb(3)))
               }
               .frame(width: side, height: side)
-            } else {
-              Palette.remoteSquare(3)
+            case .button: RemoteButton(action: .host(id: 2)) { Palette.remoteSquare(3) }
             }
           }
           .visible(if: RemoteBool(RemoteVariable("isShown", default: true)))
@@ -2107,6 +2108,11 @@
     var remoteButton: RemoteButton<AnyRemoteView> {
       RemoteButton(action: .host(id: 1)) { remote }
     }
+  }
+
+  /// The label of a button that is shown while playing.
+  enum ShownLabel: CaseIterable {
+    case square, canvas, button
   }
 
   /// What a button is changed by from the outside.
