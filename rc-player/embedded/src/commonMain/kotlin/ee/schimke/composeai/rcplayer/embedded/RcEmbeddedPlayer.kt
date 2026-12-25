@@ -1,6 +1,5 @@
 package ee.schimke.composeai.rcplayer.embedded
 
-import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -17,14 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi
 import ee.schimke.composeai.rccreation.bridge.LocalRcHostBridge
-import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
+import ee.schimke.composeai.rccreation.bridge.RcCompositionDriver
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcProfiles
-import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.Profile
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
-import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
-import ee.schimke.composeai.rccreation.compose.capture.wireValue
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -40,7 +36,6 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -137,24 +132,9 @@ public fun RcEmbeddedPlayer(
     // which changed a snapshot again: a frame loop that never idled. The remote content never
     // animates, so its clock just answers at once.
     withContext(Dispatchers.Default.limitedParallelism(1)) {
-      var frameTime = 0L
-      lateinit var clock: BroadcastFrameClock
-      clock = BroadcastFrameClock {
-        launch {
-          frameTime += FRAME_NANOS
-          clock.sendFrame(frameTime)
-        }
-      }
-      val recomposer = Recomposer(coroutineContext + clock)
       // The player in this process is rc-players' own, which reads AndroidX's operations and the
       // experimental ones (a custom component for an input, a mesh, a pattern).
-      val session =
-        RemoteDocumentSession(
-          display,
-          recomposer,
-          profile = RcEmbeddedPlayerProfile,
-          encodePng = encodePng,
-        )
+      val driver = RcCompositionDriver(this, display, RcEmbeddedPlayerProfile, encodePng)
       // The version the player holds once every report so far has run: they run in order, and
       // those of a session this one replaced were cancelled with it.
       var last = playing?.let { RcWireIndex.of(it) }
@@ -175,8 +155,7 @@ public fun RcEmbeddedPlayer(
       }
       fun renderNow() {
         try {
-          val rendered = session.render(writerFor(display))
-          val next = RcWireIndex.of(rendered.encodeToByteArray())
+          val next = RcWireIndex.of(driver.render().bytes)
           val nextDocument = next.document()
           val previous = last
           // Structural equality: a recomposition that changed nothing the document records (a
@@ -208,16 +187,16 @@ public fun RcEmbeddedPlayer(
           fail(error)
         }
       }
-      session.onChangesApplied = ::renderNow
+      driver.onChangesApplied = ::renderNow
       // A state read only while rendering (in a `RemoteCanvas` draw lambda, say) applies nothing
       // when it changes. It is re-rendered once the recomposer is idle: a change that composition
       // reads too is rendered by its apply, which leaves nothing to render here.
       val renderRequests = Channel<Unit>(Channel.CONFLATED)
-      session.onRenderInputsChanged = { renderRequests.trySend(Unit) }
+      driver.onRenderInputsChanged = { renderRequests.trySend(Unit) }
       launch {
         for (request in renderRequests) {
-          recomposer.currentState.first { it <= Recomposer.State.Idle }
-          if (session.renderInputsChanged) renderNow()
+          driver.awaitIdle()
+          if (driver.renderInputsChanged) renderNow()
         }
       }
       try {
@@ -226,7 +205,7 @@ public fun RcEmbeddedPlayer(
         var initialFailure: Throwable? = null
         launch {
           try {
-            session.setContent {
+            driver.setContent {
               // Read here, not inside the provider, so this scope (and its SideEffect) recomposes
               // with every new key or content.
               val input = currentInput
@@ -241,11 +220,11 @@ public fun RcEmbeddedPlayer(
             throw cancelled
           } catch (error: Throwable) {
             initialFailure = error
-            recomposer.cancel()
+            driver.stop()
           }
         }
         try {
-          withContext(clock) { recomposer.runRecomposeAndApplyChanges() }
+          driver.recompose()
         } catch (cancelled: CancellationException) {
           // Cancelled for the content's own failure, which is reported below; otherwise the
           // session is being torn down.
@@ -262,12 +241,8 @@ public fun RcEmbeddedPlayer(
         // The bridge may still be the one the last good document plays through, until a
         // replacement session renders. Frozen, disposal leaves its declarations where they are.
         bridge.freeze()
-        // Disposing clears the tree, and the applier reports that like any other change:
-        // rendered, it would replace the last good document with an empty one.
-        session.onChangesApplied = null
         renderRequests.close()
-        session.dispose()
-        recomposer.cancel()
+        driver.dispose()
       }
     }
   }
@@ -318,25 +293,9 @@ private fun RcLiveDocument.advance(changeset: ByteArray, next: RcWireIndex) {
   }
 }
 
-private const val FRAME_NANOS = 16_666_667L
-
 private class FailedAt(val key: Any?)
 
 private class Input(val key: Any?, val content: @Composable @RemoteComposable () -> Unit)
-
-// TODO(upstream): a Dp display's header gets pixel dimensions, as AndroidX writes it; see the
-// fork's PROVENANCE.md, "Upstream follow-ups".
-private fun writerFor(display: RemoteCreationDisplayInfo): RemoteDocumentWriter =
-  RemoteDocumentWriter(
-    CreationDisplayInfo(
-      display.width,
-      display.height,
-      (display.density * 160f).toInt(),
-      display.densityBehavior.wireValue,
-    ),
-    null,
-    RcEmbeddedPlayerProfile,
-  )
 
 /**
  * The profile [RcEmbeddedPlayer] captures its content under: what the player in this process, which
