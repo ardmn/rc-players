@@ -1,7 +1,5 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -472,11 +470,12 @@ internal fun RcFlatContainer(
           val pressed = remember { RcPressedClick() }
           val clickable =
             Modifier.layoutId(RcFlatTarget(node.componentId, pressed))
-              .then(RcPressedClickElement(clicks.size, pressed))
-              .clickable(interactionSource = null, indication = null) {
-                pressed.takeClicksToRun(clicks).forEach(state::executeClick)
-              }
-              .then(RcReleaseElement(pressed))
+              .innermostClickable(
+                clicks = clicks,
+                pressed = pressed,
+                interactionSource = null,
+                run = state::executeClick,
+              )
           val target =
             (1 until clicks.size).fold(clickable) { chain, index ->
               chain.then(RcInnerClickElement(index, inset = null, pressed = pressed))

@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.IndicationNodeFactory
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -420,12 +419,12 @@ internal fun Modifier.applyComponentModifiers(
     } else if (pressedClick != null) {
       // One click is observed too: a new document may give it an inner one under the finger.
       handled =
-        handled
-          .then(RcPressedClickElement(modifiers.clicks.size, pressedClick))
-          .clickable(interactionSource = pressInteractions, indication = null) {
-            pressedClick.takeClicksToRun(modifiers.clicks).forEach(state::executeClick)
-          }
-          .then(RcReleaseElement(pressedClick))
+        handled.innermostClickable(
+          clicks = modifiers.clicks,
+          pressed = pressedClick,
+          interactionSource = pressInteractions,
+          run = state::executeClick,
+        )
     }
     if (modifiers.touchActions.isNotEmpty()) {
       handled = handled.applyAndroidXTouchActions(modifiers, state, geometryComponentIds)

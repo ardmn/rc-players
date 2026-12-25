@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -152,6 +154,22 @@ internal class RcPressedClick {
       else -> clicks.clicksWithoutPoint()
     }
 }
+
+/**
+ * The one `clickable` of a component, which hands [run] those of [clicks] its press or a click
+ * without a point runs. [pressed] can tell the two apart only with its nodes on both sides of it.
+ */
+internal fun Modifier.innermostClickable(
+  clicks: List<RcClickActionBlock>,
+  pressed: RcPressedClick,
+  interactionSource: MutableInteractionSource?,
+  run: (RcClickActionBlock) -> Unit,
+): Modifier =
+  then(RcPressedClickElement(clicks.size, pressed))
+    .clickable(interactionSource = interactionSource, indication = null) {
+      pressed.takeClicksToRun(clicks).forEach(run)
+    }
+    .then(RcReleaseElement(pressed))
 
 /**
  * Marks where the click at [index] is in the chain, its box [inset] from what is laid out there, or
