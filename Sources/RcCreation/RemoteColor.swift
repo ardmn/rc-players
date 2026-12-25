@@ -10,7 +10,8 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
   public let red: Double
   public let green: Double
   public let blue: Double
-  public let opacity: Double
+  /// The product of every factor, which can leave 0...1: SwiftUI clamps only what it draws.
+  public private(set) var opacity: Double
 
   /// A colour from sRGB components; each is clamped to 0...1, and a NaN reads as 0.
   public init(red: Double, green: Double, blue: Double, opacity: Double = 1) {
@@ -29,17 +30,29 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
 
   /// This colour with its opacity multiplied by `factor`, as SwiftUI's `opacity(_:)`.
   public func opacity(_ factor: Double) -> RemoteColorValue {
-    RemoteColorValue(red: red, green: green, blue: blue, opacity: opacity * factor)
+    var faded = self
+    faded.opacity = Self.opacity(opacity, times: factor)
+    return faded
   }
+
+  /// The product of an opacity and a factor, with a NaN product as 0: the wire reads a NaN as an id.
+  fileprivate static func opacity(_ opacity: Double, times factor: Double) -> Double {
+    let product = opacity * factor
+    return product.isNaN ? 0 : product
+  }
+
+  /// The opacity as it is drawn, in 0...1.
+  var clampedOpacity: Double { min(max(opacity, 0), 1) }
 
   /// The packed `0xAARRGGBB` word the wire carries.
   var argb: Int32 {
-    // Components are clamped when the value is made.
+    // Colour components are clamped when the value is made.
     func channel(_ value: Double, _ shift: UInt32) -> UInt32 {
       UInt32((value * 255).rounded()) << shift
     }
     return Int32(
-      bitPattern: channel(opacity, 24) | channel(red, 16) | channel(green, 8) | channel(blue, 0))
+      bitPattern: channel(clampedOpacity, 24) | channel(red, 16) | channel(green, 8)
+        | channel(blue, 0))
   }
 
   public static let black = RemoteColorValue(red: 0, green: 0, blue: 0)
@@ -110,20 +123,18 @@ public struct RemoteColor: Hashable, Sendable {
   /// This colour with its opacity multiplied by `factor`, as SwiftUI's `opacity(_:)`: a
   /// variable's on the player, as its value is only known there.
   public func opacity(_ factor: Double) -> RemoteColor {
-    // The wire reads a NaN as an id, so a NaN product is kept as 0.
-    func product(_ opacity: Double) -> Double {
-      let product = opacity * factor
-      return product.isNaN ? 0 : product
-    }
     return switch storage {
     case .fixed(let literal): RemoteColor(literal.opacity(factor))
     case .adaptive(let light, let dark):
       .adaptive(light: light.opacity(factor), dark: dark.opacity(factor))
     case .variable(let variable):
-      RemoteColor(storage: .variableWithOpacity(variable, product(1)))
+      RemoteColor(
+        storage: .variableWithOpacity(variable, RemoteColorValue.opacity(1, times: factor)))
     case .variableWithOpacity(let variable, let opacity):
-      RemoteColor(storage: .variableWithOpacity(variable, product(opacity)))
-    case .hierarchical(let opacity): RemoteColor(storage: .hierarchical(product(opacity)))
+      RemoteColor(
+        storage: .variableWithOpacity(variable, RemoteColorValue.opacity(opacity, times: factor)))
+    case .hierarchical(let opacity):
+      RemoteColor(storage: .hierarchical(RemoteColorValue.opacity(opacity, times: factor)))
     }
   }
 

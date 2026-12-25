@@ -5,14 +5,15 @@ import Testing
 @testable import RcCreation
 
 private let opacityChains: [[Double]] = [
-  [], [1], [0.5], [0], [0.5, 0.5], [2], [2, 0.5], [-1], [.nan],
+  [], [1], [0.5], [0], [0.5, 0.5], [2], [2, 0.5], [-1], [-1, -1], [.nan],
+  [1e40], [.infinity],  // lint-ok: factors past a wire float's range
 ]
 
 private let maxChannel = 255.0
 private let rgbMask: UInt32 = 0x00FF_FFFF
 private let alphaShift: UInt32 = 24
-/// 8-bit storage may round or truncate, and a factor of 2 doubles that one step.
-private let alphaTolerance = 2.0
+/// AndroidX `Utils.toARGB` rounds a channel to its byte by adding a half and truncating.
+private let byteRounding: Float = 0.5
 
 private let halfOpacity = 0.5
 private let lightSideOpacity = 0.8
@@ -40,13 +41,7 @@ private func clampedToUnit(_ opacity: Double) -> Double {
   opacity.isNaN ? 0 : min(max(opacity, 0), 1)
 }
 
-/// A literal's rule: each factor multiplies, the result stays in 0...1 and NaN reads as 0.
-private func multipliedClampingEachStep(_ opacity: Double, by chain: [Double]) -> Double {
-  chain.reduce(opacity) { clampedToUnit($0 * $1) }
-}
-
-/// SwiftUI's rule, which variables and hierarchical styles keep: the plain product, clamped as
-/// it is drawn.
+/// SwiftUI's rule: the plain product, clamped as it is drawn, and NaN reads as 0.
 private func multipliedClampingAtTheEnd(_ opacity: Double, by chain: [Double]) -> Double {
   clampedToUnit(chain.reduce(opacity, *))
 }
@@ -126,12 +121,7 @@ private enum Kind: Sendable {
   }
 
   func drawnOpacity(in appearance: Appearance, fadedBy chain: [Double]) -> Double {
-    let opacity = paint(in: appearance).opacity
-    return switch self {
-    case .primary, .secondary, .tertiary, .quaternary:
-      multipliedClampingAtTheEnd(opacity, by: chain)
-    default: multipliedClampingEachStep(opacity, by: chain)
-    }
+    multipliedClampingAtTheEnd(paint(in: appearance).opacity, by: chain)
   }
 
   func paint(in appearance: Appearance) -> Paint {
@@ -218,12 +208,8 @@ private enum ValueKind: CaseIterable, Sendable {
 
 /// `.opacity(_:)` multiplies, as SwiftUI's `Color.opacity(_:)` does, for every kind of colour.
 @Suite struct RemoteColorOpacitySpaceTests {
-  /// Optional on the way in, so the test also compiles where `opacity` can refuse.
-  private func faded(_ color: RemoteColor, by chain: [Double]) throws -> RemoteColor {
-    try chain.reduce(color) { current, factor in
-      let next: RemoteColor? = current.opacity(factor)
-      return try #require(next)
-    }
+  private func faded(_ color: RemoteColor, by chain: [Double]) -> RemoteColor {
+    chain.reduce(color) { $0.opacity($1) }
   }
 
   private func document(
@@ -266,8 +252,8 @@ private enum ValueKind: CaseIterable, Sendable {
   private func expectColor(
     _ argb: UInt32, rgb: UInt32, opacity: Double, _ context: Comment
   ) {
-    let alpha = Double(argb >> alphaShift)
-    #expect(abs(alpha - opacity * maxChannel) <= alphaTolerance, context)
+    let alphaByte = UInt32(Float(opacity) * Float(maxChannel) + byteRounding)
+    #expect(argb >> alphaShift == alphaByte, context)
     // A clear colour has no visible hue to compare.
     if opacity > 0 {
       #expect(argb & rgbMask == rgb, context)
@@ -276,7 +262,7 @@ private enum ValueKind: CaseIterable, Sendable {
 
   @Test(arguments: Cell.all)
   private func opacityMultiplies(cell: Cell) throws {
-    let color = try faded(cell.kind.color, by: cell.chain)
+    let color = faded(cell.kind.color, by: cell.chain)
     let session = try NativeSwiftDocumentSession.open(
       data: document(color, as: cell.usage, in: cell.kind.container).encodedData())
 
@@ -294,13 +280,14 @@ private enum ValueKind: CaseIterable, Sendable {
   private func opacityMultipliesTheLiveVariable(cell: VariableCell) throws {
     let accent = RemoteVariable(
       "accent", default: RemoteColorValue.hex(variableRGB, opacity: cell.defaultOpacity))
-    let color = try faded(RemoteColor(accent), by: cell.chain)
+    let color = faded(RemoteColor(accent), by: cell.chain)
     let session = try NativeSwiftDocumentSession.open(
       data: document(color, as: cell.usage, in: nil).encodedData())
 
+    let storedByDefault = (cell.defaultOpacity * maxChannel).rounded() / maxChannel
     expectColor(
       try drawnColor(session, as: cell.usage), rgb: variableRGB,
-      opacity: multipliedClampingAtTheEnd(cell.defaultOpacity, by: cell.chain), "default")
+      opacity: multipliedClampingAtTheEnd(storedByDefault, by: cell.chain), "default")
 
     for written in hostWrites {
       #expect(session.setColor(written, for: accent.name))
@@ -317,8 +304,9 @@ private enum ValueKind: CaseIterable, Sendable {
   private func valueOpacityMultiplies(kind: ValueKind, chain: [Double]) {
     let faded = chain.reduce(kind.value) { $0.opacity($1) }
 
+    #expect(!faded.opacity.isNaN)
     #expect(
-      abs(faded.opacity - multipliedClampingEachStep(kind.opacity, by: chain)) <= 1 / maxChannel)
+      clampedToUnit(faded.opacity) == multipliedClampingAtTheEnd(kind.opacity, by: chain))
     #expect(
       [faded.red, faded.green, faded.blue] == [kind.value.red, kind.value.green, kind.value.blue])
   }
