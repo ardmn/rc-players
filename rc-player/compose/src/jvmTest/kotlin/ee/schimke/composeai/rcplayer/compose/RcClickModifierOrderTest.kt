@@ -50,6 +50,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTouchDownModifier
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -226,17 +227,18 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   @Test
   fun clicksBetweenPaddingsDoNotMoveTheContent() {
-    // AndroidX sums a run of paddings and rounds the sum: four of 10.4 px are 41.6 px on the left,
-    // 42 px, and 83.2 px on both sides, 83 px. So 100 - 83 = 17 px are left for the content.
+    // AndroidX sums a run of paddings and rounds the sum, whatever clicks are between them.
+    val clicks = FIRST_HANDLER..FOURTH_HANDLER
+    val left = (clicks.count() * FRACTIONAL_INSET).roundToInt()
+    val bothSides = (2 * clicks.count() * FRACTIONAL_INSET).roundToInt()
     val content = redBackground()
-    val chain =
-      (FIRST_HANDLER..FOURTH_HANDLER).flatMap {
-        listOf(click(it), padding(FRACTIONAL_INSET))
-      }
+    val chain = clicks.flatMap {
+      listOf(click(it), padding(FRACTIONAL_INSET))
+    }
 
     val drawn = redPixelsAcross(chain + listOf(content))
 
-    assertEquals(42 until 42 + 17, drawn)
+    assertEquals(left until left + (BOX_SIDE.toInt() - bothSides), drawn)
   }
 
   @Test
@@ -763,7 +765,7 @@ class RcClickModifierOrderTest : RcClickChainTestBase() {
 
   private companion object {
     /** Less than a box, so the moved box overlaps its own place. */
-    val LAYER_SHIFT = Offset(60f, 0f)
+    val LAYER_SHIFT = Offset(x = BOX_SIDE * 0.6f, y = 0f)
     val ZERO = RcFloatWord.literal(0f)
     const val RIPPLE_FRAME_MILLIS = 48L
     const val RIPPLE_TOLERANCE_PX = 2f
