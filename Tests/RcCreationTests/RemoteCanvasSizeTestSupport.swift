@@ -30,9 +30,6 @@ struct CanvasSizeWire {
   private(set) var values: [SizeValue] = []
   private(set) var drawings: [Drawing] = []
 
-  /// The bits of a NaN that carry a variable id (AndroidX `Utils.idFromNan`).
-  private static let nanIDMask: UInt32 = 0x3F_FFFF
-
   init(_ document: RemoteDocument) throws {
     let operations = try WireDocument.load(from: document.encode()).operations
     let canvasIDs = Self.canvasComponentIDs(operations)
@@ -41,8 +38,10 @@ struct CanvasSizeWire {
     var dependencies: [Int32: Set<Int32>] = [:]
 
     func resolved(_ numbers: [Float]) -> Set<Int32> {
-      numbers.filter(\.isNaN).reduce(into: []) { valueIDs, number in
-        let valueID = Int32(number.bitPattern & Self.nanIDMask)
+      numbers.filter { !FloatExpressionOperator.isOperator($0) }.reduce(into: []) {
+        valueIDs, number in
+        let valueID = IdEncoding.idFromNanBits(Int32(bitPattern: number.bitPattern))
+        guard valueID != IdEncoding.noId else { return }
         valueIDs.insert(valueID)
         valueIDs.formUnion(dependencies[valueID] ?? [])
       }

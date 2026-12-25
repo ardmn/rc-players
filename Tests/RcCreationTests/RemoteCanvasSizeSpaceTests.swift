@@ -106,15 +106,16 @@ import Testing
       }
       return found
     }
-    var missing = all.reduce(into: Set<String>()) { $0.formUnion(pairs($1)) }
+    let candidates = all.map { (scene: $0, pairs: pairs($0)) }
+    var missing = candidates.reduce(into: Set<String>()) { $0.formUnion($1.pairs) }
     var chosen: [Scene] = []
     while !missing.isEmpty,
-      let best = all.max(by: {
-        pairs($0).intersection(missing).count < pairs($1).intersection(missing).count
+      let best = candidates.max(by: {
+        $0.pairs.intersection(missing).count < $1.pairs.intersection(missing).count
       })
     {
-      chosen.append(best)
-      missing.subtract(pairs(best))
+      chosen.append(best.scene)
+      missing.subtract(best.pairs)
     }
     var generator = SeededGenerator(state: seed)
     chosen += (0..<randomSceneCount).compactMap { _ in all.randomElement(using: &generator) }
