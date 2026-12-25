@@ -87,8 +87,8 @@ import Testing
     #expect(bytes == Self.bytesWithoutAlignment)
   }
 
-  // SwiftUI's `minLength` holds along the stack alone; only the outer of two frames is a box.
-  @Test func aSpacerInAFramesBoxKeepsItsMinimumToItsRow() throws {
+  // SwiftUI's `minLength` holds along the stack alone.
+  @Test func aSpacerInTwoAlignedFramesKeepsItsMinimumToItsRow() throws {
     let row = document {
       RemoteHStack {
         RemoteSpacer(minLength: 30).frame(alignment: .leading).frame(alignment: .leading)

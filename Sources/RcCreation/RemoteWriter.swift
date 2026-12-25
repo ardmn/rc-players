@@ -523,7 +523,7 @@ package final class RemoteWriter {
     flexibleMembers members: FlexibleMembers? = nil, drawBehind: DrawBehind? = nil
   ) throws(RemoteEncodingError) {
     let isImage = if case .imageLayout = layout { true } else { false }
-    try inAlignedFrames(viewTakesFrameSize: isImage) { () throws(RemoteEncodingError) in
+    try inAlignedFrames(isImage: isImage) { () throws(RemoteEncodingError) in
       let sharing = Self.stackAxisIsWidth(kind).map { isWidth in
         (members ?? flexibleMembers(content, alongWidth: isWidth)).sharing
       }
@@ -657,7 +657,7 @@ package final class RemoteWriter {
     throws(RemoteEncodingError)
   {
     // Inside the boxes, so that the fill is the view's and not an aligned frame's.
-    try inAlignedFrames(viewTakesFrameSize: false) { () throws(RemoteEncodingError) in
+    try inAlignedFrames(isImage: false) { () throws(RemoteEncodingError) in
       var fixed = pendingFrameAxes { _ in true }
       let isWeighted = pendingModifiers.contains { modifier in
         if case .flexWeight = modifier { true } else { false }
@@ -819,39 +819,44 @@ package final class RemoteWriter {
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
   /// gap.
   func writeSpacer(length: RemoteFloat?, minLength: Double) throws(RemoteEncodingError) {
-    try inAlignedFrames(viewTakesFrameSize: true) { () throws(RemoteEncodingError) in
-      guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
+    guard minLength >= 0, minLength.isFinite else { throw .invalidSpacerMinLength(minLength) }
 
-      let axisIsWidth = Self.stackAxisIsWidth(parents.last)
-      var modifiers: [RemoteModifierElement]
-      switch (axisIsWidth, length) {
-      case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
-      case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
-      case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
-      // Outside a stack there is nothing to share: the spacer takes what it is offered.
-      case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
-      case (_?, nil): modifiers = [.flexWeight(1)]
-      }
-      if length == nil {
-        // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
-        let nearestStackAxisIsWidth = Self.stackAxisIsWidth(
-          parents.last { $0 != .wrapper })  // lint-ok: moved line; n is the view depth
-        // In a box inside a stack the spacer shares nothing with the stack's other children.
-        let flexibleMembersInStack =
-          if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }
-        let exactFrame = pendingFrameAxes { length in
-          if case .exact = length { true } else { false }
-        }
-        let minimum = Self.spacerMinimum(
-          minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
-          flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
-          weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
-        if minimum.width != nil || minimum.height != nil {
-          modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
-        }
-      }
-      try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
+    // SwiftUI has nothing to align in a spacer, and a box around it would not carry its weight.
+    let saved = pendingModifiers
+    defer { pendingModifiers = saved }
+    pendingModifiers = saved.map { modifier in
+      guard case .frame(let width, let height, _) = modifier else { return modifier }
+      return .frame(width: width, height: height)
     }
+
+    let axisIsWidth = Self.stackAxisIsWidth(parents.last)
+    var modifiers: [RemoteModifierElement]
+    switch (axisIsWidth, length) {
+    case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
+    case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
+    case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
+    // Outside a stack there is nothing to share: the spacer takes what it is offered.
+    case (nil, nil): modifiers = [.frame(width: .fill(1), height: .fill(1))]
+    case (_?, nil): modifiers = [.flexWeight(1)]
+    }
+    if length == nil {
+      // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
+      let nearestStackAxisIsWidth = Self.stackAxisIsWidth(parents.last { $0 != .wrapper })
+      // In a box inside a stack the spacer shares nothing with the stack's other children.
+      let flexibleMembersInStack =
+        if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }
+      let exactFrame = pendingFrameAxes { length in
+        if case .exact = length { true } else { false }
+      }
+      let minimum = Self.spacerMinimum(
+        minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
+        flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
+        weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
+      if minimum.width != nil || minimum.height != nil {
+        modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
+      }
+    }
+    try withModifiers(modifiers) { () throws(RemoteEncodingError) in try writeBox() }
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible

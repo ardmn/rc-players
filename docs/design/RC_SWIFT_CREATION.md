@@ -157,7 +157,8 @@ name.
   | ![](../../renders/swift-creation/background-before-cmp-jvm.png) | ![](../../renders/swift-creation/background-cmp-jvm.png) |
 - **An aligned frame is a box.** `frame(width:height:alignment:)` and
   `frame(maxWidth:maxHeight:alignment:)` put a `BoxLayout` around the view, around each view for a
-  modifier on several; a spacer or an image takes the frame's size itself.
+  modifier on several; a spacer, and an image whose frame sets both axes, take the frame's size
+  themselves.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. A literal colour

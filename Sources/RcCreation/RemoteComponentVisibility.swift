@@ -20,7 +20,11 @@ enum RemoteComponentVisibility {
   static func onEnclosingFrame(_ modifier: RemoteModifierElement) -> RemoteModifierElement? {
     switch modifier {
     case .visibility(.gone), .visibleIf: modifier
-    case .visibilityVariable(let variable): .visibleIf(value(of: variable) != gone)
+    // A value that is no visibility plays as gone, so only these two keep the box.
+    case .visibilityVariable(let variable):
+      .visibleIf(
+        value(of: variable) == RemoteInt(Int(ComponentVisibility.visible))
+          || value(of: variable) == RemoteInt(Int(ComponentVisibility.invisible)))
     default: nil
     }
   }

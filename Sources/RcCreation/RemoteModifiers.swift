@@ -353,7 +353,8 @@ extension RemoteView {
   /// - Parameters:
   ///   - width: The frame's width, in points.
   ///   - height: The frame's height, in points.
-  ///   - alignment: Where the view sits in the frame.
+  ///   - alignment: Where the view sits in the frame. A spacer, and an image whose frame sets both
+  ///     axes, take the frame's size themselves.
   public func frame(
     width: RemoteFloat? = nil, height: RemoteFloat? = nil, alignment: RemoteAlignment
   ) -> RemoteModifiedContent<Self> {
@@ -368,7 +369,8 @@ extension RemoteView {
   /// - Parameters:
   ///   - maxWidth: How much of the offered width the frame takes.
   ///   - maxHeight: How much of the offered height the frame takes.
-  ///   - alignment: Where the view sits in the frame.
+  ///   - alignment: Where the view sits in the frame. A spacer, and an image whose frame sets both
+  ///     axes, take the frame's size themselves.
   @_disfavoredOverload  // Else `frame(alignment:)` is ambiguous.
   public func frame(
     maxWidth: RemoteMaxLength? = nil, maxHeight: RemoteMaxLength? = nil,

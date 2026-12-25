@@ -5,38 +5,41 @@ extension RemoteWriter {
   /// outside one.
   ///
   /// - Parameters:
-  ///   - viewTakesFrameSize: Whether the view is a spacer or an image, whose innermost frame stays
-  ///     on the view: it has nothing to align.
+  ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
+  ///     sets both axes: it has nothing to align there.
   ///   - body: Writes the view, with only its own modifiers waiting.
-  func inAlignedFrames(
-    viewTakesFrameSize: Bool, _ body: () throws(RemoteEncodingError) -> Void
-  ) throws(RemoteEncodingError) {
-    let saved = pendingModifiers
-    defer { pendingModifiers = saved }
+  func inAlignedFrames(isImage: Bool, _ body: () throws(RemoteEncodingError) -> Void)
+    throws(RemoteEncodingError)
+  {
     let isFrame = { (modifier: RemoteModifierElement) in
       if case .frame = modifier { true } else { false }
     }
-    let isAligned = { (modifier: RemoteModifierElement) in
-      if case .frame(_, _, _?) = modifier { true } else { false }
-    }
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
-    guard let index = saved.firstIndex(where: isFrame),
-      let innermostAligned = saved.lastIndex(where: isAligned), index <= innermostAligned,
-      !(viewTakesFrameSize && index == saved.lastIndex(where: isFrame)),
-      case .frame(let width, let height, let alignment) = saved[index]
-    else {
-      // A frame left aligned here is a spacer's or an image's: a nested call must not box it.
-      pendingModifiers = saved.map { modifier in
-        if case .frame(let width, let height, _?) = modifier {
-          .frame(width: width, height: height)
-        } else {
-          modifier
-        }
-      }
-      return try body()
-    }
+    guard
+      pendingModifiers.contains(where: { modifier in
+        if case .frame(_, _, _?) = modifier { true } else { false }
+      }), let index = pendingModifiers.firstIndex(where: isFrame),
+      case .frame(let width, let height, let alignment) = pendingModifiers[index]
+    else { return try body() }
 
+    let saved = pendingModifiers
     let inner = Array(saved[(index + 1)...])
+    if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
+    defer { pendingModifiers = saved }
+
+    // SwiftUI's frame is layout only, so what describes the view passes through the box, unless a
+    // tap outside the frame makes the box the element that acts.
+    let outer = saved[..<index]
+    let boxActs = outer.contains { modifier in
+      if case .tap = modifier { true } else { false }
+    }
+    let describesView = { (modifier: RemoteModifierElement) in
+      switch modifier {
+      case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
+        !boxActs
+      default: false
+      }
+    }
     let fromInner = inner.compactMap { modifier in
       if case .zIndex = modifier {
         modifier
@@ -45,11 +48,11 @@ extension RemoteWriter {
       }
     }
     pendingModifiers =
-      Array(saved[..<index]) + [.frame(width: width, height: height)] + fromInner
+      outer.filter { !describesView($0) } + [.frame(width: width, height: height)] + fromInner
     try writeComponent(.boxLayout(box(at: alignment ?? .center)), kind: .wrapper) {
       () throws(RemoteEncodingError) in
-      pendingModifiers = inner
-      try inAlignedFrames(viewTakesFrameSize: viewTakesFrameSize, body)
+      pendingModifiers = outer.filter(describesView) + inner
+      try inAlignedFrames(isImage: isImage, body)
     }
   }
 }

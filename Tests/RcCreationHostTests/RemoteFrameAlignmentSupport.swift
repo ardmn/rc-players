@@ -20,7 +20,7 @@
   }
 
   /// The pure colours that tell the parts of a scene apart.
-  enum Paint: String, CaseIterable {
+  enum Paint: Int, CaseIterable {
     case red, green, blue
 
     private var rgb: UInt32 {
@@ -81,15 +81,15 @@
             let red = pixels[offset]
             let green = pixels[offset + 1]
             let blue = pixels[offset + 2]
-            var paint = -1
+            var found: Paint?
             if red > Self.onChannel {
-              if green < Self.offChannel && blue < Self.offChannel { paint = 0 }
+              if green < Self.offChannel && blue < Self.offChannel { found = .red }
             } else if green > Self.onChannel {
-              if red < Self.offChannel && blue < Self.offChannel { paint = 1 }
+              if red < Self.offChannel && blue < Self.offChannel { found = .green }
             } else if blue > Self.onChannel {
-              if red < Self.offChannel && green < Self.offChannel { paint = 2 }
+              if red < Self.offChannel && green < Self.offChannel { found = .blue }
             }
-            if paint >= 0 {
+            if let paint = found?.rawValue {
               if x < painted[paint].minX { painted[paint].minX = x }
               if x > painted[paint].maxX { painted[paint].maxX = x }
               if y < painted[paint].minY { painted[paint].minY = y }
@@ -104,13 +104,7 @@
       }
     }
 
-    private func pixels(of paint: Paint) -> PaintedPixels {
-      switch paint {
-      case .red: painted[0]
-      case .green: painted[1]
-      case .blue: painted[2]
-      }
-    }
+    private func pixels(of paint: Paint) -> PaintedPixels { painted[paint.rawValue] }
 
     /// The bounding box of `paint`'s pixels in points, `nil` when there are none.
     func bounds(of paint: Paint) -> CGRect? {
@@ -147,6 +141,80 @@
       pixelHeight: FrameCanvas.pixelHeight, density: 1, namedValues: namedValues)
     let image = try #require(NSBitmapImageRep(data: png)?.cgImage)
     return try ScenePicture(image)
+  }
+
+  /// The AppKit player with `content`, in a window that stays off screen: one session that takes
+  /// presses and clicks.
+  @MainActor final class LivePlayer {
+    /// What one element of the player's accessibility tree says and does.
+    struct Element: Equatable {
+      let role: String
+      let label: String
+      /// Whether a press on it reaches the host.
+      let acts: Bool
+    }
+
+    /// The events the document sent the host.
+    private final class Events {
+      var count = 0
+    }
+
+    let view: NSView
+    let window: NSWindow
+    private let events = Events()
+
+    init(@RemoteViewBuilder _ content: () -> some RemoteView) throws {
+      let events = events
+      view = try NativeAppKitWindowController.makeView(
+        data: remoteDocument(content).encodedData(), onEvent: { _ in events.count += 1 })
+      let frame = NSRect(
+        x: 0, y: 0, width: FrameCanvas.pixelWidth, height: FrameCanvas.pixelHeight)
+      window = NSWindow(
+        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = view
+      view.frame = frame
+      view.layoutSubtreeIfNeeded()
+    }
+
+    func close() {
+      window.contentView = nil
+      window.close()
+    }
+
+    private var accessibilityElements: [any NSAccessibilityProtocol] {
+      (view.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
+    }
+
+    /// Every element, pressed once each, in order.
+    func pressedElements() -> [Element] {
+      accessibilityElements.map { element in
+        let before = events.count
+        _ = element.accessibilityPerformPress()
+        return Element(
+          role: element.accessibilityRole()?.rawValue ?? "",
+          label: element.accessibilityLabel() ?? "", acts: events.count > before)
+      }
+    }
+
+    func press(_ label: String) throws {
+      let element = try #require(
+        accessibilityElements.first { $0.accessibilityLabel() == label })
+      #expect(element.accessibilityPerformPress())
+      view.layoutSubtreeIfNeeded()
+    }
+
+    func picture() throws -> ScenePicture {
+      let bitmap = try #require(
+        NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: FrameCanvas.pixelWidth,
+          pixelsHigh: FrameCanvas.pixelHeight, bitsPerSample: 8, samplesPerPixel: 4,
+          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+          bitsPerPixel: 0))
+      bitmap.size = view.bounds.size
+      view.cacheDisplay(in: view.bounds, to: bitmap)
+      return try ScenePicture(try #require(bitmap.cgImage))
+    }
   }
 
   /// SwiftUI's picture of `view`, from the canvas's top leading corner.
@@ -198,16 +266,21 @@
     /// The share of the free height above the child.
     let verticalShare: Double
 
-    static let all: [FrameAlignmentCase] = [
-      .init("topLeading", .topLeading, .topLeading, 0, 0),
-      .init("top", .top, .top, 0.5, 0),
-      .init("topTrailing", .topTrailing, .topTrailing, 1, 0),
-      .init("leading", .leading, .leading, 0, 0.5),
-      .init("center", .center, .center, 0.5, 0.5),
-      .init("trailing", .trailing, .trailing, 1, 0.5),
-      .init("bottomLeading", .bottomLeading, .bottomLeading, 0, 1),
-      .init("bottom", .bottom, .bottom, 0.5, 1),
-      .init("bottomTrailing", .bottomTrailing, .bottomTrailing, 1, 1),
+    static let topLeading = FrameAlignmentCase("topLeading", .topLeading, .topLeading, 0, 0)
+    static let top = FrameAlignmentCase("top", .top, .top, 0.5, 0)
+    static let topTrailing = FrameAlignmentCase("topTrailing", .topTrailing, .topTrailing, 1, 0)
+    static let leading = FrameAlignmentCase("leading", .leading, .leading, 0, 0.5)
+    static let center = FrameAlignmentCase("center", .center, .center, 0.5, 0.5)
+    static let trailing = FrameAlignmentCase("trailing", .trailing, .trailing, 1, 0.5)
+    static let bottomLeading = FrameAlignmentCase(
+      "bottomLeading", .bottomLeading, .bottomLeading, 0, 1)
+    static let bottom = FrameAlignmentCase("bottom", .bottom, .bottom, 0.5, 1)
+    static let bottomTrailing = FrameAlignmentCase(
+      "bottomTrailing", .bottomTrailing, .bottomTrailing, 1, 1)
+
+    static let all = [
+      topLeading, top, topTrailing, leading, center, trailing, bottomLeading, bottom,
+      bottomTrailing,
     ]
 
     private init(
