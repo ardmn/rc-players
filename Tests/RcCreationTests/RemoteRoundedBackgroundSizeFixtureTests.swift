@@ -6,6 +6,7 @@ import Testing
 /// The documents `RccreationRoundedBackgroundTest` (rc-player/compat-tests) paints in AndroidX.
 @Suite struct RemoteRoundedBackgroundSizeFixtureTests {
   private static let fixtureDirectory = "rc-player/compat-tests/src/test/resources"
+  private static let appKitFixtureDirectory = "Tests/RcNativePlayerUIKitTests/Fixtures"
 
   private static let documentSide = 100.0
   private static let frameWidth: RemoteFloat = 24
@@ -13,6 +14,10 @@ import Testing
   private static let paddingLength: RemoteFloat = 3
   private static let cornerRadius = 5.0
   private static let borderWidth = 2.0
+  private static let cardWidth: RemoteFloat = 30
+  private static let cardHeight: RemoteFloat = 50
+  private static let outerWidth: RemoteFloat = 100
+  private static let outerPadding: RemoteFloat = 4
   // Fixed colours: an adaptive one writes `ColorTheme`, which AndroidX refuses without a profile.
   private static let fillColor = RemoteColor.hex(0x336699)  // lint-ok: any fixed colour
   private static let backgroundColor = RemoteColor.hex(0xCC3300)  // lint-ok: any other one
@@ -70,6 +75,31 @@ import Testing
     try Self.expect(document, equals: "rccreation-rounded-background-fill.rc")
   }
 
+  /// What can follow a border that has to stay around its content.
+  enum AfterBorder: String, CaseIterable {
+    case width, maxWidth, weight, padding
+  }
+
+  @Test(arguments: AfterBorder.allCases)
+  func theWriterStillProducesTheDocumentAppKitPlaces(after: AfterBorder) throws {
+    let card = Self.fillColor
+      .frame(width: Self.cardWidth, height: Self.cardHeight)
+      .background(Self.backgroundColor, in: Self.shape)
+      .border(Self.borderColor, width: Self.borderWidth)
+    let document = Self.document {
+      switch after {
+      case .width: card.frame(width: Self.outerWidth)
+      case .maxWidth: card.frame(maxWidth: .infinity)
+      case .weight: RemoteHStack { card.flexWeight(1) }
+      case .padding: card.padding(Self.outerPadding)
+      }
+    }
+
+    try Self.expect(
+      document, equals: "rccreation-border-then-\(after.rawValue).rc",
+      in: Self.appKitFixtureDirectory)
+  }
+
   private static var shape: RemoteShape { .roundedRectangle(cornerRadius: cornerRadius) }
 
   private static func document(
@@ -78,14 +108,16 @@ import Testing
     RemoteDocument(width: documentSide, height: documentSide, displayScale: 1, content: content)
   }
 
-  private static func expect(_ document: RemoteDocument, equals name: String) throws {
+  private static func expect(
+    _ document: RemoteDocument, equals name: String, in directory: String = fixtureDirectory
+  ) throws {
     let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
 
     let written = try document.encodedData()
 
     let fixture = try Data(
-      contentsOf: repository.appendingPathComponent(fixtureDirectory).appendingPathComponent(name))
+      contentsOf: repository.appendingPathComponent(directory).appendingPathComponent(name))
     #expect(written == fixture)
   }
 }

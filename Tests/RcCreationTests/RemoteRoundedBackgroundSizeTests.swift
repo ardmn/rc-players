@@ -158,6 +158,15 @@ import Testing
     #expect(Set(wire.borders.map(\.componentIDs)).count == 1)
   }
 
+  @Test func aViewOfTwoViewsGetsOneBorder() throws {
+    let document = Self.document { TwoViews().background(.red, in: Self.shape).border(.blue) }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    let background = try #require(wire.backgrounds.first)
+    #expect(wire.borders.map { $0.isInside(background) } == [true])
+  }
+
   @Test func aBorderInARowWithSpacingStandsInsideItsBox() throws {
     let document = Self.document {
       RemoteHStack(spacing: 4) {
@@ -283,6 +292,13 @@ import Testing
 
   private struct Card: RemoteView {
     var body: some RemoteView { framedWithBackground(.red) }
+  }
+
+  private struct TwoViews: RemoteView {
+    var body: some RemoteView {
+      RemoteColor.blue.frame(width: 4, height: 4)
+      RemoteColor.green.frame(width: 4, height: 4)
+    }
   }
 
   private static func word(_ valueID: Int32) -> Float {

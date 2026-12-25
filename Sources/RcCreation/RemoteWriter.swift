@@ -591,18 +591,16 @@ package final class RemoteWriter {
   func writeRoundedBackground(
     _ color: RemoteColor, cornerRadius: Double, content: some RemoteView
   ) throws(RemoteEncodingError) {
-    // A border applied straight after goes on the content: AndroidX paints the box's children over
-    // the modifiers around it, so there the background would cover the border.
-    if case .border = pendingModifiers.last {
-      let border = pendingModifiers.removeLast()
-      defer { pendingModifiers.append(border) }
-      return try writeRoundedBackground(
-        color, cornerRadius: cornerRadius,
-        content: RemoteModifiedContent(content: content, modifier: border))
+    // Borders applied straight after get their own box inside the background's: AndroidX paints a
+    // box's children over its modifiers, so around the background they would be covered.
+    var borders: [RemoteModifierElement] = []
+    while case .border = pendingModifiers.last {
+      borders.insert(pendingModifiers.removeLast(), at: 0)
     }
+    defer { pendingModifiers += borders }
     let background = RoundedBackgroundBox(
-      drawBehind: DrawBehind(color: color, cornerRadius: try pixels(cornerRadius)), content: content
-    )
+      drawBehind: DrawBehind(color: color, cornerRadius: try pixels(cornerRadius)),
+      content: RoundedBackgroundBorderBox(borders: borders, content: content))
     try writeInOuterBox(content: background)
   }
 

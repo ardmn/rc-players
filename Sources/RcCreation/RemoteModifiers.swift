@@ -296,6 +296,22 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
   }
 }
 
+/// The one box that carries a rounded background's borders around its content, however many views
+/// the content is; without borders, the content alone.
+struct RoundedBackgroundBorderBox<Content: RemoteView>: RemoteView, RemotePrimitive {
+  typealias Body = Never
+
+  let borders: [RemoteModifierElement]
+  let content: Content
+
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    guard !borders.isEmpty else { return try writer.write(content) }
+    try writer.withModifiers(borders) { () throws(RemoteEncodingError) in
+      try writer.writeAlignedBox(alignment: .center, kind: .wrapper, content: content)
+    }
+  }
+}
+
 /// A view a stack shares its leftover space with: what ``RemoteView/flexWeight(_:)`` makes. It is
 /// stack content, not a view, so only a stack's builder accepts it.
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,

@@ -292,10 +292,10 @@ struct RoundedBackgroundWire {
     let width: Float
     let componentIDs: [Int32]
 
-    /// Whether it stands on a component inside the box that draws `background`.
+    /// Whether it stands on a child of the box that draws `background`.
     func isInside(_ background: Background) -> Bool {
       guard let ownerID = background.ownerID else { return false }
-      return componentIDs.dropLast().contains(ownerID)
+      return componentIDs.dropLast().last == ownerID
     }
   }
 
