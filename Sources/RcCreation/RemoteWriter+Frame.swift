@@ -17,9 +17,9 @@ extension RemoteWriter {
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
     guard
       pendingModifiers.contains(where: { modifier in
-        if case .frame(_, _, _?) = modifier { true } else { false }
+        if case .frame(_, _, _?, _) = modifier { true } else { false }
       }), let index = pendingModifiers.firstIndex(where: isFrame),
-      case .frame(let width, let height, let alignment) = pendingModifiers[index]
+      case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
     else { return try body() }
 
     let saved = pendingModifiers
@@ -31,7 +31,7 @@ extension RemoteWriter {
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
       + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
-    try writeComponent(.boxLayout(box(at: alignment ?? .center)), kind: .wrapper) {
+    try writeComponent(.boxLayout(box(at: own ?? placing)), kind: .wrapper) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
       try inAlignedFrames(isImage: isImage, body)
@@ -80,8 +80,9 @@ extension RemoteWriter {
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
     // that one keeps what the box does not say itself.
     if inner.contains(where: RemoteComponentVisibility.mayHide) {
-      // lint-ok: R15 a view has a handful of modifiers
-      let view = inner.filter { modifier in !outer.contains { Self.describesSame($0, modifier) } }
+      let view = inner.filter { modifier in
+        !outer.contains { Self.describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
+      }
       return (outer, view)
     }
     return (outer + inner.filter(describesView), inner.filter { !describesView($0) })

@@ -58,5 +58,29 @@
 
       #expect(box.maxX == Self.sectionWidth - Self.rowInset)
     }
+
+    @Test func aRowThatSpreadsItsMembersReachesBothInsets() throws {
+      let row = RemoteHStack(distribution: .spaceBetween) {
+        child
+        Paint.green.remote.frame(width: RemoteFloat(Self.childWidth), height: 20)
+      }
+
+      let picture = try picture(of: row)
+      let leading = try #require(picture.bounds(of: .red))
+      let trailing = try #require(picture.bounds(of: .green))
+
+      #expect(leading.minX == Self.rowInset)
+      #expect(trailing.maxX == Self.sectionWidth - Self.rowInset)
+    }
+
+    /// iOS's list row is tapped anywhere between its insets.
+    @Test(arguments: [20, 100, 180])
+    func aButtonRowIsTappedOverItsWholeWidth(x: CGFloat) throws {
+      let receivers = try tapReceivers(at: CGPoint(x: x, y: 20)) {
+        RemoteSection { RemoteButton("Go", action: .host(id: 1)) }
+      }
+
+      #expect(receivers > 0)
+    }
   }
 #endif

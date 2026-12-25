@@ -215,8 +215,11 @@ enum RemoteModifierElement: Sendable {
     case fill(Double)
   }
 
-  /// A frame with an `alignment` is a box around the view, which places the view in it.
-  case frame(width: Length?, height: Length?, alignment: RemoteAlignment? = nil)
+  /// A frame with an `alignment` is a box around the view, which places the view in it. One without
+  /// is a box only around such a frame, and places it at `placingAligned`.
+  case frame(
+    width: Length?, height: Length?, alignment: RemoteAlignment? = nil,
+    placingAligned: RemoteAlignment = .center)
   /// The least length the view takes on each axis, in points, even when offered less; `nil`
   /// leaves that axis free.
   case minimumSize(width: Double?, height: Double?)
@@ -278,7 +281,7 @@ extension RemoteModifiedContent: RemoteFlexWeightReporting {
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
     let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
     switch (modifier, alongWidth) {
-    case (.frame(width: .exact?, _, _), true), (.frame(_, height: .exact?, _), false):
+    case (.frame(width: .exact?, _, _, _), true), (.frame(_, height: .exact?, _, _), false):
       return FlexibleMembers(weighted: members.weighted, sharing: 0)
     default: return members
     }
@@ -346,6 +349,12 @@ extension RemoteView {
   /// A fixed width, and the full height the parent offers.
   public func frame(width: RemoteFloat, maxHeight: RemoteMaxLength) -> RemoteModifiedContent<Self> {
     modifier(.frame(width: .exact(width), height: .fill(maxHeight.fraction)))
+  }
+
+  /// The whole width of a list's row. A row that is an aligned frame of its own starts at the
+  /// leading edge.
+  package func listRowWidth() -> RemoteModifiedContent<Self> {
+    modifier(.frame(width: .fill(1), height: nil, placingAligned: .leading))
   }
 
   /// A frame of a fixed width, height or both that places the view at `alignment`; a `nil` axis

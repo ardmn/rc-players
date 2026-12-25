@@ -659,33 +659,5 @@
 
       #expect(receivers == 0)
     }
-
-    /// The click recognizers that attempt a press at `point`, as `NativeNestedClickTests` asks
-    /// them: a window that is not on screen recognizes no gestures.
-    private func tapReceivers(
-      at point: CGPoint, @RemoteViewBuilder _ content: () -> some RemoteView
-    ) throws -> Int {
-      let live = try LivePlayer(content)
-      defer { live.close() }
-      let player = live.view
-      let window = live.window
-      let inPlayer = CGPoint(
-        x: point.x * FrameCanvas.pixelsPerPoint, y: point.y * FrameCanvas.pixelsPerPoint)
-      let press = try #require(
-        NSEvent.mouseEvent(
-          with: .leftMouseDown, location: player.convert(inPlayer, to: nil), modifierFlags: [],
-          timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
-          clickCount: 1, pressure: 1))
-      let hit = try #require(player.hitTest(player.convert(inPlayer, to: player.superview)))
-      return sequence(first: hit, next: \.superview).prefix { $0 !== player }
-        .flatMap { view in
-          view.gestureRecognizers.filter { recognizer in
-            recognizer is NSClickGestureRecognizer
-              && recognizer.delegate?.gestureRecognizer?(
-                recognizer, shouldAttemptToRecognizeWith: press) ?? true
-          }
-        }
-        .count
-    }
   }
 #endif

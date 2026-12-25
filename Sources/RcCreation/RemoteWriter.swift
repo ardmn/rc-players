@@ -675,7 +675,7 @@ package final class RemoteWriter {
     -> (width: Bool, height: Bool)
   {
     var axes = (width: false, height: false)
-    for case .frame(let width, let height, _) in pendingModifiers {
+    for case .frame(let width, let height, _, _) in pendingModifiers {
       axes.width = axes.width || width.map(counts) == true
       axes.height = axes.height || height.map(counts) == true
     }
@@ -823,7 +823,7 @@ package final class RemoteWriter {
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
     pendingModifiers = saved.map { modifier in
-      guard case .frame(let width, let height, _) = modifier else { return modifier }
+      guard case .frame(let width, let height, _, _) = modifier else { return modifier }
       return .frame(width: width, height: height)
     }
     let axisIsWidth = Self.stackAxisIsWidth(parents.last)
@@ -1135,7 +1135,7 @@ package final class RemoteWriter {
 
   private func write(_ modifier: RemoteModifierElement) throws(RemoteEncodingError) {
     switch modifier {
-    case .frame(let width, let height, _):
+    case .frame(let width, let height, _, _):
       if let width {
         let (type, value) = try dimension(
           width, exact: WidthModifierOperation.exact, fill: WidthModifierOperation.fill)

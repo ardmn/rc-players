@@ -92,7 +92,7 @@ public struct RemoteSection: RemoteView {
               // The row fills the width inside its insets, so a flexible child (a title, a
               // spacer) takes what is left within them rather than the section's full width.
               row
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowWidth()
                 .padding(.horizontal, Self.rowHorizontalPadding)
                 .padding(.vertical, Self.rowVerticalPadding)
             }
