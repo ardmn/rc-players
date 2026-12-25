@@ -667,7 +667,7 @@
             in: .roundedRectangle(cornerRadius: Self.cornerRadius)))
       case .button(let label):
         return AnyRemoteView(
-          RemoteButton(action: .host(id: 1)) { label.remote() }.buttonStyle(RemoteLabelOnly()))
+          RemoteButton(action: .host(id: 1)) { label.remote() }.buttonStyle(.plain))
       case .titleColumn(let title, let subtitle):
         let flag = RemoteVariable("subtitle\(subtitle)", default: true)
         return AnyRemoteView(

@@ -1560,6 +1560,52 @@
       #expect(mismatches == [])
     }
 
+    @Test func aButtonThatIsGoneLeavesTheGapOfItsNeighbours() throws {
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: EmptyView()) {
+        RemoteButton(action: .host(id: 1)) { Palette.remoteSquare(3) }.visibility(.gone)
+      }
+
+      #expect(mismatches == [])
+    }
+
+    /// Beside a view in a column, an empty button counts only by its side: a frame or a padding
+    /// makes that side a view's.
+    @available(macOS 13.0, *)
+    @Test(arguments: ButtonModifier.allCases)
+    func aColumnEndingInAModifiedEmptyButtonIsSpacedAsInSwiftUI(modifier: ButtonModifier) throws {
+      let member = VStack {
+        SpacingPalette.square(2)
+        modifier.swiftUI(ButtonLabel.none.swiftUIButton)
+      }
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          Palette.remoteSquare(2)
+          modifier.remote(ButtonLabel.none.remoteButton)
+        }
+      }
+
+      #expect(mismatches == [])
+    }
+
+    /// A button style of the author's own is the view its body is, without a stack around it.
+    @available(macOS 13.0, *)
+    @Test func aStyleThatDrawsNothingLeavesTheGapOfItsNeighbours() throws {
+      struct LabelOnly: RemoteButtonStyle {
+        func makeBody(configuration: Configuration) -> some RemoteView { configuration.label }
+      }
+      struct SwiftUILabelOnly: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View { configuration.label }
+      }
+      let member = Button(action: {}, label: { EmptyView() }).buttonStyle(SwiftUILabelOnly())
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        ButtonLabel.none.remoteButton.buttonStyle(LabelOnly())
+      }
+
+      #expect(mismatches == [])
+    }
+
     @available(macOS 13.0, *)
     @Test(arguments: SpacerZStack.allCases)
     func aZStackOfSpacersIsSpacedAsInSwiftUI(stack: SpacerZStack) throws {
@@ -1622,7 +1668,9 @@
     private static func mismatchesWithSwiftUIGaps(
       swiftUI: some View, @RemoteViewBuilder remote: () -> some RemoteStackContent
     ) throws -> [String] {
-      let gaps = try SpacingPixels.swiftUIDistancesBetweenSquares { swiftUI }
+      var gaps = try SpacingPixels.swiftUIDistancesBetweenSquares { swiftUI }
+      // A member that is no view leaves the squares side by side, with one gap.
+      if gaps.count == 1 { gaps.append(0) }
       try #require(gaps.count == 2)
       let barGap = try #require(
         SpacingPixels.swiftUIDistancesBetweenSquares {}.first)
@@ -1814,7 +1862,7 @@
     @MainActor @RemoteViewBuilder var remote: some RemoteStackContent {
       let width = RemoteFloat(Self.width)
       let height = RemoteFloat(Self.height)
-      let inset = RemoteFloat(Self.inset)
+      let inset = RemoteFloat(Float(Self.inset))
       let length = RemoteFloat(Float(Self.spacerLength))
       let row = RemoteHStack {
         SpacingPalette.remoteSquare(2)
@@ -1983,6 +2031,34 @@
 
     var remoteButton: RemoteButton<AnyRemoteView> {
       RemoteButton(action: .host(id: 1)) { remote }
+    }
+  }
+
+  /// What a button is changed by from the outside.
+  @available(macOS 13.0, *)
+  @MainActor enum ButtonModifier: CaseIterable {
+    case none, frameWidth, frameHeight, padding, leadingPadding
+
+    private static let inset: CGFloat = 4
+
+    @ViewBuilder func swiftUI(_ button: some View) -> some View {
+      switch self {
+      case .none: button
+      case .frameWidth: button.frame(width: CGFloat(SpacingMember.side))
+      case .frameHeight: button.frame(height: CGFloat(SpacingMember.side))
+      case .padding: button.padding(Self.inset)
+      case .leadingPadding: button.padding(.leading, Self.inset)
+      }
+    }
+
+    func remote(_ button: some RemoteView) -> AnyRemoteView {
+      switch self {
+      case .none: AnyRemoteView(button)
+      case .frameWidth: AnyRemoteView(button.frame(width: RemoteFloat(SpacingMember.side)))
+      case .frameHeight: AnyRemoteView(button.frame(height: RemoteFloat(SpacingMember.side)))
+      case .padding: AnyRemoteView(button.padding(RemoteFloat(Float(Self.inset))))
+      case .leadingPadding: AnyRemoteView(button.padding(.leading, RemoteFloat(Float(Self.inset))))
+      }
     }
   }
 

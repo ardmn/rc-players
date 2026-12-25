@@ -78,6 +78,8 @@ package final class RemoteWriter {
     var isInAutomaticRow = false
     /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
+    /// How many of the outermost waiting modifiers belong to the button whose label is written.
+    var buttonModifiers = 0
   }
 
   enum ParentKind {
@@ -565,7 +567,7 @@ package final class RemoteWriter {
     emit(.containerEnd(ContainerEnd()))
     try addChild(
       // `saved` leaves out the row's gap padding, which is not the author's.
-      edges: .spacingEdges(of: kind, childEdges: closed.childEdges, modifiedBy: saved),
+      edges: .spacingEdges(of: kind, childEdges: closed.childEdges, modifiedBy: childModifiers(saved)),
       startingAt: bodyIndex)
   }
 
@@ -600,21 +602,34 @@ package final class RemoteWriter {
       ], at: bodyIndex)
   }
 
-  /// Writes a plain button's `label` and records the button's edges in place of the label's.
+  /// Writes a plain button's `label`. In an automatic row the button has the edges of an `HStack`
+  /// around its label, as in SwiftUI, although no component is written for it.
   func writePlainButton(_ label: AnyRemoteView) throws(RemoteEncodingError) {
-    let siblings = parents.last?.childEdges.count ?? 0
+    guard let stack = parents.indices.last, parents[stack].isInAutomaticRow else {
+      return try write(label)
+    }
+    let bodyIndex = body.count
+    let (spacesAutomatically, buttonModifiers) = (
+      parents[stack].spacesAutomatically, parents[stack].buttonModifiers
+    )
+    var labelEdges: [RemoteSpacingEdges] = []
+    swap(&parents[stack].childEdges, &labelEdges)
+    parents[stack].spacesAutomatically = false
+    parents[stack].buttonModifiers = pendingModifiers.count
     try write(label)
-    guard let stack = parents.indices.last, parents[stack].isInAutomaticRow else { return }
+    swap(&parents[stack].childEdges, &labelEdges)
+    parents[stack].spacesAutomatically = spacesAutomatically
+    parents[stack].buttonModifiers = buttonModifiers
 
-    let label = parents[stack].childEdges.dropFirst(siblings)
-    if label.count == 1, let view = label.first {
-      parents[stack].childEdges[siblings] = RemoteSpacingEdges(
-        leading: view.leading.insidePlainButton, trailing: view.trailing.insidePlainButton)
-    }
-    // The button is there without its label, as an empty stack.
-    if label.allSatisfy({ $0.leading.contains(.absent) }) {
-      parents[stack].childEdges.append(RemoteSpacingEdges(leading: [.empty], trailing: [.empty]))
-    }
+    try addChild(
+      edges: .spacingEdges(
+        of: .horizontalStack, childEdges: labelEdges, modifiedBy: childModifiers(pendingModifiers)),
+      startingAt: bodyIndex)
+  }
+
+  /// `modifiers` without those of the button whose label is being written.
+  private func childModifiers(_ modifiers: [RemoteModifierElement]) -> [RemoteModifierElement] {
+    Array(modifiers.dropFirst(parents.last?.buttonModifiers ?? 0))
   }
 
   /// Each open row's gap, in pixels, and how many children it has written.
@@ -991,7 +1006,7 @@ package final class RemoteWriter {
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       try addChild(
-        edges: .spacingEdges(of: .leaf, childEdges: [], modifiedBy: modifiers),
+        edges: .spacingEdges(of: .leaf, childEdges: [], modifiedBy: childModifiers(saved)),
         startingAt: bodyIndex)
     }
   }

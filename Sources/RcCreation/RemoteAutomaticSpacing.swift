@@ -33,9 +33,6 @@ struct RemoteSpacingEdge: OptionSet {
       .replacing(.loneSpacerColumn, with: .standard)
   }
 
-  /// This side in a plain button, which takes a spacer as a stack of that spacer.
-  var insidePlainButton: Self { replacing([.spacer, .framedSpacer], with: .loneSpacer) }
-
   /// This side inside a padding of `inset`, which is spaced like a view unless it is zero.
   func padded(by inset: RemoteFloat) -> Self {
     if inset.constant == 0 { return insideLayout }
