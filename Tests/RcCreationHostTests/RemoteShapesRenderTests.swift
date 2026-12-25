@@ -156,7 +156,9 @@
       let unit = Self.unit(atScale: scale)
       let stage = ShapeStage(width: 100 * unit, height: 60 * unit, scale: scale)
       for radius in Self.radiiBeyondAnyView {
-        let expected = try swiftUIShapePicture(stage) { Self.swiftUI(path, radius: radius, unit: unit) }
+        let expected = try swiftUIShapePicture(stage) {
+          Self.swiftUI(path, radius: radius, unit: unit)
+        }
 
         let ours = try remoteShapePicture(stage) { Self.remote(path, radius: radius, unit: unit) }
 
@@ -447,7 +449,8 @@
       let area = ours[paint]?.area ?? 0
       let expectedArea = expected[paint]?.area ?? 0
       #expect(
-        abs(area - expectedArea) <= areaTolerance * unit * unit, "\(paint): \(area) is not \(expectedArea)",
+        abs(area - expectedArea) <= areaTolerance * unit * unit,
+        "\(paint): \(area) is not \(expectedArea)",
         sourceLocation: sourceLocation)
     }
   }
