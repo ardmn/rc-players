@@ -418,7 +418,7 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
     after: Boolean,
     ripple: Boolean,
   ): List<RcOperation> {
-    val id = COMPONENT_ID + index * HANDLERS
+    val componentId = COMPONENT_ID + index * HANDLERS
     var clickIndex = 0
     // With the first click alone, dropping the third click would replace nothing.
     val replaces =
@@ -463,13 +463,13 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
         }
     val layout =
       when (scene.component) {
-        Component.BOX -> box(id)
+        Component.BOX -> box(componentId)
         Component.ROW_DIRECT,
-        Component.ROW_CONTENT -> RcRowLayout(id, NO_ANIMATION, START, TOP, ZERO)
+        Component.ROW_CONTENT -> RcRowLayout(componentId, NO_ANIMATION, START, TOP, ZERO)
         Component.COLUMN_DIRECT,
-        Component.COLUMN_CONTENT -> RcColumnLayout(id, NO_ANIMATION, START, TOP, ZERO)
-        Component.TEXT -> text(id)
-        Component.CORE_TEXT -> coreText(id)
+        Component.COLUMN_CONTENT -> RcColumnLayout(componentId, NO_ANIMATION, START, TOP, ZERO)
+        Component.TEXT -> text(componentId)
+        Component.CORE_TEXT -> coreText(componentId)
       }
     val visibility =
       if (scene.change == Change.HIDDEN) listOf(RcVisibilityModifier(VISIBILITY_ID))
@@ -480,12 +480,12 @@ abstract class RcClickSpaceModel : RcClickChainTestBase() {
         Component.TEXT,
         Component.CORE_TEXT -> emptyList()
         Component.ROW_DIRECT,
-        Component.COLUMN_DIRECT -> child(scene, id)
+        Component.COLUMN_DIRECT -> child(scene, componentId)
         // A box takes child layouts only inside a content component.
         Component.BOX,
         Component.ROW_CONTENT,
         Component.COLUMN_CONTENT ->
-          listOf(RcLayoutContent(id + CONTENT_OFFSET)) + child(scene, id) + END
+          listOf(RcLayoutContent(componentId + CONTENT_OFFSET)) + child(scene, componentId) + END
       }
     // Any offset, even of zero, takes a component with one click out of the flat layout.
     val leaving =
