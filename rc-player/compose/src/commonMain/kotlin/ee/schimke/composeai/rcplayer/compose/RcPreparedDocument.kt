@@ -47,8 +47,8 @@ internal constructor(
 
   /**
    * How this version renumbered the ids of the version before it, when a stream made it from that
-   * one ([RcLiveDocument]): a player takes the state it kept over through it
-   * ([RcPlayerState.carryFrom]). Null for a document that continues nothing.
+   * one ([RcLiveDocument]). Null for a document that continues nothing. A player takes the state it
+   * kept over through [stateRemapFrom], which may span several versions.
    */
   internal var continues: RcIdRemap? = null
 
@@ -70,7 +70,29 @@ internal constructor(
 
   // Tokens identify the exact base a remap expects without retaining a chain of documents.
   internal val stateIdentity: Any = Any()
-  internal var previousStateIdentity: Any? = null
+
+  /** The renumberings that led here from earlier state bases, oldest first ([continueState]). */
+  private var stateSteps: List<StateStep> = emptyList()
+
+  private class StateStep(val from: Any, val remap: RcIdRemap)
+
+  /** Records that [remap] made this version from [previous], for [stateRemapFrom]. */
+  internal fun continueState(previous: RcPreparedDocument, remap: RcIdRemap) {
+    val base = previous.stateBase
+    stateSteps = (base.stateSteps + StateStep(base.stateIdentity, remap)).takeLast(MAX_STATE_STEPS)
+  }
+
+  /**
+   * How ids moved from the state base [identity] names to this version, or null when this version
+   * does not continue it. Several versions can land before a player composes one, so the base it
+   * last played may be some steps back; each step's remap is applied in turn.
+   */
+  internal fun stateRemapFrom(identity: Any): ((Int) -> Int)? {
+    val first = stateSteps.indexOfFirst { it.from === identity }
+    if (first < 0) return null
+    val steps = stateSteps.subList(first, stateSteps.size)
+    return { id -> steps.fold(id) { moved, step -> step.remap.map(moved) } }
+  }
 
   // An edit to an earlier definition need not change the effective value. Let the seed replay
   // the declarations in wire order for these ids, including mixed integer and float writers.
@@ -318,6 +340,9 @@ internal constructor(
   }
 
   public companion object {
+    /** How many versions a player may skip and still keep its state. */
+    private const val MAX_STATE_STEPS = 32
+
     /**
      * Decodes [bytes] and prepares the result. A document that uses player extensions is decoded
      * with their wire half (`RcDocumentCodec.decode(bytes, extensions.wire)`) and passed to the

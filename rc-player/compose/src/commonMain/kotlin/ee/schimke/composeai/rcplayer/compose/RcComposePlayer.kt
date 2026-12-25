@@ -714,12 +714,10 @@ internal fun RcComposePlayerResolved(
         )
         .also { next ->
           // The next version of a stream's document keeps what the last one's actions changed.
-          // Several updates can land before a composition. Never apply a remap to an unrelated
-          // state or across a skipped base. In-place edits share their base's original remap.
-          val continues = base.continues
-          val last = keptState[0]
-          if (continues != null && last != null && base.previousStateIdentity === last.first) {
-            next.carryFrom(last.second, continues::map)
+          // Several updates can land before a composition, so the remap runs from the base that
+          // state belongs to. There is none from an unrelated state.
+          keptState[0]?.let { (identity, previous) ->
+            base.stateRemapFrom(identity)?.let { next.carryFrom(previous, it) }
           }
         }
     }

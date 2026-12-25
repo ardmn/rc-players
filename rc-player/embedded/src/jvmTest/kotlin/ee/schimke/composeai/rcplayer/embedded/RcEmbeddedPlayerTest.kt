@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rccreation.bridge.LocalRcHostBridge
 import ee.schimke.composeai.rccreation.bridge.RcComponentIds
 import ee.schimke.composeai.rccreation.compose.action.hostAction
+import ee.schimke.composeai.rccreation.compose.action.valueChangeAction
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
@@ -50,12 +52,15 @@ import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxWidth
 import ee.schimke.composeai.rccreation.compose.modifier.padding
 import ee.schimke.composeai.rccreation.compose.modifier.size
+import ee.schimke.composeai.rccreation.compose.modifier.visibility
 import ee.schimke.composeai.rccreation.compose.modifier.width
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rc
 import ee.schimke.composeai.rccreation.compose.state.rdp
 import ee.schimke.composeai.rccreation.compose.state.rf
+import ee.schimke.composeai.rccreation.compose.state.ri
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcplayer.compose.LocalRcComponentCoordinates
 import ee.schimke.composeai.rcplayer.compose.RcComponentCoordinatesListener
@@ -318,6 +323,85 @@ class RcEmbeddedPlayerTest {
     waitUntil { onAllNodesWithText("host says second").fetchSemanticsNodes().isNotEmpty() }
     settleOffThread()
     assertEquals(1, documents.size)
+  }
+
+  /**
+   * A 100 x 40 button that hides the red box filling the rest, under [labels], each a text of its
+   * own declared before them: a new one renumbers the ids of both.
+   */
+  @Composable
+  @RemoteComposable
+  private fun HideableBox(labels: List<String>) {
+    RemoteColumn(RemoteModifier.fillMaxSize()) {
+      labels.forEach { RemoteText(it.rs, RemoteModifier.size(1.rdp)) }
+      val shown = remember { MutableRemoteInt(1) }
+      RemoteBox(
+        RemoteModifier.size(100.rdp, 40.rdp).clickable(valueChangeAction(shown, 0.ri)),
+      )
+      RemoteBox(RemoteModifier.size(100.rdp).background(Color.Red.rc).visibility(shown))
+    }
+  }
+
+  private fun SkikoComposeUiTest.boxColor(): Color = onRoot().captureToImage().toPixelMap()[50, 90]
+
+  /** Hides the box with a tap, then makes each edit of [edits] and expects it still hidden. */
+  private fun hiddenBoxSurvives(vararg edits: List<String>) = run {
+    var labels by mutableStateOf(listOf("one"))
+    val documents = mutableListOf<RcDocument>()
+    setContent {
+      RcEmbeddedPlayer(display, Modifier.size(100.dp), onDocument = { documents += it }) {
+        HideableBox(labels)
+      }
+    }
+    awaitDocuments(documents, 1)
+    waitUntil(timeoutMillis = 5_000) { boxColor() == Color.Red }
+    onRoot().performTouchInput { click(Offset(50f, 20f)) }
+    waitUntil(timeoutMillis = 5_000) { boxColor() != Color.Red }
+
+    edits.forEachIndexed { i, edit ->
+      labels = edit
+      awaitDocuments(documents, i + 2)
+      settleOffThread()
+      assertTrue(boxColor() != Color.Red, "the edit to $edit brought the hidden box back")
+    }
+  }
+
+  @Test fun aTextEditKeepsWhatATapChanged() = hiddenBoxSurvives(listOf("two"), listOf("three"))
+
+  @Test
+  fun anEditThatRenumbersIdsKeepsWhatATapChanged() =
+    hiddenBoxSurvives(listOf("one", "two"), listOf("one", "two", "three"), listOf("three"))
+
+  /** The session that replaces a failed one continues the document still on screen. */
+  @Test
+  fun recoveringFromAFailedEditKeepsWhatATapChanged() = run {
+    var edit by mutableStateOf("one")
+    val failures = mutableListOf<Throwable>()
+    val documents = mutableListOf<RcDocument>()
+    setContent {
+      val label = edit
+      RcEmbeddedPlayer(
+        display,
+        Modifier.size(100.dp),
+        onDocument = { documents += it },
+        onFailure = { failures += it },
+        key = label,
+      ) {
+        check(label != "bad") { "bad edit" }
+        HideableBox(listOf(label))
+      }
+    }
+    awaitDocuments(documents, 1)
+    waitUntil(timeoutMillis = 5_000) { boxColor() == Color.Red }
+    onRoot().performTouchInput { click(Offset(50f, 20f)) }
+    waitUntil(timeoutMillis = 5_000) { boxColor() != Color.Red }
+
+    edit = "bad"
+    waitUntil(timeoutMillis = 5_000) { failures.isNotEmpty() }
+    edit = "two"
+    awaitDocuments(documents, 2)
+    settleOffThread()
+    assertTrue(boxColor() != Color.Red, "recovering brought the hidden box back")
   }
 
   @Test

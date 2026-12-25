@@ -344,10 +344,10 @@ All six modules publish with the player, under the same version and BOM.
 2. **remote-m3-catalog takes creation from here.** It deletes `vendor/remote-write-core`,
    `remote-creation-compose`, `remote-foundation` and `remote-core`, and takes these artifacts from the
    BOM, so the writer and player become one version, not a pinned pair.
-3. **Player state across structural edits.** `RcComposePlayer` keys its state on the document, so a
-   structural edit still resets scroll and animation. Live mode wants a host-owned state that carries
-   variables and per-component state over by component id; explicit ids (`RcComponentIds`) are the
-   prerequisite, and are in.
+3. ~~**Player state across structural edits.**~~ Done: live mode plays an `RcLiveDocument`, and each
+   edit reaches it as the changeset from the document before, as a stream's do
+   ([RC_STREAM.md](RC_STREAM.md), "Keep the player's state"). What an action set, an animation under
+   way and scroll survive an edit that leaves their declaration alone.
 4. **The rest of the bridge.** Images (`bridge.image(name) { ImageBitmap }`): live mode hands the
    bitmap to the player without a PNG encode/decode, which, unlike text decode, is real cost. Also
    ints and float lists, and two-way values (the player's `HostNamedAction` value feeding host

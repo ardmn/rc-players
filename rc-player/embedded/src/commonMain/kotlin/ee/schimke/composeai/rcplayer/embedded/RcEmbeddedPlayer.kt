@@ -26,12 +26,15 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
 import ee.schimke.composeai.rccreation.compose.capture.wireValue
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
+import ee.schimke.composeai.rcplayer.compose.RcLiveDocument
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.compose.rememberRcNamedValues
+import ee.schimke.composeai.rcplayer.editstream.RcChangeset
+import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
-import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,10 +51,12 @@ import kotlinx.coroutines.withContext
  * retained remote tree, and the tree is re-rendered into a document after each applied batch.
  * Structure and data take two different routes:
  * - **Structure**: an edit to what the remote content reads goes through that recompose-and-render,
- *   and the player gets a new document.
+ *   and the player gets the next version of its document ([RcLiveDocument]). What the player holds
+ *   (a value an action set, an animation under way, scroll) carries over wherever the edit left its
+ *   declaration alone. To start afresh, for another design say, call this under a different
+ *   [androidx.compose.runtime.key].
  * - **Data**: values, actions and host UI declared through [LocalRcHostBridge] (an [RcLiveBridge]
- *   here) skip it. A changed value reaches the player's named values without a new document, so the
- *   player keeps scroll, animation and touch state.
+ *   here) skip it. A changed value reaches the player's named values without a new document.
  *
  * The remote content runs on its own [Recomposer], dispatcher and frame clock, not as a child of
  * this composition, as the one-shot capture does. A design that throws while composing or rendering
@@ -63,7 +68,8 @@ import kotlinx.coroutines.withContext
  *   composable lambda keeps its identity across recompositions and updates its body in place, and
  *   that update does not reach a composition on another recomposer and thread.
  *
- * The document is built by the common byte writer and decoded. Decode measured 10–30 µs against
+ * The document is built by the common byte writer and decoded, and each later one reaches the
+ * player as the changeset from the one before ([RcChangeset]). Decode measured 10–30 µs against
  * 0.3–0.5 ms for the recompose-and-render it follows, so a typed writer would remove an encoder
  * rather than a cost.
  *
@@ -74,6 +80,7 @@ import kotlinx.coroutines.withContext
  *   produced handed to the player, including when it changed nothing: the point at which the player
  *   shows what [content] describes.
  */
+@OptIn(ExperimentalRcPlayerApi::class)
 @ExperimentalRcCreationApi
 @Composable
 public fun RcEmbeddedPlayer(
@@ -96,7 +103,7 @@ public fun RcEmbeddedPlayer(
   val currentOnDocument by rememberUpdatedState(onDocument)
   val currentOnRendered by rememberUpdatedState(onRendered)
   val currentOnFailure by rememberUpdatedState(onFailure)
-  var document by remember(display) { mutableStateOf<RcDocument?>(null) }
+  var document by remember(display) { mutableStateOf<RcLiveDocument?>(null) }
   // A healthy session follows content changes through recomposition. A failed one is dead, and is
   // replaced (a new generation) once the key moves on from the one it failed at.
   var generation by remember { mutableIntStateOf(0) }
@@ -119,6 +126,8 @@ public fun RcEmbeddedPlayer(
   LaunchedEffect(display, encodePng, generation) {
     // What the session reports is applied back here, on the host's dispatcher.
     val host = this
+    // A session that replaces a failed one continues the last good document, still on screen.
+    val playing = document?.bytes
     fun report(block: () -> Unit) {
       host.launch { block() }
     }
@@ -146,7 +155,10 @@ public fun RcEmbeddedPlayer(
           profile = RcEmbeddedPlayerProfile,
           encodePng = encodePng,
         )
-      var last: RcDocument? = null
+      // The version the player holds once every report so far has run: they run in order, and
+      // those of a session this one replaced were cancelled with it.
+      var last = playing?.let { RcWireIndex.of(it) }
+      var renderedOnce = false
       // The key the session last composed, on the session's own thread. A failure belongs to it,
       // not to whatever key the host holds by the time the report reaches it: if the host has
       // moved to another key meanwhile, pinning the failure there would leave the dead session up.
@@ -164,18 +176,26 @@ public fun RcEmbeddedPlayer(
       fun renderNow() {
         try {
           val rendered = session.render(writerFor(display))
-          val next = RcDocumentCodec.decode(rendered.encodeToByteArray())
+          val next = RcWireIndex.of(rendered.encodeToByteArray())
+          val nextDocument = next.document()
+          val previous = last
           // Structural equality: a recomposition that changed nothing the document records (a
-          // bridged value re-declared, say) leaves the player's document, and its state, alone.
-          val changed = next != last
-          last = next
+          // bridged value re-declared, say) leaves the player's document, and its state, alone. A
+          // session's first document is always reported: the player moves to its bridge with it.
+          val changed = !renderedOnce || nextDocument != previous?.document()
+          val changeset =
+            if (changed && previous != null) RcChangeset.derive(previous, next) else null
+          if (changed) last = next
+          renderedOnce = true
           renderFailed = false
           bridge.rendered()
           if (changed) {
             report {
-              document = next
+              val live = document
+              if (live == null || changeset == null) document = RcLiveDocument(next.bytes)
+              else live.advance(changeset, next)
               shownBridge = bridge
-              currentOnDocument(next)
+              currentOnDocument(nextDocument)
             }
           }
         } catch (cancelled: CancellationException) {
@@ -283,6 +303,19 @@ public fun RcEmbeddedPlayer(
     typefaces = typefaces,
     customComponents = played.customComponents(),
   )
+}
+
+/**
+ * Moves to [next] by [changeset]. The changeset is checked against the document it makes; one that
+ * does not make [next] costs the player its state, never the edit.
+ */
+@OptIn(ExperimentalRcPlayerApi::class)
+private fun RcLiveDocument.advance(changeset: ByteArray, next: RcWireIndex) {
+  try {
+    applyChangeset(changeset)
+  } catch (_: RuntimeException) {
+    replace(next.bytes)
+  }
 }
 
 private const val FRAME_NANOS = 16_666_667L
