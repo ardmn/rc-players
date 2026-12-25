@@ -81,6 +81,11 @@ that needs a JUnit 4 rule (Compose's `createAndroidComposeRule`, AndroidX's own 
 `org.junit.Test`, not `kotlin.test.Test`, and its module adds `libs.junit.vintage.engine`; with
 `kotlin.test.Test` the wrong engine picks it up.
 
+JUnit runs on the JVM only. Where a `commonTest` test would loop over cases, so that the first
+failure hides the rest, generate one named test per case with TestBalloon's `testSuite`, as
+`rc-player-protocol` does; it runs on Wasm and Apple too. Its Android host tests need
+`libs.junit.vintage.engine`, or they are silently skipped.
+
 ### Never hand-edit `Package.swift`'s `url` or `checksum`
 
 The release job writes both, and they must describe an asset that already exists — SPM verifies the

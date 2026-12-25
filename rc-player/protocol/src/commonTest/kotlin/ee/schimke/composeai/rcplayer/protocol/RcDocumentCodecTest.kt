@@ -182,35 +182,6 @@ class RcDocumentCodecTest {
   }
 
   @Test
-  fun loopDecodeRejectsTheSameLiteralZeroAndNegativeStepsAsAndroidX() {
-    listOf(
-        RcLoopOperation(
-          20,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(3f),
-        ),
-        RcLoopOperation(
-          20,
-          RcFloatWord.literal(0f),
-          RcFloatWord.literal(-1f),
-          RcFloatWord.literal(3f),
-        ),
-      )
-      .forEach { loop ->
-        val bytes =
-          RcDocumentCodec.encode(
-            RcDocument(
-              RcHeader(RcVersion(1, 0, 0), modern = false),
-              listOf(loop, RcNoArg(RcOpcodes.CONTAINER_END)),
-            ),
-          )
-        val failure = assertFailsWith<RcWireException> { RcDocumentCodec.decode(bytes) }
-        assertEquals("step", failure.fieldName)
-      }
-  }
-
-  @Test
   fun remarksAndDebugMessagesRoundTripExactUtf8AndFloatBits() {
     val operations =
       listOf(
@@ -731,20 +702,6 @@ class RcDocumentCodecTest {
         listOf(RcFloatExpression(42, words, null), RcFloatExpression(43, words, null)),
       )
     assertEquals(document, RcDocumentCodec.decode(RcDocumentCodec.encode(document)))
-
-    // The original comprehensive RPN gold declares 43 words in a single expression.
-    val prefix = RcDocumentCodec.encode(RcDocument(header, emptyList()))
-    for (count in listOf(33, 43)) {
-      val writer = RcWireWriter()
-      writer.writeU8(RcOpcodes.ANIMATED_FLOAT)
-      writer.writeInt(42)
-      writer.writeInt(count)
-      val failure =
-        assertFailsWith<RcWireException> {
-          RcDocumentCodec.decode(prefix + writer.toByteArray())
-        }
-      assertEquals("expression.count", failure.fieldName)
-    }
   }
 
   @Test
