@@ -6,7 +6,10 @@
   /// Generated shape scenes: the model matches SwiftUI, and the player matches SwiftUI.
   @MainActor @Suite struct RemoteShapesSpaceTests {
     private static let seed: UInt64 = 0x5AFE_2026
-    private static let sceneCount = 300
+    private static let unpaddedSceneCount = 300
+    /// Padding on a filling canvas is a known issue, so these scenes are counted apart.
+    private static let paddedSceneCount = 60
+    private static let fewestStrictScenes = 200
     nonisolated private static let smallestAreaTolerance = 10.0
     private static let printedMismatches = 5
 
@@ -44,7 +47,10 @@
 
         let differences = Self.differences(ours, expected, scene)
         if let knownIssue = scene.knownIssue {
-          withKnownIssue("\(knownIssue): \(scene)") {
+          // A thin elliptical end moves a pixel at some sizes only.
+          withKnownIssue(
+            "\(knownIssue): \(scene)", isIntermittent: knownIssue == Scene.thinEndIssue
+          ) {
             #expect(differences.isEmpty, "\(differences)")
           }
         } else if !differences.isEmpty {
@@ -59,17 +65,26 @@
     @Test func theSeedCoversEveryValueOfEveryAxis() {
       let scenes = Self.scenes()
 
-      #expect(scenes.count == Self.sceneCount)
+      #expect(scenes.count == Self.unpaddedSceneCount + Self.paddedSceneCount)
       #expect(Set(scenes.map(\.shape)) == Set(Shape.allCases))
       #expect(Set(scenes.map(\.radius)) == Set(Radius.allCases))
       #expect(Set(scenes.map(\.frame)) == Set(Frame.allCases))
       #expect(Set(scenes.map(\.frameWidth)) == Set(Self.sides))
       #expect(Set(scenes.map(\.frameHeight)) == Set(Self.sides))
-      #expect(Set(scenes.map(\.padding)) == Set(Self.paddings))
+      #expect(Set(scenes.map(\.padding)) == Set([0] + Self.paddings))
       #expect(Set(scenes.map(\.isPaddingInside)) == [true, false])
       #expect(Set(scenes.map(\.source)) == Set(Source.allCases))
       #expect(Set(scenes.map(\.scale)) == Set(Self.scales))
       #expect(Set(scenes.map(\.parent)) == Set(Parent.allCases))
+    }
+
+    @Test func enoughScenesAreComparedStrictly() {
+      let strict = Self.scenes().filter { $0.knownIssue == nil }
+
+      let pairs = Set(strict.map { "\($0.shape) in \($0.parent)" })
+
+      #expect(strict.count >= Self.fewestStrictScenes, "\(strict.count) strict scenes")
+      #expect(pairs.count == Shape.allCases.count * Parent.allCases.count, "\(pairs.sorted())")
     }
 
     private static func differences(
@@ -83,7 +98,9 @@
           box = box.map { CGRect(origin: .zero, size: $0.size) }
           expectedBox = expectedBox.map { CGRect(origin: .zero, size: $0.size) }
         }
-        let areaTolerance = areaTolerance(expectedBox?.size ?? .zero, scale: scene.scale)
+        let areaTolerance = areaTolerance(
+          expectedBox?.size ?? .zero, isEdgeInsideAPixel: scene.isEdgeInsideAPixel,
+          scale: scene.scale)
         let area = ours[paint]?.area ?? 0
         let expectedArea = expected[paint]?.area ?? 0
         if !isSameBox(box, expectedBox, within: scene.stage.edgeTolerance)
@@ -97,9 +114,12 @@
       return found
     }
 
-    /// One row of pixels along the longer side, for an edge that falls inside a pixel.
-    nonisolated private static func areaTolerance(_ size: CGSize, scale: Double) -> Double {
-      smallestAreaTolerance + max(size.width, size.height) / scale
+    /// Adds one row of pixels along the longer side when an edge falls inside a pixel.
+    nonisolated private static func areaTolerance(
+      _ size: CGSize, isEdgeInsideAPixel: Bool, scale: Double
+    ) -> Double {
+      smallestAreaTolerance
+        + (isEdgeInsideAPixel ? max(size.width, size.height) / scale : 0)
     }
 
     enum Shape: CaseIterable { case rectangle, roundedRectangle, circle, capsule }
@@ -109,7 +129,7 @@
     enum Parent: CaseIterable { case root, stack, paddedStack, row }
 
     private static let sides: [Double] = [1, 7.5, 40, 60]
-    private static let paddings: [Double] = [0, 3, 10]
+    private static let paddings: [Double] = [3, 10]
     private static let scales: [Double] = [1, 2, 3]
 
     private static func scenes() -> [Scene] {
@@ -117,13 +137,15 @@
       func pick<Value>(_ values: [Value]) -> Value {
         values[Int(random.next() % UInt64(values.count))]
       }
-      return (0..<sceneCount).map { _ in
+      func scene(padding choices: [Double]) -> Scene {
         Scene(
           shape: pick(Shape.allCases), radius: pick(Radius.allCases),
           frame: pick(Frame.allCases), frameWidth: pick(sides), frameHeight: pick(sides),
-          padding: pick(paddings), isPaddingInside: pick([true, false]),
+          padding: pick(choices), isPaddingInside: pick([true, false]),
           source: pick(Source.allCases), scale: pick(scales), parent: pick(Parent.allCases))
       }
+      return (0..<unpaddedSceneCount).map { _ in scene(padding: [0]) }
+        + (0..<paddedSceneCount).map { _ in scene(padding: paddings) }
     }
 
     /// SplitMix64, so that the seed names the same scenes on every run.
@@ -145,6 +167,8 @@
       private static let parentPadding = 5.0
       private static let rowSpacing = 8.0
       private static let markerSide = 10.0
+      private static let thinSide = 1.0
+      static let thinEndIssue = "N2, an elliptical end fades out on a one point side"
       private static let foreground = ShapePaint.red
       private static let lightValue = RemoteColorValue.hex(0xFF0000)
       /// Drawn only if a light scene took the dark colour.
@@ -174,7 +198,7 @@
       private var parentInset: Double { parent == .paddedStack ? Self.parentPadding : 0 }
 
       /// The space the shape fills, inside the padding.
-      private var area: CGSize {
+      var area: CGSize {
         let marker = parent == .row ? Self.markerSide + Self.rowSpacing : 0
         let offeredWidth = Self.width - 2 * parentInset - marker
         let offeredHeight = Self.height - 2 * parentInset
@@ -226,6 +250,21 @@
         return max(shiftX, shiftY) > stage.edgeTolerance
       }
 
+      /// Whether a side or a row's centring puts an edge inside a pixel.
+      var isEdgeInsideAPixel: Bool {
+        let rowOffset = parent == .row ? max(0, Self.markerSide - area.height) / 2 : 0
+        return [area.width, area.height, rowOffset].contains {
+          let pixels = $0 * scale
+          return pixels != pixels.rounded()
+        }
+      }
+
+      /// An elliptical end on a side this short fades out, shrinking the box but little area.
+      private var isEllipticalEndThin: Bool {
+        let shortSide = min(area.width, area.height)
+        return area.width != area.height && shortSide <= Self.thinSide && points > shortSide / 2
+      }
+
       /// The square points a player loses by rounding each corner axis alone.
       private var ellipticalCornerExcess: Double {
         let half = min(area.width, area.height) / 2
@@ -237,11 +276,13 @@
       var knownIssue: String? {
         if padding > 0 { return "N1, padding on a filling canvas" }
         if parent == .row && width == nil { return "a stack does not share its length" }
-        let tolerance = RemoteShapesSpaceTests.areaTolerance(area, scale: scale)
+        let tolerance = RemoteShapesSpaceTests.areaTolerance(
+          area, isEdgeInsideAPixel: isEdgeInsideAPixel, scale: scale)
         if isCircleCentredInTheOffer { return "a circle takes the whole offer, not a square" }
         if shape == .roundedRectangle && ellipticalCornerExcess > tolerance {
           return "N2, a large radius draws an ellipse"
         }
+        if shape == .roundedRectangle && isEllipticalEndThin { return Self.thinEndIssue }
         return nil
       }
 

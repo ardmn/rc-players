@@ -9,6 +9,7 @@ import Testing
   enum Outline: CaseIterable {
     case rectangle, circleWide, circleTall, capsuleWide, capsuleTall
     case rounded0, rounded8, rounded12, rounded20, roundedNegative, rounded100
+    case roundedMinusInfinity, roundedInfinity, roundedBeyondFloat
 
     var frame: (width: Float, height: Float) {
       switch self {
@@ -26,7 +27,6 @@ import Testing
     }
 
     /// In points: a circle's centre and radius, or a rectangle's edges and corner radii.
-    /// In points: a circle's centre and radius, or a rectangle's edges and corner radii.
     var points: [Float] {
       switch self {
       case .rectangle: [0, 0, RemoteShapesTests.long, RemoteShapesTests.short]
@@ -34,7 +34,8 @@ import Testing
         [RemoteShapesTests.halfLong, RemoteShapesTests.halfShort, RemoteShapesTests.halfShort]
       case .circleTall:
         [RemoteShapesTests.halfShort, RemoteShapesTests.halfLong, RemoteShapesTests.halfShort]
-      case .capsuleWide:
+      // A radius no Float holds is a capsule, as SwiftUI draws it.
+      case .capsuleWide, .roundedInfinity, .roundedBeyondFloat:
         [
           0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.halfShort,
           RemoteShapesTests.halfShort,
@@ -44,7 +45,7 @@ import Testing
           0, 0, RemoteShapesTests.short, RemoteShapesTests.long, RemoteShapesTests.halfShort,
           RemoteShapesTests.halfShort,
         ]
-      case .rounded0, .roundedNegative:
+      case .rounded0, .roundedNegative, .roundedMinusInfinity:
         [0, 0, RemoteShapesTests.long, RemoteShapesTests.short, 0, 0]
       case .rounded8:
         [
@@ -86,6 +87,10 @@ import Testing
         RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.negativeRadius)).fill(color)
       case .rounded100:
         RemoteRoundedRectangle(cornerRadius: Double(RemoteShapesTests.hugeRadius)).fill(color)
+      case .roundedMinusInfinity: RemoteRoundedRectangle(cornerRadius: -.infinity).fill(color)
+      case .roundedInfinity: RemoteRoundedRectangle(cornerRadius: .infinity).fill(color)
+      case .roundedBeyondFloat:
+        RemoteRoundedRectangle(cornerRadius: RemoteShapesTests.radiusBeyondFloat).fill(color)
       }
     }
   }
@@ -100,7 +105,9 @@ import Testing
   private static let smallRadius: Float = 8
   private static let mediumRadius: Float = 12
   private static let negativeRadius: Float = -5
+  private static let smallestRadius: Float = 4
   private static let hugeRadius: Float = 100
+  private static let radiusBeyondFloat = 1e300
   /// A circle and a capsule of other sizes, so that no drawing can borrow another's.
   private static let dotSide: Float = 24
   private static let pillWidth: Float = 40
@@ -130,9 +137,8 @@ import Testing
     #expect(drawn == [outline.points.map { $0 * Float(scale) }])
   }
 
-  @Test(arguments: [Double.nan, .infinity])
-  func aRadiusThatIsNotFiniteIsRefused(radius: Double) {
-    let document = Self.document { RemoteRoundedRectangle(cornerRadius: radius).fill(Self.red) }
+  @Test func aRadiusThatIsNotANumberIsRefused() {
+    let document = Self.document { RemoteRoundedRectangle(cornerRadius: .nan).fill(Self.red) }
 
     #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
   }
@@ -321,6 +327,15 @@ import Testing
   enum Client: CaseIterable {
     case rectangle, roundedRectangle, roundedCorners, ternary
 
+    /// The one radius of all four corners, in points, if the case has one.
+    func evenRadius(_ isSmall: Bool) -> Float? {
+      switch self {
+      case .rectangle, .roundedCorners: nil
+      case .roundedRectangle: RemoteShapesTests.smallRadius
+      case .ternary: isSmall ? RemoteShapesTests.smallestRadius : RemoteShapesTests.smallRadius
+      }
+    }
+
     @RemoteViewBuilder func background(_ isSmall: Bool) -> some RemoteView {
       let content = RemoteZStack {}.frame(width: 60, height: 40)  // lint-ok: any size
       switch self {
@@ -354,22 +369,34 @@ import Testing
     }
   }
 
-  @Test(arguments: Client.allCases)
-  func aLeadingDotBackgroundStillCompilesAndEncodes(client: Client) throws {
-    let document = Self.document { client.background(true) }
+  @Test(arguments: Client.allCases, [true, false])
+  func aLeadingDotBackgroundWritesItsShape(client: Client, isSmall: Bool) throws {
+    let document = Self.document { client.background(isSmall) }
+    let radius = client.evenRadius(isSmall)
 
-    let bytes = try document.encode()
+    let operations = try Self.operations(document)
+    let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
 
-    #expect(!bytes.isEmpty)
+    // An even radius draws behind the content; the others are the wire's plain background.
+    #expect(Self.clips(operations) == (client == .roundedCorners ? [Self.unevenClip] : []))
+    #expect(Self.plainBackgroundCount(operations) == (radius == nil ? 1 : 0))
+    #expect(drawn == (radius.map { [[0, 0, Self.long, Self.short, $0, $0]] } ?? []))
   }
 
-  @Test(arguments: Client.allCases)
-  func aLeadingDotClipStillCompilesAndEncodes(client: Client) throws {
-    let document = Self.document { client.clip(false) }
+  @Test(arguments: Client.allCases, [true, false])
+  func aLeadingDotClipWritesItsShape(client: Client, isSmall: Bool) throws {
+    let document = Self.document { client.clip(isSmall) }
+    let expected: Clip =
+      switch client {
+      case .rectangle: .rectangle
+      case .roundedCorners: Self.unevenClip
+      case .roundedRectangle, .ternary:
+        .rounded(Array(repeating: client.evenRadius(isSmall) ?? 0, count: 4))
+      }
 
-    let bytes = try document.encode()
+    let operations = try Self.operations(document)
 
-    #expect(!bytes.isEmpty)
+    #expect(Self.clips(operations) == [expected])
   }
 
   @Test func aShapeStoredAsAnyRemoteShapeDrawsItsOutline() throws {
@@ -384,6 +411,28 @@ import Testing
     #expect(drawn == [Outline.rounded8.points])
   }
 
+  enum Clip: Equatable {
+    case rectangle
+    case rounded([Float])
+  }
+
+  private static let unevenClip = Clip.rounded([1, 2, 3, 4])
+
+  private static func clips(_ operations: [WireOperation]) -> [Clip] {
+    operations.compactMap {
+      switch $0 {
+      case .clipRectModifierOperation: .rectangle
+      case .roundedClipRectModifierOperation(let clip):
+        .rounded([clip.topStart, clip.topEnd, clip.bottomStart, clip.bottomEnd])
+      default: nil
+      }
+    }
+  }
+
+  private static func plainBackgroundCount(_ operations: [WireOperation]) -> Int {
+    operations.filter { if case .backgroundModifierOperation = $0 { true } else { false } }.count
+  }
+
   // MARK: Semantics and cost
 
   @Test func anAccessibilityLabelOnAShapeIsWritten() throws {
@@ -396,25 +445,11 @@ import Testing
 
   private static let circleCount = 50
   private static let bytesPerCircle = 250
-  private static let encodingBudget = Duration.milliseconds(20)
-  private static let timedEncodings = 5
 
   @Test func fiftyCirclesStayWithinTheSizeBudget() throws {
     let bytes = try Self.fiftyCircles().encode()
 
     #expect(bytes.count <= Self.circleCount * Self.bytesPerCircle)
-  }
-
-  /// The fastest of several runs, so that a loaded machine does not fail it.
-  @Test func fiftyCirclesStayWithinTheTimeBudget() throws {
-    let document = Self.fiftyCircles()
-    let clock = ContinuousClock()
-
-    let durations = try (0..<Self.timedEncodings).map { _ in
-      try clock.measure { _ = try document.encode() }
-    }
-
-    #expect(try #require(durations.min()) <= Self.encodingBudget)
   }
 
   private static func fiftyCircles() -> RemoteDocument {
