@@ -504,6 +504,32 @@ import Testing
     operations.filter { if case .backgroundModifierOperation = $0 { true } else { false } }.count
   }
 
+  // MARK: Moving from the enum
+
+  @Test(arguments: [true, false])
+  func theMigrationNotesFormsCompileAndClip(isRound: Bool) throws {
+    let stored = RemoteRoundedRectangle(cornerRadius: 8)
+    let chosen = RemoteRoundedRectangle(cornerRadius: isRound ? 8 : 0)
+    func card(_ corners: RemoteUnevenRoundedRectangle) -> some RemoteView {
+      Self.red.clipShape(corners)
+    }
+    let document = Self.document {
+      RemoteVStack {
+        Self.red.clipShape(stored)
+        Self.red.clipShape(chosen)
+        card(.roundedCorners(topLeading: 1, topTrailing: 2, bottomLeading: 3, bottomTrailing: 4))
+      }
+    }
+    let radius: Float = isRound ? 8 : 0
+
+    let operations = try Self.operations(document)
+
+    #expect(
+      Self.clips(operations) == [
+        .rounded([8, 8, 8, 8]), .rounded([radius, radius, radius, radius]), Self.unevenClip,
+      ])
+  }
+
   // MARK: Semantics and cost
 
   @Test func anAccessibilityLabelOnAShapeIsWritten() throws {

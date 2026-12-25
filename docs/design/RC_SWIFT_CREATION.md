@@ -120,6 +120,15 @@ name.
 | Text from values | interpolation: `"\(x, decimals: 2)"`, `"\(variable)"`, `"\(count + 1)"` for a `RemoteInt`; `RemoteFloat(_:)` of a `RemoteInt` | `TextFromFloat` (an integer through its float view), `TextMerge` |
 | Actions | `.host(id:)`, `.host(_:value:)`, `.set(_:to:)` on a variable or a state, `.toggle(_:)`, `.increment(_:by:in:)`; `$binding.set(to:)` and `$binding.toggle()` on a `RemoteBinding`, which write its variable or state | `HostAction`, `HostNamedAction`, value-change actions |
 
+## Moving from the `RemoteShape` enum
+
+`RemoteShape` is now a protocol, as SwiftUI's `Shape`. `.background(color, in: .roundedRectangle(…))`
+and `.clipShape(…)` read as before; code that named the enum changes:
+
+- A stored value is `RemoteRoundedRectangle(cornerRadius: 8)`, not `RemoteShape.roundedRectangle(…)`.
+- A choice between a rectangle and a rounded one is one radius: `cornerRadius: isRound ? 8 : 0`.
+- A helper that takes corners takes `RemoteUnevenRoundedRectangle`.
+
 ## Decisions
 
 - **Points.** Every length is in points. The document is written in pixels at `displayScale`, which
