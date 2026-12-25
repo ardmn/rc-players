@@ -38,6 +38,9 @@ extension RemoteWriter {
     }
   }
 
+  /// What `RemoteButton` puts around its label, outermost first: its tap, role and grouping.
+  private static let buttonModifierCount = 3
+
   /// The modifiers waiting around an aligned frame, for its box and for the view in it.
   ///
   /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
@@ -63,10 +66,8 @@ extension RemoteWriter {
     }
     let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
     let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
-    let button = outer.lastIndex(where: isButton) ?? outer.endIndex
-    let buttonEnd = outer[button...].prefix { isButton($0) || describesView($0) }.endIndex
-    let boxEnd = max(
-      button == outer.endIndex ? 0 : buttonEnd, tappedBackground.map { $0 + 1 } ?? 0)
+    let buttonEnd = outer.lastIndex(where: isButton).map { $0 + buttonModifierCount }
+    let boxEnd = max(buttonEnd ?? 0, tappedBackground.map { $0 + 1 } ?? 0)
 
     let bare = outer[boxEnd...]
     let box = outer[..<boxEnd] + bare.filter { !isTap($0) && !describesView($0) }

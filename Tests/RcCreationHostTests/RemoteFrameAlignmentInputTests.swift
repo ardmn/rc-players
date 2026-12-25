@@ -357,6 +357,19 @@
       #expect(found.map(\.accessibility?.role) == [Int(CoreSemantics.roleButton)])
     }
 
+    @Test func f7AButtonDoesNotReadTheValueOfItsHiddenLabel() throws {
+      let player = try LivePlayer {
+        RemoteButton(action: .host(id: 1)) {
+          child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+            .accessibilityValue("on")
+        }
+        .accessibilityLabel("Row")
+      }
+      defer { player.close() }
+
+      #expect(player.pressedElements() == [actingButton("Row")])
+    }
+
     @Test func f7ALabelInsideAButtonsLabelNamesTheButton() throws {
       let player = try LivePlayer {
         RemoteButton(action: .host(id: 1)) {
