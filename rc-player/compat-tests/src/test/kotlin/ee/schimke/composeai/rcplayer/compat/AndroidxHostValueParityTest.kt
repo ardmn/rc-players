@@ -198,7 +198,7 @@ private fun Float?.sameFloatAs(other: Float?): Boolean =
 private fun reference(id: Int) = RcFloatWord(Utils.asNan(id).toRawBits())
 
 /** Just enough of a `RemoteContext` to run data operations against a `RemoteComposeState`. */
-private class StateContext(state: RemoteComposeState) : RemoteContext() {
+internal class StateContext(state: RemoteComposeState) : RemoteContext() {
   init {
     mRemoteComposeState = state
   }

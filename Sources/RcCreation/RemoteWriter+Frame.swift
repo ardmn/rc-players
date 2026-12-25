@@ -1,0 +1,109 @@
+import RcWireOperations
+
+extension RemoteWriter {
+  /// Where a box that takes the waiting frames places its view: as the innermost width says, which
+  /// is the view's own.
+  var waitingFramePlacing: RemoteAlignment {
+    for case .frame(_?, _, _, let placing) in pendingModifiers.reversed() { return placing }
+    return .center
+  }
+
+  /// Writes `body` in a box for each waiting aligned frame, outermost first, and for each frame
+  /// outside one.
+  ///
+  /// - Parameters:
+  ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
+  ///     sets both axes: it has nothing to align there.
+  ///   - body: Writes the view, with only its own modifiers waiting.
+  func inAlignedFrames(isImage: Bool, _ body: () throws(RemoteEncodingError) -> Void)
+    throws(RemoteEncodingError)
+  {
+    let isFrame = { (modifier: RemoteModifierElement) in
+      if case .frame = modifier { true } else { false }
+    }
+    // A plain frame outside an aligned one is a box too: a component keeps only one width.
+    guard
+      pendingModifiers.contains(where: { modifier in
+        if case .frame(_, _, _?, _) = modifier { true } else { false }
+      }), let index = pendingModifiers.firstIndex(where: isFrame),
+      case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
+    else { return try body() }
+
+    let saved = pendingModifiers
+    let inner = Array(saved[(index + 1)...])
+    if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
+    defer { pendingModifiers = saved }
+
+    let split = Self.splittingAroundFrame(outer: Array(saved[..<index]), inner: inner)
+    pendingModifiers =
+      split.box + [.frame(width: width, height: height)]
+      + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
+    try writeComponent(.boxLayout(box(at: own ?? placing)), kind: .wrapper) {
+      () throws(RemoteEncodingError) in
+      pendingModifiers = split.view
+      try inAlignedFrames(isImage: isImage, body)
+    }
+  }
+
+  /// The modifiers waiting around an aligned frame, for its box and for the view in it.
+  ///
+  /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
+  /// outside a background, or as a button's, which takes its whole label. Any other is the view's.
+  private static func splittingAroundFrame(
+    outer: [RemoteModifierElement], inner: [RemoteModifierElement]
+  ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
+    let isTap = { (modifier: RemoteModifierElement) in
+      if case .tap = modifier { true } else { false }
+    }
+    let isButton = { (modifier: RemoteModifierElement) in
+      if case .tap(_, isButton: true) = modifier { true } else { false }
+    }
+    let isBackground = { (modifier: RemoteModifierElement) in
+      if case .background = modifier { true } else { false }
+    }
+    let describesView = { (modifier: RemoteModifierElement) in
+      switch modifier {
+      case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
+        true
+      default: false
+      }
+    }
+    let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
+    let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
+    let boxEnd =
+      [outer.lastIndex(where: isButton), tappedBackground].compactMap { $0 }.max().map { $0 + 1 }
+      ?? 0
+
+    let bare = outer[boxEnd...]
+    if boxEnd == 0 || (bare + inner).contains(where: isTap) {
+      // The view takes its tap, and what describes the frame unless the box acts too.
+      let belongsToView = { (modifier: RemoteModifierElement) in
+        isTap(modifier) || (boxEnd == 0 && describesView(modifier))
+      }
+      let box = outer[..<boxEnd] + bare.filter { !belongsToView($0) }
+      return (Array(box), bare.filter(belongsToView) + inner)
+    }
+
+    // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
+    // that one keeps what the box does not say itself.
+    if inner.contains(where: RemoteComponentVisibility.mayHide) {
+      let view = inner.filter { modifier in
+        !outer.contains { Self.describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
+      }
+      return (outer, view)
+    }
+    return (outer + inner.filter(describesView), inner.filter { !describesView($0) })
+  }
+
+  /// Whether both set the same part of a description: the label, the value or the role.
+  private static func describesSame(_ outer: RemoteModifierElement, _ inner: RemoteModifierElement)
+    -> Bool
+  {
+    switch (outer, inner) {
+    case (.accessibilityLabel, .accessibilityLabel), (.accessibilityValue, .accessibilityValue),
+      (.accessibilityRole, .accessibilityRole):
+      true
+    default: false
+    }
+  }
+}
