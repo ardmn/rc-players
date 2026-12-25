@@ -658,7 +658,16 @@ package final class RemoteWriter {
   /// The `modifiers` that change spacing, without those of the button whose label is being written.
   /// Counted among these only, as an aligned frame moves others to the view in it.
   private func childModifiers(_ modifiers: [RemoteModifierElement]) -> [RemoteModifierElement] {
-    Array(modifiers.filter(\.changesSpacing).dropFirst(parents.last?.buttonModifiers ?? 0))
+    Array(modifiers.filter(\.changesSpacing).dropFirst(buttonModifiers))
+  }
+
+  /// How many of the waiting modifiers that change spacing are the button's whose label is written.
+  var buttonModifiers: Int {
+    get { parents.last?.buttonModifiers ?? 0 }
+    set {
+      guard let last = parents.indices.last else { return }
+      parents[last].buttonModifiers = newValue
+    }
   }
 
   /// Each open row's gap, in pixels, and how many children it has written.
