@@ -15,7 +15,8 @@
     static let colours: [UInt32] = levels.flatMap { red in
       levels.flatMap { green in
         levels.compactMap { blue in
-          red == green && green == blue ? nil : red << 16 | green << 8 | blue  // lint-ok: R13 0xRRGGBB
+          red == green && green == blue
+            ? nil : red << 16 | green << 8 | blue  // lint-ok: R13 0xRRGGBB
         }
       }
     }
