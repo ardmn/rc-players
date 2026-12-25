@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapTextMeasure
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
@@ -34,25 +35,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireException
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
-class RcDocumentLinkerTest {
-  private fun body(
-    vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation,
-  ): ByteArray =
-    RcWireWriter()
-      .apply {
-        operations.forEach {
-          ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec.encodeOperation(this, it)
-        }
-      }
-      .toByteArray()
-
-  @Test
-  fun expandsMacroCallsWithIdRemappingAndOperationBlocks() {
+val RcDocumentLinkerTest by testSuite {
+  test("expands macro calls with id remapping and operation blocks") {
     val idMacro = RcMacroDefine(9, listOf(100), body(RcIdOperation(RcOpcodes.DRAW_PATH, 100)))
     val blockMacro = RcMacroDefine(10, emptyList(), body(RcMacroArgument(0)))
     val operations =
@@ -80,8 +68,7 @@ class RcDocumentLinkerTest {
     )
   }
 
-  @Test
-  fun repeatedMacroCallsAllocateDistinctIdsForLocalDeclarations() {
+  test("repeated macro calls allocate distinct ids for local declarations") {
     val definition = RcMacroDefine(9, emptyList(), body(RcTextData(100, "local")))
     val operations =
       listOf(
@@ -104,8 +91,7 @@ class RcDocumentLinkerTest {
    * AndroidX's writer closes a definition it wrote with its body's length (`endPatternDefine`) with
    * a `CONTAINER_END`. It links as the same definition without one does.
    */
-  @Test
-  fun aDefinitionWrittenWithItsBodyLengthIsClosedByItsOwnEnd() {
+  test("a definition written with its body length is closed by its own end") {
     val definition = RcMacroDefine(9, listOf(100), body(RcIdOperation(RcOpcodes.DRAW_PATH, 100)))
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     fun paths(operations: List<ee.schimke.composeai.rcplayer.protocol.RcOperation>) =
@@ -130,8 +116,7 @@ class RcDocumentLinkerTest {
     )
   }
 
-  @Test
-  fun configuredOperationLimitAppliesToMacroBodies() {
+  test("configured operation limit applies to macro bodies") {
     val definition =
       RcMacroDefine(
         9,
@@ -153,8 +138,7 @@ class RcDocumentLinkerTest {
     }
   }
 
-  @Test
-  fun remapsFlaggedBitmapFontIdsInsideMacroBodies() {
+  test("remaps flagged bitmap font ids inside macro bodies") {
     val spacing = RcFloatWord.literal(1f)
     val definition =
       RcMacroDefine(
@@ -213,8 +197,7 @@ class RcDocumentLinkerTest {
     assertEquals(200, assertIs<RcDrawBitmapTextAnchored>(linked[3]).textId)
   }
 
-  @Test
-  fun macroForEachExpandsAndRemapsEveryCollectionItem() {
+  test("macro for each expands and remaps every collection item") {
     val operations =
       listOf(
         RcIdList(1, listOf(10, 11)),
@@ -233,8 +216,7 @@ class RcDocumentLinkerTest {
     )
   }
 
-  @Test
-  fun rejectsRecursiveMacrosAndArgumentMismatches() {
+  test("rejects recursive macros and argument mismatches") {
     val recursiveBody = body(RcMacroCall(9, emptyList()), RcNoArg(RcOpcodes.CONTAINER_END))
     assertFailsWith<RcLinkException> {
       RcDocumentLinker.link(
@@ -262,8 +244,7 @@ class RcDocumentLinkerTest {
     }
   }
 
-  @Test
-  fun componentStartPreservesItsExecutableChildren() {
+  test("component start preserves its executable children") {
     val body = RcTheme(RcTheme.DARK)
     val component = RcComponentStart(2, 41, RcFloatWord.literal(100f), RcFloatWord.literal(50f))
 
@@ -275,8 +256,7 @@ class RcDocumentLinkerTest {
     assertEquals(body, assertIs<RcLinkedNode.Operation>(linked.operations.single()).operation)
   }
 
-  @Test
-  fun expandsReferencedOperationsAndRemovesDefinitions() {
+  test("expands referenced operations and removes definitions") {
     val body = RcTheme(RcTheme.DARK)
     val document =
       RcDocument(
@@ -294,8 +274,7 @@ class RcDocumentLinkerTest {
     assertEquals(body, assertIs<RcLinkedNode.Operation>(linked.operations.single()).operation)
   }
 
-  @Test
-  fun expandsNestedReferences() {
+  test("expands nested references") {
     val body = RcTheme(RcTheme.LIGHT)
     val operations =
       listOf(
@@ -313,8 +292,7 @@ class RcDocumentLinkerTest {
     assertEquals(body, assertIs<RcLinkedNode.Operation>(linked.operations.single()).operation)
   }
 
-  @Test
-  fun rejectsMissingCyclicAndOverlyDeepReferences() {
+  test("rejects missing cyclic and overly deep references") {
     assertFailsWith<RcLinkException> {
       RcDocumentLinker.link(RcDocument(header, listOf(RcIncludeReferencedOperations(1))))
     }
@@ -344,8 +322,7 @@ class RcDocumentLinkerTest {
     assertFailsWith<RcLinkException> { RcDocumentLinker.link(RcDocument(header, deep)) }
   }
 
-  @Test
-  fun capsExpandedReferenceNodeCount() {
+  test("caps expanded reference node count") {
     val operations = buildList {
       add(RcReferencedOperations(1))
       repeat(50_001) { add(RcTheme(RcTheme.LIGHT)) }
@@ -357,8 +334,7 @@ class RcDocumentLinkerTest {
     assertFailsWith<RcLinkException> { RcDocumentLinker.link(RcDocument(header, operations)) }
   }
 
-  @Test
-  fun linksNestedConditionalAndLoopBodiesImmutably() {
+  test("links nested conditional and loop bodies immutably") {
     val conditional =
       RcConditionalOperations(
         RcConditionalOperations.EQUAL,
@@ -380,8 +356,7 @@ class RcDocumentLinkerTest {
     assertEquals(body, assertIs<RcLinkedNode.Operation>(inner.children.single()).operation)
   }
 
-  @Test
-  fun linksRunActionAsAnImmutableActionContainer() {
+  test("links run action as an immutable action container") {
     val action = RcHostAction(77)
     val document =
       RcDocument(
@@ -396,8 +371,7 @@ class RcDocumentLinkerTest {
     assertEquals(action, assertIs<RcLinkedNode.Operation>(container.children.single()).operation)
   }
 
-  @Test
-  fun linksTheFoundationalLayoutTreeAsImmutableContainers() {
+  test("links the foundational layout tree as immutable containers") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -425,8 +399,7 @@ class RcDocumentLinkerTest {
     assertEquals(RcOpcodes.CANVAS_OPERATIONS, operations.operation.opcode)
   }
 
-  @Test
-  fun linksFloatFunctionBodiesWithoutExecutingThemAtTheRoot() {
+  test("links float function bodies without executing them at the root") {
     val definition = RcFloatFunctionDefine(40, listOf(7, 8))
     val body = RcFloatConstant(9, RcFloatWord.literal(3f))
     val document =
@@ -442,10 +415,7 @@ class RcDocumentLinkerTest {
     assertEquals(body, assertIs<RcLinkedNode.Operation>(container.children.single()).operation)
   }
 
-  private val header = RcHeader(RcVersion(0, 1, 0), modern = false)
-
-  @Test
-  fun nestsCanvasOperationsWithoutChangingTheSourceDocument() {
+  test("nests canvas operations without changing the source document") {
     val operations =
       listOf(
         RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
@@ -465,8 +435,7 @@ class RcDocumentLinkerTest {
     assertEquals(operations, document.operations)
   }
 
-  @Test
-  fun rejectsUnmatchedContainerEnds() {
+  test("rejects unmatched container ends") {
     assertFailsWith<RcLinkException> {
       RcDocumentLinker.link(RcDocument(header, listOf(RcNoArg(RcOpcodes.CONTAINER_END))))
     }
@@ -477,8 +446,7 @@ class RcDocumentLinkerTest {
    * still holds everything after it: the end of the document closes it
    * (`loom_macro_parameter_remapping` ends on a `MacroCall` with no `ContainerEnd`).
    */
-  @Test
-  fun closesContainersStillOpenAtTheEndOfTheDocument() {
+  test("closes containers still open at the end of the document") {
     val canvas =
       assertIs<RcLinkedNode.Container>(
         RcDocumentLinker.link(
@@ -516,8 +484,7 @@ class RcDocumentLinkerTest {
    * emits nothing, so the block and its body are dropped and the rest of the document plays
    * (`loom_macro_block_slot_injection`).
    */
-  @Test
-  fun dropsAMacroBlockOutsideAMacroCall() {
+  test("drops a macro block outside a macro call") {
     val linked =
       RcDocumentLinker.link(
           RcDocument(
@@ -535,3 +502,16 @@ class RcDocumentLinkerTest {
     assertIs<RcFloatConstant>(assertIs<RcLinkedNode.Operation>(linked.single()).operation)
   }
 }
+
+private fun body(
+  vararg operations: ee.schimke.composeai.rcplayer.protocol.RcOperation,
+): ByteArray =
+  RcWireWriter()
+    .apply {
+      operations.forEach {
+        ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec.encodeOperation(this, it)
+      }
+    }
+    .toByteArray()
+
+private val header = RcHeader(RcVersion(0, 1, 0), modern = false)

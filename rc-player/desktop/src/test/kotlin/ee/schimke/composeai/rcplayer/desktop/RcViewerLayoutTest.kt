@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class)
+
 package ee.schimke.composeai.rcplayer.desktop
 
 import androidx.compose.ui.geometry.Size
@@ -13,23 +15,15 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Image
 
-@OptIn(ExperimentalTestApi::class)
-class RcViewerLayoutTest {
-  private val fixture =
-    File(
-      requireNotNull(System.getProperty("rc.fixtures")),
-      "PressureGaugeCanvasContent-500x500.rc",
-    )
-
+val RcViewerLayoutTest by testSuite {
   /** "Document size" keeps the declared geometry in a window smaller than the document. */
-  @Test
-  fun documentSizeOverflowsASmallWindowRatherThanShrinking() =
+  test("document size overflows a small window rather than shrinking") {
     runSkikoComposeUiTest(size = Size(300f, 300f), density = Density(1f)) {
       val state = viewerState().apply { sizing = RcViewerSizing.Document }
       setContent { RcViewer(state, onOpenRequest = {}) }
@@ -37,13 +31,13 @@ class RcViewerLayoutTest {
       val size = onNodeWithTag(RC_VIEWER_DOCUMENT_TAG).fetchSemanticsNode().size
       assertEquals(IntSize(500, 500), size)
     }
+  }
 
   /**
    * A document generated at density 2 shows in "Document size" exactly as `--render-png` writes it:
    * its declared pixel size, drawn at its own density rather than the window's.
    */
-  @Test
-  fun documentSizeMatchesTheHeadlessRenderAtTheDocumentsDensity() =
+  test("document size matches the headless render at the documents density") {
     runSkikoComposeUiTest(size = Size(600f, 400f), density = Density(1f)) {
       val file = File(fixture.parentFile, "TextRemoteButton-454x200.rc")
       val load = loadRcViewerDocument(file, network = false) as RcViewerLoad.Loaded
@@ -70,9 +64,9 @@ class RcViewerLayoutTest {
       assertTrue(painted > 2_000, "the document paints something ($painted pixels)")
       assertTrue(differing <= painted / 100, "$differing of $painted painted pixels differ")
     }
+  }
 
-  @Test
-  fun fillWindowFitsTheDocumentToTheWindow() =
+  test("fill window fits the document to the window") {
     runSkikoComposeUiTest(size = Size(300f, 300f), density = Density(1f)) {
       val state = viewerState()
       setContent { RcViewer(state, onOpenRequest = {}) }
@@ -80,6 +74,13 @@ class RcViewerLayoutTest {
       assertEquals(300.dp, bounds.width)
       assertTrue(bounds.height < 300.dp, "the toolbar and status bar take their share")
     }
-
-  private fun viewerState() = RcViewerState(fixture, loadRcViewerDocument(fixture, network = false))
+  }
 }
+
+private val fixture =
+  File(
+    requireNotNull(System.getProperty("rc.fixtures")),
+    "PressureGaugeCanvasContent-500x500.rc",
+  )
+
+private fun viewerState() = RcViewerState(fixture, loadRcViewerDocument(fixture, network = false))

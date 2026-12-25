@@ -1,21 +1,21 @@
 package ee.schimke.composeai.rcwidget
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class RcBindingTypeTest {
-  @Test
-  fun eachWireNameIsANameOfItsHostType() {
+val RcBindingTypeTest by testSuite {
+  testSuite("each wire name is a name of its host type") {
     for (type in RcBindingType.entries) {
-      assertTrue(type.hostType.hasName(type.wireName), type.wireName)
+      test(type.wireName) {
+        assertTrue(type.hostType.hasName(type.wireName), type.wireName)
+      }
     }
   }
 
-  @Test
-  fun theContractSpellingsAndWireTypesAreUnchanged() {
+  test("the contract spellings and wire types are unchanged") {
     val expected =
       listOf(
         Triple(RcBindingType.TEXT, "text", RcNamedVariable.STRING_TYPE),
@@ -35,10 +35,11 @@ class RcBindingTypeTest {
     }
   }
 
-  @Test
-  fun otherHostsSpellingsAreNotPartOfTheWidgetContract() {
+  testSuite("other hosts spellings are not part of the widget contract") {
     for (name in listOf("string", "bool", "dp", "float_array", "unknown")) {
-      assertNull(RcBindingType.ofWireName(name), name)
+      test(name) {
+        assertNull(RcBindingType.ofWireName(name), name)
+      }
     }
   }
 }

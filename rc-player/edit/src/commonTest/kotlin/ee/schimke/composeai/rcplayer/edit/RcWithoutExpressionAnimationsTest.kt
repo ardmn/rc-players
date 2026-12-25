@@ -1,26 +1,18 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcWithoutExpressionAnimationsTest {
-  private fun f(value: Float) = RcFloatWord.literal(value)
-
-  private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private fun op(operator: Int) =
-    RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + operator)
-
-  @Test
-  fun stripsAnimationSoOptimizeFoldsConstantExpression() {
+val RcWithoutExpressionAnimationsTest by testSuite {
+  test("strips animation so optimize folds constant expression") {
     val doc =
       document(
         RcFloatConstant(42, f(0f)),
@@ -45,8 +37,7 @@ class RcWithoutExpressionAnimationsTest {
     assertEquals(0f, foldedConst.value.value, 1e-4f)
   }
 
-  @Test
-  fun returnsSameDocumentWhenNoExpressionHasAnimation() {
+  test("returns same document when no expression has animation") {
     val doc =
       document(
         RcFloatConstant(42, f(1f)),
@@ -59,3 +50,10 @@ class RcWithoutExpressionAnimationsTest {
     assertSame(doc, doc.withoutExpressionAnimations())
   }
 }
+
+private fun f(value: Float) = RcFloatWord.literal(value)
+
+private fun ref(id: Int) = RcFloatWord(0x7fc00000 or id)
+
+private fun op(operator: Int) =
+  RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + operator)

@@ -1,10 +1,10 @@
 package ee.schimke.composeai.rcplayer.threed
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.compose.composeSupportReport
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationProfiles
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertNotNull
 
@@ -14,14 +14,13 @@ import kotlin.test.assertNotNull
  * [Rc3DDocuments.webDepthScene] encodes. After a deliberate change, rewrite it with `./gradlew
  * :rc-player-3d:jvmTest --tests '*Rc3DFixtureTest*' -Prc.3d.updateFixtures=true`.
  */
-class Rc3DFixtureTest {
-  @Test
-  fun theCommittedWebFixtureIsCurrent() {
+val Rc3DFixtureTest by testSuite {
+  test("the committed web fixture is current") {
     val bytes = Rc3DDocuments.webDepthScene().encode()
     if (System.getProperty("rc.3d.updateFixtures") == "true") {
       File(FIXTURE_SOURCE).apply { parentFile.mkdirs() }.writeBytes(bytes)
     }
-    val committed = javaClass.getResourceAsStream("/rc-fixtures/$NAME")?.readBytes()
+    val committed = object {}.javaClass.getResourceAsStream("/rc-fixtures/$NAME")?.readBytes()
     assertNotNull(committed, "src/jvmTest/resources/rc-fixtures/$NAME is missing")
     assertContentEquals(bytes, committed, "$NAME is stale; see this class's KDoc")
   }
@@ -30,15 +29,13 @@ class Rc3DFixtureTest {
    * The browser host checks a document against its profile before playing it; the 3D operations are
    * the extension's, not the profile's, so they must not count against it.
    */
-  @Test
-  fun aProfileDoesNotRefuseAnInstalledExtensionsOperations() {
+  test("a profile does not refuse an installed extensions operations") {
     val document =
       RcDocumentCodec.decode(Rc3DDocuments.webDepthScene().encode(), Rc3DExtension.wireExtensions)
     document.composeSupportReport(RcOperationProfiles.CMP_WASM_ALPHA18).requireRenderable(false)
   }
-
-  private companion object {
-    const val NAME = "rc3d-depth-scene.rc"
-    const val FIXTURE_SOURCE = "src/jvmTest/resources/rc-fixtures/$NAME"
-  }
 }
+
+private const val NAME = "rc3d-depth-scene.rc"
+
+private const val FIXTURE_SOURCE = "src/jvmTest/resources/rc-fixtures/$NAME"

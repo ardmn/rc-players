@@ -1,8 +1,11 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAddMesh2D
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -22,7 +25,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -31,9 +33,8 @@ import org.jetbrains.skia.Bitmap
  * The CMP player's mesh operations on a layout canvas: a literal mesh with per-vertex colours, a
  * parametric one in the paint's colour, and `MatrixFromMesh2D` placing a rect on a mesh's surface.
  */
-class RcMesh2DRenderTest {
-  @Test
-  fun aLiteralMeshDrawsItsVertexColours() {
+val RcMesh2DRenderTest by testSuite {
+  test("a literal mesh draws its vertex colours") {
     val pixels =
       render(
         RcAddMesh2D(
@@ -55,8 +56,7 @@ class RcMesh2DRenderTest {
     assertEquals(0, pixels(50, 20), "nothing outside the mesh")
   }
 
-  @Test
-  fun aMeshWithoutColoursTakesThePaintColour() {
+  test("a mesh without colours takes the paint colour") {
     val pixels =
       render(
         RcPaintData(listOf(4, RED)),
@@ -67,8 +67,7 @@ class RcMesh2DRenderTest {
     assertEquals(RED, pixels(50, 50))
   }
 
-  @Test
-  fun aColourlessMeshIsFilledByThePaintsGradient() {
+  test("a colourless mesh is filled by the paints gradient") {
     // A red-to-blue linear gradient from x = 0 to x = 60, as `PaintData` carries it.
     val gradient =
       RcPaintData(
@@ -100,10 +99,7 @@ class RcMesh2DRenderTest {
     )
   }
 
-  private fun Int.hex() = toUInt().toString(16)
-
-  @Test
-  fun matrixFromMesh2DPlacesDrawingOnTheSurface() {
+  test("matrix from mesh2 d places drawing on the surface") {
     val pixels =
       render(
         parametricSquare(),
@@ -129,8 +125,7 @@ class RcMesh2DRenderTest {
     assertEquals(0, pixels(5, 5))
   }
 
-  @Test
-  fun aTexturedMeshSamplesItsImageUnlessColoursOnly() {
+  test("a textured mesh samples its image unless colours only") {
     val blue =
       RcBitmapData(
         imageId = 80,
@@ -164,9 +159,7 @@ class RcMesh2DRenderTest {
    * A mesh declared at document scope — ahead of the layout, as a writer may put it — and drawn
    * from a canvas: its clock-reading channel must follow the clock, not freeze at the first frame.
    */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aDocumentScopeMeshFollowsTheClock() {
+  test("a document scope mesh follows the clock") {
     val clockGreen =
       parametricSquare().let { square ->
         square.copy(
@@ -208,75 +201,80 @@ class RcMesh2DRenderTest {
       scene.close()
     }
   }
+}
 
-  /** A 3x3 parametric grid spanning (0, 0) to (60, 60): x = u * 60, y = v * 60. */
-  private fun parametricSquare(): RcAddMesh2D =
-    RcAddMesh2D(
-      meshId = 71,
-      type = RcAddMesh2D.TYPE_EXPRESSION,
-      layout = RcAddMesh2D.LAYOUT_GRID,
-      uCount = 3,
-      vCount = 3,
-      flags = 0,
-      aux = 0,
-      expressions =
-        List(RcAddMesh2D.EXPRESSION_GROUPS) {
-          when (it) {
-            RcAddMesh2D.EXP_X -> listOf(nan(VAR1), RcFloatWord.literal(60f), nan(MUL))
-            RcAddMesh2D.EXP_Y -> listOf(nan(VAR1 + 1), RcFloatWord.literal(60f), nan(MUL))
-            else -> emptyList()
-          }
-        },
-    )
+@OptIn(ExperimentalComposeUiApi::class) private const val SIZE = 80
 
-  @OptIn(ExperimentalComposeUiApi::class)
-  private fun render(
-    vararg canvas: RcOperation,
-    prefix: List<RcOperation> = emptyList(),
-  ): (Int, Int) -> Int {
-    val scene =
-      ImageComposeScene(width = SIZE, height = SIZE, density = Density(1f)) {
-        RcComposePlayer(document(prefix, canvas.toList()))
-      }
-    try {
-      val bitmap = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
-      check(scene.render(0L).readPixels(bitmap))
-      return { x, y -> bitmap.getColor(x, y) }
-    } finally {
-      scene.close()
+@OptIn(ExperimentalComposeUiApi::class) private const val RED = 0xffff0000.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class) private const val GREEN = 0xff00ff00.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class) private const val BLUE = 0xff0000ff.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class) private const val VAR1 = 0x310000 + 70
+
+@OptIn(ExperimentalComposeUiApi::class) private const val MUL = 0x310000 + 3
+
+@OptIn(ExperimentalComposeUiApi::class) private const val ANIMATION_TIME = 30
+
+/** `PaintBundle.GRADIENT`. */
+private const val GRADIENT = 11
+
+@OptIn(ExperimentalComposeUiApi::class) private fun Int.hex() = toUInt().toString(16)
+
+/** A 3x3 parametric grid spanning (0, 0) to (60, 60): x = u * 60, y = v * 60. */
+private fun parametricSquare(): RcAddMesh2D =
+  RcAddMesh2D(
+    meshId = 71,
+    type = RcAddMesh2D.TYPE_EXPRESSION,
+    layout = RcAddMesh2D.LAYOUT_GRID,
+    uCount = 3,
+    vCount = 3,
+    flags = 0,
+    aux = 0,
+    expressions =
+      List(RcAddMesh2D.EXPRESSION_GROUPS) {
+        when (it) {
+          RcAddMesh2D.EXP_X -> listOf(nan(VAR1), RcFloatWord.literal(60f), nan(MUL))
+          RcAddMesh2D.EXP_Y -> listOf(nan(VAR1 + 1), RcFloatWord.literal(60f), nan(MUL))
+          else -> emptyList()
+        }
+      },
+  )
+
+private fun render(
+  vararg canvas: RcOperation,
+  prefix: List<RcOperation> = emptyList(),
+): (Int, Int) -> Int {
+  val scene =
+    ImageComposeScene(width = SIZE, height = SIZE, density = Density(1f)) {
+      RcComposePlayer(document(prefix, canvas.toList()))
     }
-  }
-
-  private fun document(prefix: List<RcOperation>, canvas: List<RcOperation>): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
-      prefix +
-        listOf(
-          RcRootLayout(1),
-          RcLayoutContent(2),
-          RcCanvasLayout(5, 50),
-          RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat())),
-          RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat())),
-          RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
-        ) +
-        canvas +
-        listOf(end, end, end, end),
-    )
-  }
-
-  private fun nan(id: Int) = RcFloatWord(0xff800000.toInt() or id)
-
-  private companion object {
-    const val SIZE = 80
-    const val RED = 0xffff0000.toInt()
-    const val GREEN = 0xff00ff00.toInt()
-    const val BLUE = 0xff0000ff.toInt()
-    const val VAR1 = 0x310000 + 70
-    const val MUL = 0x310000 + 3
-    const val ANIMATION_TIME = 30
-
-    /** `PaintBundle.GRADIENT`. */
-    const val GRADIENT = 11
+  try {
+    val bitmap = Bitmap().apply { allocN32Pixels(SIZE, SIZE) }
+    check(scene.render(0L).readPixels(bitmap))
+    return { x, y -> bitmap.getColor(x, y) }
+  } finally {
+    scene.close()
   }
 }
+
+private fun document(prefix: List<RcOperation>, canvas: List<RcOperation>): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
+    prefix +
+      listOf(
+        RcRootLayout(1),
+        RcLayoutContent(2),
+        RcCanvasLayout(5, 50),
+        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat())),
+        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(SIZE.toFloat())),
+        RcNoArg(RcOpcodes.CANVAS_OPERATIONS),
+      ) +
+      canvas +
+      listOf(end, end, end, end),
+  )
+}
+
+private fun nan(id: Int) = RcFloatWord(0xff800000.toInt() or id)

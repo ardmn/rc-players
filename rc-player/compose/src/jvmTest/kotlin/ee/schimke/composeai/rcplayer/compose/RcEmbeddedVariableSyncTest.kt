@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.mutableStateMapOf
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -12,15 +13,13 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RcEmbeddedVariableSyncTest {
+val RcEmbeddedVariableSyncTest by testSuite {
   /**
    * AndroidX writes only a value `!=` the held one (RemoteComposeState.java:300): -0 is no write.
    */
-  @Test
-  fun aChildsNegativeZeroOverTheHostsZeroInvalidatesNothing() {
+  test("a childs negative zero over the hosts zero invalidates nothing") {
     val host =
       state(
         RcFloatConstant(id = HOST_FLOAT_ID, value = RcFloatWord.literal(0f)),
@@ -56,16 +55,18 @@ class RcEmbeddedVariableSyncTest {
 
     assertEquals(expected = 0, actual = invalidations)
   }
-
-  private fun state(vararg operations: RcOperation) =
-    RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList()))
-
-  private companion object {
-    /** Distinct ids above the system variables. */
-    const val HOST_FLOAT_ID = 42
-    const val CHILD_NAME_ID = 43
-    const val CHILD_FLOAT_ID = 44
-    const val CHILD_DOCUMENT_ID = 45
-    const val CHILD_NAME = "level"
-  }
 }
+
+/** Distinct ids above the system variables. */
+private const val HOST_FLOAT_ID = 42
+
+private const val CHILD_NAME_ID = 43
+
+private const val CHILD_FLOAT_ID = 44
+
+private const val CHILD_DOCUMENT_ID = 45
+
+private const val CHILD_NAME = "level"
+
+private fun state(vararg operations: RcOperation) =
+  RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList()))

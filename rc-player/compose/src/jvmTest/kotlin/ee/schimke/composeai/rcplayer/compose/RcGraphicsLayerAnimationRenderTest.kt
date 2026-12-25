@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalComposeUiApi::class, ExperimentalTestApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.mutableStateMapOf
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -35,7 +38,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import java.io.File
 import kotlin.math.ceil
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -49,17 +51,19 @@ import org.jetbrains.skia.Bitmap
  * The document is a 10px red block under a graphics layer whose `TRANSLATION_X` *is* a named
  * variable, so a host write moves it and nothing else.
  */
-class RcGraphicsLayerAnimationRenderTest {
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aHostWriteEasesTheLayerAcrossInsteadOfTeleportingIt() {
+val RcGraphicsLayerAnimationRenderTest by testSuite {
+  test("a host write eases the layer across instead of teleporting it") {
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     val scene =
       ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
         RcComposePlayer(translationDocument(), namedValues = namedValues)
       }
     try {
-      assertEquals(0, scene.blockLeftEdge(nanos = 0L), "the block starts at the left")
+      assertEquals(
+        0,
+        scene.blockLeftEdge(nanos = 0L),
+        "the block starts at the left",
+      )
 
       namedValues["USER:offset"] = RcNamedValue.FloatValue(TRAVEL)
       // Written outside composition: deliver it now, or the first timed frame may not see it and
@@ -92,9 +96,7 @@ class RcGraphicsLayerAnimationRenderTest {
    * a retarget mid-flight eases on from where the layer is rather than jumping, and each run lands
    * exactly on the value the host asked for.
    */
-  @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-  @Test
-  fun theTweenFollowsTheStandardCurveOnTheComposeFrameClock() =
+  test("the tween follows the standard curve on the compose frame clock") {
     runSkikoComposeUiTest(size = Size(WIDTH.toFloat(), HEIGHT.toFloat()), density = Density(1f)) {
       mainClock.autoAdvance = false
       val namedValues = mutableStateMapOf<String, RcNamedValue>()
@@ -105,7 +107,11 @@ class RcGraphicsLayerAnimationRenderTest {
 
       namedValues["USER:offset"] = RcNamedValue.FloatValue(TRAVEL)
       waitForIdle()
-      assertEquals(0, blockLeftEdge(), "the tween starts from where the layer was")
+      assertEquals(
+        0,
+        blockLeftEdge(),
+        "the tween starts from where the layer was",
+      )
 
       mainClock.advanceTimeBy(HALF_TWEEN_MILLIS)
       waitForIdle()
@@ -140,26 +146,27 @@ class RcGraphicsLayerAnimationRenderTest {
 
       mainClock.advanceTimeBy(SETTLE_MILLIS)
       waitForIdle()
-      assertEquals(0, blockLeftEdge(), "the retargeted tween lands where the host asked")
+      assertEquals(
+        0,
+        blockLeftEdge(),
+        "the retargeted tween lands where the host asked",
+      )
 
       namedValues["USER:offset"] = RcNamedValue.FloatValue(TRAVEL)
       waitForIdle()
       mainClock.advanceTimeBy(SETTLE_MILLIS)
       waitForIdle()
-      assertEquals(TRAVEL.toInt(), blockLeftEdge(), "and a settled tween sits on its target")
+      assertEquals(
+        TRAVEL.toInt(),
+        blockLeftEdge(),
+        "and a settled tween sits on its target",
+      )
     }
-
-  @OptIn(ExperimentalTestApi::class)
-  private fun ComposeUiTest.blockLeftEdge(): Int {
-    val pixels = onRoot().captureToImage().toPixelMap()
-    return (0 until WIDTH).firstOrNull { pixels[it, HEIGHT / 2].toArgb() == RED } ?: -1
   }
 
   /** Writes PR evidence when explicitly requested; ordinary test runs remain side-effect free. */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun writeGraphicsLayerTweenEvidence() {
-    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return
+  test("write graphics layer tween evidence") {
+    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return@test
     directory.mkdirs()
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     val scene =
@@ -182,65 +189,76 @@ class RcGraphicsLayerAnimationRenderTest {
       scene.close()
     }
   }
+}
 
-  /** The x of the block's left edge, which is the tween made visible. */
-  @OptIn(ExperimentalComposeUiApi::class)
-  private fun ImageComposeScene.blockLeftEdge(nanos: Long): Int {
-    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-    check(render(nanos).readPixels(bitmap))
-    return (0 until WIDTH).firstOrNull { bitmap.getColor(it, HEIGHT / 2) == RED } ?: -1
-  }
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalTestApi::class) private const val WIDTH = 60
 
-  private fun translationDocument(): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val operations = mutableListOf<RcOperation>()
-    operations += RcFloatConstant(OFFSET_ID, RcFloatWord.literal(0f))
-    operations += RcNamedVariable(OFFSET_ID, RcNamedVariable.FLOAT_TYPE, "USER:offset")
-    operations += RcRootLayout(1)
-    operations += RcLayoutContent(2)
-    operations += RcCanvasLayout(5, 50)
-    operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat()))
-    operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat()))
-    operations +=
-      RcGraphicsLayerModifier(
-        listOf(
-          RcGraphicsLayerAttribute.FloatValue(
-            RcGraphicsLayerModifier.TRANSLATION_X,
-            RcFloatWord(0x7fc00000 or OFFSET_ID),
-          ),
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalTestApi::class) private const val HEIGHT = 20
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalTestApi::class) private const val OFFSET_ID = 21
+
+private const val RED = 0xffff0000.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalTestApi::class) private const val TRAVEL = 40f
+
+private const val FRAME = 16_000_000L
+
+/** Comfortably past the 300ms tween, so the last frame is the settled pose. */
+private const val STEPS = 30
+
+private const val HALF_TWEEN_MILLIS = 150L
+
+private const val SETTLE_MILLIS = 400L
+
+/** Mid-flight, and reproducible because it counts frames rather than wall-clock time. */
+private const val EVIDENCE_FRAMES = 8
+
+private fun ComposeUiTest.blockLeftEdge(): Int {
+  val pixels = onRoot().captureToImage().toPixelMap()
+  return (0 until WIDTH).firstOrNull { pixels[it, HEIGHT / 2].toArgb() == RED } ?: -1
+}
+
+/** The x of the block's left edge, which is the tween made visible. */
+private fun ImageComposeScene.blockLeftEdge(nanos: Long): Int {
+  val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+  check(render(nanos).readPixels(bitmap))
+  return (0 until WIDTH).firstOrNull { bitmap.getColor(it, HEIGHT / 2) == RED } ?: -1
+}
+
+private fun translationDocument(): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val operations = mutableListOf<RcOperation>()
+  operations += RcFloatConstant(OFFSET_ID, RcFloatWord.literal(0f))
+  operations += RcNamedVariable(OFFSET_ID, RcNamedVariable.FLOAT_TYPE, "USER:offset")
+  operations += RcRootLayout(1)
+  operations += RcLayoutContent(2)
+  operations += RcCanvasLayout(5, 50)
+  operations += RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat()))
+  operations += RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat()))
+  operations +=
+    RcGraphicsLayerModifier(
+      listOf(
+        RcGraphicsLayerAttribute.FloatValue(
+          RcGraphicsLayerModifier.TRANSLATION_X,
+          RcFloatWord(0x7fc00000 or OFFSET_ID),
         ),
-      )
-    operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
-    operations += RcPaintData(listOf(4, RED))
-    operations +=
-      RcDraw4(
-        RcOpcodes.DRAW_RECT,
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(0f),
-        RcFloatWord.literal(10f),
-        RcFloatWord.literal(HEIGHT.toFloat()),
-      )
-    operations += end
-    operations += end
-    repeat(2) { operations += end }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      operations,
+      ),
     )
-  }
-
-  private companion object {
-    const val WIDTH = 60
-    const val HEIGHT = 20
-    const val OFFSET_ID = 21
-    const val RED = 0xffff0000.toInt()
-    const val TRAVEL = 40f
-    const val FRAME = 16_000_000L
-    /** Comfortably past the 300ms tween, so the last frame is the settled pose. */
-    const val STEPS = 30
-    const val HALF_TWEEN_MILLIS = 150L
-    const val SETTLE_MILLIS = 400L
-    /** Mid-flight, and reproducible because it counts frames rather than wall-clock time. */
-    const val EVIDENCE_FRAMES = 8
-  }
+  operations += RcNoArg(RcOpcodes.CANVAS_OPERATIONS)
+  operations += RcPaintData(listOf(4, RED))
+  operations +=
+    RcDraw4(
+      RcOpcodes.DRAW_RECT,
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(0f),
+      RcFloatWord.literal(10f),
+      RcFloatWord.literal(HEIGHT.toFloat()),
+    )
+  operations += end
+  operations += end
+  repeat(2) { operations += end }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    operations,
+  )
 }

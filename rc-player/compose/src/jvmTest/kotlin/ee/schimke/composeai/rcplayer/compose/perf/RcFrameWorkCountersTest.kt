@@ -1,18 +1,17 @@
 package ee.schimke.composeai.rcplayer.compose.perf
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.trace.RcFrameReason
 import ee.schimke.composeai.rcplayer.trace.RcFrameStats
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
  * The per-frame work counters of `docs/design/RC_IDLE_BENCHMARKS.md` §2.2, on virtual time: one
  * sample of each per drawn frame, holding exactly the work the fixture documents ask for.
  */
-class RcFrameWorkCountersTest {
-  @Test
-  fun eachFrameEmitsOneSampleOfEachCounter() {
+val RcFrameWorkCountersTest by testSuite {
+  test("each frame emits one sample of each counter") {
     val run = RcIdleHarness.run(RcIdleFixtures.secondsFace, durationMillis = 5_000)
 
     for (name in COUNTERS) {
@@ -20,8 +19,7 @@ class RcFrameWorkCountersTest {
     }
   }
 
-  @Test
-  fun aBarWalksItsTwoOperationsAndDrawsOnce() {
+  test("a bar walks its two operations and draws once") {
     val run = RcIdleHarness.run(RcIdleFixtures.secondsFace, durationMillis = 5_000)
 
     // A paint and a rect, every frame; the rect is the only draw command, with nothing evaluated.
@@ -31,8 +29,7 @@ class RcFrameWorkCountersTest {
     assertEquals(setOf(0L), run.counterValues(RcFrameStats.OFFSCREEN_ALLOCS).toSet())
   }
 
-  @Test
-  fun aLabelledFaceEvaluatesItsExpressionAndReusesItsTextLayout() {
+  test("a labelled face evaluates its expression and reuses its text layout") {
     val run = RcIdleHarness.run(RcIdleFixtures.labelledSecondsFace, durationMillis = 5_000)
     val measures = run.counterValues(RcFrameStats.TEXT_MEASURES)
     val misses = run.counterValues(RcFrameStats.TEXT_MEASURE_MISSES)
@@ -51,8 +48,7 @@ class RcFrameWorkCountersTest {
   }
 
   /** Two players in one scene each report their own work, never the other's or the sum. */
-  @Test
-  fun playersSharingASceneCountTheirOwnWork() {
+  test("players sharing a scene count their own work") {
     val run =
       RcIdleHarness.run(
         RcIdleFixtures.secondsFace,
@@ -66,8 +62,7 @@ class RcFrameWorkCountersTest {
     assertEquals(ops.count { it == 2L }, ops.count { it == 5L }, "ops per sample: $ops")
   }
 
-  @Test
-  fun aComplicationUpdateIsOneNamedValueWrite() {
+  test("a complication update is one named value write") {
     val name = RcIdleFixtures.COMPLICATION_NAME
     val run =
       RcIdleHarness.run(
@@ -81,18 +76,16 @@ class RcFrameWorkCountersTest {
 
     assertEquals(listOf(1L), writes.map { it.value }, run.summary())
   }
-
-  private companion object {
-    val COUNTERS =
-      listOf(
-        RcFrameStats.OPS_EXECUTED,
-        RcFrameStats.EXPRS_EVALUATED,
-        RcFrameStats.DRAW_COMMANDS,
-        RcFrameStats.TEXT_MEASURES,
-        RcFrameStats.TEXT_MEASURE_MISSES,
-        RcFrameStats.BITMAP_UPLOADS,
-        RcFrameStats.OFFSCREEN_ALLOCS,
-        RcFrameStats.NAMED_VALUE_WRITES,
-      )
-  }
 }
+
+private val COUNTERS =
+  listOf(
+    RcFrameStats.OPS_EXECUTED,
+    RcFrameStats.EXPRS_EVALUATED,
+    RcFrameStats.DRAW_COMMANDS,
+    RcFrameStats.TEXT_MEASURES,
+    RcFrameStats.TEXT_MEASURE_MISSES,
+    RcFrameStats.BITMAP_UPLOADS,
+    RcFrameStats.OFFSCREEN_ALLOCS,
+    RcFrameStats.NAMED_VALUE_WRITES,
+  )

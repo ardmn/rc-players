@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -13,13 +14,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
-class RcAnimationClockRenderTest {
-  @Test
-  fun aHostClockSetsTheAnimationTimeTheDocumentReads() {
+val RcAnimationClockRenderTest by testSuite {
+  test("a host clock sets the animation time the document reads") {
     // A bar as wide as `ANIMATION_TIME`, in seconds. Left to the frame clock the first frame reads
     // zero and nothing is drawn; a host clock that says 25 s draws a 25 px bar on that same first
     // frame, and moving the clock back redraws it shorter.
@@ -60,14 +59,12 @@ class RcAnimationClockRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun ImageComposeScene.pixels(): Bitmap {
-    val bitmap = Bitmap().apply { allocN32Pixels(40, 10) }
-    check(render().readPixels(bitmap))
-    return bitmap
-  }
+private const val NAN_REFERENCE = 0x7fc00000
 
-  private companion object {
-    const val NAN_REFERENCE = 0x7fc00000
-  }
+private fun ImageComposeScene.pixels(): Bitmap {
+  val bitmap = Bitmap().apply { allocN32Pixels(40, 10) }
+  check(render().readPixels(bitmap))
+  return bitmap
 }

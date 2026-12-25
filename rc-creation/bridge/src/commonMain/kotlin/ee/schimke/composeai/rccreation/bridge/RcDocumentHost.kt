@@ -19,6 +19,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -116,15 +117,20 @@ internal constructor(
     val flushes = Channel<CompletableDeferred<Unit>>(Channel.UNLIMITED)
     /** A stop scheduled since its last long-poll ended, cancelled by the next. */
     var lingering: Job? = null
-    val composing: Job = scope.launch {
-      try {
-        render(display, bridge, flushes) { bytes, captured -> publish(bytes, captured) }
-      } catch (cancelled: CancellationException) {
-        throw cancelled
-      } catch (error: Throwable) {
-        end(RcStreamMessage.END_ERROR)
+    /**
+     * Started once this is in [variants]: content that throws at once ends the document through
+     * that map, and a player of a composition it did not find there would wait for ever.
+     */
+    val composing: Job =
+      scope.launch(start = CoroutineStart.LAZY) {
+        try {
+          render(display, bridge, flushes) { bytes, captured -> publish(bytes, captured) }
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (error: Throwable) {
+          end(RcStreamMessage.END_ERROR)
+        }
       }
-    }
 
     init {
       // A composition that stopped renders nothing more: whoever waits on it waits no longer.
@@ -151,7 +157,9 @@ internal constructor(
   private val idle = LinkedHashMap<RcStreamMessage.Display, RcStreamSource>()
 
   init {
-    variants[null] = Variant(null, resumed.firstOrNull()?.second ?: RcStreamSource(options, stream))
+    val own = Variant(null, resumed.firstOrNull()?.second ?: RcStreamSource(options, stream))
+    variants[null] = own
+    own.composing.start()
     for ((display, source) in resumed.drop(1)) if (display != null) keepIdle(display, source)
   }
 
@@ -357,7 +365,10 @@ internal constructor(
     }
     if (closed != null || display == null || variants.size - 1 >= maxDisplays) return current
     val source = idle.remove(display) ?: RcStreamSource(options, stream)
-    return Variant(display, source).also { variants[display] = it }
+    return Variant(display, source).also {
+      variants[display] = it
+      it.composing.start()
+    }
   }
 
   private fun stop(variant: Variant) {

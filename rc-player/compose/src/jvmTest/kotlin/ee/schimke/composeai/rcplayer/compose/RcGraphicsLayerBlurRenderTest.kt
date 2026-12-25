@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.mutableStateMapOf
@@ -6,6 +8,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -26,7 +29,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
@@ -39,11 +41,8 @@ import org.jetbrains.skia.Bitmap
  * `BLUR_TILE_MODE`, and every layer's shape as an int `SHAPE`. The player used to refuse all of
  * them.
  */
-@OptIn(ExperimentalComposeUiApi::class)
-class RcGraphicsLayerBlurRenderTest {
-
-  @Test
-  fun aBlurredLayerSpreadsItsEdge() {
+val RcGraphicsLayerBlurRenderTest by testSuite {
+  test("a blurred layer spreads its edge") {
     val document = document(blur = true)
     assertEquals(emptyList(), document.composeSupportReport().issues)
     val blurred = render(document) { edgeRedness(0L) }
@@ -56,8 +55,7 @@ class RcGraphicsLayerBlurRenderTest {
    * AndroidX eases every graphics-layer float, so a blur bound to a variable a host moves grows
    * over the tween instead of jumping, and the player keeps drawing frames until it lands.
    */
-  @Test
-  fun aBlurBoundToAVariableEasesToItsNewRadius() {
+  test("a blur bound to a variable eases to its new radius") {
     val namedValues = mutableStateMapOf<String, RcNamedValue>()
     val document = document(blur = true, radius = RcFloatWord(0x7fc00000 or BLUR_ID))
     render(document, namedValues) {
@@ -74,90 +72,94 @@ class RcGraphicsLayerBlurRenderTest {
       )
     }
   }
+}
 
-  private fun <T> render(
-    document: RcDocument,
-    namedValues: SnapshotStateMap<String, RcNamedValue> = mutableStateMapOf(),
-    block: ImageComposeScene.() -> T,
-  ): T {
-    val scene =
-      ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
-        RcComposePlayer(document, namedValues = namedValues)
-      }
-    try {
-      return scene.block()
-    } finally {
-      scene.close()
+@OptIn(ExperimentalComposeUiApi::class) private const val WIDTH = 60
+
+@OptIn(ExperimentalComposeUiApi::class) private const val HEIGHT = 20
+
+@OptIn(ExperimentalComposeUiApi::class) private const val BAR = 20
+
+@OptIn(ExperimentalComposeUiApi::class) private const val RED = 0xffff0000.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class) private const val BLUR_ID = 21
+
+@OptIn(ExperimentalComposeUiApi::class) private const val FRAME = 16_000_000L
+
+/** Comfortably past the 300ms tween. */
+private const val STEPS = 30
+
+private fun <T> render(
+  document: RcDocument,
+  namedValues: SnapshotStateMap<String, RcNamedValue> = mutableStateMapOf(),
+  block: ImageComposeScene.() -> T,
+): T {
+  val scene =
+    ImageComposeScene(width = WIDTH, height = HEIGHT, density = Density(1f)) {
+      RcComposePlayer(document, namedValues = namedValues)
     }
+  try {
+    return scene.block()
+  } finally {
+    scene.close()
   }
+}
 
-  /** The coverage (alpha) just right of the bar's edge, summed down the column. */
-  private fun ImageComposeScene.edgeRedness(nanos: Long): Int {
-    val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
-    check(render(nanos).readPixels(bitmap))
-    return (0 until HEIGHT).sumOf { y -> (bitmap.getColor(BAR + 2, y) ushr 24) and 0xff }
-  }
+/** The coverage (alpha) just right of the bar's edge, summed down the column. */
+private fun ImageComposeScene.edgeRedness(nanos: Long): Int {
+  val bitmap = Bitmap().apply { allocN32Pixels(WIDTH, HEIGHT) }
+  check(render(nanos).readPixels(bitmap))
+  return (0 until HEIGHT).sumOf { y -> (bitmap.getColor(BAR + 2, y) ushr 24) and 0xff }
+}
 
-  private fun document(
-    blur: Boolean,
-    radius: RcFloatWord = RcFloatWord.literal(4f),
-  ): RcDocument {
-    val end = RcNoArg(RcOpcodes.CONTAINER_END)
-    val layer = buildList {
+private fun document(
+  blur: Boolean,
+  radius: RcFloatWord = RcFloatWord.literal(4f),
+): RcDocument {
+  val end = RcNoArg(RcOpcodes.CONTAINER_END)
+  val layer = buildList {
+    add(
+      RcGraphicsLayerAttribute.IntValue(
+        RcGraphicsLayerModifier.SHAPE,
+        RcGraphicsLayerModifier.SHAPE_RECT,
+      ),
+    )
+    if (blur) {
+      add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_X, radius))
+      add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_Y, radius))
       add(
         RcGraphicsLayerAttribute.IntValue(
-          RcGraphicsLayerModifier.SHAPE,
-          RcGraphicsLayerModifier.SHAPE_RECT,
+          RcGraphicsLayerModifier.BLUR_TILE_MODE,
+          RcGraphicsLayerModifier.TILE_MODE_DECAL,
         ),
       )
-      if (blur) {
-        add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_X, radius))
-        add(RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.BLUR_RADIUS_Y, radius))
-        add(
-          RcGraphicsLayerAttribute.IntValue(
-            RcGraphicsLayerModifier.BLUR_TILE_MODE,
-            RcGraphicsLayerModifier.TILE_MODE_DECAL,
-          ),
-        )
-      }
     }
-    val operations =
-      buildList<RcOperation> {
-        add(RcFloatConstant(BLUR_ID, RcFloatWord.literal(0f)))
-        add(RcNamedVariable(BLUR_ID, RcNamedVariable.FLOAT_TYPE, "USER:blur"))
-        add(RcRootLayout(1))
-        add(RcLayoutContent(2))
-        add(RcCanvasLayout(5, 50))
-        add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
-        add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
-        add(RcGraphicsLayerModifier(layer))
-        add(RcNoArg(RcOpcodes.CANVAS_OPERATIONS))
-        add(RcPaintData(listOf(4, RED)))
-        add(
-          RcDraw4(
-            RcOpcodes.DRAW_RECT,
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(0f),
-            RcFloatWord.literal(BAR.toFloat()),
-            RcFloatWord.literal(HEIGHT.toFloat()),
-          ),
-        )
-        repeat(4) { add(end) }
-      }
-    return RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
-      operations,
-    )
   }
-
-  private companion object {
-    const val WIDTH = 60
-    const val HEIGHT = 20
-    const val BAR = 20
-    const val RED = 0xffff0000.toInt()
-    const val BLUR_ID = 21
-    const val FRAME = 16_000_000L
-    /** Comfortably past the 300ms tween. */
-    const val STEPS = 30
-  }
+  val operations =
+    buildList<RcOperation> {
+      add(RcFloatConstant(BLUR_ID, RcFloatWord.literal(0f)))
+      add(RcNamedVariable(BLUR_ID, RcNamedVariable.FLOAT_TYPE, "USER:blur"))
+      add(RcRootLayout(1))
+      add(RcLayoutContent(2))
+      add(RcCanvasLayout(5, 50))
+      add(RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(WIDTH.toFloat())))
+      add(RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(HEIGHT.toFloat())))
+      add(RcGraphicsLayerModifier(layer))
+      add(RcNoArg(RcOpcodes.CANVAS_OPERATIONS))
+      add(RcPaintData(listOf(4, RED)))
+      add(
+        RcDraw4(
+          RcOpcodes.DRAW_RECT,
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(0f),
+          RcFloatWord.literal(BAR.toFloat()),
+          RcFloatWord.literal(HEIGHT.toFloat()),
+        ),
+      )
+      repeat(4) { add(end) }
+    }
+  return RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = WIDTH, legacyHeight = HEIGHT, modern = false),
+    operations,
+  )
 }

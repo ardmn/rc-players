@@ -8,14 +8,19 @@
 <body>
 <pre id="log"></pre>
 <script type="module">
-  // A small Mocha-shaped harness: kotlin.test hands its suites to `describe` and its cases to
-  // `it` when both exist. Each result lands in `window.rcTestResults`, and the run's end sets
-  // `window.rcTestsDone`, which scripts/wasm-smoke/three-d-webgl.mjs waits for.
+  // A small Mocha-shaped harness: TestBalloon and kotlin.test hand their suites to `describe` and
+  // their cases to `it` when both exist. Each result lands in `window.rcTestResults`, and the run's
+  // end sets `window.rcTestsDone`, which scripts/wasm-smoke/three-d-webgl.mjs waits for.
   const results = [];
   const suites = [];
   const pending = [];
   const log = (line) => { document.getElementById('log').textContent += line + '\n'; };
-  window.describe = (name, body) => { suites.push(name); try { body(); } finally { suites.pop(); } };
+  // Mocha's context, which TestBalloon turns the time limit off on. This page has none.
+  const context = { timeout() {} };
+  window.describe = (name, body) => {
+    suites.push(name);
+    try { body.call(context); } finally { suites.pop(); }
+  };
   window.xdescribe = () => {};
   window.it = (name, body) => {
     const full = [...suites, name].join(' > ');
@@ -38,7 +43,12 @@
     const { awaitSkiko } = await import('./skiko.mjs');
     await awaitSkiko;
     const tests = await import('./rc-players-rc-player-3d-test.mjs');
-    tests.startUnitTests();
+    // Loading the bundle starts TestBalloon, which registers its tests from a suspending `main`.
+    // Only a bundle with kotlin.test classes exports this.
+    tests.startUnitTests?.();
+    for (let waited = 0; pending.length === 0 && waited < 10_000; waited += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     for (const run of pending) await run();
   } catch (e) {
     results.push({ name: 'load', ok: false, error: String(e && (e.stack || e.message) || e) });

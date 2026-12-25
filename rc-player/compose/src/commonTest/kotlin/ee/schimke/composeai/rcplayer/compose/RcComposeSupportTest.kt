@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
@@ -76,16 +77,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeActi
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcComposeSupportTest {
-  @Test
-  fun customComponentsRequireADeclaredAndRegisteredHostRenderer() {
+val RcComposeSupportTest by testSuite {
+  test("custom components require a declared and registered host renderer") {
     val custom = RcCustomLayout(3, 30, 42, emptyList())
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val layout = listOf(RcRootLayout(1), RcLayoutContent(2), custom, end, end, end)
@@ -105,8 +104,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun aNaNPaddingEdgeIsNoInset() {
+  test("a NaN padding edge is no inset") {
     // Compose's `Dp.roundToPx` takes NaN to 0 px (Density.kt:55-57, `Math.round`).
     val finiteEdge = 10f
 
@@ -119,22 +117,19 @@ class RcComposeSupportTest {
     assertEquals(finiteEdge.toInt(), trailingNaN)
   }
 
-  @Test
-  fun omittedMatrixPivotUsesTheOrigin() {
+  test("omitted matrix pivot uses the origin") {
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, Float.NaN))
     assertEquals(Offset.Zero, rcMatrixPivot(Float.NaN, 12f))
     assertEquals(Offset(3f, 4f), rcMatrixPivot(3f, 4f))
   }
 
-  @Test
-  fun dpTypedOperationValuesFollowDocumentDensityBehavior() {
+  test("dp typed operation values follow document density behavior") {
     assertEquals(52f, rcDpTypedPixels(52f, 2f, RcHeader.DENSITY_BEHAVIOR_LEGACY))
     assertEquals(52f, rcDpTypedPixels(52f, 2f, RcHeader.DENSITY_BEHAVIOR_PIXELS))
     assertEquals(104f, rcDpTypedPixels(52f, 2f, RcHeader.DENSITY_BEHAVIOR_DP))
   }
 
-  @Test
-  fun literalTextFontSizesAreDpTypedButVariablesArePixels() {
+  test("literal text font sizes are dp typed but variables are pixels") {
     val literal = RcFloatWord.literal(14f)
     val variable = RcFloatWord(0x7f800000 or 42)
     assertEquals(14f, rcTextFontSizePixels(literal, 14f, 2f, RcHeader.DENSITY_BEHAVIOR_LEGACY))
@@ -143,15 +138,13 @@ class RcComposeSupportTest {
     assertEquals(30f, rcTextFontSizePixels(variable, 30f, 2f, RcHeader.DENSITY_BEHAVIOR_DP))
   }
 
-  @Test
-  fun dimensionConstraintsRetainTheirAndroidXLegacyException() {
+  test("dimension constraints retain their AndroidX legacy exception") {
     assertEquals(52f, rcDimensionConstraintDp(52f, 2f, RcHeader.DENSITY_BEHAVIOR_LEGACY))
     assertEquals(26f, rcDimensionConstraintDp(52f, 2f, RcHeader.DENSITY_BEHAVIOR_PIXELS))
     assertEquals(52f, rcDimensionConstraintDp(52f, 2f, RcHeader.DENSITY_BEHAVIOR_DP))
   }
 
-  @Test
-  fun boundedControlFlowIsSharedByWasmAndIosProfiles() {
+  test("bounded control flow is shared by wasm and iOS profiles") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
       RcDocument(
@@ -177,8 +170,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun malformedOrUnboundedControlFlowIsRejectedClearly() {
+  test("malformed or unbounded control flow is rejected clearly") {
     val document =
       RcDocument(
         header,
@@ -201,8 +193,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun diagnosticsArePortableAndRequireTheirTextDeclaration() {
+  test("diagnostics are portable and require their text declaration") {
     val valid =
       RcDocument(
         header,
@@ -229,8 +220,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun textIdsProducedByRuntimeTextOperationsCountAsDeclared() {
+  test("text ids produced by runtime text operations count as declared") {
     val document =
       RcDocument(
         header,
@@ -261,8 +251,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun dataMapLookupDeclaresTextOnlyForMapsThatCanYieldAString() {
+  test("data map lookup declares text only for maps that can yield a string") {
     fun document(entryType: Int) =
       RcDocument(
         header,
@@ -295,16 +284,14 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun portableAnimationSpecsAreSharedByWasmAndIosProfiles() {
+  test("portable animation specs are shared by wasm and iOS profiles") {
     val document = RcDocument(header, listOf(animationSpec()))
 
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_WASM_ALPHA18).fullyRenderable)
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun particleExitVariantsAreRejectedClearlyOnBothCmpProfiles() {
+  test("particle exit variants are rejected clearly on both cmp profiles") {
     val document =
       RcDocument(header, listOf(animationSpec().copy(exitAnimation = RcLayoutAnimation.Particle)))
 
@@ -314,8 +301,7 @@ class RcComposeSupportTest {
     assertEquals(wasm.issues, ios.issues)
   }
 
-  @Test
-  fun impulseContainersAreSharedByWasmAndIosProfiles() {
+  test("impulse containers are shared by wasm and iOS profiles") {
     val end = RcNoArg(RcOpcodes.CONTAINER_END)
     val document =
       RcDocument(
@@ -332,8 +318,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun timeSchedulingIsSharedByWasmAndIosProfiles() {
+  test("time scheduling is shared by wasm and iOS profiles") {
     val document =
       RcDocument(
         header,
@@ -347,8 +332,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun hapticFeedbackIsAnActionInBothCmpProfiles() {
+  test("haptic feedback is an action in both cmp profiles") {
     val document =
       RcDocument(
         header,
@@ -363,8 +347,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun marqueeIsSharedByWasmAndIosProfiles() {
+  test("marquee is shared by wasm and iOS profiles") {
     val document =
       RcDocument(
         header,
@@ -384,15 +367,13 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun rejectsInvalidMarqueeTimelineBeforeRendering() {
+  test("rejects invalid marquee timeline before rendering") {
     val issues = marqueeIssues(repeatDelayMillis = Float.NaN, velocity = 0f)
 
     assertEquals(listOf("repeat delay must be finite"), issues)
   }
 
-  @Test
-  fun acceptsAnyMarqueeVelocity() {
+  test("accepts any marquee velocity") {
     val velocities = listOf(-1f, 0f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
 
     val issues = velocities.flatMap { marqueeIssues(repeatDelayMillis = 0f, velocity = it) }
@@ -400,26 +381,7 @@ class RcComposeSupportTest {
     assertEquals(emptyList(), issues)
   }
 
-  private fun marqueeIssues(repeatDelayMillis: Float, velocity: Float): List<String> =
-    RcDocument(
-        header,
-        listOf(
-          RcMarqueeModifier(
-            iterations = 1,
-            animationMode = 0,
-            repeatDelayMillis = RcFloatWord.literal(repeatDelayMillis),
-            initialDelayMillis = RcFloatWord.literal(0f),
-            spacing = RcFloatWord.literal(0f),
-            velocity = RcFloatWord.literal(velocity),
-          ),
-        ),
-      )
-      .composeSupportReport()
-      .issues
-      .map { it.detail }
-
-  @Test
-  fun actionSupportRejectsMissingNamesMetadataAndExpressionsPrecisely() {
+  test("action support rejects missing names metadata and expressions precisely") {
     val issues =
       RcDocument(
           header,
@@ -445,8 +407,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun mapsEveryAndroidXAccessibilityRoleToCompose() {
+  test("maps every AndroidX accessibility role to compose") {
     assertEquals(
       listOf(
         Role.Button,
@@ -464,8 +425,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun accessibilitySupportValidatesTextAndActionBoundaries() {
+  test("accessibility support validates text and action boundaries") {
     val semantics =
       RcAccessibilitySemantics(
         contentDescriptionId = 10,
@@ -515,8 +475,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun rejectsUnsupportedLayoutComputeVariantsPrecisely() {
+  test("rejects unsupported layout compute variants precisely") {
     val document =
       RcDocument(
         header,
@@ -546,8 +505,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun alignByUsesAndroidXMaximumAnchorForEveryRowChild() {
+  test("align by uses AndroidX maximum anchor for every row child") {
     assertContentEquals(
       intArrayOf(20, 0, 30),
       alignByCrossPositions(100, 40, 4, listOf(10f, 30f, 0f)),
@@ -558,10 +516,7 @@ class RcComposeSupportTest {
     )
   }
 
-  private val header = RcHeader(RcVersion(0, 1, 0), modern = false)
-
-  @Test
-  fun reportsPaintSubcommandsThatTheRendererCannotHonor() {
+  test("reports paint subcommands that the renderer cannot honor") {
     // 99 is no paint subcommand AndroidX writes, so the renderer has nothing to honor.
     val document = RcDocument(header, listOf(RcPaintData(listOf(99))))
 
@@ -571,8 +526,7 @@ class RcComposeSupportTest {
     assertEquals("paint command 99 is not implemented", support.issues.single().detail)
   }
 
-  @Test
-  fun pathEffectsAreRenderableWhenDashedOrCleared() {
+  test("path effects are renderable when dashed or cleared") {
     val pathEffect = 25
     // PaintPathEffects.dash(0f, 10f, 5f), then setPathEffect(null).
     val dash = listOf(pathEffect or (5 shl 16), 1, 0f.toBits(), 2, 10f.toBits(), 5f.toBits())
@@ -581,8 +535,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun aPathEffectThePlayerDoesNotDrawIsSkippable() {
+  test("a path effect the player does not draw is skippable") {
     val pathEffect = 25
     // PaintPathEffects.discrete(4f, 2f): drawn solid, so the document still plays.
     val document =
@@ -598,8 +551,7 @@ class RcComposeSupportTest {
     assertEquals("path effect type 2 is not implemented", report.issues.single().detail)
   }
 
-  @Test
-  fun aMalformedDashIsSkippableAndATruncatedOneBlocks() {
+  test("a malformed dash is skippable and a truncated one blocks") {
     val pathEffect = 25
     // Three intervals: Skia takes an even count, so the stroke draws solid.
     val odd =
@@ -618,8 +570,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun strokeMiterConsumesExactlyOneOperandWord() {
+  test("stroke miter consumes exactly one operand word") {
     val strokeMiter = 6
     val color = 4
     val valid =
@@ -636,8 +587,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun acceptsTheSamplingHintsThatCarryNoOperandWord() {
+  test("accepts the sampling hints that carry no operand word") {
     // IMAGE_FILTER_QUALITY, ANTI_ALIAS and FILTER_BITMAP pack their value in the command's high
     // bits. Compose owns anti-aliasing and bitmap filtering, so the renderer consumes and ignores
     // them; rejecting one used to reject the paint bundle it sat in, texture and all.
@@ -650,8 +600,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsShaderResetAndRejectsExternalShaderIds() {
+  test("accepts shader reset and rejects external shader ids") {
     assertTrue(
       RcDocument(header, listOf(RcPaintData(listOf(9, 0)))).composeSupportReport().fullyRenderable,
     )
@@ -660,8 +609,7 @@ class RcComposeSupportTest {
     assertEquals("shader id 42 is not declared", issue.detail)
   }
 
-  @Test
-  fun acceptsClearColorFilterAndSupportedFontAxes() {
+  test("accepts clear color filter and supported font axes") {
     val fontAxes = 23 or (3 shl 16)
     val document =
       RcDocument(
@@ -685,8 +633,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsLayoutTextFontAxesAndStillRejectsMalformedPairs() {
+  test("accepts layout text font axes and still rejects malformed pairs") {
     // The renderer instances the host's face at these axes (see `fontVariationSettings`), so a
     // document carrying them must load — this gate rejecting them is what kept the catalog's
     // variable-font specimens off the browser lane entirely.
@@ -722,8 +669,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun rejectsMalformedOrUnsupportedFontAxes() {
+  test("rejects malformed or unsupported font axes") {
     val invalidCount =
       RcDocument(header, listOf(RcPaintData(listOf(23 or (9 shl 16)))))
         .composeSupportReport()
@@ -765,8 +711,7 @@ class RcComposeSupportTest {
     assertEquals("font axis tag \"width\" is not a four-character OpenType tag", malformed.detail)
   }
 
-  @Test
-  fun acceptsInlineGradientsAndColorFilters() {
+  test("accepts inline gradients and color filters") {
     val document =
       RcDocument(
         header,
@@ -799,8 +744,7 @@ class RcComposeSupportTest {
    * AndroidX writes and plays up to 255 colours (the descriptor's low byte); only the first 16 can
    * be colour ids. A smooth multi-stop fade samples more than 16.
    */
-  @Test
-  fun acceptsGradientsUpToTheWireLimitOfColors() {
+  test("accepts gradients up to the wire limit of colors") {
     fun gradient(colors: Int) =
       RcDocument(
         header,
@@ -819,8 +763,7 @@ class RcComposeSupportTest {
     assertTrue(gradient(MAX_GRADIENT_COLORS).composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun aGradientColourPastTheIdMaskIsNeverAnId() {
+  test("a gradient colour past the id mask is never an id") {
     // Bit 0 marks the first colour as an id; colour 32 must not read it back through a wrapped
     // shift.
     assertTrue(isGradientColorId(1, 0))
@@ -828,8 +771,7 @@ class RcComposeSupportTest {
     assertFalse(isGradientColorId(0xffff, GRADIENT_COLOR_ID_SLOTS))
   }
 
-  @Test
-  fun rejectsMalformedGradientStops() {
+  test("rejects malformed gradient stops") {
     val issue =
       RcDocument(
           header,
@@ -847,8 +789,7 @@ class RcComposeSupportTest {
    * Compose's default `RectangleShape`, so almost every layer it emits carries one. Refusing it
    * refused every such document, a mirrored page indicator among them.
    */
-  @Test
-  fun aLayerWithTheWritersShapeAndBlurAttributesIsRenderable() {
+  test("a layer with the writers shape and blur attributes is renderable") {
     val document =
       RcDocument(
         header,
@@ -895,8 +836,7 @@ class RcComposeSupportTest {
   }
 
   /** An attribute written as the wrong kind is not guessed at. */
-  @Test
-  fun aLayerAttributeOfTheWrongKindIsStillRefused() {
+  test("a layer attribute of the wrong kind is still refused") {
     val attribute =
       RcGraphicsLayerAttribute.FloatValue(RcGraphicsLayerModifier.SHAPE, RcFloatWord.literal(1f))
     val issue =
@@ -910,8 +850,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun wasmProfileAcceptsGraphicsLayers() {
+  test("wasm profile accepts graphics layers") {
     val document =
       RcDocument(
         header,
@@ -931,8 +870,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18).fullyRenderable)
   }
 
-  @Test
-  fun acceptsImplementedExtendedCoreTextFields() {
+  test("accepts implemented extended core text fields") {
     val document =
       RcDocument(
         header,
@@ -956,8 +894,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun rejectsInterCharacterJustificationThatComposeCannotRepresent() {
+  test("rejects inter character justification that compose cannot represent") {
     val document =
       RcDocument(
         header,
@@ -974,8 +911,7 @@ class RcComposeSupportTest {
     assertEquals("justification mode 2 is not implemented", issue.detail)
   }
 
-  @Test
-  fun acceptsAllAndroidXEllipsisPlacements() {
+  test("accepts all AndroidX ellipsis placements") {
     listOf(
         RcTextLayout.OVERFLOW_ELLIPSIS,
         RcTextLayout.OVERFLOW_START_ELLIPSIS,
@@ -1008,8 +944,7 @@ class RcComposeSupportTest {
       }
   }
 
-  @Test
-  fun acceptsAFontDataIdAsTheFamilyWithNoNameDeclared() {
+  test("accepts a font data id as the family with no name declared") {
     // AndroidX's creation API names an embedded font by the `FontData` id itself, with no text.
     val style =
       RcTextStyle(listOf(RcTextStyleProperty.IntValue(1, 100), RcTextStyleProperty.IntValue(8, 42)))
@@ -1020,8 +955,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun canvasTextMayNameAnEmbeddedFont() {
+  test("canvas text may name an embedded font") {
     val font = RcFontData(42, 0, byteArrayOf(1))
     // `RcPaint.setTypeface(fontDataId)`: the font-data bit (1024) set on the TYPEFACE style.
     val byFontData = RcPaintData(listOf(16 or ((400 or 1024) shl 16), 42))
@@ -1039,8 +973,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun acceptsEmbeddedFontReferencesAndRejectsMissingOnes() {
+  test("accepts embedded font references and rejects missing ones") {
     fun document(fonts: List<RcFontData>, family: String? = "BrandFace") =
       RcDocument(
         header,
@@ -1097,15 +1030,13 @@ class RcComposeSupportTest {
    * AndroidX lays out only a `RootLayoutComponent`; a component outside one is never measured and
    * paints at zero size, so the document plays with no layout tree (`text_style_and_layout_text`).
    */
-  @Test
-  fun acceptsLayoutComponentsOutsideARoot() {
+  test("accepts layout components outside a root") {
     val document = RcDocument(header, listOf(RcCanvasContent(3), RcNoArg(RcOpcodes.CONTAINER_END)))
 
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsCanvasContentWithinCanvasLayout() {
+  test("accepts canvas content within canvas layout") {
     val operations =
       listOf(
         RcRootLayout(1),
@@ -1118,8 +1049,7 @@ class RcComposeSupportTest {
     assertTrue(RcDocument(header, operations).composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsDrawContentOnlyWhenAttachedToAComponentCanvasBlock() {
+  test("accepts draw content only when attached to a component canvas block") {
     val valid =
       listOf(
         RcRootLayout(1),
@@ -1144,8 +1074,7 @@ class RcComposeSupportTest {
     assertEquals("DrawContent", issue.operation)
   }
 
-  @Test
-  fun acceptsTheImplementedBaselinePaintDelta() {
+  test("accepts the implemented baseline paint delta") {
     val colorCommand = 4
     val strokeStyleCommand = 8 or (1 shl 16)
     val document =
@@ -1157,8 +1086,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsRootContentCanvasLayoutWithImplementedDimensions() {
+  test("accepts root content canvas layout with implemented dimensions") {
     val document =
       RcDocument(
         header,
@@ -1178,8 +1106,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsWeightDimensionsAndTextDataInsideClickActions() {
+  test("accepts weight dimensions and text data inside click actions") {
     val document =
       RcDocument(
         header,
@@ -1200,8 +1127,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport().fullyRenderable)
   }
 
-  @Test
-  fun acceptsWrapDimensionsAndStillRejectsIntrinsicOnes() {
+  test("accepts wrap dimensions and still rejects intrinsic ones") {
     // WRAP needs no modifier: sizing to the content is what Compose does when nothing says
     // otherwise, which is also how AndroidX's embedded player implements it. Reporting it as
     // unimplemented refused every `RemoteButton` — they wrap their label row
@@ -1228,8 +1154,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun acceptsATextColourPublishedByAnExpressionOrATheme() {
+  test("accepts a text colour published by an expression or a theme") {
     // A colour id is declared by whatever *publishes* it, not only by a literal. The player writes
     // all three into one colour store, so a style reading a computed id resolves like any other;
     // counting only `ColorConstant` refused documents it renders (compose-ai-tools#4166).
@@ -1272,8 +1197,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun mapsEveryAndroidxBoxAlignment() {
+  test("maps every AndroidX box alignment") {
     val expected =
       mapOf(
         (1 to 4) to Alignment.TopStart,
@@ -1292,8 +1216,7 @@ class RcComposeSupportTest {
     }
   }
 
-  @Test
-  fun placesOutOfTableBoxPositionsAtStartAndTopLikeAndroidx() {
+  test("places out of table box positions at start and top like AndroidX") {
     // AndroidX `BoxLayout.internalLayoutMeasure`: horizontal is a 1..3 switch and vertical a 2..5
     // one, both defaulting to offset 0. So 0 ("unset"), END (3) on the vertical axis, TOP (4) on
     // the horizontal one and anything else land at start/top rather than refusing the document.
@@ -1307,8 +1230,7 @@ class RcComposeSupportTest {
     assertEquals(Alignment.TopEnd, boxAlignment(3, 0))
   }
 
-  @Test
-  fun placesOutOfTableRowAndColumnCrossPositionsAtStartAndTopLikeAndroidx() {
+  test("places out of table row and column cross positions at start and top like AndroidX") {
     listOf(0, 1, 3, 6, 7, 8, -1, 99).forEach {
       assertEquals(Alignment.Top, rowAlignment(it), "row vertical $it")
     }
@@ -1326,8 +1248,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun placesOutOfTableRowAndColumnMainPositionsAtStartLikeAndroidx() {
+  test("places out of table row and column main positions at start like AndroidX") {
     // RowLayout's main axis handles 1/2/3/6/7/8 and ColumnLayout's 2/4/5/6/7/8; TOP/BOTTOM on a
     // row and START/END on a column fall to the default, which is the origin.
     listOf(0, 4, 5, 9, -1).forEach { assertEquals(1, androidXRowMainPosition(it), "row main $it") }
@@ -1342,8 +1263,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun reportsNoIssueForOutOfTableLayoutPositions() {
+  test("reports no issue for out of table layout positions") {
     val zero = RcFloatWord.literal(0f)
     val report =
       RcDocument(
@@ -1369,8 +1289,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun matchesAndroidxLinearPositioningIncludingAdditiveSpacing() {
+  test("matches AndroidX linear positioning including additive spacing") {
     val sizes = intArrayOf(10, 20)
 
     assertContentEquals(intArrayOf(0, 15), arrangeLinear(100, sizes, 1, 5, false))
@@ -1382,8 +1301,7 @@ class RcComposeSupportTest {
     assertContentEquals(intArrayOf(90, 65), arrangeLinear(100, sizes, 1, 5, true))
   }
 
-  @Test
-  fun acceptsBuiltInAndNamedTypefacesAndRejectsUnmappedAndroidFontIds() {
+  test("accepts built in and named typefaces and rejects unmapped android font ids") {
     val typeface = 16 or (600 shl 16)
 
     assertTrue(
@@ -1433,8 +1351,7 @@ class RcComposeSupportTest {
     )
   }
 
-  @Test
-  fun rejectsUnknownTextAttributeModeBeforeRendering() {
+  test("rejects unknown text attribute mode before rendering") {
     val issue =
       RcDocument(header, listOf(RcTextAttribute(3, 4, 99))).composeSupportReport().issues.single()
 
@@ -1442,8 +1359,7 @@ class RcComposeSupportTest {
     assertEquals("type 99 is not implemented", issue.detail)
   }
 
-  @Test
-  fun textLengthSelectorBelongsToTextAttributeOnly() {
+  test("text length selector belongs to text attribute only") {
     assertTrue(
       RcDocument(header, listOf(RcTextAttribute(3, 4, 6))).composeSupportReport().fullyRenderable,
     )
@@ -1455,8 +1371,7 @@ class RcComposeSupportTest {
     assertEquals("type 6 is not implemented", issue.detail)
   }
 
-  @Test
-  fun rejectsBitmapSourcesThatNeedAnUnconfiguredHost() {
+  test("rejects bitmap sources that need an unconfigured host") {
     val document =
       RcDocument(header, listOf(RcBitmapData(1, 1, 1, RcBitmapData.TYPE_PNG, 1, byteArrayOf(1))))
     val issue = document.composeSupportReport().issues.single()
@@ -1465,8 +1380,7 @@ class RcComposeSupportTest {
     assertTrue(document.composeSupportReport(allowExternalImagePlaceholders = true).fullyRenderable)
   }
 
-  @Test
-  fun rejectsTruncatedRawBitmapBeforeRendering() {
+  test("rejects truncated raw bitmap before rendering") {
     val issue =
       RcDocument(header, listOf(RcBitmapData(1, 2, 2, RcBitmapData.TYPE_RAW8888, 0, ByteArray(15))))
         .composeSupportReport()
@@ -1476,8 +1390,7 @@ class RcComposeSupportTest {
     assertEquals("raw RGBA payload is truncated", issue.detail)
   }
 
-  @Test
-  fun rejectsUnknownImageAttributeMode() {
+  test("rejects unknown image attribute mode") {
     val issue =
       RcDocument(header, listOf(RcImageAttribute(2, 1, 7, emptyList())))
         .composeSupportReport()
@@ -1487,16 +1400,14 @@ class RcComposeSupportTest {
     assertEquals("type 7 is not implemented", issue.detail)
   }
 
-  @Test
-  fun rejectsUnknownColorAttributeMode() {
+  test("rejects unknown color attribute mode") {
     val issue =
       RcDocument(header, listOf(RcColorAttribute(2, 1, 9))).composeSupportReport().issues.single()
 
     assertEquals("type 9 is not implemented", issue.detail)
   }
 
-  @Test
-  fun rejectsUnknownColorExpressionMode() {
+  test("rejects unknown color expression mode") {
     val issue =
       RcDocument(header, listOf(RcColorExpression(2, 9, 0, 0, 0)))
         .composeSupportReport()
@@ -1506,8 +1417,7 @@ class RcComposeSupportTest {
     assertEquals("mode 9 is not implemented", issue.detail)
   }
 
-  @Test
-  fun rejectsIntegerVariablesThatRequireCallArguments() {
+  test("rejects integer variables that require call arguments") {
     val issue =
       RcDocument(header, listOf(RcIntegerExpression(2, 1, listOf(RcIntegerExpression.VAR1))))
         .composeSupportReport()
@@ -1518,8 +1428,7 @@ class RcComposeSupportTest {
     assertEquals("variable token 24 has no standalone arguments", issue.detail)
   }
 
-  @Test
-  fun rejectsMalformedIntegerExpressionStacks() {
+  test("rejects malformed integer expression stacks") {
     val issue =
       RcDocument(header, listOf(RcIntegerExpression(2, 1, listOf(RcIntegerExpression.ADD))))
         .composeSupportReport()
@@ -1529,8 +1438,7 @@ class RcComposeSupportTest {
     assertEquals("stack underflow at value 0", issue.detail)
   }
 
-  @Test
-  fun rejectsMissingAndOverAppliedFloatFunctions() {
+  test("rejects missing and over applied float functions") {
     val missing =
       RcDocument(header, listOf(RcFloatFunctionCall(40, emptyList())))
         .composeSupportReport()
@@ -1553,8 +1461,7 @@ class RcComposeSupportTest {
     assertEquals("2 arguments exceed 1 parameters", overApplied.detail)
   }
 
-  @Test
-  fun lenientModePlaysAnOperationOnlyTheProfileExcludes() {
+  test("lenient mode plays an operation only the profile excludes") {
     // The wear-m3-catalog#321 shape, reduced: an operation the player decodes and the shared
     // renderer draws, sitting outside the profile the backend advertises. Strict mode refuses the
     // whole document over it; lenient mode plays it.
@@ -1595,8 +1502,7 @@ class RcComposeSupportTest {
     assertFailsWith<IllegalArgumentException> { report.requireRenderable(lenient = false) }
   }
 
-  @Test
-  fun lenientModeStillRefusesWhatWouldThrowMidDraw() {
+  test("lenient mode still refuses what would throw mid draw") {
     // 99 is no paint subcommand: `applyPaint` has a branch for the paint bundle and errors inside
     // it, so this one takes the composition down rather than leaving a hole. No mode can play it.
     val document = RcDocument(header, listOf(RcPaintData(listOf(99))))
@@ -1613,8 +1519,7 @@ class RcComposeSupportTest {
     assertFailsWith<IllegalArgumentException> { report.requireRenderable(lenient = true) }
   }
 
-  @Test
-  fun lenientModeChangesNothingForADocumentThatWasAlreadyRenderable() {
+  test("lenient mode changes nothing for a document that was already renderable") {
     val document = RcDocument(header, listOf(animationSpec()))
 
     val report = document.composeSupportReport(RcOperationProfiles.CMP_IOS_ALPHA18)
@@ -1624,15 +1529,35 @@ class RcComposeSupportTest {
     report.requireRenderable(lenient = true)
     report.requireRenderable(lenient = false)
   }
-
-  private fun animationSpec() =
-    RcAnimationSpec(
-      animationId = 1,
-      motionDurationMillis = RcFloatWord.literal(300f),
-      motionEasingType = 1,
-      visibilityDurationMillis = RcFloatWord.literal(300f),
-      visibilityEasingType = 1,
-      enterAnimation = RcLayoutAnimation.FadeIn,
-      exitAnimation = RcLayoutAnimation.FadeOut,
-    )
 }
+
+private fun marqueeIssues(repeatDelayMillis: Float, velocity: Float): List<String> =
+  RcDocument(
+      header,
+      listOf(
+        RcMarqueeModifier(
+          iterations = 1,
+          animationMode = 0,
+          repeatDelayMillis = RcFloatWord.literal(repeatDelayMillis),
+          initialDelayMillis = RcFloatWord.literal(0f),
+          spacing = RcFloatWord.literal(0f),
+          velocity = RcFloatWord.literal(velocity),
+        ),
+      ),
+    )
+    .composeSupportReport()
+    .issues
+    .map { it.detail }
+
+private val header = RcHeader(RcVersion(0, 1, 0), modern = false)
+
+private fun animationSpec() =
+  RcAnimationSpec(
+    animationId = 1,
+    motionDurationMillis = RcFloatWord.literal(300f),
+    motionEasingType = 1,
+    visibilityDurationMillis = RcFloatWord.literal(300f),
+    visibilityEasingType = 1,
+    enterAnimation = RcLayoutAnimation.FadeIn,
+    exitAnimation = RcLayoutAnimation.FadeOut,
+  )

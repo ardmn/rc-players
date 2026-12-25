@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
@@ -31,7 +34,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
@@ -40,15 +42,13 @@ import org.jetbrains.skia.Bitmap
  * under the finger is recomposed on every pointer move when its document reads the touch position.
  * Neither may make the player redo work for components that are not changing.
  */
-class RcMovingHostStabilityTest {
-
+val RcMovingHostStabilityTest by testSuite {
   /**
    * `ROOT_Y` is measured from the document's root, as AndroidX measures it: the player 20 px down
    * its host still reads 0 for a component at its top, rather than 20, and a scroll does not change
    * it on every frame.
    */
-  @Test
-  fun aRootPositionIsMeasuredFromThePlayerNotTheWindow() {
+  test("a root position is measured from the player not the window") {
     val scene =
       ImageComposeScene(width = 80, height = 60, density = Density(1f)) {
         Column {
@@ -71,9 +71,7 @@ class RcMovingHostStabilityTest {
    * animation handed the same target, still wrote their transition state on every one of those
    * frames — for every component of every card on screen.
    */
-  @OptIn(ExperimentalComposeUiApi::class)
-  @Test
-  fun aMovedAndTouchedPlayerWritesNoTransitionState() {
+  test("a moved and touched player writes no transition state") {
     var top by mutableIntStateOf(0)
     val scene =
       ImageComposeScene(width = 80, height = 80, density = Density(1f)) {
@@ -120,8 +118,7 @@ class RcMovingHostStabilityTest {
    * their state and launched a coroutine for every component of every card, on the frame it
    * appeared.
    */
-  @Test
-  fun aFirstLayoutMakesNoBoundsAnimation() {
+  test("a first layout makes no bounds animation") {
     val animationWrites = AtomicInteger()
     val observer = Snapshot.registerGlobalWriteObserver {
       if (
@@ -143,79 +140,84 @@ class RcMovingHostStabilityTest {
       scene.close()
     }
   }
-
-  private fun org.jetbrains.skia.Image.greenPixels(): Int {
-    val image = this
-    val bitmap = Bitmap().apply { allocN32Pixels(image.width, image.height) }
-    check(image.readPixels(bitmap))
-    var count = 0
-    for (y in 0 until image.height) {
-      for (x in 0 until image.width) if (bitmap.getColor(x, y) == GREEN) count++
-    }
-    return count
-  }
-
-  /**
-   * A 40 x 30 box whose child is `ROOT_Y + 10` wide, in a document that also reads the touch
-   * position (so a pointer move recomposes it).
-   */
-  private fun document(): RcDocument =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 40, modern = false),
-      listOf(
-        RcRootLayout(1),
-        RcLayoutContent(2),
-        RcBoxLayout(3, -1, 1, 4),
-        RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(30f)),
-        RcLayoutContent(4),
-        RcComponentValue(RcComponentValue.ROOT_Y, componentId = 4, valueId = PARENT_ROOT_Y),
-        RcFloatExpression(
-          CHILD_WIDTH,
-          listOf(reference(PARENT_ROOT_Y), RcFloatWord.literal(10f), ADD),
-          animation = null,
-        ),
-        RcFloatExpression(
-          TOUCHED_X,
-          listOf(reference(TOUCH_X), RcFloatWord.literal(0f), ADD),
-          animation = null,
-        ),
-        RcBoxLayout(5, -1, 1, 4),
-        RcWidthModifier(RcDimensionType.EXACT, reference(CHILD_WIDTH)),
-        RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
-        RcBackgroundModifier(
-          flags = 0,
-          colorId = 0,
-          reserved1 = 0,
-          reserved2 = 0,
-          red = RcFloatWord.literal(0f),
-          green = RcFloatWord.literal(1f),
-          blue = RcFloatWord.literal(0f),
-          alpha = RcFloatWord.literal(1f),
-          shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
-        ),
-        RcLayoutContent(6),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-        RcNoArg(RcOpcodes.CONTAINER_END),
-      ),
-    )
-
-  private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)
-
-  private companion object {
-    const val GREEN = 0xff00ff00.toInt()
-    const val TOUCH_X = 13
-    const val PARENT_ROOT_Y = 42
-    const val CHILD_WIDTH = 43
-    const val TOUCHED_X = 44
-    /** AndroidX `AnimatedFloatExpression.ADD`: `OFFSET + 1` in an `0xff8`-prefixed NaN. */
-    val ADD = RcFloatWord(0xffb10001.toInt())
-    const val FRAME_NANOS = 16_666_667L
-    val TRANSITION_WRITERS =
-      listOf("AnimatedVisibility", "RcVisibilityTransition", "RcAnimateBoundsNode")
-  }
 }
+
+@OptIn(ExperimentalComposeUiApi::class) private const val GREEN = 0xff00ff00.toInt()
+
+@OptIn(ExperimentalComposeUiApi::class) private const val TOUCH_X = 13
+
+@OptIn(ExperimentalComposeUiApi::class) private const val PARENT_ROOT_Y = 42
+
+@OptIn(ExperimentalComposeUiApi::class) private const val CHILD_WIDTH = 43
+
+@OptIn(ExperimentalComposeUiApi::class) private const val TOUCHED_X = 44
+
+/** AndroidX `AnimatedFloatExpression.ADD`: `OFFSET + 1` in an `0xff8`-prefixed NaN. */
+private val ADD = RcFloatWord(0xffb10001.toInt())
+
+@OptIn(ExperimentalComposeUiApi::class) private const val FRAME_NANOS = 16_666_667L
+
+private val TRANSITION_WRITERS =
+  listOf("AnimatedVisibility", "RcVisibilityTransition", "RcAnimateBoundsNode")
+
+private fun org.jetbrains.skia.Image.greenPixels(): Int {
+  val image = this
+  val bitmap = Bitmap().apply { allocN32Pixels(image.width, image.height) }
+  check(image.readPixels(bitmap))
+  var count = 0
+  for (y in 0 until image.height) {
+    for (x in 0 until image.width) if (bitmap.getColor(x, y) == GREEN) count++
+  }
+  return count
+}
+
+/**
+ * A 40 x 30 box whose child is `ROOT_Y + 10` wide, in a document that also reads the touch position
+ * (so a pointer move recomposes it).
+ */
+private fun document(): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0), legacyWidth = 80, legacyHeight = 40, modern = false),
+    listOf(
+      RcRootLayout(1),
+      RcLayoutContent(2),
+      RcBoxLayout(3, -1, 1, 4),
+      RcWidthModifier(RcDimensionType.EXACT, RcFloatWord.literal(40f)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(30f)),
+      RcLayoutContent(4),
+      RcComponentValue(RcComponentValue.ROOT_Y, componentId = 4, valueId = PARENT_ROOT_Y),
+      RcFloatExpression(
+        CHILD_WIDTH,
+        listOf(reference(PARENT_ROOT_Y), RcFloatWord.literal(10f), ADD),
+        animation = null,
+      ),
+      RcFloatExpression(
+        TOUCHED_X,
+        listOf(reference(TOUCH_X), RcFloatWord.literal(0f), ADD),
+        animation = null,
+      ),
+      RcBoxLayout(5, -1, 1, 4),
+      RcWidthModifier(RcDimensionType.EXACT, reference(CHILD_WIDTH)),
+      RcHeightModifier(RcDimensionType.EXACT, RcFloatWord.literal(20f)),
+      RcBackgroundModifier(
+        flags = 0,
+        colorId = 0,
+        reserved1 = 0,
+        reserved2 = 0,
+        red = RcFloatWord.literal(0f),
+        green = RcFloatWord.literal(1f),
+        blue = RcFloatWord.literal(0f),
+        alpha = RcFloatWord.literal(1f),
+        shapeType = RcBackgroundModifier.SHAPE_RECTANGLE,
+      ),
+      RcLayoutContent(6),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+      RcNoArg(RcOpcodes.CONTAINER_END),
+    ),
+  )
+
+private fun reference(id: Int) = RcFloatWord(0x7fc00000 or id)

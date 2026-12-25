@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -12,7 +13,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -23,20 +23,8 @@ import kotlin.test.assertTrue
  * [RcPlayerState.absorb]: a state takes a later version that changed only plain values (and layout,
  * which it holds nothing of) in place, keeping what the document's actions changed.
  */
-class RcPlayerStateAbsorbTest {
-  private fun seedOf(vararg operations: RcOperation) =
-    RcPlayerStateSeed(RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList()))
-
-  private val first =
-    arrayOf<RcOperation>(
-      RcIntegerConstant(50, 1),
-      RcFloatConstant(60, RcFloatWord.literal(2f)),
-      RcTextData(70, "Apples"),
-      RcColorConstant(80, 0xFF0000FF.toInt()),
-    )
-
-  @Test
-  fun aVersionThatAddsChangesAndRemovesValuesIsTakenInPlace() {
+val RcPlayerStateAbsorbTest by testSuite {
+  test("a version that adds changes and removes values is taken in place") {
     val state = RcPlayerState(seedOf(*first))
     val next =
       seedOf(
@@ -55,8 +43,7 @@ class RcPlayerStateAbsorbTest {
     assertNull(state.storedColor(80), "a value the version no longer declares is forgotten")
   }
 
-  @Test
-  fun whatAnActionSetIsKeptUnlessTheVersionChangedItsDeclaration() {
+  test("what an action set is kept unless the version changed its declaration") {
     val state = RcPlayerState(seedOf(*first, RcIntegerConstant(51, 5)))
     state.executeClick(
       RcClickActionBlock(
@@ -72,8 +59,7 @@ class RcPlayerStateAbsorbTest {
     assertEquals(8, state.integer(51), "the document changed it")
   }
 
-  @Test
-  fun anythingElseTheStateIndexesNeedsAStateOfItsOwn() {
+  test("anything else the state indexes needs a state of its own") {
     val expression = RcFloatExpression(90, listOf(RcFloatWord.literal(1f)), null)
     val state = RcPlayerState(seedOf(*first, expression))
     val changed = RcFloatExpression(90, listOf(RcFloatWord.literal(2f)), null)
@@ -82,8 +68,7 @@ class RcPlayerStateAbsorbTest {
     assertSame(state.document.operations.last(), expression, "nothing changed")
   }
 
-  @Test
-  fun aNamedVariablesValueIsTheHostsAndNeedsAStateOfItsOwn() {
+  test("a named variables value is the hosts and needs a state of its own") {
     val named = RcNamedVariable(70, RcNamedVariable.STRING_TYPE, "label")
     val seed = seedOf(*first, named)
     val next =
@@ -98,3 +83,14 @@ class RcPlayerStateAbsorbTest {
     assertFalse(RcPlayerState(seed).absorb(next))
   }
 }
+
+private fun seedOf(vararg operations: RcOperation) =
+  RcPlayerStateSeed(RcDocument(RcHeader(RcVersion(1, 0, 0)), operations.toList()))
+
+private val first =
+  arrayOf<RcOperation>(
+    RcIntegerConstant(50, 1),
+    RcFloatConstant(60, RcFloatWord.literal(2f)),
+    RcTextData(70, "Apples"),
+    RcColorConstant(80, 0xFF0000FF.toInt()),
+  )

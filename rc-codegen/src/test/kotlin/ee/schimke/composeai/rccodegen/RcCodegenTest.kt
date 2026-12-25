@@ -1,28 +1,19 @@
 package ee.schimke.composeai.rccodegen
 
 import androidx.compose.remote.generator.RemoteSerializationCodeGenerator
+import de.infix.testBalloon.framework.core.testSuite
 import java.nio.file.Path
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcCodegenTest {
-  private val schema = RemoteSerializationCodeGenerator.loadBundledSchema()
-
-  /** The repository root: Gradle runs tests from the module's directory. */
-  private val root: Path = Path.of("").toAbsolutePath().parent
-
-  private fun swift(): String =
-    RcCodegenMain.allTargets().first { it.id == "swift" }.generate(schema).values.single()
-
+val RcCodegenTest by testSuite {
   /**
    * The fork's schema, local patches included, passes upstream's own validation: what
    * `:compose:remote:remote-generator:updateGeneratedCode` runs in androidx-main. Its entry point
    * is `internal`, so it is reached by name.
    */
-  @Test
-  fun schemaPassesUpstreamValidation() {
+  test("schema passes upstream validation") {
     val updater = Class.forName("androidx.compose.remote.generator.AndroidXCodegenUpdater")
     updater.getMethod("main", Array<String>::class.java).invoke(null, arrayOf(root.toString()))
   }
@@ -31,8 +22,7 @@ class RcCodegenTest {
    * The schema's field conditions name every value they compare against: a number in one would be
    * copied into generated Swift as a wire magic number. Zero stays, as the test of a flag.
    */
-  @Test
-  fun conditionsNameEveryValue() {
+  test("conditions name every value") {
     val conditions =
       (schema.operations.flatMap { it.fields } + schema.structs.values.flatMap { it.fields })
         .flatMap { field ->
@@ -50,8 +40,7 @@ class RcCodegenTest {
   }
 
   /** Every value RcCreation writes comes from the schema, through the bindings: none by hand. */
-  @Test
-  fun bindingsCarryEveryValueTheWriterNeeds() {
+  test("bindings carry every value the writer needs") {
     val swift = swift()
     for (declaration in
       listOf(
@@ -69,13 +58,11 @@ class RcCodegenTest {
     }
   }
 
-  @Test
-  fun generationIsDeterministic() {
+  test("generation is deterministic") {
     assertEquals(swift(), swift())
   }
 
-  @Test
-  fun swiftUsesNoFoundation() {
+  test("swift uses no foundation") {
     val target = RcCodegenMain.allTargets().first { it.id == "swift" }
     val swift = target.generate(schema).values.single()
     assertFalse("import Foundation" in swift, "imports Foundation")
@@ -94,8 +81,7 @@ class RcCodegenTest {
    * a named definition (`static let`, an enum case) or an error code. AGENTS.md's rule for native
    * wire constants, held over the whole generated file.
    */
-  @Test
-  fun swiftNamesEveryNumber() {
+  test("swift names every number") {
     val target = RcCodegenMain.allTargets().first { it.id == "swift" }
     val number = Regex("""(?<![\w.])(0x[0-9A-Fa-f_]+|\d[\d_]*)(?![\w.])""")
     val offending =
@@ -115,8 +101,7 @@ class RcCodegenTest {
     )
   }
 
-  @Test
-  fun swiftOperationsAreAClosedEnum() {
+  test("swift operations are a closed enum") {
     val swift =
       RcCodegenMain.allTargets().first { it.id == "swift" }.generate(schema).values.single()
     assertTrue("public enum WireOperation: Equatable, Hashable, Sendable" in swift)
@@ -125,9 +110,16 @@ class RcCodegenTest {
     assertFalse("MAX_OPERATION_COUNT" in swift, "SCREAMING_SNAKE document limits")
   }
 
-  @Test
-  fun targetIdsAreUnique() {
+  test("target ids are unique") {
     val ids = RcCodegenMain.allTargets().map { it.id }
     assertEquals(ids.distinct(), ids)
   }
 }
+
+private val schema = RemoteSerializationCodeGenerator.loadBundledSchema()
+
+/** The repository root: Gradle runs tests from the module's directory. */
+private val root: Path = Path.of("").toAbsolutePath().parent
+
+private fun swift(): String =
+  RcCodegenMain.allTargets().first { it.id == "swift" }.generate(schema).values.single()

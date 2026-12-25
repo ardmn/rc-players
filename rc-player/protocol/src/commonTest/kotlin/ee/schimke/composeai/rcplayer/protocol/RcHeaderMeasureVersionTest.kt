@@ -1,22 +1,20 @@
 package ee.schimke.composeai.rcplayer.protocol
 
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class RcHeaderMeasureVersionTest {
-  @Test
-  fun aDocumentThatDeclaresNoMeasureVersionIsCompositional() {
+val RcHeaderMeasureVersionTest by testSuite {
+  test("a document that declares no measure version is compositional") {
     val header = RcHeader(RcVersion(1, 1, 0))
 
     assertEquals(RcHeader.MEASURE_VERSION_COMPOSITIONAL, header.measureVersion)
     assertTrue(header.compositionalMeasure)
   }
 
-  @Test
-  fun aDeclaredMeasureVersionIsKept() {
+  test("a declared measure version is kept") {
     (0..RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS).forEach { version ->
       val header = declaring(version)
       assertEquals(version, header.measureVersion)
@@ -26,8 +24,7 @@ class RcHeaderMeasureVersionTest {
     assertTrue(declaring(RcHeader.MEASURE_VERSION_COMPOSITIONAL).compositionalMeasure)
   }
 
-  @Test
-  fun aHostDefaultAppliesOnlyWhenNoVersionIsDeclared() {
+  test("a host default applies only when no version is declared") {
     val undeclared = RcHeader(RcVersion(1, 1, 0))
     assertNull(undeclared.declaredMeasureVersion)
     assertEquals(
@@ -42,12 +39,12 @@ class RcHeaderMeasureVersionTest {
       declared.measureVersion(RcHeader.MEASURE_VERSION_ENFORCE_CONSTRAINTS),
     )
   }
-
-  private fun declaring(version: Int) =
-    RcHeader(
-      RcVersion(1, 1, 0),
-      listOf(
-        RcHeaderProperty(RcHeader.FEATURE_MEASURE_VERSION, RcHeaderValue.IntValue(version)),
-      ),
-    )
 }
+
+private fun declaring(version: Int) =
+  RcHeader(
+    RcVersion(1, 1, 0),
+    listOf(
+      RcHeaderProperty(RcHeader.FEATURE_MEASURE_VERSION, RcHeaderValue.IntValue(version)),
+    ),
+  )

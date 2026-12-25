@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalRcPlayerApi::class, ExperimentalRcWireExtension::class)
+
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.CompositionLocalProvider
@@ -5,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -18,14 +21,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import org.jetbrains.skia.Bitmap
 
-class RcComposeExecutionLimitsRenderTest {
-  @Test
-  fun customLimitsAndCopiesMustBePositive() {
+val RcComposeExecutionLimitsRenderTest by testSuite {
+  test("custom limits and copies must be positive") {
     assertEquals(STANDARD_DRAW_LIMIT, RcComposeExecutionLimits().maximumDrawOperations)
     assertFailsWith<IllegalArgumentException> {
       RcComposeExecutionLimits(maximumDrawOperations = 0)
@@ -36,8 +37,7 @@ class RcComposeExecutionLimitsRenderTest {
     assertEquals(AT_CAP, limits.maximumDrawOperations)
   }
 
-  @Test
-  fun playersSharingOnePreparedDocumentCanUseDifferentLimits() {
+  test("players sharing one prepared document can use different limits") {
     val prepared = RcPreparedDocument(blueRectangle())
     val tightFailures = mutableListOf<String>()
     val wideFailures = mutableListOf<String>()
@@ -68,8 +68,7 @@ class RcComposeExecutionLimitsRenderTest {
     }
   }
 
-  @Test
-  fun changingTheLimitRedrawsTheSameEncodedDocument() {
+  test("changing the limit redraws the same encoded document") {
     val bytes = RcDocumentCodec.encode(blueRectangle())
     val limits = mutableStateOf(RcComposeExecutionLimits(maximumDrawOperations = BELOW_CAP))
     val failures = mutableListOf<String>()
@@ -97,9 +96,7 @@ class RcComposeExecutionLimitsRenderTest {
     }
   }
 
-  @OptIn(ExperimentalRcPlayerApi::class, ExperimentalRcWireExtension::class)
-  @Test
-  fun changingTheLimitKeepsTheRuntimeSession() {
+  test("changing the limit keeps the runtime session") {
     val document = blueRectangle()
     val openedStates = mutableListOf<RcPlayerState>()
     val probe =
@@ -155,8 +152,7 @@ class RcComposeExecutionLimitsRenderTest {
     }
   }
 
-  @Test
-  fun nestedDrawKeepsTheLimitChosenByItsOuterDraw() {
+  test("nested draw keeps the limit chosen by its outer draw") {
     val selectedLimit = mutableIntStateOf(AT_CAP)
     val pool = RcOffscreenTargetPool(drawOperationLimit = selectedLimit)
     pool.enterDraw()
@@ -174,43 +170,49 @@ class RcComposeExecutionLimitsRenderTest {
     assertFailsWith<RcDrawOperationLimitExceeded> { pool.countDrawOperation() }
     pool.leaveDraw(failed = true)
   }
-
-  private fun blueRectangle(): RcDocument {
-    val zero = RcFloatWord.literal(0f)
-    val edge = RcFloatWord.literal(SIZE.toFloat())
-    return RcDocument(
-      header =
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
-      operations =
-        listOf(RcPaintData(listOf(4, BLUE)), RcDraw4(RcOpcodes.DRAW_RECT, zero, zero, edge, edge)),
-    )
-  }
-
-  /**
-   * Records the player's [RcPlayerEvent.PlaybackFailure]s: a frame past its budget stops, undrawn.
-   */
-  private fun MutableList<String>.failureRecorder(): (RcPlayerEvent) -> Unit = {
-    if (it is RcPlayerEvent.PlaybackFailure) add(it.reason)
-  }
-
-  private fun ImageComposeScene.centerPixel(nanos: Long): Int =
-    Bitmap().use { pixels ->
-      pixels.allocN32Pixels(SIZE, SIZE)
-      render(nanos).use { image -> check(image.readPixels(pixels)) }
-      pixels.getColor(SIZE / 2, SIZE / 2)
-    }
-
-  private companion object {
-    const val STANDARD_DRAW_LIMIT = 20_000
-    const val BELOW_CAP = 1
-    const val AT_CAP = 2
-    const val SIZE = 10
-    const val NEXT_FRAME = 16_000_000L
-    const val BLUE = 0xff0000ff.toInt()
-    /** Nothing drawn: the scene's transparent background. */
-    const val UNDRAWN = 0
-    const val PROBE_OPCODE = 255
-    const val PROBE_NAME = "execution-limit-probe"
-    const val LIMIT_ERROR = "Too many operations executed"
-  }
 }
+
+private const val STANDARD_DRAW_LIMIT = 20_000
+
+private const val BELOW_CAP = 1
+
+private const val AT_CAP = 2
+
+private const val SIZE = 10
+
+private const val NEXT_FRAME = 16_000_000L
+
+private const val BLUE = 0xff0000ff.toInt()
+
+/** Nothing drawn: the scene's transparent background. */
+private const val UNDRAWN = 0
+
+private const val PROBE_OPCODE = 255
+
+private const val PROBE_NAME = "execution-limit-probe"
+
+private const val LIMIT_ERROR = "Too many operations executed"
+
+private fun blueRectangle(): RcDocument {
+  val zero = RcFloatWord.literal(0f)
+  val edge = RcFloatWord.literal(SIZE.toFloat())
+  return RcDocument(
+    header = RcHeader(RcVersion(1, 0, 0), legacyWidth = SIZE, legacyHeight = SIZE, modern = false),
+    operations =
+      listOf(RcPaintData(listOf(4, BLUE)), RcDraw4(RcOpcodes.DRAW_RECT, zero, zero, edge, edge)),
+  )
+}
+
+/**
+ * Records the player's [RcPlayerEvent.PlaybackFailure]s: a frame past its budget stops, undrawn.
+ */
+private fun MutableList<String>.failureRecorder(): (RcPlayerEvent) -> Unit = {
+  if (it is RcPlayerEvent.PlaybackFailure) add(it.reason)
+}
+
+private fun ImageComposeScene.centerPixel(nanos: Long): Int =
+  Bitmap().use { pixels ->
+    pixels.allocN32Pixels(SIZE, SIZE)
+    render(nanos).use { image -> check(image.readPixels(pixels)) }
+    pixels.getColor(SIZE / 2, SIZE / 2)
+  }

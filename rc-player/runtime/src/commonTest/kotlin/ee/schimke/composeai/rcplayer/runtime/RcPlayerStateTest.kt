@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasContent
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
@@ -65,7 +66,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeActi
 import ee.schimke.composeai.rcplayer.protocol.RcValueStringChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWakeIn
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -73,9 +73,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class RcPlayerStateTest {
-  @Test
-  fun floatResultsFeedIntegerExpressionsWithoutLosingTheirFloatValue() {
+val RcPlayerStateTest by testSuite {
+  test("float results feed integer expressions without losing their float value") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -103,8 +102,7 @@ class RcPlayerStateTest {
     assertEquals(Int.MAX_VALUE, state.integer(52), "Integer state must retain all 32 bits")
   }
 
-  @Test
-  fun namedFloatActionsAndRestorationRefreshTheIntegerView() {
+  test("named float actions and restoration refresh the integer view") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -140,8 +138,7 @@ class RcPlayerStateTest {
     assertEquals(3, state.integer(53))
   }
 
-  @Test
-  fun integerValuesAlsoPopulateTheSharedFloatNamespace() {
+  test("integer values also populate the shared float namespace") {
     val reference = RcFloatWord(0x7fc00000 or 51)
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), listOf(RcIntegerConstant(51, 1))))
@@ -152,8 +149,7 @@ class RcPlayerStateTest {
     assertEquals(7f, state.resolve(reference))
   }
 
-  @Test
-  fun componentGeometryPublishesAllEightKindsAndConverges() {
+  test("component geometry publishes all eight kinds and converges") {
     var invalidations = 0
     val bindings =
       RcComponentValue.VALID_TYPES.map { RcComponentValue(it, componentId = 7, valueId = 100 + it) }
@@ -198,31 +194,7 @@ class RcPlayerStateTest {
     assertEquals(3, invalidations)
   }
 
-  /** A width published as value 100, and an expression 200 = width / 2 over it. */
-  private fun widthAndHalf(onInvalidated: () -> Unit) =
-    RcPlayerState(
-      RcDocument(
-        RcHeader(RcVersion(0, 1, 0)),
-        listOf(
-          RcComponentValue(RcComponentValue.WIDTH, componentId = 7, valueId = 100),
-          RcFloatExpression(
-            200,
-            listOf(
-              RcFloatWord(0x7fc00000 or 100),
-              RcFloatWord.literal(2f),
-              RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 4),
-            ),
-            null,
-          ),
-        ),
-      ),
-      onInvalidated = onInvalidated,
-    )
-
-  private val halved = RcFloatWord(0x7fc00000 or 200)
-
-  @Test
-  fun geometryOnlyDrawingReadsRepaintsInsteadOfInvalidating() {
+  test("geometry only drawing reads repaints instead of invalidating") {
     var invalidations = 0
     var repaints = 0
     val state = widthAndHalf { invalidations++ }
@@ -242,8 +214,7 @@ class RcPlayerStateTest {
     assertEquals(0, invalidations, "nothing laid out reads the width: no recomposition")
   }
 
-  @Test
-  fun geometryReadOutsideDrawingStillInvalidates() {
+  test("geometry read outside drawing still invalidates") {
     var invalidations = 0
     var repaints = 0
     val state = widthAndHalf { invalidations++ }
@@ -259,16 +230,14 @@ class RcPlayerStateTest {
     assertEquals(0, repaints)
   }
 
-  @Test
-  fun aReadOfAHugeIdDoesNotSizeAnAllocation() {
+  test("a read of a huge id does not size an allocation") {
     val state = widthAndHalf {}
     // An unvalidated wire id: tracked sparsely, not by growing a bitset to cover it.
     assertEquals(null, state.integer(Int.MAX_VALUE))
     assertEquals(null, state.integer(Int.MAX_VALUE))
   }
 
-  @Test
-  fun geometryWithoutARepaintHookAlwaysInvalidates() {
+  test("geometry without a repaint hook always invalidates") {
     var invalidations = 0
     val state = widthAndHalf { invalidations++ }
     state.beginPaint()
@@ -279,8 +248,7 @@ class RcPlayerStateTest {
     assertEquals(1, invalidations)
   }
 
-  @Test
-  fun evaluatesEveryAndroidXConditionalTypeIncludingChangedState() {
+  test("evaluates every AndroidX conditional type including changed state") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
     fun condition(type: Int, left: Float = 2f, right: Float = 3f) =
       RcConditionalOperations(type, RcFloatWord.literal(left), RcFloatWord.literal(right))
@@ -308,8 +276,7 @@ class RcPlayerStateTest {
     assertTrue(state.evaluateConditional(dynamicChanged))
   }
 
-  @Test
-  fun loopUsesExclusiveUntilDynamicValuesAndAResourceBound() {
+  test("loop uses exclusive until dynamic values and a resource bound") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -359,8 +326,7 @@ class RcPlayerStateTest {
     assertTrue(zeroIterations.isEmpty())
   }
 
-  @Test
-  fun loopRefreshesHoistedExpressionsThatReadItsIndex() {
+  test("loop refreshes hoisted expressions that read its index") {
     // The writer hoists `i * 20` and its scale to the header, outside the loop that writes i.
     val mul = RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 3)
     val state =
@@ -398,8 +364,7 @@ class RcPlayerStateTest {
     assertEquals(listOf(0f, 40f, 80f), xs)
   }
 
-  @Test
-  fun debugMessageResolvesTextAndDynamicFloatIntoATypedEvent() {
+  test("debug message resolves text and dynamic float into a typed event") {
     val events = mutableListOf<RcPlayerEvent>()
     val state =
       RcPlayerState(
@@ -417,8 +382,7 @@ class RcPlayerStateTest {
     assertEquals(RcPlayerEvent.DebugMessage("layout bounds", 37.5f, 1), events.single())
   }
 
-  @Test
-  fun evaluatesEveryAndroidXTimeAttributeAgainstAnInjectedFrameClock() {
+  test("evaluates every AndroidX time attribute against an injected frame clock") {
     val clock =
       object : RcTimeSource {
         override fun currentTimeMillis(): Long = 1_000_000L
@@ -478,8 +442,7 @@ class RcPlayerStateTest {
     }
   }
 
-  @Test
-  fun wakeInResolvesDynamicFloatsAsALocalPlayerEffect() {
+  test("wake in resolves dynamic floats as a local player effect") {
     val effects = mutableListOf<RcPlayerEffect>()
     val state =
       RcPlayerState(
@@ -495,8 +458,7 @@ class RcPlayerStateTest {
     assertEquals(RcPlayerEffect.WakeIn(.25f), effects.single())
   }
 
-  @Test
-  fun clickAreasResolveBoundsReplaceEqualRegistrationsAndDispatchEveryOverlap() {
+  test("click areas resolve bounds replace equal registrations and dispatch every overlap") {
     val events = mutableListOf<RcPlayerEvent>()
     val first =
       RcClickArea(
@@ -557,8 +519,7 @@ class RcPlayerStateTest {
     assertEquals(0, state.executeClickAreasAt(20f, 10f))
   }
 
-  @Test
-  fun aHostWritesWhatWasTypedBeforeTheActionsOfAnInputReadIt() {
+  test("a host writes what was typed before the actions of an input read it") {
     val events = mutableListOf<RcPlayerEvent>()
     val area =
       RcClickArea(
@@ -601,8 +562,7 @@ class RcPlayerStateTest {
     assertEquals(3, typed, "painting is not an input")
   }
 
-  @Test
-  fun multiClickActionsDispatchInWireOrderAndInvalidate() {
+  test("multi click actions dispatch in wire order and invalidate") {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
     val state =
@@ -628,8 +588,7 @@ class RcPlayerStateTest {
     assertEquals(1, invalidations)
   }
 
-  @Test
-  fun hapticActionsUseTheLocalEffectChannelAndPreserveTheRawType() {
+  test("haptic actions use the local effect channel and preserve the raw type") {
     val effects = mutableListOf<RcPlayerEffect>()
     val events = mutableListOf<RcPlayerEvent>()
     val state =
@@ -656,8 +615,7 @@ class RcPlayerStateTest {
     }
   }
 
-  @Test
-  fun anActionSendsTheTextItsOpsComputeFromCurrentValues() {
+  test("an action sends the text its ops compute from current values") {
     // A slider's release: a payload a canvas formats from its touch value. Between frames the
     // computed text reads as it was at load; the action computes it again from the moved value.
     val events = mutableListOf<RcPlayerEvent>()
@@ -693,8 +651,7 @@ class RcPlayerStateTest {
     )
   }
 
-  @Test
-  fun anActionLeavesATextAConditionalOrLoopComputesAsTheLastFrameLeftIt() {
+  test("an action leaves a text a conditional or loop computes as the last frame left it") {
     // The merge runs only when its branch does, or as many times as its loop runs (here none);
     // replaying it for the action would send a text no frame computed.
     val scopes =
@@ -748,8 +705,7 @@ class RcPlayerStateTest {
     }
   }
 
-  @Test
-  fun aTextNotYetProducedReadsAsEmptyAndAnEmptyPathExpressionDrawsNothing() {
+  test("a text not yet produced reads as empty and an empty path expression draws nothing") {
     // As AndroidX reads them: a merge, length or substring over a text no operation has produced
     // yet is over "", a range past the text selects what there is, and a path over no points is
     // none. Each used to throw, and a throw while drawing takes the whole document down.
@@ -783,8 +739,7 @@ class RcPlayerStateTest {
     assertEquals(emptyList(), state.path(20)?.words)
   }
 
-  @Test
-  fun anActionLeavesATextAnOpAppendsToAsTheLastFrameLeftIt() {
+  test("an action leaves a text an op appends to as the last frame left it") {
     // The frame's merge appends to its own output; running it again would append twice.
     val events = mutableListOf<RcPlayerEvent>()
     val state =
@@ -820,8 +775,7 @@ class RcPlayerStateTest {
     )
   }
 
-  @Test
-  fun touchLifecycleActionsDispatchAndInvalidate() {
+  test("touch lifecycle actions dispatch and invalidate") {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
     val state =
@@ -846,8 +800,7 @@ class RcPlayerStateTest {
     assertEquals(1, invalidations)
   }
 
-  @Test
-  fun runActionSkipsHostCallbacksAndContinuesLocalChangesWithoutInvalidation() {
+  test("run action skips host callbacks and continues local changes without invalidation") {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
     val state =
@@ -873,8 +826,7 @@ class RcPlayerStateTest {
     assertEquals(0, invalidations)
   }
 
-  @Test
-  fun namedHostActionsSnapshotEveryAndroidXPayloadType() {
+  test("named host actions snapshot every AndroidX payload type") {
     val events = mutableListOf<RcPlayerEvent>()
     val state =
       RcPlayerState(
@@ -918,8 +870,7 @@ class RcPlayerStateTest {
     )
   }
 
-  @Test
-  fun clickActionsMutateValuesInWireOrderAndEmitTypedHostEvents() {
+  test("click actions mutate values in wire order and emit typed host events") {
     val events = mutableListOf<RcPlayerEvent>()
     var invalidations = 0
     val document =
@@ -982,8 +933,7 @@ class RcPlayerStateTest {
    * `overrideFloat`, which makes the id ignore the declaration from then on; without that the next
    * frame put the declared value back and no stepper, slider or switch ever visibly moved.
    */
-  @Test
-  fun anActionWriteSurvivesTheDeclarationsThatReplayEveryFrame() {
+  test("an action write survives the declarations that replay every frame") {
     val declaredFloat = RcFloatExpression(50, listOf(RcFloatWord.literal(0.5f)), null)
     val declaredInteger = RcIntegerExpression(51, 1 shl 2, listOf(2, 3, RcIntegerExpression.ADD))
     val stepUp =
@@ -1029,8 +979,7 @@ class RcPlayerStateTest {
     assertEquals(1.0f, state.resolve(RcFloatWord(0x7fc00000 or 50)))
   }
 
-  @Test
-  fun dynamicFloatListsResolveReferencesUpdateAndResetWhenResized() {
+  test("dynamic float lists resolve references update and reset when resized") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1075,8 +1024,7 @@ class RcPlayerStateTest {
     assertContentEquals(floatArrayOf(0f, 0f), state.floatValues(0x200070))
   }
 
-  @Test
-  fun integerExpressionsResolveDynamicIdsAndFeedTheIntegerStore() {
+  test("integer expressions resolve dynamic ids and feed the integer store") {
     val state =
       RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(RcIntegerConstant(7, 11))))
     val mask = (1 shl 0) or (1 shl 2)
@@ -1088,8 +1036,7 @@ class RcPlayerStateTest {
     assertEquals(16, state.integer(8))
   }
 
-  @Test
-  fun colorExpressionsCoverInterpolationHsvArgbAndDynamicAlpha() {
+  test("color expressions cover interpolation hsv argb and dynamic alpha") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1139,8 +1086,7 @@ class RcPlayerStateTest {
     assertEquals(0x40ff0000, state.color(33))
   }
 
-  @Test
-  fun colorThemeUsesTheSameLightExactMatchAsAndroidX() {
+  test("color theme uses the same light exact match as AndroidX") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
     val operation = RcColorTheme(40, 2, 3, 4, 0xffeeeeee.toInt(), 0xff111111.toInt())
 
@@ -1152,8 +1098,7 @@ class RcPlayerStateTest {
     assertEquals(0xff111111.toInt(), state.color(40))
   }
 
-  @Test
-  fun colorAttributesMatchAndroidXNormalizedComponents() {
+  test("color attributes match AndroidX normalized components") {
     val state =
       RcPlayerState(
         RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(RcColorConstant(7, 0x804080c0.toInt()))),
@@ -1168,8 +1113,7 @@ class RcPlayerStateTest {
     }
   }
 
-  @Test
-  fun imageAttributesReportALoadedUrlBitmapsOwnSize() {
+  test("image attributes report a loaded url bitmaps own size") {
     val url = "https://example.com/a.png".encodeToByteArray()
     val document =
       RcDocument(
@@ -1197,8 +1141,7 @@ class RcPlayerStateTest {
     assertEquals(13f, state.resolve(RcFloatWord(0x7fc00016)))
   }
 
-  @Test
-  fun imageAttributesUseAuthoritativeDeclaredDimensions() {
+  test("image attributes use authoritative declared dimensions") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -1213,8 +1156,7 @@ class RcPlayerStateTest {
     assertEquals(17f, state.resolve(RcFloatWord(0x7fc00015)))
   }
 
-  @Test
-  fun exposesLastRootMetadataAndNamedVariables() {
+  test("exposes last root metadata and named variables") {
     val first = RcRootContentBehavior(0, 34, 2, 1)
     val last = RcRootContentBehavior(0, 34, 2, 4)
     val document =
@@ -1236,8 +1178,7 @@ class RcPlayerStateTest {
     assertEquals(9, state.namedVariable("USER:temperature")?.id)
   }
 
-  @Test
-  fun appliesTypedHostOverridesByAndroidXVariableName() {
+  test("applies typed host overrides by AndroidX variable name") {
     val document =
       RcDocument(
         RcHeader(RcVersion(0, 1, 0)),
@@ -1255,8 +1196,7 @@ class RcPlayerStateTest {
     }
   }
 
-  @Test
-  fun evaluatesAndroidXMatrixVectorMath() {
+  test("evaluates AndroidX matrix vector math") {
     val matrix =
       RcMatrixConstant(
         20,
@@ -1279,8 +1219,7 @@ class RcPlayerStateTest {
     assertEquals(8f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
   }
 
-  @Test
-  fun matrixExpressionResolvesVariablesBeforeVectorMath() {
+  test("matrix expression resolves variables before vector math") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1314,8 +1253,7 @@ class RcPlayerStateTest {
     assertEquals(9f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
   }
 
-  @Test
-  fun evaluatesTextOperationsInWireOrder() {
+  test("evaluates text operations in wire order") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1336,8 +1274,7 @@ class RcPlayerStateTest {
     assertEquals("REMOTE COMPOSE", state.text(6))
   }
 
-  @Test
-  fun replaysLayoutContentDataOperationsAfterEveryFrameReset() {
+  test("replays layout content data operations after every frame reset") {
     // The shape WatchScreenRemote uses: a card title chosen at render time out of an id list, with
     // the index computed by an integer expression sitting in the same LayoutComponentContent.
     val state =
@@ -1370,8 +1307,7 @@ class RcPlayerStateTest {
     assertEquals("Morning run", state.text(70))
   }
 
-  @Test
-  fun replaysFloatProducersBeforeTheTextOperationsThatReadThem() {
+  test("replays float producers before the text operations that read them") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
     state.setFloat(10, 2f)
     val operations =
@@ -1397,8 +1333,7 @@ class RcPlayerStateTest {
     assertEquals("6", state.text(12))
   }
 
-  @Test
-  fun replaysColorExpressionsUsedByLayoutModifiers() {
+  test("replays color expressions used by layout modifiers") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1419,8 +1354,7 @@ class RcPlayerStateTest {
     assertEquals(0xffbababa.toInt(), state.color(30))
   }
 
-  @Test
-  fun preservesParentThemeWithoutLeakingAChildThemeIntoItsSibling() {
+  test("preserves parent theme without leaking a child theme into its sibling") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(0, 1, 0)), emptyList()))
     val tree =
       listOf(
@@ -1464,8 +1398,7 @@ class RcPlayerStateTest {
     assertEquals(0xfffedcba.toInt(), state.color(32))
   }
 
-  @Test
-  fun replaysTheValuesACanvasOperationsBlockPublishesForItsLaterSiblings() {
+  test("replays the values a canvas operations block publishes for its later siblings") {
     // The block's *draw* is the draw phase's business, but the ids it publishes are read by
     // siblings that come later in the document and resolve during composition, which runs first.
     // AndroidX executes one flat list in wire order and always sees them; skipping the scope left
@@ -1509,8 +1442,7 @@ class RcPlayerStateTest {
     assertEquals(0.5019608f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
   }
 
-  @Test
-  fun replaysTheValuesACanvasContentPublishesForItsLaterSiblings() {
+  test("replays the values a canvas content publishes for its later siblings") {
     // The shape of a disabled button written for API level 7: the icon's canvas holds its drawing
     // in a `CanvasContent`, the label's alpha is computed there, and the label comes after it.
     val state =
@@ -1560,8 +1492,7 @@ class RcPlayerStateTest {
     assertEquals(0.5019608f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
   }
 
-  @Test
-  fun replaysColorAttributesAfterTheColorExpressionsTheyRead() {
+  test("replays color attributes after the color expressions they read") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1582,8 +1513,7 @@ class RcPlayerStateTest {
     assertEquals(0.7294118f, state.resolve(RcFloatWord(0x7fc00000 or 31)))
   }
 
-  @Test
-  fun evaluatesAndroidXCollectionLookupsIntoTypedStores() {
+  test("evaluates AndroidX collection lookups into typed stores") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1615,8 +1545,7 @@ class RcPlayerStateTest {
    * `RemoteComposeState.getId` answers -1 when the collection id names no id list. The corpus
    * points `ID_LOOKUP` at a text, and at an id nothing defined, and AndroidX plays both.
    */
-  @Test
-  fun anIdLookupIntoSomethingOtherThanAnIdListYieldsMinusOne() {
+  test("an id lookup into something other than an id list yields minus one") {
     val state =
       RcPlayerState(
         RcDocument(RcHeader(RcVersion(0, 1, 0)), listOf(RcTextData(54, "TargetString"))),
@@ -1635,8 +1564,7 @@ class RcPlayerStateTest {
    * when the source exists, so an action naming an undefined text or expression is a no-op and the
    * rest of the action list still runs.
    */
-  @Test
-  fun actionsNamingUndefinedSourcesLeaveTheirTargetsAlone() {
+  test("actions naming undefined sources leave their targets alone") {
     val state =
       RcPlayerState(
         RcDocument(
@@ -1658,8 +1586,7 @@ class RcPlayerStateTest {
     assertEquals(7, state.integer(66))
   }
 
-  @Test
-  fun aLookupThatSwitchesToAConstantNoLongerReadsTheClock() {
+  test("a lookup that switches to a constant no longer reads the clock") {
     val pulse =
       RcFloatExpression(
         6,
@@ -1693,3 +1620,26 @@ class RcPlayerStateTest {
     assertFalse(state.readContinuousClockRecently, "the constant still read the clock")
   }
 }
+
+/** A width published as value 100, and an expression 200 = width / 2 over it. */
+private fun widthAndHalf(onInvalidated: () -> Unit) =
+  RcPlayerState(
+    RcDocument(
+      RcHeader(RcVersion(0, 1, 0)),
+      listOf(
+        RcComponentValue(RcComponentValue.WIDTH, componentId = 7, valueId = 100),
+        RcFloatExpression(
+          200,
+          listOf(
+            RcFloatWord(0x7fc00000 or 100),
+            RcFloatWord.literal(2f),
+            RcFloatExpressionEvaluator.operatorWord(RcFloatExpressionEvaluator.OFFSET + 4),
+          ),
+          null,
+        ),
+      ),
+    ),
+    onInvalidated = onInvalidated,
+  )
+
+private val halved = RcFloatWord(0x7fc00000 or 200)

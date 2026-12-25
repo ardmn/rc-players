@@ -2,6 +2,7 @@
 
 package ee.schimke.composeai.rcplayer.runtime
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
@@ -11,14 +12,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcGraphicsLayerModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class RcAnimatableFloatTest {
-  @Test
-  fun theOpeningPoseLandsWithoutAnimating() {
+val RcAnimatableFloatTest by testSuite {
+  test("the opening pose lands without animating") {
     val value = RcAnimatableFloat()
 
     assertEquals(1f, value.evaluate(target = 1f, animatable = true, nowSeconds = 0f))
@@ -29,8 +28,7 @@ class RcAnimatableFloatTest {
     assertFalse(value.isAnimating)
   }
 
-  @Test
-  fun aDiscreteChangeEasesOverTheAndroidXDuration() {
+  test("a discrete change eases over the AndroidX duration") {
     val value = RcAnimatableFloat()
     value.evaluate(target = 1f, animatable = true, nowSeconds = 0f)
 
@@ -51,8 +49,7 @@ class RcAnimatableFloatTest {
     assertFalse(value.isAnimating, "a finished tween must stop asking for frames")
   }
 
-  @Test
-  fun aContinuouslyDrivenSourceIsFollowedRatherThanChased() {
+  test("a continuously driven source is followed rather than chased") {
     val value = RcAnimatableFloat()
     value.evaluate(target = 0f, animatable = false, nowSeconds = 0f)
 
@@ -69,8 +66,7 @@ class RcAnimatableFloatTest {
     assertFalse(value.isAnimating)
   }
 
-  @Test
-  fun aClockDrivenLayerIsNotEasedAtAll() {
+  test("a clock driven layer is not eased at all") {
     // `[51] = CONTINUOUS_SEC` — an expression over a moving system variable, the shape
     // `remote-m3`'s
     // progress indicators build their sweep from.
@@ -87,8 +83,7 @@ class RcAnimatableFloatTest {
     assertFalse(state.isContinuouslyDriven(99), "a variable nothing drives is a discrete source")
   }
 
-  @Test
-  fun aLiteralAttributeNeverAnimates() {
+  test("a literal attribute never animates") {
     val value = RcAnimatableFloat()
 
     assertEquals(1f, value.evaluate(target = 1f, animatable = false, nowSeconds = 0f))
@@ -96,8 +91,7 @@ class RcAnimatableFloatTest {
     assertFalse(value.isAnimating)
   }
 
-  @Test
-  fun absentAttributesTakeTheAndroidXDefaultsAndPivotAtTheTopLeft() {
+  test("absent attributes take the AndroidX defaults and pivot at the top left") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
     val values = RcGraphicsLayerAnimator().evaluate(RcGraphicsLayerModifier(emptyList()), state)
 
@@ -109,8 +103,7 @@ class RcAnimatableFloatTest {
     assertFalse(values.isAnimating)
   }
 
-  @Test
-  fun anAuthoredCentrePivotIsHonoured() {
+  test("an authored centre pivot is honoured") {
     val state = RcPlayerState(RcDocument(RcHeader(RcVersion(1, 0, 0)), emptyList()))
     val modifier =
       RcGraphicsLayerModifier(
@@ -128,8 +121,7 @@ class RcAnimatableFloatTest {
     assertEquals(0f, values.transformOriginY)
   }
 
-  @Test
-  fun aVariableBackedLayerEasesAndReportsThatItOwesAFrame() {
+  test("a variable backed layer eases and reports that it owes a frame") {
     val reference = RcFloatWord(0x7fc00000 or 51)
     val state =
       RcPlayerState(

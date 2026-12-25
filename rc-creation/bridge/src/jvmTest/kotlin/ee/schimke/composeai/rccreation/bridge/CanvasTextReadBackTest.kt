@@ -4,12 +4,12 @@ import androidx.compose.remote.core.operations.DrawText
 import androidx.compose.remote.core.operations.DrawTextOnPath
 import androidx.compose.remote.core.operations.TextData
 import androidx.compose.ui.graphics.Color
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.path.RemotePath
 import ee.schimke.composeai.rccreation.compose.state.RemoteColor
 import ee.schimke.composeai.rccreation.compose.state.RemotePaint
 import ee.schimke.composeai.rccreation.compose.state.rf
 import ee.schimke.composeai.rccreation.compose.state.rs
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -17,15 +17,8 @@ import kotlin.test.assertEquals
  * reads it: the string as a text, and the run from 0 to its length, as AndroidX's canvas writes it,
  * where a `RemoteString` is drawn to its end (-1).
  */
-class CanvasTextReadBackTest {
-  private val paint
-    get() = RemotePaint { color = RemoteColor(Color.Red) }
-
-  private fun List<androidx.compose.remote.core.Operation>.textOf(id: Int): String =
-    all<TextData>().single { it.mTextId == id }.mText
-
-  @Test
-  fun drawTextOfAStringRunsFromZeroToItsLength() {
+val CanvasTextReadBackTest by testSuite {
+  test("draw text of a string runs from zero to its length") {
     val bytes = captureCanvasBytes { remoteCanvas.drawText("literal", 5f.rf, 6f.rf, paint) }
     val operations = androidxOperations(bytes)
     val run = operations.only<DrawText>()
@@ -39,8 +32,7 @@ class CanvasTextReadBackTest {
     assertEquals(false, run.mRtl)
   }
 
-  @Test
-  fun drawTextOfARemoteStringRunsToItsEnd() {
+  test("draw text of a remote string runs to its end") {
     val bytes = captureCanvasBytes { remoteCanvas.drawText("literal".rs, 5f.rf, 6f.rf, paint) }
     val operations = androidxOperations(bytes)
     val run = operations.only<DrawText>()
@@ -51,8 +43,7 @@ class CanvasTextReadBackTest {
     )
   }
 
-  @Test
-  fun drawTextRunOfACharSequenceKeepsItsRange() {
+  test("draw text run of a char sequence keeps its range") {
     val bytes = captureCanvasBytes {
       remoteCanvas.drawTextRun(StringBuilder("run text"), 1, 3, 0, 8, 1f, 2f, true, paint)
     }
@@ -69,8 +60,7 @@ class CanvasTextReadBackTest {
   }
 
   /** The same text given twice is one text, whichever way it is given. */
-  @Test
-  fun aStringGivenTwiceIsOneText() {
+  test("a string given twice is one text") {
     val path =
       RemotePath().apply {
         moveTo(0f, 0f)
@@ -93,3 +83,9 @@ class CanvasTextReadBackTest {
     )
   }
 }
+
+private val paint
+  get() = RemotePaint { color = RemoteColor(Color.Red) }
+
+private fun List<androidx.compose.remote.core.Operation>.textOf(id: Int): String =
+  all<TextData>().single { it.mTextId == id }.mText

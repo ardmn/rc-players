@@ -1,11 +1,11 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import ee.schimke.composeai.rcplayer.editstream.RcSlotTable
 import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
 import java.util.Collections
 import java.util.IdentityHashMap
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,9 +16,8 @@ import kotlin.test.assertTrue
  * while decoding only what the changeset wrote. Each scenario's total size, operations decoded and
  * replay time (to an index a player can read, its hash checked) are printed.
  */
-class RcChangesetScenarioTest {
-  @Test
-  fun changesetsReplayEveryScenarioExactly() {
+val RcChangesetScenarioTest by testSuite {
+  test("changesets replay every scenario exactly") {
     println(
       "%-10s %9s %9s %9s %9s %10s"
         .format("scenario", "frames B", "chset B", "ops", "decoded", "us"),
@@ -70,19 +69,19 @@ class RcChangesetScenarioTest {
       )
     }
   }
+}
 
-  /** Operations of [next] that are not [previous]'s decoded instances: decoded for [next]. */
-  private fun decodedAfresh(previous: RcWireIndex, next: RcWireIndex): Int {
-    next.document()
-    val kept = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
-    for (i in 0 until previous.operationCount) kept += previous.operation(i)
-    return (0 until next.operationCount).count { next.operation(it) !in kept }
-  }
+/** Operations of [next] that are not [previous]'s decoded instances: decoded for [next]. */
+private fun decodedAfresh(previous: RcWireIndex, next: RcWireIndex): Int {
+  next.document()
+  val kept = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+  for (i in 0 until previous.operationCount) kept += previous.operation(i)
+  return (0 until next.operationCount).count { next.operation(it) !in kept }
+}
 
-  /** The median wall time of [block] in microseconds, after warming up. */
-  private fun median(block: () -> Unit): Double {
-    repeat(20) { block() }
-    val times = List(31) { kotlin.system.measureNanoTime(block) / 1000.0 }.sorted()
-    return times[times.size / 2]
-  }
+/** The median wall time of [block] in microseconds, after warming up. */
+private fun median(block: () -> Unit): Double {
+  repeat(20) { block() }
+  val times = List(31) { kotlin.system.measureNanoTime(block) / 1000.0 }.sorted()
+  return times[times.size / 2]
 }

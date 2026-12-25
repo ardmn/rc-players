@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDraw4
 import ee.schimke.composeai.rcplayer.protocol.RcDrawTweenPath
@@ -14,7 +15,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcPathCommands
 import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import org.jetbrains.skia.Bitmap
 
@@ -22,13 +22,12 @@ import org.jetbrains.skia.Bitmap
  * Paths a document names but does not define, or defines with words that are not commands, play the
  * way AndroidPaintContext plays them instead of failing the document.
  */
-class RcPathReferenceRenderTest {
+val RcPathReferenceRenderTest by testSuite {
   /**
    * AndroidX reads a path command with `idFromNan` and stops making progress at one it does not
    * know, so the square before the stray word is drawn and the document keeps playing.
    */
-  @Test
-  fun aPathEndsAtTheFirstWordThatIsNotACommand() {
+  test("a path ends at the first word that is not a command") {
     val square =
       RcPathData(
         1,
@@ -53,8 +52,7 @@ class RcPathReferenceRenderTest {
   }
 
   /** `DrawTweenPath` over two paths of plain numbers tweens them word by word and draws nothing. */
-  @Test
-  fun aTweenOfPathsWithoutCommandsDrawsNothing() {
+  test("a tween of paths without commands draws nothing") {
     val pixels =
       render(
         RcPathData(1, listOf(lit(0f), lit(0f), lit(0f))),
@@ -66,50 +64,46 @@ class RcPathReferenceRenderTest {
   }
 
   /** AndroidPaintContext's `getPath` answers an undefined id with an empty path. */
-  @Test
-  fun aClipToAnUndefinedPathClipsEverythingAway() {
+  test("a clip to an undefined path clips everything away") {
     val pixels = render(RcIdOperation(RcOpcodes.CLIP_PATH, 80), rect())
 
     assertEquals(0, pixels.getColor(4, 4) ushr 24)
   }
 
   /** An empty path has no length, so `MatrixFromPath` leaves the matrix as it was. */
-  @Test
-  fun aMatrixFromAnUndefinedPathLeavesTheMatrixAlone() {
+  test("a matrix from an undefined path leaves the matrix alone") {
     val pixels = render(RcMatrixFromPath(80, lit(0.5f), lit(0f), 3), rect())
 
     assertEquals(BLACK, pixels.getColor(4, 4))
   }
+}
 
-  private fun command(id: Int) = RcFloatWord(0x7fc00000 or id)
+private const val BLACK = 0xff000000.toInt()
 
-  private fun lit(value: Float) = RcFloatWord.literal(value)
+private fun command(id: Int) = RcFloatWord(0x7fc00000 or id)
 
-  /** AndroidX's `LINE`: the command, two padding words, then the end point. */
-  private fun line(x: Float, y: Float) =
-    listOf(command(RcPathCommands.LINE), lit(0f), lit(0f), lit(x), lit(y))
+private fun lit(value: Float) = RcFloatWord.literal(value)
 
-  private fun rect() = RcDraw4(RcOpcodes.DRAW_RECT, lit(0f), lit(0f), lit(8f), lit(8f))
+/** AndroidX's `LINE`: the command, two padding words, then the end point. */
+private fun line(x: Float, y: Float) =
+  listOf(command(RcPathCommands.LINE), lit(0f), lit(0f), lit(x), lit(y))
 
-  private fun render(vararg operations: RcOperation): Bitmap {
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0), legacyWidth = 8, legacyHeight = 8, modern = false),
-        operations.toList(),
-      )
-    val scene =
-      ImageComposeScene(width = 8, height = 8, density = Density(1f)) { RcComposePlayer(document) }
-    return try {
-      Bitmap().apply {
-        allocN32Pixels(8, 8)
-        check(scene.render(0L).readPixels(this))
-      }
-    } finally {
-      scene.close()
+private fun rect() = RcDraw4(RcOpcodes.DRAW_RECT, lit(0f), lit(0f), lit(8f), lit(8f))
+
+private fun render(vararg operations: RcOperation): Bitmap {
+  val document =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = 8, legacyHeight = 8, modern = false),
+      operations.toList(),
+    )
+  val scene =
+    ImageComposeScene(width = 8, height = 8, density = Density(1f)) { RcComposePlayer(document) }
+  return try {
+    Bitmap().apply {
+      allocN32Pixels(8, 8)
+      check(scene.render(0L).readPixels(this))
     }
-  }
-
-  private companion object {
-    const val BLACK = 0xff000000.toInt()
+  } finally {
+    scene.close()
   }
 }

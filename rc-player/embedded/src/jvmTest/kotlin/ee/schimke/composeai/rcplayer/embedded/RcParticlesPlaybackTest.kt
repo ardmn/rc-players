@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+
 package ee.schimke.composeai.rcplayer.embedded
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.action.valueChangeAction
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
@@ -51,7 +54,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcProfileOperations
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import java.io.File
 import javax.imageio.ImageIO
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -61,60 +63,59 @@ import kotlinx.coroutines.runBlocking
  * player: a system seeded from its index draws each particle where its variables put it, a system
  * stepped in an impulse accumulates, and a confetti burst on a press flies up and is gone.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
-class RcParticlesPlaybackTest {
-  private val red = RemotePaint { color = RemoteColor(Color.Red) }
-
+val RcParticlesPlaybackTest by testSuite {
   /**
    * A system outside an impulse, seeded from each particle's index: the player seeds it every
    * frame, and a loop that leaves its variables as they are draws every particle where its index
    * put it. (Played on a stopped clock: a particle loop asks for the next frame.)
    */
-  @Test
-  fun eachParticleIsDrawnWhereItsVariablesPutIt() = run {
-    val bytes =
-      captureCanvas(100, 20) {
-        val dots = createParticles(4) { listOf(index * 20f + 10f) }
-        particlesLoop(dots) { drawCircle(red, 4f.rf, RemoteOffset(dots[0], 10f.rf)) }
+  test("each particle is drawn where its variables put it") {
+    playerTest {
+      val bytes =
+        captureCanvas(100, 20) {
+          val dots = createParticles(4) { listOf(index * 20f + 10f) }
+          particlesLoop(dots) { drawCircle(red, 4f.rf, RemoteOffset(dots[0], 10f.rf)) }
+        }
+      mainClock.autoAdvance = false
+      setContent { RcComposePlayer(RcDocumentCodec.decode(bytes), Modifier.fillMaxSize()) }
+      repeat(3) {
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
       }
-    mainClock.autoAdvance = false
-    setContent { RcComposePlayer(RcDocumentCodec.decode(bytes), Modifier.fillMaxSize()) }
-    repeat(3) {
-      mainClock.advanceTimeByFrame()
-      waitForIdle()
+      val pixels = onRoot().captureToImage().toPixelMap()
+      for (i in 0 until 4) assertColor(Color.Red, pixels[10 + 20 * i, 10], "particle $i")
+      for (i in 0 until 4) assertColor(Color.Transparent, pixels[20 + 20 * i, 10], "gap $i")
+      assertColor(Color.Transparent, pixels[90, 10], "no fifth particle")
     }
-    val pixels = onRoot().captureToImage().toPixelMap()
-    for (i in 0 until 4) assertColor(Color.Red, pixels[10 + 20 * i, 10], "particle $i")
-    for (i in 0 until 4) assertColor(Color.Transparent, pixels[20 + 20 * i, 10], "gap $i")
-    assertColor(Color.Transparent, pixels[90, 10], "no fifth particle")
   }
 
   /**
    * An expression two particle bodies share reads the particle each draws: it is worked out in each
    * body, not hoisted ahead of them where no particle is bound.
    */
-  @Test
-  fun anExpressionTwoParticleBodiesShareIsWorkedOutInEach() = run {
-    val bytes =
-      captureCanvas(100, 60) {
-        val dots = createParticles(4) { listOf(index * 10f) }
-        val x = dots[0] * 2f + 10f
-        particlesLoop(dots) { drawCircle(red, 4f.rf, RemoteOffset(x, 10f.rf)) }
-        particlesLoop(dots) { drawCircle(red, 4f.rf, RemoteOffset(x, 30f.rf)) }
-        particlesComparison(dots, condition = 1f.rf, then = dots.variables) {
-          drawCircle(red, 4f.rf, RemoteOffset(x, 50f.rf))
+  test("an expression two particle bodies share is worked out in each") {
+    playerTest {
+      val bytes =
+        captureCanvas(100, 60) {
+          val dots = createParticles(4) { listOf(index * 10f) }
+          val x = dots[0] * 2f + 10f
+          particlesLoop(dots) { drawCircle(red, 4f.rf, RemoteOffset(x, 10f.rf)) }
+          particlesLoop(dots) { drawCircle(red, 4f.rf, RemoteOffset(x, 30f.rf)) }
+          particlesComparison(dots, condition = 1f.rf, then = dots.variables) {
+            drawCircle(red, 4f.rf, RemoteOffset(x, 50f.rf))
+          }
         }
+      mainClock.autoAdvance = false
+      setContent { RcComposePlayer(RcDocumentCodec.decode(bytes), Modifier.fillMaxSize()) }
+      repeat(3) {
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
       }
-    mainClock.autoAdvance = false
-    setContent { RcComposePlayer(RcDocumentCodec.decode(bytes), Modifier.fillMaxSize()) }
-    repeat(3) {
-      mainClock.advanceTimeByFrame()
-      waitForIdle()
-    }
-    val pixels = onRoot().captureToImage().toPixelMap()
-    for (y in listOf(10, 30, 50)) {
-      for (i in 0 until 4) assertColor(Color.Red, pixels[10 + 20 * i, y], "particle $i at $y")
-      for (i in 0 until 4) assertColor(Color.Transparent, pixels[20 + 20 * i, y], "gap $i at $y")
+      val pixels = onRoot().captureToImage().toPixelMap()
+      for (y in listOf(10, 30, 50)) {
+        for (i in 0 until 4) assertColor(Color.Red, pixels[10 + 20 * i, y], "particle $i at $y")
+        for (i in 0 until 4) assertColor(Color.Transparent, pixels[20 + 20 * i, y], "gap $i at $y")
+      }
     }
   }
 
@@ -122,8 +123,7 @@ class RcParticlesPlaybackTest {
    * Written with the creation API, read back with `rc-player-protocol`, and stepped by
    * `rc-player-runtime`: a system an impulse defines carries its state from frame to frame.
    */
-  @Test
-  fun anImpulseSystemDecodesAndAccumulatesInTheRuntime() {
+  test("an impulse system decodes and accumulates in the runtime") {
     val bytes = captureCanvas(100, 100) { steppingSystem() }
     val document = RcDocumentCodec.decode(bytes)
     val operations = document.operations
@@ -151,92 +151,94 @@ class RcParticlesPlaybackTest {
     assertEquals(listOf(6f, 16f, 26f), state.particleSnapshot(define.id).map { it[0] })
   }
 
-  @Test
-  fun aSystemSteppedInAnImpulseMovesFrameByFrame() = run {
-    val document = RcDocumentCodec.decode(captureCanvas(100, 100) { steppingSystem() })
-    mainClock.autoAdvance = false
-    setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
-    mainClock.advanceTimeByFrame()
-    waitForIdle()
-    val first = onRoot().captureToImage().toPixelMap()
-    repeat(3) {
+  test("a system stepped in an impulse moves frame by frame") {
+    playerTest {
+      val document = RcDocumentCodec.decode(captureCanvas(100, 100) { steppingSystem() })
+      mainClock.autoAdvance = false
+      setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
       mainClock.advanceTimeByFrame()
       waitForIdle()
+      val first = onRoot().captureToImage().toPixelMap()
+      repeat(3) {
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+      }
+      val later = onRoot().captureToImage().toPixelMap()
+      // Three 4 x 4 squares, each frame further right than the one before.
+      assertEquals(48, coloured(first))
+      assertEquals(48, coloured(later))
+      assertTrue(leftmost(later) > leftmost(first), "${leftmost(first)} -> ${leftmost(later)}")
     }
-    val later = onRoot().captureToImage().toPixelMap()
-    // Three 4 x 4 squares, each frame further right than the one before.
-    assertEquals(48, coloured(first))
-    assertEquals(48, coloured(later))
-    assertTrue(leftmost(later) > leftmost(first), "${leftmost(first)} -> ${leftmost(later)}")
   }
 
   /**
    * An expression an impulse's initial values and its process share is worked out again in the
    * process: each frame's update sees that frame's time, not the time the particles were seeded.
    */
-  @Test
-  fun aTimeExpressionSharedByAnImpulsesPassesIsCurrentInItsProcess() = run {
-    val document =
-      RcDocumentCodec.decode(
-        captureCanvas(100, 20) {
-          impulse(duration = 100f.rf, start = 0f.rf) {
-            val x = RemoteTimeVariables.animationTime * 20f + 10f
-            val system = createParticles(1) { listOf(x) }
-            process {
-              particlesLoop(system, update = listOf(x)) {
-                drawRect(red, RemoteOffset(system[0], 8f.rf), RemoteSize(4f.rf, 4f.rf))
+  test("a time expression shared by an impulses passes is current in its process") {
+    playerTest {
+      val document =
+        RcDocumentCodec.decode(
+          captureCanvas(100, 20) {
+            impulse(duration = 100f.rf, start = 0f.rf) {
+              val x = RemoteTimeVariables.animationTime * 20f + 10f
+              val system = createParticles(1) { listOf(x) }
+              process {
+                particlesLoop(system, update = listOf(x)) {
+                  drawRect(red, RemoteOffset(system[0], 8f.rf), RemoteSize(4f.rf, 4f.rf))
+                }
               }
             }
-          }
-        },
-      )
-    mainClock.autoAdvance = false
-    setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
-    repeat(3) {
-      mainClock.advanceTimeByFrame()
+          },
+        )
+      mainClock.autoAdvance = false
+      setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
+      repeat(3) {
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+      }
+      val first = leftmost(onRoot().captureToImage().toPixelMap())
+      mainClock.advanceTimeBy(1_000)
       waitForIdle()
+      val later = leftmost(onRoot().captureToImage().toPixelMap())
+      // 20 px a second.
+      assertTrue(later - first in 15..25, "$first -> $later")
     }
-    val first = leftmost(onRoot().captureToImage().toPixelMap())
-    mainClock.advanceTimeBy(1_000)
-    waitForIdle()
-    val later = leftmost(onRoot().captureToImage().toPixelMap())
-    // 20 px a second.
-    assertTrue(later - first in 15..25, "$first -> $later")
   }
 
   /**
    * The confetti burst: a press stores the animation time; from it, sixty pieces fly up within 70°
    * of vertical, fall back under gravity and spin, in six colours, for 1.6 s.
    */
-  @Test
-  fun aPressBurstsConfettiThatFliesUpAndIsGone() = run {
-    val document = RcDocumentCodec.decode(captureConfetti(200, 200))
-    mainClock.autoAdvance = false
-    setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
-    mainClock.advanceTimeBy(100)
-    waitForIdle()
-    assertEquals(0, coloured(onRoot().captureToImage().toPixelMap()), "nothing before a press")
+  test("a press bursts confetti that flies up and is gone") {
+    playerTest {
+      val document = RcDocumentCodec.decode(captureConfetti(200, 200))
+      mainClock.autoAdvance = false
+      setContent { RcComposePlayer(document, Modifier.fillMaxSize()) }
+      mainClock.advanceTimeBy(100)
+      waitForIdle()
+      assertEquals(0, coloured(onRoot().captureToImage().toPixelMap()), "nothing before a press")
 
-    onRoot().performTouchInput { down(center) }
-    mainClock.advanceTimeBy(300)
-    waitForIdle()
-    val burst = onRoot().captureToImage().toPixelMap()
-    assertTrue(coloured(burst) > 100, "the burst is drawn: ${coloured(burst)} pixels")
-    assertTrue(highest(burst) < 150, "pieces have flown up from y = 190: ${highest(burst)}")
-    assertTrue(colours(burst) >= 3, "in several colours: ${colours(burst)}")
+      onRoot().performTouchInput { down(center) }
+      mainClock.advanceTimeBy(300)
+      waitForIdle()
+      val burst = onRoot().captureToImage().toPixelMap()
+      assertTrue(coloured(burst) > 100, "the burst is drawn: ${coloured(burst)} pixels")
+      assertTrue(highest(burst) < 150, "pieces have flown up from y = 190: ${highest(burst)}")
+      assertTrue(colours(burst) >= 3, "in several colours: ${colours(burst)}")
 
-    mainClock.advanceTimeBy(2_000)
-    waitForIdle()
-    assertEquals(0, coloured(onRoot().captureToImage().toPixelMap()), "gone after 1.6 s")
+      mainClock.advanceTimeBy(2_000)
+      waitForIdle()
+      assertEquals(0, coloured(onRoot().captureToImage().toPixelMap()), "gone after 1.6 s")
+    }
   }
 
   /**
    * Evidence for the pull request, written only when `RC_LAYOUT_EVIDENCE_DIR` is set: the confetti
    * burst 0.15, 0.4, 0.8 and 1.3 s after a press.
    */
-  @Test
-  fun writeConfettiEvidence() {
-    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return
+  test("write confetti evidence") {
+    val directory = System.getenv("RC_LAYOUT_EVIDENCE_DIR")?.let(::File) ?: return@test
     directory.mkdirs()
     val document = RcDocumentCodec.decode(captureConfetti(320, 320))
     runSkikoComposeUiTest(Size(320f, 320f), Density(1f)) {
@@ -257,35 +259,37 @@ class RcParticlesPlaybackTest {
       }
     }
   }
+}
 
-  private fun run(block: SkikoComposeUiTest.() -> Unit) =
-    runSkikoComposeUiTest(Size(200f, 200f), Density(1f), block = block)
+private val red = RemotePaint { color = RemoteColor(Color.Red) }
 
-  /** Three particles at x = 0, 10, 20 moving 2 px a frame, defined and stepped in an impulse. */
-  private fun RemoteDrawScope.steppingSystem() {
-    impulse(duration = 100f.rf, start = 0f.rf) {
-      val system = createParticles(3) { listOf(index * 10f, 2f.rf) }
-      val (x, vx) = system
-      process {
-        particlesLoop(system, update = listOf(x + vx, vx)) {
-          drawRect(red, RemoteOffset(x, 40f.rf), RemoteSize(4f.rf, 4f.rf))
-        }
+private fun playerTest(block: SkikoComposeUiTest.() -> Unit) =
+  runSkikoComposeUiTest(Size(200f, 200f), Density(1f), block = block)
+
+/** Three particles at x = 0, 10, 20 moving 2 px a frame, defined and stepped in an impulse. */
+private fun RemoteDrawScope.steppingSystem() {
+  impulse(duration = 100f.rf, start = 0f.rf) {
+    val system = createParticles(3) { listOf(index * 10f, 2f.rf) }
+    val (x, vx) = system
+    process {
+      particlesLoop(system, update = listOf(x + vx, vx)) {
+        drawRect(red, RemoteOffset(x, 40f.rf), RemoteSize(4f.rf, 4f.rf))
       }
     }
   }
+}
 
-  private fun captureConfetti(width: Int, height: Int): ByteArray = runBlocking {
-    captureCommonRemoteDocument(
-      RemoteCreationDisplayInfo(width, height, 160),
-      profile = RcEmbeddedPlayerProfile,
+private fun captureConfetti(width: Int, height: Int): ByteArray = runBlocking {
+  captureCommonRemoteDocument(
+    RemoteCreationDisplayInfo(width, height, 160),
+    profile = RcEmbeddedPlayerProfile,
+  ) {
+    val pressedAt = MutableRemoteFloat(-100f)
+    RemoteCanvas(
+      RemoteModifier.fillMaxSize()
+        .onTouchDown(valueChangeAction(pressedAt, max(RemoteTimeVariables.animationTime, 0f))),
     ) {
-      val pressedAt = MutableRemoteFloat(-100f)
-      RemoteCanvas(
-        RemoteModifier.fillMaxSize()
-          .onTouchDown(valueChangeAction(pressedAt, max(RemoteTimeVariables.animationTime, 0f))),
-      ) {
-        confettiBurst(pressedAt)
-      }
+      confettiBurst(pressedAt)
     }
   }
 }

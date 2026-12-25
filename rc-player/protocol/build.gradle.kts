@@ -1,11 +1,11 @@
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
   id("composeai.maven-publishing")
   alias(libs.plugins.androidx.baselineprofile)
-  alias(libs.plugins.testballoon)
 }
 
 abstract class GenerateRcOperationManifest : org.gradle.api.DefaultTask() {
@@ -167,17 +167,7 @@ kotlin {
     getByName("jvmTest")
       .resources
       .srcDir(rootProject.layout.projectDirectory.dir("Tests/RcNativePlayerCoreTests/Fixtures"))
-    commonTest.dependencies {
-      implementation(kotlin("test"))
-      // Tests generated in a loop, one named test per case, on every target.
-      implementation(libs.testballoon.framework.core)
-    }
-    // TestBalloon runs on Android's host tests through JUnit 4, so its suites need the vintage
-    // engine there; without it they are skipped without a word.
-    named("androidHostTest").dependencies {
-      implementation(libs.junit)
-      runtimeOnly(libs.junit.vintage.engine)
-    }
+    commonTest.dependencies { implementation(kotlin("test")) }
   }
 }
 

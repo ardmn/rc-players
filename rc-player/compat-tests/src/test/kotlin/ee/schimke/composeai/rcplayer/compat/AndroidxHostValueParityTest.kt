@@ -12,6 +12,7 @@ import androidx.compose.remote.core.operations.UpdateDynamicFloatList
 import androidx.compose.remote.core.operations.Utils
 import androidx.compose.remote.core.operations.utilities.ArrayAccess
 import androidx.compose.remote.core.operations.utilities.DataMap
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDynamicFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -25,7 +26,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcUpdateDynamicFloatList
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -34,23 +34,23 @@ import kotlin.test.assertTrue
  * Host values AndroidX's `setNamed*Override` accept, run through AndroidX remote-core's
  * `RemoteComposeState`, with the player held to its answers.
  */
-class AndroidxHostValueParityTest {
-
-  @Test
-  fun aHostFloatIsStoredWithJavasIntegerView() {
+val AndroidxHostValueParityTest by testSuite {
+  testSuite("a host float is stored with javas integer view") {
     for (hostFloat in EDGE_FLOATS) {
-      val androidxState = RemoteComposeState()
-      val player = RcPlayerState(floatDocument())
+      test("$hostFloat") {
+        val androidxState = RemoteComposeState()
+        val player = RcPlayerState(floatDocument())
 
-      androidxState.overrideFloat(ID, hostFloat)
-      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(hostFloat))
+        androidxState.overrideFloat(ID, hostFloat)
+        player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(hostFloat))
 
-      assertSameFloat(
-        androidxState.getFloat(ID),
-        requireNotNull(player.float(ID)),
-        "float $hostFloat",
-      )
-      assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $hostFloat")
+        assertSameFloat(
+          androidxState.getFloat(ID),
+          requireNotNull(player.float(ID)),
+          "float $hostFloat",
+        )
+        assertEquals(androidxState.getInteger(ID), player.integer(ID), "integer view of $hostFloat")
+      }
     }
   }
 
@@ -58,8 +58,7 @@ class AndroidxHostValueParityTest {
    * AndroidX writes only a value `!=` the one it holds (RemoteComposeState.java:319), so a host's
    * -0.0 over a 0.0 leaves the 0.0.
    */
-  @Test
-  fun aHostZeroOverAZeroKeepsTheZerosSign() {
+  test("a host zero over a zero keeps the zeros sign") {
     val androidxState = RemoteComposeState()
     val player = RcPlayerState(floatDocument())
 
@@ -70,36 +69,36 @@ class AndroidxHostValueParityTest {
   }
 
   /** A list element may be any float: AndroidX's `UpdateDynamicFloatList` writes it as given. */
-  @Test
-  fun aDynamicListElementTakesANonFiniteHostFloat() {
+  testSuite("a dynamic list element takes a non finite host float") {
     for (hostFloat in EDGE_FLOATS) {
-      val androidxState = RemoteComposeState().apply { overrideFloat(ID, hostFloat) }
-      val player = RcPlayerState(floatDocument())
-      player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(hostFloat))
+      test("$hostFloat") {
+        val androidxState = RemoteComposeState().apply { overrideFloat(ID, hostFloat) }
+        val player = RcPlayerState(floatDocument())
+        player.setNamedValue(HOST_FLOAT, RcNamedValue.FloatValue(hostFloat))
 
-      val androidxList =
-        androidxDynamicList(androidxState, LIST_SIZE) { context ->
-          UpdateDynamicFloatList(LIST, WRITTEN_INDEX, Utils.asNan(ID)).apply {
-            updateVariables(context)
-            apply(context)
+        val androidxList =
+          androidxDynamicList(androidxState, LIST_SIZE) { context ->
+            UpdateDynamicFloatList(LIST, WRITTEN_INDEX, Utils.asNan(ID)).apply {
+              updateVariables(context)
+              apply(context)
+            }
           }
-        }
-      player.applyDataOperation(RcDynamicFloatList(LIST, RcFloatWord.literal(LIST_SIZE)))
-      player.applyDataOperation(
-        RcUpdateDynamicFloatList(LIST, RcFloatWord.literal(WRITTEN_INDEX), reference(ID)),
-      )
+        player.applyDataOperation(RcDynamicFloatList(LIST, RcFloatWord.literal(LIST_SIZE)))
+        player.applyDataOperation(
+          RcUpdateDynamicFloatList(LIST, RcFloatWord.literal(WRITTEN_INDEX), reference(ID)),
+        )
 
-      assertContentEquals(
-        androidxList.map(Float::toRawBits),
-        requireNotNull(player.floatValues(LIST)).map(Float::toRawBits),
-        "element $hostFloat",
-      )
+        assertContentEquals(
+          androidxList.map(Float::toRawBits),
+          requireNotNull(player.floatValues(LIST)).map(Float::toRawBits),
+          "element $hostFloat",
+        )
+      }
     }
   }
 
   /** A host float array may hold any float, up to the 2000 every float list is capped at. */
-  @Test
-  fun aHostFloatArrayHoldsNonFiniteValuesUpToTheListCap() {
+  test("a host float array holds non finite values up to the list cap") {
     val player = RcPlayerState(floatArrayDocument())
     val edgeValues = EDGE_FLOATS.toList()
     val tooManyValues = List(RcFloatList.MAX_VALUES + 1) { 1f }
@@ -112,89 +111,91 @@ class AndroidxHostValueParityTest {
     assertContentEquals(edgeValues.map(Float::toRawBits), afterEdgeValues)
     assertContentEquals(afterEdgeValues, afterTooMany, "an array past the cap is ignored")
   }
-
-  /** An AndroidX dynamic list at [LIST] sized by [length], after [then] ran on its context. */
-  private fun androidxDynamicList(
-    state: RemoteComposeState,
-    length: Float,
-    then: (RemoteContext) -> Unit = {},
-  ): FloatArray {
-    val context = StateContext(state)
-    DataDynamicListFloat(LIST, length).apply {
-      registerListening(context)
-      updateVariables(context)
-    }
-    then(context)
-    return requireNotNull(state.getDynamicFloats(LIST))
-  }
-
-  // --- Player documents ---
-
-  private fun floatDocument() =
-    document(
-      RcFloatConstant(ID, RcFloatWord.literal(0f)),
-      RcNamedVariable(ID, RcNamedVariable.FLOAT_TYPE, HOST_FLOAT),
-    )
-
-  private fun floatArrayDocument() =
-    document(
-      RcFloatList(LIST, listOf(RcFloatWord.literal(1f))),
-      RcNamedVariable(LIST, RcNamedVariable.FLOAT_ARRAY_TYPE, HOST_SERIES),
-    )
-
-  private fun document(vararg operations: RcOperation) =
-    RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
-
-  private fun assertSameFloat(expected: Float, actual: Float, message: String) {
-    assertTrue(expected.sameFloatAs(actual), "$message: expected $expected, got $actual")
-  }
-
-  /** The same bits, or both NaN (whose payloads AndroidX does not preserve). */
-  private fun Float?.sameFloatAs(other: Float?): Boolean =
-    this?.toRawBits() == other?.toRawBits() || (this?.isNaN() == true && other?.isNaN() == true)
-
-  /** A word reading float variable [id]: the id in a NaN's payload (`Utils.asNan`). */
-  private fun reference(id: Int) = RcFloatWord(Utils.asNan(id).toRawBits())
-
-  companion object {
-    // Document ids: any distinct ids above the system variables.
-    private const val ID = 42
-    private const val LIST = 70
-
-    /** The host names of the variables at [ID] and [LIST], in the domain host names resolve to. */
-    private val HOST_FLOAT = RcHostNames.userName("x")
-    private val HOST_SERIES = RcHostNames.userName("series")
-
-    /** A dynamic list's size and the index written into it: any index inside the list. */
-    private const val LIST_SIZE = 2f
-    private const val WRITTEN_INDEX = 1f
-
-    /** Past `Int.MAX_VALUE`, where Java's `(int)` view saturates. */
-    private const val PAST_INT_MAX = 3e9f
-
-    /** A fraction each way, which Java's `(int)` view truncates toward zero. */
-    private const val POSITIVE_WITH_FRACTION = 1.75f
-    private const val NEGATIVE_WITH_FRACTION = -2.75f
-
-    /**
-     * NaN, the infinities and -0, beside finite values with a fraction of each sign, values past
-     * `Int` (3e9) and the float extremes.
-     */
-    private val EDGE_FLOATS =
-      floatArrayOf(
-        Float.NaN,
-        Float.POSITIVE_INFINITY,
-        Float.NEGATIVE_INFINITY,
-        -0f,
-        POSITIVE_WITH_FRACTION,
-        NEGATIVE_WITH_FRACTION,
-        PAST_INT_MAX,
-        -PAST_INT_MAX,
-        Float.MAX_VALUE,
-        Float.MIN_VALUE,
-      )
-  }
 }
+
+// Document ids: any distinct ids above the system variables.
+private const val ID = 42
+
+private const val LIST = 70
+
+/** The host names of the variables at [ID] and [LIST], in the domain host names resolve to. */
+private val HOST_FLOAT = RcHostNames.userName("x")
+
+private val HOST_SERIES = RcHostNames.userName("series")
+
+/** A dynamic list's size and the index written into it: any index inside the list. */
+private const val LIST_SIZE = 2f
+
+private const val WRITTEN_INDEX = 1f
+
+/** Past `Int.MAX_VALUE`, where Java's `(int)` view saturates. */
+private const val PAST_INT_MAX = 3e9f
+
+/** A fraction each way, which Java's `(int)` view truncates toward zero. */
+private const val POSITIVE_WITH_FRACTION = 1.75f
+
+private const val NEGATIVE_WITH_FRACTION = -2.75f
+
+/**
+ * NaN, the infinities and -0, beside finite values with a fraction of each sign, values past `Int`
+ * (3e9) and the float extremes.
+ */
+private val EDGE_FLOATS =
+  floatArrayOf(
+    Float.NaN,
+    Float.POSITIVE_INFINITY,
+    Float.NEGATIVE_INFINITY,
+    -0f,
+    POSITIVE_WITH_FRACTION,
+    NEGATIVE_WITH_FRACTION,
+    PAST_INT_MAX,
+    -PAST_INT_MAX,
+    Float.MAX_VALUE,
+    Float.MIN_VALUE,
+  )
+
+/** An AndroidX dynamic list at [LIST] sized by [length], after [then] ran on its context. */
+private fun androidxDynamicList(
+  state: RemoteComposeState,
+  length: Float,
+  then: (RemoteContext) -> Unit = {},
+): FloatArray {
+  val context = StateContext(state)
+  DataDynamicListFloat(LIST, length).apply {
+    registerListening(context)
+    updateVariables(context)
+  }
+  then(context)
+  return requireNotNull(state.getDynamicFloats(LIST))
+}
+
+// --- Player documents ---
+
+private fun floatDocument() =
+  document(
+    RcFloatConstant(ID, RcFloatWord.literal(0f)),
+    RcNamedVariable(ID, RcNamedVariable.FLOAT_TYPE, HOST_FLOAT),
+  )
+
+private fun floatArrayDocument() =
+  document(
+    RcFloatList(LIST, listOf(RcFloatWord.literal(1f))),
+    RcNamedVariable(LIST, RcNamedVariable.FLOAT_ARRAY_TYPE, HOST_SERIES),
+  )
+
+private fun document(vararg operations: RcOperation) =
+  RcDocument(RcHeader(RcVersion(0, 1, 0)), operations.toList())
+
+private fun assertSameFloat(expected: Float, actual: Float, message: String) {
+  assertTrue(expected.sameFloatAs(actual), "$message: expected $expected, got $actual")
+}
+
+/** The same bits, or both NaN (whose payloads AndroidX does not preserve). */
+private fun Float?.sameFloatAs(other: Float?): Boolean =
+  this?.toRawBits() == other?.toRawBits() || (this?.isNaN() == true && other?.isNaN() == true)
+
+/** A word reading float variable [id]: the id in a NaN's payload (`Utils.asNan`). */
+private fun reference(id: Int) = RcFloatWord(Utils.asNan(id).toRawBits())
 
 /** Just enough of a `RemoteContext` to run data operations against a `RemoteComposeState`. */
 private class StateContext(state: RemoteComposeState) : RemoteContext() {

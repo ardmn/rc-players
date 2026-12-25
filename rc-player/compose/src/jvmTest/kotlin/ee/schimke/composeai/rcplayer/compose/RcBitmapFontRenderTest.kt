@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapFontData
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapFontGlyph
@@ -12,13 +13,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
-import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.jetbrains.skia.Bitmap
 
-class RcBitmapFontRenderTest {
-  @Test
-  fun drawsIndependentGlyphBitmapsAtRecordedMetrics() {
+val RcBitmapFontRenderTest by testSuite {
+  test("draws independent glyph bitmaps at recorded metrics") {
     val document =
       RcDocument(
         RcHeader(
@@ -68,8 +67,7 @@ class RcBitmapFontRenderTest {
     }
   }
 
-  @Test
-  fun glyphsDrawWithThePaintsColourFilterAndColourAlpha() {
+  test("glyphs draw with the paints colour filter and colour alpha") {
     // AndroidX draws each glyph through `drawBitmap` with the whole paint. A blue SrcIn tint turns
     // the red glyph blue, and the COLOR's half alpha fades it; both were dropped.
     val document =
@@ -126,20 +124,22 @@ class RcBitmapFontRenderTest {
       scene.close()
     }
   }
+}
 
-  private fun assertRed(color: Int) {
-    assertTrue((color ushr 24) == 0xff, "expected opaque pixel, got ${color.toUInt().toString(16)}")
-    assertTrue(
-      ((color shr 16) and 0xff) > 240,
-      "expected red pixel, got ${color.toUInt().toString(16)}",
-    )
-  }
+private const val WIDTH = 16
 
-  private companion object {
-    const val WIDTH = 16
-    const val HEIGHT = 12
-    const val PAINT_COLOR = 4
-    const val PAINT_COLOR_FILTER = 13
-    const val SRC_IN = 5
-  }
+private const val HEIGHT = 12
+
+private const val PAINT_COLOR = 4
+
+private const val PAINT_COLOR_FILTER = 13
+
+private const val SRC_IN = 5
+
+private fun assertRed(color: Int) {
+  assertTrue((color ushr 24) == 0xff, "expected opaque pixel, got ${color.toUInt().toString(16)}")
+  assertTrue(
+    ((color shr 16) and 0xff) > 240,
+    "expected red pixel, got ${color.toUInt().toString(16)}",
+  )
 }
