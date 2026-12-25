@@ -30,6 +30,7 @@
     private static let halfShort = 20.0
     private static let negativeRadius = -5.0
     private static let hugeRadius = 100.0
+    private static let largestScaleAtFullSize = 11.0
     private static let radiiBeyondAnyView = [Double.infinity, 1e300, 1e6]
     private static let redValue = RemoteColorValue.hex(0xFF0000)  // lint-ok: a primary
     private static let darkValue = RemoteColorValue.hex(0x0000FF)  // lint-ok: a primary
@@ -196,7 +197,9 @@
     }
 
     /// A hundredth of the pixels at the largest scale, which would else take a minute a picture.
-    private static func unit(atScale scale: Double) -> CGFloat { scale > 11 ? 0.1 : 1 }
+    private static func unit(atScale scale: Double) -> CGFloat {
+      scale > largestScaleAtFullSize ? 0.1 : 1
+    }
 
     @RemoteViewBuilder private static func remote(
       _ path: HugeRadiusPath, radius: Double, unit: CGFloat
