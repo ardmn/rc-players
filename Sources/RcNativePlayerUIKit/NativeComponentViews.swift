@@ -614,6 +614,14 @@
     private var document: NativeDocument
     private var resources: NativeResourceStore
     private let onClickArea: (Float, Float) -> Void
+    /// Called when an in-place update changes the elements the components list to VoiceOver.
+    private let onAccessibilityElementsChange: () -> Void
+    /// Every click area's element by area id, in wire order, collapsed areas included: the k-th
+    /// area with an id keeps the k-th element with that id while it moves, is relabelled or
+    /// collapses, so VoiceOver's focus stays on it.
+    private var clickAreaElements: [Int: [NativeClickAreaElement]] = [:]
+    /// The click-area elements listed to VoiceOver, in order.
+    private var listedClickAreaElements: [NativeClickAreaElement] = []
     private let scrollLayoutHandOver: NativeScrollLayoutHandOver
     /// The measurements the current tree was refined from, so a settled layout stops re-resolving.
     private var appliedMeasurements: [Int: NativeSwiftMeasuredSize] = [:]
@@ -652,9 +660,11 @@
       onGesture: @escaping (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void,
       onClickArea: @escaping (Float, Float) -> Void,
       onCustomReturn: @escaping (Int, Int, NativeCustomReturnValue) -> Void,
-      onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool
+      onScrollLayout: @escaping (NativeScrollLayoutHandOff) -> Bool,
+      onAccessibilityElementsChange: @escaping () -> Void
     ) {
       self.document = document
+      self.onAccessibilityElementsChange = onAccessibilityElementsChange
       self.resources = resources
       self.customComponents = customComponents
       self.contentSizing = contentSizing
@@ -701,18 +711,16 @@
         self.customComponents === customComponents,
         customComponentsRevision == customComponents.revision
       else { return false }
-      guard
-        componentView.canUpdate(
-          with: document.root, images: resources.images, fontNames: resources.fontNames),
-        componentView.update(
-          node: document.root, images: resources.images, fontNames: resources.fontNames)
-      else { return false }
+      guard componentView.canUpdate(with: document.root) else { return false }
+      let outcome = componentView.update(
+        node: document.root, images: resources.images, fontNames: resources.fontNames)
       self.document = document
       self.resources = resources
       appliedMeasurements = [:]
       appliedMeasurementsAreShown = true
       if sessionChanged { scrollLayoutHandOver.forget() }
-      publishAccessibilityElements()
+      let listedClickAreasChanged = publishAccessibilityElements()
+      if outcome == .updatedElements || listedClickAreasChanged { onAccessibilityElementsChange() }
       setNeedsLayout()
       return true
     }
@@ -731,34 +739,72 @@
     ///
     /// Layout republishes it too, through the component views' refresh, because a container that
     /// hides or restores a child at layout changes which elements are listed.
-    func publishAccessibilityElements() {
-      var elements = componentView.accessibilityOrder
+    /// - Returns: Whether a click-area element was listed or unlisted.
+    @discardableResult
+    func publishAccessibilityElements() -> Bool {
+      let elements = componentView.accessibilityOrder
       for case let element as NativeSemanticElement in elements {
         element.accessibilityContainer = self
       }
-      for area in document.clickAreas where area.right > area.left && area.bottom > area.top {
-        let element = NativeClickAreaElement(owner: componentView, area: area) { [weak self] in
-          guard let self else { return }
-          self.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
+      let areas = document.clickAreas
+      let paired = Self.pairedElements(for: areas, previous: clickAreaElements) { area in
+        let element = NativeClickAreaElement(owner: componentView, area: area) {
+          [weak self] area in
+          self?.onClickArea((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         }
         element.accessibilityContainer = self
-        elements.append(element)
+        return element
       }
-      accessibilityElements = elements
+      for (element, area) in zip(paired, areas) { element.area = area }
+      clickAreaElements = Dictionary(grouping: paired, by: \.area.id)
+      let listed = zip(areas, paired).filter { area, _ in
+        area.right > area.left && area.bottom > area.top
+      }.map(\.1)
+      let listedChanged = !listed.elementsEqual(listedClickAreaElements, by: ===)
+      listedClickAreaElements = listed
+      accessibilityElements = elements + listed
+      return listedChanged
+    }
+
+    /// Pairs each area with the element the same occurrence of its id had in `previous`, or with a
+    /// new one from `make`. Reads each previous element at most once, never moving one, so the
+    /// cost is linear in the areas however many share an id.
+    private static func pairedElements<Elements: RandomAccessCollection>(
+      for areas: [NativeSwiftClickAreaSnapshot], previous: [Int: Elements],
+      make: (NativeSwiftClickAreaSnapshot) -> Elements.Element
+    ) -> [Elements.Element] {
+      var occurrences: [Int: Int] = [:]
+      return areas.map { area in
+        let occurrence = occurrences[area.id, default: 0]
+        occurrences[area.id] = occurrence + 1
+        guard let elements = previous[area.id], occurrence < elements.count else {
+          return make(area)
+        }
+        return elements[elements.index(elements.startIndex, offsetBy: occurrence)]
+      }
     }
 
     private final class NativeClickAreaElement: UIAccessibilityElement {
       private weak var owner: UIView?
-      private let area: NativeSwiftClickAreaSnapshot
-      private let activate: () -> Void
+      var area: NativeSwiftClickAreaSnapshot {
+        didSet { accessibilityLabel = Self.label(of: area) }
+      }
+      private let activate: (NativeSwiftClickAreaSnapshot) -> Void
 
-      init(owner: UIView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
+      init(
+        owner: UIView, area: NativeSwiftClickAreaSnapshot,
+        activate: @escaping (NativeSwiftClickAreaSnapshot) -> Void
+      ) {
         self.owner = owner
         self.area = area
         self.activate = activate
         super.init(accessibilityContainer: owner)
-        accessibilityLabel = area.contentDescription ?? area.metadata ?? "Action"
+        accessibilityLabel = Self.label(of: area)
         accessibilityTraits = .button
+      }
+
+      private static func label(of area: NativeSwiftClickAreaSnapshot) -> String {
+        area.contentDescription ?? area.metadata ?? "Action"
       }
 
       override var accessibilityFrame: CGRect {
@@ -773,7 +819,7 @@
       }
 
       override func accessibilityActivate() -> Bool {
-        activate()
+        activate(area)
         return true
       }
     }
@@ -904,8 +950,7 @@
         return
       }
       guard let refined = document.refined(measuredComponents: measured),
-        componentView.canUpdate(
-          with: refined.root, images: resources.images, fontNames: resources.fontNames)
+        componentView.canUpdate(with: refined.root)
       else {
         // Remember what was measured even when the refinement is refused, so a document whose
         // refinement cannot be applied is not re-measured on every single layout pass. The live
@@ -918,8 +963,14 @@
       appliedMeasurements = measured
       appliedMeasurementsAreShown = true
       document = refined
-      componentView.update(
+      // Republished, and VoiceOver told, only when an element was created or dropped.
+      if componentView.update(
         node: refined.root, images: resources.images, fontNames: resources.fontNames)
+        == .updatedElements
+      {
+        publishAccessibilityElements()
+        onAccessibilityElementsChange()
+      }
       setNeedsLayout()
     }
   }
@@ -931,9 +982,11 @@
     @preconcurrency NativeLayoutItem
   {
     private var node: NativeNode
+    // The helpers: what the component shows this frame. Rebuilt in place when a frame changes
+    // their shape; the view itself lives as long as its component (AndroidX `Component`).
     private var canvasView: NativeCanvasView?
-    private var textLabels: [NativeTextLabel]
-    private var imageViews: [NativeImageView]
+    private var textLabels: [NativeTextLabel] = []
+    private var imageViews: [NativeImageView] = []
     private var customView: NativeCustomComponentView?
     private var componentChildren: [NativeComponentView]
     private var semanticElement: NativeSemanticElement?
@@ -961,6 +1014,9 @@
     // constraints; a weighted child's final width remains a separate measurement.
     let layoutCache = NativeLayoutSizeCache()
     private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
+    /// The host's custom components, for a custom view rebuilt when a frame names another config.
+    private let customComponents: RemoteComposeNativeCustomComponentRegistry
+    private let onCustomReturn: (Int, Int, NativeCustomReturnValue) -> Void
     var documentScale: CGFloat = 1 {
       didSet {
         guard documentScale != oldValue else { return }
@@ -1011,43 +1067,8 @@
       self.offscreenTargets = offscreenTargets
       self.images = images
       self.fontNames = fontNames
-      let promotesText = node.kind == .text
-      let promotesImage = node.kind == .image
-      let drawingCommands = node.commands.filter {
-        !(promotesText && $0.kind == NativeSwiftDrawKind.text)
-          && !(promotesImage && $0.kind == NativeSwiftDrawKind.bitmap)
-      }
-      canvasView =
-        drawingCommands.isEmpty
-        ? nil
-        : NativeCanvasView(
-          commands: drawingCommands, images: images, fontNames: fontNames,
-          offscreenTargets: offscreenTargets)
-      textLabels =
-        promotesText
-        ? node.commands.enumerated().compactMap { index, command in
-          guard command.kind == NativeSwiftDrawKind.text else { return nil }
-          return NativeTextLabel(
-            componentID: node.componentID, commandIndex: index, command: command,
-            fontNames: fontNames)
-        } : []
-      imageViews =
-        promotesImage
-        ? node.commands.compactMap { command in
-          guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
-            let image = images[draw.imageID]
-          else {
-            return nil
-          }
-          return NativeImageView(
-            image: image, draw: draw, alpha: command.alpha,
-            filterQuality: command.filterQuality)
-        } : []
-      customView = node.custom.flatMap {
-        NativeCustomComponentView(
-          snapshot: $0, componentID: node.componentID, registry: customComponents,
-          onReturn: onCustomReturn)
-      }
+      self.customComponents = customComponents
+      self.onCustomReturn = onCustomReturn
       componentChildren = node.children.map {
         NativeComponentView(
           node: $0, images: images, fontNames: fontNames,
@@ -1056,6 +1077,8 @@
           onCustomReturn: onCustomReturn)
       }
       super.init(frame: .zero)
+      reconcileHelpers(
+        with: Self.localContent(for: node, images: images), rebuildsCustomView: true)
       semanticElement = makeSemanticElement()
       isOpaque = false
       backgroundColor = node.backgroundColor ?? .clear
@@ -1069,11 +1092,6 @@
         || node.layout.marquee
       accessibilityIdentifier = nativeComponentAccessibilityIdentifier(
         componentID: node.componentID)
-      canvasView?.owner = self
-      if let canvasView { addSubview(canvasView) }
-      textLabels.forEach(addSubview)
-      imageViews.forEach(addSubview)
-      if let customView { addSubview(customView) }
       componentChildren.forEach(addSubview)
       componentChildren.forEach { $0.layer.zPosition = $0.node.zIndex }
       installGestureRecognizers()
@@ -1196,69 +1214,74 @@
         velocityY: Float(velocity.y))
     }
 
-    func canUpdate(
-      with next: NativeNode,
-      images: [Int: UIImage],
-      fontNames: [Int: String]
-    ) -> Bool {
-      guard node.componentID == next.componentID, node.kind == next.kind else { return false }
-      let local = Self.localContent(for: next, images: images)
-      guard
-        (canvasView != nil) == !local.drawing.isEmpty,
-        node.gestureTypes == next.gestureTypes,
-        textLabels.count == local.text.count,
-        imageViews.count == local.images.count,
-        node.custom?.config == next.custom?.config,
-        // Whether the node has an element depends only on its own semantics; the element's kind
-        // and label are re-resolved from the displayed views on every update.
-        (semanticElement != nil) == (next.semanticDescriptor != nil),
-        componentChildren.count == next.children.count
-      else { return false }
-      return zip(componentChildren, next.children).allSatisfy { child, childNode in
-        child.canUpdate(with: childNode, images: images, fontNames: fontNames)
-      }
+    /// Whether `next` is this view's component with the same descendants, so the whole subtree
+    /// updates in place: always within a session, and for new bytes that decode to the same tree.
+    func canUpdate(with next: NativeNode) -> Bool {
+      node.componentID == next.componentID && node.kind == next.kind
+        && node.gestureTypes == next.gestureTypes
+        && componentChildren.count == next.children.count
+        && zip(componentChildren, next.children).allSatisfy { $0.canUpdate(with: $1) }
     }
 
-    /// Updates this view in place and returns true, or returns false without changing anything when
-    /// `next` cannot be applied here, so the caller rebuilds instead. Callers check `canUpdate`
-    /// first; a refusal here is a bug, but not one worth terminating a release build over.
+    /// What an in-place update did.
+    enum UpdateOutcome {
+      /// `next` is another tree; nothing changed.
+      case refused
+      /// Updated; VoiceOver lists the same elements.
+      case updated
+      /// Updated, creating or dropping an element VoiceOver lists.
+      case updatedElements
+    }
+
+    /// Updates this subtree in place to `next`.
+    ///
+    /// Callers check `canUpdate` first; a node it rejects changes nothing (a bug, but not one worth
+    /// terminating a release build over).
     @discardableResult
-    func update(node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]) -> Bool {
-      guard canUpdate(with: next, images: images, fontNames: fontNames) else {
+    func update(
+      node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
+    ) -> UpdateOutcome {
+      guard canUpdate(with: next) else {
         assertionFailure("update(node:) called with a node canUpdate(with:) rejects")
-        return false
+        return .refused
       }
-      applyUpdate(node: next, images: images, fontNames: fontNames)
-      return true
+      let elementsChanged = applyUpdate(node: next, images: images, fontNames: fontNames)
+      return elementsChanged ? .updatedElements : .updated
     }
 
     private func applyUpdate(
       node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
-    ) {
-      let local = Self.localContent(for: next, images: images)
+    ) -> Bool {
+      let customConfigChanged = node.custom?.config != next.custom?.config
+      // Layout sets a transform only while a graphics layer turns, scales or moves the view.
+      if Self.transforms(node.graphicsLayer), !Self.transforms(next.graphicsLayer) {
+        layer.transform = CATransform3DIdentity
+      }
       node = next
       self.images = images
       self.fontNames = fontNames
       // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
       ignoresOwnVisibility = false
       invalidatePreferredSizes()
-      canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
-      zip(textLabels, local.text).forEach { label, command in
-        label.update(command: command, fontNames: fontNames)
-      }
-      zip(imageViews, local.images).forEach { imageView, item in
-        imageView.update(
-          image: item.image, draw: item.draw, alpha: item.alpha,
-          filterQuality: item.filterQuality)
-      }
-      if let custom = next.custom { customView?.update(custom) }
-      zip(componentChildren, next.children).forEach { child, childNode in
-        child.applyUpdate(node: childNode, images: images, fontNames: fontNames)
+      var elementsChanged = reconcileHelpers(
+        with: Self.localContent(for: next, images: images), rebuildsCustomView: customConfigChanged)
+      for (child, childNode) in zip(componentChildren, next.children) {
+        if child.applyUpdate(node: childNode, images: images, fontNames: fontNames) {
+          elementsChanged = true
+        }
         child.layer.zPosition = childNode.zIndex
       }
       // After the children: a merging or unlabeled node resolves its label, role and action from
       // its descendants' views, which now hold the new node.
-      configureSemanticElement()
+      if (semanticElement != nil) == (next.semanticDescriptor != nil) {
+        configureSemanticElement()
+      } else {
+        let dropped = semanticElement
+        semanticElement = makeSemanticElement()
+        elementsChanged =
+          elementsChanged || dropped?.isAccessibilityElement == true
+          || semanticElement?.isAccessibilityElement == true
+      }
       backgroundColor = next.backgroundColor ?? .clear
       isHidden = next.visibility == NativeSwiftVisibility.gone
       alpha = next.visibility == NativeSwiftVisibility.invisible ? 0 : 1
@@ -1266,22 +1289,114 @@
         next.cornerRadius > 0 || next.clipsToBounds || next.scrollDirection != nil
         || next.layout.marquee
       setNeedsLayout()
+      return elementsChanged
     }
+
+    /// Brings the helpers to `local` and the node's custom component. A kind of helper whose count
+    /// still fits is updated in place; only a kind whose count changed is rebuilt, and the custom
+    /// view when `rebuildsCustomView`.
+    /// - Returns: Whether a rebuilt helper was or is an element listed to VoiceOver.
+    @discardableResult
+    private func reconcileHelpers(with local: LocalContent, rebuildsCustomView: Bool) -> Bool {
+      var elementsChanged = false
+      var rebuiltHelper = false
+      if (canvasView != nil) == !local.drawing.isEmpty {
+        canvasView?.update(commands: local.drawing, images: images, fontNames: fontNames)
+      } else {
+        rebuiltHelper = true
+        canvasView?.removeFromSuperview()
+        canvasView =
+          local.drawing.isEmpty
+          ? nil
+          : NativeCanvasView(
+            commands: local.drawing, images: images, fontNames: fontNames,
+            offscreenTargets: offscreenTargets)
+        canvasView?.owner = self
+        canvasView?.documentScale = documentScale
+        canvasView?.fontCompatibility = fontCompatibility
+      }
+      if textLabels.count == local.text.count {
+        for (label, text) in zip(textLabels, local.text) {
+          label.update(command: text.command, commandIndex: text.commandIndex, fontNames: fontNames)
+        }
+      } else {
+        elementsChanged = textLabels.contains(where: \.isAccessibilityElement)
+        rebuiltHelper = true
+        for label in textLabels { label.removeFromSuperview() }
+        textLabels = local.text.map {
+          NativeTextLabel(
+            componentID: node.componentID, commandIndex: $0.commandIndex, command: $0.command,
+            fontNames: fontNames)
+        }
+        for label in textLabels { label.fontCompatibility = fontCompatibility }
+        elementsChanged =
+          elementsChanged || textLabels.contains(where: \.isAccessibilityElement)
+      }
+      if imageViews.count == local.images.count {
+        for (imageView, item) in zip(imageViews, local.images) {
+          imageView.update(
+            image: item.image, draw: item.draw, alpha: item.alpha,
+            filterQuality: item.filterQuality)
+        }
+      } else {
+        let hadElements = imageViews.contains(where: \.isAccessibilityElement)
+        rebuiltHelper = true
+        for imageView in imageViews { imageView.removeFromSuperview() }
+        imageViews = local.images.map {
+          NativeImageView(
+            image: $0.image, draw: $0.draw, alpha: $0.alpha, filterQuality: $0.filterQuality)
+        }
+        elementsChanged =
+          elementsChanged || hadElements || imageViews.contains(where: \.isAccessibilityElement)
+      }
+      if !rebuildsCustomView {
+        if let custom = node.custom { customView?.update(custom) }
+      } else {
+        elementsChanged = elementsChanged || customView != nil
+        rebuiltHelper = true
+        customView?.removeFromSuperview()
+        customView = node.custom.flatMap {
+          NativeCustomComponentView(
+            snapshot: $0, componentID: node.componentID, registry: customComponents,
+            onReturn: onCustomReturn)
+        }
+        elementsChanged = elementsChanged || customView != nil
+      }
+      if rebuiltHelper {
+        for (index, helper) in helpers.enumerated()
+        where index >= subviews.count || subviews[index] !== helper {
+          insertSubview(helper, at: index)
+        }
+      }
+      return elementsChanged
+    }
+
+    /// The canvas, text labels, image views and custom view, back to front.
+    private var helpers: [UIView] {
+      [canvasView].compactMap { $0 } + textLabels + imageViews + [customView].compactMap { $0 }
+    }
+
+    /// What a node shows through its helpers: a text component's text commands become labels and
+    /// an image component's bitmaps image views, and every other command draws on the canvas.
+    private typealias LocalContent = (
+      drawing: [NativeDrawCommand], text: [(commandIndex: Int, command: NativeDrawCommand)],
+      images: [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?)]
+    )
 
     private static func localContent(
       for node: NativeNode,
       images: [Int: UIImage]
-    ) -> (
-      drawing: [NativeDrawCommand], text: [NativeDrawCommand],
-      images: [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?)]
-    ) {
+    ) -> LocalContent {
       let promotesText = node.kind == .text
       let promotesImage = node.kind == .image
       let drawing = node.commands.filter {
         !(promotesText && $0.kind == NativeSwiftDrawKind.text)
           && !(promotesImage && $0.kind == NativeSwiftDrawKind.bitmap)
       }
-      let text = promotesText ? node.commands.filter { $0.kind == NativeSwiftDrawKind.text } : []
+      let text =
+        promotesText
+        ? node.commands.enumerated().filter { $0.element.kind == NativeSwiftDrawKind.text }
+          .map { (commandIndex: $0.offset, command: $0.element) } : []
       let imageItems =
         promotesImage
         ? node.commands.compactMap {
@@ -1371,6 +1486,11 @@
       CGPoint(
         x: CGFloat(graphicsLayer.transformOriginX) * size.width,
         y: CGFloat(graphicsLayer.transformOriginY) * size.height)
+    }
+
+    /// Whether `graphicsLayer` gives the view a transform at layout.
+    private static func transforms(_ graphicsLayer: NativeSwiftGraphicsLayerSnapshot?) -> Bool {
+      graphicsLayer.map { !$0.isIdentity } ?? false
     }
 
     private func applyGraphicsLayer() {
