@@ -581,8 +581,8 @@ package final class RemoteWriter {
     let previous = parents[row].childEdges.last
     parents[row].childEdges.append(edges)
     // A side that may be anything else takes no gap: a box could not follow it while playing.
-    guard parents[row].spacesAutomatically, previous?.trailing == [.standard],
-      edges.leading == [.standard]
+    guard parents[row].spacesAutomatically, previous?.trailing.isAlwaysSpaced == true,
+      edges.leading.isAlwaysSpaced
     else { return }
 
     // What `RemoteSpacer(length:)` writes in a row.
@@ -598,6 +598,23 @@ package final class RemoteWriter {
         .layoutContent(LayoutContent(componentId: newComponentID())),
         .containerEnd(ContainerEnd()), .containerEnd(ContainerEnd()),
       ], at: bodyIndex)
+  }
+
+  /// Writes a plain button's `label` and records the button's edges in place of the label's.
+  func writePlainButton(_ label: AnyRemoteView) throws(RemoteEncodingError) {
+    let siblings = parents.last?.childEdges.count ?? 0
+    try write(label)
+    guard let stack = parents.indices.last, parents[stack].isInAutomaticRow else { return }
+
+    let label = parents[stack].childEdges.dropFirst(siblings)
+    if label.count == 1, let view = label.first {
+      parents[stack].childEdges[siblings] = RemoteSpacingEdges(
+        leading: view.leading.insidePlainButton, trailing: view.trailing.insidePlainButton)
+    }
+    // The button is there without its label, as an empty stack.
+    if label.allSatisfy({ $0.leading.contains(.absent) }) {
+      parents[stack].childEdges.append(RemoteSpacingEdges(leading: [.empty], trailing: [.empty]))
+    }
   }
 
   /// Each open row's gap, in pixels, and how many children it has written.

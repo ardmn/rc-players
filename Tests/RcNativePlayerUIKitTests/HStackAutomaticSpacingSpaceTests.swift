@@ -23,7 +23,7 @@
             mismatches.append(message)
             continue
           }
-          withKnownIssue("A limitation of the specification keeps a gap off, or adds one") {
+          withKnownIssue("A limitation of the specification keeps a gap off") {
             Issue.record("\(message)")
           }
         }
@@ -109,7 +109,7 @@
     var views: [SpacingMember] { members.flatMap(\.rowViews) }
 
     /// How far short of SwiftUI's distance a limitation of the specification paints each pair: all
-    /// of a standard gap where RcCreation writes no box, or one gap over where it adds one.
+    /// of a standard gap where RcCreation writes no box.
     @available(macOS 13.0, *)
     @MainActor private func limitationShortfalls(distances: [CGFloat]) throws -> [Int: CGFloat] {
       let standard = CGFloat(8)
@@ -122,14 +122,6 @@
         let ends = [sides[pair].trailing, sides[pair + 1].leading]
         if ends.contains(.noBox) && distance == standard {
           shortfalls[pair] = standard
-        } else if distance == 0, sides[pair].trailing == .extraBox,
-          try views[pair + 1].isSpacedFromASquare(leading: true)
-        {
-          shortfalls[pair] = -standard
-        } else if distance == 0, sides[pair + 1].leading == .extraBox,
-          try views[pair].isSpacedFromASquare(leading: false)
-        {
-          shortfalls[pair] = -standard
         }
       }
       return shortfalls
@@ -174,8 +166,6 @@
   enum SpacingLimitation {
     /// SwiftUI may space the side and RcCreation writes no gap box.
     case noBox
-    /// RcCreation writes a gap box SwiftUI does not have.
-    case extraBox
   }
 
   extension SpacingMember {
@@ -208,9 +198,8 @@
         leading.insert(distances.count == 2 ? distances[0] : nil)
         trailing.insert(distances.count == 2 ? distances[1] : nil)
       }
-      // The extra box is written whatever a condition does.
       let side = { (distances: Set<CGFloat?>, fixed: SpacingLimitation?) in
-        distances.count > 1 && fixed != .extraBox ? .noBox : fixed
+        distances.count > 1 ? .noBox : fixed
       }
       return (
         side(leading, staticLimitation(leading: true)),
@@ -218,25 +207,9 @@
       )
     }
 
-    /// Whether SwiftUI puts a gap on that side of this member beside a square.
-    @available(macOS 13.0, *)
-    @MainActor func isSpacedFromASquare(leading: Bool) throws -> Bool {
-      let distances = try SpacingPixels.swiftUIDistances {
-        SpacingPalette.square(0)
-        swiftUI()
-        SpacingPalette.square(0)
-      }
-      return (leading ? distances.first : distances.last) ?? 0 > 0
-    }
-
     /// The limitations no condition causes, on the side of the outermost view that has one.
     private func staticLimitation(leading: Bool) -> SpacingLimitation? {
       switch self {
-      // The one z-stack case: only spacers and empty stacks, one of them a `VStack { Spacer() }`.
-      case .zStack(let members)
-      where members.contains(where: \.isAColumnOfOneSpacer)
-        && members.allSatisfy({ $0.isAColumnOfOneSpacer || $0.isLookedPastInAZStack }):
-        return .extraBox
       // A z-stack beside whose view there is a stack whose one view is a spacer or an empty stack.
       case .zStack(let members)
       where members.contains(where: \.isAStackOfOneLookedPastMember)
@@ -255,15 +228,6 @@
       case .column, .zStack, .button:
         return children.lazy.compactMap { $0.staticLimitation(leading: leading) }.first
       default: return nil
-      }
-    }
-
-    private var isAColumnOfOneSpacer: Bool {
-      switch self {
-      case .spacerColumn: true
-      case .column(let members):
-        members.count == 1 && members[0].kind == .spacer
-      default: false
       }
     }
 

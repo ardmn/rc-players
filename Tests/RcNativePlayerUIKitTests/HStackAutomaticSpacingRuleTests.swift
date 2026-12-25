@@ -1507,9 +1507,67 @@
         }
       }
 
-      withKnownIssue("A gap beside a button without a visible label") {
-        #expect(mismatches == [])
+      #expect(mismatches == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: ButtonLabel.allCases)
+    func aPlainButtonIsSpacedByItsLabelAsInSwiftUI(label: ButtonLabel) throws {
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: label.swiftUIButton) {
+        label.remoteButton
       }
+
+      #expect(mismatches == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: ButtonLabel.allCases)
+    func aColumnEndingInAPlainButtonIsSpacedAsInSwiftUI(label: ButtonLabel) throws {
+      let member = VStack {
+        SpacingPalette.square(2)
+        label.swiftUIButton
+      }
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          Palette.remoteSquare(2)
+          label.remoteButton
+        }
+      }
+
+      #expect(mismatches == [])
+    }
+
+    /// The label leaves while playing, and the button stays as an empty stack.
+    @available(macOS 13.0, *)
+    @Test func aColumnEndingInAButtonWhoseLabelIsHiddenHasNoGapBesideIt() throws {
+      let member = VStack {
+        SpacingPalette.square(2)
+        ButtonLabel.none.swiftUIButton
+      }
+
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: member) {
+        RemoteVStack {
+          Palette.remoteSquare(2)
+          RemoteButton(action: .host(id: 1)) {
+            RemoteIf(RemoteBool(RemoteVariable("isShown", default: false))) {
+              Palette.remoteSquare(3)
+            }
+          }
+        }
+      }
+
+      #expect(mismatches == [])
+    }
+
+    @available(macOS 13.0, *)
+    @Test(arguments: SpacerZStack.allCases)
+    func aZStackOfSpacersIsSpacedAsInSwiftUI(stack: SpacerZStack) throws {
+      let mismatches = try Self.mismatchesWithSwiftUIGaps(swiftUI: stack.swiftUI) {
+        stack.remote.flexWeight(1)
+      }
+
+      #expect(mismatches == [])
     }
 
     /// SwiftUI spaces a row around an erased spacer as a view; the writer sees the spacer in it.
@@ -1897,6 +1955,138 @@
     var body: some RemoteView {
       SpacingPalette.remoteSquare(0)
       SpacingPalette.remoteSquare(1)
+    }
+  }
+  /// What a plain button is made around, when that is no view SwiftUI spaces.
+  @MainActor enum ButtonLabel: CaseIterable {
+    case none, emptyRow, spacer
+
+    @ViewBuilder private var swiftUI: some View {
+      switch self {
+      case .none: EmptyView()
+      case .emptyRow: HStack {}
+      case .spacer: Spacer()
+      }
+    }
+
+    var swiftUIButton: some View {
+      Button(action: {}, label: { swiftUI }).buttonStyle(.plain)
+    }
+
+    private var remote: AnyRemoteView {
+      switch self {
+      case .none: AnyRemoteView(EmptyRemoteView())
+      case .emptyRow: AnyRemoteView(RemoteHStack {})
+      case .spacer: AnyRemoteView(RemoteSpacer())
+      }
+    }
+
+    var remoteButton: RemoteButton<AnyRemoteView> {
+      RemoteButton(action: .host(id: 1)) { remote }
+    }
+  }
+
+  /// Z-stacks that hold spacers and columns of one spacer, with and without a view SwiftUI spaces.
+  @MainActor enum SpacerZStack: CaseIterable {
+    case spacerAndColumn, columnAndSpacer, emptyRowAndColumn, spacerAndNestedColumn
+    case columnAlone, twoColumns, spacerAndFramedColumn, spacerAndColumnOfTwo
+
+    @ViewBuilder var swiftUI: some View {
+      switch self {
+      case .spacerAndColumn:
+        ZStack {
+          Spacer()
+          VStack { Spacer() }
+        }
+      case .columnAndSpacer:
+        ZStack {
+          VStack { Spacer() }
+          Spacer()
+        }
+      case .emptyRowAndColumn:
+        ZStack {
+          HStack {}
+          VStack { Spacer() }
+        }
+      case .spacerAndNestedColumn:
+        ZStack {
+          Spacer()
+          HStack { VStack { Spacer() } }
+        }
+      case .columnAlone:
+        ZStack { VStack { Spacer() } }
+      case .twoColumns:
+        ZStack {
+          VStack { Spacer() }
+          VStack { Spacer() }
+        }
+      case .spacerAndFramedColumn:
+        ZStack {
+          Spacer()
+          VStack { Spacer() }.frame(height: CGFloat(SpacingMember.side))
+        }
+      case .spacerAndColumnOfTwo:
+        ZStack {
+          Spacer()
+          VStack {
+            Spacer()
+            Spacer()
+          }
+        }
+      }
+    }
+
+    var remote: AnyRemoteView {
+      let column = RemoteVStack { RemoteSpacer() }
+      switch self {
+      case .spacerAndColumn:
+        return AnyRemoteView(
+          RemoteZStack {
+            RemoteSpacer()
+            column
+          })
+      case .columnAndSpacer:
+        return AnyRemoteView(
+          RemoteZStack {
+            column
+            RemoteSpacer()
+          })
+      case .emptyRowAndColumn:
+        return AnyRemoteView(
+          RemoteZStack {
+            RemoteHStack {}
+            column
+          })
+      case .spacerAndNestedColumn:
+        return AnyRemoteView(
+          RemoteZStack {
+            RemoteSpacer()
+            RemoteHStack { column }
+          })
+      case .columnAlone:
+        return AnyRemoteView(RemoteZStack { column })
+      case .twoColumns:
+        return AnyRemoteView(
+          RemoteZStack {
+            column
+            column
+          })
+      case .spacerAndFramedColumn:
+        return AnyRemoteView(
+          RemoteZStack {
+            RemoteSpacer()
+            column.frame(height: RemoteFloat(SpacingMember.side))
+          })
+      case .spacerAndColumnOfTwo:
+        return AnyRemoteView(
+          RemoteZStack {
+            RemoteSpacer()
+            RemoteVStack {
+              RemoteSpacer()
+              RemoteSpacer()
+            }
+          })
+      }
     }
   }
 #endif

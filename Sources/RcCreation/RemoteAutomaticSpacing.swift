@@ -16,6 +16,11 @@ struct RemoteSpacingEdge: OptionSet {
   static let framedSpacer = RemoteSpacingEdge(rawValue: 1 << 5)
   /// A stack whose one view is a spacer: no gap, even in a frame that sets its width.
   static let loneSpacer = RemoteSpacingEdge(rawValue: 1 << 6)
+  /// A column whose one view is a spacer: a view, but not in a z-stack that looks past the others.
+  static let loneSpacerColumn = RemoteSpacingEdge(rawValue: 1 << 7)
+
+  /// Whether SwiftUI spaces this side from a neighbour in every state.
+  var isAlwaysSpaced: Bool { !isEmpty && isSubset(of: [.standard, .loneSpacerColumn]) }
 
   /// This side, with any of `outcomes` turned into `outcome`.
   func replacing(_ outcomes: Self, with outcome: Self) -> Self {
@@ -25,7 +30,11 @@ struct RemoteSpacingEdge: OptionSet {
   /// This side inside a padding or a frame that gives it no spacing.
   private var insideLayout: Self {
     replacing(.spacer, with: .framedSpacer).replacing([.loneSpacer, .empty], with: .none)
+      .replacing(.loneSpacerColumn, with: .standard)
   }
+
+  /// This side in a plain button, which takes a spacer as a stack of that spacer.
+  var insidePlainButton: Self { replacing([.spacer, .framedSpacer], with: .loneSpacer) }
 
   /// This side inside a padding of `inset`, which is spaced like a view unless it is zero.
   func padded(by inset: RemoteFloat) -> Self {
@@ -92,6 +101,7 @@ struct RemoteSpacingEdges {
       if children == [.loneSpacer] || (children == [.spacer] && kind != .verticalStack) {
         return .loneSpacer
       }
+      if children == [.loneSpacerColumn] || children == [.spacer] { return .loneSpacerColumn }
       // A z-stack looks past spacers and empty stacks.
       let lookedPast: RemoteSpacingEdge = kind == .zStack ? [.spacer, .empty] : []
       var side: RemoteSpacingEdge = []
@@ -102,8 +112,11 @@ struct RemoteSpacingEdges {
         side.formUnion(
           child.subtracting(lookedPast.union(.absent))
             .replacing([.spacer, .framedSpacer], with: kind == .verticalStack ? .standard : .none)
-            .replacing([.empty, .loneSpacer], with: .none))
-        if child.isDisjoint(with: lookedPast.union(.absent)) { allMayBeLookedPast = false }
+            .replacing([.empty, .loneSpacer], with: .none)
+            .replacing(.loneSpacerColumn, with: .standard))
+        if child.isDisjoint(with: lookedPast.union([.absent, .loneSpacerColumn])) {
+          allMayBeLookedPast = false
+        }
         if !child.contains(.absent) {
           allMayBeAbsent = false
           // Nothing behind a row's child that is always there reaches its end.
