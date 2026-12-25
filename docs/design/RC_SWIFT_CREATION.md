@@ -169,12 +169,12 @@ name.
   Text styling is environment, so `.font(.caption)` on a stack styles every text inside it. An
   adaptive colour is a `ColorTheme` with no colour group, so a player takes the fallback for its
   appearance.
-- **Declarations come first.** Every value a view reads is declared between the header and the
-  root, once per distinct value. Ids are therefore defined before any reader, and the body is only
+- **Declarations come first.** Every value a view reads, except a canvas's own size, is declared
+  between the header and the root, once per distinct value. Ids are therefore defined before any reader, and the body is only
   layout.
 - **Operation shapes follow AndroidX's writer.** A layout is its operation, its modifiers,
-  `LayoutContent` and two `ContainerEnd`s; a canvas adds `CanvasContent`, and binds its size to its
-  `LayoutContent`, as AndroidX binds a component's size. `TextLayout` is used rather than
+  `LayoutContent` and two `ContainerEnd`s; a canvas adds `CanvasContent`, and binds its size
+  inside it, since AndroidX finds only a component it has already read. `TextLayout` is used rather than
   `CoreText` because every player profile reads it.
 - **`.secondary` is hierarchical.** As SwiftUI's, `.primary`, `.secondary`, `.tertiary` and
   `.quaternary` are the foreground a view is drawn under at 100%, 60%, 30% and 18% (Apple's

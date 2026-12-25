@@ -893,16 +893,14 @@ package final class RemoteWriter {
 
       emit(.canvasLayout(CanvasLayout(componentId: canvasID, animationId: IdEncoding.noId)))
       try writeModifiers(modifiers)
-      let layoutContentID = newComponentID()
-      emit(.layoutContent(LayoutContent(componentId: layoutContentID)))
-      emit(.canvasContent(CanvasContent(componentId: newComponentID())))
+      emit(.layoutContent(LayoutContent(componentId: newComponentID())))
+      let drawingID = newComponentID()
+      emit(.canvasContent(CanvasContent(componentId: drawingID)))
 
-      // The size a drawing reads is the canvas's content area, bound as AndroidX binds a
-      // component's size: to its `LayoutContent`.
       if commands.contains(where: \.readsCanvasSize) {
         canvasSize = (
-          componentValue(ComponentValue.width, layoutContentID),
-          componentValue(ComponentValue.height, layoutContentID)
+          drawingSize(ComponentValue.width, of: drawingID),
+          drawingSize(ComponentValue.height, of: drawingID)
         )
       }
       defer { canvasSize = nil }
@@ -960,6 +958,14 @@ package final class RemoteWriter {
           idAndWinding: Int32(bitPattern: idAndWinding),
           pathData: words)))
     pathIDs[path] = id
+    return id
+  }
+
+  /// The id of one dimension of the open `CanvasContent`: a canvas's size without its padding.
+  private func drawingSize(_ type: Int32, of drawingID: Int32) -> Int32 {
+    let id = newDataID()
+    // Not a declaration: AndroidX finds only a component it has read (CoreDocument.java:1564-1572).
+    emit(.componentValue(ComponentValue(type: type, componentId: drawingID, valueId: id)))
     return id
   }
 
