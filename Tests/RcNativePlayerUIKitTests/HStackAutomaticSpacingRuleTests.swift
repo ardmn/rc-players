@@ -863,7 +863,7 @@
     }
 
     /// AndroidX's `RowLayout` takes the fixed members and gaps off the width before the weights
-    /// share the rest: 200 - 40 - 8 - 8 = 144, so 36 and 108.
+    /// share the rest.
     @available(macOS 13.0, *)
     @Test(arguments: [
       NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
@@ -871,6 +871,8 @@
     func weightedMembersShareWhatTheGapsLeave(measureVersion: Int) throws {
       let rowWidth: Float = 200
       let lastWidth: Float = 40
+      let firstWeight = 1.0
+      let secondWeight = 3.0
       let gaps = try SpacingPixels.swiftUIDistances {
         Palette.square(0)
         Palette.square(1)
@@ -879,16 +881,22 @@
 
       let painted = try SpacingPixels.remoteDocument(measureVersion: measureVersion) {
         RemoteHStack {
-          Palette.remoteBar(0).flexWeight(1)
-          Palette.remoteBar(1).flexWeight(3)
+          Palette.remoteBar(0).flexWeight(firstWeight)
+          Palette.remoteBar(1).flexWeight(secondWeight)
           RemoteColor.hex(Palette.rgb(2))
             .frame(width: RemoteFloat(lastWidth), height: RemoteFloat(SpacingMember.side))
         }
         .frame(width: RemoteFloat(rowWidth))
       }
 
-      let widths = (0...2).map { painted.extent(of: [$0]).map { $0.maxX - $0.minX } }
-      #expect(widths == [36, 108, CGFloat(lastWidth)])
+      let widths = try (0...2).map { colour in
+        let extent = try #require(painted.extent(of: [colour]))
+        return extent.maxX - extent.minX
+      }
+      let shared = CGFloat(rowWidth - lastWidth) - gaps.reduce(0, +)
+      let unit = shared / CGFloat(firstWeight + secondWeight)
+      let expected: [CGFloat] = [unit * firstWeight, unit * secondWeight, CGFloat(lastWidth)]
+      #expect(widths == expected)
       #expect(painted.mismatches(units: units([0], [1], [2]), gaps: gaps) == [])
     }
 
