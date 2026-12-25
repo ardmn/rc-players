@@ -8,7 +8,8 @@ import Testing
 @Suite struct RemoteFrameAlignmentTests {
   private static let side = 200.0
 
-  /// Every `frame` without `alignment:`, recorded from base 8372f297d.
+  /// Every `frame` without `alignment:`, recorded from base 8372f297d, before the profile that a
+  /// document with an adaptive colour declares.
   private static let bytesWithoutAlignment = """
     AASMAAEAAAABAAAAAAAAAAMABQAEAAAAyAAGAAQAAADIBAcABD+AAABmAAAAKgAAAAFhxAAAACsAAAAAAAAA\
     AP8AAAD/////UQAAACwAAAAHQYgAAP+AACH/gAAbQWAAAP+xAAP/sQAE/7EAA2YAAAAtAAAAAWJmAAAALgAA\
@@ -83,8 +84,8 @@ import Testing
       RemoteColor.red.frame(width: 40, height: 20).frame(width: 60)
     }
 
-    let bytes = try unaligned.encodedData().base64EncodedString()
-    #expect(bytes == Self.bytesWithoutAlignment)
+    let base = try #require(Data(base64Encoded: Self.bytesWithoutAlignment))
+    #expect(try unaligned.encodedData() == documentAddingProfileForColorTheme(to: base))
   }
 
   // SwiftUI's `minLength` holds along the stack alone.

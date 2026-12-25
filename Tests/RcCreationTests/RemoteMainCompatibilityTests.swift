@@ -5,7 +5,7 @@ import Testing
 
 /// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`, which is not in
 /// AndroidX's baseline.
-private func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
+func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
   let androidXProfile: Int64 = 0x200  // `RcProfiles.PROFILE_ANDROIDX`
   var document = try WireDocument.load(from: [UInt8](main))
   try #require(try document.save() == [UInt8](main))
