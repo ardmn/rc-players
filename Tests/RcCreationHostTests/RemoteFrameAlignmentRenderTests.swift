@@ -12,6 +12,9 @@
     private static let childHeight = 20.0
     private static let frameWidth = 100.0
     private static let frameHeight = 60.0
+    private static let textPadding = 10.0
+    /// Padding around a frame smaller than its child, so what spills out stays in the picture.
+    private static let roomToSpill = 40.0
 
     /// Child C of the matrix: red 40x20.
     var child: some RemoteView {
@@ -376,10 +379,12 @@
     @available(macOS 13, *)
     @Test func d1PaddingInsideTheFrameIsAlignedWithTheText() throws {
       let ours = try remotePicture {
-        word("Hi").padding(10).frame(width: 100, height: 60, alignment: .bottomTrailing)  // lint-ok: matrix D1
+        word("Hi").padding(RemoteFloat(Self.textPadding))
+          .frame(width: 100, height: 60, alignment: .bottomTrailing)
       }
       let expected = try swiftUIPicture {
-        swiftUIWord("Hi").padding(10).frame(width: 100, height: 60, alignment: .bottomTrailing)  // lint-ok: matrix D1
+        swiftUIWord("Hi").padding(Self.textPadding)
+          .frame(width: 100, height: 60, alignment: .bottomTrailing)
       }
 
       expectSameBoxes(ours, expected, [.red], within: FrameCanvas.textTolerance)
@@ -516,18 +521,18 @@
     @Test func e2TwoAlignedFramesKeepTheSpacingBesideAWeightedNeighbour() throws {
       let ours = try remotePicture {
         RemoteHStack(spacing: 10) {
-          green(width: 20, height: 20).frame(width: 60, alignment: .trailing)  // lint-ok: matrix frame
+          green(width: 20, height: 20).frame(width: 60, alignment: .trailing)
             .background(Paint.blue.remote)
           RemoteZStack { Paint.red.remote.frame(height: 20) }.flexWeight(1)
-          green(width: 20, height: 20).frame(width: 40, alignment: .leading)  // lint-ok: matrix sibling
+          green(width: 20, height: 20).frame(width: 40, alignment: .leading)
         }
       }
       let expected = try swiftUIPicture {
         HStack(spacing: 10) {
-          swiftUIGreen(width: 20, height: 20).frame(width: 60, alignment: .trailing)  // lint-ok: matrix frame
+          swiftUIGreen(width: 20, height: 20).frame(width: 60, alignment: .trailing)
             .background(Paint.blue.swiftUI)
           Paint.red.swiftUI.frame(height: 20)
-          swiftUIGreen(width: 20, height: 20).frame(width: 40, alignment: .leading)  // lint-ok: matrix sibling
+          swiftUIGreen(width: 20, height: 20).frame(width: 40, alignment: .leading)
         }
       }
 
@@ -848,10 +853,12 @@
     @available(macOS 13, *)
     @Test func k1AChildLargerThanItsFrame() throws {
       let ours = try remotePicture {
-        RemoteZStack { child }.frame(width: 20, height: 10, alignment: .center).padding(40)  // lint-ok: room to spill
+        RemoteZStack { child }.frame(width: 20, height: 10, alignment: .center)
+          .padding(RemoteFloat(Self.roomToSpill))
       }
       let expected = try swiftUIPicture {
-        swiftUIChild.frame(width: 20, height: 10, alignment: .center).padding(40)  // lint-ok: room to spill
+        swiftUIChild.frame(width: 20, height: 10, alignment: .center)
+          .padding(Self.roomToSpill)
       }
 
       expectBox(of: .red, in: ours, CGRect(x: 40, y: 40, width: 20, height: 10))

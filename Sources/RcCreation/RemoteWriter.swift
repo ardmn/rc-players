@@ -533,9 +533,8 @@ package final class RemoteWriter {
     }
   }
 
-  /// Writes `layout` with the waiting modifiers, and `body` as its children.
-  ///
-  /// - Parameter sharing: For a row or column, how many children share its leftover space.
+  /// Writes `layout` with the waiting modifiers, and `body` as its children. A row or column
+  /// passes `sharing`, how many of them share its leftover space.
   func writeComponent(
     _ layout: WireOperation, kind: ParentKind, rowGap: Double = 0, sharing: Int? = nil,
     drawBehind: DrawBehind? = nil, body: () throws(RemoteEncodingError) -> Void
@@ -652,11 +651,11 @@ package final class RemoteWriter {
   }
 
   /// Runs `body` with a fill on each axis the waiting frame modifiers leave free. A fill applies
-  /// innermost, so a frame or weight from outside still decides the size.
+  /// innermost, so a frame or weight from outside still decides the size, and inside the boxes of
+  /// aligned frames, so the fill is the view's.
   private func withFillOnFreeAxes(_ body: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
-    // Inside the boxes, so that the fill is the view's and not an aligned frame's.
     try inAlignedFrames(isImage: false) { () throws(RemoteEncodingError) in
       var fixed = pendingFrameAxes { _ in true }
       let isWeighted = pendingModifiers.contains { modifier in
@@ -828,7 +827,6 @@ package final class RemoteWriter {
       guard case .frame(let width, let height, _) = modifier else { return modifier }
       return .frame(width: width, height: height)
     }
-
     let axisIsWidth = Self.stackAxisIsWidth(parents.last)
     var modifiers: [RemoteModifierElement]
     switch (axisIsWidth, length) {
