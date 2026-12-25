@@ -83,6 +83,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcIntegerConstant
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -90,6 +91,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcPaddingModifier
 import ee.schimke.composeai.rcplayer.protocol.RcRippleModifier
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcStateLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTouchUpModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.test.assertEquals
@@ -116,14 +118,27 @@ val RcClickSideEffectsTest by testSuite {
 
   for (flatten in listOf(false, true)) {
     test("a click the host makes from an action of a tap runs every click, flat=$flatten") {
-      val events = eventsOfHostClickInsideTap(document(listOf(TWO_CLICK_CHAIN)), flatten)
+      val events = eventsWithHostClick(document(listOf(TWO_CLICK_CHAIN)), flatten)
 
       // The tap's own click, then the host's, innermost first.
       assertEquals(hostActions(SECOND_HANDLER, SECOND_HANDLER, FIRST_HANDLER), events)
     }
 
     test("a click the host makes on the parent of a tapped component runs all, flat=$flatten") {
-      val events = eventsOfHostClickInsideTap(CLICKED_CHILD_IN_TWO_CLICKS, flatten)
+      val events = eventsWithHostClick(CLICKED_CHILD_IN_TWO_CLICKS, flatten)
+
+      assertEquals(hostActions(THIRD_HANDLER, SECOND_HANDLER, FIRST_HANDLER), events)
+    }
+
+    test("a click on a child the finger has left runs all its clicks, flat=$flatten") {
+      val events =
+        eventsWithHostClick(TWO_CLICK_CHILD_IN_TOUCH_UP, flatten, clickedSide = CHILD_SIDE) {
+          onRoot().performTouchInput {
+            down(Offset(CHILD_SIDE / 2, CHILD_SIDE / 2))
+            moveTo(Offset(CHILD_SIDE + PADDING_INSET, CHILD_SIDE / 2))
+            up()
+          }
+        }
 
       assertEquals(hostActions(THIRD_HANDLER, SECOND_HANDLER, FIRST_HANDLER), events)
     }
@@ -478,10 +493,12 @@ private fun playing(
   }
 }
 
-/** Taps [BOX_CENTER]; from the first action the host clicks the outermost component. */
-private fun eventsOfHostClickInsideTap(
+/** Makes [gesture]; from its first action the host clicks the component [clickedSide] px wide. */
+private fun eventsWithHostClick(
   document: RcDocument,
   flatten: Boolean,
+  clickedSide: Float = BOX_SIDE,
+  gesture: SkikoComposeUiTest.() -> Unit = { tap(BOX_CENTER) },
 ): List<RcPlayerEvent> {
   val events = mutableListOf<RcPlayerEvent>()
   runSkikoComposeUiTest(size = Size(SCENE, SCENE), density = Density(1f)) {
@@ -500,11 +517,13 @@ private fun eventsOfHostClickInsideTap(
         )
       }
     }
-    val outermost =
-      onAllNodes(hasClickAction()).fetchSemanticsNodes().maxBy { it.size.width * it.size.height }
-    clickWithoutPoint = outermost.config[SemanticsActions.OnClick].action
+    val clicked =
+      onAllNodes(hasClickAction()).fetchSemanticsNodes().single {
+        it.size.width == clickedSide.toInt()
+      }
+    clickWithoutPoint = clicked.config[SemanticsActions.OnClick].action
 
-    tap(BOX_CENTER)
+    gesture()
     settle()
   }
   return events
@@ -636,6 +655,24 @@ private val RIPPLE: List<RcOperation> = listOf(RcRippleModifier)
 private val TWO_CLICK_CHAIN =
   listOf(click(FIRST_HANDLER), padding(WIDE_INSET), click(SECOND_HANDLER))
 private val TWO_CLICKS = TWO_CLICK_CHAIN.flatten()
+private const val CHILD_SIDE = BOX_SIDE - 2 * WIDE_INSET
+
+/** The child, in the top left corner, has two clicks; its parent only a touch up. */
+private val TWO_CLICK_CHILD_IN_TOUCH_UP =
+  documentOf(
+    listOf(RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP)) +
+      blackBox() +
+      listOf(RcTouchUpModifier, RcHostAction(THIRD_HANDLER), END) +
+      RcLayoutContent(CONTENT_ID) +
+      RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
+      blackBox(CHILD_SIDE) +
+      click(FIRST_HANDLER) +
+      padding() +
+      click(SECOND_HANDLER) +
+      END +
+      END +
+      END,
+  )
 private val CLICKED_CHILD_IN_TWO_CLICKS =
   documentOf(
     listOf(RcBoxLayout(FIRST_BOX_ID, NO_ANIMATION, START, TOP)) +
@@ -643,7 +680,7 @@ private val CLICKED_CHILD_IN_TWO_CLICKS =
       TWO_CLICKS +
       RcLayoutContent(CONTENT_ID) +
       RcBoxLayout(CHILD_ID, NO_ANIMATION, START, TOP) +
-      blackBox(BOX_SIDE - 2 * WIDE_INSET) +
+      blackBox(CHILD_SIDE) +
       click(THIRD_HANDLER) +
       END +
       END +

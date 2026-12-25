@@ -472,10 +472,11 @@ internal fun RcFlatContainer(
           val pressed = remember { RcPressedClick() }
           val clickable =
             Modifier.layoutId(RcFlatTarget(node.componentId, pressed))
+              .then(RcPressedClickElement(clicks.size, pressed))
               .clickable(interactionSource = null, indication = null) {
                 pressed.takeClicksToRun(clicks).forEach(state::executeClick)
               }
-              .then(RcPressedClickElement(clicks.size, pressed))
+              .then(RcReleaseElement(pressed))
           val target =
             (1 until clicks.size).fold(clickable) { chain, index ->
               chain.then(RcInnerClickElement(index, inset = null, pressed = pressed))

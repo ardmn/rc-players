@@ -421,10 +421,11 @@ internal fun Modifier.applyComponentModifiers(
       // One click is observed too: a new document may give it an inner one under the finger.
       handled =
         handled
+          .then(RcPressedClickElement(modifiers.clicks.size, pressedClick))
           .clickable(interactionSource = pressInteractions, indication = null) {
             pressedClick.takeClicksToRun(modifiers.clicks).forEach(state::executeClick)
           }
-          .then(RcPressedClickElement(modifiers.clicks.size, pressedClick))
+          .then(RcReleaseElement(pressedClick))
     }
     if (modifiers.touchActions.isNotEmpty()) {
       handled = handled.applyAndroidXTouchActions(modifiers, state, geometryComponentIds)

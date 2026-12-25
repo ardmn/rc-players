@@ -55,7 +55,7 @@ internal class RcPressedClick {
   /** The index of the click the press started in, until its pointer leaves that click's box. */
   private var index: Int? = null
 
-  /** From just before the `clickable` sees an up event until its click: others have no point. */
+  /** Only while the `clickable` handles an up event, until its click: others have no point. */
   private var releasing = false
 
   fun add(inner: RcInnerClickNode, index: Int) {
@@ -88,10 +88,12 @@ internal class RcPressedClick {
     if (index?.let { it >= clickCount } == true) index = null
   }
 
+  /** Called right before the `clickable` handles an event, by [RcReleaseNode]. */
   fun beginEvent(isRelease: Boolean) {
     releasing = isRelease
   }
 
+  /** Called right after it, by [RcPressedClickNode]. */
   fun endEvent() {
     releasing = false
   }
@@ -213,7 +215,7 @@ internal data class RcPressedClickElement(
 }
 
 /**
- * Observes the press and never consumes it: the component's one `clickable`, written right before
+ * Observes the press and never consumes it: the component's one `clickable`, written right after
  * this, makes the click.
  */
 internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
@@ -227,13 +229,10 @@ internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
   }
 
   override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
-    val pressed = clicks.pressed
-    val changes = pointerEvent.changes
     when (pass) {
-      PointerEventPass.Initial -> followPress(changes)
-      // Inside the `clickable`, so just before it, once the components in this one are done.
-      PointerEventPass.Main -> pressed.beginEvent(isRelease = changes.all { it.changedToUp() })
-      PointerEventPass.Final -> pressed.endEvent()
+      PointerEventPass.Initial -> followPress(pointerEvent.changes)
+      PointerEventPass.Main -> clicks.pressed.endEvent()
+      PointerEventPass.Final -> Unit
     }
   }
 
@@ -267,5 +266,34 @@ internal class RcPressedClickNode(private var clicks: RcPressedClickElement) :
   }
 
   // Nothing to reset: the next down chooses again.
+  override fun onCancelPointerInput() = Unit
+}
+
+/** Tells [pressed] of an up event right before the `clickable` this is written right after. */
+internal data class RcReleaseElement(val pressed: RcPressedClick) :
+  ModifierNodeElement<RcReleaseNode>() {
+  override fun create(): RcReleaseNode = RcReleaseNode(pressed)
+
+  override fun update(node: RcReleaseNode) = node.replace(pressed)
+
+  override fun InspectorInfo.inspectableProperties() {
+    name = "androidXClickRelease"
+  }
+}
+
+/** The main pass goes from the inside out, so this is the last to see an event before it. */
+internal class RcReleaseNode(private var pressed: RcPressedClick) :
+  Modifier.Node(), PointerInputModifierNode {
+  fun replace(next: RcPressedClick) {
+    pressed = next
+  }
+
+  override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+    if (pass != PointerEventPass.Main) return
+
+    pressed.beginEvent(isRelease = pointerEvent.changes.all { it.changedToUp() })
+  }
+
+  // Nothing to reset: a cancelled press has no up event.
   override fun onCancelPointerInput() = Unit
 }
