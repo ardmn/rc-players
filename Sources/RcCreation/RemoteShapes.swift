@@ -34,7 +34,7 @@ public struct RemoteRoundedRectangle: RemoteShape, Hashable {
     if Float(cornerRadius) == .infinity {
       RemoteCapsule().outline(in: rect)
     } else if cornerRadius > 0 {
-      // AppKit draws a longer radius as an ellipse, and the players refuse one of 1 000 000 pixels.
+      // AppKit draws a longer radius as an ellipse, and the players refuse one over 1 000 000 pixels.
       RemoteDrawShape(
         kind: .roundedRect(rect, cornerRadius: .min(rect.halfShortSide, RemoteFloat(cornerRadius))))
     } else {
