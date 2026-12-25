@@ -12,17 +12,16 @@ import androidx.compose.remote.core.SystemClock
 import androidx.compose.remote.core.operations.Theme
 import androidx.compose.remote.core.operations.paint.PaintBundle
 import androidx.compose.remote.core.operations.paint.PaintChangeAdapter
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.ByteArrayInputStream
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
  * A document RcCreation wrote with a default-coloured text and a light/dark rectangle, loaded and
  * painted by AndroidX's `CoreDocument`. The Swift `RemoteColorProfileFixtureTests` owns the bytes.
  */
-class RccreationDefaultColourTest {
-  @Test
-  fun aLightThemePaintsTheLightColour() {
+val RccreationDefaultColourTest by testSuite {
+  test("a light theme paints the light colour") {
     val document = load(FIXTURE)
 
     val painted = paint(document, theme = Theme.LIGHT)
@@ -30,8 +29,7 @@ class RccreationDefaultColourTest {
     assertEquals(listOf(LIGHT_ARGB), painted.colouredRectangle())
   }
 
-  @Test
-  fun aDarkThemePaintsTheDarkColour() {
+  test("a dark theme paints the dark colour") {
     val document = load(FIXTURE)
 
     val painted = paint(document, theme = Theme.DARK)
@@ -39,8 +37,7 @@ class RccreationDefaultColourTest {
     assertEquals(listOf(DARK_ARGB), painted.colouredRectangle())
   }
 
-  @Test
-  fun aLightThemePaintsDefaultTextBlack() {
+  test("a light theme paints default text black") {
     val document = load(FIXTURE)
 
     val painted = paint(document, theme = Theme.LIGHT)
@@ -48,64 +45,63 @@ class RccreationDefaultColourTest {
     assertEquals(listOf(LABEL_LIGHT_ARGB), painted.textRunColours)
   }
 
-  @Test
-  fun aDarkThemePaintsDefaultTextWhite() {
+  test("a dark theme paints default text white") {
     val document = load(FIXTURE)
 
     val painted = paint(document, theme = Theme.DARK)
 
     assertEquals(listOf(LABEL_DARK_ARGB), painted.textRunColours)
   }
-
-  private fun load(resource: String): CoreDocument {
-    val bytes =
-      requireNotNull(javaClass.getResourceAsStream(resource)) { "missing fixture $resource" }
-        .use { it.readBytes() }
-    val document = CoreDocument(SystemClock())
-    document.initFromBuffer(RemoteComposeBuffer.fromInputStream(ByteArrayInputStream(bytes)))
-    return document
-  }
-
-  /** What AndroidX draws for [document] in [theme]. */
-  private fun paint(document: CoreDocument, theme: Int): PaintColourRecorder {
-    val context = StateContext(RemoteComposeState())
-    val paint = PaintColourRecorder(context)
-    context.mWidth = DOCUMENT_SIDE
-    context.mHeight = DOCUMENT_SIDE
-    context.setPaintContext(paint)
-    // AndroidX's density starts as NaN, which a text size expression cannot evaluate.
-    context.setDensity(DENSITY)
-    document.initializeContext(context)
-    // A host asks for the themed colours; only then does `paint` hand them its theme.
-    document.getThemedColors()
-    context.loadFloat(RemoteContext.ID_FONT_SIZE, FONT_SIZE)
-
-    document.paint(context, theme)
-
-    return paint
-  }
-
-  /** Paint colours, one for each drawn rectangle of the fixture's rectangle size. */
-  private fun PaintColourRecorder.colouredRectangle(): List<Int> =
-    rectangles
-      .filter { it.width == RECTANGLE_WIDTH && it.height == RECTANGLE_HEIGHT }
-      .map { it.argb }
-
-  private companion object {
-    const val FIXTURE = "/rccreation-default-colour.rc"
-    const val DOCUMENT_SIDE = 100f
-    /** The fixture's `displayScale`, and the platform's default text size at that scale. */
-    const val DENSITY = 1f
-    const val FONT_SIZE = 14f
-    const val RECTANGLE_WIDTH = 30f
-    const val RECTANGLE_HEIGHT = 20f
-    const val LIGHT_ARGB = 0xFF336699.toInt()
-    const val DARK_ARGB = 0xFFFFCC00.toInt()
-    /** SwiftUI's label colour, which text takes by default. */
-    const val LABEL_LIGHT_ARGB = 0xFF000000.toInt()
-    const val LABEL_DARK_ARGB = 0xFFFFFFFF.toInt()
-  }
 }
+
+private const val FIXTURE = "/rccreation-default-colour.rc"
+private const val DOCUMENT_SIDE = 100f
+
+/** The fixture's `displayScale`, and the platform's default text size at that scale. */
+private const val DENSITY = 1f
+private const val FONT_SIZE = 14f
+private const val RECTANGLE_WIDTH = 30f
+private const val RECTANGLE_HEIGHT = 20f
+private const val LIGHT_ARGB = 0xFF336699.toInt()
+private const val DARK_ARGB = 0xFFFFCC00.toInt()
+
+/** SwiftUI's label colour, which text takes by default. */
+private const val LABEL_LIGHT_ARGB = 0xFF000000.toInt()
+private const val LABEL_DARK_ARGB = 0xFFFFFFFF.toInt()
+
+private fun load(resource: String): CoreDocument {
+  val bytes =
+    requireNotNull(PaintColourRecorder::class.java.getResourceAsStream(resource)) {
+        "missing fixture $resource"
+      }
+      .use { it.readBytes() }
+  val document = CoreDocument(SystemClock())
+  document.initFromBuffer(RemoteComposeBuffer.fromInputStream(ByteArrayInputStream(bytes)))
+  return document
+}
+
+/** What AndroidX draws for [document] in [theme]. */
+private fun paint(document: CoreDocument, theme: Int): PaintColourRecorder {
+  val context = StateContext(RemoteComposeState())
+  val paint = PaintColourRecorder(context)
+  context.mWidth = DOCUMENT_SIDE
+  context.mHeight = DOCUMENT_SIDE
+  context.setPaintContext(paint)
+  // AndroidX's density starts as NaN, which a text size expression cannot evaluate.
+  context.setDensity(DENSITY)
+  document.initializeContext(context)
+  // A host asks for the themed colours; only then does `paint` hand them its theme.
+  document.getThemedColors()
+  context.loadFloat(RemoteContext.ID_FONT_SIZE, FONT_SIZE)
+
+  document.paint(context, theme)
+
+  return paint
+}
+
+/** Paint colours, one for each drawn rectangle of the fixture's rectangle size. */
+private fun PaintColourRecorder.colouredRectangle(): List<Int> =
+  rectangles.filter { it.width == RECTANGLE_WIDTH && it.height == RECTANGLE_HEIGHT }.map { it.argb }
 
 private data class PaintedRectangle(val width: Float, val height: Float, val argb: Int)
 
