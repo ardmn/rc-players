@@ -69,6 +69,7 @@ package final class RemoteWriter {
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 
+  /// A component whose children are being written.
   private struct OpenComponent {
     let kind: ParentKind
     /// Whether it is a row that puts SwiftUI's own gaps between its children.

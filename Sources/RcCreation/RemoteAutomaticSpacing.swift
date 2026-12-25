@@ -11,8 +11,8 @@ struct RemoteSpacingEdges {
   /// SwiftUI's default distance between two neighbours in an `HStack`, in points.
   static let standardSpacing = 8.0
 
-  var leading: RemoteSpacingEdge
-  var trailing: RemoteSpacingEdge
+  let leading: RemoteSpacingEdge
+  let trailing: RemoteSpacingEdge
 
   /// The edges of a closed component.
   static func spacingEdges(
