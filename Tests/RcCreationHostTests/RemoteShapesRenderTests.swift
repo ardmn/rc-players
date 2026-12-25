@@ -173,15 +173,18 @@
     @Test func framedCirclesInAScrollViewStandOneUnderTheOther() throws {
       let ours = try remoteShapePicture {
         RemoteScrollView {
-          RemoteCircle().fill(Self.red).frame(width: 24, height: 24)
-          RemoteCircle().fill(Self.blue).frame(width: 24, height: 24)
+          RemoteCircle().fill(Self.red)
+            .frame(width: RemoteFloat(Float(Self.dot)), height: RemoteFloat(Float(Self.dot)))
+          RemoteCircle().fill(Self.blue)
+            .frame(width: RemoteFloat(Float(Self.dot)), height: RemoteFloat(Float(Self.dot)))
         }
       }
 
       let first = try #require(ours[.red]).bounds
       let second = try #require(ours[.blue]).bounds
 
-      #expect([first.minY, first.maxY, second.minY, second.maxY] == [0, 24, 24, 48] as [CGFloat])
+      #expect(
+        [first.minY, first.maxY, second.minY, second.maxY] == [0, Self.dot, Self.dot, 2 * Self.dot])
     }
 
     @Test func anUnframedCircleInAScrollViewIsAsTallAsItIsWide() throws {
@@ -295,12 +298,12 @@
 
     @RemoteViewBuilder private static func remote(_ cell: PaddedCell) -> some RemoteView {
       switch cell {
-      case .circle: framed(RemoteCircle().fill(red).padding(innerPadding))
-      case .capsule: framed(RemoteCapsule().fill(red).padding(innerPadding))
+      case .circle: framed(RemoteCircle().fill(red).padding(RemoteFloat(Float(innerPadding))))
+      case .capsule: framed(RemoteCapsule().fill(red).padding(RemoteFloat(Float(innerPadding))))
       case .framedCircle:
         RemoteCircle().fill(red).frame(
           width: RemoteFloat(Float(dot)), height: RemoteFloat(Float(dot))
-        ).padding(outerPadding)
+        ).padding(RemoteFloat(Float(outerPadding)))
       }
     }
 
