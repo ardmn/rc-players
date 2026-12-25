@@ -12,6 +12,8 @@ private let opacityChains: [[Double]] = [
 
 private let maxChannel = 255.0
 private let rgbMask: UInt32 = 0x00FF_FFFF
+/// One level of each of red, green and blue.
+private let greyStep: UInt32 = 0x01_0101
 private let alphaShift: UInt32 = 24
 /// AndroidX `Utils.toARGB` rounds a channel to its byte by adding a half and truncating.
 private let byteRounding: Float = 0.5
@@ -61,9 +63,10 @@ private struct Paint: Sendable {
 
 /// `RemoteColorValue`'s named colours and their words.
 private let namedColors: [(RemoteColorValue, UInt32)] = [
-  (.black, 0xFF00_0000), (.white, 0xFFFF_FFFF), (.clear, 0),
-  (.gray, 0xFF8E_8E93), (.red, 0xFFFF_3B30), (.orange, 0xFFFF_9500), (.yellow, 0xFFFF_CC00),
-  (.green, 0xFF34_C759), (.blue, 0xFF00_7AFF), (.purple, 0xFFAF_52DE),
+  (.black, 0xFF00_0000), (.white, 0xFFFF_FFFF), (.clear, 0),  // lint-ok: HIG words
+  (.gray, 0xFF8E_8E93), (.red, 0xFFFF_3B30), (.orange, 0xFFFF_9500),  // lint-ok: HIG words
+  (.yellow, 0xFFFF_CC00),
+  (.green, 0xFF34_C759), (.blue, 0xFF00_7AFF), (.purple, 0xFFAF_52DE),  // lint-ok: HIG words
 ]
 
 private enum Appearance: CaseIterable, Sendable {
@@ -327,10 +330,10 @@ private enum ValueKind: CaseIterable, Sendable {
 
   @Test(arguments: UInt32(0)...UInt32(maxChannel))
   private func everyByteLevelPacksToItself(level: UInt32) {
-    let rgb = level << 16 | level << 8 | level
-    let value = RemoteColorValue.hex(rgb, opacity: Double(level) / maxChannel)
+    let rgb = level * greyStep
+    let grey = RemoteColorValue.hex(rgb, opacity: Double(level) / maxChannel)
 
-    #expect(UInt32(bitPattern: value.argb) == level << alphaShift | rgb)
+    #expect(UInt32(bitPattern: grey.argb) == level << alphaShift | rgb)
   }
 
   @Test(arguments: namedColors)

@@ -50,7 +50,7 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
     // Colour components are clamped when the value is made.
     // In Float, as AndroidX's `Utils.toARGB` and the wire's float channels.
     func channel(_ value: Double, _ shift: UInt32) -> UInt32 {
-      UInt32(Float(value) * 255 + 0.5) << shift
+      UInt32(Float(value) * 255 + 0.5) << shift  // lint-ok: a byte's top level
     }
     return Int32(
       bitPattern: channel(clampedOpacity, 24) | channel(red, 16) | channel(green, 8)
