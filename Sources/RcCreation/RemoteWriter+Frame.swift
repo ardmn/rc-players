@@ -63,8 +63,10 @@ extension RemoteWriter {
     }
     let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
     let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
-    let boxEnd =
-      outer.contains(where: isButton) ? outer.endIndex : tappedBackground.map { $0 + 1 } ?? 0
+    let button = outer.lastIndex(where: isButton) ?? outer.endIndex
+    let buttonEnd = outer[button...].prefix { isButton($0) || describesView($0) }.endIndex
+    let boxEnd = max(
+      button == outer.endIndex ? 0 : buttonEnd, tappedBackground.map { $0 + 1 } ?? 0)
 
     let bare = outer[boxEnd...]
     let box = outer[..<boxEnd] + bare.filter { !isTap($0) && !describesView($0) }

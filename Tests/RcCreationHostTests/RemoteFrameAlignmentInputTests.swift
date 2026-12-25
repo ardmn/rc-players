@@ -317,8 +317,37 @@
 
       let found = player.pressedElements()
 
-      #expect(found.contains { $0.stateValue == "on" && $0.events == [1] })
+      let button = found.filter { $0.events == [1] }
+      #expect(button.map(\.stateValue) == ["on"])
+      #expect(button.map(\.role) == [NSAccessibility.Role.checkBox.rawValue])
       #expect(found.contains { $0.label.hasPrefix("Row") && $0.events == [2] })
+    }
+
+    /// The button takes its whole label; a gesture inside the label still acts on what it covers.
+    @Test func f3AGestureInsideAButtonsLabelStaysOnTheHiddenView() throws {
+      let player = try LivePlayer {
+        RemoteButton(action: .host(id: 2)) {
+          child.visibility(.invisible).frame(width: 100, height: 60, alignment: .trailing)
+            .onTapGesture(.host(id: 1))
+            .background(Paint.blue.remote)
+        }
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      #expect(found.map(\.events) == [[2]])
+    }
+
+    @Test func f7ALabelInsideAButtonsLabelNamesTheButton() throws {
+      let player = try LivePlayer {
+        RemoteButton(action: .host(id: 1)) {
+          child.frame(width: 100, height: 60, alignment: .trailing).accessibilityLabel("Close")
+        }
+      }
+      defer { player.close() }
+
+      #expect(player.pressedElements() == [actingButton("Close")])
     }
 
     @Test func f3ATapBetweenTwoBackgroundsActsOnTheInnerOne() throws {
