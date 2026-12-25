@@ -54,6 +54,25 @@ import Testing
     try Self.expect(document, equals: "rccreation-rounded-background-border.rc")
   }
 
+  /// A style as `RemoteButtonStyle`'s documentation writes one.
+  private struct Pill: RemoteButtonStyle {
+    func makeBody(configuration: Configuration) -> some RemoteView {
+      configuration.label.background(backgroundColor, in: shape)
+    }
+  }
+
+  @Test func theWriterStillProducesTheBorderedButtonDocumentAndroidXReads() throws {
+    let document = Self.document {
+      RemoteButton(action: .host(id: 1)) {
+        RemoteZStack {}.frame(width: Self.frameWidth, height: Self.frameHeight)
+      }
+      .buttonStyle(Pill())
+      .border(Self.borderColor, width: Self.borderWidth, cornerRadius: Self.cornerRadius)
+    }
+
+    try Self.expect(document, equals: "rccreation-rounded-background-button.rc")
+  }
+
   @Test func theWriterStillProducesTheHostWidthDocumentAndroidXReads() throws {
     let side = RemoteVariable("side", default: 24.0)
     let document = Self.document {

@@ -182,6 +182,47 @@ import Testing
     #expect(wire.borders.map { $0.isInside(second) } == [true])
   }
 
+  /// A modifier that leaves the background's box where it is, between it and the border.
+  enum Between: CaseIterable {
+    case tap, label, value, role, children, zIndex, visibility, condition
+  }
+
+  @Test(arguments: Between.allCases)
+  func aBorderPassesAModifierThatKeepsTheBox(between: Between) throws {
+    let flag = RemoteBool(RemoteVariable("flag", default: true))
+    let shown = RemoteVariable<RemoteVisibility>("shown", default: .visible)
+    let view = Self.framedWithBackground(.red)
+    let document = Self.document {
+      switch between {
+      case .tap: view.onTapGesture(.host(id: 1)).border(.blue, width: 2)
+      case .label: view.accessibilityLabel("Card").border(.blue, width: 2)
+      case .value: view.accessibilityValue("on").border(.blue, width: 2)
+      case .role: view.accessibilityRole(.image).border(.blue, width: 2)
+      case .children: view.accessibilityElement(children: .ignore).border(.blue, width: 2)
+      case .zIndex: view.zIndex(1).border(.blue, width: 2)
+      case .visibility: view.visibility(shown).border(.blue, width: 2)
+      case .condition: view.visible(if: flag).border(.blue, width: 2)
+      }
+    }
+
+    let wire = try RoundedBackgroundWire(document)
+
+    let background = try #require(wire.backgrounds.first)
+    #expect(wire.borders.map { $0.isInside(background) } == [true])
+  }
+
+  @Test func eachViewOfABorderedPairKeepsTheModifiersInTheirOrder() throws {
+    let wire = try RoundedBackgroundWire(
+      Self.document { TwoCards().border(.blue, width: 2).padding(4) })
+
+    #expect(wire.backgrounds.count == 2)
+    #expect(
+      zip(wire.borders, wire.backgrounds).allSatisfy { border, background in
+        border.isInside(background)
+      })
+    #expect(wire.borders.count == 2)
+  }
+
   @Test func aBorderOutsideAPaddingStaysAroundTheBackgroundsBox() throws {
     let document = Self.document {
       Self.framedWithBackground(.red).padding(4).border(.blue, width: 2)
@@ -292,6 +333,13 @@ import Testing
 
   private struct Card: RemoteView {
     var body: some RemoteView { framedWithBackground(.red) }
+  }
+
+  private struct TwoCards: RemoteView {
+    var body: some RemoteView {
+      framedWithBackground(.red)
+      framedWithBackground(.green)
+    }
   }
 
   private struct TwoViews: RemoteView {

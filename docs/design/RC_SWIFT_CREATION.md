@@ -151,8 +151,9 @@ name.
   `drawWithContent`: a box whose modifiers are only the `DrawContentOperation` marker, drawing a
   `DrawRoundRect` over its size bound from `LayoutContent`, then `DrawContent`. Modifiers outside
   the background go on a box around it, so nothing moves or shrinks what the background covers. A `border`
-  applied straight after the background is written on a box of its own inside, so it paints over the
-  background.
+  after the background, with nothing between them that moves, resizes or clips the view, is written on
+  a box of its own inside, so it paints over the background. It paints under the content, which SwiftUI's
+  covers: an opaque view hides its border in AndroidX.
 
   | Clipped (before) | Drawn behind (now) |
   | --- | --- |

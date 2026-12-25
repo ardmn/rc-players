@@ -28,8 +28,16 @@ class RccreationRoundedBackgroundTest {
 
   /** A 2-wide border is stroked inset by half its width (BorderModifierOperation.java:372-385). */
   @Test
-  fun aBorderIsPaintedOverTheRoundedBackground() {
-    val drawn = paint(resource = "/rccreation-rounded-background-border.rc").frame()
+  fun aBorderIsPaintedOverTheRoundedBackground() =
+    assertBorderedBackground(resource = "/rccreation-rounded-background-border.rc")
+
+  /** The button's role, grouping and tap stand between its style's background and the border. */
+  @Test
+  fun aBorderOnAButtonIsPaintedOverItsRoundedBackground() =
+    assertBorderedBackground(resource = "/rccreation-rounded-background-button.rc")
+
+  private fun assertBorderedBackground(resource: String) {
+    val drawn = paint(resource = resource).frame()
 
     assertEquals(
       expected =
@@ -76,14 +84,11 @@ class RccreationRoundedBackgroundTest {
 
     assertEquals(
       expected = listOf(background(width = RESIZED_WIDTH, height = RESIZED_HEIGHT)),
-      actual = session.settledFrame().filterIsInstance<Drawn.RoundRect>(),
+      actual = session.frame().filterIsInstance<Drawn.RoundRect>(),
     )
   }
 
-  /**
-   * The frame after a change still draws the old size: AndroidX draws the background from the value
-   * read before that frame's layout, so the second one is settled.
-   */
+  /** The frame after a host write still draws the old width in AndroidX, the next one the new. */
   private fun PaintSession.settledFrame(): List<Drawn> {
     frame()
     return frame()
