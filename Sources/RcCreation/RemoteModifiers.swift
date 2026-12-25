@@ -422,7 +422,7 @@ extension RemoteView {
   public func background(_ color: RemoteColor, in shape: RemoteRoundedRectangle)
     -> RemoteModifiedContent<Self>
   {
-    background(color, in: RemoteUnevenRoundedRectangle(cornerRadius: shape.cornerRadius))
+    background(color, in: RemoteUnevenRoundedRectangle(cornerRadius: shape.writtenRadius))
   }
 
   /// Fills the view's bounds behind its content.
@@ -439,7 +439,7 @@ extension RemoteView {
 
   /// Clips the view and its content to `shape`.
   public func clipShape(_ shape: RemoteRoundedRectangle) -> RemoteModifiedContent<Self> {
-    clipShape(RemoteUnevenRoundedRectangle(cornerRadius: shape.cornerRadius))
+    clipShape(RemoteUnevenRoundedRectangle(cornerRadius: shape.writtenRadius))
   }
 
   /// Clips the view and its content to `shape`.

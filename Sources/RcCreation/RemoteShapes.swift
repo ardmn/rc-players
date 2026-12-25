@@ -21,19 +21,27 @@ public struct RemoteRectangle: RemoteShape, Hashable {
   public func outline(in rect: RemoteRect) -> RemoteDrawShape { .rect(rect) }
 }
 
-/// A rectangle with every corner rounded by one radius.
+/// A rectangle with every corner rounded by one radius. The corners are circular arcs, where
+/// SwiftUI's default style is continuous.
 public struct RemoteRoundedRectangle: RemoteShape, Hashable {
-  /// In points. A negative radius draws square corners, one too large for a `Float` a capsule.
+  /// In points. Below 0 the corners are square; from `largestRadius` up they are a capsule's.
   public var cornerRadius: Double
+
+  /// Longer than any view, and still a `Float` once scaled to pixels.
+  static let largestRadius = 1e30
+
+  /// `cornerRadius` held within 0...`largestRadius`. NaN stays, for the encoder to refuse.
+  var writtenRadius: Double {
+    cornerRadius.isNaN ? cornerRadius : min(max(cornerRadius, 0), Self.largestRadius)
+  }
 
   public init(cornerRadius: Double) { self.cornerRadius = cornerRadius }
 
   public func outline(in rect: RemoteRect) -> RemoteDrawShape {
-    if Float(cornerRadius) == .infinity {
+    if cornerRadius >= Self.largestRadius {
       RemoteCapsule().outline(in: rect)
     } else {
-      // Not `max(0, cornerRadius)`, which would hide a NaN from the encoder.
-      .roundedRect(rect, cornerRadius: cornerRadius < 0 ? 0 : cornerRadius)
+      .roundedRect(rect, cornerRadius: writtenRadius)
     }
   }
 }
@@ -47,7 +55,8 @@ public struct RemoteCircle: RemoteShape, Hashable {
   }
 }
 
-/// A rectangle whose shorter sides are half circles.
+/// A rectangle whose shorter sides are half circles: circular arcs, where SwiftUI's default style
+/// is continuous.
 public struct RemoteCapsule: RemoteShape, Hashable {
   public init() {}
 

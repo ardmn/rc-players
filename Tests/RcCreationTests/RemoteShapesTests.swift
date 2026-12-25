@@ -9,7 +9,7 @@ import Testing
   enum Outline: CaseIterable {
     case rectangle, circleWide, circleTall, capsuleWide, capsuleTall
     case rounded0, rounded8, rounded12, rounded20, roundedNegative, rounded100
-    case roundedMinusInfinity, roundedInfinity, roundedBeyondFloat
+    case roundedMinusInfinity, roundedInfinity, roundedBeyondFloat, roundedBeyondFloatOnceScaled
 
     var frame: (width: Float, height: Float) {
       switch self {
@@ -35,7 +35,7 @@ import Testing
       case .circleTall:
         [RemoteShapesTests.halfShort, RemoteShapesTests.halfLong, RemoteShapesTests.halfShort]
       // A radius no Float holds is a capsule, as SwiftUI draws it.
-      case .capsuleWide, .roundedInfinity, .roundedBeyondFloat:
+      case .capsuleWide, .roundedInfinity, .roundedBeyondFloat, .roundedBeyondFloatOnceScaled:
         [
           0, 0, RemoteShapesTests.long, RemoteShapesTests.short, RemoteShapesTests.halfShort,
           RemoteShapesTests.halfShort,
@@ -91,6 +91,9 @@ import Testing
       case .roundedInfinity: RemoteRoundedRectangle(cornerRadius: .infinity).fill(color)
       case .roundedBeyondFloat:
         RemoteRoundedRectangle(cornerRadius: RemoteShapesTests.radiusBeyondFloat).fill(color)
+      case .roundedBeyondFloatOnceScaled:
+        RemoteRoundedRectangle(cornerRadius: RemoteShapesTests.radiusBeyondFloatOnceScaled)
+          .fill(color)
       }
     }
   }
@@ -108,6 +111,10 @@ import Testing
   private static let smallestRadius: Float = 4
   private static let hugeRadius: Float = 100
   private static let radiusBeyondFloat = 1e300
+  /// A `Float` in points, and over its range in pixels at scale 2.
+  private static let radiusBeyondFloatOnceScaled = 2e38
+  /// The radius written for any longer one: longer than any view, a `Float` at every scale.
+  private static let largestWrittenRadius: Float = 1e30
   /// A circle and a capsule of other sizes, so that no drawing can borrow another's.
   private static let dotSide: Float = 24
   private static let pillWidth: Float = 40
@@ -138,10 +145,70 @@ import Testing
     #expect(drawn == [outline.points.map { $0 * Float(scale) }])
   }
 
-  @Test func aRadiusThatIsNotANumberIsRefused() {
-    let document = Self.document { RemoteRoundedRectangle(cornerRadius: .nan).fill(Self.red) }
+  enum RadiusPath: CaseIterable {
+    case fill, background, clip
+
+    @RemoteViewBuilder func view(radius: Double) -> some RemoteView {
+      let shape = RemoteRoundedRectangle(cornerRadius: radius)
+      let content = RemoteZStack {}
+        .frame(
+          width: RemoteFloat(RemoteShapesTests.long), height: RemoteFloat(RemoteShapesTests.short))
+      switch self {
+      case .fill:
+        shape.fill(RemoteShapesTests.red)
+          .frame(
+            width: RemoteFloat(RemoteShapesTests.long), height: RemoteFloat(RemoteShapesTests.short)
+          )
+      case .background: content.background(RemoteShapesTests.red, in: shape)
+      case .clip: content.clipShape(shape)
+      }
+    }
+  }
+
+  @Test(arguments: RadiusPath.allCases)
+  func aRadiusThatIsNotANumberIsRefused(path: RadiusPath) {
+    let document = Self.document { path.view(radius: .nan) }
 
     #expect(throws: RemoteEncodingError.nonFiniteValue) { try document.encode() }
+  }
+
+  @Test(arguments: [Double.infinity, radiusBeyondFloat, radiusBeyondFloatOnceScaled], [1.0, 3.0])
+  func aBackgroundsRadiusBeyondAnyViewIsWrittenAsTheLargest(radius: Double, scale: Double) throws {
+    let document = Self.document(scale: scale) { RadiusPath.background.view(radius: radius) }
+
+    let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
+
+    let written = Self.largestWrittenRadius * Float(scale)
+    #expect(
+      drawn == [[0, 0, Self.long * Float(scale), Self.short * Float(scale), written, written]])
+  }
+
+  @Test(arguments: [Double.infinity, radiusBeyondFloat, radiusBeyondFloatOnceScaled], [1.0, 3.0])
+  func aClipsRadiusBeyondAnyViewIsWrittenAsTheLargest(radius: Double, scale: Double) throws {
+    let document = Self.document(scale: scale) { RadiusPath.clip.view(radius: radius) }
+
+    let operations = try Self.operations(document)
+
+    let written = Self.largestWrittenRadius * Float(scale)
+    #expect(Self.clips(operations) == [.rounded(Array(repeating: written, count: 4))])
+  }
+
+  @Test(arguments: [Double(negativeRadius), -.infinity], [1.0, 3.0])
+  func aBackgroundsNegativeRadiusIsWrittenAsZero(radius: Double, scale: Double) throws {
+    let document = Self.document(scale: scale) { RadiusPath.background.view(radius: radius) }
+
+    let drawn = try SessionDrawing.drawn(SessionDrawing.open(document), Self.redValue)
+
+    #expect(drawn == [[0, 0, Self.long * Float(scale), Self.short * Float(scale), 0, 0]])
+  }
+
+  @Test(arguments: [Double(negativeRadius), -.infinity], [1.0, 3.0])
+  func aClipsNegativeRadiusIsWrittenAsZero(radius: Double, scale: Double) throws {
+    let document = Self.document(scale: scale) { RadiusPath.clip.view(radius: radius) }
+
+    let operations = try Self.operations(document)
+
+    #expect(Self.clips(operations) == [.rounded([0, 0, 0, 0])])
   }
 
   @Test func aShapeAloneIsFilledWithThePrimaryStyle() throws {
