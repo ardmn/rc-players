@@ -116,8 +116,8 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   ///     and no gap under a `space…` distribution. Unlike SwiftUI, there is no gap beside a member
   ///     that may be absent while playing, or whose own side changes while playing. Each
   ///     `visible(if:)` counts on its own: write two views that take turns as one ``RemoteIf``
-  ///     with an `else`. A gap is also missing beside a ``RemoteZStack`` of a view and a row, or
-  ///     plain button, that holds only a spacer, or of a view and a z-stack of only empty rows.
+  ///     with an `else`. A gap may also be missing beside a ``RemoteZStack`` of a view and a stack,
+  ///     or plain button, that holds only a spacer or empty stacks.
   ///   - distribution: Where the children sit when they leave width over.
   public init(
     alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
