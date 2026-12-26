@@ -72,6 +72,9 @@ val publishedProjects =
     ":rc-widget-launcher" to "rc-widget-launcher",
     ":rc-widget-wear" to "rc-widget-wear",
     ":rc-widget-wear-live" to "rc-widget-wear-live",
+    ":rc-conformance-runner" to "rc-conformance-runner",
+    ":rc-conformance-testballoon" to "rc-conformance-testballoon",
+    ":rc-conformance-corpus" to "rc-conformance-corpus",
     ":third-party-rc-embedded-player" to "third-party-rc-embedded-player",
     // Named for what it contains rather than for the project that wraps it. Kept in step with
     // `PublishedArtifactIds` in build-logic by `PublishedArtifactIdsTest`, which reads both.

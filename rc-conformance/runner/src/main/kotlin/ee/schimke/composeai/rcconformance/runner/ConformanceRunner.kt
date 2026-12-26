@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcconformance.runner
 
+import ee.schimke.composeai.rcconformance.KnownFailures
 import ee.schimke.composeai.rcconformance.corpus.Check
 import ee.schimke.composeai.rcconformance.corpus.Gold
 import kotlin.system.measureTimeMillis
@@ -75,7 +76,18 @@ public data class GoldResult(
    */
   public val componentCount: Int?,
   public val error: String? = null,
-)
+  /**
+   * [diffs] by the [id][Check.id] of the check that found them. A check that passed isn't in it.
+   */
+  public val diffsByCheck: Map<String, List<Diff>> = emptyMap(),
+) {
+  /** The binding checks that failed, and `plays` when the timeline threw. */
+  public fun failedChecks(): Set<String> {
+    val advisory = gold.checks.filter(Check::advisory).mapTo(mutableSetOf()) { it.id }
+    val failed = diffsByCheck.keys - advisory
+    return if (rawStatus == "ERROR") failed + KnownFailures.PLAYS else failed
+  }
+}
 
 /**
  * Drives one player across one gold, exactly as `PLAYER_IMPLEMENTATION_GUIDE.md` §2 specifies.
@@ -101,6 +113,7 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
     }
 
     val diffs = mutableListOf<Diff>()
+    val diffsByCheck = mutableMapOf<String, List<Diff>>()
     val observed = mutableMapOf<String, MutableMap<String, JsonElement>>()
     val attachments = mutableMapOf<String, String>()
     val rasters = mutableMapOf<String, RasterComparison>()
@@ -113,6 +126,19 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
     var advisoryFailed = 0
     var error: String? = null
 
+    fun failed(check: Check, found: List<Diff>) {
+      diffsByCheck[check.id] = found
+      if (check.advisory) advisoryFailed++ else failedChecks++
+    }
+    fun evaluateAt(session: ConformanceSession, step: String) {
+      for (check in checksByStep[step].orEmpty()) {
+        val before = diffs.size
+        if (evaluate(gold, session, check, diffs, observed, attachments, rasters)) {
+          failed(check, diffs.drop(before))
+        }
+      }
+    }
+
     val duration = measureTimeMillis {
       try {
         engine.withSession(gold) { session ->
@@ -122,11 +148,7 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
               // is marked executed and evaluated inline — see `ConformanceSession.execute`.
               session.execute(step) { captureId ->
                 executed += captureId
-                for (check in checksByStep[captureId].orEmpty()) {
-                  if (evaluate(gold, session, check, diffs, observed, attachments, rasters)) {
-                    if (check.advisory) advisoryFailed++ else failedChecks++
-                  }
-                }
+                evaluateAt(session, captureId)
               }
             } catch (unsupported: UnsupportedStepKind) {
               // Left out of `executed`, so this step's checks fail as STEP_NOT_RUN below. The kind
@@ -138,11 +160,7 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
             }
             executed += step.id
 
-            for (check in checksByStep[step.id].orEmpty()) {
-              if (evaluate(gold, session, check, diffs, observed, attachments, rasters)) {
-                if (check.advisory) advisoryFailed++ else failedChecks++
-              }
-            }
+            evaluateAt(session, step.id)
           }
         }
       } catch (failure: Throwable) {
@@ -156,8 +174,7 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
     for ((stepId, checks) in checksByStep) {
       if (stepId in executed) continue
       checks.forEach { check ->
-        if (check.advisory) advisoryFailed++ else failedChecks++
-        diffs +=
+        val notRun =
           Diff(
             at = check.at,
             probe = check.key,
@@ -167,6 +184,8 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
             actual = JsonNull,
             tolerance = null,
           )
+        diffs += notRun
+        failed(check, listOf(notRun))
       }
     }
 
@@ -205,6 +224,7 @@ public class ConformanceRunner(private val engine: ConformanceEngine) {
           .firstNotNullOfOrNull { step -> (step["tree"] as? JsonArray)?.size }
           ?.takeIf { it > 0 },
       error = error,
+      diffsByCheck = diffsByCheck,
     )
   }
 

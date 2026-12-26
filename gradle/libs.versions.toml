@@ -338,6 +338,7 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
 testballoon-integration-robolectric = { module = "de.infix.testBalloon:testBalloon-integration-robolectric", version.ref = "testballoon" }
+opentest4j = { module = "org.opentest4j:opentest4j", version = "1.3.0" }
 testballoon-framework-core = { module = "de.infix.testBalloon:testBalloon-framework-core", version.ref = "testballoon" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }

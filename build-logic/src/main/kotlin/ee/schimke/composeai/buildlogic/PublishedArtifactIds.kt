@@ -43,6 +43,9 @@ object PublishedArtifactIds {
       ":rc-creation-compose" to "rc-creation-compose",
       ":rc-creation-foundation" to "rc-creation-foundation",
       ":rc-creation-wear-material3" to "rc-creation-wear-material3",
+      ":rc-conformance-runner" to "rc-conformance-runner",
+      ":rc-conformance-testballoon" to "rc-conformance-testballoon",
+      ":rc-conformance-corpus" to "rc-conformance-corpus",
       ":third-party-rc-embedded-player" to "third-party-rc-embedded-player",
       // The vendored TypeScript player's bundle. Named for what it contains rather than for the
       // project that wraps it, and published under that name since 1.53.x — a coordinate cannot be

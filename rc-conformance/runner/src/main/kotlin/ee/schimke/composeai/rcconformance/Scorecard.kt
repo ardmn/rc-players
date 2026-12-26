@@ -15,7 +15,11 @@ import ee.schimke.composeai.rcconformance.runner.GoldResult
  * runner gaps rather than player defects and are counted separately for exactly that reason.
  */
 public object Scorecard {
-  public fun render(playerName: String, results: List<GoldResult>): String {
+  public fun render(
+    playerName: String,
+    results: List<GoldResult>,
+    known: KnownFailures = KnownFailures.None,
+  ): String {
     val scored = results.filter { it.status != "SUSPICIOUS" && it.status != "SKIP" }
     val core = scored.filter { it.gold.profile == "core" }
     val extended = scored.filter { it.gold.profile == "extended" }
@@ -44,6 +48,25 @@ public object Scorecard {
           "${results.sumOf { it.checksTotal }} failing.",
       )
       appendLine()
+
+      if (known.golds.isNotEmpty()) {
+        appendLine("## What the player's record says")
+        appendLine()
+        appendLine("The score above counts every one of these as a failure.")
+        appendLine()
+        appendLine("| | failing checks | golds |")
+        appendLine("| --- | ---: | ---: |")
+        val failing = results.flatMap { result ->
+          result.failedChecks().map { result.gold.name to it }
+        }
+        val byKind = failing.groupBy { (gold, check) -> known.reason(gold, check)?.kind }
+        (KnownFailures.Kind.entries + null).forEach { kind ->
+          val checks = byKind[kind].orEmpty()
+          val label = kind?.label?.replaceFirstChar(Char::uppercase) ?: "Not in the record"
+          appendLine("| $label | ${checks.size} | ${checks.distinctBy { it.first }.size} |")
+        }
+        appendLine()
+      }
 
       appendLine("## Why the failures fail")
       appendLine()

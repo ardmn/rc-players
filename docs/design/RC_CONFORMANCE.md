@@ -23,7 +23,7 @@ git -C ../rc-players-conformance-spec rev-parse HEAD
 
 ```bash
 spec="$PWD"/../rc-players-conformance-spec/third_party/rc-conformance-spec/compose/remote/specification/conformance
-scripts/agent-gradle.sh :rc-conformance:test :rc-conformance:conformance \
+scripts/agent-gradle.sh :rc-conformance-runner:test :rc-conformance:conformance \
   -Prc.specDir="$spec" -Prc.player=cmp
 ```
 
@@ -31,7 +31,8 @@ The first task tests the runner. The second plays the corpus. Add `-Prc.filter=p
 category or `-Prc.filter=particle_linear_drift` for a name substring. Keep filtered output
 separate from full runs. Full and filtered runs write under `rc-conformance/build/conformance/` by default.
 Read `scorecard.md` for totals and `conformance-results.json` for per-step observations,
-diffs, images and errors. For native workers, follow the build steps in the workflow.
+diffs, images and errors. Each check is also a test of its own: add `-Prc.onChange=fail` to fail on
+any change from the recorded results ([the suite](RC_CONFORMANCE_SUITE.md)). For native workers, follow the build steps in the workflow.
 
 | Lane | What runs |
 | --- | --- |
@@ -101,7 +102,7 @@ remain useful for diagnosing a regression. Use the images shipped with the selec
 
 ## Implementation
 
-The [runner](../../rc-conformance/src/main/kotlin/ee/schimke/composeai/rcconformance/runner/)
+The [runner](../../rc-conformance/runner/src/main/kotlin/ee/schimke/composeai/rcconformance/runner/)
 owns step accounting, comparison and raster evidence. The
 [engine adapters](../../rc-conformance/src/test/kotlin/ee/schimke/composeai/rcconformance/engine/)
 own playback and observation. CMP uses semantics to inspect the placed tree. Keep the observation
