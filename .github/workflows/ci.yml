@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   # Nightly, for the macOS lane's evidence steps (benchmark comparisons and the corpus score) that
   # record numbers rather than gate anything. They used to run on every push to main, about ten
   # minutes of macOS runner a merge; a nightly sample of main records the same trend. Everything
@@ -28,9 +29,12 @@ permissions:
 # Serialising never saved a runner minute either. Six merges cost six runs' worth of macOS time
 # whether they overlap or not; sharing a group only decided when it was spent, and which commits
 # got skipped. `cancel-in-progress: true` is the same trade taken further, not a fix for it.
+# Closing or merging a pull request starts a run in the same group with every job skipped. It takes
+# no runner, and it cancels the checks still running. The group uses the pull request's number
+# because a merged one's `closed` event carries main's ref.
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.ref
+    ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref
     }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -74,6 +78,7 @@ jobs:
   # `Tests/RcPlayerAppleFontsTests` is excluded: it is not a `Package.swift` target and no step of
   # this lane compiles it, so it would start the packaging for nothing.
   apple-changes:
+    if: github.event.action != 'closed'
     name: CI changes
     runs-on: ubuntu-latest
     outputs:
@@ -425,7 +430,7 @@ jobs:
     name: Native Swift core (Linux)
     needs: apple-changes
     # Not skipped because its gate failed: only a successful gate saying `false` skips it.
-    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-core != 'false') }}
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-core != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container: public.ecr.aws/docker/library/swift:6.4-noble
@@ -474,7 +479,7 @@ jobs:
     # A skipped job must never mean a broken gate: `!cancelled()` keeps this alive when
     # `apple-changes` fails, and only a successful gate saying `false` skips it.
     needs: apple-changes
-    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.players != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.players != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -704,7 +709,7 @@ jobs:
     # A skipped job must never mean a broken gate: `!cancelled()` keeps this alive when
     # `apple-changes` fails, and only a successful gate saying `false` skips it.
     needs: apple-changes
-    if: ${{ !cancelled() && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.web != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.web != 'false') && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -858,7 +863,7 @@ jobs:
   jvm:
     name: JVM + Android players
     needs: [apple-changes, jvm-players, jvm-web]
-    if: ${{ always() && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
+    if: ${{ !cancelled() && github.event.action != 'closed' && !(startsWith(github.head_ref || github.ref_name, 'release-please--') && (github.event.pull_request.user.login || github.actor) == 'github-actions[bot]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -891,7 +896,9 @@ jobs:
   #     - `apple-link-framework`  3 parallel release links (`iosArm64`, `iosSimulatorArm64`, `macosArm64`)
   #   Wave 2 (after `apple-link-framework`):
   #     - `apple-xcframework`     Assembles `RcComposePlayer.xcframework` + reproducible zip/checksum
-  #   Wave 3 (parallel, after `apple-xcframework`):
+  #   Wave 3 (parallel, after `apple-xcframework`). NOT ON PULL REQUESTS: these are the slowest jobs
+  #   here and the account has five macOS runners, so they run on main, nightly and on a manual
+  #   dispatch. To run them for a branch before merging, dispatch this workflow on it.
   #     - `apple-accessibility-ui`     XCUITest native UIKit accessibility suite (~24 min on its own)
   #     - `apple-simulator-validation` Swift sample check, iOS/macOS app packaging, AppKit evidence,
   #                                    and simulator screenshot/accessibility/animation validation
@@ -1337,6 +1344,12 @@ jobs:
             -x :rc-player-compose:linkReleaseFrameworkIosSimulatorArm64 \
             -x :rc-player-compose:linkReleaseFrameworkMacosArm64
 
+      # Pull requests skip `apple-simulator-validation`, which type-checks this on main, so an overlay
+      # that does not compile against the framework still fails before it merges (#69).
+      - name: Type-check the Swift usage sample
+        if: github.event_name == 'pull_request'
+        run: scripts/check-swift-sample.sh
+
       - name: Archive assembled XCFramework
         run: |
           set -euo pipefail
@@ -1356,7 +1369,7 @@ jobs:
   apple-accessibility-ui:
     name: Apple UIKit accessibility UI tests
     needs: [apple-changes, apple-xcframework]
-    if: ${{ needs.apple-xcframework.result == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && needs.apple-xcframework.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -1397,7 +1410,7 @@ jobs:
   apple-simulator-validation:
     name: Apple app packaging and simulator validation
     needs: [apple-changes, apple-xcframework]
-    if: ${{ needs.apple-xcframework.result == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && needs.apple-xcframework.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -1502,7 +1515,7 @@ jobs:
   apple-simulator-benchmarks:
     name: Apple simulator benchmarks and comparison
     needs: [apple-changes, apple-xcframework]
-    if: ${{ needs.apple-xcframework.result == 'success' }}
+    if: ${{ github.event_name != 'pull_request' && needs.apple-xcframework.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -1561,8 +1574,8 @@ jobs:
           RC_APPLE_PLAYER_BENCHMARK_OUTPUT: ${{ github.workspace }}/build/apple-player-simulator-benchmark.json
         run: scripts/measure-apple-players-simulator.sh
 
-      # Evidence, not a gate (its script has no budget to fail): pull requests that touch the Apple
-      # lane still get the comparison, and main gets it nightly rather than on every merge.
+      # Evidence, not a gate (its script has no budget to fail): main gets it nightly rather than on
+      # every merge.
       - name: Compare native UIKit against CMP on representative content
         if: github.event_name != 'push'
         env:

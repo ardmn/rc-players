@@ -2,6 +2,7 @@ name: Remote Apple comparison
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - ".github/workflows/remote-apple-comparison.yml"
       - "prototypes/remote-apple-components/**"
@@ -11,12 +12,16 @@ on:
 permissions:
   contents: read
 
+# Closing or merging a pull request starts a run in the same group with every job skipped. It takes
+# no runner, and it cancels the checks still running. The group uses the pull request's number
+# because a merged one's `closed` event carries main's ref.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   render:
+    if: github.event.action != 'closed'
     name: SwiftUI / Remote Compose
     runs-on: macos-26
     timeout-minutes: 10
