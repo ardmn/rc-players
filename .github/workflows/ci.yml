@@ -793,7 +793,8 @@ jobs:
             :rc-player-protocol:wasmJsBrowserTest \
             :rc-player-runtime:wasmJsBrowserTest \
             :rc-player-compose:wasmJsBrowserTest \
-            :rc-player-edit:wasmJsBrowserTest
+            :rc-player-edit:wasmJsBrowserTest \
+            :rc-player-edit-stream:wasmJsBrowserTest
 
       # A test task that resolves to nothing still goes green. See the script's header.
       - name: Assert the wasm browser suites executed
@@ -804,6 +805,7 @@ jobs:
             rc-player/runtime:wasmJsBrowserTest \
             rc-player/compose:wasmJsBrowserTest \
             rc-player/edit:wasmJsBrowserTest \
+            rc-player/edit-stream:wasmJsBrowserTest \
             rc-widget/core:wasmJsBrowserTest
 
       # The Wasm distribution and its size ratchet. `wasmPlayerTestDist` also stages the AndroidX

@@ -132,19 +132,17 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
           touched()
         }
         RcChangeset.INSERT -> {
-          require(n <= r.remaining()) { "Insert past the changeset's end" }
-          val slots = scan(changeset, r.position, r.position + n)
-          r.position += n
+          val from = r.skip(n)
+          val slots = scan(changeset, from, from + n)
           insertSlots(c, slots)
           c += slots.size
           grow(heads, slots.size)
           touched()
         }
         RcChangeset.UPDATE -> {
-          require(n <= r.remaining()) { "Update past the changeset's end" }
           require(c < parentEnd()) { "Update past the group's end" }
-          val slots = scan(changeset, r.position, r.position + n, head = true)
-          r.position += n
+          val from = r.skip(n)
+          val slots = scan(changeset, from, from + n, head = true)
           require(slots.size == 1) { "An update is one operation, not ${slots.size}" }
           val p = physical(c)
           starts[p] = slots[0].start
@@ -156,15 +154,17 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
         RcChangeset.PATCH -> {
           val prefix = r.varint()
           val suffix = r.varint()
-          require(n <= r.remaining()) { "Patch past the changeset's end" }
+          val from = r.skip(n)
           require(c < parentEnd()) { "Patch past the group's end" }
           val p = physical(c)
-          require(prefix + suffix <= lengths[p]) { "Patch keeps more than the operation" }
+          // Each on its own: a negative count, or two whose sum overflows, would pass as a sum.
+          require(prefix in 0..lengths[p] && suffix in 0..lengths[p] - prefix) {
+            "Patch keeps more than the operation"
+          }
           val op = ByteArray(prefix + n + suffix)
           arena.copyInto(op, 0, starts[p], starts[p] + prefix)
-          changeset.copyInto(op, prefix, r.position, r.position + n)
+          changeset.copyInto(op, prefix, from, from + n)
           arena.copyInto(op, prefix + n, starts[p] + lengths[p] - suffix, starts[p] + lengths[p])
-          r.position += n
           val slots = scan(op, 0, op.size, head = true)
           require(slots.size == 1) { "A patch makes one operation, not ${slots.size}" }
           starts[p] = slots[0].start
