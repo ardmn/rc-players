@@ -68,6 +68,11 @@ val KnownFailuresTest by testSuite {
     )
   }
 
+  test("an update keeps a gold the runner skipped") {
+    val skipped = result("box").copy(rawStatus = "SKIP")
+    assertEquals(known.golds["box"], known.updated(listOf(skipped), setOf("box")).golds["box"])
+  }
+
   test("an update drops a gold that passes") {
     val updated = known.updated(listOf(result("box")), setOf("box", "row"))
     assertEquals(setOf("row"), updated.golds.keys)

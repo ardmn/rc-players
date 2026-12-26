@@ -208,7 +208,8 @@ private class ConformanceRun(
       val directory = checkNotNull(record) { "no directory to record in" }
       directory.mkdirs()
       File(directory, KNOWN_FAILURES).writeText(known.updated(inOrder, corpus.allNames).render())
-      val ran = corpus.golds.filter { results.containsKey(it.name) }
+      val ran =
+        corpus.golds.filter { (results[it.name] ?: return@filter false).rawStatus != "SKIP" }
       File(directory, CORPUS_LOCK).writeText(lock.updated(ran, corpus.allNames).render())
     }
   }

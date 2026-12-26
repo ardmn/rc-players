@@ -65,7 +65,7 @@ public class KnownFailures(public val golds: Map<String, Entry>) {
    * [UNEXPLAINED], because nobody has said that the reason covers it.
    */
   public fun updated(results: List<GoldResult>, names: Set<String>): KnownFailures {
-    val ran = results.associateBy { it.gold.name }
+    val ran = results.filter { it.rawStatus != "SKIP" }.associateBy { it.gold.name }
     val kept = golds.filterKeys { it !in ran && it in names }
     val failing =
       ran
