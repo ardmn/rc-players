@@ -3651,6 +3651,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
     scrollMeasurement = arrangement.scrollMeasurement
     let document = documentView
+    var changedItems: [NativeMacComponentView] = []
     for change in arrangement.visibilityChanges {
       if change.isCompositional, let document {
         let node = change.item.node
@@ -3659,20 +3660,43 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           isOverriddenGone: change.isOverriddenGone, spec: node.animationSpec,
           specID: node.animationSpecID)
       }
-      change.item.isHidden = change.isHidden
+      var changed = false
+      if change.item.isHidden != change.isHidden {
+        change.item.isHidden = change.isHidden
+        changed = true
+      }
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
-      if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
+      if change.isFitBoxAlternative, !change.item.ignoresOwnVisibility {
+        change.item.ignoresOwnVisibility = true
+        changed = true
+      }
+      if changed { changedItems.append(change.item) }
     }
-    if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
+    var containerChanged = false
+    if let containerIsHidden = arrangement.containerIsHidden, isHidden != containerIsHidden {
+      isHidden = containerIsHidden
+      containerChanged = true
+    }
     for placement in arrangement.placements { placement.item.frame = placement.frame }
-    if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
-      refreshSemanticElements()
+    guard !changedItems.isEmpty || containerChanged else { return }
+    // A wrapper between a changed item and this container resolves from that item too.
+    var refreshed = Set<ObjectIdentifier>()
+    for item in changedItems {
+      var view = item.superview
+      while let current = view, current !== self {
+        if let component = current as? NativeMacComponentView,
+          refreshed.insert(ObjectIdentifier(component)).inserted
+        {
+          component.configureSemanticElement()
+        }
+        view = current.superview
+      }
     }
+    refreshSemanticElements()
   }
 
-  /// A FitBox decides at layout which alternative it displays, and a merging ancestor's label and
-  /// action come from that alternative, so every semantic element from here up is re-resolved
-  /// once the decision is made.
+  /// Layout decides what a container displays, and a merging ancestor's label and action come from
+  /// that, so every semantic element from here up is re-resolved.
   private func refreshSemanticElements() {
     var view: NSView? = self
     while let current = view {
