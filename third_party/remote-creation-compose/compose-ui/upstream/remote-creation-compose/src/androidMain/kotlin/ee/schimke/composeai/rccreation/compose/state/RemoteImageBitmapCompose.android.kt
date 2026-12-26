@@ -31,7 +31,6 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
  *
  * @param value The [ImageBitmap] value.
  * @return A [RemoteImageBitmap] representing the provided bitmap.
- * @throws UnsupportedOperationException if [value] is not backed by an `android.graphics.Bitmap`.
  */
 @Stable
 public fun RemoteImageBitmap(value: ImageBitmap): RemoteImageBitmap =
@@ -65,7 +64,7 @@ public fun RemoteImageBitmap.Companion.createNamedRemoteImageBitmap(
         declaredWidth = defaultValue.width,
         declaredHeight = defaultValue.height,
     ) { creationState ->
-        // KMP (rc-players): see above.
+        // KMP (rc-players): `document` encodes it, where upstream hands it an Android bitmap.
         creationState.document.addNamedBitmap(domain.prefixed(name), defaultValue)
     }
 
@@ -104,7 +103,7 @@ public fun MutableRemoteImageBitmap(initialValue: ImageBitmap): MutableRemoteIma
         declaredWidth = initialValue.width,
         declaredHeight = initialValue.height,
         idProvider = { creationState ->
-            // KMP (rc-players): see above.
+            // KMP (rc-players): `document` encodes it, where upstream hands it an Android bitmap.
             creationState.document.addBitmap(initialValue)
         },
     )

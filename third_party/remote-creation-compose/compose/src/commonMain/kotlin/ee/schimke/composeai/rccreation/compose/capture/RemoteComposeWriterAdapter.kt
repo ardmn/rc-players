@@ -50,14 +50,15 @@ import ee.schimke.composeai.rccreation.document.RetiredIds
 // most of `RemoteComposeWriter`'s methods. What differs:
 //  - The component last recorded is the creation state's ([lastComponentId] is given it), as the
 //    Kotlin writer takes each component's id from its caller and keeps none of its own.
-//  - Layouts, text and images are recorded as the fork's `WriterOp`s (`CanvasOperationBuffer`) and
-//    written when the canvas flushes, never through these methods; they fail if called.
+//  - Layouts, text and image components are recorded as the fork's `WriterOp`s
+//    (`CanvasOperationBuffer`) and written when the canvas flushes, never through these methods;
+//    they fail if called.
 //  - What the Kotlin writer has no operation for fails if called: actions (written as the fork's
 //    `RemoteActionData`), `drawBitmapInt`, `drawBitmapTextAnchored` and two-point conical
 // gradients.
 public class RemoteComposeWriterAdapter(
     public val delegate: RemoteComposeWriter,
-    private val platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
+    private val platform: RemoteCapturePlatform,
     private val lastComponentIdProvider: () -> Int = { -1 },
 ) : RemoteDocumentWriter, RetiredIds {
 
@@ -1292,5 +1293,5 @@ internal class PaintBundleWriter(private val target: PaintBundle) : RemotePaintW
     }
 }
 
-/** The id of a bitmap that is not in the document: no bitmap has it, so nothing is drawn. */
+/** The id of a bitmap that could not be encoded: the document has none under it. */
 private const val DroppedBitmapId = -1

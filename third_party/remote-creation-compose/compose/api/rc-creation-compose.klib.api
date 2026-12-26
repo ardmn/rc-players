@@ -591,7 +591,7 @@ final class <#A: kotlin/Any?> ee.schimke.composeai.rccreation.compose.modifier/R
 }
 
 final class ee.schimke.composeai.rccreation.compose.capture/RemoteComposeWriterAdapter : ee.schimke.composeai.rccreation.document/RemoteDocumentWriter, ee.schimke.composeai.rccreation.document/RetiredIds { // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeWriterAdapter|null[0]
-    constructor <init>(ee.schimke.composeai.rccreation.common/RemoteWriter, ee.schimke.composeai.rccreation.compose.capture/RemoteCapturePlatform = ..., kotlin/Function0<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeWriterAdapter.<init>|<init>(ee.schimke.composeai.rccreation.common.RemoteWriter;ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform;kotlin.Function0<kotlin.Int>){}[0]
+    constructor <init>(ee.schimke.composeai.rccreation.common/RemoteWriter, ee.schimke.composeai.rccreation.compose.capture/RemoteCapturePlatform, kotlin/Function0<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeWriterAdapter.<init>|<init>(ee.schimke.composeai.rccreation.common.RemoteWriter;ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform;kotlin.Function0<kotlin.Int>){}[0]
 
     final val bytesWritten // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeWriterAdapter.bytesWritten|{}bytesWritten[0]
         final fun <get-bytesWritten>(): kotlin/Int // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeWriterAdapter.bytesWritten.<get-bytesWritten>|<get-bytesWritten>(){}[0]

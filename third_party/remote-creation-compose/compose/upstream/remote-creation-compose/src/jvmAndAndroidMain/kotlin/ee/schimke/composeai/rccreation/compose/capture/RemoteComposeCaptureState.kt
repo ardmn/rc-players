@@ -56,8 +56,8 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     public final override val density: RemoteDensity
         get() = remoteDensity
 
-    // KMP (rc-players): the host's image encoder, where upstream's profile carries
-    // `RcPlatformServices`.
+    // KMP (rc-players): the host's UI toolkit, which encodes its images, where upstream's profile
+    // carries `RcPlatformServices`.
     private val platform: RemoteCapturePlatform
 
     // LOCAL PATCH (rc-players): what stood in for the profile's operations before the fork had
@@ -86,8 +86,8 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     // via the componentId modifier.
     internal fun allocateFocusRequesterId(): Int = nextFocusRequesterId++
 
-    // KMP (rc-players): the image encoder is a parameter of each constructor, where upstream's
-    // profile carries the platform's services.
+    // KMP (rc-players): the platform is a constructor's parameter, where upstream's profile carries
+    // the platform's services. A constructor without it encodes no toolkit's images.
     public constructor(
         creationDisplayInfo: RemoteCreationDisplayInfo,
         profile: Profile,

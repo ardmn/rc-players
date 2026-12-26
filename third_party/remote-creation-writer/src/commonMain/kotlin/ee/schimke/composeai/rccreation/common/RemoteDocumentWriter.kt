@@ -255,7 +255,7 @@ private constructor(
   private val bitmapUrlIds =
     RcJournaledMap<String, Int>(RcRenderJournal.WRITER_BITMAP_URL_IDS, ::recording)
   private val inlineBitmapIds =
-    RcJournaledMap<List<Byte>, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
+    RcJournaledMap<PngBytes, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
   private val componentValueIds =
     RcJournaledMap<Long, Int>(RcRenderJournal.WRITER_COMPONENT_VALUE_IDS, ::recording)
   private val patternDefinitions = mutableListOf<Pair<RemoteWireBuffer, Int>>()
@@ -1852,7 +1852,7 @@ private constructor(
    * id.
    */
   override fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
-    inlineBitmapIds.getOrPut(png.asList()) {
+    inlineBitmapIds.getOrPut(PngBytes(png)) {
       val id = newId()
       writeBitmapData(
         id = id,
@@ -3205,6 +3205,24 @@ private class PathKey(pathData: FloatArray, private val winding: Int) {
 }
 
 private data class NamedKey(val type: Int, val name: String)
+
+/**
+ * A PNG file by its content. A live session looks its pictures up at every render, so the hash
+ * reads a fixed number of bytes, and the same array is equal without reading any.
+ */
+private class PngBytes(private val png: ByteArray) {
+  override fun equals(other: Any?): Boolean =
+    other is PngBytes && (png === other.png || png.contentEquals(other.png))
+
+  override fun hashCode(): Int {
+    val step = png.size / HASHED_BYTES + 1
+    return png.indices.step(step).fold(png.size) { hash, index -> hash * 31 + png[index] }
+  }
+
+  private companion object {
+    const val HASHED_BYTES = 64
+  }
+}
 
 private data class TextFromFloatKey(
   val valueBits: Int,

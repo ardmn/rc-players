@@ -416,13 +416,13 @@ public class RemoteDocumentSession(
 }
 
 /**
- * [platform], encoding each image once: a live session re-renders on every edit, and a PNG encode
- * costs far more than the rest of a render.
+ * [platform], keeping each image's encoding: a live session re-renders on every edit, and a PNG
+ * encode costs far more than the rest of a render. An image it could not encode is tried again.
  */
 private class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
     RemoteCapturePlatform by platform {
-    private val encoded = HashMap<Any, RemotePngImage?>()
+    private val encoded = HashMap<Any, RemotePngImage>()
 
     override fun encodePng(image: Any): RemotePngImage? =
-        encoded.getOrPut(image) { platform.encodePng(image) }
+        encoded[image] ?: platform.encodePng(image)?.also { encoded[image] = it }
 }

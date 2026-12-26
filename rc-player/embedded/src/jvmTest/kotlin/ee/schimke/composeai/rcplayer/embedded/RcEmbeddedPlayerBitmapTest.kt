@@ -38,10 +38,11 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 
 private const val PLAYER_SIZE = 100
+private const val DENSITY_DPI = 160
 private const val CENTRE = PLAYER_SIZE / 2
 private const val DRAW_TIMEOUT_MILLIS = 5_000L
 
-private val Uses: Map<String, @Composable (RemoteImageBitmap) -> Unit> =
+private val bitmapUses: Map<String, @Composable (RemoteImageBitmap) -> Unit> =
   mapOf(
     "an image" to { RemoteImage(it, contentDescription = null, RemoteModifier.fillMaxSize()) },
     "a background" to
@@ -52,14 +53,14 @@ private val Uses: Map<String, @Composable (RemoteImageBitmap) -> Unit> =
 
 /** What the host hands [RcEmbeddedPlayer] as a bitmap is what the player paints. */
 val RcEmbeddedPlayerBitmapTest by testSuite {
-  for ((useName, show) in Uses) {
+  for ((useName, show) in bitmapUses) {
     test("a bitmap shown as $useName is painted, and so is the one that replaces it") {
       runSkikoComposeUiTest(Size(PLAYER_SIZE.toFloat(), PLAYER_SIZE.toFloat()), Density(1f)) {
         var picture by mutableStateOf(bitmapOf(Color.Red))
         setContent {
           val shown = picture
           RcEmbeddedPlayer(
-            RemoteCreationDisplayInfo(PLAYER_SIZE, PLAYER_SIZE, densityDpi = 160),
+            RemoteCreationDisplayInfo(PLAYER_SIZE, PLAYER_SIZE, DENSITY_DPI),
             Modifier.size(PLAYER_SIZE.dp),
             encodePng = ::png,
             key = shown,

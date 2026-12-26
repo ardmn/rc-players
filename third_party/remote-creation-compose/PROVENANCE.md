@@ -749,10 +749,11 @@ Kept as the fork had it:
   `compose/src/commonMain`, so the upstream one counts as not carried. Fork code that needs the
   writer itself reads `creationState.writer`. The adapter forwards what the fork's writer has
   (path strings parsed as `RemotePath` does); layouts stay recorded as `WriterOp`s through
-  `RemoteCanvas` (its layout methods throw), an image is encoded by the capture's `RemoteCapturePlatform`, and operations the fork's writer has no counterpart
-  for (two-point conical gradients and the bitmap draws that take them) throw rather
-  than write something else. `CanvasOp.write` keeps the fork writer, and `Span.record` has an
-  overload for the document so the draw lambdas keep upstream's text.
+  `RemoteCanvas` (its layout methods throw), an image is encoded by the capture's
+  `RemoteCapturePlatform`, and operations the fork's writer has no counterpart for (two-point
+  conical gradients and the bitmap draws that take them) throw rather than write something else.
+  `CanvasOp.write` keeps the fork writer, and `Span.record` has an overload for the document so the
+  draw lambdas keep upstream's text.
 - The fork's writer retires what a body declared when the body ends (local patch below). Upstream's
   interface has no such query, so the adapter also implements the fork-only `document/RetiredIds`
   and the creation state asks the document through it; a document that does not implement it,

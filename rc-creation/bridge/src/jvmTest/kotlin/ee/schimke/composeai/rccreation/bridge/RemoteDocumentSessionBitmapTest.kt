@@ -1,11 +1,10 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
@@ -27,6 +26,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
+import ee.schimke.composeai.rccreation.compose.state.MutableRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
@@ -40,24 +40,16 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 private const val DOCUMENT_WIDTH = 400
 private const val DOCUMENT_HEIGHT = 800
 private const val DENSITY_DPI = 160
-private const val SETTLE_MILLIS = 5L
-private const val TIMEOUT_MILLIS = 60_000L
 private const val PICTURE_NAME = "photo"
+private const val LONG_PICTURE_BYTES = 120
 
 private val photo = EmbeddedPicture(width = 8, height = 6, bytes = listOf<Byte>(1, 2, 3, 4))
 private val badge = EmbeddedPicture(width = 12, height = 10, bytes = listOf<Byte>(9, 8, 7))
 private val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI)
-private val serialDispatcher = Dispatchers.Default.limitedParallelism(1)
 
 val RemoteDocumentSessionBitmapTest by
   testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
@@ -91,39 +83,42 @@ val RemoteDocumentSessionBitmapTest by
           }
         }
 
-      assertPictures(document, listOf(photo))
+      assertPictures(document, listOf(photo), drawings = 2)
     }
 
-    test("equal bytes of two pictures share one bitmap") {
-      val encoder = FakeEncoder()
-      val first = encoder.bitmapOf(photo)
-      val second = encoder.bitmapOf(photo)
+    test("pictures that differ in any one byte are different bitmaps") {
+      val picture = ByteArray(LONG_PICTURE_BYTES) { it.toByte() }
+      val variants = picture.indices.map { at -> picture.copyOf().also { it[at] = -1 } }
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
 
-      val document =
-        captureCommonRemoteDocument(creationDisplayInfo = display, platform = encoder.platform) {
-          RemoteColumn {
-            Show(RemoteImageBitmap(first), PictureUse.Image)
-            Show(RemoteImageBitmap(second), PictureUse.Image)
-          }
-        }
+      val ids = variants.map { writer.addBitmapPng(it, photo.width, photo.height) }
+      val idsOfCopies = variants.map { writer.addBitmapPng(it.copyOf(), photo.width, photo.height) }
 
-      assertPictures(document, listOf(photo))
+      assertEquals(variants.size, ids.toSet().size)
+      assertEquals(ids, idsOfCopies)
     }
 
-    test("equal bytes under two names are one bitmap with two named variables") {
+    test("a session embeds a picture its encoder first returned null for") {
       val encoder = FakeEncoder()
-      val first = encoder.bitmapOf(photo)
-      val second = encoder.bitmapOf(photo)
+      val bitmap = encoder.bitmapOf(photo, returnsNull = true)
+      val label = mutableStateOf("one")
 
-      val document =
-        captureCommonRemoteDocument(creationDisplayInfo = display, platform = encoder.platform) {
+      withSession(
+        platform = encoder.platform,
+        copies = false,
+        content = {
           RemoteColumn {
-            Show(rememberNamedRemoteImageBitmap("left", first), PictureUse.Image)
-            Show(rememberNamedRemoteImageBitmap("right", second), PictureUse.Canvas)
+            RemoteText(label.value.rs)
+            Show(RemoteImageBitmap(bitmap), PictureUse.Image)
           }
-        }
+        },
+      ) { live ->
+        assertPictures(live.render(), emptyList(), dropped = 1)
+        encoder.encodesTo(bitmap, photo)
+        Snapshot.withMutableSnapshot { label.value = "two" }
 
-      assertPictures(document, listOf(photo), names = listOf("left", "right"))
+        assertPictures(live.render(), listOf(photo))
+      }
     }
 
     for (copies in listOf(false, true)) {
@@ -170,8 +165,7 @@ val RemoteDocumentSessionBitmapTest by
             }
           },
         ) { live ->
-          assertPictures(live.render(), listOf(badge))
-          assertPictures(live.render(), listOf(badge))
+          assertPictures(live.render(), listOf(badge), dropped = 1)
         }
       }
 
@@ -295,14 +289,14 @@ val RemoteDocumentSessionBitmapTest by
             }
           },
         ) { both ->
-          assertPictures(both.render(), listOf(photo))
+          assertPictures(both.render(), listOf(photo), drawings = 2)
           Snapshot.withMutableSnapshot { caption.value = "changed" }
-          assertPictures(both.render(), listOf(photo))
+          assertPictures(both.render(), listOf(photo), drawings = 2)
           assertTrue(both.copying.reusedComponentCount > 0, "nothing copied")
           Snapshot.withMutableSnapshot { firstPicture.value = other }
           assertPictures(both.render(), listOf(photo, badge))
           Snapshot.withMutableSnapshot { firstPicture.value = shared }
-          assertPictures(both.render(), listOf(photo))
+          assertPictures(both.render(), listOf(photo), drawings = 2)
           Snapshot.withMutableSnapshot { showsFirst.value = false }
           assertPictures(both.render(), listOf(photo))
         }
@@ -322,7 +316,7 @@ val RemoteDocumentSessionBitmapTest by
           }
         }
 
-      assertPictures(document, listOf(badge))
+      assertPictures(document, listOf(badge), dropped = 1)
     }
 
     for (way in listOf(CaptureWay.OneShot, CaptureWay.IntoWriter)) {
@@ -349,6 +343,7 @@ private data class EmbeddedPicture(val width: Int, val height: Int, val bytes: L
 private enum class PictureSource(val title: String) {
   Plain("an ImageBitmap"),
   Named("a named ImageBitmap"),
+  Mutable("a mutable ImageBitmap"),
   Png("a RemotePngImage with no encoder");
 
   @Composable
@@ -356,6 +351,7 @@ private enum class PictureSource(val title: String) {
     when (this) {
       Plain -> RemoteImageBitmap(bitmap)
       Named -> rememberNamedRemoteImageBitmap(name = PICTURE_NAME, defaultValue = bitmap)
+      Mutable -> remember(bitmap) { MutableRemoteImageBitmap(bitmap) }
       Png -> remoteBitmapOfPng(RemotePngImage(photo.bytes.toByteArray(), photo.width, photo.height))
     }
 }
@@ -395,6 +391,10 @@ private class FakeEncoder {
     encodings[bitmap] = if (returnsNull) null else picture.bytes.toByteArray()
     return bitmap
   }
+
+  fun encodesTo(bitmap: ImageBitmap, picture: EmbeddedPicture) {
+    encodings[bitmap] = picture.bytes.toByteArray()
+  }
 }
 
 @Composable
@@ -405,11 +405,16 @@ private fun Show(bitmap: RemoteImageBitmap, use: PictureUse) {
   }
 }
 
-/** The document holds exactly [pictures], draws each, and has one image variable per name. */
+/**
+ * The document holds exactly [pictures] and an image variable for each of [names]. It draws them
+ * [drawings] times, and [dropped] times a picture that is not there.
+ */
 private fun assertPictures(
   document: ByteArray,
   pictures: List<EmbeddedPicture>,
   names: List<String> = emptyList(),
+  drawings: Int = pictures.size,
+  dropped: Int = 0,
 ) {
   val operations = RcDocumentCodec.decode(document).operations
   val bitmaps = operations.filterIsInstance<RcBitmapData>()
@@ -424,7 +429,11 @@ private fun assertPictures(
       else -> null
     }
   }
-  assertEquals(emptySet(), bitmaps.map { it.imageId }.toSet() - drawnIds.toSet(), "not drawn")
+  val embeddedIds = bitmaps.map { it.imageId }.toSet()
+  val (embeddedDrawings, droppedDrawings) = drawnIds.partition { it in embeddedIds }
+  assertEquals(embeddedIds, embeddedDrawings.toSet())
+  assertEquals(drawings, embeddedDrawings.size)
+  assertEquals(dropped, droppedDrawings.size)
 
   val variables =
     operations.filterIsInstance<RcNamedVariable>().filter {
@@ -466,7 +475,7 @@ private suspend fun capture(
   }
 
 /** Renders [picture] beside a text that changes before a second render. */
-private suspend fun captureInSession(
+private fun captureInSession(
   way: CaptureWay,
   platform: RemoteCapturePlatform,
   picture: @Composable () -> Unit,
@@ -497,59 +506,45 @@ private suspend fun captureInSession(
 
 private class BitmapSession(
   private val session: RemoteDocumentSession,
-  private val recomposer: Recomposer,
-  private val clock: BroadcastFrameClock,
+  private val composer: ManualRecomposer,
 ) {
-  private var frame = 0L
-
   val reusedComponentCount: Int
     get() = session.reusedComponentCount
 
-  suspend fun render(): ByteArray {
-    Snapshot.sendApplyNotifications()
-    delay(SETTLE_MILLIS)
-    while (recomposer.hasPendingWork) {
-      clock.sendFrame(++frame)
-      delay(SETTLE_MILLIS)
-    }
+  /** The document after every change made so far. */
+  fun render(): ByteArray {
+    composer.settle()
     return session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)).encodeToByteArray()
   }
 }
 
-private suspend fun withSession(
+private fun withSession(
   platform: RemoteCapturePlatform,
   copies: Boolean,
   content: @Composable () -> Unit,
-  block: suspend (BitmapSession) -> Unit,
+  block: (BitmapSession) -> Unit,
 ) =
-  withContext(serialDispatcher) {
-    withTimeout(TIMEOUT_MILLIS) {
-      val clock = BroadcastFrameClock()
-      val recomposer = Recomposer(coroutineContext + clock)
-      val runner = launch(clock) { recomposer.runRecomposeAndApplyChanges() }
-      val session =
-        RemoteDocumentSession(
-          creationDisplayInfo = display,
-          parent = recomposer,
-          platform = platform,
-        )
-      session.reuseUnchangedComponents = copies
-      try {
-        session.setContent {
-          CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
-        }
-        block(BitmapSession(session, recomposer, clock))
-      } finally {
-        session.dispose()
-        recomposer.cancel()
-        runner.cancel()
+  ManualRecomposer().use { composer ->
+    val session =
+      RemoteDocumentSession(
+        creationDisplayInfo = display,
+        parent = composer.recomposer,
+        platform = platform,
+      )
+    session.reuseUnchangedComponents = copies
+    try {
+      session.setContent {
+        CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
       }
+      block(BitmapSession(session, composer))
+    } finally {
+      session.dispose()
     }
   }
 
 private class BothSessions(val whole: BitmapSession, val copying: BitmapSession) {
   /** Renders both, checks they wrote the same bytes, and returns the copying one's. */
-  suspend fun render(): ByteArray {
+  fun render(): ByteArray {
     val expected = whole.render()
     val actual = copying.render()
     assertContentEquals(expected, actual)
@@ -557,10 +552,10 @@ private class BothSessions(val whole: BitmapSession, val copying: BitmapSession)
   }
 }
 
-private suspend fun withBothSessions(
+private fun withBothSessions(
   platform: RemoteCapturePlatform,
   content: @Composable () -> Unit,
-  block: suspend (BothSessions) -> Unit,
+  block: (BothSessions) -> Unit,
 ) =
   withSession(platform = platform, copies = false, content = content) { whole ->
     withSession(platform = platform, copies = true, content = content) { copying ->
