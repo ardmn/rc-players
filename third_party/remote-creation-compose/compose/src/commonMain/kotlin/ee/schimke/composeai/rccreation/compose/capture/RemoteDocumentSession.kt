@@ -80,7 +80,7 @@ public class RemoteDocumentSession(
             writer = compositionWriter,
             remoteDensity = remoteDensity,
             layoutDirection = layoutDirection,
-            platformImageProvider = SessionPngImageProvider(),
+            platform = EncodeOncePlatform(platform),
         )
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
@@ -233,7 +233,7 @@ public class RemoteDocumentSession(
         }
         val state = creationState
         // KMP (rc-players): the document interface over the fork's writer.
-        state.document = RemoteComposeWriterAdapter(writer) { state.lastComponentId }
+        state.document = state.adapt(writer)
         state.clearDocumentCaches()
         state.resetComponentIds()
         // Changes applied from here on are seen by this render or held for it.
@@ -413,26 +413,16 @@ public class RemoteDocumentSession(
         val writes: Set<Any>,
         val readers: Map<Any, Set<RemoteComposeNode>>,
     )
+}
 
-    /**
-     * Bitmaps written inline as PNG into whichever writer the current render uses, as
-     * [captureCommonRemoteDocument] does. Bitmap ids are resolved during render, never during
-     * composition. The encoding is kept per image across renders, because a live session re-renders
-     * on every edit and a PNG encode costs far more than the rest of a render.
-     */
-    private inner class SessionPngImageProvider : PlatformImageProvider {
-        private val encoded = HashMap<Any, RemotePngImage?>()
+/**
+ * [platform], encoding each image once: a live session re-renders on every edit, and a PNG encode
+ * costs far more than the rest of a render.
+ */
+private class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
+    RemoteCapturePlatform by platform {
+    private val encoded = HashMap<Any, RemotePngImage?>()
 
-        private fun png(image: Any): RemotePngImage? =
-            encoded.getOrPut(image) { platform.pngOf(image) }
-
-        private val writer: RemoteDocumentWriter?
-            get() = creationState.document as? RemoteDocumentWriter
-
-        override fun addBitmap(image: Any): Int =
-            png(image)?.let { writer?.addBitmapPng(it.bytes, it.width, it.height) } ?: -1
-
-        override fun addNamedBitmap(name: String, image: Any): Int =
-            png(image)?.let { writer?.addNamedBitmapPng(name, it.bytes, it.width, it.height) } ?: -1
-    }
+    override fun encodePng(image: Any): RemotePngImage? =
+        encoded.getOrPut(image) { platform.encodePng(image) }
 }

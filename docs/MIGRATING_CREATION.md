@@ -410,7 +410,8 @@ implementation("ee.schimke.composeai:rc-creation-compose-ui")
 | `captureCommonRemoteDocument(…) { LocalDensity.current }`, or any Compose UI composition local read in content | Pass `platform = ComposeUiCapturePlatform()`: without a platform the capture provides none, and `LocalDensity.current` throws |
 | `layoutDirection = LayoutDirection.Rtl` in a capture or `RemoteDocumentSession` | `RemoteLayoutDirection.Rtl` |
 | `encodePng = …` in `RemoteDocumentSession`, `rcDocumentStream`, `rcDocumentHost` and `RcCompositionDriver` | `platform = ComposeUiCapturePlatform(encodePng)` |
-| `PlatformImageProvider.addBitmap(ImageBitmap)` | `addBitmap(Any)`: a `RemotePngImage`, or the UI toolkit's own image |
+| `PlatformImageProvider`, and `platformImageProvider = …` in `captureCommonRemoteDocumentInto` and `RemoteComposeCaptureState` | Removed: pass `platform = ComposeUiCapturePlatform(encodePng)`, which now also encodes the pictures |
+| `RemoteComposeCreationState.addBitmap(image)`, `addNamedBitmap(name, image)` | `document.addBitmap(image)`, `document.addNamedBitmap(name, image)`, as in AndroidX |
 | `RcHostBridge.color(name) { Color }` and `HostContent(…)`, members | Extensions in `ee.schimke.composeai.rcplayer.embedded` (`rc-player-embedded`); `argb(name) { Int }` is the member |
 
 A picture that is already encoded needs no UI toolkit: `RemoteImageBitmap(RemotePngImage(bytes,

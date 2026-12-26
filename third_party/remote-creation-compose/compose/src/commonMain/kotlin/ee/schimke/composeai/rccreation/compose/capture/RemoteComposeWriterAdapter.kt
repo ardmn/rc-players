@@ -57,6 +57,7 @@ import ee.schimke.composeai.rccreation.document.RetiredIds
 // gradients.
 public class RemoteComposeWriterAdapter(
     public val delegate: RemoteComposeWriter,
+    private val platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     private val lastComponentIdProvider: () -> Int = { -1 },
 ) : RemoteDocumentWriter, RetiredIds {
 
@@ -369,12 +370,20 @@ public class RemoteComposeWriterAdapter(
 
     // ---- 6. Bitmaps, Bitmap Fonts & Paths ----
 
-    // KMP (rc-players): the fork's writer takes encoded images only; the host's encoder writes them
-    // (`RemoteComposeCreationState.addBitmap`).
-    override fun addBitmap(image: Any): RemoteBitmapId = notInForkWriter("addBitmap")
+    // KMP (rc-players): the fork's writer takes encoded images only, so the platform encodes them
+    // here; an image it cannot encode is dropped.
+    override fun addBitmap(image: Any): RemoteBitmapId =
+        RemoteBitmapId(
+            platform.pngOf(image)?.let { delegate.addBitmapPng(it.bytes, it.width, it.height) }
+                ?: DroppedBitmapId,
+        )
 
     override fun addNamedBitmap(name: String, image: Any): RemoteBitmapId =
-        notInForkWriter("addNamedBitmap")
+        RemoteBitmapId(
+            platform.pngOf(image)?.let {
+                delegate.addNamedBitmapPng(name, it.bytes, it.width, it.height)
+            } ?: DroppedBitmapId,
+        )
 
     override fun addBitmapUrl(url: String, width: Int, height: Int): RemoteBitmapId =
         RemoteBitmapId(delegate.addBitmapUrl(url, width, height))
@@ -1282,3 +1291,6 @@ internal class PaintBundleWriter(private val target: PaintBundle) : RemotePaintW
         )
     }
 }
+
+/** The id of a bitmap that is not in the document: no bitmap has it, so nothing is drawn. */
+private const val DroppedBitmapId = -1

@@ -455,6 +455,12 @@ public interface RemoteWriter {
 
   public fun addNamedBitmapUrl(name: String, url: String): Int
 
+  /** Writes a PNG file's bytes, a picture of [width] x [height] pixels, and returns its id. */
+  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int
+
+  /** [addBitmapPng], bound to [name] so a host can replace the picture. */
+  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int
+
   public fun createBitmap(width: Int, height: Int): Int
 
   /**

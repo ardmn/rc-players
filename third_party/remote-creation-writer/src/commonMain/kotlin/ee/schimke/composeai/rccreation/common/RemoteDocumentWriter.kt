@@ -1851,7 +1851,7 @@ private constructor(
    * it already encoded (see `captureCommonRemoteDocument`'s `encodePng`). Identical bytes share one
    * id.
    */
-  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
+  override fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
     inlineBitmapIds.getOrPut(png.asList()) {
       val id = newId()
       writeBitmapData(
@@ -1869,7 +1869,7 @@ private constructor(
     }
 
   /** [addBitmapPng], bound to [name] the way [addNamedBitmapUrl] binds a URL bitmap. */
-  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+  override fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
     nameBitmap(name, addBitmapPng(png, width, height))
 
   override fun addNamedBitmapUrl(name: String, url: String): Int =

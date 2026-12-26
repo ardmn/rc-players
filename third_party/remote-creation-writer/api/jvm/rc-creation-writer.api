@@ -1017,7 +1017,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun <init> (Lee/schimke/composeai/rccreation/common/CreationDisplayInfo;Ljava/lang/String;Lee/schimke/composeai/rccreation/common/Profile;)V
 	public fun <init> (Lee/schimke/composeai/rccreation/common/Profile;[Lee/schimke/composeai/rccreation/common/HTag;)V
 	public fun addBitmapFont (Ljava/util/List;Ljava/util/Map;)I
-	public final fun addBitmapPng ([BII)I
+	public fun addBitmapPng ([BII)I
 	public fun addBitmapUrl (Ljava/lang/String;II)I
 	public fun addClipPath (I)V
 	public fun addColor (I)I
@@ -1041,7 +1041,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun addMesh2D (III[F[F[F[F[F[F[F[F[FILjava/lang/Float;)I
 	public fun addMesh2DValues ([I[F[F[IZIII)I
 	public fun addMutableText (Ljava/lang/String;)I
-	public final fun addNamedBitmapPng (Ljava/lang/String;[BII)I
+	public fun addNamedBitmapPng (Ljava/lang/String;[BII)I
 	public fun addNamedBitmapUrl (Ljava/lang/String;Ljava/lang/String;)I
 	public fun addNamedColor (Ljava/lang/String;I)I
 	public fun addNamedFloat (Ljava/lang/String;F)F
@@ -1705,6 +1705,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public static final field Companion Lee/schimke/composeai/rccreation/common/RemoteWriter$Companion;
 	public abstract fun addBitmapFont (Ljava/util/List;Ljava/util/Map;)I
 	public static synthetic fun addBitmapFont$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)I
+	public abstract fun addBitmapPng ([BII)I
 	public abstract fun addBitmapUrl (Ljava/lang/String;II)I
 	public static synthetic fun addBitmapUrl$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/lang/String;IIILjava/lang/Object;)I
 	public abstract fun addClipPath (I)V
@@ -1731,6 +1732,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun addMesh2DValues ([I[F[F[IZIII)I
 	public static synthetic fun addMesh2DValues$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;[I[F[F[IZIIIILjava/lang/Object;)I
 	public abstract fun addMutableText (Ljava/lang/String;)I
+	public abstract fun addNamedBitmapPng (Ljava/lang/String;[BII)I
 	public abstract fun addNamedBitmapUrl (Ljava/lang/String;Ljava/lang/String;)I
 	public abstract fun addNamedColor (Ljava/lang/String;I)I
 	public abstract fun addNamedFloat (Ljava/lang/String;F)F

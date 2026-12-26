@@ -24,10 +24,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.annotation.RememberInComposition
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
-import ee.schimke.composeai.rccreation.compose.capture.addBitmap
-import ee.schimke.composeai.rccreation.compose.capture.addNamedBitmap
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
-import ee.schimke.composeai.rccreation.document.RemoteBitmapId
 
 /**
  * Creates a [RemoteImageBitmap] instance from a [ImageBitmap] value.
@@ -43,9 +40,8 @@ public fun RemoteImageBitmap(value: ImageBitmap): RemoteImageBitmap =
         cacheKey = RemoteConstantCacheKey(value),
         declaredWidth = value.width,
         declaredHeight = value.height,
-        // KMP (rc-players): encoded by the host (`RemoteComposeCaptureState.addBitmap`), where
-        // upstream hands `document` an Android bitmap.
-        idProvider = { creationState -> RemoteBitmapId(creationState.addBitmap(value)) },
+        // KMP (rc-players): `document` encodes it, where upstream hands it an Android bitmap.
+        idProvider = { creationState -> creationState.document.addBitmap(value) },
     )
 
 /**
@@ -69,8 +65,8 @@ public fun RemoteImageBitmap.Companion.createNamedRemoteImageBitmap(
         declaredWidth = defaultValue.width,
         declaredHeight = defaultValue.height,
     ) { creationState ->
-        // KMP (rc-players): encoded by the host, where upstream hands `document` an Android bitmap.
-        RemoteBitmapId(creationState.addNamedBitmap(domain.prefixed(name), defaultValue))
+        // KMP (rc-players): see above.
+        creationState.document.addNamedBitmap(domain.prefixed(name), defaultValue)
     }
 
 /**
@@ -108,8 +104,8 @@ public fun MutableRemoteImageBitmap(initialValue: ImageBitmap): MutableRemoteIma
         declaredWidth = initialValue.width,
         declaredHeight = initialValue.height,
         idProvider = { creationState ->
-            // KMP (rc-players): encoded by the host; see above.
-            RemoteBitmapId(creationState.addBitmap(initialValue))
+            // KMP (rc-players): see above.
+            creationState.document.addBitmap(initialValue)
         },
     )
 

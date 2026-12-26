@@ -20,7 +20,6 @@ import androidx.compose.runtime.ProvidedValue
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.state.RemoteConstantCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
-import ee.schimke.composeai.rccreation.document.RemoteBitmapId
 
 // LOCAL PATCH (rc-players): this module has no Compose UI, as AndroidX's common creation module has
 // none, so it builds for targets Compose UI is not published for (Linux). What a capture took from
@@ -75,7 +74,7 @@ public fun RemoteImageBitmap(png: RemotePngImage): RemoteImageBitmap =
         cacheKey = RemoteConstantCacheKey(png),
         declaredWidth = png.width,
         declaredHeight = png.height,
-        idProvider = { creationState -> RemoteBitmapId(creationState.addBitmap(png)) },
+        idProvider = { creationState -> creationState.document.addBitmap(png) },
     )
 
 /** [image] as it is written: as given when already encoded, or by the platform's encoder. */
