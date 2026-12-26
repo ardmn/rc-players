@@ -752,6 +752,10 @@ Each lane then runs [`scripts/assert-test-execution.sh`](scripts/assert-test-exe
 JUnit XML. `allTests` resolves its members per target on the runner, so a target that cannot run
 there drops out of the graph and leaves the job green; the script fails it instead.
 
+The JVM and Android job also runs [`scripts/assert-suites-ran.py`](scripts/assert-suites-ran.py),
+which reads the sources: it fails when a suite or test class is missing from the reports, or when no
+task tests a module that has tests. Add a new module's test task to `jvm-players` in `ci.yml`.
+
 **No Android emulator lane, deliberately.** `third_party/rc-embedded-player` has no `androidTest`
 source set, so one would boot an emulator to run nothing. Its drawing behaviour is not unverified
 for want of a device: the suite is Robolectric-backed and rasterizes through

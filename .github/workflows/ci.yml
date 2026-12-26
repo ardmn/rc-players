@@ -305,8 +305,8 @@ jobs:
       # run everything.
       #
       #   neither   Swift (`Sources`, `Tests`, the two Apple samples), docs, renders, the root
-      #             README/CHANGELOG, the Rust players (rust-gpui.yml tests theirs), the conformance
-      #             runner's sources (conformance.yml runs those) and every workflow but this one.
+      #             README/CHANGELOG, the Rust players (rust-gpui.yml tests theirs) and every
+      #             workflow but this one.
       #   players   not for a change confined to the browser smoke scripts and wasm-only sources.
       #   web       not for a change confined to JVM or Android test sources and to modules the Wasm
       #             bundle, the wasm browser suites and the ABI gate do not build. A module that
@@ -341,7 +341,7 @@ jobs:
             [ -n "$changed" ]; then
             touches() { grep -qE "$1" <<< "$changed"; }
 
-            unread='^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$|rc-player-gpui/|rc-player-rune/|rc-conformance/src/|\.github/workflows/)'
+            unread='^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$|rc-player-gpui/|rc-player-rune/|\.github/workflows/)'
             needed='^(Tests/(RcNativePlayerCoreTests|RcComposePlayerSwiftUITests)/Fixtures/|\.github/workflows/ci\.yml$)'
             relevant="$({ grep -vE "$unread" <<< "$changed"; grep -E "$needed" <<< "$changed"; } || true)"
             if [ -z "$relevant" ]; then
@@ -355,7 +355,7 @@ jobs:
                 players=false
               fi
               if ! grep -qvE \
-                '^([^:]+/src/(jvmTest|androidHostTest|androidDeviceTest)/kotlin/|rc-player/(aot|aot-benchmark|aot-gradle-plugin|aot-sample|baselineprofile|demos|desktop|metrics|profile|stream-sample|xr-sample)/|third_party/rc-embedded-player/|scripts/[a-z-]+-androidx-goldens/)' \
+                '^([^:]+/src/(jvmTest|androidHostTest|androidDeviceTest)/kotlin/|rc-conformance/|rc-player/(aot|aot-benchmark|aot-gradle-plugin|aot-sample|baselineprofile|demos|desktop|metrics|profile|stream-sample|xr-sample)/|third_party/rc-embedded-player/|scripts/[a-z-]+-androidx-goldens/)' \
                 <<< "$relevant"; then
                 web=false
               fi
@@ -580,6 +580,7 @@ jobs:
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
             :rc-creation-wear-material3:compileAndroidMain \
+            :rc-creation-wear-material3:jvmTest \
             :rc-creation-coexistence-check:check \
             :rc-creation-bridge:compileAndroidMain \
             :rc-player-embedded:compileAndroidMain \
@@ -592,11 +593,15 @@ jobs:
             :rc-player-edit-stream-grpc:testAndroidHostTest \
             :rc-player-stream-sample:assembleDebug \
             :rc-player-stream-sample:lintDebug \
+            :rc-player-stream-sample:testDebugUnitTest \
+            :rc-player-demos:test \
             :rc-player-compat-tests:test \
             :rc-player-metrics:test \
             :rc-player-profile:test \
             :rc-player-desktop:test \
             :rc-codegen:check \
+            :rc-conformance:test \
+            :build-logic:test \
             :rc-player-aot:test \
             :rc-player-aot:checkKotlinAbi \
             :rc-player-aot-sample:test \
@@ -606,6 +611,7 @@ jobs:
             :rc-widget-core:jvmTest \
             :rc-widget-core:testAndroidHostTest \
             :rc-widget-creation:compileAndroidMain \
+            :rc-widget-creation:jvmTest \
             :rc-widget-launcher-core:testAndroidHostTest \
             :rc-widget-launcher-cmp:testAndroidHostTest \
             :rc-widget-launcher:testAndroidHostTest \
@@ -654,6 +660,21 @@ jobs:
             rc-widget/wear:testAndroidHostTest \
             rc-widget/wear-live:testAndroidHostTest \
             third_party/rc-embedded-player:testDebugUnitTest
+
+      # The list above answers for whole tasks. This one reads the sources: it fails when a suite or
+      # test class in a task's source sets is missing from its reports, and when a module has tests
+      # that this job does not run. The modules it is told to leave out:
+      #   xr-sample                     has a step of its own above, which a pull request may skip
+      #   remote-creation-expression    AndroidX's sources, run by `:rc-creation-expression:jvmTest`
+      #   remote-apple-components       a prototype
+      # And what a build file filters out of a task: the conformance harness, and rc-player/compose's
+      # common tests on the Android host, which run on the JVM.
+      - name: Check that every suite in the sources ran
+        run: |
+          python3 scripts/test-assert-suites-ran.py
+          python3 scripts/assert-suites-ran.py \
+            --all-modules-except rc-player/xr-sample,third_party/remote-creation-compose/expression/upstream/remote-creation-expression,prototypes/remote-apple-components \
+            --not-expected RcConformanceHarness,rc-player/compose:testAndroidHostTest:commonTest
 
       # The Linux desktop viewer's release assets, built and opened exactly as release.yml's
       # `attach-linux-viewer` does, so a packaging break shows up on the PR rather than on a tag. A pull request runs it
