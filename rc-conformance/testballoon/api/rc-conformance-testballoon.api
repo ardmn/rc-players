@@ -1,0 +1,14 @@
+public final class ee/schimke/composeai/rcconformance/testballoon/OnChange : java/lang/Enum {
+	public static final field Fail Lee/schimke/composeai/rcconformance/testballoon/OnChange;
+	public static final field Record Lee/schimke/composeai/rcconformance/testballoon/OnChange;
+	public static final field Report Lee/schimke/composeai/rcconformance/testballoon/OnChange;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rcconformance/testballoon/OnChange;
+	public static fun values ()[Lee/schimke/composeai/rcconformance/testballoon/OnChange;
+}
+
+public final class ee/schimke/composeai/rcconformance/testballoon/RcConformanceSuiteKt {
+	public static final fun rcConformanceSuite (Lee/schimke/composeai/rcconformance/corpus/RcCorpus;Ljava/io/File;Lee/schimke/composeai/rcconformance/testballoon/OnChange;ZLjava/io/File;Ljava/lang/String;Lde/infix/testBalloon/framework/core/TestConfig;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Lkotlin/Lazy;
+	public static synthetic fun rcConformanceSuite$default (Lee/schimke/composeai/rcconformance/corpus/RcCorpus;Ljava/io/File;Lee/schimke/composeai/rcconformance/testballoon/OnChange;ZLjava/io/File;Ljava/lang/String;Lde/infix/testBalloon/framework/core/TestConfig;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lkotlin/Lazy;
+}
+

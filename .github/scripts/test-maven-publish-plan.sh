@@ -349,6 +349,14 @@ marked_other_plugin() {
   printf '%s\n' '// test-only: begin' 'dependencies { implementation("com.android.tools.build:gradle:9") }' '// test-only: end' >> build-logic/build.gradle.kts
 }
 check "any other plugin there, marked or not: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" marked_other_plugin
+framework_plugin_opens_block() {
+  printf '%s\n' 'plugins {' '  `kotlin-dsl`' '  // test-only: begin' '  id("de.infix.testBalloon") version "1"' '  // test-only: end' '}' > build-logic/build.gradle.kts
+}
+check "a one-line plugins block opened up for a marked test plugin: nothing publishes" "" framework_plugin_opens_block
+other_plugin_opens_block() {
+  printf '%s\n' 'plugins {' '  `kotlin-dsl`' '  id("com.example.shrink") version "1"' '}' > build-logic/build.gradle.kts
+}
+check "the same for any other plugin: everything publishes" "app-dist lib literal-dist other remote-compose-player-js-dist" other_plugin_opens_block
 module_wiring() {
   printf '%s\n' 'alias(libs.plugins.testballoon)' 'testImplementation(kotlin("test"))' 'commonTestImplementation(libs.okio)' >> lib/build.gradle.kts
 }

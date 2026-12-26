@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -83,7 +85,49 @@ public fun rcDocumentStream(
   keyedComponentIds: Boolean = true,
   applyNotifications: Boolean = true,
   content: @Composable @RemoteComposable () -> Unit,
-): Flow<RcStreamMessage.Downstream> = channelFlow {
+): Flow<RcStreamMessage.Downstream> = flow {
+  // A channelFlow that fails cancels its collector, which then loses the messages still in the
+  // buffer, `End(error)` among them. So this one ends normally, and the error is thrown once the
+  // collector has had everything.
+  var failure: Throwable? = null
+  val messages = channelFlow {
+    try {
+      streamDocument(
+        display,
+        upstream,
+        oneWay,
+        options,
+        profile,
+        encodePng,
+        onPlayerEvent,
+        keyedComponentIds,
+        applyNotifications,
+        content,
+      )
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Throwable) {
+      send(RcStreamMessage.End(RcStreamMessage.END_ERROR))
+      failure = error
+    }
+  }
+  emitAll(messages)
+  failure?.let { throw it }
+}
+
+/** Composes the content and sends its messages until cancelled. Throws what the content throws. */
+private suspend fun ProducerScope<RcStreamMessage.Downstream>.streamDocument(
+  display: RemoteCreationDisplayInfo,
+  upstream: Flow<RcStreamMessage.Upstream>,
+  oneWay: Boolean,
+  options: RcStreamOptions,
+  profile: Profile,
+  encodePng: ((ImageBitmap) -> ByteArray?)?,
+  onPlayerEvent: (RcStreamEvent) -> Unit,
+  keyedComponentIds: Boolean,
+  applyNotifications: Boolean,
+  content: @Composable @RemoteComposable () -> Unit,
+) {
   val thread = Dispatchers.Default.limitedParallelism(1)
   withContext(thread) {
     val source = RcStreamSource(options)
@@ -91,7 +135,7 @@ public fun rcDocumentStream(
     // Each batch is made and sent under one lock, so messages leave in the order the sender
     // numbered them, and a full buffer suspends the composition rather than ending the stream.
     val outbound = Mutex()
-    suspend fun ProducerScope<RcStreamMessage.Downstream>.sendAll(
+    suspend fun sendAll(
       messages: () -> List<RcStreamMessage.Downstream>,
     ) = outbound.withLock { messages().forEach { send(it) } }
     sendAll { sender.start() }
@@ -114,15 +158,8 @@ public fun rcDocumentStream(
           when (message) {
             is RcStreamMessage.Display -> displays.value = message
             is RcStreamMessage.Event ->
-              try {
-                if (!bridge.dispatch(message.event)) onPlayerEvent(message.event)
-              } catch (cancelled: CancellationException) {
-                throw cancelled
-              } catch (error: Throwable) {
-                // A handler that throws is the content failing: the stream ends as it does then.
-                sendAll { listOf(RcStreamMessage.End(RcStreamMessage.END_ERROR)) }
-                throw error
-              }
+              // A handler that throws is the content failing: the stream ends as it does then.
+              if (!bridge.dispatch(message.event)) onPlayerEvent(message.event)
             else -> sendAll { sender.onUpstream(message) }
           }
         }
@@ -137,11 +174,6 @@ public fun rcDocumentStream(
           sendAll { source.publish(bytes, captured)[sender].orEmpty() }
         }
       }
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (error: Throwable) {
-      trySend(RcStreamMessage.End(RcStreamMessage.END_ERROR))
-      throw error
     } finally {
       writes?.dispose()
       applies.close()

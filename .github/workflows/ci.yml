@@ -341,7 +341,7 @@ jobs:
             [ -n "$changed" ]; then
             touches() { grep -qE "$1" <<< "$changed"; }
 
-            unread='^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$|rc-player-gpui/|rc-player-rune/|\.github/workflows/)'
+            unread='^(Sources/|Tests/|samples/(apple|macos)-player/|docs/|renders/|README\.md$|CHANGELOG\.md$|rc-player-gpui/|rc-player-rune/|rc-conformance/record/|\.github/workflows/)'
             needed='^(Tests/(RcNativePlayerCoreTests|RcComposePlayerSwiftUITests)/Fixtures/|\.github/workflows/ci\.yml$)'
             relevant="$({ grep -vE "$unread" <<< "$changed"; grep -E "$needed" <<< "$changed"; } || true)"
             if [ -z "$relevant" ]; then
@@ -604,6 +604,9 @@ jobs:
             :build-logic:test \
             :rc-player-aot:test \
             :rc-player-aot:checkKotlinAbi \
+            :rc-conformance-runner:check \
+            :rc-conformance-testballoon:check \
+            :rc-conformance-corpus:jar \
             :rc-player-aot-sample:test \
             :rc-player-aot-gradle-plugin:functionalTest \
             :rc-player-aot-benchmark-app:assembleBenchmarkRelease \
@@ -674,7 +677,7 @@ jobs:
           python3 scripts/test-assert-suites-ran.py
           python3 scripts/assert-suites-ran.py \
             --all-modules-except rc-player/xr-sample,third_party/remote-creation-compose/expression/upstream/remote-creation-expression,prototypes/remote-apple-components \
-            --not-expected RcConformanceHarness,rc-player/compose:testAndroidHostTest:commonTest
+            --not-expected rc-player/compose:testAndroidHostTest:commonTest
 
       # The Linux desktop viewer's release assets, built and opened exactly as release.yml's
       # `attach-linux-viewer` does, so a packaging break shows up on the PR rather than on a tag. A pull request runs it
@@ -793,7 +796,8 @@ jobs:
             :rc-player-protocol:wasmJsBrowserTest \
             :rc-player-runtime:wasmJsBrowserTest \
             :rc-player-compose:wasmJsBrowserTest \
-            :rc-player-edit:wasmJsBrowserTest
+            :rc-player-edit:wasmJsBrowserTest \
+            :rc-player-edit-stream:wasmJsBrowserTest
 
       # A test task that resolves to nothing still goes green. See the script's header.
       - name: Assert the wasm browser suites executed
@@ -804,6 +808,7 @@ jobs:
             rc-player/runtime:wasmJsBrowserTest \
             rc-player/compose:wasmJsBrowserTest \
             rc-player/edit:wasmJsBrowserTest \
+            rc-player/edit-stream:wasmJsBrowserTest \
             rc-widget/core:wasmJsBrowserTest
 
       # The Wasm distribution and its size ratchet. `wasmPlayerTestDist` also stages the AndroidX

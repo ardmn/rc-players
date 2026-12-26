@@ -328,6 +328,21 @@ include(":rc-conformance")
 
 project(":rc-conformance").projectDir = file("rc-conformance")
 
+// The player-agnostic half, which another project can measure its own player with: the runner, the
+// corpus packed as a jar, and the TestBalloon suite over both. See
+// docs/design/RC_CONFORMANCE_SUITE.md.
+include(":rc-conformance-runner")
+
+project(":rc-conformance-runner").projectDir = file("rc-conformance/runner")
+
+include(":rc-conformance-testballoon")
+
+project(":rc-conformance-testballoon").projectDir = file("rc-conformance/testballoon")
+
+include(":rc-conformance-corpus")
+
+project(":rc-conformance-corpus").projectDir = file("rc-conformance/corpus")
+
 // Runnable examples of the host half of a custom component — see `rc-player/demos/build.gradle.kts`.
 include(":rc-player-demos")
 

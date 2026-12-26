@@ -157,12 +157,12 @@ public object RcChangeset {
       if (op == PATCH) {
         append(" keep ").append(r.varint()).append("+").append(r.varint())
         append(" with ").append(n).append(" bytes")
-        r.position += n
+        r.skip(n)
       } else if (op == MOVE) {
         append(" ").append(n).append(" x").append(r.varint())
       } else if (op == INSERT || op == UPDATE) {
-        val fragment = changeset.copyOfRange(r.position, r.position + n)
-        r.position += n
+        val from = r.skip(n)
+        val fragment = changeset.copyOfRange(from, from + n)
         val index = RcWireIndex.of(fragment)
         append(" ")
           .append((0 until index.operationCount).joinToString { index.operation(it).toString() })
@@ -195,7 +195,7 @@ public object RcChangeset {
       }
       if (op == INSERT || op == UPDATE || op == PATCH) {
         literal += n
-        r.position += n
+        r.skip(n)
       }
     }
     return RcChangesetSummary(

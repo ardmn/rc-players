@@ -31,6 +31,7 @@ Choose a task below. For published artifacts, dependencies and supported hosts, 
 
 - For a failing specification check, [run the corpus and interpret the result](RC_CONFORMANCE.md).
   For a new implementation, [add a player](RC_CONFORMANCE_NEW_PLAYER.md).
+  To gate on known failures or run it from another project, see [the suite](RC_CONFORMANCE_SUITE.md).
   For visual comparison on real catalog documents, use the [catalog corpus](RC_CATALOG_CORPUS_LANE.md).
 - For cost between frames, use [idle benchmarks](RC_IDLE_BENCHMARKS.md).
   For time inside a frame, use [CMP profiling](RC_PLAYER_PROFILING.md) or

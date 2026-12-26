@@ -100,6 +100,10 @@ public data class Check(
   public val key: String
     get() = if (channel == null) probe else "$probe:$channel"
 
+  /** What names this check within its gold: the step, the probe and the target it reads. */
+  public val id: String
+    get() = if (target == null) "$at $key" else "$at $key $target"
+
   public fun resolveTolerance(gold: Gold): Double = tolerance ?: gold.defaultTolerance ?: 0.0
 }
 

@@ -52,7 +52,7 @@ Derive counts from that checkout. Bundled results can cover a different revision
 check binding, every comparator, the exact raster metric, the results file and the scorecard:
 
 ```
-rc-conformance/src/main/kotlin/ee/schimke/composeai/rcconformance/
+rc-conformance/runner/src/main/kotlin/ee/schimke/composeai/rcconformance/
   corpus/   Gold.kt, Results.kt            # the formats; knows no player
   runner/   ConformanceRunner.kt           # the loop: step → bound checks → diffs
             ConformanceEngine.kt           # ← the interface you implement
@@ -60,7 +60,7 @@ rc-conformance/src/main/kotlin/ee/schimke/composeai/rcconformance/
             Pixelmatch.kt, DiffHeatmap.kt, Png.kt
   Scorecard.kt
 rc-conformance/src/test/kotlin/…/
-  RcConformanceHarness.kt                  # entry point; picks the engine from -Prc.player
+  RcPlayerConformance.kt                   # entry point; picks the engine from -Prc.player
   engine/CmpEngine.kt                      # Compose Multiplatform lane (in-process)
   engine/NativeSwiftEngine.kt              # Swift/AppKit lane (subprocess)
   engine/GpuiEngine.kt                     # Rust GPUI lane (subprocess)
@@ -68,7 +68,7 @@ rc-conformance/src/test/kotlin/…/
 
 **If your player can be driven from the JVM — in process, or as a subprocess speaking a batch
 protocol the way `NativeSwiftEngine` does — add one file to `engine/` and register it in
-`RcConformanceHarness`.** That is the cheap path, and it guarantees your score is computed by the
+`RcPlayerConformance`.** That is the cheap path, and it guarantees your score is computed by the
 same comparators as every other lane here.
 
 The seam is deliberately narrow:
@@ -89,6 +89,9 @@ interface ConformanceSession {
 > **An engine drives and observes; it never decides pass/fail.** Return what the player saw in the
 > corpus's own JSON vocabulary and let the runner compare. A score computed by a second comparator
 > is not comparable with anyone else's.
+
+A player in another repository can use the same runner as a library:
+see [the suite](RC_CONFORMANCE_SUITE.md).
 
 After registration, run the [same command](RC_CONFORMANCE.md#reproduce-a-result) with your lane
 name in `-Prc.player`. Add any worker build steps to the
@@ -250,7 +253,7 @@ onto white:
 5. Count what is left; pass if `count ≤ tolerance`.
 
 The reference JS is in the [guide §10][guide]; the Kotlin port is
-[`Pixelmatch.kt`](../../rc-conformance/src/main/kotlin/ee/schimke/composeai/rcconformance/runner/Pixelmatch.kt).
+[`Pixelmatch.kt`](../../rc-conformance/runner/src/main/kotlin/ee/schimke/composeai/rcconformance/runner/Pixelmatch.kt).
 If you are on the JVM, use it.
 
 Rules that matter:

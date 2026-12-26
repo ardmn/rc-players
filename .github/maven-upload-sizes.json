@@ -1,4 +1,7 @@
 {
+  "rc-conformance-corpus": [5, 2432244],
+  "rc-conformance-runner": [5, 186598],
+  "rc-conformance-testballoon": [5, 40969],
   "rc-creation-bridge": [36, 899732],
   "rc-creation-compose": [36, 8426107],
   "rc-creation-expression": [36, 7765349],
