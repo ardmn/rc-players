@@ -1,3 +1,8 @@
+public final class ee/schimke/composeai/rcplayer/edit/RcAndroid16FormsKt {
+	public static final fun innermostClicks (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public static final fun withEllipsesWritten (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;Lee/schimke/composeai/rcplayer/edit/RcTextWidth;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcAnimationTimeAsWallClockKt {
 	public static final fun animationTimeAsWallClock (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/lang/Float;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static synthetic fun animationTimeAsWallClock$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/lang/Float;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
@@ -5,6 +10,7 @@ public final class ee/schimke/composeai/rcplayer/edit/RcAnimationTimeAsWallClock
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcApproximation : java/lang/Enum {
+	public static final field INNERMOST_CLICK Lee/schimke/composeai/rcplayer/edit/RcApproximation;
 	public static final field TEXT Lee/schimke/composeai/rcplayer/edit/RcApproximation;
 	public static final field THEME_COLORS Lee/schimke/composeai/rcplayer/edit/RcApproximation;
 	public static final field WALL_CLOCK_ANIMATION Lee/schimke/composeai/rcplayer/edit/RcApproximation;
@@ -619,6 +625,10 @@ public final class ee/schimke/composeai/rcplayer/edit/RcTextImagesKt {
 
 public final class ee/schimke/composeai/rcplayer/edit/RcTextOnCircleGlyphsKt {
 	public static final fun textOnCircleAsGlyphs (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/edit/RcTextWidth {
+	public abstract fun measure (Ljava/lang/String;Lee/schimke/composeai/rcplayer/protocol/RcTextLayout;Ljava/lang/String;)F
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcUiBuilderDesign {

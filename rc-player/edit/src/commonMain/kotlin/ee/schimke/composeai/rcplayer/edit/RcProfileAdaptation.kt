@@ -60,6 +60,14 @@ public enum class RcApproximation {
    * adapting.
    */
   WALL_CLOCK_ANIMATION,
+
+  /**
+   * For a target whose player runs every click under the finger (Android 16's widget player), each
+   * click that holds others is moved onto the parts without one, so a tap runs one: see
+   * [innermostClicks]. The space no part covers stops answering the outer click, and a document
+   * that means both to run loses the outer one there. Players after it run the innermost already.
+   */
+  INNERMOST_CLICK,
 }
 
 /** A document rewritten for a [RcTargetProfile], and what still keeps it from playing there. */
@@ -122,6 +130,16 @@ public data class RcProfileAdaptation(
  *   launcher widget target, whose player fills the whole parent for a variable one, when nothing
  *   can change it. Android 16 fills the whole parent for any fraction, which is reported in
  *   [RcProfileAdaptation.notices].
+ * - **A clip rounded by half its component's shorter side**, a circle or a pill, gets a radius
+ *   larger than the component for a launcher widget target below API level 7, whose player reads a
+ *   clip's radius before the component is measured and clips to a rectangle. It draws the same.
+ * - **A weighted size is bounded at zero** for the same target, whose player otherwise gives it a
+ *   negative one when its siblings don't fit, and moves them out of sight.
+ * - **A literal offset is read from a constant** for a launcher widget target below API level 7,
+ *   whose player takes both of its fields as ids. It draws the same.
+ * - **A click that holds other clicks moves onto the parts without one** for a launcher widget
+ *   target below API level 7, with [RcApproximation.INNERMOST_CLICK]: that player runs them all for
+ *   one tap — see [innermostClicks].
  * - **The header is rewritten** to declare what the target reads: the fixed width/height form for
  *   level 6 (unless the document sizes itself in dp, which that form cannot say); for level 7 and
  *   above, the target's level and profile bits, but only when the header as written would select an
@@ -204,9 +222,17 @@ public fun RcDocument.adaptTo(
         }
       }
       .foldLiteralFields(target, display)
+      .let { if (target.isAndroid16Widget) it.pillClipsAsLiterals().weightsFromZero() else it }
+      .let {
+        if (target.isAndroid16Widget && RcApproximation.INNERMOST_CLICK in approximations)
+          it.innermostClicks()
+        else it
+      }
       .literalFillFractions(target, display)
       .literalTextColors(target)
       .headerFor(target, display, densityViolations)
+      // After the header, whose level 6 form divides a literal offset by the density.
+      .let { if (target.isAndroid16Widget) it.offsetsAsConstants() else it }
       .declareMeasureVersion(target)
   return RcProfileAdaptation(adapted, adapted.validateFor(target) + densityViolations, dropped)
     .apply {

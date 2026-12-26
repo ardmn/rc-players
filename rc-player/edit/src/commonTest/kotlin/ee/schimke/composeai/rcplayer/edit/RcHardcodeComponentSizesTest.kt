@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.edit
 
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcBoxLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapEntry
@@ -90,6 +91,13 @@ val RcHardcodeComponentSizesTest by testSuite {
     val sized = source.hardcodeComponentSizes(400f, 200f)
     assertEquals(400f to 200f, sized.sizeOf(100))
     assertEquals(380f to 180f, sized.sizeOf(200), "inside the outer box's padding")
+  }
+
+  test("what a component says to a screen reader leaves its size alone") {
+    val semantics = RcAccessibilitySemantics(0, 0, 0, 0, 0, enabled = true, clickable = false)
+    val source =
+      document(*rootLayout(*measured(100, fill + semantics).toTypedArray()).toTypedArray())
+    assertEquals(400f to 200f, source.hardcodeComponentSizes(400f, 200f).sizeOf(100))
   }
 
   test("a wrapping box takes what it is offered when its children fill it") {

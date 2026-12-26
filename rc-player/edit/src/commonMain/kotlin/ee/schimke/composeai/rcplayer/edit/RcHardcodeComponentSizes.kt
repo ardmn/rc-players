@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import ee.schimke.composeai.rcplayer.protocol.RcAccessibilitySemantics
 import ee.schimke.composeai.rcplayer.protocol.RcAnimationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcBackgroundModifier
 import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
@@ -72,8 +73,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
  * - **Padding** with constant values after the size modifier shrinks the content its children
  *   share. Padding before it (an outer margin), or on a wrapping axis, leaves that axis unknown.
  * - **Other modifiers** may only be ones that don't change a size: background, border, clip,
- *   offset, z-index, graphics layer, click, animation spec, draw content and plain values. Any
- *   other modifier leaves the whole component unknown.
+ *   offset, z-index, graphics layer, click, accessibility semantics, animation spec, draw content
+ *   and plain values. Any other modifier leaves the whole component unknown.
  * - **Children:** a box's, state layout's and canvas's children each get its content size. A row's
  *   or column's children get the cross axis, and the main axis too only for a single child. Any
  *   other layout leaves its children unknown.
@@ -551,6 +552,7 @@ private fun RcOperation.keepsSize(): Boolean =
     this === RcClickModifier ||
     this is RcMultiClickModifier ||
     this is RcAnimationSpec ||
+    this is RcAccessibilitySemantics ||
     this is RcComponentValue ||
     opcode == RcOpcodes.MODIFIER_DRAW_CONTENT ||
     isPlainValue()

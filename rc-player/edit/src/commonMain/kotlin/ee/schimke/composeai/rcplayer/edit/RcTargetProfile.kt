@@ -158,6 +158,13 @@ internal constructor(
     get() = isLauncherWidget && apiLevel < 7
 
   /**
+   * Whether the document plays in Android 16's platform widget player, which reads a few things its
+   * successors read another way: see `RcAndroid16Forms.kt`.
+   */
+  internal val isAndroid16Widget: Boolean
+    get() = isLauncherWidget && apiLevel < 7
+
+  /**
    * Whether the player reads a row, column or flow layout's `spacedBy` only as a literal float:
    * launcher widgets, Wear widgets, and any player missing
    * [RcPlayerFeature.VARIABLE_LAYOUT_SPACING] (such as [RcTargetProfiles.ANDROIDX_VIEW]).
