@@ -516,7 +516,11 @@ jobs:
       # dist modules going stale because the plan could not see what they package; these fixtures
       # hold it to following those inputs, and to publishing whenever it cannot tell.
       - name: Test the Maven publish plan
-        run: .github/scripts/test-maven-publish-plan.sh
+        run: |
+          .github/scripts/test-maven-publish-plan.sh
+          python3 .github/scripts/test_maven_upload_size.py
+          python3 .github/scripts/test_maven_central_release.py
+          python3 .github/scripts/test_maven_bom_versions.py
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: zulu
