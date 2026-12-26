@@ -1236,6 +1236,10 @@
       node next: NativeNode, images: [Int: UIImage], fontNames: [Int: String]
     ) {
       let local = Self.localContent(for: next, images: images)
+      // Layout writes a transform only for a graphics layer that has an effect.
+      if node.graphicsLayer?.isIdentity == false, next.graphicsLayer?.isIdentity ?? true {
+        layer.transform = CATransform3DIdentity
+      }
       node = next
       self.images = images
       self.fontNames = fontNames
@@ -1538,7 +1542,7 @@
       }
       let visible = layoutEngine.arrange(self, in: bounds)
       for placement in visible.placements where exits.contains(where: { $0 === placement.item }) {
-        placement.item.frame = placement.frame
+        placement.item.place(in: placement.frame)
       }
     }
 
@@ -1687,21 +1691,13 @@
 
     var layoutChildren: [NativeComponentView] { componentChildren }
 
-    /// UIKit leaves `frame` undefined under a transform, so a view under a graphics layer is placed
-    /// by its bounds and center, which keep its size.
-    override var frame: CGRect {
-      get { super.frame }
-      set {
-        guard !CATransform3DIsIdentity(layer.transform) else {
-          super.frame = newValue
-          return
-        }
-
-        bounds.size = newValue.size
-        center = CGPoint(
-          x: newValue.minX + newValue.width * layer.anchorPoint.x,
-          y: newValue.minY + newValue.height * layer.anchorPoint.y)
-      }
+    /// Places the view by its bounds and center: UIKit leaves `frame` undefined under a graphics
+    /// layer's transform.
+    private func place(in frame: CGRect) {
+      bounds.size = frame.size
+      center = CGPoint(
+        x: frame.minX + frame.width * layer.anchorPoint.x,
+        y: frame.minY + frame.height * layer.anchorPoint.y)
     }
 
     /// What this view draws itself, for the engine's text, image and custom measurements.
@@ -1792,7 +1788,7 @@
         isHidden = containerIsHidden
         containerChanged = true
       }
-      for placement in arrangement.placements { placement.item.frame = placement.frame }
+      for placement in arrangement.placements { placement.item.place(in: placement.frame) }
       guard !changedItems.isEmpty || containerChanged else { return }
       // An arranged item can sit below a structural wrapper, whose own element also resolves from
       // it, so the path from each changed item up to this container is refreshed too.
@@ -1861,7 +1857,7 @@
     private func prepareStructuralChildren() {
       componentChildren.forEach { child in
         if child.isStructural {
-          child.frame = bounds
+          child.place(in: bounds)
           child.prepareStructuralChildren()
         }
       }

@@ -1,6 +1,7 @@
 #if canImport(UIKit)
   import Foundation
   import RcNativePlayerTestDocuments
+  import RcWireOperations
   import Testing
   import UIKit
 
@@ -8,7 +9,7 @@
   @testable import RcNativePlayerUIKit
 
   /// A graphics layer changes how a component is painted, not its place or size: AndroidX lays it
-  /// out first and hands the layer its width and height (LayoutComponent.java:787-807 at
+  /// out first and hands the layer its width and height (LayoutComponent.java:788-808 at
   /// 81a15b38f0c7).
   @MainActor @Suite struct NativeUIKitGraphicsLayerLayoutTests {
     private typealias Op = NativeSwiftWireOpcode
@@ -18,8 +19,8 @@
     private static let boxHeight: Float = 10
     private static let documentSide: CGFloat = 100
     private static let otherSide: CGFloat = 60
-    /// An attribute's tag holds its id in the low bits and its type above them.
-    private static let typeShift = 10
+    /// Any place but the corner, another one along each axis.
+    private static let offset: (x: Float, y: Float) = (13, 7)
 
     struct Scene: Sendable {
       var scale: Float
@@ -54,31 +55,78 @@
     }()
 
     @Test(arguments: scenes)
-    func everyLayoutKeepsTheSizeAndThePlace(_ scene: Scene) async throws {
-      let view = try await Self.componentView(scene)
+    func everyLayoutKeepsTheSizeThePlaceAndTheLayer(_ scene: Scene) async throws {
+      let view = Self.componentView(of: try await Self.node(scene))
 
       for side in [Self.documentSide, Self.documentSide, Self.otherSide, Self.documentSide] {
-        view.frame = CGRect(x: 0, y: 0, width: side, height: side)
-        view.setNeedsLayout()
-        view.layoutIfNeeded()
+        Self.layOut(view, side: side)
 
-        let box = try #require(view.descendant(withID: Self.boxID))
-        let width = scene.isHalfAsWideAsTheDocument ? side / 2 : CGFloat(Self.boxWidth)
-        let expected = CGRect(x: 0, y: 0, width: width, height: CGFloat(Self.boxHeight))
-        #expect(Self.isSame(box.documentFrame(documentScale: 1), expected))
+        try Self.expect(view, shows: scene, side: side)
       }
     }
 
-    private static func isSame(_ frame: CGRect, _ expected: CGRect) -> Bool {
+    /// AndroidX fills the layer's attributes in at every paint, so nothing of an old one is left.
+    @Test(arguments: scenes)
+    func aNewDocumentLeavesNothingOfTheOldLayer(_ scene: Scene) async throws {
+      var withoutEffect = scene
+      (withoutEffect.scale, withoutEffect.rotation, withoutEffect.translation) = (1, 0, 0)
+      let view = Self.componentView(of: try await Self.node(scene))
+      Self.layOut(view, side: Self.documentSide)
+
+      for next in [withoutEffect, scene] {
+        let isUpdated = view.update(node: try await Self.node(next), images: [:], fontNames: [:])
+        Self.layOut(view, side: Self.documentSide)
+
+        #expect(isUpdated)
+        try Self.expect(view, shows: next, side: Self.documentSide)
+      }
+    }
+
+    private static func layOut(_ view: NativeComponentView, side: CGFloat) {
+      view.frame = CGRect(x: 0, y: 0, width: side, height: side)
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+    }
+
+    /// The box has its laid-out frame, and its corners are where the layer takes them: scaled, then
+    /// turned about the origin, then moved.
+    private static func expect(
+      _ view: NativeComponentView, shows scene: Scene, side: CGFloat,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let box = try #require(view.descendant(withID: boxID))
+      let width = scene.isHalfAsWideAsTheDocument ? side / 2 : CGFloat(boxWidth)
+      let size = CGSize(width: width, height: CGFloat(boxHeight))
+      let place = CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y))
+      let frame = box.documentFrame(documentScale: 1)
+      #expect(isSame(frame.origin, place), sourceLocation: sourceLocation)
+      #expect(
+        isSame(CGPoint(x: frame.width, y: frame.height), CGPoint(x: size.width, y: size.height)),
+        sourceLocation: sourceLocation)
+
+      let origin = CGPoint(
+        x: size.width * CGFloat(scene.origin), y: size.height * CGFloat(scene.origin))
+      let angle = CGFloat(scene.rotation) * .pi / 180
+      for corner in [CGPoint.zero, CGPoint(x: size.width, y: size.height)] {
+        let scaled = CGPoint(
+          x: (corner.x - origin.x) * CGFloat(scene.scale),
+          y: (corner.y - origin.y) * CGFloat(scene.scale))
+        let painted = CGPoint(
+          x: place.x + origin.x + CGFloat(scene.translation)
+            + scaled.x * cos(angle) - scaled.y * sin(angle),
+          y: place.y + origin.y + CGFloat(scene.translation)
+            + scaled.x * sin(angle) + scaled.y * cos(angle))
+        #expect(isSame(box.convert(corner, to: view), painted), sourceLocation: sourceLocation)
+      }
+    }
+
+    private static func isSame(_ point: CGPoint, _ expected: CGPoint) -> Bool {
       let rounding = 0.001
-      return abs(frame.minX - expected.minX) < rounding
-        && abs(frame.minY - expected.minY) < rounding
-        && abs(frame.width - expected.width) < rounding
-        && abs(frame.height - expected.height) < rounding
+      return abs(point.x - expected.x) < rounding && abs(point.y - expected.y) < rounding
     }
 
     /// A root that holds one box under a graphics layer.
-    private static func componentView(_ scene: Scene) async throws -> NativeComponentView {
+    private static func node(_ scene: Scene) async throws -> NativeNode {
       let attributes: [(id: Int, value: Float)] = [
         (Attribute.scaleX, scene.scale), (Attribute.scaleY, scene.scale),
         (Attribute.rotationZ, scene.rotation),
@@ -96,9 +144,11 @@
         wire.u8(Op.modifierWidth).int(NativeSwiftDimensionType.exact).float(boxWidth)
       }
       wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
+      wire.u8(Op.modifierOffset).float(offset.x).float(offset.y)
+      let tagTypeShift = Int(GraphicsLayerAttribute.BitLayout.tagDataTypeShift)
       wire.u8(Op.modifierGraphicsLayer).int(attributes.count)
       for attribute in attributes {
-        wire.int(attribute.id | NativeSwiftGraphicsLayerValueType.float << typeShift)
+        wire.int(attribute.id | NativeSwiftGraphicsLayerValueType.float << tagTypeShift)
           .float(attribute.value)
       }
       wire.u8(Op.layoutContent).int(-1)
@@ -107,10 +157,13 @@
       let (_, frame) = try await NativePlayerEngine.open(
         prepared: NativeSwiftPreparedDocument.decode(data: wire.data),
         defaultMeasureVersion: NativeSwiftMeasureVersion.compositional)
-      return NativeComponentView(
-        node: NativeNode(
-          swiftSnapshot: frame.snapshot.root, densityBehavior: frame.snapshot.densityBehavior),
-        images: [:], fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
+      return NativeNode(
+        swiftSnapshot: frame.snapshot.root, densityBehavior: frame.snapshot.densityBehavior)
+    }
+
+    private static func componentView(of node: NativeNode) -> NativeComponentView {
+      NativeComponentView(
+        node: node, images: [:], fontNames: [:], offscreenTargets: NativeOffscreenTargets(),
         customComponents: RemoteComposeNativeCustomComponentRegistry(),
         onGesture: { _, _, _ in }, onCustomReturn: { _, _, _ in })
     }
