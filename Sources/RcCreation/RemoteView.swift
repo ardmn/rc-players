@@ -216,6 +216,16 @@ public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, Re
     contents = data.map(content)
   }
 
+  /// The same content for SwiftUI's `id:` spelling. The id is not used: a document is built once.
+  // Disfavoured: a client's own initializer with these parameters is preferred.
+  @_disfavoredOverload
+  public init<Data: Sequence, ID: Hashable>(
+    _ data: Data, id _: KeyPath<Data.Element, ID>,
+    @RemoteViewBuilder content: (Data.Element) -> Content
+  ) {
+    self.init(data, content: content)
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     for content in contents { try writer.write(content) }
   }
