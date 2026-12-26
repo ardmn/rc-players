@@ -216,6 +216,15 @@ public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, Re
     contents = data.map(content)
   }
 
+  /// The same content for SwiftUI's `id:` spelling. The id is not read: a document has no
+  /// identities, so elements with equal ids are each written.
+  public init<Data: Sequence, ID: Hashable>(
+    _ data: Data, id _: KeyPath<Data.Element, ID>,
+    @RemoteViewBuilder content: (Data.Element) -> Content
+  ) {
+    self.init(data, content: content)
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     for content in contents { try writer.write(content) }
   }
