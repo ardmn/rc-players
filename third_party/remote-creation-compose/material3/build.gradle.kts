@@ -37,6 +37,7 @@ kotlin {
             dependencies {
                 api(project(":rc-creation-foundation"))
                 api(project(":rc-creation-compose"))
+                api(project(":rc-creation-compose-ui"))
                 @Suppress("DEPRECATION") api(compose.runtime)
                 @Suppress("DEPRECATION") api(compose.ui)
             }

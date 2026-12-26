@@ -19,13 +19,6 @@ package ee.schimke.composeai.rccreation.compose.vector
 import androidx.annotation.RestrictTo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.unit.dp
 import ee.schimke.composeai.rccreation.compose.layout.RemoteDrawScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteSize
 import ee.schimke.composeai.rccreation.compose.painter.RemotePainter
@@ -147,89 +140,9 @@ internal fun RemoteAnimatedVector.toDynamicGroupComponent(
     return buildDynamicGroup(rootGroup, targetMap, totalDuration, progress)
 }
 
-/**
- * Converts a [RemoteVectorSnapshot] to a standard Compose [ImageVector].
- *
- * This allows rendering the evaluated state of an animated vector in standard Compose.
- *
- * @return an [ImageVector] representing this snapshot
- */
-internal fun RemoteVectorSnapshot.toImageVector(): ImageVector {
-    val builder =
-        ImageVector.Builder(
-            defaultWidth = width.dp,
-            defaultHeight = height.dp,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
-        )
-
-    fun addPath(b: ImageVector.Builder, path: RemoteEvaluatedPath) {
-        b.addPath(
-            pathData =
-                if (path.pathData.isNotEmpty()) {
-                    PathParser().parsePathString(path.pathData).toNodes()
-                } else {
-                    emptyList()
-                },
-            name = path.name,
-            fill = path.fillColor?.let { SolidColor(Color(it)) },
-            fillAlpha = path.fillAlpha,
-            stroke = path.strokeColor?.let { SolidColor(Color(it)) },
-            strokeAlpha = path.strokeAlpha,
-            strokeLineWidth = path.strokeWidth,
-            strokeLineCap =
-                when (path.strokeLineCap) {
-                    1 -> StrokeCap.Round
-                    2 -> StrokeCap.Square
-                    else -> StrokeCap.Butt
-                },
-            strokeLineJoin =
-                when (path.strokeLineJoin) {
-                    1 -> StrokeJoin.Round
-                    2 -> StrokeJoin.Bevel
-                    else -> StrokeJoin.Miter
-                },
-            strokeLineMiter = path.strokeLineMiter,
-            trimPathStart = path.trimPathStart,
-            trimPathEnd = path.trimPathEnd,
-            trimPathOffset = path.trimPathOffset,
-        )
-    }
-
-    fun addGroup(b: ImageVector.Builder, group: RemoteEvaluatedGroup) {
-        b.addGroup(
-            name = group.name,
-            rotate = group.rotation,
-            pivotX = group.pivotX,
-            pivotY = group.pivotY,
-            scaleX = group.scaleX,
-            scaleY = group.scaleY,
-            translationX = group.translationX,
-            translationY = group.translationY,
-            clipPathData =
-                if (group.clipPathData.isNotEmpty()) {
-                    PathParser().parsePathString(group.clipPathData).toNodes()
-                } else {
-                    emptyList()
-                },
-        )
-        for (i in group.children.indices) {
-            when (val child = group.children[i]) {
-                is RemoteEvaluatedGroup -> addGroup(b, child)
-                is RemoteEvaluatedPath -> addPath(b, child)
-            }
-        }
-        b.clearGroup()
-    }
-
-    for (i in rootGroup.children.indices) {
-        when (val child = rootGroup.children[i]) {
-            is RemoteEvaluatedGroup -> addGroup(builder, child)
-            is RemoteEvaluatedPath -> addPath(builder, child)
-        }
-    }
-    return builder.build()
-}
+// KMP (rc-players): no `RemoteVectorSnapshot.toImageVector()`: it is internal, nothing the fork
+// carries calls it, and it needs Compose UI. Paths below are read by `parseRemotePathNodes`, not
+// Compose UI's `PathParser`, for the same reason.
 
 private fun buildDynamicGroup(
     group: RemoteAnimatedVectorGroup,
@@ -279,8 +192,7 @@ private fun buildDynamicGroup(
                 )
 
             if (group.clipPathData.isNotEmpty()) {
-                clipPathData =
-                    PathParser().parsePathString(group.clipPathData).toNodes().toRemotePathNodes()
+                clipPathData = parseRemotePathNodes(group.clipPathData)
             }
         }
 
@@ -549,7 +461,7 @@ private fun buildDynamicPath(
         return RemotePathComponent().apply {
             name = path.name
             if (path.pathData.isNotEmpty()) {
-                pathData = PathParser().parsePathString(path.pathData).toNodes().toRemotePathNodes()
+                pathData = parseRemotePathNodes(path.pathData)
             }
             targetPathData = null
             pathTween = 0f.rf
@@ -562,7 +474,7 @@ private fun buildDynamicPath(
         return RemotePathComponent().apply {
             name = path.name
             if (path.pathData.isNotEmpty()) {
-                pathData = PathParser().parsePathString(path.pathData).toNodes().toRemotePathNodes()
+                pathData = parseRemotePathNodes(path.pathData)
             }
             targetPathData = null
             pathTween = 0f.rf
@@ -575,10 +487,9 @@ private fun buildDynamicPath(
         val segTween = computeSegmentTween(seg, progress)
         return RemotePathComponent().apply {
             name = path.name
-            pathData = PathParser().parsePathString(seg.startPath).toNodes().toRemotePathNodes()
+            pathData = parseRemotePathNodes(seg.startPath)
             if (seg.startPath != seg.endPath) {
-                targetPathData =
-                    PathParser().parsePathString(seg.endPath).toNodes().toRemotePathNodes()
+                targetPathData = parseRemotePathNodes(seg.endPath)
                 pathTween = segTween
             } else {
                 targetPathData = null
@@ -611,10 +522,9 @@ private fun buildDynamicPath(
         val segComponent =
             RemotePathComponent().apply {
                 name = "${path.name}_seg$i"
-                pathData = PathParser().parsePathString(seg.startPath).toNodes().toRemotePathNodes()
+                pathData = parseRemotePathNodes(seg.startPath)
                 if (seg.startPath != seg.endPath) {
-                    targetPathData =
-                        PathParser().parsePathString(seg.endPath).toNodes().toRemotePathNodes()
+                    targetPathData = parseRemotePathNodes(seg.endPath)
                     pathTween = segTween
                 } else {
                     targetPathData = null

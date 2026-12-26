@@ -87,7 +87,9 @@ forces it.
 | Modifiers, actions and layouts handed to the writer as Kotlin values (`RemoteModifierOperation`, `RemoteActionData`, `WriterOp`), and a `ComponentValue` that names its component's own id (written in the component, as upstream's) | The Kotlin builds `remote-creation-core`'s Java objects (`RecordingModifier.Element` in 26 files, `actions.Action` in 5) and writes each component's values inside its body through `document.buffer`; items 8 and 11 below. |
 | `Profile`, `RcPlatformProfiles`, `RcProfiles`, `Header`, `HTag`, `CreationDisplayInfo` and `RemoteComposeWriterFactory` declared in Kotlin in the writer module, without `RcPlatformServices`; `RemoteComposeCaptureState`'s constructors each take an image encoder too; `Profile.android.kt` carried as common `capture/Profile.kt` | Upstream's are Java in `remote-core`, `remote-creation-core` and `remote-creation`'s `androidMain` (`profile/Profile.java`, `RcPlatformProfiles.java`), the profile carries `RcPlatformServices`, and `Profile.android.kt` builds one around `AndroidxRcPlatformServices` and `RemoteComposeWriterAndroid`. |
 | Its own capture entry point, `captureCommonRemoteDocument`, that takes no `android.content.Context` | Upstream's non-Android capture functions are `internal` (`common/capture/CaptureRemoteDocument.kt:63,84,126,151`); the public ones are in `android/capture/CaptureRemoteDocument.android.kt` and take a `Context`. |
-| The Compose UI conversions (`RemoteColor(Color)`, `Dp.asRdp()`, `RemoteTextStyle.fromTextStyle`, `ImageVector.toRemoteImageVector()`, …) compiled for every target | Upstream has them only in `androidMain`, so they exist only in the Android artifact. |
+| The Compose UI conversions (`RemoteColor(Color)`, `Dp.asRdp()`, `TextStyle.toRemoteTextStyle()`, `ImageVector.toRemoteImageVector()`, …) in a module of their own, `rc-creation-compose-ui`, for every target Compose UI has | Upstream has them only in `androidMain`, so they exist only in the Android artifact. `rc-creation-compose` has no Compose UI, as `jvmAndAndroidMain` has none, so it also builds for Linux. Until 2026-12 the fork compiled them into `rc-creation-compose` itself. |
+| `RemoteCapturePlatform`: how a capture encodes a UI toolkit's images, and which composition locals it provides | Upstream's Android capture does both itself, with a `Context`. A capture with no UI toolkit takes only encoded images (`RemotePngImage`). |
+| `parseRemotePathNodes` in place of Compose UI's `PathParser` in the animated-vector painter | The painter is in `androidMain`, but path parsing is all it needs Compose UI for. |
 | `Font.variationSettings` through an `expect`/`actual` with reflection on Android | `android/text/RemoteTextStyle.android.kt:103-104` reads `AndroidFont.variationSettings` and `ResourceFont.variationSettings`; neither type is in Compose Multiplatform's common `ui-text`. |
 | A pure-Kotlin `RemotePath` | `remote-creation`'s `RemotePath` is an `expect class` whose API names `expect class Path`, `RectF` and `MatrixTransform`, with actuals only for `android.graphics` and `java.awt.geom`, and `RemotePathBase` wraps `remote-core`'s Java class. |
 | 17 `androidMain` files not carried: `PendingIntentAction`, `LambdaAction`, `RemoteColor.android.kt`, `CompatAndroidRemotePaint`, `RemoteFormatting.android.kt`, the animated-vector resource parser and its `Context` painter, `Profile.android.kt`, the capture and widget classes | They use `android.*`, `androidx.lifecycle`, `androidx.savedstate`, ICU or `XmlPullParser`. |
@@ -372,7 +374,8 @@ and the module itself: `android/layout/RemoteLayoutDirection.android.kt`,
 **Why it matters.** `RemoteColor(Color)`, `Dp.asRdp()`, `RemoteTextStyle.fromTextStyle` and
 `ImageVector.toRemoteImageVector()` are what an app author types first. On the JVM target they do
 not exist, so source that uses them does not compile for desktop. The fork compiles these files for
-JVM, Wasm, iOS and macOS with Compose Multiplatform, unchanged apart from the one obstacle below.
+JVM, Wasm, iOS and macOS with Compose Multiplatform, in a module beside `rc-creation-compose` (which
+keeps the core free of Compose UI), unchanged apart from the one obstacle below.
 
 **Suggested.** A source set shared by every target that has Compose UI. The obstacle is
 `android/text/RemoteTextStyle.android.kt:103-104`, which reads `variationSettings` from
@@ -483,7 +486,7 @@ is small and not specific to rc-players. File paths are under
 | A free-standing touch expression (`addTouchExpression`), and `textMerge` into a reserved id | Drag controls: a slider following the touch position, its value as a label | `../remote-creation-writer/…/RemoteWriter.kt` | In `RemoteComposeBuffer`; not reachable from `remote-creation-compose` |
 | Component offscreen buffers and float functions | Custom visibility animations | `../remote-creation-writer/…/RemoteWriter.kt` (`createOffscreenBitmap`, `createFloatFunction`, …) | In `RemoteComposeWriter` and the `RcScope` DSL; not in `remote-creation-compose` |
 | `toRemoteString(DecimalFormat)` over a plain Kotlin `DecimalFormat` | Number formatting off Android | `expression/src/commonMain/…/state/RemoteDecimalFormat.kt` | The overloads take `java.text.DecimalFormat` or ICU's, in `android/state/RemoteFormatting.android.kt` |
-| PNG encoding supplied by the host (`encodePng: (ImageBitmap) -> ByteArray?`) | Inline bitmaps without a platform service | `captureCommonRemoteDocument` | `RcPlatformServices`, a Java interface, per platform |
+| PNG encoding supplied by the host (`RemoteCapturePlatform.encodePng`; `ComposeUiCapturePlatform` for an `ImageBitmap`) | Inline bitmaps without a platform service | `captureCommonRemoteDocument` | `RcPlatformServices`, a Java interface, per platform |
 
 Three of the bug fixes under "Bugs and inconsistencies found" are patches to upstream's own text
 and could be offered as they are:

@@ -77,6 +77,7 @@ jobs:
             :rc-player-embedded:jvmTest \
             :rc-creation-bridge:jvmTest \
             :rc-creation-compose:compileAndroidMain \
+            :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
             :rc-creation-wear-material3:compileAndroidMain \
             :rc-creation-coexistence-check:check \
@@ -118,6 +119,7 @@ jobs:
             :rc-creation-writer:checkKotlinAbi \
             :rc-creation-expression:checkKotlinAbi \
             :rc-creation-compose:checkKotlinAbi \
+            :rc-creation-compose-ui:checkKotlinAbi \
             :rc-creation-foundation:checkKotlinAbi \
             :rc-creation-wear-material3:checkKotlinAbi \
             :rc-creation-bridge:checkKotlinAbi \

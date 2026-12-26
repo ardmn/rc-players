@@ -245,6 +245,25 @@ include(":rc-player-edit-stream-js-dist")
 
 project(":rc-player-edit-stream-js-dist").projectDir = file("rc-player/edit-stream-js-dist")
 
+// Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
+// extension: the operations and the binder, a recorder over the creation library, a player, and a
+// sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.
+include(":rc-structured-data")
+
+project(":rc-structured-data").projectDir = file("rc-structured-data/core")
+
+include(":rc-structured-data-creation")
+
+project(":rc-structured-data-creation").projectDir = file("rc-structured-data/creation")
+
+include(":rc-structured-data-compose")
+
+project(":rc-structured-data-compose").projectDir = file("rc-structured-data/compose")
+
+include(":rc-structured-data-sample")
+
+project(":rc-structured-data-sample").projectDir = file("rc-structured-data/sample")
+
 include(":rc-widget-core")
 
 project(":rc-widget-core").projectDir = file("rc-widget/core")
@@ -381,6 +400,12 @@ include(":rc-creation-compose")
 
 project(":rc-creation-compose").projectDir = file("third_party/remote-creation-compose/compose")
 
+// Compose UI's conversions and captures; the four above have no Compose UI.
+include(":rc-creation-compose-ui")
+
+project(":rc-creation-compose-ui").projectDir =
+  file("third_party/remote-creation-compose/compose-ui")
+
 include(":rc-creation-foundation")
 
 project(":rc-creation-foundation").projectDir =
@@ -438,6 +463,12 @@ include(":rc-player-aot-sample")
 
 project(":rc-player-aot-sample").projectDir = file("rc-player/aot-sample")
 
+// A sample, never published: a server, on the JVM or native Linux, whose documents are composed from
+// a SpacetimeDB database.
+include(":rc-creation-live-sample")
+
+project(":rc-creation-live-sample").projectDir = file("rc-creation/live-sample")
+
 // Snapshot the project paths that carry ktfmt (every project except the root, which applies no
 // convention plugin) for the root build's `ktfmtCheckAll` / `ktfmtFormatAll` aggregate tasks. We
 // gather the paths here in settings — where every project is already known — and hand them to the
@@ -457,4 +488,3 @@ val ktfmtProjectPaths = buildList {
 }
 
 System.setProperty("composeai.ktfmtProjectPaths", ktfmtProjectPaths.joinToString(","))
-

@@ -55,19 +55,19 @@ public final class ee/schimke/composeai/rccreation/compose/action/ValueChangeAct
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/CaptureRemoteDocumentKt {
-	public static final fun captureCommonRemoteDocument (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun captureCommonRemoteDocument (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun captureCommonRemoteDocument$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun captureCommonRemoteDocument$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Ljava/util/Set;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun captureCommonRemoteDocumentInto (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun captureCommonRemoteDocumentInto (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun captureCommonRemoteDocumentInto$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun captureCommonRemoteDocumentInto$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun captureCommonRemoteDocument (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun captureCommonRemoteDocument (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun captureCommonRemoteDocument$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun captureCommonRemoteDocument$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun captureCommonRemoteDocumentInto (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun captureCommonRemoteDocumentInto (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun captureCommonRemoteDocumentInto$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun captureCommonRemoteDocumentInto$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider {
-	public abstract fun addBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)I
-	public abstract fun addNamedBitmap (Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;)I
+	public abstract fun addBitmap (Ljava/lang/Object;)I
+	public abstract fun addNamedBitmap (Ljava/lang/String;Ljava/lang/Object;)I
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/ProfileKt {
@@ -75,6 +75,22 @@ public final class ee/schimke/composeai/rccreation/compose/capture/ProfileKt {
 	public static synthetic fun Profile$default (IILandroidx/collection/IntSet;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/common/Profile;
 	public static final fun createProfile (IILandroidx/collection/IntSet;)Lee/schimke/composeai/rccreation/common/Profile;
 	public static synthetic fun createProfile$default (IILandroidx/collection/IntSet;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/common/Profile;
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform {
+	public abstract fun encodePng (Ljava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemotePngImage;
+	public abstract fun locals (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;)Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform$None : ee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform$None;
+	public fun encodePng (Ljava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemotePngImage;
+	public fun locals (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;)Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatformKt {
+	public static final fun RemoteImageBitmap (Lee/schimke/composeai/rccreation/compose/capture/RemotePngImage;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
 }
 
 public class ee/schimke/composeai/rccreation/compose/capture/RemoteComposeCaptureState : ee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState, ee/schimke/composeai/rccreation/compose/state/InternalRemoteStateScope {
@@ -87,8 +103,8 @@ public class ee/schimke/composeai/rccreation/compose/capture/RemoteComposeCaptur
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;)V
 	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/PlatformImageProvider;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Ljava/lang/String;Lee/schimke/composeai/rccreation/common/Profile;)V
-	public final fun addBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)I
-	public final fun addNamedBitmap (Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;)I
+	public final fun addBitmap (Ljava/lang/Object;)I
+	public final fun addNamedBitmap (Ljava/lang/String;Ljava/lang/Object;)I
 	public final fun getCreationDisplayInfo ()Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;
 	public final fun getDensity ()Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;
 	public final fun getDensityBehavior-BJjyJHc ()I
@@ -114,8 +130,8 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteCompose
 	public static final fun RemoteComposeCreationState (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/common/Profile;Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;)Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCaptureState;
 	public static final fun RemoteComposeCreationState (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Ljava/lang/String;Lee/schimke/composeai/rccreation/common/Profile;)Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCaptureState;
 	public static synthetic fun RemoteComposeCreationState$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Lee/schimke/composeai/rccreation/common/Profile;Ljava/lang/Object;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCaptureState;
-	public static final fun addBitmap (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;Landroidx/compose/ui/graphics/ImageBitmap;)I
-	public static final fun addNamedBitmap (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;)I
+	public static final fun addBitmap (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;Ljava/lang/Object;)I
+	public static final fun addNamedBitmap (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;Ljava/lang/String;Ljava/lang/Object;)I
 	public static final fun getCreationDisplayInfo (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;)Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;
 	public static final fun getLocalRemoteComposeCreationState ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 	public static final fun getProfile (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;)Lee/schimke/composeai/rccreation/common/Profile;
@@ -298,8 +314,6 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteCreatio
 	public static final fun RemoteCreationDisplayInfo-3L81VWg (IIIFZI)Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;
 	public static synthetic fun RemoteCreationDisplayInfo-3L81VWg$default (IIIFZIILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;
 	public static final fun from (Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity$Companion;Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;)Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;
-	public static final fun getHeightDp (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;)F
-	public static final fun getWidthDp (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;)F
 	public static final fun getWireValue-51Gyggg (I)I
 }
 
@@ -324,10 +338,10 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteDensity
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteDocumentSession {
 	public static final field $stable I
-	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Ljava/util/Set;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Landroidx/compose/ui/unit/LayoutDirection;Ljava/util/Set;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Lee/schimke/composeai/rccreation/common/Profile;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/capture/RemoteCreationDisplayInfo;Landroidx/compose/runtime/CompositionContext;Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;Lee/schimke/composeai/rccreation/compose/layout/RemoteLayoutDirection;Ljava/util/Set;Lee/schimke/composeai/rccreation/compose/capture/RemoteCapturePlatform;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun dispose ()V
 	public final fun getChangeCount ()J
 	public final fun getChangedComponentIds ()Ljava/util/Set;
@@ -370,22 +384,35 @@ public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVe
 	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Ljava/lang/String;IZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Ljava/lang/String;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteColor;Ljava/lang/String;IZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun addGroup (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
+	public static synthetic fun addGroup$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public final fun addPath-AMej89A (Ljava/util/List;ILjava/lang/String;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static synthetic fun addPath-AMej89A$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/util/List;ILjava/lang/String;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public final fun build ()Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;
+	public final fun clearGroup ()Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Companion {
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteImageVectorKt {
+	public static final fun getDefaultIconSize ()F
 	public static final fun group (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static final fun group (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static synthetic fun group$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Ljava/util/List;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static synthetic fun group$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static final fun path-OpRfrk0 (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
 	public static synthetic fun path-OpRfrk0$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/shaders/RemoteBrush;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;IILee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector$Builder;
-	public static final fun toRemoteImageVector (Landroidx/compose/ui/graphics/vector/ImageVector;)Lee/schimke/composeai/rccreation/compose/capture/RemoteImageVector;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/capture/RemotePngImage {
+	public static final field $stable I
+	public fun <init> ([BII)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public final fun getHeight ()I
+	public final fun getWidth ()I
+	public fun hashCode ()I
 }
 
 public final class ee/schimke/composeai/rccreation/compose/capture/RemoteProfileCapabilitiesKt {
@@ -969,7 +996,6 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteMesh2DKt
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteMesh2DScope {
 	public static final field $stable I
 	public final fun color (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)V
-	public final fun color-8_81llA (J)V
 	public final fun getAlpha ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getBlue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public final fun getGreen ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
@@ -1956,13 +1982,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteBlendMode
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class ee/schimke/composeai/rccreation/compose/state/RemoteColorComposeKt {
-	public static final fun RemoteColor-8_81llA (J)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
-	public static final fun getRc-8_81llA (J)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
-	public static final fun toConstantColor (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)J
-	public static final fun toConstantColorOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteColor;)Landroidx/compose/ui/graphics/Color;
-}
-
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemoteColorFilter {
 	public abstract fun applyToPaint (Lee/schimke/composeai/rccreation/document/RemotePaintWriter;Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;)V
 }
@@ -1986,13 +2005,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteCompositi
 	public final fun getOffscreen-Dja2kR8 ()I
 }
 
-public final class ee/schimke/composeai/rccreation/compose/state/RemoteDpComposeKt {
-	public static final fun RemoteDp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static final fun getRdp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
-	public static final fun toConstantDp (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)F
-	public static final fun toConstantDpOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;)Landroidx/compose/ui/unit/Dp;
-}
-
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteFilterQuality {
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteFilterQuality$Companion;
 	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/compose/state/RemoteFilterQuality;
@@ -2012,17 +2024,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteFilterQua
 	public final fun getLow-DN6BZ00 ()I
 	public final fun getMedium-DN6BZ00 ()I
 	public final fun getNone-DN6BZ00 ()I
-}
-
-public final class ee/schimke/composeai/rccreation/compose/state/RemoteImageBitmapComposeKt {
-	public static final fun MutableRemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
-	public static final fun RemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
-	public static final fun createNamedRemoteImageBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap$Companion;Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
-	public static synthetic fun createNamedRemoteImageBitmap$default (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap$Companion;Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
-	public static final fun rememberMutableRemoteImageBitmap (Landroidx/compose/ui/graphics/ImageBitmap;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/MutableRemoteImageBitmap;
-	public static final fun rememberNamedRemoteImageBitmap (Ljava/lang/String;Landroidx/compose/ui/graphics/ImageBitmap;Lee/schimke/composeai/rccreation/compose/state/RemoteValue$Domain;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;
-	public static final fun toConstantImageBitmap (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Landroidx/compose/ui/graphics/ImageBitmap;
-	public static final fun toConstantImageBitmapOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteImageBitmap;)Landroidx/compose/ui/graphics/ImageBitmap;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemotePaint {
@@ -2162,19 +2163,6 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteStrokeJoi
 	public final fun getRound-53wzdgU ()I
 }
 
-public final class ee/schimke/composeai/rccreation/compose/state/RemoteTextUnitComposeKt {
-	public static final fun RemoteTextUnit-anM5pPY (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;J)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
-	public static final fun toConstantTextUnit (Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;)J
-	public static final fun toConstantTextUnitOrNull (Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;)Landroidx/compose/ui/unit/TextUnit;
-	public static final fun toRemoteTextUnit--R2X_6o (J)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
-	public static final fun toRsp-0680j_4 (F)Lee/schimke/composeai/rccreation/compose/state/RemoteTextUnit;
-}
-
-public final class ee/schimke/composeai/rccreation/compose/state/RemoteThemedColorKt {
-	public static final field ANDROID_SYSTEM_COLOR_GROUP Ljava/lang/String;
-	public static final fun createThemedRemoteColor-jZ3TX3s (Lee/schimke/composeai/rccreation/compose/state/RemoteColor$Companion;SSJJ)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
-}
-
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteTileMode {
 	public static final field Companion Lee/schimke/composeai/rccreation/compose/state/RemoteTileMode$Companion;
 	public static final synthetic fun box-impl (I)Lee/schimke/composeai/rccreation/compose/state/RemoteTileMode;
@@ -2282,11 +2270,6 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontVariat
 	public final fun getSettings ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
-}
-
-public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontVariation_androidKt {
-	public static final fun toRemoteFontVariationSettings (Landroidx/compose/ui/text/font/FontVariation$Settings;Landroidx/compose/ui/unit/Density;)Lee/schimke/composeai/rccreation/compose/text/RemoteFontVariation$Settings;
-	public static synthetic fun toRemoteFontVariationSettings$default (Landroidx/compose/ui/text/font/FontVariation$Settings;Landroidx/compose/ui/unit/Density;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/text/RemoteFontVariation$Settings;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteFontWeight {
@@ -2472,10 +2455,6 @@ public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextStyle 
 
 public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextStyle$Companion {
 	public final fun getDefault ()Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;
-}
-
-public final class ee/schimke/composeai/rccreation/compose/text/RemoteTextStyleKt {
-	public static final fun toRemoteTextStyle (Landroidx/compose/ui/text/TextStyle;)Lee/schimke/composeai/rccreation/compose/text/RemoteTextStyle;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/compose/text/RemoteTypeface {
@@ -3045,6 +3024,10 @@ public final class ee/schimke/composeai/rccreation/compose/vector/RemotePathNode
 	public final fun getY ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/vector/RemotePathParserKt {
+	public static final fun parseRemotePathNodes (Ljava/lang/String;)Ljava/util/List;
 }
 
 public final class ee/schimke/composeai/rccreation/compose/vector/RemotePathScope {

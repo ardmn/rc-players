@@ -41,6 +41,7 @@ object PublishedArtifactIds {
       ":rc-creation-writer" to "rc-creation-writer",
       ":rc-creation-expression" to "rc-creation-expression",
       ":rc-creation-compose" to "rc-creation-compose",
+      ":rc-creation-compose-ui" to "rc-creation-compose-ui",
       ":rc-creation-foundation" to "rc-creation-foundation",
       ":rc-creation-wear-material3" to "rc-creation-wear-material3",
       ":rc-conformance-runner" to "rc-conformance-runner",

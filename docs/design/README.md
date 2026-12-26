@@ -12,6 +12,7 @@ Choose a task below. For published artifacts, dependencies and supported hosts, 
 | Inspect or edit bytes | [Structural diff](RC_STRUCTURAL_DIFF.md) | [Version quirks](VERSION_QUIRKS.md), [schema generation](RC_CODEGEN.md) |
 | Update an already displayed document | [Changesets and ID remapping](RC_CHANGESETS.md) | [Transitions between versions](RC_VERSION_TRANSITIONS.md) |
 | Deliver updates over a connection | [Stream protocol and recovery](RC_STREAM.md) | [Chat example](RC_STREAM_CHAT.md), [recording and seeking](RC_STREAM_RECORDING.md) |
+| Play a host's JSON, protobuf or XML (experiment) | [Structured data operations](RC_STRUCTURED_DATA.md) | [Creation bridge](RC_CREATION_BRIDGE.md) |
 | Host a widget | [Widgets](RC_WIDGETS.md) | [Launcher creation APIs](LAUNCHER_EITHER_API.md), [Wear sessions](RC_WEAR_WIDGET_SESSIONS.md) |
 
 ## Players and hosts
