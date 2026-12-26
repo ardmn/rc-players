@@ -32,6 +32,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.uikit.LocalUIViewController
+import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcColumnLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
@@ -54,126 +55,127 @@ import kotlin.test.assertEquals
 import platform.UIKit.UIViewController
 
 /** A touch on an input does what it does to the system's fields. */
-val RcIosTextInputTouchTest by testSuite {
-  testFixture {
-    object {
-      /**
-       * The menus Compose asked for: at the cursor ("Paste"), or for the text selected ("Copy").
-       */
-      val menus = mutableListOf<String>()
+val RcIosTextInputTouchTest by
+  testSuite(testConfig = TestConfig.onMainThread()) {
+    testFixture {
+      object {
+        /**
+         * The menus Compose asked for: at the cursor ("Paste"), or for the text selected ("Copy").
+         */
+        val menus = mutableListOf<String>()
 
-      fun ComposeUiTest.play(inputs: Int) {
-        setContent {
-          CompositionLocalProvider(
-            LocalUIViewController provides UIViewController(),
-            LocalTextToolbar provides toolbar,
-            LocalInputModeManager provides TouchMode,
-          ) {
-            RcIosTextInputs({ _, _, _ -> }) {
-              RcComposePlayer(document(inputs), Modifier.fillMaxSize())
+        fun ComposeUiTest.play(inputs: Int) {
+          setContent {
+            CompositionLocalProvider(
+              LocalUIViewController provides UIViewController(),
+              LocalTextToolbar provides toolbar,
+              LocalInputModeManager provides TouchMode,
+            ) {
+              RcIosTextInputs({ _, _, _ -> }) {
+                RcComposePlayer(document(inputs), Modifier.fillMaxSize())
+              }
             }
           }
         }
-      }
 
-      val toolbar =
-        object : TextToolbar {
-          override var status = TextToolbarStatus.Hidden
+        val toolbar =
+          object : TextToolbar {
+            override var status = TextToolbarStatus.Hidden
 
-          override fun showMenu(
-            rect: Rect,
-            onCopyRequested: (() -> Unit)?,
-            onPasteRequested: (() -> Unit)?,
-            onCutRequested: (() -> Unit)?,
-            onSelectAllRequested: (() -> Unit)?,
-          ) {
-            menus += if (onCopyRequested == null) "cursor" else "selection"
-            status = TextToolbarStatus.Shown
+            override fun showMenu(
+              rect: Rect,
+              onCopyRequested: (() -> Unit)?,
+              onPasteRequested: (() -> Unit)?,
+              onCutRequested: (() -> Unit)?,
+              onSelectAllRequested: (() -> Unit)?,
+            ) {
+              menus += if (onCopyRequested == null) "cursor" else "selection"
+              status = TextToolbarStatus.Shown
+            }
+
+            override fun hide() {
+              status = TextToolbarStatus.Hidden
+            }
           }
+      }
+    } asContextForEach
+      {
+        test("the tap that starts editing does not ask for the menu") {
+          runComposeUiTest {
+            play(inputs = 2)
+            field(0).tap()
+            field(0).assertIsFocused()
+            // Nor when another input is being edited.
+            field(1).tap()
+            field(1).assertIsFocused()
+            runOnIdle { assertEquals(emptyList(), menus) }
 
-          override fun hide() {
-            status = TextToolbarStatus.Hidden
+            field(1).tap()
+            field(1).assertIsFocused()
+            runOnIdle { assertEquals(listOf("cursor"), menus) }
           }
         }
-    }
-  } asContextForEach
-    {
-      test("the tap that starts editing does not ask for the menu") {
-        runComposeUiTest {
-          play(inputs = 2)
-          field(0).tap()
-          field(0).assertIsFocused()
-          // Nor when another input is being edited.
-          field(1).tap()
-          field(1).assertIsFocused()
-          runOnIdle { assertEquals(emptyList(), menus) }
 
-          field(1).tap()
-          field(1).assertIsFocused()
-          runOnIdle { assertEquals(listOf("cursor"), menus) }
-        }
-      }
+        test("nor does one that leaves the cursor in its place") {
+          runComposeUiTest {
+            play(inputs = 2)
+            field(0).tap()
+            field(0).performTextInput("Anouk")
+            field(1).tap()
+            // After the text, where the cursor was left.
+            field(0).tap()
+            field(0).assertIsFocused()
+            field(0).assert(hasSelection(TextRange(5)))
+            runOnIdle { assertEquals(emptyList(), menus) }
 
-      test("nor does one that leaves the cursor in its place") {
-        runComposeUiTest {
-          play(inputs = 2)
-          field(0).tap()
-          field(0).performTextInput("Anouk")
-          field(1).tap()
-          // After the text, where the cursor was left.
-          field(0).tap()
-          field(0).assertIsFocused()
-          field(0).assert(hasSelection(TextRange(5)))
-          runOnIdle { assertEquals(emptyList(), menus) }
-
-          field(0).tap()
-          runOnIdle { assertEquals(listOf("cursor"), menus) }
-        }
-      }
-
-      test("a double tap starts editing with a word") {
-        runComposeUiTest {
-          play(inputs = 2)
-          field(0).tap()
-          field(0).performTextInput("Anouk")
-          field(1).tap()
-          field(0).performTouchInput {
-            advanceEventTime(PAUSE)
-            doubleClick()
+            field(0).tap()
+            runOnIdle { assertEquals(listOf("cursor"), menus) }
           }
-          field(0).assertIsFocused()
-          field(0).assert(hasSelection(TextRange(0, 5)))
-          runOnIdle { assertEquals(listOf("selection"), menus) }
+        }
+
+        test("a double tap starts editing with a word") {
+          runComposeUiTest {
+            play(inputs = 2)
+            field(0).tap()
+            field(0).performTextInput("Anouk")
+            field(1).tap()
+            field(0).performTouchInput {
+              advanceEventTime(PAUSE)
+              doubleClick()
+            }
+            field(0).assertIsFocused()
+            field(0).assert(hasSelection(TextRange(0, 5)))
+            runOnIdle { assertEquals(listOf("selection"), menus) }
+          }
+        }
+
+        test("a finger held starts editing") {
+          runComposeUiTest {
+            play(inputs = 2)
+            field(0).performTouchInput { longClick() }
+            field(0).assertIsFocused()
+            runOnIdle { assertEquals(listOf("cursor"), menus) }
+          }
+        }
+
+        test("a touch that stops a scroll does not start editing") {
+          runComposeUiTest {
+            play(inputs = 60)
+            mainClock.autoAdvance = false
+            onRoot().performTouchInput { swipeUp(durationMillis = 60) }
+            mainClock.advanceTimeByFrame()
+            field(inSight()).tap()
+            mainClock.autoAdvance = true
+            onAllNodes(isFocused()).assertCountEquals(0)
+
+            // The same once it has stopped.
+            val still = field(inSight())
+            still.tap()
+            still.assertIsFocused()
+          }
         }
       }
-
-      test("a finger held starts editing") {
-        runComposeUiTest {
-          play(inputs = 2)
-          field(0).performTouchInput { longClick() }
-          field(0).assertIsFocused()
-          runOnIdle { assertEquals(listOf("cursor"), menus) }
-        }
-      }
-
-      test("a touch that stops a scroll does not start editing") {
-        runComposeUiTest {
-          play(inputs = 60)
-          mainClock.autoAdvance = false
-          onRoot().performTouchInput { swipeUp(durationMillis = 60) }
-          mainClock.advanceTimeByFrame()
-          field(inSight()).tap()
-          mainClock.autoAdvance = true
-          onAllNodes(isFocused()).assertCountEquals(0)
-
-          // The same once it has stopped.
-          val still = field(inSight())
-          still.tap()
-          still.assertIsFocused()
-        }
-      }
-    }
-}
+  }
 
 /** How a phone starts; a test starts as if a keyboard was used, and Compose shows no menu then. */
 private object TouchMode : InputModeManager {

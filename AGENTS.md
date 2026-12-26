@@ -86,6 +86,8 @@ on every target it has:
   Every other helper is a private top-level function.
 - A test has a minute unless its `testConfig` says otherwise, and runs in a `TestScope`: don't call
   `runTest` inside one (on Wasm its failure is lost).
+- A suite that touches UIKit takes `testConfig = TestConfig.onMainThread()` (`rc-player/compose`'s
+  `iosTest`). TestBalloon runs tests on other threads, and `Dispatchers.Main` hangs there.
 - Select one with a trailing wildcard: `--tests '*RcFooTest*'`.
 - A Robolectric test is a `robolectricTestSuite<RcFooTestContent>("API 35", testConfig =
   TestConfig.robolectric { sdk = 35 })` inside the suite, with its tests in
