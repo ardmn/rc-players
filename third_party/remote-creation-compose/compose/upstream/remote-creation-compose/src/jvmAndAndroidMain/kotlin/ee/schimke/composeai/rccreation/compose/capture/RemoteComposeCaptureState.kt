@@ -23,7 +23,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.graphics.ImageBitmap
 import ee.schimke.composeai.rccreation.common.CoreDocument
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcProfiles
@@ -180,11 +179,14 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
         platformImageProvider,
     )
 
-    /** Writes [image] to the document through the host's encoder; -1 if it has none. */
-    public fun addBitmap(image: ImageBitmap): Int = platformImageProvider.addBitmap(image)
+    /**
+     * Writes [image], a [RemotePngImage] or what the capture's [RemoteCapturePlatform] encodes, to
+     * the document; -1 if nothing can encode it.
+     */
+    public fun addBitmap(image: Any): Int = platformImageProvider.addBitmap(image)
 
     /** [addBitmap], bound to [name] so a host can replace the picture. */
-    public fun addNamedBitmap(name: String, image: ImageBitmap): Int =
+    public fun addNamedBitmap(name: String, image: Any): Int =
         platformImageProvider.addNamedBitmap(name, image)
 }
 
@@ -199,11 +201,11 @@ public val RemoteComposeCreationState.profile: Profile
 // KMP (rc-players): no `platform` extension (`RcPlatformServices`); the image encoder is reached
 // the same way.
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun RemoteComposeCreationState.addBitmap(image: ImageBitmap): Int =
+public fun RemoteComposeCreationState.addBitmap(image: Any): Int =
     (this as RemoteComposeCaptureState).addBitmap(image)
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
-public fun RemoteComposeCreationState.addNamedBitmap(name: String, image: ImageBitmap): Int =
+public fun RemoteComposeCreationState.addNamedBitmap(name: String, image: Any): Int =
     (this as RemoteComposeCaptureState).addNamedBitmap(name, image)
 
 @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
@@ -273,16 +275,16 @@ internal fun legacyProfile(supportedOperations: Set<Int>): Profile =
     )
 
 internal object NoOpPlatformImageProvider : PlatformImageProvider {
-    override fun addBitmap(image: ImageBitmap): Int = -1
+    override fun addBitmap(image: Any): Int = -1
 
-    override fun addNamedBitmap(name: String, image: ImageBitmap): Int = -1
+    override fun addNamedBitmap(name: String, image: Any): Int = -1
 }
 
 @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
 public interface PlatformImageProvider {
-    public fun addBitmap(image: ImageBitmap): Int
+    public fun addBitmap(image: Any): Int
 
-    public fun addNamedBitmap(name: String, image: ImageBitmap): Int
+    public fun addNamedBitmap(name: String, image: Any): Int
 }
 
 // Density and Size should be taken from Compose in this mode

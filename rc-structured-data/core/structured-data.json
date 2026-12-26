@@ -1,0 +1,84 @@
+{
+  "vendorId": "0x5243",
+  "namespace": "ee.schimke.composeai.rcdata",
+  "prefix": "StructuredData",
+  "version": 1,
+  "structs": {
+    "DataStep": {
+      "fields": [
+        {"name": "kind", "type": "byte", "description": "0 name, 1 number, 2 index, 3 key (by a field), 4 attribute, 5 key by an attribute"},
+        {"name": "encoding", "type": "byte", "description": "How a numbered field's number is encoded: 0 as it is found, 1 zigzag, 2 fixed32, 3 fixed64, 4 double"},
+        {"name": "number", "type": "int", "description": "A field number (number, key) or a position (index)"},
+        {"name": "name", "type": "string", "description": "A field name (name, key) or an attribute name (attribute, key by an attribute)"},
+        {"name": "value", "type": "string", "description": "The text an element's key field or attribute has (key, key by an attribute)"}
+      ]
+    }
+  },
+  "operations": [
+    {
+      "localId": 1,
+      "name": "DataSource",
+      "description": "Declares a named structured value the host supplies.",
+      "fields": [
+        {"name": "id", "type": "int", "role": "idDef"},
+        {"name": "sourceName", "type": "string"},
+        {"name": "format", "type": "string", "description": "json, protobuf or xml"},
+        {"name": "initial", "type": "bytes", "description": "The value until the host supplies one; may be empty"}
+      ]
+    },
+    {
+      "localId": 2,
+      "name": "DataRef",
+      "description": "Declares a part of a structured value: a path from a source, another part or an item.",
+      "fields": [
+        {"name": "id", "type": "int", "role": "idDef"},
+        {"name": "parentId", "type": "int", "role": "idRef"},
+        {"name": "steps", "type": "DataStep[]"}
+      ]
+    },
+    {
+      "localId": 3,
+      "name": "DataValue",
+      "description": "Reads a part into an ordinary value: a text, an integer or a float.",
+      "fields": [
+        {"name": "id", "type": "int", "role": "idDef"},
+        {"name": "refId", "type": "int", "role": "idRef"},
+        {"name": "valueType", "type": "byte", "description": "0 text, 1 integer, 2 float, 3 boolean, 4 element count, 5 presence"},
+        {"name": "fallback", "type": "string", "description": "The value where the data has none"}
+      ]
+    },
+    {
+      "localId": 4,
+      "name": "DataForEach",
+      "description": "Repeats the operations up to DataForEachEnd for each element of a list.",
+      "isContainer": true,
+      "closedBy": "DataForEachEnd",
+      "fields": [
+        {"name": "itemId", "type": "int", "role": "idDef", "description": "The element, as a part"},
+        {"name": "indexId", "type": "int", "role": "idDef", "description": "The element's position, an integer; -1 where nothing reads it"},
+        {"name": "listId", "type": "int", "role": "idRef"},
+        {"name": "key", "type": "DataStep[]", "description": "Where an element's identity is: one step, or none for its position"}
+      ]
+    },
+    {"localId": 5, "name": "DataForEachEnd", "isContainerEnd": true, "fields": []},
+    {
+      "localId": 6,
+      "name": "DataWrite",
+      "description": "An action: writes a value into a part.",
+      "fields": [
+        {"name": "refId", "type": "int", "role": "idRef"},
+        {"name": "valueType", "type": "byte"},
+        {"name": "valueId", "type": "int", "role": "idRef"}
+      ]
+    },
+    {
+      "localId": 7,
+      "name": "DataHostAction",
+      "description": "An action: hands a part to the host.",
+      "fields": [
+        {"name": "actionName", "type": "string"},
+        {"name": "refId", "type": "int", "role": "idRef"}
+      ]
+    }
+  ]
+}

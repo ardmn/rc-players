@@ -101,6 +101,7 @@ dependencies {
   rcCreationJars(project(":rc-creation-writer"))
   rcCreationJars(project(":rc-creation-expression"))
   rcCreationJars(project(":rc-creation-compose"))
+  rcCreationJars(project(":rc-creation-compose-ui"))
   rcCreationJars(project(":rc-creation-foundation"))
   rcCreationJars(project(":rc-creation-wear-material3"))
 }
@@ -210,6 +211,7 @@ kotlin {
     // Both libraries, for both targets: the source that names them is `commonMain`'s.
     commonMain.dependencies {
       implementation(project(":rc-creation-compose"))
+      implementation(project(":rc-creation-compose-ui"))
       implementation(project(":rc-creation-foundation"))
       implementation(project(":rc-creation-wear-material3"))
     }

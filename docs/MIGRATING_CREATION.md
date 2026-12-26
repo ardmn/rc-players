@@ -391,3 +391,42 @@ size values naming it, the legacy border, the level 6 header, and for a launcher
 A density behaviour, scroll directions, a path winding rule or a glyph spacing below the level that
 reads it are refused in `violations`, as the writer refuses them. The list, with where each is
 written and checked, is `docs/design/VERSION_QUIRKS.md`.
+
+## 9. Compose UI in a module of its own, and native Linux
+
+`rc-creation-compose` and `rc-creation-bridge` no longer depend on Compose UI, as AndroidX's common
+creation module does not. What needs it is in `rc-creation-compose-ui`, in the same packages, so
+imports stay as they are. `rc-player-embedded`, `rc-creation-wear-material3` and
+`rc-widget-creation` bring it with them; anything else that uses it has to add it:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-creation-compose-ui")
+```
+
+| Before | After |
+| --- | --- |
+| `RemoteColor(Color)`, `Color.rc`, `Dp.asRdp()`, `TextStyle.toRemoteTextStyle()`, `RemoteImageBitmap(ImageBitmap)`, `ImageVector.toRemoteImageVector()` and the other conversions, from `rc-creation-compose` | The same functions, from `rc-creation-compose-ui` |
+| `captureCommonRemoteDocument(…, encodePng = …)` | The same call, from `rc-creation-compose-ui`. It has no default for `encodePng` there: without it the call is `rc-creation-compose`'s |
+| `captureCommonRemoteDocument(…) { LocalDensity.current }`, or any Compose UI composition local read in content | Pass `platform = ComposeUiCapturePlatform()`: without a platform the capture provides none, and `LocalDensity.current` throws |
+| `layoutDirection = LayoutDirection.Rtl` in a capture or `RemoteDocumentSession` | `RemoteLayoutDirection.Rtl` |
+| `encodePng = …` in `RemoteDocumentSession`, `rcDocumentStream`, `rcDocumentHost` and `RcCompositionDriver` | `platform = ComposeUiCapturePlatform(encodePng)` |
+| `PlatformImageProvider.addBitmap(ImageBitmap)` | `addBitmap(Any)`: a `RemotePngImage`, or the UI toolkit's own image |
+| `RcHostBridge.color(name) { Color }` and `HostContent(…)`, members | Extensions in `ee.schimke.composeai.rcplayer.embedded` (`rc-player-embedded`); `argb(name) { Int }` is the member |
+
+A picture that is already encoded needs no UI toolkit: `RemoteImageBitmap(RemotePngImage(bytes,
+width, height))`.
+
+The modules that create, edit and stream documents now also build for native Linux (`linuxX64`,
+`linuxArm64`): `rc-creation-writer`, `-expression`, `-compose`, `-foundation` and `-bridge`, and
+`rc-player-trace`, `-protocol`, `-runtime`, `-edit` and `-edit-stream`. Compose UI is not published
+for Linux, so nothing there draws one:
+
+```kotlin
+val bytes = captureCommonRemoteDocument(RemoteCreationDisplayInfo(400, 300, 160)) {
+  RemoteText(LocalRcHostBridge.current.text("title") { "Untitled" })
+}
+val edited =
+  RcDocumentCodec.decode(bytes)
+    .hardcodeNamedValues(mapOf("title" to RcHardcodedValue.Text("Made on Linux")))
+val file = RcDocumentCodec.encode(edited)
+```

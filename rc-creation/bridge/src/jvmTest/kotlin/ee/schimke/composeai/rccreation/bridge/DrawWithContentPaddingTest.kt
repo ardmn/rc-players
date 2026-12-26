@@ -1,10 +1,10 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.ui.unit.LayoutDirection
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.drawWithContent
 import ee.schimke.composeai.rccreation.compose.modifier.padding
@@ -54,12 +54,12 @@ val DrawWithContentPaddingTest by testSuite {
     val rtl =
       firstTranslate(
         RemoteModifier.size(100.rdp).padding(start = 6.rdp, end = 20.rdp),
-        LayoutDirection.Rtl,
+        RemoteLayoutDirection.Rtl,
       )
     val mirroredLtr =
       firstTranslate(
         RemoteModifier.size(100.rdp).padding(start = 20.rdp, end = 6.rdp),
-        LayoutDirection.Ltr,
+        RemoteLayoutDirection.Ltr,
       )
     assertEquals(mirroredLtr, rtl)
   }
@@ -75,7 +75,7 @@ private const val DRAW_CONTENT = 139
 
 private fun capture(
   modifier: RemoteModifier,
-  layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+  layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
 ): List<RcOperation> = runBlocking {
   val bytes =
     captureCommonRemoteDocument(
@@ -95,7 +95,7 @@ private fun capture(
 private fun canvasOperations(modifier: RemoteModifier): List<String> =
   capture(modifier).mapNotNull(::shape)
 
-private fun firstTranslate(modifier: RemoteModifier, layoutDirection: LayoutDirection) =
+private fun firstTranslate(modifier: RemoteModifier, layoutDirection: RemoteLayoutDirection) =
   capture(modifier, layoutDirection).filterIsInstance<RcTransform2>().first {
     it.opcode == TRANSLATE
   }

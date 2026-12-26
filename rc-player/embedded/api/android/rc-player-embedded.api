@@ -3,18 +3,27 @@ public final class ee/schimke/composeai/rcplayer/embedded/RcEmbeddedPlayerKt {
 	public static final fun getRcEmbeddedPlayerProfile ()Lee/schimke/composeai/rccreation/common/Profile;
 }
 
-public final class ee/schimke/composeai/rcplayer/embedded/RcLiveBridge : ee/schimke/composeai/rccreation/bridge/RcHostBridge {
+public final class ee/schimke/composeai/rcplayer/embedded/RcLiveBridge : ee/schimke/composeai/rcplayer/embedded/RcUiHostBridge {
 	public static final field $stable I
 	public fun <init> ()V
-	public fun HostContent (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;I)V
+	public fun DrawHostContent (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;I)V
 	public fun action (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public fun argb (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public fun boolean (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
-	public fun color (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public final fun customComponents ()Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;
 	public final fun dispatch (Lee/schimke/composeai/rcplayer/runtime/RcPlayerEvent;)Z
 	public fun float (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public fun getMode ()Lee/schimke/composeai/rccreation/bridge/RcBridgeMode;
 	public final fun namedValues ()Ljava/util/Map;
 	public fun text (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/embedded/RcUiHostBridge : ee/schimke/composeai/rccreation/bridge/RcHostBridge {
+	public abstract fun DrawHostContent (Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;I)V
+}
+
+public final class ee/schimke/composeai/rcplayer/embedded/RcUiHostBridgeKt {
+	public static final fun HostContent (Lee/schimke/composeai/rccreation/bridge/RcHostBridge;Ljava/lang/String;Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;I)V
+	public static final fun color (Lee/schimke/composeai/rccreation/bridge/RcHostBridge;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 }
 

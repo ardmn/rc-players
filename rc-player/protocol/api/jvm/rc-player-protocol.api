@@ -1388,6 +1388,19 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcDynamicFloatList : e
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/protocol/RcExtendedOpcode {
+	public static final field ESCAPE I
+	public static final field INSTANCE Lee/schimke/composeai/rcplayer/protocol/RcExtendedOpcode;
+	public static final field MAX_LOCAL_ID I
+	public static final field MAX_VENDOR_ID I
+	public static final field MIN_VENDOR_ID I
+	public static final field PROFILE_OEM I
+	public final fun isExtended (I)Z
+	public final fun localId (I)I
+	public final fun of (II)I
+	public final fun vendorId (I)I
+}
+
 public abstract interface class ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation : ee/schimke/composeai/rcplayer/protocol/RcOperation {
 	public abstract fun getExtensionId ()Ljava/lang/String;
 }

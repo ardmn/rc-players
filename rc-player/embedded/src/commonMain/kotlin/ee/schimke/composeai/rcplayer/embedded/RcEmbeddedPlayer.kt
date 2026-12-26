@@ -19,6 +19,7 @@ import ee.schimke.composeai.rccreation.bridge.LocalRcHostBridge
 import ee.schimke.composeai.rccreation.bridge.RcCompositionDriver
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcProfiles
+import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.Profile
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
@@ -134,7 +135,13 @@ public fun RcEmbeddedPlayer(
     withContext(Dispatchers.Default.limitedParallelism(1)) {
       // The player in this process is rc-players' own, which reads AndroidX's operations and the
       // experimental ones (a custom component for an input, a mesh, a pattern).
-      val driver = RcCompositionDriver(this, display, RcEmbeddedPlayerProfile, encodePng)
+      val driver =
+        RcCompositionDriver(
+          this,
+          display,
+          RcEmbeddedPlayerProfile,
+          ComposeUiCapturePlatform(encodePng),
+        )
       // The version the player holds once every report so far has run: they run in order, and
       // those of a session this one replaced were cancelled with it.
       var last = playing?.let { RcWireIndex.of(it) }

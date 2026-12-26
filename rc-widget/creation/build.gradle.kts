@@ -42,6 +42,7 @@ kotlin {
     commonMain.dependencies {
       api(project(":rc-widget-core"))
       api(project(":rc-creation-compose"))
+      api(project(":rc-creation-compose-ui"))
       @Suppress("DEPRECATION") api(compose.runtime)
       @Suppress("DEPRECATION") api(compose.ui)
     }

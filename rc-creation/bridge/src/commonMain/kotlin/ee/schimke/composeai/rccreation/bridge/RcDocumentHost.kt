@@ -2,9 +2,9 @@ package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.graphics.ImageBitmap
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rcplayer.editstream.RcCapturedChanges
@@ -488,7 +488,7 @@ public fun CoroutineScope.rcDocumentHost(
   display: RemoteCreationDisplayInfo,
   options: RcStreamOptions = RcStreamOptions(),
   profile: Profile = RcPlatformProfiles.ANDROIDX,
-  encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+  platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
   onPlayerEvent: (RcStreamEvent) -> Unit = {},
   keyedComponentIds: Boolean = true,
   maxDisplays: Int = 4,
@@ -508,7 +508,7 @@ public fun CoroutineScope.rcDocumentHost(
       compose(
         asked?.toDisplayInfo(display) ?: display,
         profile,
-        encodePng,
+        platform,
         shown,
         keyedComponentIds,
         flushes,

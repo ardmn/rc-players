@@ -21,6 +21,8 @@ kotlin {
     iosArm64()
     iosSimulatorArm64()
     macosArm64()
+    linuxX64()
+    linuxArm64()
 
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class) wasmJs { browser() }
 
@@ -33,10 +35,12 @@ kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi::class)
     applyDefaultHierarchyTemplate {
         common {
-            group("skiko") {
+            // Every target but Android, whose platform answers for itself.
+            group("nonAndroid") {
                 withJvm()
                 withWasmJs()
                 withApple()
+                withLinux()
             }
         }
     }
@@ -44,9 +48,10 @@ kotlin {
     sourceSets {
         // The files with an AndroidX counterpart sit under `upstream/`, each at its upstream path:
         // the module and source set it comes from, then the package path with the fork's package
-        // in place of AndroidX's. Both roots compile into `commonMain`, `androidMain`'s too: what
-        // the fork carries from there needs only Compose UI, which Compose Multiplatform has on
-        // every target. `src/` holds what the fork adds. See ../PROVENANCE.md.
+        // in place of AndroidX's. Both roots compile into `commonMain`: what is here from
+        // `androidMain` needs no Android. What needs Compose UI is in `:rc-creation-compose-ui`:
+        // as in AndroidX, this module has none, so it builds where Compose UI is not published
+        // (Linux). `src/` holds what the fork adds. See ../PROVENANCE.md.
         commonMain {
             kotlin.srcDir("upstream/remote-creation-compose/src/jvmAndAndroidMain/kotlin")
             kotlin.srcDir("upstream/remote-creation-compose/src/androidMain/kotlin")
@@ -57,8 +62,6 @@ kotlin {
             api("androidx.annotation:annotation:1.11.0")
             api(libs.androidx.collection)
             @Suppress("DEPRECATION") api(compose.runtime)
-            @Suppress("DEPRECATION") api(compose.ui)
-            @Suppress("DEPRECATION") implementation(compose.foundation)
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies { implementation(kotlin("test")) }
@@ -82,6 +85,6 @@ composeAiMavenPublishing {
         artifactId = "rc-creation-compose",
         displayName = "Remote Compose Creation — Compose (Compose Multiplatform)",
         description =
-            "AndroidX remote-creation-compose for Compose Multiplatform: @RemoteComposable layouts, modifiers, actions, canvas and capture for the JVM, Android, iOS, macOS and Wasm, in the package ee.schimke.composeai.rccreation.compose, so it can sit beside AndroidX's own artifacts.",
+            "AndroidX remote-creation-compose for Compose Multiplatform: @RemoteComposable layouts, modifiers, actions, canvas and capture for the JVM, Android, iOS, macOS, Linux and Wasm, in the package ee.schimke.composeai.rccreation.compose, so it can sit beside AndroidX's own artifacts.",
     )
 }

@@ -1,17 +1,18 @@
 # Forked: Compose Multiplatform Remote Compose creation
 
-Covers the four creation modules whose sources are in this directory and beside it:
+Covers the creation modules whose sources are in this directory and beside it:
 
 | Gradle project and artifact | Directory | AndroidX module it mirrors | Package |
 | --- | --- | --- | --- |
 | `rc-creation-writer` | `../remote-creation-writer` | none: stands where `remote-core`, `remote-creation-core` and `remote-creation` (Java) are | `ee.schimke.composeai.rccreation.common` |
 | `rc-creation-expression` | `expression/` | `remote-creation-expression` | `ee.schimke.composeai.rccreation.compose` |
 | `rc-creation-compose` | `compose/` | `remote-creation-compose` | `ee.schimke.composeai.rccreation.compose` |
+| `rc-creation-compose-ui` | `compose-ui/` | the Compose UI part of `remote-creation-compose`'s `androidMain` | `ee.schimke.composeai.rccreation.compose` |
 | `rc-creation-foundation` | `foundation/` | `foundation/foundation` | `ee.schimke.composeai.rccreation.foundation` |
 | `rc-creation-wear-material3` | `material3/` | `wear/compose/remote/remote-material3` (outside `compose/remote/`) | `ee.schimke.composeai.rccreation.wear.material3` |
 
 They depend on each other as upstream's do: `material3` → `foundation` → `compose` → `expression`
-→ the writer.
+→ the writer. `compose-ui` → `compose`, and `material3` → `compose-ui`; the rest have no Compose UI.
 Until the relocation below they were one module and the writer, published as
 `third-party-remote-creation-compose` and `third-party-remote-creation-writer`; those coordinates
 are no longer published.
@@ -60,10 +61,11 @@ the plan, and the feedback for AndroidX are in
 | `expression/upstream/remote-creation-expression/src/main/java` | `remote-creation-expression/src/main/java` |
 | `expression/upstream/remote-creation-expression/src/test/java` | `remote-creation-expression/src/test/java` |
 | `compose/upstream/remote-creation-compose/src/jvmAndAndroidMain/kotlin` | `remote-creation-compose/src/jvmAndAndroidMain/kotlin` |
+| `compose-ui/upstream/remote-creation-compose/src/androidMain/kotlin` | `remote-creation-compose/src/androidMain/kotlin`, the files that need Compose UI (`scripts/upstream-renames.tsv`) |
 | `compose/upstream/remote-creation-compose/src/androidMain/kotlin` | `remote-creation-compose/src/androidMain/kotlin` |
 | `foundation/upstream/foundation/foundation/src/main/java` | `foundation/foundation/src/main/java` |
 | `material3/upstream/wear/compose/remote/remote-material3/src/main/java` | `../../wear/compose/remote/remote-material3/src/main/java` |
-| `expression/src/`, `compose/src/`, `material3/src/` | nothing: files only the fork has |
+| `expression/src/`, `compose/src/`, `compose-ui/src/`, `material3/src/` | nothing: files only the fork has |
 | `../remote-creation-writer` | write-side sources from `remote-core`, `remote-creation-core` and `remote-creation`, re-expressed as a common `RemoteWriter` (which the carried Kotlin names `RemoteComposeWriter`, a typealias) |
 
 Below a source root, a file is at upstream's path with the fork's package directories:
@@ -123,10 +125,10 @@ name under the package path, with the fork's package in place of AndroidX's. So 
 two is the package map and nothing else. An `upstream/` root is a source directory of its module's
 `commonMain` (each module's `build.gradle.kts`); the directory says where a file comes from, not
 which targets it compiles for. Upstream's `androidMain` files are among them, under their
-`*.android.kt` names: what the fork carries from there needs only Compose UI, which Compose
-Multiplatform has on every target.
+`*.android.kt` names: none needs Android. Those that need Compose UI are in `compose-ui/`, for the
+targets it is published for; `compose/` has none, as AndroidX's common creation module has none.
 
-`compose/src/commonMain`, `compose/src/androidMain` and `compose/src/skikoMain` hold what has no
+`compose/src/` and `compose-ui/src/` hold what has no
 upstream file: the local additions, the stand-in for a Java class (`RemotePath`), the layout nodes'
 `WriterOp`, and the platform `actual`s. `expression/src/commonMain` holds the three fork-only files
 the expression module's own sources need (`RemoteDecimalFormat`, `MeshExpressionLowering`,
@@ -206,8 +208,8 @@ remote-m3-catalog `9cb05a6`:
 - **remote-creation-compose and remote-foundation:** `src/commonMain` is copied into `src/commonMain`.
 - **remote-write-core:** `src/commonMain` and `src/commonTest` are copied into `../remote-creation-writer`.
 - **Actuals:**
-  - `src/skikoMain` (JVM, Wasm, iOS, macOS) holds the port's three `wasmJsMain` actuals. They have no
-    platform dependencies.
+  - `compose/src/nonAndroidMain` and `compose-ui/src/skikoMain` hold the port's `wasmJsMain` actuals.
+    They have no platform dependencies.
   - `src/androidMain` holds the port's Android actuals.
 
 These are deliberately **not** carried:
