@@ -93,8 +93,8 @@ import Testing
     var base = try #require(Data(base64Encoded: Self.bytesWithoutAlignment))
     // The recorded bytes keep the red of their day; only those two words differ now.
     for (recorded, current) in Self.redWordsSinceBase {
-      let word = try #require(base.firstRange(of: recorded))
-      base.replaceSubrange(word, with: current)
+      let recordedRange = try #require(base.firstRange(of: recorded))
+      base.replaceSubrange(recordedRange, with: current)
     }
     #expect(try unaligned.encodedData() == documentAddingProfileForColorTheme(to: base))
   }
