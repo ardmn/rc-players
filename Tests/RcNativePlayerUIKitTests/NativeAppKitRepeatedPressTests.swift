@@ -12,8 +12,6 @@
     private static let side = 100
     private static let buttonID = 10
     private static let label = "Add"
-    /// Enough presses that some follow the last within a millisecond on any machine.
-    private static let pressCount = 50
 
     private static func document() -> Data {
       typealias Op = NativeSwiftWireOpcode
@@ -37,19 +35,46 @@
       return wire.data
     }
 
-    @Test func everyPressInAQuickRunRunsTheAction() throws {
-      var actionCount = 0
+    @Test func everyPressRunsTheActionWhileTheAppHasNoNewEvent() throws {
+      var actions: [RemoteComposeNativePlayerEvent] = []
       let player = try NativeAppKitWindowController.makeView(
-        data: Self.document(), onEvent: { _ in actionCount += 1 })
+        data: Self.document(), onEvent: { actions.append($0) })
       player.frame = NSRect(x: 0, y: 0, width: Self.side, height: Self.side)
       player.layoutSubtreeIfNeeded()
       let button = try #require(
         (player.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
           .first { $0.accessibilityLabel() == Self.label })
+      let lastEvent = try takeAnEvent()
 
-      for _ in 0..<Self.pressCount { _ = button.accessibilityPerformPress() }
+      for press in 1...2 {
+        #expect(button.accessibilityPerformPress())
+        #expect(actions == Array(repeating: .action(id: Self.buttonID), count: press))
+      }
 
-      #expect(actionCount == Self.pressCount)
+      #expect(NSApplication.shared.currentEvent === lastEvent)
+    }
+
+    /// Makes an event the application's current one, as one that came before the presses is.
+    ///
+    /// Posting an event stops the running loop, and the test process ends with the main one: the
+    /// event is taken in a loop of its own.
+    private func takeAnEvent() throws -> NSEvent {
+      let event = try #require(
+        NSEvent.otherEvent(
+          with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 1,
+          windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0))
+      var taken: NSEvent?
+      let mode = "RepeatedPressTests" as CFString
+      CFRunLoopPerformBlock(CFRunLoopGetMain(), mode) {
+        MainActor.assumeIsolated {
+          NSApplication.shared.postEvent(event, atStart: true)
+          taken = NSApplication.shared.nextEvent(
+            matching: .applicationDefined, until: .distantPast, inMode: .eventTracking,
+            dequeue: true)
+        }
+      }
+      CFRunLoopRunInMode(CFRunLoopMode(mode), 1, true)
+      return try #require(taken)
     }
   }
 #endif
