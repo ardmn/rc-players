@@ -36,6 +36,7 @@ dependencies {
   testImplementation(project(":rc-player-protocol"))
   testImplementation(libs.compose.remote.creation)
   testImplementation(libs.robolectric)
+  testImplementation(kotlin("test"))
   testImplementation(libs.testballoon.integration.robolectric)
 }
 

@@ -1,10 +1,10 @@
 package ee.schimke.composeai.rcplayer.edit
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage
 import ee.schimke.composeai.rcplayer.editstream.RcStreamOptions
 import ee.schimke.composeai.rcplayer.editstream.RcStreamSource
 import java.io.File
-import kotlin.test.Test
 
 /**
  * Writes every scenario's stream for the browser replay test (`scripts/rc-edit-stream/`), which
@@ -13,9 +13,8 @@ import kotlin.test.Test
  * one downstream frame of a one-way stream as the server sends it, and `n.rc`, when that message
  * makes a version, the document the page must end up with.
  */
-class RcEditStreamBrowserFixturesTest {
-  @Test
-  fun writesEveryScenarioForTheBrowserReplay() {
+val RcEditStreamBrowserFixturesTest by testSuite {
+  test("writes every scenario for the browser replay") {
     val root = File("build/edit-stream-fixtures").apply { deleteRecursively() }
     for ((name, frames) in RcEditStreamScenarios.all) {
       val dir = root.resolve(name).apply { mkdirs() }

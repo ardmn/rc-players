@@ -48,6 +48,9 @@ plugins {
     id("composeai.maven-publishing")
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
+    // This repository's own tests (`ee.schimke.composeai.rcembedded`). Upstream's, under `player`,
+    // stay as AndroidX has them, on JUnit 4.
+    id("composeai.testballoon-conventions")
 }
 
 // Deliberately published under the compose-ai-tools group, not `androidx.*`: this is the vendored
@@ -112,7 +115,8 @@ android {
 //
 // Absent either property the harness skips, so `check` stays green without a staged catalog.
 tasks.withType<Test>().configureEach {
-    // Upstream's tests, with its JUnit 4 rules and runners.
+    // Upstream's tests, with its JUnit 4 rules and runners; TestBalloon's Android suites run on
+    // JUnit 4 as well.
     useJUnit()
     for (key in
         listOf(
@@ -265,6 +269,8 @@ dependencies {
     testImplementation(libs.ui.test.junit4)
     testImplementation(libs.ui.test.manifest)
     testImplementation(libs.robolectric)
+    testImplementation(libs.testballoon.integration.robolectric)
+    testImplementation(kotlin("test"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.serialization.json)
     // `RcViewPlayerRenderHarness` — the control lane. Renders the same documents through the

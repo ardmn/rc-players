@@ -1,38 +1,25 @@
 package ee.schimke.composeai.rcplayer.xrsample
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.threed.Rc3DMeshDraw
 import ee.schimke.composeai.rcplayer.threed.Rc3DPanelPlacement
 import ee.schimke.composeai.rcplayer.threed.engine.Rc3DMeshData
 import kotlin.math.abs
 import kotlin.math.tan
-import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class RcStereoCamerasTest {
-  private fun near(expected: Float, actual: Float, tolerance: Float = 1e-4f) =
-    assertTrue(abs(expected - actual) < tolerance, "expected $expected, got $actual")
-
-  /** [p] in panel space through [camera] to normalized device coordinates. */
-  private fun ndc(camera: RcEyeCamera, x: Float, y: Float, z: Float): FloatArray {
-    val m = RcStereoCameras.multiply(camera.projection, camera.view)
-    val out = FloatArray(4)
-    for (row in 0 until 4) {
-      out[row] = m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row]
-    }
-    return floatArrayOf(out[0] / out[3], out[1] / out[3], out[2] / out[3])
-  }
-
-  // A 0.8 m by 0.6 m viewport, its centre 0.1 m above the panel's.
-  private val window = RcStereoWindow(0f, 0.1f, 0f, 0.8f, 0.6f)
-  private val ipd = 0.064f
-
-  @Test
-  fun theWindowsCornersBoundEveryEyesView() {
-    // Head-on, off to one side, and close up: wherever the eye is, the window fills its view.
-    for ((x, y, z) in
-      listOf(Triple(0f, 0.1f, 0.6f), Triple(0.5f, -0.2f, 0.9f), Triple(-0.1f, 0.3f, 0.2f))) {
+val RcStereoCamerasTest by testSuite {
+  // Wherever the eye is, the window fills its view.
+  for ((place, at) in
+    listOf(
+      "head-on" to Triple(0f, 0.1f, 0.6f),
+      "off to one side" to Triple(0.5f, -0.2f, 0.9f),
+      "close up" to Triple(-0.1f, 0.3f, 0.2f),
+    )) {
+    test("the windows corners bound the view of an eye $place") {
+      val (x, y, z) = at
       val eye = assertNotNull(RcStereoCameras.eye(x, y, z, window))
       val bottomLeft = ndc(eye, window.left, window.bottom, window.z)
       val topRight = ndc(eye, window.right, window.top, window.z)
@@ -43,8 +30,7 @@ class RcStereoCamerasTest {
     }
   }
 
-  @Test
-  fun aPointOnTheWindowHasNoDisparity() {
+  test("a point on the window has no disparity") {
     val left = RcStereoCameras.eye(-ipd / 2, 0.1f, 0.6f, window)!!
     val right = RcStereoCameras.eye(ipd / 2, 0.1f, 0.6f, window)!!
     val l = ndc(left, 0.2f, 0.25f, window.z)
@@ -53,8 +39,7 @@ class RcStereoCamerasTest {
     near(l[1], r[1])
   }
 
-  @Test
-  fun behindTheWindowPartsUncrossedAndInFrontCrossed() {
+  test("behind the window parts uncrossed and in front crossed") {
     val left = RcStereoCameras.eye(-ipd / 2, 0.1f, 0.6f, window)!!
     val right = RcStereoCameras.eye(ipd / 2, 0.1f, 0.6f, window)!!
     val behind = ndc(left, 0f, 0.1f, -0.3f)[0] - ndc(right, 0f, 0.1f, -0.3f)[0]
@@ -66,21 +51,18 @@ class RcStereoCamerasTest {
     near(ndc(left, 0f, 0.3f, -0.3f)[1], ndc(right, 0f, 0.3f, -0.3f)[1])
   }
 
-  @Test
-  fun aNearerPointIsNearerInDepth() {
+  test("a nearer point is nearer in depth") {
     val eye = RcStereoCameras.eye(0f, 0.1f, 0.6f, window)!!
     assertTrue(ndc(eye, 0f, 0.1f, 0.2f)[2] < ndc(eye, 0f, 0.1f, -0.3f)[2])
   }
 
-  @Test
-  fun anEyeBehindOrOnTheWindowSeesNothing() {
+  test("an eye behind or on the window sees nothing") {
     assertNull(RcStereoCameras.eye(0f, 0f, 0f, window))
     assertNull(RcStereoCameras.eye(0f, 0f, -0.5f, window))
     assertNull(RcStereoCameras.eye(0f, 0f, Float.NaN, window))
   }
 
-  @Test
-  fun theWindowCoversTheViewportLiftedOffThePanel() {
+  test("the window covers the viewport lifted off the panel") {
     val viewport = RcXrViewport(0.6f, 0.05f, 0.2f, widthMeters = 0.9f)
     val w = RcStereoWindow.of(viewport)
     near(0.05f - 0.45f, w.left)
@@ -90,8 +72,7 @@ class RcStereoCamerasTest {
     assertTrue(w.z > 0f && w.z < 0.01f)
   }
 
-  @Test
-  fun aHeadOnEyeSeesTheFocusPlaneWhereTheFlatRenderDrawsIt() {
+  test("a head on eye sees the focus plane where the flat render draws it") {
     // A perspective camera 4 units back, 60 degrees tall, looking at the origin: the draft's usual
     // look-at camera. A point on its focus plane, a quarter of the way up the view, should land a
     // quarter of the way up the window for an eye straight in front of the viewport's centre.
@@ -124,8 +105,7 @@ class RcStereoCamerasTest {
     near(placed[14], model[14])
   }
 
-  @Test
-  fun theNormalMatrixUndoesANonUniformScale() {
+  test("the normal matrix undoes a non uniform scale") {
     val m =
       RcStereoCameras.identity().also {
         it[0] = 2f
@@ -138,23 +118,41 @@ class RcStereoCamerasTest {
     near(1f, n[8])
     near(0f, n[1])
   }
-
-  private fun draw(view: FloatArray, projection: FloatArray) =
-    Rc3DMeshDraw(
-      meshId = 1,
-      mesh =
-        Rc3DMeshData(
-          floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
-          FloatArray(0),
-          intArrayOf(0, 1, 2),
-        ),
-      model = RcStereoCameras.identity(),
-      view = view,
-      projection = projection,
-      color = -1,
-      textureBitmapId = 0,
-      mode = 0,
-      viewportWidth = 100f,
-      viewportHeight = 100f,
-    )
 }
+
+private fun near(expected: Float, actual: Float, tolerance: Float = 1e-4f) =
+  assertTrue(abs(expected - actual) < tolerance, "expected $expected, got $actual")
+
+/** [p] in panel space through [camera] to normalized device coordinates. */
+private fun ndc(camera: RcEyeCamera, x: Float, y: Float, z: Float): FloatArray {
+  val m = RcStereoCameras.multiply(camera.projection, camera.view)
+  val out = FloatArray(4)
+  for (row in 0 until 4) {
+    out[row] = m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row]
+  }
+  return floatArrayOf(out[0] / out[3], out[1] / out[3], out[2] / out[3])
+}
+
+// A 0.8 m by 0.6 m viewport, its centre 0.1 m above the panel's.
+private val window = RcStereoWindow(0f, 0.1f, 0f, 0.8f, 0.6f)
+
+private val ipd = 0.064f
+
+private fun draw(view: FloatArray, projection: FloatArray) =
+  Rc3DMeshDraw(
+    meshId = 1,
+    mesh =
+      Rc3DMeshData(
+        floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+        FloatArray(0),
+        intArrayOf(0, 1, 2),
+      ),
+    model = RcStereoCameras.identity(),
+    view = view,
+    projection = projection,
+    color = -1,
+    textureBitmapId = 0,
+    mode = 0,
+    viewportWidth = 100f,
+    viewportHeight = 100f,
+  )

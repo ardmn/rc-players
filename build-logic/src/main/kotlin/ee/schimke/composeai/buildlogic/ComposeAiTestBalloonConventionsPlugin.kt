@@ -8,8 +8,8 @@ import org.gradle.api.tasks.testing.Test
 import org.gradle.kotlin.dsl.getByType
 import org.gradle.kotlin.dsl.withType
 
-// Device tests are here because the compiler plugin runs on them too, and stops the build if it can't
-// find the framework.
+// Device tests are here because the compiler plugin runs on them too, and stops the build if it
+// can't find the framework.
 private val frameworkConfigurations =
   setOf("testImplementation", "commonTestImplementation", "androidDeviceTestImplementation")
 

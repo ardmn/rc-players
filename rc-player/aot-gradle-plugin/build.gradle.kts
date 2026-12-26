@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   alias(libs.plugins.kotlin.jvm)
   `java-gradle-plugin`
   id("composeai.maven-publishing")
@@ -48,10 +49,14 @@ kotlin {
   // Gradle loads the plugin next to its own Kotlin runtime and compiles build scripts against its
   // classes with its embedded compiler, so it is built for the Kotlin that Gradle 9.0 embeds
   // rather than the one this repository compiles with.
-  compilerOptions {
-    apiVersion.set(KotlinVersion.KOTLIN_2_2)
-    languageVersion.set(KotlinVersion.KOTLIN_2_2)
-    freeCompilerArgs.add("-Xsuppress-version-warnings")
+  target.compilations.named("main") {
+    compileTaskProvider.configure {
+      compilerOptions {
+        apiVersion.set(KotlinVersion.KOTLIN_2_2)
+        languageVersion.set(KotlinVersion.KOTLIN_2_2)
+        freeCompilerArgs.add("-Xsuppress-version-warnings")
+      }
+    }
   }
 }
 
@@ -61,9 +66,12 @@ dependencies {
   compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:${libs.versions.kotlin.get()}")
   compileOnly("com.android.tools.build:gradle-api:${libs.versions.agp.get()}")
 
-  "functionalTestImplementation"(libs.junit)
+  "functionalTestImplementation"(libs.testballoon.framework.core)
   "functionalTestImplementation"(kotlin("test"))
   "functionalTestImplementation"(gradleTestKit())
+  // The conventions add it to the test source sets that Gradle and Kotlin make themselves.
+  "functionalTestRuntimeOnly"(platform(libs.junit.bom))
+  "functionalTestRuntimeOnly"(libs.junit.platform.launcher)
 }
 
 gradlePlugin {
@@ -118,7 +126,7 @@ val functionalTestTask =
     group = "verification"
     testClassesDirs = functionalTest.output.classesDirs
     classpath = functionalTest.runtimeClasspath
-    useJUnit()
+    useJUnitPlatform()
     // The Android publications build the stack's AARs, which needs the SDK the Android case is
     // skipped without; on a host with none the JVM cases still run.
     val hasAndroidSdk = androidSdk.orElse("").get().isNotEmpty()

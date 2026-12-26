@@ -30,15 +30,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
 import ee.schimke.composeai.rcembedded.player.resources.RemoteImageSupport
-import org.junit.Assert.assertEquals
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
 
 /**
  * A `BitmapData` declared in a component's **canvas stream** must be registered like any other.
@@ -68,78 +68,99 @@ import org.robolectric.annotation.GraphicsMode
  * Asserted as an exact colour rather than as ink, because the defect drew a full container of the
  * wrong colour — every ink-based measure passes on it.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RcCanvasStreamBitmapRenderTest {
+val RcCanvasStreamBitmapRenderTest by testSuite {
+    robolectricTestSuite<RcCanvasStreamBitmapRenderTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcCanvasStreamBitmapRenderTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun anImageBackgroundButtonDrawsItsTextureRatherThanTheScrimAlone() {
-        val bitmap = render("ImageBackgroundRemoteButton-454x200.rc")
+                fun render(fixture: String): Bitmap {
+                    val bytes =
+                        checkNotNull(
+                                object {}.javaClass.getResourceAsStream("/rc-fixtures/$fixture"),
+                            ) {
+                                "missing fixture /rc-fixtures/$fixture"
+                            }
+                            .use { it.readBytes() }
 
-        // The container's centre row, clear of its rounded ends. The document's bitmap is a uniform
-        // 8x8 of (236, 236, 236), and the scrim over it runs from (51, 46, 60) opaque to the same
-        // colour at alpha 0 — so the centre of the container is the image, undimmed.
-        val row = bitmap.height / 2
-        val counts = mutableMapOf<Int, Int>()
-        for (x in 0 until bitmap.width) {
-            val pixel = bitmap.getPixel(x, row)
-            if (pixel ushr 24 > 8) counts[pixel] = (counts[pixel] ?: 0) + 1
-        }
-        val dominant = counts.maxBy { it.value }.key
-        val rgb = Triple((dominant shr 16) and 0xff, (dominant shr 8) and 0xff, dominant and 0xff)
+                    composeRule.setContent {
+                        val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
+                        CompositionLocalProvider(LocalDensity provides documentDensity) {
+                            Box(
+                                Modifier.size(
+                                    with(documentDensity) { WIDTH.toDp() },
+                                    with(documentDensity) { HEIGHT.toDp() },
+                                ),
+                            ) {
+                                RemoteImageSupport.enableEncodedImageReferences()
+                                ExperimentalRemoteDocumentPlayer(
+                                    document = RemoteDocument(bytes),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                    composeRule.waitForIdle()
 
-        assertEquals(
-            "the container drew the scrim's own colour flat instead of the image it should fade across " +
-                "— the canvas-stream BitmapData was never registered, so both the texture and the " +
-                "ImageAttribute dimensions the gradient derives from resolved to nothing",
-            Triple(236, 236, 236),
-            rgb,
-        )
-    }
-
-    private fun render(fixture: String): Bitmap {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$fixture")) {
-                    "missing fixture /rc-fixtures/$fixture"
+                    val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+                    root.measure(
+                        MeasureSpec.makeMeasureSpec(WIDTH, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(HEIGHT, MeasureSpec.EXACTLY),
+                    )
+                    root.layout(0, 0, WIDTH, HEIGHT)
+                    return Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
+                        root.draw(Canvas(it))
+                    }
                 }
-                .use { it.readBytes() }
+            }
+        } asContextForEach
+            {
+                test("an image background button draws its texture rather than the scrim alone") {
+                    val bitmap = render("ImageBackgroundRemoteButton-454x200.rc")
 
-        composeRule.setContent {
-            val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
-            CompositionLocalProvider(LocalDensity provides documentDensity) {
-                Box(
-                    Modifier.size(
-                        with(documentDensity) { WIDTH.toDp() },
-                        with(documentDensity) { HEIGHT.toDp() },
-                    ),
-                ) {
-                    RemoteImageSupport.enableEncodedImageReferences()
-                    ExperimentalRemoteDocumentPlayer(
-                        document = RemoteDocument(bytes),
-                        modifier = Modifier.fillMaxSize(),
+                    // The container's centre row, clear of its rounded ends. The document's bitmap
+                    // is a uniform
+                    // 8x8 of (236, 236, 236), and the scrim over it runs from (51, 46, 60) opaque
+                    // to the same
+                    // colour at alpha 0 — so the centre of the container is the image, undimmed.
+                    val row = bitmap.height / 2
+                    val counts = mutableMapOf<Int, Int>()
+                    for (x in 0 until bitmap.width) {
+                        val pixel = bitmap.getPixel(x, row)
+                        if (pixel ushr 24 > 8) counts[pixel] = (counts[pixel] ?: 0) + 1
+                    }
+                    val dominant = counts.maxBy { it.value }.key
+                    val rgb =
+                        Triple(
+                            (dominant shr 16) and 0xff,
+                            (dominant shr 8) and 0xff,
+                            dominant and 0xff,
+                        )
+
+                    assertEquals(
+                        Triple(236, 236, 236),
+                        rgb,
+                        "the container drew the scrim's own colour flat instead of the image it should fade across " +
+                            "— the canvas-stream BitmapData was never registered, so both the texture and the " +
+                            "ImageAttribute dimensions the gradient derives from resolved to nothing",
                     )
                 }
             }
-        }
-        composeRule.waitForIdle()
+    })
 
-        val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-        root.measure(
-            MeasureSpec.makeMeasureSpec(WIDTH, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(HEIGHT, MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, WIDTH, HEIGHT)
-        return Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
-            root.draw(Canvas(it))
-        }
-    }
+private const val WIDTH = 454
 
-    private companion object {
-        const val WIDTH = 454
-        const val HEIGHT = 200
-        const val DENSITY = 2f
-    }
-}
+private const val HEIGHT = 200
+
+private const val DENSITY = 2f

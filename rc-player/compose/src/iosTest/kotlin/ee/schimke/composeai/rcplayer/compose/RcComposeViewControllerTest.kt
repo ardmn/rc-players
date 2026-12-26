@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.ui.text.font.FontFamily
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -17,16 +18,14 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-class RcComposeViewControllerTest {
-  @Test
-  fun malformedDocumentReportsAHostErrorAndReturnsAFallbackController() {
+val RcComposeViewControllerTest by testSuite {
+  test("malformed document reports a host error and returns a fallback controller") {
     val errors = mutableListOf<String>()
 
     val controller = RcComposeViewController(byteArrayOf(1, 2, 3), onError = errors::add)
@@ -35,8 +34,7 @@ class RcComposeViewControllerTest {
     assertEquals(1, errors.size)
   }
 
-  @Test
-  fun unavailableExternalFontReportsAResourceError() {
+  test("unavailable external font reports a resource error") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -54,8 +52,7 @@ class RcComposeViewControllerTest {
     assertTrue(errors.single().contains("Missing Face"), errors.single())
   }
 
-  @Test
-  fun defaultAppleControllerAcceptsAppleSystemFont() {
+  test("default apple controller accepts apple system font") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -74,8 +71,7 @@ class RcComposeViewControllerTest {
     assertTrue("apple:system" in RcAppleTypefaceLoader.families)
   }
 
-  @Test
-  fun appleLoaderMapsBuiltInTypefaceIdsToSystemDesignsAndAllowsOverrides() {
+  test("apple loader maps built in typeface ids to system designs and allows overrides") {
     assertSame(FontFamily.Default, RcAppleTypefaceLoader.typeface("default"))
     assertSame(FontFamily.Default, RcAppleTypefaceLoader.typeface("sans-serif"))
     assertSame(FontFamily.Serif, RcAppleTypefaceLoader.typeface("serif"))
@@ -93,8 +89,7 @@ class RcComposeViewControllerTest {
     assertSame(FontFamily.Cursive, rcAppleTypefaceLoader(overriding).typeface("serif"))
   }
 
-  @Test
-  fun appleLoaderAdvertisesAndResolvesInstalledFamiliesByName() {
+  test("apple loader advertises and resolves installed families by name") {
     val semanticFamilies =
       setOf(
         "apple:system",
@@ -117,8 +112,7 @@ class RcComposeViewControllerTest {
     )
   }
 
-  @Test
-  fun downloadableFontBridgeFindsGoogleFamiliesAndBuildsLoader() {
+  test("downloadable font bridge finds google families and builds loader") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -141,8 +135,7 @@ class RcComposeViewControllerTest {
     assertEquals(setOf("orbitron"), loader.families)
   }
 
-  @Test
-  fun playerEventsReachTheIosHostCallback() {
+  test("player events reach the ios host callback") {
     val events = mutableListOf<RcPlayerEvent>()
     val event = RcPlayerEvent.HostAction(17)
 
@@ -151,8 +144,7 @@ class RcComposeViewControllerTest {
     assertEquals(event, events.single())
   }
 
-  @Test
-  fun transparentFallbackControllerPreservesAlpha() {
+  test("transparent fallback controller preserves alpha") {
     val controller =
       RcComposeViewController(
         byteArrayOf(1, 2, 3),
@@ -167,8 +159,7 @@ class RcComposeViewControllerTest {
     assertFalse(controller.view.opaque)
   }
 
-  @Test
-  fun appleControllerPublishesNamesAndTypeChecksLiveValues() {
+  test("apple controller publishes names and type checks live values") {
     val controller = RcComposePlayerController()
     controller.attach(
       declaring(
@@ -200,8 +191,7 @@ class RcComposeViewControllerTest {
     assertEquals(RcNamedValue.Text("Ready"), controller.values["USER:title"])
   }
 
-  @Test
-  fun appleControllerKeepsWhatIsTypedWithTheHostsValues() {
+  test("apple controller keeps what is typed with the hosts values") {
     val controller = RcComposePlayerController()
     controller.attach(
       declaring(
@@ -233,8 +223,7 @@ class RcComposeViewControllerTest {
     )
   }
 
-  @Test
-  fun appleControllerDrivesIntegerAndBooleanVariablesIntoTheDocument() {
+  test("apple controller drives integer and boolean variables into the document") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -284,8 +273,7 @@ class RcComposeViewControllerTest {
     assertEquals(RcNamedValue.BooleanValue(false), controller.values["USER:enabled"])
   }
 
-  @Test
-  fun appleControllerDrivesLongAndFloatArrayVariablesIntoTheDocument() {
+  test("apple controller drives long and float array variables into the document") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -336,8 +324,7 @@ class RcComposeViewControllerTest {
   /**
    * AndroidX writes any float into a list, so a full array takes NaN and the infinities anywhere.
    */
-  @Test
-  fun aFloatArrayTakesNonFiniteValuesAtAnyIndex() {
+  test("a float array takes non finite values at any index") {
     val controller = attachedHostValueController()
     // The first, second, middle and last index: every element is taken, not only the first.
     val positions = listOf(0, 1, RcFloatList.MAX_VALUES / 2, RcFloatList.MAX_VALUES - 1)
@@ -352,8 +339,7 @@ class RcComposeViewControllerTest {
   }
 
   /** A float is taken whatever its value, as AndroidX's `setNamedFloatOverride` takes it. */
-  @Test
-  fun aFloatTakesNonFiniteValues() {
+  test("a float takes non finite values") {
     val controller = attachedHostValueController()
 
     val refused = NON_FINITE_FLOATS.filterNot { controller.setFloat(PROGRESS_NAME, it) }
@@ -362,42 +348,11 @@ class RcComposeViewControllerTest {
   }
 
   /**
-   * A controller attached to a document with a float list [SERIES_NAME] and a float
-   * [PROGRESS_NAME].
-   */
-  private fun attachedHostValueController(): RcComposePlayerController {
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0)),
-        listOf(
-          RcFloatList(SERIES_ID, listOf(RcFloatWord.literal(1f))),
-          RcNamedVariable(
-            SERIES_ID,
-            RcNamedVariable.FLOAT_ARRAY_TYPE,
-            RcHostNames.userName(SERIES_NAME),
-          ),
-          RcFloatConstant(PROGRESS_ID, RcFloatWord.literal(0f)),
-          RcNamedVariable(
-            PROGRESS_ID,
-            RcNamedVariable.FLOAT_TYPE,
-            RcHostNames.userName(PROGRESS_NAME),
-          ),
-        ),
-      )
-    return RcComposePlayerController().apply { attach(document) }
-  }
-
-  /** A float list as long as one holds, its values their indices, with [edge] at index [at]. */
-  private fun fullFloatListWith(edge: Float, at: Int): FloatArray =
-    FloatArray(RcFloatList.MAX_VALUES) { index -> if (index == at) edge else index.toFloat() }
-
-  /**
    * `clear` removes the stored value, which `RcComposePlayer` hands to `RcPlayerState`'s
    * `clearNamedValue` (`RcNamedValueRenderTest` drives that removal through a live player); the
    * state built from the controller's values then holds the document's own.
    */
-  @Test
-  fun appleControllerClearRemovesTheValueSoTheDocumentsOwnIsShown() {
+  test("apple controller clear removes the value so the documents own is shown") {
     val document =
       RcDocument(
         RcHeader(RcVersion(1, 0, 0)),
@@ -444,69 +399,52 @@ class RcComposeViewControllerTest {
    * once through the controller and once straight into an RcPlayerState, and both must land on the
    * same variable — or, for a name the document does not declare, on none.
    */
-  @Test
-  fun appleControllerResolvesNamesAsTheRuntimeDoes() {
-    val document =
-      RcDocument(
-        RcHeader(RcVersion(1, 0, 0)),
-        listOf(
-          // Declared both in USER: and bare: a bare host name means the USER: one.
-          RcNamedVariable(60, RcNamedVariable.INT_TYPE, "USER:both"),
-          RcNamedVariable(61, RcNamedVariable.INT_TYPE, "both"),
-          // Declared bare only: reachable bare, not through a USER: spelling.
-          RcNamedVariable(62, RcNamedVariable.INT_TYPE, "light.is_on"),
-          RcNamedVariable(63, RcNamedVariable.INT_TYPE, "USER:count"),
-        ),
-      )
-    val sentinel = 42
-    val declaredNames =
-      document.operations.filterIsInstance<RcNamedVariable>().associate { it.id to it.name }
-    fun landedOn(state: RcPlayerState): Int? =
-      declaredNames.keys.singleOrNull { state.integer(it) == sentinel }
+  for (name in
+    listOf(
+      "both",
+      "USER:both",
+      "light.is_on",
+      "USER:light.is_on",
+      "count",
+      "USER:count",
+      "missing",
+      "theme:missing",
+    )) test("apple controller resolves '$name' as the runtime does") {
+    val document = ambiguouslyNamed()
+    val runtime = RcPlayerState(document)
+    runtime.setNamedValue(name, RcNamedValue.Integer(SENTINEL))
+    val expected = document.landedOn(runtime)
 
-    val names =
-      listOf(
-        "both",
-        "USER:both",
-        "light.is_on",
-        "USER:light.is_on",
-        "count",
-        "USER:count",
-        "missing",
-        "theme:missing",
-      )
-    for (name in names) {
-      val runtime = RcPlayerState(document)
-      runtime.setNamedValue(name, RcNamedValue.Integer(sentinel))
-      val expected = landedOn(runtime)
+    val controller = RcComposePlayerController()
+    controller.attach(document)
+    val accepted = controller.setInteger(name, SENTINEL)
+    val actual = document.landedOn(RcPlayerState(document, namedValues = controller.values))
 
-      val controller = RcComposePlayerController()
-      controller.attach(document)
-      val accepted = controller.setInteger(name, sentinel)
-      val actual = landedOn(RcPlayerState(document, namedValues = controller.values))
+    assertEquals(expected != null, accepted, "accepted '$name'")
+    assertEquals(expected, actual, "variable '$name' addresses")
+    // The key itself, not only where RcPlayerState applies it: the runtime resolves a key again,
+    // which would hide a controller that stored a bare name the runtime then re-routes.
+    assertEquals(
+      setOfNotNull(expected?.let(document.declaredNames()::getValue)),
+      controller.values.keys.toSet(),
+      "key '$name' is stored under",
+    )
+  }
 
-      assertEquals(expected != null, accepted, "accepted '$name'")
-      assertEquals(expected, actual, "variable '$name' addresses")
-      // The key itself, not only where RcPlayerState applies it: the runtime resolves a key again,
-      // which would hide a controller that stored a bare name the runtime then re-routes.
-      assertEquals(
-        setOfNotNull(expected?.let(declaredNames::getValue)),
-        controller.values.keys.toSet(),
-        "key '$name' is stored under",
-      )
-    }
-    // The cases the comparison above relies on, spelled out.
+  /** The cases the comparison above relies on, spelled out. */
+  test("the runtime prefers a USER name and falls back to a bare one") {
+    val document = ambiguouslyNamed()
     assertEquals(
       60,
-      landedOn(
-        RcPlayerState(document).apply { setNamedValue("both", RcNamedValue.Integer(sentinel)) },
+      document.landedOn(
+        RcPlayerState(document).apply { setNamedValue("both", RcNamedValue.Integer(SENTINEL)) },
       ),
     )
     assertEquals(
       62,
-      landedOn(
+      document.landedOn(
         RcPlayerState(document).apply {
-          setNamedValue("light.is_on", RcNamedValue.Integer(sentinel))
+          setNamedValue("light.is_on", RcNamedValue.Integer(SENTINEL))
         },
       ),
     )
@@ -517,8 +455,7 @@ class RcComposeViewControllerTest {
    * resolve it. Checking the key as written kept `count` (INT in the old document), which the new
    * document's `USER:count` (FLOAT) then rejected by throwing.
    */
-  @Test
-  fun appleControllerReResolvesStoredNamesWhenTheDocumentChanges() {
+  test("apple controller re resolves stored names when the document changes") {
     fun document(vararg variables: RcNamedVariable) =
       RcDocument(RcHeader(RcVersion(1, 0, 0)), variables.toList())
 
@@ -547,8 +484,7 @@ class RcComposeViewControllerTest {
   }
 
   /** A declared host value is accepted independently of AndroidX's array-backed state limit. */
-  @Test
-  fun appleControllerAcceptsAValuePastTheAndroidxStateDataBound() {
+  test("apple controller accepts a value past the androidx state data bound") {
     val controller = RcComposePlayerController()
     controller.attach(
       declaring(
@@ -573,20 +509,75 @@ class RcComposeViewControllerTest {
     assertTrue(colorAccepted)
     assertEquals(setOf("USER:accent"), controller.values.keys.toSet())
   }
-
-  /** A document with no operations but [variables]. */
-  private fun declaring(vararg variables: RcNamedVariable): RcDocument =
-    RcDocument(header = RcHeader(version = RcVersion(1, 0, 0)), operations = variables.toList())
-
-  private companion object {
-    const val OPAQUE_BLACK = 0xff000000.toInt()
-    const val SERIES_NAME = "series"
-    const val SERIES_ID = 51
-    const val PROGRESS_NAME = "progress"
-    const val PROGRESS_ID = 53
-    const val PAST_ANDROIDX_STATE_DATA = 10_000
-
-    /** NaN and the infinities, which AndroidX writes into a float and a list as given. */
-    val NON_FINITE_FLOATS = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
-  }
 }
+
+private const val OPAQUE_BLACK = 0xff000000.toInt()
+
+private const val SERIES_NAME = "series"
+
+private const val SERIES_ID = 51
+
+private const val PROGRESS_NAME = "progress"
+
+private const val PROGRESS_ID = 53
+
+private const val PAST_ANDROIDX_STATE_DATA = 10_000
+
+/** NaN and the infinities, which AndroidX writes into a float and a list as given. */
+private val NON_FINITE_FLOATS = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+
+/**
+ * A controller attached to a document with a float list [SERIES_NAME] and a float [PROGRESS_NAME].
+ */
+private fun attachedHostValueController(): RcComposePlayerController {
+  val document =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0)),
+      listOf(
+        RcFloatList(SERIES_ID, listOf(RcFloatWord.literal(1f))),
+        RcNamedVariable(
+          SERIES_ID,
+          RcNamedVariable.FLOAT_ARRAY_TYPE,
+          RcHostNames.userName(SERIES_NAME),
+        ),
+        RcFloatConstant(PROGRESS_ID, RcFloatWord.literal(0f)),
+        RcNamedVariable(
+          PROGRESS_ID,
+          RcNamedVariable.FLOAT_TYPE,
+          RcHostNames.userName(PROGRESS_NAME),
+        ),
+      ),
+    )
+  return RcComposePlayerController().apply { attach(document) }
+}
+
+/** A float list as long as one holds, its values their indices, with [edge] at index [at]. */
+private fun fullFloatListWith(edge: Float, at: Int): FloatArray =
+  FloatArray(RcFloatList.MAX_VALUES) { index -> if (index == at) edge else index.toFloat() }
+
+/** A document with no operations but [variables]. */
+private fun declaring(vararg variables: RcNamedVariable): RcDocument =
+  RcDocument(header = RcHeader(version = RcVersion(1, 0, 0)), operations = variables.toList())
+
+private const val SENTINEL = 42
+
+/** A document that declares names in `USER:`, bare, and both. */
+private fun ambiguouslyNamed(): RcDocument =
+  RcDocument(
+    RcHeader(RcVersion(1, 0, 0)),
+    listOf(
+      // Declared both in USER: and bare: a bare host name means the USER: one.
+      RcNamedVariable(60, RcNamedVariable.INT_TYPE, "USER:both"),
+      RcNamedVariable(61, RcNamedVariable.INT_TYPE, "both"),
+      // Declared bare only: reachable bare, not through a USER: spelling.
+      RcNamedVariable(62, RcNamedVariable.INT_TYPE, "light.is_on"),
+      RcNamedVariable(63, RcNamedVariable.INT_TYPE, "USER:count"),
+    ),
+  )
+
+private fun RcDocument.declaredNames(): Map<Int, String> =
+  operations.filterIsInstance<RcNamedVariable>().associate { it.id to it.name }
+
+/** The variable of this document that holds [SENTINEL] in [state]. */
+private fun RcDocument.landedOn(state: RcPlayerState): Int? =
+  declaredNames().keys.singleOrNull { state.integer(it) == SENTINEL }

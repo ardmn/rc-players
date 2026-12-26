@@ -26,8 +26,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcHostNamedAction
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerExpressionChangeAction
 import java.io.File
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertTrue
 import org.robolectric.RuntimeEnvironment
 
 val RemoteAppleComponentGalleryTest by testSuite {

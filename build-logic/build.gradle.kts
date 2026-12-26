@@ -1,4 +1,7 @@
-plugins { `kotlin-dsl` }
+plugins {
+  `kotlin-dsl`
+  id("de.infix.testBalloon") version libs.versions.testballoon.get()
+}
 
 kotlin { jvmToolchain(17) }
 
@@ -60,6 +63,9 @@ gradlePlugin {
 
 // build-logic's own tests. `kotlin-dsl` gives this project a `test` task but no test framework, so
 // nothing here compiled until this was declared.
-dependencies { testImplementation(kotlin("test-junit5")) }
+dependencies {
+  testImplementation(kotlin("test"))
+  testImplementation(libs.testballoon.framework.core)
+}
 
 tasks.test { useJUnitPlatform() }

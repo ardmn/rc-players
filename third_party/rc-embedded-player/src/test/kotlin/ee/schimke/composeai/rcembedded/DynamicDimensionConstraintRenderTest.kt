@@ -30,84 +30,98 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertTrue
 
 /** Regression coverage for expression-backed `widthIn` constraints used by RemoteEdgeButton. */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class DynamicDimensionConstraintRenderTest {
+val DynamicDimensionConstraintRenderTest by testSuite {
+    robolectricTestSuite<DynamicDimensionConstraintRenderTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class DynamicDimensionConstraintRenderTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun edgeButtonKeepsContentConstrainedByComponentWidth() {
-        val bitmap = render("EdgeButtonDynamicWidth-384x112.rc")
+                fun render(fixture: String): Bitmap {
+                    val bytes =
+                        checkNotNull(
+                                object {}.javaClass.getResourceAsStream("/rc-fixtures/$fixture"),
+                            ) {
+                                "missing fixture /rc-fixtures/$fixture"
+                            }
+                            .use { it.readBytes() }
 
-        val darkContentPixels =
-            (0 until bitmap.height).sumOf { y ->
-                (0 until bitmap.width).count { x ->
-                    val pixel = bitmap.getPixel(x, y)
-                    val alpha = pixel ushr 24
-                    val red = (pixel ushr 16) and 0xff
-                    val green = (pixel ushr 8) and 0xff
-                    val blue = pixel and 0xff
-                    alpha > 128 && maxOf(red, green, blue) < 100
+                    composeRule.setContent {
+                        val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
+                        CompositionLocalProvider(LocalDensity provides documentDensity) {
+                            Box(
+                                Modifier.size(
+                                    with(documentDensity) { WIDTH.toDp() },
+                                    with(documentDensity) { HEIGHT.toDp() },
+                                ),
+                            ) {
+                                ExperimentalRemoteDocumentPlayer(
+                                    document = RemoteDocument(bytes),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                    composeRule.waitForIdle()
+
+                    val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+                    root.measure(
+                        MeasureSpec.makeMeasureSpec(WIDTH, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(HEIGHT, MeasureSpec.EXACTLY),
+                    )
+                    root.layout(0, 0, WIDTH, HEIGHT)
+                    return Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
+                        root.draw(Canvas(it))
+                    }
                 }
             }
+        } asContextForEach
+            {
+                test("edge button keeps content constrained by component width") {
+                    val bitmap = render("EdgeButtonDynamicWidth-384x112.rc")
 
-        assertTrue(
-            "the EdgeButton label disappeared because its expression-backed max width resolved to zero",
-            darkContentPixels > 100,
-        )
-    }
+                    val darkContentPixels =
+                        (0 until bitmap.height).sumOf { y ->
+                            (0 until bitmap.width).count { x ->
+                                val pixel = bitmap.getPixel(x, y)
+                                val alpha = pixel ushr 24
+                                val red = (pixel ushr 16) and 0xff
+                                val green = (pixel ushr 8) and 0xff
+                                val blue = pixel and 0xff
+                                alpha > 128 && maxOf(red, green, blue) < 100
+                            }
+                        }
 
-    private fun render(fixture: String): Bitmap {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$fixture")) {
-                    "missing fixture /rc-fixtures/$fixture"
-                }
-                .use { it.readBytes() }
-
-        composeRule.setContent {
-            val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
-            CompositionLocalProvider(LocalDensity provides documentDensity) {
-                Box(
-                    Modifier.size(
-                        with(documentDensity) { WIDTH.toDp() },
-                        with(documentDensity) { HEIGHT.toDp() },
-                    ),
-                ) {
-                    ExperimentalRemoteDocumentPlayer(
-                        document = RemoteDocument(bytes),
-                        modifier = Modifier.fillMaxSize(),
+                    assertTrue(
+                        darkContentPixels > 100,
+                        "the EdgeButton label disappeared because its expression-backed max width resolved to zero",
                     )
                 }
             }
-        }
-        composeRule.waitForIdle()
+    })
 
-        val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-        root.measure(
-            MeasureSpec.makeMeasureSpec(WIDTH, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(HEIGHT, MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, WIDTH, HEIGHT)
-        return Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
-            root.draw(Canvas(it))
-        }
-    }
+private const val WIDTH = 384
 
-    private companion object {
-        const val WIDTH = 384
-        const val HEIGHT = 112
-        const val DENSITY = 2f
-    }
-}
+private const val HEIGHT = 112
+
+private const val DENSITY = 2f

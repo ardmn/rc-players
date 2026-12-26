@@ -15,7 +15,7 @@ cp "$repo_root/scripts/native-uikit-custom-components/manifest.json" "$input/man
 
 RC_DEMO_RENDERS="$output/cmp-jvm" \
   "$repo_root/gradlew" :rc-player-demos:test --rerun \
-    --tests '*RcDemoRenderTest.writeDemoRenders'
+    --tests '*RcDemoRenderTest*'
 rm -f "$output/cmp-jvm/editable-text-edited.png" "$output/cmp-jvm/spannable-string.png"
 "$repo_root/scripts/render-native-uikit-lane.sh" "$input" "$output/native-uikit"
 

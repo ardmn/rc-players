@@ -24,13 +24,13 @@ import androidx.compose.remote.player.core.RemoteDocument
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The player's frame loop must not stop the composition reaching idle.
@@ -50,37 +50,53 @@ import org.robolectric.annotation.GraphicsMode
  * the player's, and [RobolectricCaptureToImageProbeTest] holds the receipt.
  *
  * This asserts the property directly: compose a real document and call `waitForIdle()`. If the loop
- * regresses to `withFrameMillis` this test hangs and the suite times out rather than failing
+ * regresses to `withFrameMillis` this test hangs until its job times out rather than failing
  * cleanly — a loud failure either way, which is the point.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RcIdleProbeTest {
-
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    @Test(timeout = 120_000)
-    fun compositionReachesIdleWithThePlayerRunning() {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/TitleCardRemote-640x480.rc"))
-                .use { it.readBytes() }
-
-        composeRule.setContent {
-            Box(
-                Modifier.size(
-                    with(LocalDensity.current) { 640.toDp() },
-                    with(LocalDensity.current) { 480.toDp() },
-                ),
-            ) {
-                ExperimentalRemoteDocumentPlayer(
-                    document = RemoteDocument(bytes),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-
-        // The assertion is that this returns at all.
-        composeRule.waitForIdle()
-    }
+val RcIdleProbeTest by testSuite {
+    robolectricTestSuite<RcIdleProbeTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
 }
+
+internal class RcIdleProbeTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
+            }
+        } asContextForEach
+            {
+                test("composition reaches idle with the player running") {
+                    val bytes =
+                        checkNotNull(
+                                object {}
+                                    .javaClass
+                                    .getResourceAsStream("/rc-fixtures/TitleCardRemote-640x480.rc"),
+                            )
+                            .use { it.readBytes() }
+
+                    composeRule.setContent {
+                        Box(
+                            Modifier.size(
+                                with(LocalDensity.current) { 640.toDp() },
+                                with(LocalDensity.current) { 480.toDp() },
+                            ),
+                        ) {
+                            ExperimentalRemoteDocumentPlayer(
+                                document = RemoteDocument(bytes),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+
+                    // The assertion is that this returns at all.
+                    composeRule.waitForIdle()
+                }
+            }
+    })

@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rcplayer.xrsample
 
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.threed.Rc3DExtension
 import ee.schimke.composeai.rcplayer.threed.RcMeshPrimitive3D
@@ -7,13 +8,11 @@ import ee.schimke.composeai.rcplayer.threed.engine.Rc3DMeshData
 import ee.schimke.composeai.rcplayer.threed.engine.RcPrimitive3D
 import kotlin.math.abs
 import kotlin.math.sqrt
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class RcXrMeshPackingTest {
-  @Test
-  fun aPrimitivePacksPositionAndNormalPerVertexWithBounds() {
+val RcXrMeshPackingTest by testSuite {
+  test("a primitive packs position and normal per vertex with bounds") {
     val cube =
       RcPrimitive3D.build(RcPrimitive3D.CUBE, 0f, 0, listOf(floatArrayOf(1f, 1f, 1f, 0f, 0f, 0f)))
     val packed = RcXrMeshPacking.pack(cube)
@@ -32,8 +31,7 @@ class RcXrMeshPackingTest {
     assertEquals(listOf(0.5f, 0.5f, 0.5f), packed.boundsMax.toList())
   }
 
-  @Test
-  fun aMeshWithoutNormalsGetsUnitVertexNormalsFacingOut() {
+  test("a mesh without normals gets unit vertex normals facing out") {
     // One triangle in the z = 0 plane, wound counter-clockwise seen from +z.
     val triangle =
       Rc3DMeshData(
@@ -51,8 +49,7 @@ class RcXrMeshPackingTest {
     }
   }
 
-  @Test
-  fun texturedMeshesCarryUvWithVFlippedForSceneCore() {
+  test("textured meshes carry uv with v flipped for scene core") {
     val uvFlag = 1 shl RcPrimitive3D.FLAG_UV_SHIFT
     val sphere =
       RcPrimitive3D.build(RcPrimitive3D.SPHERE, 8f, uvFlag, listOf(floatArrayOf(1f, 0f, 0f, 0f)))
@@ -65,8 +62,7 @@ class RcXrMeshPackingTest {
     }
   }
 
-  @Test
-  fun linearColourMatchesTheSrgbCurve() {
+  test("linear colour matches the srgb curve") {
     val rgba = RcXrMeshPacking.linearRgba(0x80FF8000.toInt())
     assertEquals(1f, rgba[0])
     assertTrue(abs(rgba[1] - 0.2158605f) < 1e-5f, "sRGB 0x80 is about 0.216 linear: ${rgba[1]}")
@@ -74,8 +70,7 @@ class RcXrMeshPackingTest {
     assertTrue(abs(rgba[3] - 128 / 255f) < 1e-6f)
   }
 
-  @Test
-  fun theSampleDocumentDecodesWithTheExtensionAndHasTwoMeshes() {
+  test("the sample document decodes with the extension and has two meshes") {
     val document = RcDocumentCodec.decode(RcXrSampleDocument.bytes(), Rc3DExtension.wireExtensions)
     val primitives = document.operations.filterIsInstance<RcMeshPrimitive3D>()
     assertEquals(

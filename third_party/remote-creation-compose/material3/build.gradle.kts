@@ -10,6 +10,7 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
     id("composeai.maven-publishing")
+    id("composeai.testballoon-conventions")
     alias(libs.plugins.compose.multiplatform)
     id("org.jetbrains.kotlin.plugin.compose")
 }

@@ -32,16 +32,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import ee.schimke.composeai.rcembedded.player.ExperimentalRemoteDocumentPlayer
 import ee.schimke.composeai.rcembedded.player.resources.RemoteImageSupport
 import kotlin.math.abs
-import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertTrue
 
 /**
  * A document captured against `RemoteDensity.Host` draws its text.
@@ -57,83 +57,105 @@ import org.robolectric.annotation.GraphicsMode
  * (`TitleCardHostProbeBareText`, 227x200dp at dpi 320), captured once with density folded in
  * (`fixed`) and once deferred to the player (`host`). Both must draw the same text.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "xhdpi")
-class RcHostDensityTextRenderTest {
+val RcHostDensityTextRenderTest by testSuite {
+    robolectricTestSuite<RcHostDensityTextRenderTestContent>(
+        "API 34",
+        testConfig =
+            TestConfig.robolectric {
+                sdk = 34
+                qualifiers = "xhdpi"
+            },
+    )
+}
 
-    @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcHostDensityTextRenderTestContent :
+    RobolectricTestSuiteContent({
+        testFixture {
+            object : JUnit4RulesContext() {
+                val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-    @Test
-    fun textWhoseFontSizeIsDeferredToTheHostDraws() {
-        val fixed = ink(render("BareTextFixedDensity-454x400.rc"))
-        val host = ink(render("BareTextHostDensity-454x400.rc"))
-        assertTrue("the fixed capture drew no text, so the comparison means nothing", fixed > 500)
-        // The same glyphs at the same size: equal to within antialiasing, nowhere near zero.
-        assertTrue(
-            "the host capture drew $host ink pixels against $fixed for the same text folded in; " +
-                "zero is a NaN-boxed font size read as a number",
-            abs(host - fixed) <= fixed / 10,
-        )
-    }
+                /**
+                 * The document on screen; the rule allows one `setContent`, so both captures share
+                 * it.
+                 */
+                val document = mutableStateOf<ByteArray?>(null)
 
-    private fun ink(bitmap: Bitmap): Int =
-        (0 until bitmap.width).sumOf { x ->
-            (0 until bitmap.height).count { y -> (bitmap.getPixel(x, y) ushr 24) > 8 }
-        }
+                fun render(fixture: String): Bitmap {
+                    val bytes =
+                        checkNotNull(
+                                object {}.javaClass.getResourceAsStream("/rc-fixtures/$fixture"),
+                            ) {
+                                "missing fixture /rc-fixtures/$fixture"
+                            }
+                            .use { it.readBytes() }
 
-    /** The document on screen; the rule allows one `setContent`, so both captures share it. */
-    private val document = mutableStateOf<ByteArray?>(null)
-
-    private fun render(fixture: String): Bitmap {
-        val bytes =
-            checkNotNull(javaClass.getResourceAsStream("/rc-fixtures/$fixture")) {
-                    "missing fixture /rc-fixtures/$fixture"
-                }
-                .use { it.readBytes() }
-
-        if (document.value == null) {
-            composeRule.setContent {
-                val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
-                CompositionLocalProvider(LocalDensity provides documentDensity) {
-                    Box(
-                        Modifier.size(
-                            with(documentDensity) { WIDTH.toDp() },
-                            with(documentDensity) { HEIGHT.toDp() },
-                        ),
-                    ) {
-                        RemoteImageSupport.enableEncodedImageReferences()
-                        document.value?.let { current ->
-                            // Keyed so nothing laid out for one document carries into the next.
-                            key(current) {
-                                ExperimentalRemoteDocumentPlayer(
-                                    document = RemoteDocument(current),
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                    if (document.value == null) {
+                        composeRule.setContent {
+                            val documentDensity = Density(DENSITY, LocalDensity.current.fontScale)
+                            CompositionLocalProvider(LocalDensity provides documentDensity) {
+                                Box(
+                                    Modifier.size(
+                                        with(documentDensity) { WIDTH.toDp() },
+                                        with(documentDensity) { HEIGHT.toDp() },
+                                    ),
+                                ) {
+                                    RemoteImageSupport.enableEncodedImageReferences()
+                                    document.value?.let { current ->
+                                        // Keyed so nothing laid out for one document carries into
+                                        // the next.
+                                        key(current) {
+                                            ExperimentalRemoteDocumentPlayer(
+                                                document = RemoteDocument(current),
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
+                    composeRule.runOnIdle { document.value = bytes }
+                    composeRule.waitForIdle()
+
+                    val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
+                    root.measure(
+                        MeasureSpec.makeMeasureSpec(WIDTH, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(HEIGHT, MeasureSpec.EXACTLY),
+                    )
+                    root.layout(0, 0, WIDTH, HEIGHT)
+                    return Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
+                        root.draw(Canvas(it))
+                    }
                 }
             }
-        }
-        composeRule.runOnIdle { document.value = bytes }
-        composeRule.waitForIdle()
+        } asContextForEach
+            {
+                test("text whose font size is deferred to the host draws") {
+                    val fixed = ink(render("BareTextFixedDensity-454x400.rc"))
+                    val host = ink(render("BareTextHostDensity-454x400.rc"))
+                    assertTrue(
+                        fixed > 500,
+                        "the fixed capture drew no text, so the comparison means nothing",
+                    )
+                    // The same glyphs at the same size: equal to within antialiasing, nowhere near
+                    // zero.
+                    assertTrue(
+                        abs(host - fixed) <= fixed / 10,
+                        "the host capture drew $host ink pixels against $fixed for the same text folded in; " +
+                            "zero is a NaN-boxed font size read as a number",
+                    )
+                }
+            }
+    })
 
-        val root = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-        root.measure(
-            MeasureSpec.makeMeasureSpec(WIDTH, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(HEIGHT, MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, WIDTH, HEIGHT)
-        return Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).also {
-            root.draw(Canvas(it))
-        }
-    }
+private const val DENSITY = 2f
 
-    private companion object {
-        const val DENSITY = 2f
-        /** Both fixtures are 227x200dp at density 2. */
-        const val WIDTH = 454
-        const val HEIGHT = 400
+/** Both fixtures are 227x200dp at density 2. */
+private const val WIDTH = 454
+
+private const val HEIGHT = 400
+
+private fun ink(bitmap: Bitmap): Int =
+    (0 until bitmap.width).sumOf { x ->
+        (0 until bitmap.height).count { y -> (bitmap.getPixel(x, y) ushr 24) > 8 }
     }
-}
