@@ -4,9 +4,10 @@ import Testing
 private let names = ["Rome", "Oslo"]
 
 extension RemoteForEach {
-  /// A client's own initializer in SwiftUI's spelling, which reverses the data.
+  /// A client's own initializer for the same call, which reverses the data. Swift ranks a
+  /// defaulted parameter lower, so only the attribute on RcCreation's keeps this one chosen.
   fileprivate init<Data: Sequence, ID: Hashable>(
-    _ data: Data, id _: KeyPath<Data.Element, ID>,
+    _ data: Data, id _: KeyPath<Data.Element, ID>, step _: Int = 1,
     @RemoteViewBuilder content: (Data.Element) -> Content
   ) {
     self.init(data.reversed(), content: content)
