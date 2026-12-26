@@ -20,7 +20,7 @@
     private static let documentSide: CGFloat = 100
     private static let otherSide: CGFloat = 60
     /// Any place but the corner, another one along each axis.
-    private static let offset: (x: Float, y: Float) = (13, 7)
+    private static let offset: (x: Float, y: Float) = (13, 7)  // lint-ok: any
 
     struct Scene: Sendable {
       var scale: Float
@@ -28,7 +28,7 @@
       var rotation: Float
       var origin: Float
       var translation: Float
-      var isHalfAsWideAsTheDocument: Bool
+      let isHalfAsWideAsTheDocument: Bool
     }
 
     /// Every combination: no size at all, mirrored, smaller, unchanged and larger; the turns that
@@ -69,7 +69,9 @@
     @Test(arguments: scenes)
     func aNewDocumentLeavesNothingOfTheOldLayer(_ scene: Scene) async throws {
       var withoutEffect = scene
-      (withoutEffect.scale, withoutEffect.rotation, withoutEffect.translation) = (1, 0, 0)
+      withoutEffect.scale = 1
+      withoutEffect.rotation = 0
+      withoutEffect.translation = 0
       let view = Self.componentView(of: try await Self.node(scene))
       Self.layOut(view, side: Self.documentSide)
 
