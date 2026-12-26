@@ -244,7 +244,7 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
       try session.click(componentID: clickable[0].componentID, timeSeconds: 0))
     #expect(events.contains(.action(id: 4)))
     // The prominent button is the tint on white text: the default tint is system blue.
-    #expect(try drawnColors(session).contains(0xFF00_7AFF))
+    #expect(try drawnColors(session).contains(0xFF00_88FF))
   }
 
   @Test func sectionSeparatesItsRows() throws {

@@ -15,8 +15,6 @@ private let rgbMask: UInt32 = 0x00FF_FFFF
 /// One level of each of red, green and blue.
 private let greyStep: UInt32 = 0x01_0101
 private let alphaShift: UInt32 = 24
-/// AndroidX `Utils.toARGB` rounds a channel to its byte by adding a half and truncating.
-private let byteRounding: Float = 0.5
 
 private let halfOpacity = 0.5
 private let lightSideOpacity = 0.8
@@ -34,8 +32,8 @@ private let blackRGB: UInt32 = 0x000000
 private let whiteRGB: UInt32 = 0xFFFFFF
 private let containerRGB: UInt32 = 0xFF0000
 /// The HIG's system blue and system red.
-private let higBlue = (light: UInt32(0x007AFF), dark: UInt32(0x0A84FF))  // lint-ok: HIG values
-private let higRed = (light: UInt32(0xFF3B30), dark: UInt32(0xFF453A))  // lint-ok: HIG values
+private let higBlue = (light: UInt32(0x0088FF), dark: UInt32(0x0091FF))  // lint-ok: HIG values
+private let higRed = (light: UInt32(0xFF383C), dark: UInt32(0xFF4245))  // lint-ok: HIG values
 
 /// What the host writes: opaque, 128/255 opaque, and 25/255, which 0.42 takes to a rounding edge.
 private let hostWrites: [UInt32] = [0xFF12_3456, 0x8065_4321, 0x1912_3456]
@@ -64,16 +62,10 @@ private struct Paint: Sendable {
 /// `RemoteColorValue`'s named colours and their words.
 private let namedColors: [(RemoteColorValue, UInt32)] = [
   (.black, 0xFF00_0000), (.white, 0xFFFF_FFFF), (.clear, 0),  // lint-ok: HIG words
-  (.gray, 0xFF8E_8E93), (.red, 0xFFFF_3B30), (.orange, 0xFFFF_9500),  // lint-ok: HIG words
+  (.gray, 0xFF8E_8E93), (.red, 0xFFFF_383C), (.orange, 0xFFFF_8D28),  // lint-ok: HIG words
   (.yellow, 0xFFFF_CC00),  // lint-ok: HIG words
-  (.green, 0xFF34_C759), (.blue, 0xFF00_7AFF), (.purple, 0xFFAF_52DE),  // lint-ok: HIG words
+  (.green, 0xFF34_C759), (.blue, 0xFF00_88FF), (.purple, 0xFFCB_30E0),  // lint-ok: HIG words
 ]
-
-private enum Appearance: CaseIterable, Sendable {
-  case light, dark
-
-  var theme: Int { self == .light ? NativeSwiftTheme.light : NativeSwiftTheme.dark }
-}
 
 private enum Foreground: CaseIterable, Sendable {
   case inherited, hex, halfOpaqueHex, systemRed
@@ -169,20 +161,16 @@ private enum Kind: Sendable {
   }
 }
 
-private enum Usage: CaseIterable, Sendable {
-  case foregroundStyle, background, view
-}
-
 private struct Cell: Sendable, CustomTestStringConvertible {
   let kind: Kind
   let chain: [Double]
-  let usage: Usage
+  let usage: ColorUsage
 
   var testDescription: String { "\(kind) \(chain) \(usage)" }
 
   static let all = Kind.all.flatMap { kind in
     opacityChains.flatMap { chain in
-      Usage.allCases.map { Cell(kind: kind, chain: chain, usage: $0) }
+      ColorUsage.allCases.map { Cell(kind: kind, chain: chain, usage: $0) }
     }
   }
 }
@@ -190,13 +178,13 @@ private struct Cell: Sendable, CustomTestStringConvertible {
 private struct VariableCell: Sendable, CustomTestStringConvertible {
   let defaultOpacity: Double
   let chain: [Double]
-  let usage: Usage
+  let usage: ColorUsage
 
   var testDescription: String { "variable(\(defaultOpacity)) \(chain) \(usage)" }
 
   static let all = [1, halfOpacity].flatMap { opacity in
     opacityChains.flatMap { chain in
-      Usage.allCases.map { VariableCell(defaultOpacity: opacity, chain: chain, usage: $0) }
+      ColorUsage.allCases.map { VariableCell(defaultOpacity: opacity, chain: chain, usage: $0) }
     }
   }
 }
@@ -230,66 +218,18 @@ private enum ValueKind: CaseIterable, Sendable {
     chain.reduce(color) { $0.opacity($1) }
   }
 
-  private func document(
-    _ color: RemoteColor, as usage: Usage, in container: RemoteColor?
-  ) -> RemoteDocument {
-    RemoteDocument(width: 100, height: 100) {
-      if let container {
-        RemoteVStack { subject(color, as: usage) }.foregroundStyle(container)
-      } else {
-        RemoteVStack { subject(color, as: usage) }
-      }
-    }
-  }
-
-  @RemoteViewBuilder private func subject(_ color: RemoteColor, as usage: Usage) -> some RemoteView
-  {
-    switch usage {
-    case .foregroundStyle: RemoteText("text").foregroundStyle(color)
-    case .background: RemoteText("text").background(color)
-    case .view: color.frame(width: 10, height: 10)
-    }
-  }
-
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
-  /// The one colour the subject is drawn in.
-  private func drawnColor(
-    _ session: NativeSwiftDocumentSession, as usage: Usage
-  ) throws -> UInt32 {
-    let nodes = try flatten(session.snapshot().root)
-    let colors =
-      usage == .foregroundStyle
-      ? nodes.compactMap(\.text?.colorARGB) : nodes.compactMap(\.backgroundARGB)
-    try #require(colors.count == 1)
-    return colors[0]
-  }
-
-  private func expectColor(
-    _ argb: UInt32, rgb: UInt32, opacity: Double, _ context: Comment
-  ) {
-    let alphaByte = UInt32(Float(opacity) * Float(maxChannel) + byteRounding)
-    #expect(argb >> alphaShift == alphaByte, context)
-    // A clear colour has no visible hue to compare.
-    if opacity > 0 {
-      #expect(argb & rgbMask == rgb, context)
-    }
-  }
-
   @Test(arguments: Cell.all)
   private func opacityMultiplies(cell: Cell) throws {
     let color = faded(cell.kind.color, by: cell.chain)
     let session = try NativeSwiftDocumentSession.open(
-      data: document(color, as: cell.usage, in: cell.kind.container).encodedData())
+      data: colorDocument(color, as: cell.usage, in: cell.kind.container).encodedData())
 
     for appearance in Appearance.allCases {
       session.setRequestedTheme(appearance.theme)
 
       let paint = cell.kind.paint(in: appearance)
       expectColor(
-        try drawnColor(session, as: cell.usage), rgb: paint.rgb,
+        try session.drawnColor(as: cell.usage), rgb: paint.rgb,
         opacity: cell.kind.drawnOpacity(in: appearance, fadedBy: cell.chain), "\(appearance)")
     }
   }
@@ -300,18 +240,18 @@ private enum ValueKind: CaseIterable, Sendable {
       "accent", default: RemoteColorValue.hex(variableRGB, opacity: cell.defaultOpacity))
     let color = faded(RemoteColor(accent), by: cell.chain)
     let session = try NativeSwiftDocumentSession.open(
-      data: document(color, as: cell.usage, in: nil).encodedData())
+      data: colorDocument(color, as: cell.usage).encodedData())
 
-    let defaultByte = UInt32(Float(cell.defaultOpacity) * Float(maxChannel) + byteRounding)
+    let defaultByte = channelByte(cell.defaultOpacity)
     expectColor(
-      try drawnColor(session, as: cell.usage), rgb: variableRGB,
+      try session.drawnColor(as: cell.usage), rgb: variableRGB,
       opacity: liveOpacity(alphaByte: defaultByte, by: cell.chain), "default")
 
     for written in hostWrites {
       #expect(session.setColor(written, for: accent.name))
 
       expectColor(
-        try drawnColor(session, as: cell.usage), rgb: written & rgbMask,
+        try session.drawnColor(as: cell.usage), rgb: written & rgbMask,
         opacity: liveOpacity(alphaByte: written >> alphaShift, by: cell.chain),
         "after writing \(String(written, radix: 16))")
     }

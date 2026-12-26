@@ -135,7 +135,8 @@ var targets: [Target] = [
   .testTarget(name: "RcWireOperationsTests", dependencies: ["RcWireOperations", "RcCreation"]),
   // Round trips: documents written by RcCreation, read back by the native document core.
   .testTarget(
-    name: "RcCreationTests", dependencies: ["RcCreation", "RcWireOperations", "RcNativePlayerCore"]),
+    name: "RcCreationTests",
+    dependencies: ["RcCreation", "RcCreationFoundation", "RcWireOperations", "RcNativePlayerCore"]),
   .target(
     name: "RcNativePlayerUIKit",
     dependencies: ["RcNativePlayerCore", "RcPlayerAppleFonts"],

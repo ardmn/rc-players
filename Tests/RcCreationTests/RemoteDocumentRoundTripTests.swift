@@ -616,8 +616,8 @@ import Testing
   @Test func namedColorsAreLightDarkPairs() throws {
     let themes = try operations(RemoteDocument(width: 10, height: 10) { RemoteColor.blue })
       .compactMap { if case .colorTheme(let theme) = $0 { theme } else { nil } }
-    #expect(themes.map(\.lightModeFallback) == [RemoteColorValue.hex(0x007AFF).argb])
-    #expect(themes.map(\.darkModeFallback) == [RemoteColorValue.hex(0x0A84FF).argb])
+    #expect(themes.map(\.lightModeFallback) == [RemoteColorValue.hex(0x0088FF).argb])
+    #expect(themes.map(\.darkModeFallback) == [RemoteColorValue.hex(0x0091FF).argb])
   }
 
   @Test func identicalValuesAreDeclaredOnce() throws {

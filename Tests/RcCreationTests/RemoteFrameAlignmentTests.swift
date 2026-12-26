@@ -70,6 +70,12 @@ import Testing
     #expect(throws: Never.self) { try forms.encode() }
   }
 
+  /// `.red` in light and in dark, big-endian ARGB, as recorded and as written now.
+  private static let redWordsSinceBase: [([UInt8], [UInt8])] = [
+    ([0xFF, 0xFF, 0x3B, 0x30], [0xFF, 0xFF, 0x38, 0x3C]),  // lint-ok: the colour words
+    ([0xFF, 0xFF, 0x45, 0x3A], [0xFF, 0xFF, 0x42, 0x45]),  // lint-ok: the colour words
+  ]
+
   @Test func aFrameWithoutAlignmentWritesTheSameBytesAsBase() throws {
     let unaligned = document {
       RemoteText("a").frame(width: 10)
@@ -84,7 +90,12 @@ import Testing
       RemoteColor.red.frame(width: 40, height: 20).frame(width: 60)
     }
 
-    let base = try #require(Data(base64Encoded: Self.bytesWithoutAlignment))
+    var base = try #require(Data(base64Encoded: Self.bytesWithoutAlignment))
+    // The recorded bytes keep the red of their day; only those two words differ now.
+    for (recorded, current) in Self.redWordsSinceBase {
+      let word = try #require(base.firstRange(of: recorded))
+      base.replaceSubrange(word, with: current)
+    }
     #expect(try unaligned.encodedData() == documentAddingProfileForColorTheme(to: base))
   }
 
