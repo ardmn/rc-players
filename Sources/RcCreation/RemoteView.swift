@@ -216,8 +216,8 @@ public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, Re
     contents = data.map(content)
   }
 
-  /// The same content for SwiftUI's `id:` spelling. Elements are not matched by id between updates.
-  // Disfavoured, with a `Void` no caller passes: a client's ordinary `init(_:id:content:)`, and
+  /// The same content for SwiftUI's `id:` spelling. The id is not used: a document is built once.
+  // Disfavoured, with a `Void` no caller passes: a client's own initializer of this shape, and
   // its protocol that requires one, keep their meaning.
   @_disfavoredOverload
   public init<Data: Sequence, ID: Hashable>(
