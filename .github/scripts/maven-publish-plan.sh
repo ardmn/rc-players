@@ -450,6 +450,15 @@ TEST_ONLY_LINE = re.compile(
     r"|(test(?!Fixtures)|[a-z]\w*Test)\w*(Implementation|CompileOnly|RuntimeOnly)\((?:[^()]|\([^()]*\))*\)"
     r"|import org\.gradle\.(api\.tasks\.testing\.Test|api\.artifacts\.VersionCatalogsExtension|kotlin\.dsl\.\w+))$")
 
+# `plugins { x }` on one line is the same script as `plugins {`, `x` and `}` on three, which is how
+# the formatter writes it once a second entry, such as a test framework's plugin, joins the block.
+ONE_LINE_BLOCK = re.compile(r"^(plugins|dependencies) \{ ([^{};]+) \}$")
+
+def open_block(line):
+    """`line` as the formatter would write it if its block held more than one entry."""
+    block = ONE_LINE_BLOCK.match(line)
+    return [f"{block[1]} {{", block[2], "}"] if block else [line]
+
 def multiline_raw_string(text):
     """Does `text` hold a raw string spanning lines, where a line starting `//` is not a comment?"""
     return any(line.count('"""') % 2 for line in text.splitlines())
@@ -460,7 +469,8 @@ def segments(text, path):
     No comments and no TEST_ONLY_LINE. When any region is in doubt, none is one: its lines count.
     """
     def code(lines):
-        return [l for l in code_lines("\n".join(lines)) if not TEST_ONLY_LINE.match(l)]
+        opened = (l for line in code_lines("\n".join(lines)) for l in open_block(line))
+        return [l for l in opened if not TEST_ONLY_LINE.match(l)]
 
     plain = code(text.splitlines())
     if multiline_raw_string(text):

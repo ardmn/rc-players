@@ -1,6 +1,8 @@
 plugins {
   `kotlin-dsl`
+  // test-only: begin
   id("de.infix.testBalloon") version libs.versions.testballoon.get()
+  // test-only: end
 }
 
 kotlin { jvmToolchain(17) }
