@@ -5334,6 +5334,24 @@ final object ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec { // ee.schi
     final fun scan(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireScanSink, kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...) // ee.schimke.composeai.rcplayer.protocol/RcDocumentCodec.scan|scan(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireScanSink;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
 }
 
+final object ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode { // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode|null[0]
+    final const val ESCAPE // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.ESCAPE|{}ESCAPE[0]
+        final fun <get-ESCAPE>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.ESCAPE.<get-ESCAPE>|<get-ESCAPE>(){}[0]
+    final const val MAX_LOCAL_ID // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_LOCAL_ID|{}MAX_LOCAL_ID[0]
+        final fun <get-MAX_LOCAL_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_LOCAL_ID.<get-MAX_LOCAL_ID>|<get-MAX_LOCAL_ID>(){}[0]
+    final const val MAX_VENDOR_ID // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_VENDOR_ID|{}MAX_VENDOR_ID[0]
+        final fun <get-MAX_VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MAX_VENDOR_ID.<get-MAX_VENDOR_ID>|<get-MAX_VENDOR_ID>(){}[0]
+    final const val MIN_VENDOR_ID // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MIN_VENDOR_ID|{}MIN_VENDOR_ID[0]
+        final fun <get-MIN_VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.MIN_VENDOR_ID.<get-MIN_VENDOR_ID>|<get-MIN_VENDOR_ID>(){}[0]
+    final const val PROFILE_OEM // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.PROFILE_OEM|{}PROFILE_OEM[0]
+        final fun <get-PROFILE_OEM>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.PROFILE_OEM.<get-PROFILE_OEM>|<get-PROFILE_OEM>(){}[0]
+
+    final fun isExtended(kotlin/Int): kotlin/Boolean // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.isExtended|isExtended(kotlin.Int){}[0]
+    final fun localId(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.localId|localId(kotlin.Int){}[0]
+    final fun of(kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.of|of(kotlin.Int;kotlin.Int){}[0]
+    final fun vendorId(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcExtendedOpcode.vendorId|vendorId(kotlin.Int){}[0]
+}
+
 final object ee.schimke.composeai.rcplayer.protocol/RcHostNames { // ee.schimke.composeai.rcplayer.protocol/RcHostNames|null[0]
     final const val NAMESPACE_SEPARATOR // ee.schimke.composeai.rcplayer.protocol/RcHostNames.NAMESPACE_SEPARATOR|{}NAMESPACE_SEPARATOR[0]
         final fun <get-NAMESPACE_SEPARATOR>(): kotlin/Char // ee.schimke.composeai.rcplayer.protocol/RcHostNames.NAMESPACE_SEPARATOR.<get-NAMESPACE_SEPARATOR>|<get-NAMESPACE_SEPARATOR>(){}[0]

@@ -245,6 +245,25 @@ include(":rc-player-edit-stream-js-dist")
 
 project(":rc-player-edit-stream-js-dist").projectDir = file("rc-player/edit-stream-js-dist")
 
+// Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
+// extension: the operations and the binder, a recorder over the creation library, a player, and a
+// sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.
+include(":rc-structured-data")
+
+project(":rc-structured-data").projectDir = file("rc-structured-data/core")
+
+include(":rc-structured-data-creation")
+
+project(":rc-structured-data-creation").projectDir = file("rc-structured-data/creation")
+
+include(":rc-structured-data-compose")
+
+project(":rc-structured-data-compose").projectDir = file("rc-structured-data/compose")
+
+include(":rc-structured-data-sample")
+
+project(":rc-structured-data-sample").projectDir = file("rc-structured-data/sample")
+
 include(":rc-widget-core")
 
 project(":rc-widget-core").projectDir = file("rc-widget/core")

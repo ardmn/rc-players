@@ -191,6 +191,8 @@ androidx-lifecycle = "2.11.1"
 kotlinx-datetime = "0.8.0"
 kotlinx-serialization = "1.13.0"
 okio = "3.18.2"
+# The typed JSON binding of the structured data sample (`rc-structured-data/sample`).
+moshi = "1.15.2"
 # JUnit 4: what the tests built on its rules (Compose's `createAndroidComposeRule`, AndroidX's own)
 # compile against. They run on JUnit 6's vintage engine.
 junit = "4.13.2"
@@ -319,6 +321,8 @@ kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-c
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
+kotlinx-serialization-protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "kotlinx-serialization" }
+moshi-kotlin = { module = "com.squareup.moshi:moshi-kotlin", version.ref = "moshi" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }

@@ -33,7 +33,7 @@ Two layers, both opt-in behind `@ExperimentalRcWireExtension`:
 
 | Layer | Type | What it does |
 | --- | --- | --- |
-| Protocol | `RcWireExtension`, `RcWireExtensions`, `RcExtensionOperation` | Codecs for opcodes the built-in table leaves free. Registering a built-in or duplicate opcode is an error, so a document never decodes differently depending on which extensions a host installed. |
+| Protocol | `RcWireExtension`, `RcWireExtensions`, `RcExtensionOperation` | Codecs for one-byte opcodes the built-in table leaves free, or for a vendor's own opcodes in AndroidX's OEM format (`RcExtendedOpcode`: `0xFF`, then 32 bits). Registering a built-in or duplicate opcode is an error, so a document never decodes differently depending on which extensions a host installed. |
 | Compose | `RcPlayerExtension`, `RcExtensionSession`, `LocalRcPlayerExtensions` | One session per played document that uses the extension. The draw loop hands each extension operation to it in document order, with the `DrawScope`, the player state and the current paint. |
 
 Values an extension reads through `RcPlayerState.resolve` are tracked like the player's own reads,

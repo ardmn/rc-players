@@ -581,6 +581,8 @@ jobs:
             :rc-creation-writer:jvmTest \
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
+            :rc-structured-data:jvmTest \
+            :rc-structured-data-sample:test \
             :rc-creation-bridge:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
@@ -673,6 +675,8 @@ jobs:
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
+            rc-structured-data/core:jvmTest \
+            rc-structured-data/sample:test \
             rc-player/wasm:jvmTest \
             rc-player/compat-tests:test \
             rc-player/metrics:test \
@@ -799,6 +803,8 @@ jobs:
             :rc-creation-bridge:checkKotlinAbi \
             :rc-player-embedded:checkKotlinAbi \
             :rc-player-embedded:compileKotlinWasmJs \
+            :rc-structured-data-creation:compileKotlinWasmJs \
+            :rc-structured-data-compose:compileKotlinWasmJs \
             :rc-widget-core:checkKotlinAbi \
             :rc-widget-creation:checkKotlinAbi \
             :rc-widget-creation-androidx:checkKotlinAbi \
