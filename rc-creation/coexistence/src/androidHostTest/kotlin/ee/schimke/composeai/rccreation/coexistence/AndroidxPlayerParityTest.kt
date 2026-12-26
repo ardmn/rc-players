@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rccreation.coexistence
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.remote.creation.profile.RcPlatformProfiles
@@ -30,15 +35,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextFromFloat
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
 import java.io.ByteArrayOutputStream
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * One content, written by rc-players' creation library and by AndroidX's, compared operation for
@@ -51,32 +52,13 @@ import org.robolectric.annotation.GraphicsMode
  * written in, and an expression of that size is evaluated with the canvas that holds it. The
  * creation library used to write every declaration ahead of the layout; these fail there.
  */
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35], qualifiers = "w600dp-h800dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class AndroidxPlayerParityTest {
-  private val context = RuntimeEnvironment.getApplication()
+val AndroidxPlayerParityTest by testSuite {
+robolectricTestSuite<AndroidxPlayerParityTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35; qualifiers = "w600dp-h800dp-mdpi" })
+}
 
-  private fun androidx(content: @Composable () -> Unit): ByteArray =
-    androidxDocument(context, RcPlatformProfiles.ANDROIDX, content)
+internal class AndroidxPlayerParityTestContent : RobolectricTestSuiteContent({
 
-  /** How many pixels of row 10 are drawn: the width of a bar drawn from the left edge. */
-  private fun Played.bar(): Int {
-    val image = frame()
-    return (0 until Width).count { image.getPixel(it, 10) != 0 }
-  }
-
-  /** Frames over half a second of the player's clock and of the wall clock, which eases follow. */
-  private fun Played.settle() {
-    repeat(30) {
-      SystemClock.sleep(16)
-      Thread.sleep(16)
-      frame()
-    }
-  }
-
-  @Test
-  fun aSliderIsWrittenAsAndroidxWritesIt() {
+test("a slider is written as androidx writes it") {
     val ours = rcDocument { RcContent.Slider() }
     assertEquals(
       wireText(androidx { AndroidxContent.Slider() }),
@@ -91,8 +73,7 @@ class AndroidxPlayerParityTest {
     assertTrue(text in 0 until canvas && canvas < touch, "$text $canvas $touch")
   }
 
-  @Test
-  fun aSliderSendsWhereItWasDraggedTo() {
+test("a slider sends where it was dragged to") {
     for ((writer, bytes) in
       listOf(
         "AndroidX" to androidx { AndroidxContent.Slider() },
@@ -106,8 +87,7 @@ class AndroidxPlayerParityTest {
     }
   }
 
-  @Test
-  fun anExpressionOfACanvasSizeIsInItsCanvas() {
+test("an expression of a canvas size is in its canvas") {
     val ours = rcDocument { RcContent.MeasuredCanvas() }
     assertEquals(wireText(androidx { AndroidxContent.MeasuredCanvas() }), wireText(ours))
     val operations = wireOperations(ours)
@@ -126,8 +106,7 @@ class AndroidxPlayerParityTest {
    * writes it. Android 16's platform player draws a canvas as nothing when it names the canvas
    * instead (`:rc-widget-launcher`'s `PlatformPlayerComponentValueTest`).
    */
-  @Test
-  fun aCanvasSizeInALevel7DocumentNamesTheCanvasContent() {
+test("a canvas size in a level7 document names the canvas content") {
     val theirs =
       androidxDocument(context, RcPlatformProfiles.WIDGETS_V7) { AndroidxContent.MeasuredCanvas() }
     val ours = rcDocument(RcRcPlatformProfiles.WIDGETS_V7) { RcContent.MeasuredCanvas() }
@@ -144,8 +123,7 @@ class AndroidxPlayerParityTest {
     }
   }
 
-  @Test
-  fun anAnimatedFloatOfAMeasuredSizeInAStateLayoutBranchIsInItsBranch() {
+test("an animated float of a measured size in a state layout branch is in its branch") {
     val ours = rcDocument { RcContent.MeasuredInStateLayout() }
     val theirs = androidx { AndroidxContent.MeasuredInStateLayout() }
     // All but the named index, which this library writes ahead of the root; see the next test.
@@ -172,8 +150,7 @@ class AndroidxPlayerParityTest {
    * `AccessibilitySemantics` only for a `role` (AndroidX 1.0.0-alpha23 followed every click with one
    * that said nothing).
    */
-  @Test
-  fun aClickableIsWrittenAsAndroidxWritesIt() {
+test("a clickable is written as androidx writes it") {
     val theirs = androidx { AndroidxContent.Clickable() }
     val ours = rcDocument { RcContent.Clickable() }
     assertEquals(wireText(theirs), wireText(ours))
@@ -187,8 +164,7 @@ class AndroidxPlayerParityTest {
    * again in the second, two variables of one name, so a host that set the name reached only one
    * bar; 1.0.0-alpha25 writes one again. This library declares it ahead of the root.
    */
-  @Test
-  fun aNamedValueReadByTwoCanvasesIsOneVariable() {
+test("a named value read by two canvases is one variable") {
     val theirs = androidx { AndroidxContent.NamedInTwoCanvases() }
     val ours = rcDocument { RcContent.NamedInTwoCanvases() }
     assertEquals(1, wireOperations(theirs).count { it is RcNamedVariable }, "AndroidX")
@@ -217,8 +193,7 @@ class AndroidxPlayerParityTest {
    * AndroidX's player draws it. (This library wrote `TYPE_PNG`, the type of a URL's or a file's
    * image, which AndroidX's decoder refuses inline.)
    */
-  @Test
-  fun anInlineBitmapDrawsInAndroidxsPlayer() {
+test("an inline bitmap draws in androidxs player") {
     val colour = android.graphics.Color.rgb(183, 28, 28)
     val image =
       Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }.asImageBitmap()
@@ -251,8 +226,7 @@ class AndroidxPlayerParityTest {
    * writes it, in the box that holds the state layout, the player drops it and the name is unknown.
    * This library writes it ahead of the root.
    */
-  @Test
-  fun aNamedStateFirstReadInALayoutCanBeSetByTheHost() {
+test("a named state first read in a layout can be set by the host") {
     val ours = rcDocument { RcContent.MeasuredInStateLayout() }
     val operations = wireOperations(ours)
     assertTrue(
@@ -283,8 +257,7 @@ class AndroidxPlayerParityTest {
    * the `ComponentValue` it reads; the host can then set it by name, which it cannot in AndroidX's
    * document (see [aNamedStateFirstReadInALayoutCanBeSetByTheHost]).
    */
-  @Test
-  fun aNamedFloatThatStartsAsItsComponentsWidthIsThatWidth() {
+test("a named float that starts as its components width is that width") {
     val theirs = androidx { AndroidxContent.NamedMeasuredWidth() }
     val ours = rcDocument { RcContent.NamedMeasuredWidth() }
     val operations = wireOperations(ours)
@@ -325,19 +298,7 @@ class AndroidxPlayerParityTest {
     assertTrue(played.drawn() != wide, "the host's value changed nothing")
   }
 
-  /** The rows of [Played]'s frame that have a pixel drawn, as ranges. */
-  private fun Played.drawnRows(): List<IntRange> {
-    val image = frame()
-    val rows = (0 until Height).filter { y -> (0 until Width).any { image.getPixel(it, y) != 0 } }
-    return rows.fold(mutableListOf<IntRange>()) { runs, y ->
-      if (runs.isNotEmpty() && runs.last().last == y - 1) runs[runs.lastIndex] = runs.last().first..y
-      else runs.add(y..y)
-      runs
-    }
-  }
-
-  @Test
-  fun aHiddenClippedChildTakesNoRoomAsAndroidxPlaysIt() {
+test("a hidden clipped child takes no room as androidx plays it") {
     for (clipped in listOf(false, true)) {
       val theirs = androidx { AndroidxContent.HiddenClipped(clipped, 0) }
       val ours = rcDocument { RcContent.HiddenClipped(clipped, 0) }
@@ -347,8 +308,7 @@ class AndroidxPlayerParityTest {
     }
   }
 
-  @Test
-  fun aCircleClipUnderVisibilityIsKeptAsAndroidxPlaysIt() {
+test("a circle clip under visibility is kept as androidx plays it") {
     for (where in 0..2) {
       val theirs = androidx { AndroidxContent.CircleClipUnderVisibility(where) }
       val ours = rcDocument { RcContent.CircleClipUnderVisibility(where) }
@@ -360,4 +320,45 @@ class AndroidxPlayerParityTest {
       assertEquals(0, played.getPixel(1, 1), "the corner is cut, where=$where")
     }
   }
-}
+})
+
+  private val context get() = RuntimeEnvironment.getApplication()
+
+
+  private fun androidx(content: @Composable () -> Unit): ByteArray =
+    androidxDocument(context, RcPlatformProfiles.ANDROIDX, content)
+
+
+
+  /** How many pixels of row 10 are drawn: the width of a bar drawn from the left edge. */
+  private fun Played.bar(): Int {
+    val image = frame()
+    return (0 until Width).count { image.getPixel(it, 10) != 0 }
+  }
+
+
+
+  /** Frames over half a second of the player's clock and of the wall clock, which eases follow. */
+  private fun Played.settle() {
+    repeat(30) {
+      SystemClock.sleep(16)
+      Thread.sleep(16)
+      frame()
+    }
+  }
+
+
+
+  /** The rows of [Played]'s frame that have a pixel drawn, as ranges. */
+  private fun Played.drawnRows(): List<IntRange> {
+    val image = frame()
+    val rows = (0 until Height).filter { y -> (0 until Width).any { image.getPixel(it, y) != 0 } }
+    return rows.fold(mutableListOf<IntRange>()) { runs, y ->
+      if (runs.isNotEmpty() && runs.last().last == y - 1) runs[runs.lastIndex] = runs.last().first..y
+      else runs.add(y..y)
+      runs
+    }
+  }
+
+
+

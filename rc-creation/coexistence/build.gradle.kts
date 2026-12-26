@@ -24,6 +24,7 @@ import java.util.zip.ZipFile
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
   id("org.jetbrains.kotlin.plugin.compose")
@@ -224,9 +225,8 @@ kotlin {
     }
     getByName("androidHostTest").dependencies {
       implementation(kotlin("test"))
-      implementation(libs.junit)
       implementation(libs.robolectric)
-      implementation(libs.robolectric.junit.platform)
+      implementation(libs.testballoon.integration.robolectric)
       implementation(libs.kotlinx.coroutines.core)
       implementation(libs.compose.runtime)
       implementation(libs.compose.remote.core)

@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.wear
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import androidx.compose.remote.creation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rcwidget.creation.androidx.RcBreakpointAxis
 import ee.schimke.composeai.rcwidget.creation.androidx.RcMinSizeGate
@@ -31,44 +36,26 @@ import ee.schimke.composeai.rcwidget.RcWearHost
 import ee.schimke.composeai.rcwidget.creation.androidx.RcWearBackground
 import ee.schimke.composeai.rcwidget.creation.androidx.RcWearEdge
 import ee.schimke.composeai.rcwidget.creation.androidx.RcWearGlow
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35])
-class RcWearWidgetTemplateTest {
-  private val context = RuntimeEnvironment.getApplication()
+val RcWearWidgetTemplateTest by testSuite {
+robolectricTestSuite<RcWearWidgetTemplateTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35 })
+}
 
-  private fun params(frame: RcWearFrame): WearWidgetParams =
-    WearWidgetParams(
-      WidgetInstanceId("widgets", 1),
-      frame.type.glanceType,
-      frame.widthDp,
-      frame.heightDp,
-      frame.horizontalPaddingDp,
-      frame.verticalPaddingDp,
-      frame.cornerRadiusDp,
-    )
+internal class RcWearWidgetTemplateTestContent : RobolectricTestSuiteContent({
 
-  private fun decode(bytes: ByteArray) = RcDocumentCodec.decode(bytes, RcWireLimits())
-
-  @Test
-  fun containerTypesAreGlanceWears() {
+test("container types are glance wears") {
     assertEquals(ContainerInfo.CONTAINER_TYPE_SMALL, RcWearContainerType.SMALL.glanceType)
     assertEquals(ContainerInfo.CONTAINER_TYPE_LARGE, RcWearContainerType.LARGE.glanceType)
     val frame = RcWearHost.Galaxy.large
     assertEquals(frame, params(frame).toRcWearFrame())
   }
 
-  @Test
-  fun oneLocalCaptureIsEveryHostsPlayableWidget() {
+test("one local capture is every hosts playable widget") {
     runBlocking {
     // A custom container: a glow and a two-colour edge, drawn to the host's own corner radius.
     val background =
@@ -98,8 +85,7 @@ class RcWearWidgetTemplateTest {
    * values it leaves are the watch's frame, which each host writes in, so nothing else is left for a
    * host (or a catalog reading the template) to take for data.
    */
-  @Test
-  fun aSizeBreakpointLeavesNoNamedValueButTheFrame() {
+test("a size breakpoint leaves no named value but the frame") {
     runBlocking {
       val template =
         RcWearWidgetTemplate.capture(context) {
@@ -123,8 +109,7 @@ class RcWearWidgetTemplateTest {
     }
   }
 
-  @Test
-  fun aHostFramedDocumentLeavesItsFrameToTheWatch() {
+test("a host framed document leaves its frame to the watch") {
     runBlocking {
     val document =
       RcHostFramedWearWidgetDocument(WearWidgetBrush.Companion) { RemoteText("Hi".rs) }
@@ -133,8 +118,7 @@ class RcWearWidgetTemplateTest {
     }
   }
 
-  @Test
-  fun tapsSendTheWidgetsPendingIntentAndKeepTheContentsOwn() {
+test("taps send the widgets pending intent and keep the contents own") {
     runBlocking {
       val template =
         RcWearWidgetTemplate.capture(context) {
@@ -170,8 +154,7 @@ class RcWearWidgetTemplateTest {
     }
   }
 
-  @Test
-  fun framesAreRememberedPerContainer() {
+test("frames are remembered per container") {
     val store = RcWearFrameStore(context)
     assertEquals(RcWearHost.Default.small, store.frameFor(RcWearContainerType.SMALL))
     store.remember(params(RcWearHost.Galaxy.large))
@@ -179,10 +162,30 @@ class RcWearWidgetTemplateTest {
     assertEquals(RcWearHost.Default.small, store.frameFor(RcWearContainerType.SMALL))
   }
 
-  @Test
-  fun aConfigurationRequestNamesItsWidget() {
+test("a configuration request names its widget") {
     val intent = Intent().putExtra(androidx.glance.wear.WearWidgetConfigExtras.EXTRA_CONFIG_WIDGET_ID, 5)
     assertEquals(5, RcWearWidgetConfiguration.requestOf(intent)?.instanceId)
     assertEquals(null, RcWearWidgetConfiguration.requestOf(Intent()))
   }
-}
+})
+
+  private val context get() = RuntimeEnvironment.getApplication()
+
+
+  private fun params(frame: RcWearFrame): WearWidgetParams =
+    WearWidgetParams(
+      WidgetInstanceId("widgets", 1),
+      frame.type.glanceType,
+      frame.widthDp,
+      frame.heightDp,
+      frame.horizontalPaddingDp,
+      frame.verticalPaddingDp,
+      frame.cornerRadiusDp,
+    )
+
+
+
+  private fun decode(bytes: ByteArray) = RcDocumentCodec.decode(bytes, RcWireLimits())
+
+
+

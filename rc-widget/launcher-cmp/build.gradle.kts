@@ -1,6 +1,7 @@
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
   id("composeai.maven-publishing")
@@ -34,9 +35,8 @@ kotlin {
     }
     getByName("androidHostTest").dependencies {
       implementation(kotlin("test"))
-      implementation(libs.junit)
       implementation(libs.robolectric)
-      implementation(libs.robolectric.junit.platform)
+      implementation(libs.testballoon.integration.robolectric)
     }
   }
 }

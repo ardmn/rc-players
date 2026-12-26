@@ -1,15 +1,15 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
 import kotlin.math.abs
 import kotlin.math.sqrt
 import org.junit.Assert.assertTrue
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A conic on Android: Skia's exact primitive from API 34, where `android.graphics.Path` exposes it,
@@ -19,22 +19,26 @@ import org.robolectric.annotation.GraphicsMode
  * about (20, 20), so how far its points stray from that circle is how far the path is from exact.
  * `PathMeasure.length` is no use here: it measures to its own coarse tolerance either way.
  */
-@ExtendWith(RobolectricExtension::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class RcAndroidConicTest {
-  @Test
-  @Config(sdk = [34])
-  fun api34DrawsTheExactConic() {
+val RcAndroidConicTest by testSuite {
+robolectricTestSuite<RcAndroidConicTestContent>("API 34", testConfig = TestConfig.robolectric { sdk = 34 })
+robolectricTestSuite<RcAndroidConicTestContent2>("API 33 (2)", testConfig = TestConfig.robolectric { sdk = 33 })
+}
+
+internal class RcAndroidConicTestContent : RobolectricTestSuiteContent({
+
+test("api34 draws the exact conic") {
     val error = radialError(quarterCircle())
     assertTrue("the conic is exact, strayed $error px", error < 1e-4f)
   }
+})
 
-  @Test
-  @Config(sdk = [33])
-  fun olderReleasesStayWithinTheQuadTolerance() {
+internal class RcAndroidConicTestContent2 : RobolectricTestSuiteContent({
+
+test("older releases stay within the quad tolerance") {
     val error = radialError(quarterCircle())
     assertTrue("the quads stay within the chop tolerance, strayed $error px", error < 0.25f)
   }
+})
 
   private fun quarterCircle(): android.graphics.Path =
     Path()
@@ -43,6 +47,8 @@ class RcAndroidConicTest {
         rcConicTo(0f, 20f, 0f, 0f, 20f, 0f, sqrt(0.5f))
       }
       .asAndroidPath()
+
+
 
   /** The furthest any point of [path] strays from the circle of radius 20 about (20, 20). */
   private fun radialError(path: android.graphics.Path): Float {
@@ -55,4 +61,5 @@ class RcAndroidConicTest {
     }
     return worst
   }
-}
+
+

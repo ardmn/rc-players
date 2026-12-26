@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -44,16 +49,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcwidget.RcWidgetDocuments
 import ee.schimke.composeai.rcwidget.creation.RcCaptureProfiles
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A document written for a newer, freer player (AndroidX's, at the current API level, with
@@ -62,12 +63,61 @@ import org.robolectric.annotation.GraphicsMode
  * and 37). Each version-dependent write in the creation writer (`docs/design/VERSION_QUIRKS.md`) is
  * in the content: a canvas that reads its measured size, a border, text and a canvas's paint.
  */
-@ExtendWith(RobolectricExtension::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36, 37], qualifiers = "mdpi")
-class PlatformPlayerAdaptedDocumentTest {
-  private val red = Color.rgb(0xE5, 0x39, 0x35)
-  private val blue = Color.rgb(0x1E, 0x58, 0xD8)
+val PlatformPlayerAdaptedDocumentTest by testSuite {
+robolectricTestSuite<PlatformPlayerAdaptedDocumentTestContent>("API 36", testConfig = TestConfig.robolectric { sdk = 36; qualifiers = "mdpi" })
+robolectricTestSuite<PlatformPlayerAdaptedDocumentTestContent>("API 37", testConfig = TestConfig.robolectric { sdk = 37; qualifiers = "mdpi" })
+robolectricTestSuite<PlatformPlayerAdaptedDocumentTestContent2>("API 37 (2)", testConfig = TestConfig.robolectric { sdk = 37; qualifiers = "mdpi" })
+}
+
+internal class PlatformPlayerAdaptedDocumentTestContent : RobolectricTestSuiteContent({
+
+test("a document adapted for the launcher draws as one written for it") {
+    val written = play(direct(), "direct")
+    val rewritten = play(adapted(), "adapted")
+    // The measured bar is drawn at all: half of the width, 20 high.
+    assertTrue(written.count { it == red } > WIDTH / 2 * 20 * 9 / 10, "direct: ${written.count { it == red }} red")
+    assertEquals(
+      written.count { it == red },
+      rewritten.count { it == red },
+      "red pixels on API ${Build.VERSION.SDK_INT}",
+    )
+    assertEquals(written.count { it == blue }, rewritten.count { it == blue }, "blue pixels")
+    assertTrue(written.contentEquals(rewritten), "the pixels differ on API ${Build.VERSION.SDK_INT}")
+  }
+})
+
+internal class PlatformPlayerAdaptedDocumentTestContent2 : RobolectricTestSuiteContent({
+
+  /**
+   * A launcher's view is resized and played again: every launcher capture profile turns paint
+   * measuring off (`RcCaptureProfiles`), and so does the adaptation, where the header can say it.
+   */
+test("a document adapted for the launcher turns paint measuring off as the capture profile does") {
+    fun paintMeasure(bytes: ByteArray) =
+      RcDocumentCodec.decode(bytes, RcWireLimits())
+        .header
+        .properties
+        .single { it.key == RcHeader.FEATURE_PAINT_MEASURE }
+        .value
+    assertEquals(RcHeaderValue.IntValue(0), paintMeasure(direct()))
+    assertEquals(RcHeaderValue.IntValue(0), paintMeasure(adapted()))
+  }
+})
+
+    private const val WIDTH = 300
+
+
+    private const val HEIGHT = 60
+
+
+    private const val MAIN_THREAD_TASKS = 50
+  
+
+  private val red by lazy { Color.rgb(0xE5, 0x39, 0x35) }
+
+
+  private val blue by lazy { Color.rgb(0x1E, 0x58, 0xD8) }
+
 
   @Composable
   private fun Content() {
@@ -118,6 +168,8 @@ class PlatformPlayerAdaptedDocumentTest {
     }
   }
 
+
+
   private fun capture(profile: ee.schimke.composeai.rccreation.common.Profile): ByteArray = runBlocking {
     captureCommonRemoteDocument(
       creationDisplayInfo = RemoteCreationDisplayInfo(WIDTH, HEIGHT, 160),
@@ -127,17 +179,23 @@ class PlatformPlayerAdaptedDocumentTest {
     }
   }
 
+
+
   private fun baked(bytes: ByteArray) =
     RcWidgetDocuments.bake(
       RcDocumentCodec.decode(bytes, RcWireLimits()),
       mapOf("show_bar" to RcHardcodedValue.BooleanValue(true)),
     )
 
+
+
   /** The document written directly for the launcher this API level has. */
   private fun direct(): ByteArray {
     val target = RcLauncherWidgets.widgetTargetFor()
     return RcDocumentCodec.encode(baked(capture(RcCaptureProfiles.forTarget(target))))
   }
+
+
 
   /** The document written for AndroidX's player, rewritten for the launcher this API level has. */
   private fun adapted(): ByteArray {
@@ -149,37 +207,7 @@ class PlatformPlayerAdaptedDocumentTest {
     return RcDocumentCodec.encode(adaptation.document)
   }
 
-  @Test
-  fun aDocumentAdaptedForTheLauncherDrawsAsOneWrittenForIt() {
-    val written = play(direct(), "direct")
-    val rewritten = play(adapted(), "adapted")
-    // The measured bar is drawn at all: half of the width, 20 high.
-    assertTrue(written.count { it == red } > WIDTH / 2 * 20 * 9 / 10, "direct: ${written.count { it == red }} red")
-    assertEquals(
-      written.count { it == red },
-      rewritten.count { it == red },
-      "red pixels on API ${Build.VERSION.SDK_INT}",
-    )
-    assertEquals(written.count { it == blue }, rewritten.count { it == blue }, "blue pixels")
-    assertTrue(written.contentEquals(rewritten), "the pixels differ on API ${Build.VERSION.SDK_INT}")
-  }
 
-  /**
-   * A launcher's view is resized and played again: every launcher capture profile turns paint
-   * measuring off (`RcCaptureProfiles`), and so does the adaptation, where the header can say it.
-   */
-  @Test
-  @Config(sdk = [37])
-  fun aDocumentAdaptedForTheLauncherTurnsPaintMeasuringOffAsTheCaptureProfileDoes() {
-    fun paintMeasure(bytes: ByteArray) =
-      RcDocumentCodec.decode(bytes, RcWireLimits())
-        .header
-        .properties
-        .single { it.key == RcHeader.FEATURE_PAINT_MEASURE }
-        .value
-    assertEquals(RcHeaderValue.IntValue(0), paintMeasure(direct()))
-    assertEquals(RcHeaderValue.IntValue(0), paintMeasure(adapted()))
-  }
 
   private fun play(document: ByteArray, name: String): IntArray {
     val views = RcLauncherWidgets.remoteViews(document)
@@ -207,9 +235,5 @@ class PlatformPlayerAdaptedDocumentTest {
     return IntArray(WIDTH * HEIGHT).also { image.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
   }
 
-  private companion object {
-    const val WIDTH = 300
-    const val HEIGHT = 60
-    const val MAIN_THREAD_TASKS = 50
-  }
-}
+
+

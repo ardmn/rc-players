@@ -10,6 +10,7 @@ plugins {
   id("composeai.android-conventions")
   id("com.android.application")
   id("org.jetbrains.kotlin.plugin.compose")
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -34,9 +35,8 @@ dependencies {
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.foundation.cmp)
   testImplementation(kotlin("test"))
-  testImplementation(libs.junit)
   testImplementation(libs.robolectric)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
 }
 
 apply(from = rootProject.file("gradle/robolectric-platforms.gradle.kts"))

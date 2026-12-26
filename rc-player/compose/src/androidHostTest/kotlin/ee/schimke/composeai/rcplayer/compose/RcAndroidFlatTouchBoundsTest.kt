@@ -1,5 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
@@ -35,12 +41,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A flattened clickable reports the same bounds to accessibility services as its own component
@@ -52,14 +52,40 @@ import org.robolectric.annotation.GraphicsMode
  * on a session card was reported as the strip below the name, 14 dp tall, instead of 48 dp around
  * it. (This document is drawn at its own pixels, so the name's touch target is clipped to the card.)
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w400dp-h800dp-xxhdpi")
-class RcAndroidFlatTouchBoundsTest {
-  @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+val RcAndroidFlatTouchBoundsTest by testSuite {
+robolectricTestSuite<RcAndroidFlatTouchBoundsTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35; qualifiers = "w400dp-h800dp-xxhdpi" })
+}
 
-  @Test
-  fun aFlattenedClickableTextReportsItsComponentsAccessibilityBounds() {
+internal class RcAndroidFlatTouchBoundsTestContent : RobolectricTestSuiteContent({
+testFixture { object : JUnit4RulesContext() {
+val rule = rule(createAndroidComposeRule<ComponentActivity>())
+
+  /** Each clickable node's accessibility bounds, by its first text. */
+  fun clickableBounds(): Map<String, Rect> {
+    val provider = composeView().accessibilityNodeProvider!!
+    return rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().associate { node ->
+      val bounds = Rect()
+      provider.createAccessibilityNodeInfo(node.id)!!.getBoundsInScreen(bounds)
+      (node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text ?: "") to bounds
+    }
+  }
+
+
+  fun composeView(): View =
+    generateSequence(listOf<View>(rule.activity.window.decorView)) { level ->
+        level
+          .flatMap { view ->
+            (view as? ViewGroup)?.let { group -> (0 until group.childCount).map(group::getChildAt) }
+              .orEmpty()
+          }
+          .takeIf { it.isNotEmpty() }
+      }
+      .flatten()
+      .first { it.javaClass.simpleName == "AndroidComposeView" }
+
+
+} } asContextForEach {
+test("a flattened clickable text reports its components accessibility bounds") {
     val prepared = RcPreparedDocument(card())
     val flatten = mutableStateOf(false)
     rule.setContent {
@@ -85,28 +111,38 @@ class RcAndroidFlatTouchBoundsTest {
     rule.waitForIdle()
     assertEquals(components, clickableBounds())
   }
+}
+})
 
-  /** Each clickable node's accessibility bounds, by its first text. */
-  private fun clickableBounds(): Map<String, Rect> {
-    val provider = composeView().accessibilityNodeProvider!!
-    return rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().associate { node ->
-      val bounds = Rect()
-      provider.createAccessibilityNodeInfo(node.id)!!.getBoundsInScreen(bounds)
-      (node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text ?: "") to bounds
-    }
-  }
+    private val END by lazy { RcNoArg(RcOpcodes.CONTAINER_END) }
 
-  private fun composeView(): View =
-    generateSequence(listOf<View>(rule.activity.window.decorView)) { level ->
-        level
-          .flatMap { view ->
-            (view as? ViewGroup)?.let { group -> (0 until group.childCount).map(group::getChildAt) }
-              .orEmpty()
-          }
-          .takeIf { it.isNotEmpty() }
-      }
-      .flatten()
-      .first { it.javaClass.simpleName == "AndroidComposeView" }
+
+    private const val COLUMN = 3
+
+
+    private const val BADGE = 10
+
+
+    private const val ROOM = 30
+
+
+    private const val NAME = 40
+
+
+    private const val TAG = 50
+
+
+    private const val BADGE_TEXT = 100
+
+
+    private const val ROOM_TEXT = 101
+
+
+    private const val NAME_TEXT = 102
+
+
+    private const val TAG_TEXT = 103
+  
 
   /**
    * A card's column: a badge the flat layout leaves composed (it has a z-index), then a room, a
@@ -152,16 +188,5 @@ class RcAndroidFlatTouchBoundsTest {
     )
   }
 
-  private companion object {
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
-    const val COLUMN = 3
-    const val BADGE = 10
-    const val ROOM = 30
-    const val NAME = 40
-    const val TAG = 50
-    const val BADGE_TEXT = 100
-    const val ROOM_TEXT = 101
-    const val NAME_TEXT = 102
-    const val TAG_TEXT = 103
-  }
-}
+
+

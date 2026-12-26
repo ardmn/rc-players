@@ -86,16 +86,22 @@ on every target it has:
 - A test has a minute unless its `testConfig` says otherwise, and runs in a `TestScope`: don't call
   `runTest` inside one (on Wasm its failure is lost).
 - Select one with a trailing wildcard: `--tests '*RcFooTest*'`.
+- A Robolectric test is a `robolectricTestSuite<RcFooTestContent>("API 35", testConfig =
+  TestConfig.robolectric { sdk = 35 })` inside the suite, with its tests in
+  `class RcFooTestContent : RobolectricTestSuiteContent({ … })`, in a module that adds
+  `libs.testballoon.integration.robolectric`. JUnit 4 rules go in a fixture:
+  `testFixture { object : JUnit4RulesContext() { val rule = rule(createAndroidComposeRule<…>()) } }`.
+  The application is new for each test, so read it inside one. Don't read a file-level value while
+  registering tests, which would set the file's suites up again inside Robolectric's sandbox: put it
+  in an `object`.
 
 ### JUnit 6 runs the rest
 
 `build-logic`'s `configureJUnit()` puts every test task on the JUnit Platform, where JUnit classes
-and suites run side by side. These stay JUnit: Robolectric tests, as
-`@ExtendWith(RobolectricExtension::class)` classes (TestBalloon does not support this Robolectric
-yet); the tests of vendored code; and the render harnesses that `scripts/` select by class and
-method name. A class that needs a JUnit 4 rule (Compose's `createAndroidComposeRule`, AndroidX's own
-tests) imports `org.junit.Test`, not `kotlin.test.Test`, and its module adds
-`libs.junit.vintage.engine`; with `kotlin.test.Test` the wrong engine picks it up.
+and suites run side by side. These stay JUnit: the tests of vendored code, and the render harnesses
+that `scripts/` select by class and method name. A JUnit class that needs a JUnit 4 rule imports
+`org.junit.Test`, not `kotlin.test.Test`, and its module has the vintage engine (the TestBalloon
+conventions add it); with `kotlin.test.Test` the wrong engine picks it up.
 
 ### Never hand-edit `Package.swift`'s `url` or `checksum`
 

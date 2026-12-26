@@ -2,12 +2,12 @@
 
 package ee.schimke.composeai.rccreation.coexistence
 
+import de.infix.testBalloon.framework.core.testSuite
 import androidx.compose.remote.core.RcPlatformServices
 import androidx.compose.remote.core.operations.utilities.AnimatedFloatExpression as AndroidxExpression
 import androidx.compose.remote.creation.RemoteComposeWriter
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
-import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
@@ -17,9 +17,9 @@ import kotlin.test.assertEquals
  * its tracing, so the bytes are compared as they are). The AndroidX writer is given no content
  * description: an empty one is written as a text and takes the first id.
  */
-class ParticleWriterParityTest {
-  @Test
-  fun impulseParticlesLoopAndComparisonsMatchAndroidx() {
+val ParticleWriterParityTest by testSuite {
+
+test("impulse particles loop and comparisons match androidx") {
     val androidxHeader = RemoteComposeWriter(100, 100, null, RcPlatformServices.None).encodeToByteArray().size
     val rcPlayersHeader = RemoteDocumentWriter(100, 100).encodeToByteArray().size
     val androidx = androidx().let { it.copyOfRange(androidxHeader, it.size) }
@@ -27,16 +27,18 @@ class ParticleWriterParityTest {
     assertEquals(androidx.toHex(), rcPlayers.toHex())
   }
 
-  private fun ByteArray.toHex(): String =
-    joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-
-  @Test
-  fun theExpressionOperatorsAreAndroidxs() {
+test("the expression operators are androidxs") {
     assertEquals(AndroidxExpression.CMD1.toRawBits(), AnimatedFloatExpression.CMD1.toRawBits())
     assertEquals(AndroidxExpression.CMD2.toRawBits(), AnimatedFloatExpression.CMD2.toRawBits())
     assertEquals(AndroidxExpression.VAR1.toRawBits(), AnimatedFloatExpression.VAR1.toRawBits())
     assertEquals(AndroidxExpression.RAND.toRawBits(), AnimatedFloatExpression.RAND.toRawBits())
   }
+}
+
+  private fun ByteArray.toHex(): String =
+    joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+
 
   private fun androidx(): ByteArray {
     val writer = RemoteComposeWriter(100, 100, null, RcPlatformServices.None)
@@ -89,6 +91,8 @@ class ParticleWriterParityTest {
     }
     return writer.encodeToByteArray()
   }
+
+
 
   private fun rcPlayers(): ByteArray {
     val writer = RemoteDocumentWriter(100, 100)
@@ -144,4 +148,5 @@ class ParticleWriterParityTest {
     }
     return writer.encodeToByteArray()
   }
-}
+
+

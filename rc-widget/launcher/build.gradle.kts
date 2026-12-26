@@ -1,6 +1,7 @@
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
   id("composeai.maven-publishing")
@@ -46,9 +47,8 @@ kotlin {
       implementation(project(":rc-widget-creation"))
       implementation(project(":rc-widget-launcher-cmp"))
       implementation(kotlin("test"))
-      implementation(libs.junit)
       implementation(libs.robolectric)
-      implementation(libs.robolectric.junit.platform)
+      implementation(libs.testballoon.integration.robolectric)
     }
   }
 }

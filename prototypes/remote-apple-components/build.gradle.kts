@@ -3,6 +3,7 @@ plugins {
   id("composeai.jvm-conventions")
   alias(libs.plugins.android.library)
   alias(libs.plugins.compose.compiler)
+  id("composeai.testballoon-conventions")
 }
 
 android {
@@ -16,6 +17,12 @@ android {
 
   // The alpha authoring surface marks several composables as library-group restricted even though
   // third-party component libraries are their intended extension point.
+  // TestBalloon's Robolectric integration is inline, and built for Java 17.
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+
   lint { disable += "RestrictedApi" }
 }
 
@@ -28,9 +35,8 @@ dependencies {
 
   testImplementation(project(":rc-player-protocol"))
   testImplementation(libs.compose.remote.creation)
-  testImplementation(libs.junit)
   testImplementation(libs.robolectric)
-  testImplementation(libs.robolectric.junit.platform)
+  testImplementation(libs.testballoon.integration.robolectric)
 }
 
 tasks.withType<Test>().configureEach {

@@ -3,6 +3,11 @@
 
 package ee.schimke.composeai.rcwidget.wear.live
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,9 +28,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -50,22 +52,27 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35])
-class RcLiveWearWidgetTest {
-  private val context: Context = RuntimeEnvironment.getApplication()
-  private val main = newSingleThreadContext("test-main")
-  private lateinit var storeDir: File
-  private lateinit var host: FakeHost
+val RcLiveWearWidgetTest by testSuite {
+robolectricTestSuite<RcLiveWearWidgetTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35 })
+}
 
-  private val params = paramsFor(7)
+internal class RcLiveWearWidgetTestContent : RobolectricTestSuiteContent({
+testFixture { object {
+  val context: Context = RuntimeEnvironment.getApplication()
 
-  private fun paramsFor(id: Int, small: Boolean = false) =
+  val main = newSingleThreadContext("test-main")
+
+  lateinit var storeDir: File
+
+  lateinit var host: FakeHost
+
+
+  val params = paramsFor(7)
+
+
+  fun paramsFor(id: Int, small: Boolean = false) =
     RcWearHost.Default.let { if (small) it.small else it.large }.let { frame ->
       WearWidgetParams(
         WidgetInstanceId("widgets", id),
@@ -78,8 +85,9 @@ class RcLiveWearWidgetTest {
       )
     }
 
+
   /** Delivers as Glance Wear's push does: by asking the widget for its data again. */
-  private inner class FakeHost : RcWearLiveHost {
+  inner class FakeHost : RcWearLiveHost {
     val delivered = CopyOnWriteArrayList<ByteArray>()
     lateinit var runtime: RcWearLiveRuntime
     /** The params the host asks with, as it would after a resize. */
@@ -101,24 +109,26 @@ class RcLiveWearWidgetTest {
     }
   }
 
-  private val runtimes = mutableListOf<RcWearLiveRuntime>()
 
-  private fun newRuntime(): RcWearLiveRuntime =
+  val runtimes = mutableListOf<RcWearLiveRuntime>()
+
+
+  fun newRuntime(): RcWearLiveRuntime =
     RcWearLiveRuntime(context, host, RcWearLiveStore(storeDir)).also {
       runtimes += it
       host.runtime = it
       RcWearLive.install(it)
     }
 
-  @BeforeTest
-  fun setUp() {
+
+fun setUp() {
     Dispatchers.setMain(main)
     storeDir = File(context.cacheDir, "rc-wear-live-test-${System.nanoTime()}")
     host = FakeHost()
   }
 
-  @AfterTest
-  fun tearDown() {
+
+fun tearDown() {
     // Sessions dispose on the test's main dispatcher: let them finish before it is reset.
     runBlocking { runtimes.forEach { it.close().join() } }
     RcWearLive.install(null)
@@ -127,22 +137,25 @@ class RcLiveWearWidgetTest {
     storeDir.deleteRecursively()
   }
 
-  private fun ByteArray.shows(text: String): Boolean =
+
+  fun ByteArray.shows(text: String): Boolean =
     String(this, Charsets.ISO_8859_1).contains(text)
 
-  private class TextWidget(
-    policy: RcLivePolicy,
-    private val text: @Composable () -> String,
-  ) : RcLiveWearWidget(policy) {
-    @Composable
-    @RemoteComposable
-    override fun Content(params: WearWidgetParams) {
-      RemoteText(text().rs)
-    }
+
+  /** A `DataStore`'s `data`: each subscription reads the file first, then follows changes. */
+  fun storeLike(backing: MutableStateFlow<String>) = flow {
+    delay(READ_MS)
+    emitAll(backing)
   }
 
-  @Test
-  fun theFirstFrameWaitsForAShortLoad() = runBlocking {
+
+  suspend fun awaitParked(runtime: RcWearLiveRuntime) =
+    withTimeout(5.seconds) { while (!runtime.isParked(params.instanceId)) delay(20) }
+
+
+}.apply { setUp() } } closeWith { tearDown() } asContextForEach {
+test("the first frame waits for a short load") {
+runBlocking {
     val runtime = newRuntime()
     val widget =
       TextWidget(RcLivePolicy(firstFrameBudget = 2.seconds)) {
@@ -155,9 +168,10 @@ class RcLiveWearWidgetTest {
     val raw = assertNotNull(runtime.answer(widget, params))
     assertTrue(raw.rcDocument.shows("loaded"))
   }
+}
 
-  @Test
-  fun aSlowLoadIsAnsweredAtOnceAndPushedWhenItLands() = runBlocking {
+test("a slow load is answered at once and pushed when it lands") {
+runBlocking {
     val runtime = newRuntime()
     val widget =
       TextWidget(RcLivePolicy(firstFrameBudget = 50.milliseconds, requestWindow = 5.seconds)) {
@@ -173,9 +187,10 @@ class RcLiveWearWidgetTest {
     assertEquals(1, host.delivered.size)
     assertTrue(host.delivered.single().shows("loaded"))
   }
+}
 
-  @Test
-  fun concurrentUpdatesCoalesceIntoOnePush() = runBlocking {
+test("concurrent updates coalesce into one push") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("a")
     val widget =
@@ -191,9 +206,10 @@ class RcLiveWearWidgetTest {
     assertTrue(host.delivered.single().shows("b"))
     assertTrue(outcomes.all { it[params.instanceId] in setOf(RcWearUpdateOutcome.PUSHED, RcWearUpdateOutcome.UNCHANGED) })
   }
+}
 
-  @Test
-  fun anUnchangedDocumentIsNotPushed() = runBlocking {
+test("an unchanged document is not pushed") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy()) { "same" }
     runtime.answer(widget, params)
@@ -201,9 +217,10 @@ class RcLiveWearWidgetTest {
     assertEquals(RcWearUpdateOutcome.UNCHANGED, outcome[params.instanceId])
     assertEquals(0, host.delivered.size)
   }
+}
 
-  @Test
-  fun aParkedSessionStopsCollecting() = runBlocking {
+test("a parked session stops collecting") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("a")
     val widget =
@@ -222,9 +239,10 @@ class RcLiveWearWidgetTest {
     assertTrue(host.delivered.last().shows("b"))
     assertTrue(!runtime.isWarm(params.instanceId), "parked again once the update is delivered")
   }
+}
 
-  @Test
-  fun aRestartedProcessAnswersFromTheSavedDocument() = runBlocking {
+test("a restarted process answers from the saved document") {
+runBlocking {
     val first = newRuntime()
     first.answer(TextWidget(RcLivePolicy()) { "saved" }, params)
     // A new process: a fresh runtime over the same files, and content that takes a while.
@@ -244,9 +262,10 @@ class RcLiveWearWidgetTest {
     withTimeout(5.seconds) { while (host.delivered.isEmpty()) delay(20) }
     assertTrue(host.delivered.last().shows("fresh"), "revalidated and pushed")
   }
+}
 
-  @Test
-  fun contentThatNeverGoesIdleIsStillRendered() = runBlocking {
+test("content that never goes idle is still rendered") {
+runBlocking {
     val runtime = newRuntime()
     var frames = 0
     val widget =
@@ -258,9 +277,10 @@ class RcLiveWearWidgetTest {
     assertTrue(raw.rcDocument.shows("spinning"))
     assertTrue(frames <= 10, "ran $frames frames")
   }
+}
 
-  @Test
-  fun aFollowerGetsTheDocumentThenChangesets() = runBlocking {
+test("a follower gets the document then changesets") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("one")
     val widget =
@@ -279,9 +299,10 @@ class RcLiveWearWidgetTest {
     assertTrue(received[1] is RcStreamMessage.Document)
     assertTrue(received[2] is RcStreamMessage.Changeset, "then ${received[2]}")
   }
+}
 
-  @Test
-  fun theDocumentPlaysAsAWearWidget() = runBlocking {
+test("the document plays as a wear widget") {
+runBlocking {
     // The live path ends in rc-widget-wear's own instantiate, so a live widget plays wherever a
     // template does.
     val runtime = newRuntime()
@@ -289,18 +310,10 @@ class RcLiveWearWidgetTest {
     val document = RcDocumentCodec.decode(raw.rcDocument, RcWireLimits())
     assertEquals(emptyList(), document.validateFor(RcTargetProfiles.WEAR_WIDGETS))
   }
+}
 
-  /** A `DataStore`'s `data`: each subscription reads the file first, then follows changes. */
-  private fun storeLike(backing: MutableStateFlow<String>) = flow {
-    delay(READ_MS)
-    emitAll(backing)
-  }
-
-  private suspend fun awaitParked(runtime: RcWearLiveRuntime) =
-    withTimeout(5.seconds) { while (!runtime.isParked(params.instanceId)) delay(20) }
-
-  @Test
-  fun aWakeWaitsForTheSubscriptionsFirstValue() = runBlocking {
+test("a wake waits for the subscriptions first value") {
+runBlocking {
     val runtime = newRuntime()
     val backing = MutableStateFlow("a")
     val widget =
@@ -317,9 +330,10 @@ class RcLiveWearWidgetTest {
     assertEquals(RcWearUpdateOutcome.PUSHED, outcome[params.instanceId])
     assertTrue(host.delivered.last().shows("b"))
   }
+}
 
-  @Test
-  fun onlyTheFirstValueAfterAWakeIsWaitedFor() = runBlocking {
+test("only the first value after a wake is waited for") {
+runBlocking {
     val runtime = newRuntime()
     val backing = MutableStateFlow("a")
     val ticking = flow {
@@ -351,9 +365,10 @@ class RcLiveWearWidgetTest {
     assertTrue(host.delivered.last().shows("b"), "the first value after the wake")
     assertTrue(tookMs < 1_000, "did not wait for later values: took $tookMs ms")
   }
+}
 
-  @Test
-  fun aHostRequestOnWakeAnswersAtOnceThenPushesTheFreshValue() = runBlocking {
+test("a host request on wake answers at once then pushes the fresh value") {
+runBlocking {
     val runtime = newRuntime()
     val backing = MutableStateFlow("a")
     val widget =
@@ -372,9 +387,10 @@ class RcLiveWearWidgetTest {
     withTimeout(5.seconds) { while (host.delivered.isEmpty()) delay(20) }
     assertTrue(host.delivered.last().shows("c"), "then the fresh value")
   }
+}
 
-  @Test
-  fun aPlainLifecycleCollectorIsPushedWhenItCatchesUpOnWake() = runBlocking {
+test("a plain lifecycle collector is pushed when it catches up on wake") {
+runBlocking {
     val runtime = newRuntime()
     val backing = MutableStateFlow("a")
     val widget =
@@ -393,18 +409,20 @@ class RcLiveWearWidgetTest {
     withTimeout(5.seconds) { while (host.delivered.isEmpty()) delay(20) }
     assertTrue(host.delivered.last().shows("c"))
   }
+}
 
-  @Test
-  fun aNewSessionIsNotEvictedToMakeRoomForItself(): Unit = runBlocking {
+test("a new session is not evicted to make room for itself") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy(maxSessions = 1, requestWindow = 5.seconds)) { "x" }
     val other = paramsFor(8)
     assertNotNull(runtime.answer(widget, params))
     assertNotNull(runtime.answer(widget, other))
   }
+}
 
-  @Test
-  fun aFollowerThatLeavesWhileLoadingDoesNotKeepTheSessionWarm() = runBlocking {
+test("a follower that leaves while loading does not keep the session warm") {
+runBlocking {
     val runtime = newRuntime()
     val backing = MutableStateFlow("a")
     val widget =
@@ -423,9 +441,10 @@ class RcLiveWearWidgetTest {
     assertTrue(first.single() is RcStreamMessage.Start)
     awaitParked(runtime)
   }
+}
 
-  @Test
-  fun aChangedDocumentWithAnEqualHashIsStillPushed() = runBlocking {
+test("a changed document with an equal hash is still pushed") {
+runBlocking {
     // "Aa" and "BB" have the same String/byte polynomial hash, so the templates' hashes collide.
     assertEquals("Aa".toByteArray().contentHashCode(), "BB".toByteArray().contentHashCode())
     val runtime = newRuntime()
@@ -441,14 +460,15 @@ class RcLiveWearWidgetTest {
     assertEquals(RcWearUpdateOutcome.PUSHED, outcome[params.instanceId])
     assertTrue(host.delivered.last().shows("BB"))
   }
+}
 
   /**
    * A change applied while the session is still warm from a host request is pushed by that
    * window's revalidation, which can run before the update's own pass starts. The update still
    * reports it pushed: the host got the change it made.
    */
-  @Test
-  fun aChangePushedByTheRequestWindowBeforeTheUpdatesPassCountsAsPushed() = runBlocking {
+test("a change pushed by the request window before the updates pass counts as pushed") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("one")
     val widget =
@@ -466,9 +486,10 @@ class RcLiveWearWidgetTest {
     assertEquals(RcWearUpdateOutcome.PUSHED, outcome[params.instanceId])
     assertTrue(host.delivered.last().shows("two"))
   }
+}
 
-  @Test
-  fun sessionsPastTheCapAreReclaimedOnceTheyPark() = runBlocking {
+test("sessions past the cap are reclaimed once they park") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy(maxSessions = 1, requestWindow = 200.milliseconds)) { "x" }
     runtime.answer(widget, params)
@@ -476,9 +497,10 @@ class RcLiveWearWidgetTest {
     assertEquals(2, runtime.retainedSessions(), "over the cap while both are warm")
     withTimeout(5.seconds) { while (runtime.retainedSessions() > 1) delay(20) }
   }
+}
 
-  @Test
-  fun aChangeInTheRequestWindowIsPushedWhileFollowed() = runBlocking {
+test("a change in the request window is pushed while followed") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("one")
     val widget =
@@ -494,9 +516,10 @@ class RcLiveWearWidgetTest {
     withTimeout(5.seconds) { while (host.delivered.none { it.shows("two") }) delay(20) }
     follower.cancel()
   }
+}
 
-  @Test
-  fun aChangeWhileAPushIsInFlightIsPushedAfterIt() = runBlocking {
+test("a change while a push is in flight is pushed after it") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("one")
     val widget =
@@ -514,9 +537,10 @@ class RcLiveWearWidgetTest {
     source.value = "two"
     withTimeout(5.seconds) { while (host.delivered.none { it.shows("three") }) delay(20) }
   }
+}
 
-  @Test
-  fun removingTheLastWarmWidgetReleasesTheWriteObserver() = runBlocking {
+test("removing the last warm widget releases the write observer") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy(requestWindow = 5.seconds)) { "x" }
     runtime.answer(widget, params)
@@ -524,9 +548,10 @@ class RcLiveWearWidgetTest {
     runtime.forget(params.instanceId)
     assertTrue(!runtime.observesWrites())
   }
+}
 
-  @Test
-  fun overlappingRequestsWithOtherParamsDoNotDisposeASessionMidStart() = runBlocking {
+test("overlapping requests with other params do not dispose a session mid start") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy()) { "x" }
     // A resize: the same instance asked for at two sizes at once.
@@ -536,9 +561,10 @@ class RcLiveWearWidgetTest {
         .awaitAll()
     answers.forEach { assertNotNull(it) }
   }
+}
 
-  @Test
-  fun overlappingRequestsForOtherInstancesAtTheCapAllGetAnswers() = runBlocking {
+test("overlapping requests for other instances at the cap all get answers") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy(maxSessions = 1)) { "x" }
     val answers =
@@ -547,9 +573,10 @@ class RcLiveWearWidgetTest {
         .awaitAll()
     answers.forEach { assertNotNull(it) }
   }
+}
 
-  @Test
-  fun contentThatTurnsUnplayableWhileHeldBackIsNotPushed() = runBlocking {
+test("content that turns unplayable while held back is not pushed") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("one")
     val widget =
@@ -571,9 +598,10 @@ class RcLiveWearWidgetTest {
     assertEquals(RcWearUpdateOutcome.UNPLAYABLE, held.await()[params.instanceId])
     assertEquals(pushes, host.delivered.size, "the host keeps the document it has")
   }
+}
 
-  @Test
-  fun aRequestCancelledWhileItsSessionStartsLeavesNothingHalfBuilt() = runBlocking {
+test("a request cancelled while its session starts leaves nothing half built") {
+runBlocking {
     val runtime = newRuntime()
     val widget = TextWidget(RcLivePolicy()) { "started" }
     // Hold the main thread, so the session's start suspends on its lifecycle hop, and cancel the
@@ -592,9 +620,10 @@ class RcLiveWearWidgetTest {
     request.join()
     assertTrue(assertNotNull(runtime.answer(widget, params)).rcDocument.shows("started"))
   }
+}
 
-  @Test
-  fun aResizeCancelledWhileTheOldSessionIsDisposedStillDisposesIt(): Unit = runBlocking {
+test("a resize cancelled while the old session is disposed still disposes it") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("a")
     val widget =
@@ -622,9 +651,10 @@ class RcLiveWearWidgetTest {
     // The old composition is gone, and with it its collector.
     withTimeout(5.seconds) { source.subscriptionCount.first { it == 0 } }
   }
+}
 
-  @Test
-  fun anUpdateOverlappingAResizeIsNotFailed(): Unit = runBlocking {
+test("an update overlapping a resize is not failed") {
+runBlocking {
     val runtime = newRuntime()
     val backing = MutableStateFlow("a")
     val widget =
@@ -662,9 +692,10 @@ class RcLiveWearWidgetTest {
     // rather than starting another at the old size.
     assertEquals(2, runtime.sessionsStarted)
   }
+}
 
-  @Test
-  fun removingAWidgetWhileItsSessionStartsLeavesNothingBehind(): Unit = runBlocking {
+test("removing a widget while its session starts leaves nothing behind") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("a")
     val widget =
@@ -691,9 +722,10 @@ class RcLiveWearWidgetTest {
     withTimeout(5.seconds) { source.subscriptionCount.first { it == 0 } }
     assertTrue(storeDir.walk().none { it.isFile }, "saved files: ${storeDir.walk().toList()}")
   }
+}
 
-  @Test
-  fun aRequestCancelledWhileWakingStillParks(): Unit = runBlocking {
+test("a request cancelled while waking still parks") {
+runBlocking {
     val runtime = newRuntime()
     val source = MutableStateFlow("a")
     val widget =
@@ -719,11 +751,28 @@ class RcLiveWearWidgetTest {
     awaitParked(runtime)
     withTimeout(5.seconds) { source.subscriptionCount.first { it == 0 } }
   }
-
-  private companion object {
-    /** How long a store-like flow's read takes: long enough that "without waiting" is clear on CI. */
-    const val READ_MS = 1_000L
-
-    val UNPLAYABLE_TEXT = "x".repeat(2_000_000)
-  }
 }
+}
+})
+
+  private class TextWidget(
+    policy: RcLivePolicy,
+    private val text: @Composable () -> String,
+  ) : RcLiveWearWidget(policy) {
+    @Composable
+    @RemoteComposable
+    override fun Content(params: WearWidgetParams) {
+      RemoteText(text().rs)
+    }
+  }
+
+
+
+    /** How long a store-like flow's read takes: long enough that "without waiting" is clear on CI. */
+    private const val READ_MS = 1_000L
+
+
+
+    private val UNPLAYABLE_TEXT = "x".repeat(2_000_000)
+  
+

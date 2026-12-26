@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -34,16 +39,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcwidget.RcWidgetDocuments
 import ee.schimke.composeai.rcwidget.creation.RcCaptureProfiles
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Fields a widget takes from its data that the platform's player reads only as literals: a
@@ -51,17 +52,16 @@ import org.robolectric.annotation.GraphicsMode
  * writes each as its value, bound by the host or left at its default. API 36 has no fraction: its
  * player fills the whole parent even for a literal one, which `adaptTo` reports as a notice.
  */
-@ExtendWith(RobolectricExtension::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36, 37], qualifiers = "mdpi")
-class PlatformPlayerDataFieldsTest {
-  private val red = Color.rgb(0xE5, 0x39, 0x35)
-  private val blue = Color.rgb(0x1E, 0x58, 0xD8)
-  private val redPaint = RemoteColor(androidx.compose.ui.graphics.Color(red))
+val PlatformPlayerDataFieldsTest by testSuite {
+robolectricTestSuite<PlatformPlayerDataFieldsTestContent>("API 37", testConfig = TestConfig.robolectric { sdk = 37; qualifiers = "mdpi" })
+robolectricTestSuite<PlatformPlayerDataFieldsTestContent2>("API 36 (2)", testConfig = TestConfig.robolectric { sdk = 36; qualifiers = "mdpi" })
+robolectricTestSuite<PlatformPlayerDataFieldsTestContent3>("API 36 (3)", testConfig = TestConfig.robolectric { sdk = 36; qualifiers = "mdpi" })
+robolectricTestSuite<PlatformPlayerDataFieldsTestContent3>("API 37 (3)", testConfig = TestConfig.robolectric { sdk = 37; qualifiers = "mdpi" })
+}
 
-  @Test
-  @Config(sdk = [37])
-  fun aBarIsAsWideAsItsData() {
+internal class PlatformPlayerDataFieldsTestContent : RobolectricTestSuiteContent({
+
+test("a bar is as wide as its data") {
     val content: @Composable () -> Unit = {
       val share = RemoteFloat.createNamedRemoteFloat("share", 0.25f)
       RemoteColumn(RemoteModifier.fillMaxSize()) {
@@ -77,9 +77,7 @@ class PlatformPlayerDataFieldsTest {
     assertEquals(0, bar(0f))
   }
 
-  @Test
-  @Config(sdk = [37])
-  fun aColumnIsAsTallAsItsData() {
+test("a column is as tall as its data") {
     val pixels =
       play(
         {
@@ -93,10 +91,11 @@ class PlatformPlayerDataFieldsTest {
       )
     assertEquals(HEIGHT / 2 * 10, pixels.count { it == red })
   }
+})
 
-  @Test
-  @Config(sdk = [36])
-  fun androidSixteenFillsTheParentWhateverTheFraction() {
+internal class PlatformPlayerDataFieldsTestContent2 : RobolectricTestSuiteContent({
+
+test("android sixteen fills the parent whatever the fraction") {
     val pixels =
       play(
         {
@@ -109,9 +108,11 @@ class PlatformPlayerDataFieldsTest {
       )
     assertEquals(WIDTH * 10, pixels.count { it == red })
   }
+})
 
-  @Test
-  fun textIsDrawnInItsNamedColour() {
+internal class PlatformPlayerDataFieldsTestContent3 : RobolectricTestSuiteContent({
+
+test("text is drawn in its named colour") {
     val content: @Composable () -> Unit = {
       val accent = RemoteColor.createNamedRemoteColor("accent", red)
       RemoteColumn(RemoteModifier.fillMaxSize()) {
@@ -123,6 +124,25 @@ class PlatformPlayerDataFieldsTest {
     assertTrue(unbound.count { it == red } > 100, "the default: ${unbound.count { it == red }}")
     assertEquals(unbound.count { it == red }, bound.count { it == blue })
   }
+})
+
+    private const val WIDTH = 200
+
+
+    private const val HEIGHT = 60
+
+
+    private const val MAIN_THREAD_TASKS = 50
+  
+
+  private val red by lazy { Color.rgb(0xE5, 0x39, 0x35) }
+
+
+  private val blue by lazy { Color.rgb(0x1E, 0x58, 0xD8) }
+
+
+  private val redPaint by lazy { RemoteColor(androidx.compose.ui.graphics.Color(red)) }
+
 
   private fun play(
     content: @Composable () -> Unit,
@@ -167,9 +187,5 @@ class PlatformPlayerDataFieldsTest {
     return IntArray(WIDTH * HEIGHT).also { image.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
   }
 
-  private companion object {
-    const val WIDTH = 200
-    const val HEIGHT = 60
-    const val MAIN_THREAD_TASKS = 50
-  }
-}
+
+

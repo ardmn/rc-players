@@ -1,5 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -38,12 +44,6 @@ import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Every text the flat layout draws reaches accessibility services, as it does on the per-component
@@ -51,14 +51,41 @@ import org.robolectric.annotation.GraphicsMode
  * card whose clickable held its title, time and room on one node was read, and found by UI
  * automation, as its title alone; one whose texts were the container's run said only the first.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "w400dp-h800dp-xxhdpi")
-class RcAndroidFlatTextSemanticsTest {
-  @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+val RcAndroidFlatTextSemanticsTest by testSuite {
+robolectricTestSuite<RcAndroidFlatTextSemanticsTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35; qualifiers = "w400dp-h800dp-xxhdpi" })
+}
 
-  @Test
-  fun aFlattenedCardsTextsAreEachAnAccessibilityNode() {
+internal class RcAndroidFlatTextSemanticsTestContent : RobolectricTestSuiteContent({
+testFixture { object : JUnit4RulesContext() {
+val rule = rule(createAndroidComposeRule<ComponentActivity>())
+
+  /** The text of every accessibility node that is visible to the user, as Android reports it. */
+  fun accessibilityTexts(): List<String> {
+    val provider = composeView().accessibilityNodeProvider!!
+    return rule
+      .onAllNodes(isRoot().not().or(isRoot()), useUnmergedTree = true)
+      .fetchSemanticsNodes()
+      .mapNotNull { node ->
+        provider.createAccessibilityNodeInfo(node.id)?.takeIf { it.isVisibleToUser }?.text?.toString()
+      }
+  }
+
+
+  fun composeView(): View =
+    generateSequence(listOf<View>(rule.activity.window.decorView)) { level ->
+        level
+          .flatMap { view ->
+            (view as? ViewGroup)?.let { group -> (0 until group.childCount).map(group::getChildAt) }
+              .orEmpty()
+          }
+          .takeIf { it.isNotEmpty() }
+      }
+      .flatten()
+      .first { it.javaClass.simpleName == "AndroidComposeView" }
+
+
+} } asContextForEach {
+test("a flattened cards texts are each an accessibility node") {
     val flatten = mutableStateOf(false)
     rule.setContent {
       CompositionLocalProvider(
@@ -90,29 +117,23 @@ class RcAndroidFlatTextSemanticsTest {
       card.config.getOrNull(SemanticsProperties.Text)!!.map { it.text },
     )
   }
+}
+})
 
-  /** The text of every accessibility node that is visible to the user, as Android reports it. */
-  private fun accessibilityTexts(): List<String> {
-    val provider = composeView().accessibilityNodeProvider!!
-    return rule
-      .onAllNodes(isRoot().not().or(isRoot()), useUnmergedTree = true)
-      .fetchSemanticsNodes()
-      .mapNotNull { node ->
-        provider.createAccessibilityNodeInfo(node.id)?.takeIf { it.isVisibleToUser }?.text?.toString()
-      }
-  }
+    private val END by lazy { RcNoArg(RcOpcodes.CONTAINER_END) }
 
-  private fun composeView(): View =
-    generateSequence(listOf<View>(rule.activity.window.decorView)) { level ->
-        level
-          .flatMap { view ->
-            (view as? ViewGroup)?.let { group -> (0 until group.childCount).map(group::getChildAt) }
-              .orEmpty()
-          }
-          .takeIf { it.isNotEmpty() }
-      }
-      .flatten()
-      .first { it.javaClass.simpleName == "AndroidComposeView" }
+
+    private const val TITLE = "Building AI Agents in Kotlin with Koog. Part 1."
+
+
+    private const val TIME = "10:30"
+
+
+    private const val ROOM = "Hall A"
+
+
+    private val TEXTS by lazy { listOf(TITLE, TIME, ROOM, "Ada Lovelace", "Grace Hopper", "Bookmark") }
+
 
   /**
    * A session card: a clickable column holding a title, a row of a time and a room, two clickable
@@ -165,11 +186,5 @@ class RcAndroidFlatTextSemanticsTest {
     )
   }
 
-  private companion object {
-    val END = RcNoArg(RcOpcodes.CONTAINER_END)
-    const val TITLE = "Building AI Agents in Kotlin with Koog. Part 1."
-    const val TIME = "10:30"
-    const val ROOM = "Hall A"
-    val TEXTS = listOf(TITLE, TIME, ROOM, "Ada Lovelace", "Grace Hopper", "Bookmark")
-  }
-}
+
+

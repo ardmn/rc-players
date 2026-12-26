@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.content.Intent
 import androidx.compose.remote.core.CoreDocument
 import androidx.compose.remote.core.RemoteComposeBuffer
@@ -22,33 +27,30 @@ import ee.schimke.composeai.rcwidget.RcWidgetActionMetadata
 import ee.schimke.composeai.rcwidget.RcWidgetCaptureSize
 import ee.schimke.composeai.rcwidget.RcWidgetTargets
 import java.io.ByteArrayInputStream
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
-import org.robolectric.annotation.Config
 
 /**
  * `rc-widget-launcher-core` on its own: no creation API on its classpath, so everything here is
  * what either capture entry point gets.
  */
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35])
-class RcPlatformWidgetsTest {
-  @Test
-  fun eachLauncherHasItsPlayerAndTarget() {
+val RcPlatformWidgetsTest by testSuite {
+robolectricTestSuite<RcPlatformWidgetsTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35 })
+}
+
+internal class RcPlatformWidgetsTestContent : RobolectricTestSuiteContent({
+
+test("each launcher has its player and target") {
     assertEquals(RcTargetProfiles.WIDGETS_V6, RcPlatformWidgets.targetFor(36))
     assertEquals(RcTargetProfiles.WIDGETS_V7, RcPlatformWidgets.targetFor(37))
     assertSame(RcWidgetTargets.LauncherAndroid16, RcPlatformWidgets.widgetTargetFor(36))
     assertSame(RcWidgetTargets.Launcher, RcPlatformWidgets.widgetTargetFor(37))
   }
 
-  @Test
-  fun aTapIntentCarriesItsWidgetActionAndMetadata() {
+test("a tap intent carries its widget action and metadata") {
     val intent =
       Intent()
         .putExtra(RcPlatformWidgets.EXTRA_WIDGET_ID, 7)
@@ -65,15 +67,13 @@ class RcPlatformWidgetsTest {
     assertNull(RcPlatformWidgets.tapOf(Intent()))
   }
 
-  @Test
-  fun aDocumentTheTargetCannotReadComesBackAsItWas() {
+test("a document the target cannot read comes back as it was") {
     val notADocument = byteArrayOf(1, 2, 3)
     assertSame(notADocument, RcPlatformWidgets.forDisplay(notADocument, density = 2f))
     assertSame(notADocument, prepareForViewPlayer(notADocument, density = 2f))
   }
 
-  @Test
-  fun prepareForViewPlayerBakesHostDensityLayoutSpacing() {
+test("prepare for view player bakes host density layout spacing") {
     val multiply = RcFloatWord(AnimatedFloatExpression.MUL.toRawBits())
     val hostDensityDoc =
       RcDocumentCodec.encode(
@@ -120,10 +120,10 @@ class RcPlatformWidgetsTest {
     assertNotNull(core)
   }
 
-  @Test
-  fun slotsAndCells() {
+test("slots and cells") {
     assertEquals(RcWidgetCaptureSize(144, 168), RcWidgetSizing.cells(2, 2))
     assertEquals(RcWidgetCaptureSize(72, 84), RcWidgetSizing.slotOf(android.os.Bundle()))
     assertEquals(450, RcWidgetSizing.dpToPx(300, 240))
   }
-}
+})
+

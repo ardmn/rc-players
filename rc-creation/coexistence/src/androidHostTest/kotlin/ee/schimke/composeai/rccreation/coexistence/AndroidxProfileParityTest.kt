@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rccreation.coexistence
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import androidx.collection.intSetOf
 import androidx.compose.remote.core.Operations
 import androidx.compose.remote.core.RcProfiles
@@ -24,50 +29,23 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcHeader as RcProtocolHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * rc-players' capture `Profile` against AndroidX's: the same content captured under the same
  * profile by both libraries has the same header and the same operations, takes the same fallbacks,
  * is refused the same operations, and plays in AndroidX's View player.
  */
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35], qualifiers = "w600dp-h800dp-mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class AndroidxProfileParityTest {
-  private val context = RuntimeEnvironment.getApplication()
+val AndroidxProfileParityTest by testSuite {
+robolectricTestSuite<AndroidxProfileParityTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35; qualifiers = "w600dp-h800dp-mdpi" })
+}
 
-  /** How many pixels a frame draws. */
-  private fun drawn(bytes: ByteArray): Int {
-    val image = Played(context, bytes).frame()
-    var count = 0
-    for (y in 0 until Height) for (x in 0 until Width) if (image.getPixel(x, y) != 0) count++
-    return count
-  }
+internal class AndroidxProfileParityTestContent : RobolectricTestSuiteContent({
 
-  /**
-   * The header, byte for byte, and the operations, field for field. The header leaves out the
-   * measure version this library declares and AndroidX's alpha does not
-   * ([headerBytesWithoutMeasureVersion]). Until 1.0.0-alpha24 this left
-   * out two things in which this library followed androidx-main and the AndroidX release did not:
-   * a text that names no alignment (`Start` here, `Left` in alpha23) and a paint's `wght` axis
-   * under a profile without `CoreText`.
-   */
-  private fun assertSameDocument(theirs: ByteArray, ours: ByteArray) {
-    assertEquals(headerBytes(theirs), headerBytesWithoutMeasureVersion(ours), "the header")
-    assertEquals(wireText(theirs), wireText(ours))
-  }
-
-  @Test
-  fun theDefaultProfileIsAndroidx() {
+test("the default profile is androidx") {
     val theirs = androidxDocument(context, RcPlatformProfiles.ANDROIDX) { AndroidxContent.Labelled() }
     val ours = rcDocument { RcContent.Labelled() }
     assertSameDocument(theirs, ours)
@@ -87,8 +65,7 @@ class AndroidxProfileParityTest {
    * that turns paint measuring off. Text is a `TextLayout`, and a canvas's drawing is in a
    * `CanvasContent`, as at API level 7.
    */
-  @Test
-  fun aLauncherProfileTakesTheFallbacksAndWritesTheHeaderAndroidxDoes() {
+test("a launcher profile takes the fallbacks and writes the header androidx does") {
     val flags = RcProfiles.PROFILE_WIDGETS or RcProfiles.PROFILE_EXPERIMENTAL
     val left = setOf(Operations.CORE_TEXT, Operations.TEXT_STYLE, Operations.LAYOUT_FLOW)
     val operations = requireNotNull(Operations.getOperations(7, flags)).keySet().toSet() - left
@@ -142,8 +119,7 @@ class AndroidxProfileParityTest {
   }
 
   /** Each named profile declares what AndroidX's of that name does. */
-  @Test
-  fun theNamedProfilesAreAndroidxs() {
+test("the named profiles are androidxs") {
     val pairs =
       listOf(
         RcPlatformProfiles.WIDGETS_V6 to RcRcPlatformProfiles.WIDGETS_V6,
@@ -158,8 +134,7 @@ class AndroidxProfileParityTest {
   }
 
   /** An operation outside the profile is refused, with AndroidX's words. */
-  @Test
-  fun anOperationOutsideTheProfileIsRefusedAsAndroidxRefusesIt() {
+test("an operation outside the profile is refused as androidx refuses it") {
     fun message(capture: () -> Unit): String? {
       var cause: Throwable? = assertFailsWith<Throwable> { capture() }
       while (cause?.cause != null && cause !is RuntimeException) cause = cause.cause
@@ -172,4 +147,33 @@ class AndroidxProfileParityTest {
     assertEquals("Operation 240 is not supported for this version", ours)
     assertEquals(theirs, ours)
   }
-}
+})
+
+  private val context get() = RuntimeEnvironment.getApplication()
+
+
+  /** How many pixels a frame draws. */
+  private fun drawn(bytes: ByteArray): Int {
+    val image = Played(context, bytes).frame()
+    var count = 0
+    for (y in 0 until Height) for (x in 0 until Width) if (image.getPixel(x, y) != 0) count++
+    return count
+  }
+
+
+
+  /**
+   * The header, byte for byte, and the operations, field for field. The header leaves out the
+   * measure version this library declares and AndroidX's alpha does not
+   * ([headerBytesWithoutMeasureVersion]). Until 1.0.0-alpha24 this left
+   * out two things in which this library followed androidx-main and the AndroidX release did not:
+   * a text that names no alignment (`Start` here, `Left` in alpha23) and a paint's `wght` axis
+   * under a profile without `CoreText`.
+   */
+  private fun assertSameDocument(theirs: ByteArray, ours: ByteArray) {
+    assertEquals(headerBytes(theirs), headerBytesWithoutMeasureVersion(ours), "the header")
+    assertEquals(wireText(theirs), wireText(ours))
+  }
+
+
+

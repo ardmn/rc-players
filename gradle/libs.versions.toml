@@ -43,8 +43,8 @@ tapmoc = "0.5.0"
 # behaviour inside the daemon sandbox; those two tests are the acceptance check for any bump here,
 # not just a green build.
 #
-# 4.19-beta-1 is the first release that runs JUnit Jupiter classes (`org.robolectric:junit-platform`,
-# experimental). Only tests use Robolectric here; nothing published depends on it.
+# Only tests use Robolectric here, through TestBalloon's Robolectric suites; nothing published
+# depends on it.
 robolectric = "4.19-beta-1"
 # Robolectric's Android 15, 16 and 17 platforms: the launcher tests play on the platform's own player.
 robolectric-sdk35 = "15-robolectric-14663667-2-i7"
@@ -260,7 +260,6 @@ composeai-data-fonts-google = { module = "ee.schimke.composeai:data-fonts-google
 composeai-data-layoutinspector-connector = { module = "ee.schimke.composeai:data-layoutinspector-connector" }
 
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
-robolectric-junit-platform = { module = "org.robolectric:junit-platform", version.ref = "robolectric" }
 robolectric-sdk35 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk35" }
 robolectric-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk36" }
 robolectric-sdk37 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectric-sdk37" }
@@ -338,6 +337,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-jupiter" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine" }
 junit-vintage-engine = { module = "org.junit.vintage:junit-vintage-engine" }
+testballoon-integration-robolectric = { module = "de.infix.testBalloon:testBalloon-integration-robolectric", version.ref = "testballoon" }
 testballoon-framework-core = { module = "de.infix.testBalloon:testBalloon-framework-core", version.ref = "testballoon" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }

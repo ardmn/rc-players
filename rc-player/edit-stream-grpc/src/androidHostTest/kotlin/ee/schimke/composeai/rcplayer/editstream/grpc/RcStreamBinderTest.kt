@@ -1,5 +1,10 @@
 package ee.schimke.composeai.rcplayer.editstream.grpc
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.app.Application
 import android.app.Service
 import android.content.ComponentName
@@ -18,13 +23,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 /** The creator's side: a `Service` serving one document over the binder. */
 class CreatorService : Service() {
@@ -57,11 +58,13 @@ class CreatorService : Service() {
  * The stream session over Android's binder (`grpc-binder`): a player binds to a creator's
  * `Service`, follows its document by changesets, and is told when it ends, exactly as over HTTP/2.
  */
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35])
-class RcStreamBinderTest {
-  @Test
-  fun aPlayerFollowsACreatorServiceOverTheBinder() {
+val RcStreamBinderTest by testSuite {
+robolectricTestSuite<RcStreamBinderTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35 })
+}
+
+internal class RcStreamBinderTestContent : RobolectricTestSuiteContent({
+
+test("a player follows a creator service over the binder") {
     val app = RuntimeEnvironment.getApplication() as Application
     val service = Robolectric.buildService(CreatorService::class.java).create().get()
     val component = ComponentName(app, CreatorService::class.java)
@@ -101,4 +104,5 @@ class RcStreamBinderTest {
     assertContentEquals(screen(3, "10:44"), player.current!!.bytes)
     assertEquals(1 to 3, creator.documents to creator.changesets)
   }
-}
+})
+

@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.content.Intent
 import androidx.compose.remote.core.CoreDocument
 import androidx.compose.remote.core.Operations
@@ -32,24 +37,20 @@ import ee.schimke.composeai.rcwidget.creation.RcCaptureProfiles
 import ee.schimke.composeai.rcwidget.creation.androidx.RcSizeBreakpoint
 import ee.schimke.composeai.rcwidget.creation.androidx.RcWidgetCaptureSize
 import ee.schimke.composeai.rcwidget.creation.androidx.rcWidgetHostAction
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35])
-class RcLauncherWidgetTest {
-  private val context = RuntimeEnvironment.getApplication()
+val RcLauncherWidgetTest by testSuite {
+robolectricTestSuite<RcLauncherWidgetTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35 })
+}
 
-  @Test
-  fun widgetHeaderIsAcceptedByAndroid16WireVersion() {
+internal class RcLauncherWidgetTestContent : RobolectricTestSuiteContent({
+
+test("widget header is accepted by android16 wire version") {
     for (profile in listOf(widgetsProfile, systemThemedWidgetsProfile)) {
       val bytes = RemoteComposeWriter.obtain(100, 100, profile).encodeToByteArray()
       val document =
@@ -66,8 +67,7 @@ class RcLauncherWidgetTest {
    * `rc-widget-creation`'s capture profiles for rc-players' own creation API are these AndroidX
    * ones: the same level, bits and operations, and so the same fallbacks.
    */
-  @Test
-  fun theCmpCaptureProfilesAreTheAndroidxOnes() {
+test("the cmp capture profiles are the androidx ones") {
     val pairs =
       listOf(
         widgetsProfile to RcCaptureProfiles.launcherWidgets,
@@ -80,8 +80,7 @@ class RcLauncherWidgetTest {
     }
   }
 
-  @Test
-  fun launcherProfilesLeaveOutWhatAndroid16CannotRead() {
+test("launcher profiles leave out what android16 cannot read") {
     for (profile in listOf(widgetsProfile, systemThemedWidgetsProfile)) {
       assertFalse(Operations.LAYOUT_FLOW in profile.supportedOperations)
       assertFalse(Operations.CORE_TEXT in profile.supportedOperations)
@@ -99,8 +98,7 @@ class RcLauncherWidgetTest {
     }
   }
 
-  @Test
-  fun aLocalCaptureCollectsItsTapsAndPicksItsLayoutForTheSlot() {
+test("a local capture collects its taps and picks its layout for the slot") {
     fun capture(widthDp: Int) = runBlocking {
       captureLauncherWidget(context, RcWidgetCaptureSize(widthDp, 84), widgetsProfile) {
         val tap = rcWidgetHostAction("open", "{\"open\":\"kitchen\"}")
@@ -132,8 +130,7 @@ class RcLauncherWidgetTest {
     assertTrue(document.canBeDisplayed(1, 0, 0L))
   }
 
-  @Test
-  fun eachLauncherGetsTheHeaderVersionItReadsAndTheTargetItsProfileIsFor() {
+test("each launcher gets the header version it reads and the target its profile is for") {
     // The header's minor version: the int after the opcode and the major version.
     fun minor(bytes: ByteArray) = java.nio.ByteBuffer.wrap(bytes, 5, 4).int
     for ((sdk, wantMinor) in listOf(36 to 0, 37 to 1)) {
@@ -147,8 +144,7 @@ class RcLauncherWidgetTest {
     assertEquals(0, minor(platformWidgetDocument(RemoteComposeWriter.obtain(100, 100, widgetsProfile).encodeToByteArray())))
   }
 
-  @Test
-  fun aCapturedWidgetPlaysOnTheLauncherItWasCapturedFor() {
+test("a captured widget plays on the launcher it was captured for") {
     for (sdk in listOf(36, 37)) {
       val captured = runBlocking {
         captureLauncherWidget(context, RcWidgetCaptureSize(140, 84), RcLauncherWidgets.profileFor(sdk)) {
@@ -163,8 +159,7 @@ class RcLauncherWidgetTest {
     }
   }
 
-  @Test
-  fun aTapIntentCarriesItsWidgetActionAndMetadata() {
+test("a tap intent carries its widget action and metadata") {
     val intent =
       Intent()
         .putExtra(RcLauncherWidgets.EXTRA_WIDGET_ID, 7)
@@ -184,8 +179,7 @@ class RcLauncherWidgetTest {
    * Android 17's `validateNestedViews` refuses a nested view whose own `mHasDrawInstructions` is
    * set; the notification wrapper's isn't, while the children it plays keep theirs.
    */
-  @Test
-  fun aNotificationViewNestsWithoutItsOwnDrawInstructionsFlag() {
+test("a notification view nests without its own draw instructions flag") {
     val bytes = RemoteComposeWriter.obtain(100, 100, widgetsProfile).encodeToByteArray()
     // `remoteViews` is the same view; built here because Robolectric's API 36 needs Java 21.
     val document =
@@ -210,8 +204,7 @@ class RcLauncherWidgetTest {
    * which is what a host-density capture's `spacedBy(10.dp)` is. [RcLauncherWidgets.forDisplay],
    * which `remoteViews` applies, writes it as the number it is on the display.
    */
-  @Test
-  fun aHostDensitySpacingIsALiteralForTheLauncher() {
+test("a host density spacing is a literal for the launcher") {
     val context = RuntimeEnvironment.getApplication()
     val captured = runBlocking {
       captureSingleRemoteDocument(
@@ -249,9 +242,12 @@ class RcLauncherWidgetTest {
     assertEquals(emptyList(), decode(adapted).validateFor(baklava))
   }
 
-  @Test
-  fun gridBoundsAndSlots() {
+test("grid bounds and slots") {
     assertEquals(RcWidgetCaptureSize(144, 168), RcWidgetSizing.cells(2, 2))
     assertEquals(RcWidgetCaptureSize(72, 84), RcWidgetSizing.slotOf(android.os.Bundle()))
   }
-}
+})
+
+  private val context get() = RuntimeEnvironment.getApplication()
+
+

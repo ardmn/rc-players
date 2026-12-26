@@ -1,5 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -23,12 +29,6 @@ import ee.schimke.composeai.rcplayer.compose.RcEmbeddedLayerFixture.ownLayerEmbe
 import ee.schimke.composeai.rcplayer.compose.RcEmbeddedLayerFixture.probeEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * Android's side of `RcEmbeddedModulateAlphaLayerTest`. AndroidX's child layers get a
@@ -38,15 +38,16 @@ import org.robolectric.annotation.GraphicsMode
  * passes with or without that. It pins that no holder ever appears, at any embedding level, and that
  * every subtree is kept through host strategy, alpha and blur changes.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w1000dp-h1000dp")
-class RcAndroidEmbeddedModulateAlphaLayerTest {
+val RcAndroidEmbeddedModulateAlphaLayerTest by testSuite {
+robolectricTestSuite<RcAndroidEmbeddedModulateAlphaLayerTestContent>("API 34", testConfig = TestConfig.robolectric { sdk = 34; qualifiers = "w1000dp-h1000dp" })
+}
 
-  @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcAndroidEmbeddedModulateAlphaLayerTestContent : RobolectricTestSuiteContent({
+testFixture { object : JUnit4RulesContext() {
+val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-  @Test
-  fun hostLayerChangesProvideNoLayerAndKeepEverySubtree() {
+} } asContextForEach {
+test("host layer changes provide no layer and keep every subtree") {
     val host = Probe()
     val embedded = Probe()
     val embeddedOwn = Probe()
@@ -101,3 +102,5 @@ class RcAndroidEmbeddedModulateAlphaLayerTest {
     }
   }
 }
+})
+

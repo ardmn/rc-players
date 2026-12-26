@@ -1,5 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View.MeasureSpec
@@ -34,69 +40,24 @@ import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * On Android the player reads a themed colour's `android.R.color` from the platform without the
  * host passing anything, as the embedded player does — and a host lambda still replaces it.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w1000dp-h1000dp")
-class RcAndroidSystemColorsTest {
+val RcAndroidSystemColorsTest by testSuite {
+robolectricTestSuite<RcAndroidSystemColorsTestContent>("API 34", testConfig = TestConfig.robolectric { sdk = 34; qualifiers = "w1000dp-h1000dp" })
+}
 
-  @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcAndroidSystemColorsTestContent : RobolectricTestSuiteContent({
+testFixture { object : JUnit4RulesContext() {
+val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-  private val resourceName = "system_accent1_100"
-  private val index = RcAndroidSystemColors.NAMES.indexOf(resourceName)
+  var started = false
 
-  @Test
-  fun aThemedColourDrawsThePlatformPaletteByDefault() {
-    val platform = composeRule.activity.getColor(android.R.color.system_accent1_100)
-    assertNotEquals("the fixture's fallback must differ from the platform value", FALLBACK, platform)
-    assertEquals(platform, render { RcComposePlayer(document(), modifier = Modifier.fillMaxSize()) })
-  }
 
-  @Test
-  fun anExplicitHostLookupThatResolvesNothingKeepsTheFallback() {
-    // Passing a lambda replaces the platform default outright, even one that resolves nothing.
-    assertEquals(
-      FALLBACK,
-      render {
-        RcComposePlayer(document(), modifier = Modifier.fillMaxSize(), systemColors = { null })
-      },
-    )
-  }
-
-  @Test
-  fun anExplicitHostColourWinsOverThePlatform() {
-    val host = Color(0xff123456)
-    assertEquals(
-      host.toArgb(),
-      render {
-        RcComposePlayer(document(), modifier = Modifier.fillMaxSize(), systemColors = { host })
-      },
-    )
-  }
-
-  @Test
-  fun anUndefinedNameKeepsTheFallback() {
-    val lookup = rcAndroidSystemColors(composeRule.activity)
-    assertEquals(null, lookup("system_not_a_colour"))
-    assertEquals(
-      Color(composeRule.activity.getColor(android.R.color.system_accent1_100)),
-      lookup(resourceName),
-    )
-  }
-
-  private var started = false
-
-  private fun render(content: @Composable () -> Unit): Int {
+  fun render(content: @Composable () -> Unit): Int {
     check(!started) { "one render per test" }
     started = true
     composeRule.setContent {
@@ -115,6 +76,54 @@ class RcAndroidSystemColorsTest {
       .also { root.draw(Canvas(it)) }
       .getPixel(4, 4)
   }
+
+
+} } asContextForEach {
+test("a themed colour draws the platform palette by default") {
+    val platform = composeRule.activity.getColor(android.R.color.system_accent1_100)
+    assertNotEquals("the fixture's fallback must differ from the platform value", FALLBACK, platform)
+    assertEquals(platform, render { RcComposePlayer(document(), modifier = Modifier.fillMaxSize()) })
+  }
+
+test("an explicit host lookup that resolves nothing keeps the fallback") {
+    // Passing a lambda replaces the platform default outright, even one that resolves nothing.
+    assertEquals(
+      FALLBACK,
+      render {
+        RcComposePlayer(document(), modifier = Modifier.fillMaxSize(), systemColors = { null })
+      },
+    )
+  }
+
+test("an explicit host colour wins over the platform") {
+    val host = Color(0xff123456)
+    assertEquals(
+      host.toArgb(),
+      render {
+        RcComposePlayer(document(), modifier = Modifier.fillMaxSize(), systemColors = { host })
+      },
+    )
+  }
+
+test("an undefined name keeps the fallback") {
+    val lookup = rcAndroidSystemColors(composeRule.activity)
+    assertEquals(null, lookup("system_not_a_colour"))
+    assertEquals(
+      Color(composeRule.activity.getColor(android.R.color.system_accent1_100)),
+      lookup(resourceName),
+    )
+  }
+}
+})
+
+    private const val FALLBACK = 0xff00ff00.toInt()
+  
+
+  private val resourceName = "system_accent1_100"
+
+
+  private val index by lazy { RcAndroidSystemColors.NAMES.indexOf(resourceName) }
+
 
   private fun document(): RcDocument {
     val groupId = 43
@@ -154,7 +163,5 @@ class RcAndroidSystemColorsTest {
     )
   }
 
-  private companion object {
-    const val FALLBACK = 0xff00ff00.toInt()
-  }
-}
+
+

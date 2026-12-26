@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -14,27 +19,21 @@ import androidx.compose.remote.creation.compose.modifier.fillMaxSize
 import androidx.compose.remote.creation.compose.state.rs
 import ee.schimke.composeai.rcwidget.creation.androidx.RcWidgetCaptureSize
 import ee.schimke.composeai.rcwidget.creation.androidx.rcWidgetHostAction
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-@ExtendWith(RobolectricExtension::class)
-@Config(sdk = [35], qualifiers = "mdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class RcWidgetSnapshotTest {
-  private val context = RuntimeEnvironment.getApplication()
+val RcWidgetSnapshotTest by testSuite {
+robolectricTestSuite<RcWidgetSnapshotTestContent>("API 35", testConfig = TestConfig.robolectric { sdk = 35; qualifiers = "mdpi" })
+}
 
-  @Test
-  fun snapshotReplacesRegionsAndRoutesEachTapOnAnOlderLauncher() {
+internal class RcWidgetSnapshotTestContent : RobolectricTestSuiteContent({
+
+test("snapshot replaces regions and routes each tap on an older launcher") {
     fun snapshot(width: Int, labels: List<String>): android.widget.RemoteViews {
       val captured = runBlocking {
         captureLauncherWidget(context, RcWidgetCaptureSize(width, 100), widgetsProfile) {
@@ -52,7 +51,7 @@ class RcWidgetSnapshotTest {
           val label = captured.actions.getValue(id)
           bound += label
           assertEquals(label, metadata)
-          RcPlatformWidgets.actionBroadcast(context, javaClass, 42, id, label) to label
+          RcPlatformWidgets.actionBroadcast(context, object {}.javaClass, 42, id, label) to label
         }
       assertEquals(labels, bound, "Snapshot actions in layout order")
       return views
@@ -83,12 +82,15 @@ class RcWidgetSnapshotTest {
     assertEquals("Updated", target(0).contentDescription)
   }
 
-  @Test
-  fun snapshotChecksThePixelBudgetBeforeDecoding() {
+test("snapshot checks the pixel budget before decoding") {
     assertFailsWith<IllegalArgumentException> {
       widgetSnapshot(context, byteArrayOf(), 4096, 4096, "Oversized") { _, _ ->
         error("unexpected tap")
       }
     }
   }
-}
+})
+
+  private val context get() = RuntimeEnvironment.getApplication()
+
+

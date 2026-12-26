@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -20,17 +25,13 @@ import ee.schimke.composeai.rcwidget.RcWidgetCaptureSize
 import ee.schimke.composeai.rcwidget.launcher.cmp.captureLauncherWidget as captureThroughCmp
 import ee.schimke.composeai.rcwidget.launcher.cmp.launcherCaptureProfile
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * One widget, written twice — against rc-players' creation API (`rc-widget-launcher-cmp`) and
@@ -43,55 +44,14 @@ import org.robolectric.annotation.GraphicsMode
  * (`docs/design/VERSION_QUIRKS.md`): a canvas that reads its measured width (the `ComponentValue`
  * fix, rc-players#875), a border, text, a canvas's paint, a size breakpoint and a numeric tap.
  */
-@ExtendWith(RobolectricExtension::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36, 37], qualifiers = "mdpi")
-class EitherApiParityTest {
-  private val context = RuntimeEnvironment.getApplication()
-  private val values = mapOf("show_bar" to RcHardcodedValue.BooleanValue(true))
+val EitherApiParityTest by testSuite {
+robolectricTestSuite<EitherApiParityTestContent>("API 36", testConfig = TestConfig.robolectric { sdk = 36; qualifiers = "mdpi" })
+robolectricTestSuite<EitherApiParityTestContent>("API 37", testConfig = TestConfig.robolectric { sdk = 37; qualifiers = "mdpi" })
+}
 
-  private fun cmp(widthDp: Int = WIDTH): RcLauncherWidgetCapture = runBlocking {
-    // No `Context`: rc-players' capture needs none.
-    captureThroughCmp(
-      RcWidgetCaptureSize(widthDp, HEIGHT),
-      densityDpi = 160,
-      values = values,
-    ) {
-      CmpContent()
-    }
-  }
+internal class EitherApiParityTestContent : RobolectricTestSuiteContent({
 
-  private fun androidx(widthDp: Int = WIDTH): RcLauncherWidgetCapture = runBlocking {
-    captureLauncherWidget(
-      context,
-      RcWidgetCaptureSize(widthDp, HEIGHT),
-      densityDpi = 160,
-      values = values,
-    ) {
-      AndroidxContent()
-    }
-  }
-
-  private val image =
-    Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
-      .apply { eraseColor(Color.rgb(183, 28, 28)) }
-      .asImageBitmap()
-
-  private fun cmpImage() = runBlocking {
-    captureThroughCmp(RcWidgetCaptureSize(WIDTH, HEIGHT), densityDpi = 160) { CmpImageContent(image) }
-  }
-
-  private fun androidxImage() = runBlocking {
-    captureLauncherWidget(context, RcWidgetCaptureSize(WIDTH, HEIGHT), densityDpi = 160) {
-      AndroidxImageContent(image)
-    }
-  }
-
-  private fun operations(bytes: ByteArray) =
-    RcDocumentCodec.decode(bytes, RcWireLimits()).operations
-
-  @Test
-  fun theCaptureProfilesAreForTheSameLauncher() {
+test("the capture profiles are for the same launcher") {
     val sdk = Build.VERSION.SDK_INT
     val androidx = RcLauncherWidgets.profileFor(sdk)
     val cmp = launcherCaptureProfile(sdk)
@@ -100,16 +60,7 @@ class EitherApiParityTest {
     assertEquals(androidx.supportedOperations.toSet(), cmp.supportedOperations)
   }
 
-  /**
-   * What the two writers write differently without it being drawn differently, and so is left out
-   * of the structure compared: AndroidX's `clickable` adds accessibility semantics, rc-players'
-   * border writes the box's `ComponentValue`s, the order in which text data is declared differs,
-   * and `RcNoArg` is every container end.
-   */
-  private val notStructure = setOf("RcAccessibilitySemantics", "RcComponentValue", "RcTextData", "RcNoArg")
-
-  @Test
-  fun bothDocumentsAreMadeOfTheSameLayoutsModifiersAndDrawsTextsAndTaps() {
+test("both documents are made of the same layouts modifiers and draws texts and taps") {
     val fromCmp = cmp()
     val fromAndroidx = androidx()
     fun structure(bytes: ByteArray) =
@@ -133,8 +84,7 @@ class EitherApiParityTest {
   }
 
   /** An inline bitmap is carried in the document by either entry point, and drawn alike. */
-  @Test
-  fun anInlineBitmapIsEmbeddedByBothAndDrawnTheSame() {
+test("an inline bitmap is embedded by both and drawn the same") {
     val red = Color.rgb(183, 28, 28)
     val pixels =
       listOf(cmpImage(), androidxImage()).map { capture ->
@@ -145,8 +95,7 @@ class EitherApiParityTest {
     assertTrue(pixels[0].contentEquals(pixels[1]), "pixels on API ${Build.VERSION.SDK_INT}")
   }
 
-  @Test
-  fun bothPlayOnTheLauncherTheyWereCapturedFor() {
+test("both play on the launcher they were captured for") {
     val target = RcPlatformWidgets.targetFor()
     for ((name, capture) in listOf("cmp" to cmp(), "androidx" to androidx())) {
       assertEquals(emptyList(), RcPlatformWidgets.violations(capture.bytes, target), name)
@@ -155,8 +104,7 @@ class EitherApiParityTest {
     }
   }
 
-  @Test
-  fun bothDrawTheSamePixelsOnThePlatformPlayer() {
+test("both draw the same pixels on the platform player") {
     val fromCmp = play(cmp().bytes, "cmp")
     val fromAndroidx = play(androidx().bytes, "androidx")
     val red = Color.rgb(0xE5, 0x39, 0x35)
@@ -168,6 +116,82 @@ class EitherApiParityTest {
     val different = fromCmp.indices.count { fromCmp[it] != fromAndroidx[it] }
     assertEquals(0, different, "pixels that differ between the two APIs on API ${Build.VERSION.SDK_INT}")
   }
+})
+
+    private const val WIDTH = 300
+
+
+    private const val HEIGHT = 60
+
+
+    private const val MAIN_THREAD_TASKS = 50
+  
+
+  private val context get() = RuntimeEnvironment.getApplication()
+
+
+  private val values by lazy { mapOf("show_bar" to RcHardcodedValue.BooleanValue(true)) }
+
+
+  private fun cmp(widthDp: Int = WIDTH): RcLauncherWidgetCapture = runBlocking {
+    // No `Context`: rc-players' capture needs none.
+    captureThroughCmp(
+      RcWidgetCaptureSize(widthDp, HEIGHT),
+      densityDpi = 160,
+      values = values,
+    ) {
+      CmpContent()
+    }
+  }
+
+
+
+  private fun androidx(widthDp: Int = WIDTH): RcLauncherWidgetCapture = runBlocking {
+    captureLauncherWidget(
+      context,
+      RcWidgetCaptureSize(widthDp, HEIGHT),
+      densityDpi = 160,
+      values = values,
+    ) {
+      AndroidxContent()
+    }
+  }
+
+
+
+  private val image by lazy { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+      .apply { eraseColor(Color.rgb(183, 28, 28)) }
+      .asImageBitmap() }
+
+
+  private fun cmpImage() = runBlocking {
+    captureThroughCmp(RcWidgetCaptureSize(WIDTH, HEIGHT), densityDpi = 160) { CmpImageContent(image) }
+  }
+
+
+
+  private fun androidxImage() = runBlocking {
+    captureLauncherWidget(context, RcWidgetCaptureSize(WIDTH, HEIGHT), densityDpi = 160) {
+      AndroidxImageContent(image)
+    }
+  }
+
+
+
+  private fun operations(bytes: ByteArray) =
+    RcDocumentCodec.decode(bytes, RcWireLimits()).operations
+
+
+
+  /**
+   * What the two writers write differently without it being drawn differently, and so is left out
+   * of the structure compared: AndroidX's `clickable` adds accessibility semantics, rc-players'
+   * border writes the box's `ComponentValue`s, the order in which text data is declared differs,
+   * and `RcNoArg` is every container end.
+   */
+  private val notStructure = setOf("RcAccessibilitySemantics", "RcComponentValue", "RcTextData", "RcNoArg")
+
+
 
   /** [document] as a launcher widget, drawn over white: its pixels. */
   private fun play(document: ByteArray, name: String): IntArray {
@@ -196,9 +220,5 @@ class EitherApiParityTest {
     return IntArray(WIDTH * HEIGHT).also { image.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
   }
 
-  private companion object {
-    const val WIDTH = 300
-    const val HEIGHT = 60
-    const val MAIN_THREAD_TASKS = 50
-  }
-}
+
+

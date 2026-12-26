@@ -2,6 +2,11 @@
 
 package ee.schimke.composeai.rcwidget.launcher
 
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -39,16 +44,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcwidget.RcWidgetDocuments
 import ee.schimke.composeai.rcwidget.creation.RcCaptureProfiles
 import java.io.File
-import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.Robolectric
-import org.robolectric.junit.jupiter.RobolectricExtension
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * A canvas that reads its own measured width, played on the platform's own widget player, which
@@ -59,11 +60,45 @@ import org.robolectric.annotation.GraphicsMode
  * when the `ComponentValue` names the canvas's `CanvasContent`, which AndroidX's writer does (it
  * writes the id of the last component started). Android 17's player reads either.
  */
-@ExtendWith(RobolectricExtension::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36, 37], qualifiers = "mdpi")
-class PlatformPlayerComponentValueTest {
-  private val bar = Color.rgb(0xE5, 0x39, 0x35)
+val PlatformPlayerComponentValueTest by testSuite {
+robolectricTestSuite<PlatformPlayerComponentValueTestContent>("API 36", testConfig = TestConfig.robolectric { sdk = 36; qualifiers = "mdpi" })
+robolectricTestSuite<PlatformPlayerComponentValueTestContent>("API 37", testConfig = TestConfig.robolectric { sdk = 37; qualifiers = "mdpi" })
+}
+
+internal class PlatformPlayerComponentValueTestContent : RobolectricTestSuiteContent({
+
+test("a canvas value names the content it is written in") {
+    val operations = RcDocumentCodec.decode(baked(), RcWireLimits()).operations
+    val canvas = operations.indexOfFirst { it is RcCanvasLayout }
+    val content = operations.drop(canvas).filterIsInstance<RcCanvasContent>().first()
+    val values = operations.drop(canvas).filterIsInstance<RcComponentValue>()
+    assertTrue(values.isNotEmpty(), "the canvas reads its width")
+    assertEquals(setOf(content.componentId), values.map { it.componentId }.toSet())
+  }
+
+test("a canvas that reads its measured width draws on the platform player") {
+    val pixels = play(baked())
+    val red = pixels.count { it == bar }
+    // Half of the 300px width, 24px high.
+    assertTrue(red > WIDTH / 2 * BAR_HEIGHT * 9 / 10, "the bar is drawn on API ${Build.VERSION.SDK_INT}: $red red pixels")
+    assertTrue(red <= WIDTH / 2 * BAR_HEIGHT, "the bar is half the width: $red red pixels")
+  }
+})
+
+    private const val WIDTH = 300
+
+
+    private const val HEIGHT = 60
+
+
+    private const val BAR_HEIGHT = 24
+
+
+    private const val MAIN_THREAD_TASKS = 50
+  
+
+  private val bar by lazy { Color.rgb(0xE5, 0x39, 0x35) }
+
 
   /** A half-width bar in a box, from the canvas's own width, in a state layout a named flag picks. */
   private fun capture(): ByteArray = runBlocking {
@@ -75,6 +110,8 @@ class PlatformPlayerComponentValueTest {
       MeasuredWidthBar()
     }
   }
+
+
 
   @Composable
   private fun MeasuredWidthBar() {
@@ -98,6 +135,8 @@ class PlatformPlayerComponentValueTest {
     }
   }
 
+
+
   /** The capture as a host that binds no values plays it: the flag written in as a constant. */
   private fun baked(): ByteArray {
     val template = RcDocumentCodec.decode(capture(), RcWireLimits())
@@ -105,24 +144,7 @@ class PlatformPlayerComponentValueTest {
     return RcDocumentCodec.encode(document)
   }
 
-  @Test
-  fun aCanvasValueNamesTheContentItIsWrittenIn() {
-    val operations = RcDocumentCodec.decode(baked(), RcWireLimits()).operations
-    val canvas = operations.indexOfFirst { it is RcCanvasLayout }
-    val content = operations.drop(canvas).filterIsInstance<RcCanvasContent>().first()
-    val values = operations.drop(canvas).filterIsInstance<RcComponentValue>()
-    assertTrue(values.isNotEmpty(), "the canvas reads its width")
-    assertEquals(setOf(content.componentId), values.map { it.componentId }.toSet())
-  }
 
-  @Test
-  fun aCanvasThatReadsItsMeasuredWidthDrawsOnThePlatformPlayer() {
-    val pixels = play(baked())
-    val red = pixels.count { it == bar }
-    // Half of the 300px width, 24px high.
-    assertTrue(red > WIDTH / 2 * BAR_HEIGHT * 9 / 10, "the bar is drawn on API ${Build.VERSION.SDK_INT}: $red red pixels")
-    assertTrue(red <= WIDTH / 2 * BAR_HEIGHT, "the bar is half the width: $red red pixels")
-  }
 
   /** [document] as a launcher widget, drawn over white: its pixels. */
   private fun play(document: ByteArray): IntArray {
@@ -153,10 +175,5 @@ class PlatformPlayerComponentValueTest {
     return IntArray(WIDTH * HEIGHT).also { image.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
   }
 
-  private companion object {
-    const val WIDTH = 300
-    const val HEIGHT = 60
-    const val BAR_HEIGHT = 24
-    const val MAIN_THREAD_TASKS = 50
-  }
-}
+
+

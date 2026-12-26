@@ -1,5 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import de.infix.testBalloon.framework.core.JUnit4RulesContext
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testSuite
+import de.infix.testBalloon.integration.robolectric.RobolectricTestSuiteContent
+import de.infix.testBalloon.integration.robolectric.robolectric
+import de.infix.testBalloon.integration.robolectric.robolectricTestSuite
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View.MeasureSpec
@@ -37,32 +43,27 @@ import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
 /**
  * The CMP player drawing on Android, through `android.graphics` rather than Skiko — the only place
  * the `androidMain` actuals (raw bitmaps, conics, path measuring, fonts from bytes) really render.
  * Robolectric's native graphics mode runs the real Android canvas on the host.
  */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-// A window larger than any document. Compose lays the content out at the window's size, and the
-// default 320 px window would squeeze a 384 px catalog document — wrapping its text — whatever the
-// harness measures the view at afterwards.
-@Config(sdk = [34], qualifiers = "w1000dp-h1000dp")
-class RcAndroidRenderTest {
+val RcAndroidRenderTest by testSuite {
+robolectricTestSuite<RcAndroidRenderTestContent>("API 34", testConfig = TestConfig.robolectric { sdk = 34; qualifiers = "w1000dp-h1000dp" })
+}
 
-  @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
+internal class RcAndroidRenderTestContent : RobolectricTestSuiteContent({
+testFixture { object : JUnit4RulesContext() {
+val composeRule = rule(createAndroidComposeRule<ComponentActivity>())
 
-  private var content by mutableStateOf<Pair<RcDocument, RcTypefaceLoader>?>(null)
-  private var size = 0
+  var content by mutableStateOf<Pair<RcDocument, RcTypefaceLoader>?>(null)
 
-  private fun render(
+  var size = 0
+
+
+  fun render(
     document: RcDocument,
     px: Int = 8,
     density: Float = 1f,
@@ -108,14 +109,21 @@ class RcAndroidRenderTest {
     return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
   }
 
-  @Test
-  fun fillsARectWithThePaintColor() {
+
+  fun document(vararg operations: RcOperation, size: Int = 8) =
+    RcDocument(
+      RcHeader(RcVersion(1, 0, 0), legacyWidth = size, legacyHeight = size, modern = false),
+      operations.toList(),
+    )
+
+
+} } asContextForEach {
+test("fills a rect with the paint color") {
     val bitmap = render(document(RcPaintData(listOf(COLOR, RED)), rect(0f, 0f, 8f, 8f)))
     assertEquals(RED, bitmap.getPixel(4, 4))
   }
 
-  @Test
-  fun aPausedClockCaptureShowsTheDocumentJustSet() {
+test("a paused clock capture shows the document just set") {
     // The catalog sweep drives the clock by hand. Each capture has to be the document it just set,
     // not the previous one still on screen.
     val red = document(RcPaintData(listOf(COLOR, RED)), rect(0f, 0f, 8f, 8f))
@@ -125,8 +133,7 @@ class RcAndroidRenderTest {
     assertEquals(RED, render(red, manualClock = true).getPixel(4, 4))
   }
 
-  @Test
-  fun drawsARawBitmapUnfilteredWhenFilteringIsOff() {
+test("draws a raw bitmap unfiltered when filtering is off") {
     // Black beside white stretched to 8 px, as the JVM test does: with FILTER_BITMAP off the pixel
     // left of the middle is the black source pixel, not a blend.
     val bitmap =
@@ -155,8 +162,7 @@ class RcAndroidRenderTest {
     assertEquals(WHITE, bitmap.getPixel(4, 4))
   }
 
-  @Test
-  fun fillsAConicQuarterCircleThroughTheQuadSplit() {
+test("fills a conic quarter circle through the quad split") {
     // A quarter disc of radius 64 from the corner: move to (64,0), conic through the corner control
     // (64,64) to (0,64) at weight √2/2, line back to the origin. Android has no conic, so this is
     // the path the Skia-style split draws.
@@ -197,8 +203,7 @@ class RcAndroidRenderTest {
     assertNotEquals(RED, bitmap.getPixel(54, 54))
   }
 
-  @Test
-  fun rendersOneDocumentOfEveryCatalogComponent() {
+test("renders one document of every catalog component") {
     // The committed remote-m3 sticker sheet — the catalog this player is meant to serve. One
     // document per component family keeps the run short while touching every family's ops.
     val corpus = File("../../scripts/rc-catalog-corpus/corpus")
@@ -254,8 +259,7 @@ class RcAndroidRenderTest {
     assertTrue("$blank of ${samples.size} catalog documents rendered blank", blank * 10 < samples.size)
   }
 
-  @Test
-  fun drawsAGoogleFamilyFromTheSharedFontCache() {
+test("draws a google family from the shared font cache") {
     // The shared Google Fonts cache the embedded player reads, pointed offline at the files the
     // wasm host vendors — they use the cache's `<slug>-variable.ttf` names. The branded text
     // sticker names `google:Orbitron`; with the loader it must draw differently from the default
@@ -277,8 +281,7 @@ class RcAndroidRenderTest {
     assertTrue("Orbitron drew the same pixels as the default face", changed > 200)
   }
 
-  @Test
-  fun leavesFamiliesItWasNotGivenToTheFallback() {
+test("leaves families it was not given to the fallback") {
     val loader =
       RcGoogleFontsTypefaceLoader(
         listOf("Orbitron"),
@@ -289,8 +292,7 @@ class RcAndroidRenderTest {
     assertTrue(loader.typeface("orbitron") != null)
   }
 
-  @Test
-  fun readsTheSharedCacheByGoogleFontKeyNames() {
+test("reads the shared cache by google font key names") {
     // `GoogleFontKey.slugify`'s rules, pinned: the two players must read the same file.
     assertEquals("roboto-flex", RcSharedFontCache.slug("Roboto Flex"))
     assertEquals("jetbrains-mono", RcSharedFontCache.slug("  JetBrains   Mono! "))
@@ -300,18 +302,42 @@ class RcAndroidRenderTest {
     assertEquals(null, cache.variable("Orbitron", italic = true))
     assertEquals(null, cache.static("Orbitron", 700, italic = false))
   }
+}
+})
+
+    private const val RED = 0xffff0000.toInt()
+
+
+    private const val BLUE = 0xff0000ff.toInt()
+
+
+    /** Frames for a newly set document to compose, lay out and resolve its fonts. */
+    private val SETTLE_FRAMES = System.getProperty("rc.android.settleFrames")?.toInt() ?: 3
+
+
+    private const val BLACK = 0xff000000.toInt()
+
+
+    private const val WHITE = 0xffffffff.toInt()
+
+
+    /** `PaintBundle.COLOR`; the ARGB word follows. */
+    private const val COLOR = 4
+
+
+    /** `PaintBundle.FILTER_BITMAP`; its on/off value rides in the high 16 bits. */
+    private const val FILTER_BITMAP = 17
+  
 
   private fun Bitmap.pixels(): IntArray =
     IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
 
+
+
   private fun catalogDocument(name: String): ByteArray =
     File("../../scripts/rc-catalog-corpus/corpus", name).readBytes()
 
-  private fun document(vararg operations: RcOperation, size: Int = 8) =
-    RcDocument(
-      RcHeader(RcVersion(1, 0, 0), legacyWidth = size, legacyHeight = size, modern = false),
-      operations.toList(),
-    )
+
 
   private fun rect(left: Float, top: Float, right: Float, bottom: Float) =
     RcDraw4(
@@ -322,16 +348,5 @@ class RcAndroidRenderTest {
       RcFloatWord.literal(bottom),
     )
 
-  private companion object {
-    const val RED = 0xffff0000.toInt()
-    const val BLUE = 0xff0000ff.toInt()
-    /** Frames for a newly set document to compose, lay out and resolve its fonts. */
-    val SETTLE_FRAMES = System.getProperty("rc.android.settleFrames")?.toInt() ?: 3
-    const val BLACK = 0xff000000.toInt()
-    const val WHITE = 0xffffffff.toInt()
-    /** `PaintBundle.COLOR`; the ARGB word follows. */
-    const val COLOR = 4
-    /** `PaintBundle.FILTER_BITMAP`; its on/off value rides in the high 16 bits. */
-    const val FILTER_BITMAP = 17
-  }
-}
+
+
