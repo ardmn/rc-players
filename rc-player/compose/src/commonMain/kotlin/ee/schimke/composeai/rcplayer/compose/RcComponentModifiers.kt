@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.IndicationNodeFactory
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -116,6 +115,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.constrainHeight
@@ -148,6 +148,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcZIndexModifier
+import ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock
 import ee.schimke.composeai.rcplayer.runtime.RcClickActionType
 import ee.schimke.composeai.rcplayer.runtime.RcComponentGeometry
 import ee.schimke.composeai.rcplayer.runtime.RcLayoutModifiers
@@ -376,6 +377,8 @@ internal fun Modifier.applyComponentModifiers(
     }
   }
 
+  val nestedClicks = modifiers.nestedClicks()
+  val pressedClick = if (modifiers.clicks.isEmpty()) null else remember { RcPressedClick() }
   var pressHandlersApplied = false
   val pressProbe = LocalRcPressProbe.current?.takeIf { it.modifiers === modifiers }
   val clicksDeclined = LocalRcClicksDeclined.current
@@ -413,16 +416,43 @@ internal fun Modifier.applyComponentModifiers(
       // press on to the next sibling down rather than stopping at a disabled one.
     } else if (modifiers.clicks.any { it.type != RcClickActionType.CLICK }) {
       handled = handled.applyAndroidXMultiClick(modifiers.clicks, state, pressInteractions)
-    } else if (modifiers.clicks.isNotEmpty()) {
+    } else if (pressedClick != null) {
+      // One click is observed too: a new document may give it an inner one under the finger.
       handled =
-        handled.clickable(interactionSource = pressInteractions, indication = null) {
-          modifiers.clicks.forEach(state::executeClick)
-        }
+        handled.innermostClickable(
+          clicks = modifiers.clicks,
+          pressed = pressedClick,
+          interactionSource = pressInteractions,
+          run = state::executeClick,
+        )
     }
     if (modifiers.touchActions.isNotEmpty()) {
       handled = handled.applyAndroidXTouchActions(modifiers, state, geometryComponentIds)
     }
     return handled
+  }
+
+  // The first click's box is the `clickable`'s.
+  var nestedClicksPlaced = 1
+  var scrollsApplied = 0
+
+  val rtl = nestedClicks.isNotEmpty() && LocalLayoutDirection.current == LayoutDirection.Rtl
+
+  /** Whether the next inner click is written at [position] and before the next scroll. */
+  fun nestedClickAt(position: Int): Boolean =
+    nestedClicks.getOrNull(nestedClicksPlaced)?.let {
+      it.position == position && it.scrollsBefore <= scrollsApplied
+    } ?: false
+
+  /**
+   * Marks the box of each inner click at [position], [inset] from what is laid out here: a click
+   * between two paddings is inside a run of them that is laid out as one.
+   */
+  fun placeNestedClicksAt(position: Int, inset: IntRect = IntRect.Zero) {
+    if (clicksDeclined || pressedClick == null) return
+    while (nestedClickAt(position)) {
+      result = result.then(RcInnerClickElement(nestedClicksPlaced++, inset, pressedClick))
+    }
   }
 
   /** The `ModulateAlpha` layer an offset appended now is drawn into, if any. */
@@ -435,7 +465,6 @@ internal fun Modifier.applyComponentModifiers(
   // `verticalScroll -> horizontalScroll` scrolls both axes. Under inspection each reports the
   // offset it draws its content under, and the component publishes their sum.
   val scrollOffsets = if (LocalRcInspection.current) mutableListOf<State<Offset>>() else null
-  var scrollsApplied = 0
   fun scrollsAt(position: Int): Boolean =
     scrollsApplied < modifiers.scrolls.size &&
       modifiers.scrollPositions.getOrElse(scrollsApplied) { position } <= position
@@ -443,6 +472,8 @@ internal fun Modifier.applyComponentModifiers(
   @Composable
   fun applyScrollsAt(position: Int) {
     while (scrollsAt(position)) {
+      // A layer still to come goes inside the scroll, and these boxes inside the layer.
+      if (graphicsLayerApplied || modifiers.graphicsLayer == null) placeNestedClicksAt(position)
       val index = scrollsApplied++
       val scroll = modifiers.scrolls[index]
       result =
@@ -467,6 +498,7 @@ internal fun Modifier.applyComponentModifiers(
     if (modifiers.pressHandlerPosition == operationIndex) {
       result = applyPressHandlers(applyPendingGraphicsLayer(result))
     }
+    placeNestedClicksAt(operationIndex)
     val operation = modifiers.ordered[operationIndex]
     if (operation is RcPaddingModifier && modifiers.pressHandlerPosition != null) {
       // The layer goes on outside the component's first padding when it has handlers, where it
@@ -524,6 +556,9 @@ internal fun Modifier.applyComponentModifiers(
           while (next < modifiers.ordered.size) {
             if (next > operationIndex && modifiers.breaksPaddingRunAt(next)) break
             val padding = modifiers.ordered[next] as? RcPaddingModifier ?: break
+            if (next > operationIndex && nestedClickAt(next)) {
+              placeNestedClicksAt(next, rcPaddingInset(left, top, right, bottom, rtl))
+            }
             left += state.dpTypedPixels(state.resolve(padding.left), density)
             top += state.dpTypedPixels(state.resolve(padding.top), density)
             right += state.dpTypedPixels(state.resolve(padding.right), density)
@@ -579,6 +614,7 @@ internal fun Modifier.applyComponentModifiers(
   ) {
     result = applyPressHandlers(applyPendingGraphicsLayer(result))
   }
+  placeNestedClicksAt(modifiers.ordered.size)
   LocalRcContentInsetProbe.current
     ?.takeIf { it.modifiers === modifiers }
     ?.let { probe -> result = result.onPlaced { probe.inner = it } }
@@ -818,6 +854,27 @@ internal fun Modifier.rcPaddingPixels(
   }
 }
 
+/**
+ * The whole pixels [rcPaddingPixels] insets each side by, the left and right ones as drawn: the
+ * wire's left is the start, so in right-to-left layout it is the physical right.
+ */
+internal fun rcPaddingInset(
+  left: Float,
+  top: Float,
+  right: Float,
+  bottom: Float,
+  rtl: Boolean,
+): IntRect {
+  val start = rcPaddingStartPixels(left)
+  val end = rcPaddingEndPixels(left, right)
+  return IntRect(
+    left = if (rtl) end else start,
+    top = rcPaddingStartPixels(top),
+    right = if (rtl) start else end,
+    bottom = rcPaddingEndPixels(top, bottom),
+  )
+}
+
 /** The leading edge (start, or top) of a padding run, in the whole pixels the chain applies. */
 internal fun rcPaddingStartPixels(first: Float): Int = rcPaddingEdge(first).roundHalfUpToInt()
 
@@ -988,14 +1045,26 @@ internal fun RcLayoutModifiers.withoutDimensions(): RcLayoutModifiers {
 internal fun RcLayoutModifiers.removingOrdered(
   predicate: (RcOperation) -> Boolean,
 ): RcLayoutModifiers {
-  fun moved(position: Int) = position - ordered.take(position).count(predicate)
-  val handler = pressHandlerPosition
+  val droppedBefore =
+    ordered.runningFold(0) { dropped, operation ->
+      if (predicate(operation)) dropped + 1 else dropped
+    }
+  fun moved(position: Int) = position - droppedBefore[position]
   // The deprecated `scrollPosition` is the last of `scrollPositions`, so it moves with them.
   return copy(
     ordered = ordered.filterNot(predicate),
     scrolls = scrolls,
     scrollPositions = scrollPositions.map(::moved),
-    pressHandlerPosition = handler?.minus(ordered.take(handler).count(predicate)),
+    pressHandlerPosition = pressHandlerPosition?.let(::moved),
+    clicks =
+      clicks.map {
+        RcClickActionBlock(
+          children = it.children,
+          type = it.type,
+          position = moved(it.position),
+          scrollsBefore = it.scrollsBefore,
+        )
+      },
   )
 }
 
@@ -1218,10 +1287,7 @@ internal fun reportClickAction(
   collapse: RcCollapse?,
 ): Modifier {
   if (listener == null) return Modifier
-  val clicks =
-    node.modifiers.clicks.filter {
-      it.type == RcClickActionType.CLICK || it.type == RcClickActionType.SINGLE
-    }
+  val clicks = node.modifiers.clicks.clicksWithoutPoint()
   if (clicks.isEmpty()) return Modifier
   val componentId = node.componentId
   val haptics = LocalHapticFeedback.current

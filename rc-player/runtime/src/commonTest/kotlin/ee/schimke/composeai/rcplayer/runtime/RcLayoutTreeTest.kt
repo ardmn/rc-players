@@ -50,6 +50,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -409,6 +410,56 @@ val RcLayoutTreeTest by testSuite {
           .actionId
       },
     )
+  }
+
+  test("a click is positioned by the operations before it") {
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val side = RcFloatWord.literal(4f)
+    val padding = RcPaddingModifier(side, side, side, side)
+    val canvasAnimationId = 30
+    val actionId = 71
+    val root =
+      requireNotNull(
+        treeOf(
+          RcRootLayout(1),
+          RcLayoutContent(2),
+          RcCanvasLayout(3, canvasAnimationId),
+          RcClickModifier,
+          RcHostAction(actionId),
+          end,
+          padding,
+          RcClickModifier,
+          end,
+          padding,
+          RcClickModifier,
+          end,
+          ends = 3,
+        ),
+      )
+    val content = assertIs<RcLayoutNode.Content>(root.children.single())
+    val canvas = assertIs<RcLayoutNode.Canvas>(content.children.single())
+
+    assertEquals(listOf(0, 1, 2), canvas.modifiers.clicks.map { it.position })
+  }
+
+  test("copying a click keeps its position") {
+    val click =
+      RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position = 3, scrollsBefore = 1)
+
+    val copied = click.copy(type = RcClickActionType.SINGLE)
+
+    assertEquals(3, copied.position)
+    assertEquals(1, copied.scrollsBefore)
+  }
+
+  test("clicks that differ only in their place are not equal") {
+    fun clickAt(position: Int, scrollsBefore: Int) =
+      RcClickActionBlock(emptyList(), RcClickActionType.CLICK, position, scrollsBefore)
+
+    val click = clickAt(position = 0, scrollsBefore = 0)
+
+    assertNotEquals(click, clickAt(position = 1, scrollsBefore = 0))
+    assertNotEquals(click, clickAt(position = 0, scrollsBefore = 1))
   }
 
   test("extracts accessibility modifiers in wire order") {
