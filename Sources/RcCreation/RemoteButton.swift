@@ -116,6 +116,7 @@ struct RemoteStyledButton: RemoteView, RemotePrimitive {
   let configuration: RemoteButtonStyleConfiguration
 
   func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    if style is RemotePlainButtonStyle { return try writer.writePlainButton(configuration.label) }
     try writer.write(try installedBody(of: style, by: writer))
   }
 

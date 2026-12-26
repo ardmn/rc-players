@@ -38,7 +38,9 @@ extension RemoteWriter {
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
       + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
-    try writeComponent(.boxLayout(box(at: own ?? placing)), kind: .wrapper) {
+    try writeComponent(
+      .boxLayout(box(at: own ?? placing)), kind: .wrapper, framedModifiers: saved
+    ) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
       try inAlignedFrames(isImage: isImage, body)

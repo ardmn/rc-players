@@ -156,7 +156,7 @@
     @available(macOS 13, *)
     @Test func b2ARowAcrossTheWholeWidth() throws {
       let ours = try remotePicture {
-        RemoteHStack {
+        RemoteHStack(spacing: 0) {
           child
           green(width: 60, height: 10)
         }
@@ -176,7 +176,7 @@
     @available(macOS 13, *)
     @Test func b3ARowOverTheWholeHeight() throws {
       let ours = try remotePicture {
-        RemoteHStack {
+        RemoteHStack(spacing: 0) {
           child
           green(width: 60, height: 10)
         }
@@ -650,7 +650,7 @@
         RemoteButton(action: .host(id: 1)) { child }
       }
       let inARow = try remotePicture {
-        RemoteHStack {
+        RemoteHStack(spacing: 0) {
           button()
           green(width: 10, height: 10)
         }
