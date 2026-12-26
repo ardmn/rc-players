@@ -128,9 +128,11 @@ public struct RemoteDocument: Sendable {
         WireHeaderProperty(
           key: HeaderProperty.docContentDescription, value: .string(accessibilityLabel)))
     }
+    let operations = writer.declarations + writer.body
     let document = WireDocument(
-      width: Int32(pixelWidth), height: Int32(pixelHeight), isModernHeader: true,
-      properties: properties, operations: writer.declarations + writer.body)
+      width: Int32(pixelWidth), height: Int32(pixelHeight),
+      capabilities: Self.requiredProfile(of: operations), isModernHeader: true,
+      properties: properties, operations: operations)
     do {
       return try document.save()
     } catch {
@@ -142,6 +144,18 @@ public struct RemoteDocument: Sendable {
     /// The document's `.rc` bytes as `Data`, for a player or a file.
     public func encodedData() throws(RemoteEncodingError) -> Data { Data(try encode()) }
   #endif
+
+  /// AndroidX's `RcProfiles.PROFILE_ANDROIDX`.
+  private static let androidxProfile: Int64 = 0x200
+
+  /// The profile a player needs to read `operations`. `ColorTheme` is the only operation the writer
+  /// uses that AndroidX keeps out of its baseline (Operations.java:489-508 at 81a15b38f0c7).
+  private static func requiredProfile(of operations: [WireOperation]) -> Int64? {
+    let hasThemedColor = operations.contains {
+      if case .colorTheme = $0 { true } else { false }
+    }
+    return hasThemedColor ? androidxProfile : nil
+  }
 
   /// The stack the writer runs on: 16 MiB.
   static let writerStackSize = 16 << 20

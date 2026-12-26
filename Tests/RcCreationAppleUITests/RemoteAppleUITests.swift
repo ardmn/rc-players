@@ -7,6 +7,19 @@ import Testing
 
 @testable import RcCreation
 
+/// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`, which is not in
+/// AndroidX's baseline.
+func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
+  let androidXProfile: Int64 = 0x200  // `RcProfiles.PROFILE_ANDROIDX`
+  var document = try WireDocument.load(from: [UInt8](main))
+  try #require(try document.save() == [UInt8](main))
+  let hasColorTheme = document.operations.contains {
+    if case .colorTheme = $0 { true } else { false }
+  }
+  if hasColorTheme { document.capabilities = androidXProfile }
+  return Data(try document.save())
+}
+
 /// The Apple component libraries, read back through the native player: what a tap does, what a
 /// widget's document declares, and the colours a theme gives.
 @Suite struct RemoteAppleUITests {
@@ -99,7 +112,7 @@ import Testing
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(document == expected)
+    #expect(try document == documentAddingProfileForColorTheme(to: expected))
   }
 
   @Test func bindingToggleWritesMainsDocument() throws {
@@ -111,7 +124,7 @@ import Testing
     let expected = try #require(
       Data(base64Encoded: Self.mainToggleDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(document == expected)
+    #expect(try document == documentAddingProfileForColorTheme(to: expected))
   }
 
   /// iOS `systemGreen` in light mode: the default theme's on track (HIG "Color").
