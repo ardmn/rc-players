@@ -106,16 +106,21 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   public typealias Body = Never
 
   let alignment: RemoteVerticalAlignment
-  let spacing: Double
+  let spacing: Double?
   let distribution: RemoteHorizontalDistribution
   let content: Content
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's height.
-  ///   - spacing: Points between adjacent children.
+  ///   - spacing: Points between adjacent children. `nil` is SwiftUI's own spacing for each pair,
+  ///     and no gap under a `space…` distribution. Unlike SwiftUI, there is no gap beside a member
+  ///     that may be absent while playing, or whose own side changes while playing. Each
+  ///     `visible(if:)` counts on its own: write two views that take turns as one ``RemoteIf``
+  ///     with an `else`. A gap may also be missing beside a ``RemoteZStack`` of a view and a stack,
+  ///     or plain button, that holds only a spacer or empty stacks.
   ///   - distribution: Where the children sit when they leave width over.
   public init(
-    alignment: RemoteVerticalAlignment = .center, spacing: Double = 0,
+    alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
     distribution: RemoteHorizontalDistribution = .leading,
     @RemoteViewBuilder content: () -> Content
   ) {
@@ -127,19 +132,22 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    // A row with flexible children writes its spacing as each later child's leading padding (see
-    // the writer's `takeModifiers`): the reference players measure weighted children without a
-    // row's `spacedBy`, so the gaps would push the last child out. Any other row uses
-    // `spacedBy`, which leaves no gap beside a gone child.
+    // An explicit spacing is `spacedBy`, or with flexible children each later child's leading
+    // padding, as players measure weights without `spacedBy`. An automatic row writes gap boxes.
     let members = flexibleMembers(content, alongWidth: true)
     let weighted = members.weighted > 0
+    // SwiftUI has no `space…` distribution, and a gap box would count as a child of one.
+    let spacesAutomatically =
+      spacing == nil && [.leading, .center, .trailing].contains(distribution)
+    let writtenSpacing = spacing ?? 0
     let layout = RowLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-      spacedBy: weighted ? 0 : try writer.pixels(spacing))
+      spacedBy: weighted ? 0 : try writer.pixels(writtenSpacing))
     try writer.writeLayout(
       .rowLayout(layout), kind: .horizontalStack, content: content,
-      rowGap: weighted ? spacing : 0, flexibleMembers: members)
+      rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
+      spacesAutomatically: spacesAutomatically)
   }
 }
 
@@ -210,7 +218,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   /// A `Spacer()`'s minimum length along its stack when `minLength` is `nil`: the system's default
   /// spacing (Apple, `Spacer.init(minLength:)`), 8 points in a rendered SwiftUI `HStack` on iOS and
   /// macOS.
-  static let defaultMinLength = 8.0
+  static let defaultMinLength = RemoteSpacingEdges.standardSpacing
 
   /// Flexible space, at least SwiftUI's default minimum (8 points) along its stack (on both axes
   /// outside a row or column).
