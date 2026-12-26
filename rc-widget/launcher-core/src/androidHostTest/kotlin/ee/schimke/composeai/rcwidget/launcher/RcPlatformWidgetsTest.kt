@@ -20,6 +20,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcPathData
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
@@ -76,6 +77,30 @@ internal class RcPlatformWidgetsTestContent :
       val notADocument = byteArrayOf(1, 2, 3)
       assertSame(notADocument, RcPlatformWidgets.forDisplay(notADocument, density = 2f))
       assertSame(notADocument, prepareForViewPlayer(notADocument, density = 2f))
+    }
+
+    test("an icon's path declared among the layout's content is lifted ahead of it") {
+      val path = RcPathData(42, listOf(RcFloatWord.literal(0f), RcFloatWord.literal(1f)))
+      val bytes =
+        RcDocumentCodec.encode(
+          RcDocument(
+            RcHeader(
+              RcVersion(1, 1, 0),
+              legacyWidth = 200,
+              legacyHeight = 100,
+              legacyCapabilities = 0,
+            ),
+            listOf(
+              RcColumnLayout(-3, -1, 1, 4, spacedBy = RcFloatWord.literal(0f)),
+              path,
+              RcNoArg(RcOpcodes.CONTAINER_END),
+            ),
+          )
+        )
+      val operations =
+        RcDocumentCodec.decode(platformWidgetDocument(bytes), RcWireLimits()).operations
+      assertEquals(listOf(path), operations.takeWhile { it !is RcColumnLayout })
+      assertEquals(1, operations.count { it is RcPathData })
     }
 
     test("prepare for view player bakes host density layout spacing") {

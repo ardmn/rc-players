@@ -9,6 +9,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
@@ -217,15 +218,18 @@ public fun interface RcTextWidth {
  * The platform's widget players apply a `TextLayout`'s ellipsis only from two lines up, and cut a
  * single line off mid-letter at its component's edge. [widths] is the width in pixels of each
  * text's component, padding included, by component id, from playing the document at the size it is
- * for; [textWidth] measures as that player draws.
+ * for; [textWidth] measures as that player draws. [density] is that of the display it is for: a
+ * document written in dp ([RcHeader.DENSITY_BEHAVIOR_DP]) has its padding scaled by it.
  *
  * **What it changes:** the text is shortened for that size, so a document played wider keeps the
  * short text. Only a constant text is rewritten; one that changes while playing, in a font the
- * document embeds, or whose width isn't in [widths] is left as it is.
+ * document embeds, or whose width isn't in [widths] is left as it is. So is a padded one in a
+ * document written in dp when [density] is null.
  */
 public fun RcDocument.withEllipsesWritten(
   widths: Map<Int, Float>,
   textWidth: RcTextWidth,
+  density: Float? = null,
 ): RcDocument {
   if (operations.none { it is RcTextLayout && it.isOneEllipsizedLine }) return this
   val values = RcValueAnalysis(operations)
@@ -236,6 +240,7 @@ public fun RcDocument.withEllipsesWritten(
       componentIds(operations),
     )
   }
+  val pixelsPerUnit = if (header.densityBehavior == RcHeader.DENSITY_BEHAVIOR_DP) density else 1f
   val shortened = mutableMapOf<String, Int>()
   val rewritten = mutableListOf<RcOperation>()
   operations.forEachIndexed { index, operation ->
@@ -247,7 +252,9 @@ public fun RcDocument.withEllipsesWritten(
         listOf(it.left, it.right)
       }
     if (sides.any { it.isNaNEncoded }) return@forEachIndexed
-    val width = outer - sides.fold(0f) { total, side -> total + side.value }
+    val padding = sides.fold(0f) { total, side -> total + side.value }
+    val width =
+      if (padding == 0f) outer else outer - padding * (pixelsPerUnit ?: return@forEachIndexed)
     val text = values.text(operation.textId, at = index) ?: return@forEachIndexed
     val family =
       if (operation.fontFamilyId == -1) null

@@ -1,6 +1,7 @@
 public final class ee/schimke/composeai/rcplayer/edit/RcAndroid16FormsKt {
 	public static final fun innermostClicks (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
-	public static final fun withEllipsesWritten (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;Lee/schimke/composeai/rcplayer/edit/RcTextWidth;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public static final fun withEllipsesWritten (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;Lee/schimke/composeai/rcplayer/edit/RcTextWidth;Ljava/lang/Float;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public static synthetic fun withEllipsesWritten$default (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;Lee/schimke/composeai/rcplayer/edit/RcTextWidth;Ljava/lang/Float;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcAnimationTimeAsWallClockKt {

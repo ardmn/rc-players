@@ -11,6 +11,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderProperty
+import ee.schimke.composeai.rcplayer.protocol.RcHeaderValue
 import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
@@ -158,6 +161,17 @@ val RcAndroid16FormsTest by testSuite {
       assertEquals(listOf("Living r…"), written.lines())
     }
 
+    test("padding in dp is scaled by the density") {
+      val padded = paddedInDp("Living room")
+      val written = padded.withEllipsesWritten(mapOf(10 to 130f), tenPerCharacter, density = 2f)
+      assertEquals(listOf("Living r…"), written.lines())
+    }
+
+    test("padding in dp with no density given leaves the text alone") {
+      val padded = paddedInDp("Living room")
+      assertSame(padded, padded.withEllipsesWritten(mapOf(10 to 110f), tenPerCharacter))
+    }
+
     test("a line too long for its width ends in an ellipsis") {
       assertEquals("Living r…", shown("Living room", width = 90f))
     }
@@ -208,6 +222,18 @@ val RcAndroid16FormsTest by testSuite {
 private const val OPEN = 1
 private const val TOGGLE = 2
 private const val STEP = 3
+
+/** [words] with 10 dp of padding on each side, in a document whose sizes are in dp. */
+private fun paddedInDp(words: String): RcDocument {
+  val side = RcFloatWord.literal(10f)
+  val text = text(10).toMutableList()
+  text.add(1, RcPaddingModifier(side, side, side, side))
+  val behavior = RcHeaderValue.IntValue(RcHeader.DENSITY_BEHAVIOR_DP)
+  val property = RcHeaderProperty(RcHeader.DOC_DENSITY_BEHAVIOR, behavior)
+  return document(RcTextData(100, words), *text.root()).let {
+    it.copy(header = it.header.copy(properties = it.header.properties + property))
+  }
+}
 
 private val tenPerCharacter = RcTextWidth { text, _, _ -> text.length * 10f }
 
