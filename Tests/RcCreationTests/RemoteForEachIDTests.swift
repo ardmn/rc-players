@@ -42,7 +42,7 @@ private let romeThenOslo = RemoteVStack {
     #expect(try document(byNestedID) == document(romeThenOslo))
   }
 
-  @Test func aKeyPathKeptInAPropertyIsAnID() throws {
+  @Test func aStoredKeyPathIsAnID() throws {
     let cityID: KeyPath<City, String> = \.name
     let repeated = RemoteVStack {
       RemoteForEach(Self.cities, id: cityID) { city in RemoteText(city.name) }
@@ -87,19 +87,63 @@ private let romeThenOslo = RemoteVStack {
     #expect(try document(repeated) == document(romeThenOslo))
   }
 
-  /// SwiftUI calls equal ids undefined, yet its `HStack(spacing: 4)` of
-  /// `ForEach([1, 1, 2], id: \.self)` draws all three 20-pt squares (68 pt wide on macOS 27).
+  /// SwiftUI calls equal ids undefined. Its `HStack` draws all of `ForEach([1, 1, 2], id: \.self)`,
+  /// and draws the first element again for a later one with its id and other content.
   @Test func elementsWithEqualIDsAreEachWritten() throws {
-    let repeated = RemoteVStack {
+    let sameElements = RemoteVStack {
       RemoteForEach(["Rome", "Rome", "Oslo"], id: \.self) { name in RemoteText(name) }
     }
-    let byHand = RemoteVStack {
+    let sameElementsByHand = RemoteVStack {
       RemoteText("Rome")
       RemoteText("Rome")
       RemoteText("Oslo")
     }
+    let otherContent = RemoteVStack {
+      RemoteForEach([City(id: 1, name: "Rome"), City(id: 1, name: "Oslo")], id: \.id) { city in
+        RemoteText(city.name)
+      }
+    }
 
-    #expect(try document(repeated) == document(byHand))
+    #expect(try document(sameElements) == document(sameElementsByHand))
+    #expect(try document(otherContent) == document(romeThenOslo))
+  }
+
+  @Test func theIDIsNeverRead() throws {
+    let reads = IDReads()
+    let tracked = names.map { TrackedCity(name: $0, reads: reads) }
+
+    let repeated = RemoteVStack {
+      RemoteForEach(tracked, id: \.recordedName) { city in RemoteText(city.name) }
+    }
+
+    #expect(try document(repeated) == document(romeThenOslo))
+    #expect(reads.count == 0)
+  }
+
+  private final class IDReads {
+    var count = 0
+  }
+
+  private struct TrackedCity {
+    let name: String
+    let reads: IDReads
+
+    var recordedName: String {
+      reads.count += 1
+      return name
+    }
+  }
+
+  @Test func contentIsAFunctionOrATrailingClosure() throws {
+    let function = RemoteVStack {
+      RemoteForEach(names, id: \.self, content: RemoteText.init)
+    }
+    let closure = RemoteVStack {
+      RemoteForEach(names, id: \.self) { RemoteText($0) }
+    }
+
+    #expect(try document(function) == document(romeThenOslo))
+    #expect(try document(closure) == document(romeThenOslo))
   }
 
   @Test func noElementsWriteNothing() throws {
