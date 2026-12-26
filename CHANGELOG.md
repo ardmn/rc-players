@@ -1,5 +1,35 @@
 # Changelog
 
+## [4.22.0](https://github.com/yschimke/rc-players/compare/v4.21.3...v4.22.0) (2026-12-26)
+
+
+### Features
+
+* **creation:** align a view in its frame as SwiftUI does ([#1380](https://github.com/yschimke/rc-players/issues/1380)) ([6e064f7](https://github.com/yschimke/rc-players/commit/6e064f7d74f68aa8eb6bf4f60233acd92687f068))
+* **creation:** choose a text by a condition with RemoteBool.select ([#1378](https://github.com/yschimke/rc-players/issues/1378)) ([a3c2562](https://github.com/yschimke/rc-players/commit/a3c25623971176e9d73b01ddb1a53a6685718f57))
+* **creation:** make RemoteColor.opacity work like SwiftUI's ([#1381](https://github.com/yschimke/rc-players/issues/1381)) ([aaf7a11](https://github.com/yschimke/rc-players/commit/aaf7a112e399065323381d9441c1574a7b2f703a))
+* **creation:** space RemoteHStack members as SwiftUI does ([#1382](https://github.com/yschimke/rc-players/issues/1382)) ([28f8900](https://github.com/yschimke/rc-players/commit/28f8900979fa2a1467cad974ea8a85eedf8318d0))
+* **js:** draw many cards from one prepared document ([#1370](https://github.com/yschimke/rc-players/issues/1370)) ([1e59705](https://github.com/yschimke/rc-players/commit/1e59705e8e06d837aa7a9b134c7ec2cd9eaf6254))
+
+
+### Bug Fixes
+
+* **benchmark:** start the AOT benchmark's app on Android 14 ([#1366](https://github.com/yschimke/rc-players/issues/1366)) ([8622983](https://github.com/yschimke/rc-players/commit/8622983062b75f38418d526c495d40bd8f7f3e97))
+* **creation:** bind a canvas's size where AndroidX finds it ([#1379](https://github.com/yschimke/rc-players/issues/1379)) ([ba944b8](https://github.com/yschimke/rc-players/commit/ba944b8851eaec06064f18d4c1e8e126c0d184e7))
+* **creation:** open default and adaptive colours in AndroidX ([#1383](https://github.com/yschimke/rc-players/issues/1383)) ([dcf733b](https://github.com/yschimke/rc-players/commit/dcf733b67c5b5886637a593768e3256ad52c3b67))
+* **js:** draw joined text whole, and once per batch of changes ([#1368](https://github.com/yschimke/rc-players/issues/1368)) ([b45f3a5](https://github.com/yschimke/rc-players/commit/b45f3a57008dcd082dcd08619bcbda2d53d626ca))
+* **js:** keep heavily damped springs stable ([#1372](https://github.com/yschimke/rc-players/issues/1372)) ([773c2a3](https://github.com/yschimke/rc-players/commit/773c2a32e6268404f1a335bd6b480699c9f9b65d))
+* **js:** settle springs and size inputs for the screen ([#1371](https://github.com/yschimke/rc-players/issues/1371)) ([e2e4952](https://github.com/yschimke/rc-players/commit/e2e495211362e76372aff9d829a53b1175f0136b))
+* **player:** a tap runs only the innermost click of a component ([#1384](https://github.com/yschimke/rc-players/issues/1384)) ([9880f91](https://github.com/yschimke/rc-players/commit/9880f91dfcd0132e4ec33105a07b6460d5cf9993))
+* **player:** draw CSS font weights as Apple's named weights ([#1377](https://github.com/yschimke/rc-players/issues/1377)) ([5a59f59](https://github.com/yschimke/rc-players/commit/5a59f59ed9f8d291df655f7469eadd334e2c7fe5))
+* **rc-creation:** key constant floats by bits and texts by bytes, as AndroidX ([#1376](https://github.com/yschimke/rc-players/issues/1376)) ([869f8c0](https://github.com/yschimke/rc-players/commit/869f8c0a5c9f5da314b3e5fb75f3bc5eb794c4d5))
+* size input form fields in dp so dense screens show them whole ([#1375](https://github.com/yschimke/rc-players/issues/1375)) ([bb027e2](https://github.com/yschimke/rc-players/commit/bb027e23fab81a9a0b5fa3a8bb398f0d7f0a9b1f))
+
+
+### Performance Improvements
+
+* **js:** draw moving cards less often while a page is late ([#1374](https://github.com/yschimke/rc-players/issues/1374)) ([6ebc1c3](https://github.com/yschimke/rc-players/commit/6ebc1c31a705a6a24bed48f773eb1f036b34b380))
+
 ## [4.21.3](https://github.com/yschimke/rc-players/compare/v4.21.2...v4.21.3) (2026-12-25)
 
 
