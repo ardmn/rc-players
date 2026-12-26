@@ -73,7 +73,7 @@
             dequeue: true)
         }
       }
-      CFRunLoopRunInMode(CFRunLoopMode(mode), 1, true)
+      CFRunLoopRunInMode(CFRunLoopMode(mode), 0, true)
       return try #require(taken)
     }
   }
