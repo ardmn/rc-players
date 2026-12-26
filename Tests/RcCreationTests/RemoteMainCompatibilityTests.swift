@@ -1,12 +1,26 @@
 import Foundation
 import RcCreation
+import RcWireOperations
 import Testing
 
+/// `main`'s document, declaring the AndroidX profile if it has a `ColorTheme`, which is not in
+/// AndroidX's baseline.
+func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
+  let androidXProfile: Int64 = 0x200  // `RcProfiles.PROFILE_ANDROIDX`
+  var document = try WireDocument.load(from: [UInt8](main))
+  try #require(try document.save() == [UInt8](main))
+  let hasColorTheme = document.operations.contains {
+    if case .colorTheme = $0 { true } else { false }
+  }
+  if hasColorTheme { document.capabilities = androidXProfile }
+  return Data(try document.save())
+}
+
 /// Documents without `RemoteState` encode to main's bytes (e8002caa8), the constant signed-zero
-/// folds of `RemoteFloat.min` and `.max` included.
+/// folds of `RemoteFloat.min` and `.max` included. A `ColorTheme` adds only the AndroidX profile.
 @Suite struct RemoteMainCompatibilityTests {
   @Test(arguments: MainDocument.all)
-  func documentEncodesAsMainDoes(_ document: MainDocument) {
+  func documentEncodesAsMainDoes(_ document: MainDocument) throws {
     #if _pointerBitWidth(_32)
       // Every Int fits on the wire on this platform.
       if case .integerBeyondInt32 = document.view { return }
@@ -15,7 +29,8 @@ import Testing
 
     switch (encoded, document.main) {
     case (.success(let bytes), .base64(let main)):
-      #expect(Data(bytes).base64EncodedString() == main)
+      let mainBytes = try #require(Data(base64Encoded: main))
+      #expect(try Data(bytes) == documentAddingProfileForColorTheme(to: mainBytes))
     case (.failure(let error), .refused(let main)): #expect(error == main)
     default: Issue.record("\(document) gives \(encoded), main gives \(document.main)")
     }

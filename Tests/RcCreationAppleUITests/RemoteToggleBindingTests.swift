@@ -27,7 +27,8 @@ extension RemoteToggle: TitledToggle {}
 
 /// `RemoteToggle(_:isOn:)` with a binding writes the document main's title toggle writes for the
 /// binding's host variable, and code written against main's init still resolves to it. Expected
-/// documents are main's (6a7899ba0) for `RemoteToggle(title, isOn: variable)`.
+/// documents are main's (6a7899ba0) for `RemoteToggle(title, isOn: variable)`, plus the profile
+/// their `ColorTheme` needs.
 @Suite struct RemoteToggleBindingTests {
   /// An iPhone's width in points: a row of controls.
   private static let phoneWidth = 390.0
@@ -215,12 +216,14 @@ extension RemoteToggle: TitledToggle {}
     try RemoteDocument(width: phoneWidth, height: controlRowHeight, content: content).encodedData()
   }
 
-  /// Main's 1133-byte document for `RemoteToggle("Wi-Fi", isOn: flag)` on a control row.
+  /// Main's 1133-byte document for `RemoteToggle("Wi-Fi", isOn: flag)` on a control row,
+  /// with the profile added.
   private static func mainWifiToggleDocument() throws -> Data {
-    try #require(
+    let main = try #require(
       Data(
         base64Encoded: RemoteAppleUITests.mainToggleDocumentBase64,
         options: .ignoreUnknownCharacters))
+    return try documentAddingProfileForColorTheme(to: main)
   }
 
   @Test(arguments: Cell.allCases)
@@ -228,7 +231,9 @@ extension RemoteToggle: TitledToggle {}
     let expected = try #require(
       Data(base64Encoded: cell.mainDocumentBase64, options: .ignoreUnknownCharacters))
 
-    #expect(try Self.document { cell.content } == expected)
+    let written = try Self.document { cell.content }
+
+    #expect(try written == documentAddingProfileForColorTheme(to: expected))
   }
 
   /// Each reference to `RemoteToggle.init` that compiles on main still names main's init: each

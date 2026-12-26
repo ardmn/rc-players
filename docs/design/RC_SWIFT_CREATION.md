@@ -172,7 +172,9 @@ name.
   with the reader's setting while the document plays; `.system(size:)` is fixed, as in SwiftUI.
   Text styling is environment, so `.font(.caption)` on a stack styles every text inside it. An
   adaptive colour is a `ColorTheme` with no colour group, so a player takes the fallback for its
-  appearance.
+  appearance. `ColorTheme` is not in AndroidX's baseline; AndroidX reads it under its AndroidX or
+  widgets profile. A document with one, which is any with a text of the default colour, declares the
+  AndroidX profile (`DOC_PROFILES` 0x200) in its header.
 - **Declarations come first.** Every value a view reads is declared between the header and the
   root, once per distinct value, so ids are defined before any reader and the body is only layout.
   A canvas's size is the exception: bound in the body, after any expression over it (`size.center`).
