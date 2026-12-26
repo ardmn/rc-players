@@ -24,6 +24,60 @@
       #expect(player.labels() == expected.labels, "after one more frame")
       #expect(player.actionsOfPressingEveryElement() == expected.actions, "after one more frame")
     }
+
+    @Test(arguments: HiddenItemCase.buttonAboveContainer(.madeSmall))
+    func aReadBetweenTwoLayoutsAnswersForWhatIsDisplayed(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let shownBefore = player.labels()
+
+      player.changeSideWithoutLayout(testCase.smallSide)
+      #expect(player.labels() == shownBefore, "before the layout")
+
+      player.layout()
+      #expect(player.labels() == testCase.expected.labels, "after the layout")
+    }
+
+    @Test(arguments: HiddenItemCase.buttonAboveContainer(.openedWithItemHidden))
+    func aReadBeforeTheFirstLayoutLeavesNothingStale(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase, laidOut: false)
+      _ = player.labels()
+
+      player.layout()
+
+      #expect(player.labels() == testCase.expected.labels)
+    }
+
+    @Test(arguments: HiddenItemCase.buttonAboveResizedContainer)
+    func anElementKeptFromBeforeTheHidingRunsNoHiddenAction(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let button = try player.button()
+
+      player.live(testCase.history)
+
+      #expect(player.actions(ofPressing: button) == testCase.expected.actions)
+    }
+
+    @Test(arguments: HiddenItemCase.buttonAboveResizedContainer)
+    func anElementKeptAcrossAnUpdateAnswersForTheNewFrame(testCase: HiddenItemCase) async throws {
+      let player = try OpenPlayer(testCase)
+      let button = try player.button()
+
+      player.live(testCase.history)
+      try await player.showNextFrame()
+
+      #expect(try player.button() === button)
+      #expect(testCase.expected.labels.contains(button.accessibilityLabel() ?? ""))
+      #expect(player.actions(ofPressing: button) == testCase.expected.actions)
+    }
+
+    @Test func anElementWhosePlayerIsGoneSaysAndDoesNothing() throws {
+      let testCase = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
+      let button = try autoreleasepool { try OpenPlayer(testCase).button() }
+
+      #expect(!button.isAccessibilityElement())
+      #expect(button.accessibilityLabel() == nil)
+      #expect(!button.accessibilityPerformPress())
+    }
   }
 
   // MARK: - Matrix
@@ -84,6 +138,15 @@
         }
       }
     }
+
+    /// The cells of one history whose button stays listed whatever its container shows.
+    static func buttonAboveContainer(_ history: ResizeHistory) -> [HiddenItemCase] {
+      all.filter { $0.placement == .ancestorOfWrappedItem && $0.history == history }
+    }
+
+    /// Those whose player opens showing every item and is resized after.
+    static let buttonAboveResizedContainer =
+      buttonAboveContainer(.madeSmall) + buttonAboveContainer(.madeSmallThenLargeAgain)
 
     /// The player's side when it shows every item.
     var largeSide: Int { Side.large }
@@ -315,7 +378,7 @@
     private let log = EventLog()
     private let view: NSView
 
-    init(_ testCase: HiddenItemCase) throws {
+    init(_ testCase: HiddenItemCase, laidOut: Bool = true) throws {
       self.testCase = testCase
       let openingSide =
         testCase.history == .openedWithItemHidden ? testCase.smallSide : testCase.largeSide
@@ -323,7 +386,7 @@
       view = try NativeAppKitWindowController.makeView(
         data: HiddenItemDocument.data(testCase, openingSide: openingSide),
         onEvent: { log.events.append($0) })
-      resize(openingSide)
+      if laidOut { resize(openingSide) } else { changeSideWithoutLayout(openingSide) }
     }
 
     func live(_ history: ResizeHistory) {
@@ -336,10 +399,31 @@
       }
     }
 
-    private func resize(_ side: Int) {
+    func changeSideWithoutLayout(_ side: Int) {
       view.frame = NSRect(x: 0, y: 0, width: side, height: side)
+    }
+
+    func layout() {
       view.needsLayout = true
       view.layoutSubtreeIfNeeded()
+    }
+
+    private func resize(_ side: Int) {
+      changeSideWithoutLayout(side)
+      layout()
+    }
+
+    /// The merging button above the container.
+    func button() throws -> any NSAccessibilityProtocol {
+      try #require(elements().first { $0.accessibilityLabel()?.contains(Label.always) == true })
+    }
+
+    func actions(ofPressing element: any NSAccessibilityProtocol)
+      -> [RemoteComposeNativePlayerEvent]
+    {
+      log.events = []
+      _ = element.accessibilityPerformPress()
+      return log.events
     }
 
     /// Every element VoiceOver can reach that says something.

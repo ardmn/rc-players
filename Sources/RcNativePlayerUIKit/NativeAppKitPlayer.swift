@@ -1282,7 +1282,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       // Activatable semantic nodes are accessibility elements rather than NSControls now; count
       // them as the controls they replace.
       controls += (player.accessibilityChildren() ?? []).filter {
-        ($0 as? NativeMacSemanticElement)?.action != nil
+        ($0 as? NativeMacSemanticElement)?.activates == true
       }.count
       viewCount = max(viewCount, views)
       labelCount = max(labelCount, labels)
@@ -2651,10 +2651,6 @@ private final class NativeMacClickAreaElement: NSAccessibilityElement {
 
 private final class NativeMacSemanticElement: NSAccessibilityElement {
   let kind: NativeAccessibilityElementKind
-  /// Dispatches the node's tap; nil when it has none or is disabled.
-  var action: (() -> Void)?
-  /// Whether the document lists this element; mirrors `isAccessibilityElement()`.
-  var isPublished = false
   private weak var owner: NativeMacComponentView?
 
   init(owner: NativeMacComponentView, kind: NativeAccessibilityElementKind) {
@@ -2663,20 +2659,67 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     super.init()
   }
 
+  /// What `value` reads of the owner now; nil once the owner is gone. Nothing is stored, so a
+  /// layout between two reads needs no refresh.
+  private func read<Value: Sendable>(
+    _ value: @MainActor (NativeMacComponentView) -> Value?
+  ) -> Value? {
+    // Capture the view, not `self`, so nothing non-Sendable crosses into the main-actor closure.
+    let owner = self.owner
+    return MainActor.assumeIsolated {
+      guard let owner else { return nil }
+      return value(owner)
+    }
+  }
+
+  /// Whether pressing the element now runs an action.
+  var activates: Bool { read { $0.semanticBehavior?.activatesTap } == true }
+
+  override func isAccessibilityElement() -> Bool {
+    read { $0.publishesSemanticElement } == true
+  }
+
+  override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
+
+  override func accessibilityRole() -> NSAccessibility.Role? {
+    read { owner in
+      owner.semanticBehavior.map { NativeAppKitAccessibility.role(for: $0.descriptor) }
+    }
+  }
+
+  override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+    let kind = self.kind
+    return MainActor.assumeIsolated { NativeAppKitAccessibility.subrole(for: kind) }
+  }
+
+  override func accessibilityValue() -> Any? {
+    let description: String? = read { $0.semanticBehavior?.descriptor.stateDescription }
+    return description
+  }
+
+  override func isAccessibilityEnabled() -> Bool {
+    read { $0.semanticBehavior?.descriptor.isEnabled } == true
+  }
+
+  override func accessibilityIdentifier() -> String {
+    read { owner in
+      owner.semanticBehavior.map {
+        NativeAppKitAccessibility.identifier(
+          for: $0.descriptor, componentID: owner.node.componentID)
+      }
+    } ?? ""
+  }
+
   /// Resolved on every read, in screen coordinates, so a scrolled ancestor or a moved window is
   /// never stale.
   override func accessibilityFrame() -> NSRect {
     // Nonisolated in the SDK; the owning view's geometry is main-actor state, read on AppKit's
-    // main-thread accessibility query. Capture the view, not `self`, so nothing non-Sendable
-    // crosses into the main-actor closure.
-    let owner = self.owner
-    return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
+    // main-thread accessibility query.
+    read { $0.semanticScreenFrame } ?? .zero
   }
 
   override func accessibilityPerformPress() -> Bool {
-    guard let action else { return false }
-    action()
-    return true
+    read { $0.activateSemanticElement() } == true
   }
 }
 
@@ -2794,7 +2837,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     semanticElement = node.semanticBehavior.map {
       NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
     }
-    configureSemanticElement()
     wantsLayer = true
     applyLayerStyle()
     applyVisibility()
@@ -2875,9 +2917,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       conformanceFontName: conformanceFontName)
     applyLayerStyle()
     applyVisibility()
-    // After the children: a merging or unlabeled node resolves its label, role and action from
-    // its descendants' views, which now hold the new snapshot.
-    configureSemanticElement()
     needsLayout = true
   }
 
@@ -3207,7 +3246,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let semanticElement, let behavior = semanticBehavior else {
       return local + descendants
     }
-    let owner: [Any] = semanticElement.isPublished ? [semanticElement] : []
+    let owner: [Any] = publishesSemanticElement ? [semanticElement] : []
     return behavior.descriptor.hidesDescendants ? owner : owner + local + descendants
   }
 
@@ -3232,30 +3271,19 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return clipped.isNull ? .zero : clipped
   }
 
-  /// Writes the node's resolved semantics onto its element. Activation dispatches the same tap the
-  /// pointer path does: this component's own, or, for a merging node whose action belongs to a
-  /// descendant, that descendant's.
-  private func configureSemanticElement() {
-    guard let semanticElement, let behavior = semanticBehavior else { return }
-    let descriptor = behavior.descriptor
-    let label = resolvedSemanticLabel
-    if behavior.activatesTap {
-      let target = behavior.componentID
-      semanticElement.action = { [weak self] in self?.onGesture(target, .tap, nil) }
-    } else {
-      semanticElement.action = nil
-    }
-    semanticElement.isPublished = NativeAppKitAccessibility.publishes(
-      descriptor, label: label, activates: behavior.activatesTap)
-    semanticElement.setAccessibilityElement(semanticElement.isPublished)
-    semanticElement.setAccessibilityRole(NativeAppKitAccessibility.role(for: descriptor))
-    semanticElement.setAccessibilitySubrole(
-      NativeAppKitAccessibility.subrole(for: descriptor.elementKind))
-    semanticElement.setAccessibilityLabel(label)
-    semanticElement.setAccessibilityValue(descriptor.stateDescription)
-    semanticElement.setAccessibilityEnabled(descriptor.isEnabled)
-    semanticElement.setAccessibilityIdentifier(
-      NativeAppKitAccessibility.identifier(for: descriptor, componentID: node.componentID))
+  /// Whether the document lists this component's semantic element.
+  var publishesSemanticElement: Bool {
+    guard let behavior = semanticBehavior else { return false }
+    return NativeAppKitAccessibility.publishes(
+      behavior.descriptor, label: resolvedSemanticLabel, activates: behavior.activatesTap)
+  }
+
+  /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node
+  /// whose action belongs to a descendant, that descendant's. False when there is none.
+  func activateSemanticElement() -> Bool {
+    guard let behavior = semanticBehavior, behavior.activatesTap else { return false }
+    onGesture(behavior.componentID, .tap, nil)
+    return true
   }
 
   private func installGestureRecognizers() {
@@ -3651,7 +3679,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func apply(_ arrangement: NativeLayoutArrangement<NativeMacComponentView>) {
     scrollMeasurement = arrangement.scrollMeasurement
     let document = documentView
-    var changedItems: [NativeMacComponentView] = []
     for change in arrangement.visibilityChanges {
       if change.isCompositional, let document {
         let node = change.item.node
@@ -3660,49 +3687,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           isOverriddenGone: change.isOverriddenGone, spec: node.animationSpec,
           specID: node.animationSpecID)
       }
-      var changed = false
-      if change.item.isHidden != change.isHidden {
-        change.item.isHidden = change.isHidden
-        changed = true
-      }
+      change.item.isHidden = change.isHidden
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
-      if change.isFitBoxAlternative, !change.item.ignoresOwnVisibility {
-        change.item.ignoresOwnVisibility = true
-        changed = true
-      }
-      if changed { changedItems.append(change.item) }
+      if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
-    var containerChanged = false
-    if let containerIsHidden = arrangement.containerIsHidden, isHidden != containerIsHidden {
-      isHidden = containerIsHidden
-      containerChanged = true
-    }
+    if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
     for placement in arrangement.placements { placement.item.frame = placement.frame }
-    guard !changedItems.isEmpty || containerChanged else { return }
-    // A wrapper between a changed item and this container resolves from that item too.
-    var refreshed = Set<ObjectIdentifier>()
-    for item in changedItems {
-      var view = item.superview
-      while let current = view, current !== self {
-        if let component = current as? NativeMacComponentView,
-          refreshed.insert(ObjectIdentifier(component)).inserted
-        {
-          component.configureSemanticElement()
-        }
-        view = current.superview
-      }
-    }
-    refreshSemanticElements()
-  }
-
-  /// Layout decides what a container displays, and a merging ancestor's label and action come from
-  /// that, so every semantic element from here up is re-resolved.
-  private func refreshSemanticElements() {
-    var view: NSView? = self
-    while let current = view {
-      (current as? NativeMacComponentView)?.configureSemanticElement()
-      view = current.superview
-    }
   }
 
   private var isStructural: Bool {
