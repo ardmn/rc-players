@@ -27,7 +27,6 @@ private let indigo = AppleColor(light: 0x6155F5, dark: 0x6D7CFF)  // lint-ok: HI
 private let pink = AppleColor(light: 0xFF2D55, dark: 0xFF375F)  // lint-ok: HIG values
 private let brown = AppleColor(light: 0xAC7F5E, dark: 0xB78A66)  // lint-ok: HIG values
 
-private let opaqueAlpha: UInt32 = 0xFF00_0000
 private let halfOpacity = 0.5
 private let opacities = [1, halfOpacity]
 /// `.secondary` as a fraction of the foreground.
