@@ -16,9 +16,11 @@ dependencies {
   implementation(
     "com.ncorti.ktfmt.gradle:com.ncorti.ktfmt.gradle.gradle.plugin:${libs.versions.ktfmt.get()}"
   )
+  // test-only: begin
   implementation(
     "de.infix.testBalloon:de.infix.testBalloon.gradle.plugin:${libs.versions.testballoon.get()}"
   )
+  // test-only: end
 }
 
 gradlePlugin {
@@ -39,10 +41,12 @@ gradlePlugin {
       id = "composeai.kotlin-conventions"
       implementationClass = "ee.schimke.composeai.buildlogic.ComposeAiKotlinConventionsPlugin"
     }
+    // test-only: begin
     register("composeAiTestBalloonConventions") {
       id = "composeai.testballoon-conventions"
       implementationClass = "ee.schimke.composeai.buildlogic.ComposeAiTestBalloonConventionsPlugin"
     }
+    // test-only: end
     register("composeAiMavenPublishing") {
       id = "composeai.maven-publishing"
       implementationClass = "ee.schimke.composeai.buildlogic.ComposeAiMavenPublishingPlugin"

@@ -1,3 +1,4 @@
+// test-only: begin
 package ee.schimke.composeai.buildlogic
 
 import org.gradle.api.Plugin
@@ -32,3 +33,4 @@ class ComposeAiTestBalloonConventionsPlugin : Plugin<Project> {
     }
   }
 }
+// test-only: end

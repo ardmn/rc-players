@@ -14,7 +14,9 @@ class ComposeAiJvmConventionsPlugin : Plugin<Project> {
 }
 
 private fun Project.configureCommonJvm() {
+  // test-only: begin
   configureJUnit()
+  // test-only: end
 
   pluginManager.withPlugin("java") {
     extensions.configure<JavaPluginExtension> {
