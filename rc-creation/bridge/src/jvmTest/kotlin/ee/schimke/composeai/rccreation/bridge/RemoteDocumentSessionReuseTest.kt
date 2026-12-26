@@ -1,9 +1,7 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,12 +52,6 @@ import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 /**
  * [RemoteDocumentSession.reuseUnchangedComponents]: a session that copies what did not change
@@ -79,47 +71,45 @@ val RemoteDocumentSessionReuseTest by
       val random = Random(7)
       val reused = ArrayList<Int>()
       val versions = ArrayList<Pair<ByteArray, RcCapturedChanges>>()
-      withTimeout(120_000) {
-        sessions(
-          versions = versions,
-          content = {
-            val title = rememberNamedRemoteString("title", "Shopping")
-            val gap = rememberNamedRemoteFloat("gap", 4.rf)
-            RemoteColumn {
-              RemoteText(header.value.rs)
-              for (item in items) key(item.id) { ItemRow(item, shared.value, title, gap) }
-              RemoteCanvas(modifier = RemoteModifier) {
-                drawRect(RemotePaint { color = RemoteColor(Color.Gray) })
-              }
+      sessions(
+        versions = versions,
+        content = {
+          val title = rememberNamedRemoteString("title", "Shopping")
+          val gap = rememberNamedRemoteFloat("gap", 4.rf)
+          RemoteColumn {
+            RemoteText(header.value.rs)
+            for (item in items) key(item.id) { ItemRow(item, shared.value, title, gap) }
+            RemoteCanvas(modifier = RemoteModifier) {
+              drawRect(RemotePaint { color = RemoteColor(Color.Gray) })
             }
-          },
-        ) { renderWith ->
-          suspend fun render() = renderWith { RemoteDocumentWriter(400, 800) }
-          render()
-          val edits: List<() -> Unit> =
-            listOf(
-              { items.random(random).label.value = "L${random.nextInt(1000)}" },
-              { items.random(random).tint.value = palette.random(random) },
-              {
-                items.add(
-                  random.nextInt(items.size + 1),
-                  ReuseItem(nextId++, "New", Color.Red),
-                )
-              },
-              { if (items.size > 2) items.removeAt(random.nextInt(items.size)) },
-              {
-                val from = random.nextInt(items.size)
-                items.add(random.nextInt(items.size), items.removeAt(from))
-              },
-              { shared.value = listOf("Bread", "Apples", "Item 3").random(random) },
-              { header.value = "List ${random.nextInt(100)}" },
-              { items.random(random).label.value = "Bread" },
-            )
-          repeat(60) { step ->
-            val edit = edits[step % edits.size]
-            Snapshot.withMutableSnapshot { edit() }
-            reused += render()
           }
+        },
+      ) { renderWith ->
+        fun render() = renderWith { RemoteDocumentWriter(400, 800) }
+        render()
+        val edits: List<() -> Unit> =
+          listOf(
+            { items.random(random).label.value = "L${random.nextInt(1000)}" },
+            { items.random(random).tint.value = palette.random(random) },
+            {
+              items.add(
+                random.nextInt(items.size + 1),
+                ReuseItem(nextId++, "New", Color.Red),
+              )
+            },
+            { if (items.size > 2) items.removeAt(random.nextInt(items.size)) },
+            {
+              val from = random.nextInt(items.size)
+              items.add(random.nextInt(items.size), items.removeAt(from))
+            },
+            { shared.value = listOf("Bread", "Apples", "Item 3").random(random) },
+            { header.value = "List ${random.nextInt(100)}" },
+            { items.random(random).label.value = "Bread" },
+          )
+        repeat(60) { step ->
+          val edit = edits[step % edits.size]
+          Snapshot.withMutableSnapshot { edit() }
+          reused += render()
         }
       }
       // A label or tint changes one row of a dozen: the rest are copied.
@@ -152,25 +142,23 @@ val RemoteDocumentSessionReuseTest by
         val header = mutableStateOf("Header")
         val before = mutableStateOf(false)
         val reused = ArrayList<Int>()
-        withTimeout(60_000) {
-          sessions(
-            content = {
-              RemoteColumn {
-                RemoteText(header.value.rs)
-                if (before.value) key(1) { RemoteText("Before".rs) }
-                key(2) { RemoteBox { sample() } }
-              }
-            },
-          ) { renderWith ->
-            suspend fun render() = renderWith { RemoteDocumentWriter(400, 800) }
-            render()
-            Snapshot.withMutableSnapshot { header.value = "Changed" }
-            reused += render()
-            Snapshot.withMutableSnapshot { before.value = true }
-            reused += render()
-            Snapshot.withMutableSnapshot { header.value = "Again" }
-            reused += render()
-          }
+        sessions(
+          content = {
+            RemoteColumn {
+              RemoteText(header.value.rs)
+              if (before.value) key(1) { RemoteText("Before".rs) }
+              key(2) { RemoteBox { sample() } }
+            }
+          },
+        ) { renderWith ->
+          fun render() = renderWith { RemoteDocumentWriter(400, 800) }
+          render()
+          Snapshot.withMutableSnapshot { header.value = "Changed" }
+          reused += render()
+          Snapshot.withMutableSnapshot { before.value = true }
+          reused += render()
+          Snapshot.withMutableSnapshot { header.value = "Again" }
+          reused += render()
         }
         println("REUSE $name $reused")
       }
@@ -179,21 +167,19 @@ val RemoteDocumentSessionReuseTest by
     test("an unchanged version is copied whole") {
       val labels = List(8) { mutableStateOf("Row $it") }
       val reused = ArrayList<Int>()
-      withTimeout(60_000) {
-        sessions(
-          content = {
-            RemoteColumn {
-              for (i in labels.indices) key(i) { RemoteText(labels[i].value.rs) }
-            }
-          },
-        ) { renderWith ->
-          suspend fun render() = renderWith { RemoteDocumentWriter(400, 800) }
-          reused += render()
-          Snapshot.withMutableSnapshot { labels[3].value = "Changed" }
-          reused += render()
-          Snapshot.withMutableSnapshot { labels[5].value = "Changed too" }
-          reused += render()
-        }
+      sessions(
+        content = {
+          RemoteColumn {
+            for (i in labels.indices) key(i) { RemoteText(labels[i].value.rs) }
+          }
+        },
+      ) { renderWith ->
+        fun render() = renderWith { RemoteDocumentWriter(400, 800) }
+        reused += render()
+        Snapshot.withMutableSnapshot { labels[3].value = "Changed" }
+        reused += render()
+        Snapshot.withMutableSnapshot { labels[5].value = "Changed too" }
+        reused += render()
       }
       assertEquals(0, reused[0])
       // Seven of eight rows; the column holds the changed one and is rendered.
@@ -206,28 +192,26 @@ val RemoteDocumentSessionReuseTest by
      */
     test("a writer of another api level copies nothing") {
       val reused = ArrayList<Int>()
-      withTimeout(60_000) {
-        sessions(
-          content = {
-            RemoteColumn {
-              for (i in 0 until 4) {
-                key(i) {
-                  RemoteText("Row $i".rs)
-                  RemoteCanvas(modifier = RemoteModifier) {
-                    drawRect(RemotePaint { color = RemoteColor(Color.Gray) })
-                  }
+      sessions(
+        content = {
+          RemoteColumn {
+            for (i in 0 until 4) {
+              key(i) {
+                RemoteText("Row $i".rs)
+                RemoteCanvas(modifier = RemoteModifier) {
+                  drawRect(RemotePaint { color = RemoteColor(Color.Gray) })
                 }
               }
             }
-          },
-        ) { render ->
-          fun writer(profile: Profile) = {
-            RemoteDocumentWriter(CreationDisplayInfo(400, 800, 160), null, profile)
           }
-          reused += render(writer(RcPlatformProfiles.ANDROIDX8))
-          reused += render(writer(RcPlatformProfiles.ANDROIDX7))
-          reused += render(writer(RcPlatformProfiles.ANDROIDX7))
+        },
+      ) { render ->
+        fun writer(profile: Profile) = {
+          RemoteDocumentWriter(CreationDisplayInfo(400, 800, 160), null, profile)
         }
+        reused += render(writer(RcPlatformProfiles.ANDROIDX8))
+        reused += render(writer(RcPlatformProfiles.ANDROIDX7))
+        reused += render(writer(RcPlatformProfiles.ANDROIDX7))
       }
       // Recorded at 8, rendered afresh at 7, then copied at 7.
       assertEquals(0, reused[0])
@@ -309,33 +293,24 @@ private fun editsBetweenAnyTwo(versions: List<Pair<ByteArray, RcCapturedChanges>
  * render renders both, checks they wrote the same bytes, and answers how many components the
  * copying one copied.
  */
-private suspend fun sessions(
+private fun sessions(
   content: @Composable () -> Unit,
   versions: MutableList<Pair<ByteArray, RcCapturedChanges>>? = null,
-  block: suspend (suspend (writer: () -> RemoteDocumentWriter) -> Int) -> Unit,
+  block: ((writer: () -> RemoteDocumentWriter) -> Int) -> Unit,
 ) =
-  withContext(Dispatchers.Default.limitedParallelism(1)) {
-    val clock = BroadcastFrameClock()
-    val recomposer = Recomposer(coroutineContext + clock)
-    val runner = launch(clock) { recomposer.runRecomposeAndApplyChanges() }
+  ManualRecomposer().use { composer ->
     val display = RemoteCreationDisplayInfo(400, 800, 160)
-    val copying = RemoteDocumentSession(display, recomposer)
+    val copying = RemoteDocumentSession(display, composer.recomposer)
     copying.reuseUnchangedComponents = true
-    val whole = RemoteDocumentSession(display, recomposer)
+    val whole = RemoteDocumentSession(display, composer.recomposer)
     for (session in listOf(copying, whole)) {
       session.setContent {
         CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
       }
     }
-    var frame = 0L
     var version = 0
-    suspend fun render(writer: () -> RemoteDocumentWriter): Int {
-      Snapshot.sendApplyNotifications()
-      delay(5)
-      while (recomposer.hasPendingWork) {
-        clock.sendFrame(++frame)
-        delay(5)
-      }
+    fun render(writer: () -> RemoteDocumentWriter): Int {
+      composer.settle()
       val expected = whole.render(writer()).encodeToByteArray()
       val actual = copying.render(writer()).encodeToByteArray()
       assertContentEquals(expected, actual, "version $version")
@@ -350,7 +325,5 @@ private suspend fun sessions(
     } finally {
       copying.dispose()
       whole.dispose()
-      recomposer.cancel()
-      runner.cancel()
     }
   }
