@@ -37,6 +37,7 @@ kotlin {
   sourceSets {
     commonMain.dependencies {
       api(project(":rc-creation-bridge"))
+      api(project(":rc-creation-compose-ui"))
       api(project(":rc-player-compose"))
       @Suppress("DEPRECATION") api(compose.runtime)
       implementation(libs.kotlinx.coroutines.core)

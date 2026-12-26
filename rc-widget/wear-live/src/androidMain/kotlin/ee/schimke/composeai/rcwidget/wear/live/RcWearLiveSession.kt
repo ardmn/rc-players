@@ -14,6 +14,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi
 import ee.schimke.composeai.rccreation.bridge.RcCompositionDriver
+import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensity
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
@@ -79,7 +80,7 @@ internal class RcWearLiveSession(
       scope,
       CANVAS,
       RcCaptureProfiles.androidXExperimentalWrap,
-      encodePng = ::encodePng,
+      platform = ComposeUiCapturePlatform(::encodePng),
       keyed = true,
       remoteDensity = RemoteDensity.Host,
       takeFrame = ::takeFrame,

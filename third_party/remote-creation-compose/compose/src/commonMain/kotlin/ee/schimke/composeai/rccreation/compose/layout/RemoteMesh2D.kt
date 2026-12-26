@@ -20,7 +20,6 @@
 package ee.schimke.composeai.rccreation.compose.layout
 
 import androidx.annotation.RestrictTo
-import androidx.compose.ui.graphics.Color
 import ee.schimke.composeai.rccreation.common.AnimatedFloatExpression
 import ee.schimke.composeai.rccreation.common.Mesh2D
 import ee.schimke.composeai.rccreation.compose.capture.DrawMesh2DWriterOp
@@ -124,11 +123,6 @@ public class RemoteMesh2DScope internal constructor() {
     /** Sets every vertex to [color], which may itself be an expression. */
     public fun color(color: RemoteColor) {
         rgba(color.red, color.green, color.blue, color.alpha)
-    }
-
-    /** Sets every vertex to the constant [color]. */
-    public fun color(color: Color) {
-        rgba(color.red.rf, color.green.rf, color.blue.rf, color.alpha.rf)
     }
 
     internal fun channels(): List<RemoteFloat?> = listOf(x, y, texU, texV, alpha, red, green, blue)

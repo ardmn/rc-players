@@ -6,8 +6,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi
 import ee.schimke.composeai.rccreation.bridge.RcBridgeMode
 import ee.schimke.composeai.rccreation.bridge.RcDeclarationGate
@@ -43,7 +41,7 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
  * @see ee.schimke.composeai.rccreation.bridge.RcDocumentBridge
  */
 @ExperimentalRcCreationApi
-public class RcLiveBridge : RcHostBridge {
+public class RcLiveBridge : RcUiHostBridge {
   override val mode: RcBridgeMode = RcBridgeMode.Live
 
   // Each declaration is a remembered object whose behaviour reads the call's latest arguments
@@ -126,9 +124,9 @@ public class RcLiveBridge : RcHostBridge {
   }
 
   @Composable
-  override fun color(name: String, value: () -> Color): RemoteColor {
-    bind(name) { RcNamedValue.Color(value().toArgb()) }
-    return RemoteColor.createNamedRemoteColor(name, initial(value).toArgb())
+  override fun argb(name: String, value: () -> Int): RemoteColor {
+    bind(name) { RcNamedValue.Color(value()) }
+    return RemoteColor.createNamedRemoteColor(name, initial(value))
   }
 
   @Composable
@@ -152,10 +150,9 @@ public class RcLiveBridge : RcHostBridge {
 
   @Composable
   @RemoteComposable
-  override fun HostContent(
+  override fun DrawHostContent(
     name: String,
     modifier: RemoteModifier,
-    fallback: @Composable @RemoteComposable () -> Unit,
     content: @Composable (Modifier) -> Unit,
   ) {
     val latest = rememberUpdatedState(content)

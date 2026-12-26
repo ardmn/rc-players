@@ -583,6 +583,7 @@ jobs:
             :rc-player-embedded:jvmTest \
             :rc-creation-bridge:jvmTest \
             :rc-creation-compose:compileAndroidMain \
+            :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
             :rc-creation-wear-material3:compileAndroidMain \
             :rc-creation-wear-material3:jvmTest \
@@ -637,6 +638,19 @@ jobs:
 
       # The XR sample: an Android app, so its build and lint are skipped on pull requests that
       # cannot affect it (see `three-d` above).
+      # Creating and editing documents without Compose UI, where a server runs it: a native binary.
+      - name: Run the native Linux tests
+        run: |
+          ./gradlew \
+            :rc-player-trace:linuxX64Test \
+            :rc-player-protocol:linuxX64Test \
+            :rc-player-runtime:linuxX64Test \
+            :rc-player-edit:linuxX64Test \
+            :rc-player-edit-stream:linuxX64Test \
+            :rc-creation-writer:linuxX64Test \
+            :rc-creation-bridge:linuxX64Test \
+            :rc-creation-foundation:compileKotlinLinuxX64
+
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
         run: |
@@ -649,13 +663,14 @@ jobs:
       - name: Assert the JVM and Android suites executed
         run: |
           scripts/assert-test-execution.sh \
-            rc-player/trace:jvmTest,testAndroidHostTest \
-            rc-player/protocol:jvmTest,testAndroidHostTest \
-            rc-player/runtime:jvmTest,testAndroidHostTest \
+            rc-player/trace:jvmTest,testAndroidHostTest,linuxX64Test \
+            rc-player/protocol:jvmTest,testAndroidHostTest,linuxX64Test \
+            rc-player/runtime:jvmTest,testAndroidHostTest,linuxX64Test \
             rc-player/compose:jvmTest,testAndroidHostTest \
-            rc-player/edit:jvmTest,testAndroidHostTest \
-            rc-player/edit-stream:jvmTest \
-            third_party/remote-creation-writer:jvmTest \
+            rc-player/edit:jvmTest,testAndroidHostTest,linuxX64Test \
+            rc-player/edit-stream:jvmTest,linuxX64Test \
+            rc-creation/bridge:jvmTest,linuxX64Test \
+            third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
             rc-player/wasm:jvmTest \
@@ -773,10 +788,12 @@ jobs:
             :rc-creation-writer:checkKotlinAbi \
             :rc-creation-expression:checkKotlinAbi \
             :rc-creation-compose:checkKotlinAbi \
+            :rc-creation-compose-ui:checkKotlinAbi \
             :rc-creation-foundation:checkKotlinAbi \
             :rc-creation-wear-material3:checkKotlinAbi \
             :rc-creation-expression:verifyPublishedCapabilities \
             :rc-creation-compose:verifyPublishedCapabilities \
+            :rc-creation-compose-ui:verifyPublishedCapabilities \
             :rc-creation-foundation:verifyPublishedCapabilities \
             :rc-creation-wear-material3:verifyPublishedCapabilities \
             :rc-creation-bridge:checkKotlinAbi \
@@ -980,6 +997,7 @@ jobs:
             :rc-creation-writer:checkKotlinAbi \
             :rc-creation-expression:checkKotlinAbi \
             :rc-creation-compose:checkKotlinAbi \
+            :rc-creation-compose-ui:checkKotlinAbi \
             :rc-creation-foundation:checkKotlinAbi \
             :rc-creation-wear-material3:checkKotlinAbi \
             :rc-creation-bridge:checkKotlinAbi \

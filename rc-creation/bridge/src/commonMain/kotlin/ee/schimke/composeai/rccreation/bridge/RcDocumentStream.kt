@@ -5,9 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.ImageBitmap
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
@@ -65,6 +65,11 @@ import kotlinx.coroutines.withContext
  * `DeclaredRemoteInt(value)`, where it changes, and the stream sends a change of that state as a
  * change of the declaration alone.
  *
+ * [platform] is what a UI toolkit adds to the content's composition: with
+ * `:rc-creation-compose-ui`, `ComposeUiCapturePlatform` encodes its bitmaps and gives it
+ * `LocalDensity`. Without one, content uses remote types alone, which is all a server on a target
+ * without Compose UI has.
+ *
  * The content runs as `RcEmbeddedPlayer`'s does (docs/design/RC_CREATION_BRIDGE.md): on a
  * recomposer, single thread and frame clock of its own, so it never waits on a UI frame.
  *
@@ -80,7 +85,7 @@ public fun rcDocumentStream(
   oneWay: Boolean = false,
   options: RcStreamOptions = RcStreamOptions(),
   profile: Profile = RcPlatformProfiles.ANDROIDX,
-  encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+  platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
   onPlayerEvent: (RcStreamEvent) -> Unit = {},
   keyedComponentIds: Boolean = true,
   applyNotifications: Boolean = true,
@@ -98,7 +103,7 @@ public fun rcDocumentStream(
         oneWay,
         options,
         profile,
-        encodePng,
+        platform,
         onPlayerEvent,
         keyedComponentIds,
         applyNotifications,
@@ -122,7 +127,7 @@ private suspend fun ProducerScope<RcStreamMessage.Downstream>.streamDocument(
   oneWay: Boolean,
   options: RcStreamOptions,
   profile: Profile,
-  encodePng: ((ImageBitmap) -> ByteArray?)?,
+  platform: RemoteCapturePlatform,
   onPlayerEvent: (RcStreamEvent) -> Unit,
   keyedComponentIds: Boolean,
   applyNotifications: Boolean,
@@ -170,7 +175,7 @@ private suspend fun ProducerScope<RcStreamMessage.Downstream>.streamDocument(
       displays.collectLatest { asked ->
         val current = asked?.toDisplayInfo(display) ?: display
         val shown = streamContent(asked, keyedComponentIds, bridge, content)
-        compose(current, profile, encodePng, shown, keyedComponentIds) { bytes, captured ->
+        compose(current, profile, platform, shown, keyedComponentIds) { bytes, captured ->
           sendAll { source.publish(bytes, captured)[sender].orEmpty() }
         }
       }
@@ -193,7 +198,7 @@ private suspend fun ProducerScope<RcStreamMessage.Downstream>.streamDocument(
 internal suspend fun compose(
   display: RemoteCreationDisplayInfo,
   profile: Profile,
-  encodePng: ((ImageBitmap) -> ByteArray?)?,
+  platform: RemoteCapturePlatform,
   content: @Composable @RemoteComposable () -> Unit,
   keyed: Boolean,
   flushes: ReceiveChannel<CompletableDeferred<Unit>>? = null,
@@ -204,7 +209,7 @@ internal suspend fun compose(
   // throws that error from here, as a composition or render that throws does. Built on the
   // caller's job instead, the effect would cancel the caller, and the caller would see only a
   // cancellation: a host would end its players' streams without `End(error)`, as if it had gone.
-  val driver = RcCompositionDriver(this, display, profile, encodePng, keyed)
+  val driver = RcCompositionDriver(this, display, profile, platform, keyed)
   val renders = Channel<Unit>(Channel.CONFLATED)
   driver.onChangesApplied = { renders.trySend(Unit) }
   driver.onRenderInputsChanged = { renders.trySend(Unit) }
@@ -283,9 +288,9 @@ internal fun streamContent(
 /**
  * What the player this composition renders for asked for, with `Display`: its size, density, font
  * scale, theme and locale. Size, density and font scale already apply (the document is laid out for
- * them, and `LocalDensity` is the player's); read this for what only the content can apply, such as
- * strings for [RcStreamMessage.Display.locale] or colours for [RcStreamMessage.Display.dark]. Null
- * until a player says, and outside a stream.
+ * them, and `LocalDensity`, with Compose UI's platform, is the player's); read this for what only
+ * the content can apply, such as strings for [RcStreamMessage.Display.locale] or colours for
+ * [RcStreamMessage.Display.dark]. Null until a player says, and outside a stream.
  */
 @ExperimentalRcCreationApi
 public val LocalRcStreamDisplay: ProvidableCompositionLocal<RcStreamMessage.Display?> =

@@ -5,12 +5,6 @@ import androidx.compose.runtime.Composition
 import androidx.compose.runtime.CompositionContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RcRenderJournal
@@ -44,14 +38,15 @@ public class RemoteDocumentSession(
     private val creationDisplayInfo: RemoteCreationDisplayInfo,
     parent: CompositionContext,
     private val remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
-    private val layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    private val layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
     /**
      * Who the documents are for: it answers what a component asks (`currentProfileSupports…`).
      * [render] writes into the writer it is handed; make that one with `profile.create` for a
      * writer that keeps to the profile.
      */
     public val profile: Profile = RcPlatformProfiles.ANDROIDX,
-    encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+    /** What a UI toolkit adds, as for [captureCommonRemoteDocument]. */
+    private val platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
 ) {
     /** The session of rc-creation-compose 3.0.0: [supportedOperations] stood in for a profile. */
     @Deprecated("Pass a Profile.")
@@ -59,16 +54,16 @@ public class RemoteDocumentSession(
         creationDisplayInfo: RemoteCreationDisplayInfo,
         parent: CompositionContext,
         remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
-        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
         supportedOperations: Set<Int>,
-        encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+        platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     ) : this(
         creationDisplayInfo,
         parent,
         remoteDensity,
         layoutDirection,
         legacyProfile(supportedOperations),
-        encodePng,
+        platform,
     )
 
     private val rootNode = RemoteRootNode()
@@ -84,9 +79,8 @@ public class RemoteDocumentSession(
             profile = profile,
             writer = compositionWriter,
             remoteDensity = remoteDensity,
-            layoutDirection = layoutDirection.toRemoteLayoutDirection(),
-            platformImageProvider =
-                encodePng?.let { SessionPngImageProvider(it) } ?: NoOpPlatformImageProvider,
+            layoutDirection = layoutDirection,
+            platformImageProvider = SessionPngImageProvider(),
         )
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
@@ -224,15 +218,9 @@ public class RemoteDocumentSession(
                 LocalRemoteComposeCreationState provides creationState,
                 LocalRemoteDensity provides remoteDensity,
                 LocalIs24HourFormat provides RemoteBoolean(platformUses24HourTime()),
-                LocalDensity provides
-                    Density(creationDisplayInfo.density, creationDisplayInfo.fontScale),
-                LocalInspectionMode provides creationDisplayInfo.isInspectionMode,
-                LocalLayoutDirection provides layoutDirection,
-                // As upstream's Android capture: follows a nested LocalLayoutDirection.
-                LocalRemoteLayoutDirection providesComputed
-                    {
-                        LocalLayoutDirection.currentValue.toRemoteLayoutDirection()
-                    },
+                LocalRemoteLayoutDirection provides layoutDirection,
+                // Last, so a toolkit's own layout direction is the one that counts.
+                *platform.locals(creationDisplayInfo, layoutDirection).toTypedArray(),
                 content = content,
             )
         }
@@ -432,28 +420,19 @@ public class RemoteDocumentSession(
      * composition. The encoding is kept per image across renders, because a live session re-renders
      * on every edit and a PNG encode costs far more than the rest of a render.
      */
-    private inner class SessionPngImageProvider(
-        private val encodePng: (ImageBitmap) -> ByteArray?,
-    ) : PlatformImageProvider {
-        private val encoded = HashMap<ImageBitmap, ByteArray?>()
+    private inner class SessionPngImageProvider : PlatformImageProvider {
+        private val encoded = HashMap<Any, RemotePngImage?>()
 
-        private fun png(image: ImageBitmap): ByteArray? =
-            encoded.getOrPut(image) { encodePng(image) }
+        private fun png(image: Any): RemotePngImage? =
+            encoded.getOrPut(image) { platform.pngOf(image) }
 
         private val writer: RemoteDocumentWriter?
             get() = creationState.document as? RemoteDocumentWriter
 
-        override fun addBitmap(image: ImageBitmap): Int =
-            png(image)?.let { writer?.addBitmapPng(it, image.width, image.height) } ?: -1
+        override fun addBitmap(image: Any): Int =
+            png(image)?.let { writer?.addBitmapPng(it.bytes, it.width, it.height) } ?: -1
 
-        override fun addNamedBitmap(name: String, image: ImageBitmap): Int =
-            png(image)?.let { writer?.addNamedBitmapPng(name, it, image.width, image.height) } ?: -1
+        override fun addNamedBitmap(name: String, image: Any): Int =
+            png(image)?.let { writer?.addNamedBitmapPng(name, it.bytes, it.width, it.height) } ?: -1
     }
 }
-
-// KMP (rc-players): upstream's is private to its Android capture; the common captures share it.
-internal fun LayoutDirection.toRemoteLayoutDirection(): RemoteLayoutDirection =
-    when (this) {
-        LayoutDirection.Ltr -> RemoteLayoutDirection.Ltr
-        LayoutDirection.Rtl -> RemoteLayoutDirection.Rtl
-    }

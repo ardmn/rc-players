@@ -225,8 +225,12 @@ internal constructor(
          * @param clipPathData the path information used to clip the content within the group
          * @return This ImageVector.Builder instance as a convenience for chaining calls
          */
+        // LOCAL PATCH (rc-players): public, where upstream's is internal:
+        // `ImageVector.toRemoteImageVector`
+        // is in `:rc-creation-compose-ui`.
+        @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
         @Suppress("MissingGetterMatchingBuilder")
-        internal fun addGroup(
+        public fun addGroup(
             name: String = DefaultGroupName,
             rotate: RemoteFloat = DefaultRotation,
             pivotX: RemoteFloat = DefaultPivotX,
@@ -260,7 +264,9 @@ internal constructor(
          *
          * @return This ImageVector.Builder instance as a convenience for chaining calls
          */
-        internal fun clearGroup(): Builder {
+        // LOCAL PATCH (rc-players): public, as [addGroup].
+        @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+        public fun clearGroup(): Builder {
             ensureNotConsumed()
             val popped = nodes.pop()
             currentGroup.children.add(popped.asVectorGroup())
@@ -725,7 +731,8 @@ private fun <T> ArrayList<T>.pop(): T = this.removeAt(size - 1)
 private fun <T> ArrayList<T>.peek(): T = this[size - 1]
 
 /** For image vectors that don't have an intrinsic size. */
-internal val DefaultIconSize = 24f
+// LOCAL PATCH (rc-players): public, as `RemoteImageVector.Builder.addGroup`.
+@get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP) public val DefaultIconSize: Float = 24f
 
 internal val DefaultGroupName = ""
 internal val DefaultRotation = 0.0f.rf

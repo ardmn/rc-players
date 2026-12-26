@@ -381,6 +381,12 @@ include(":rc-creation-compose")
 
 project(":rc-creation-compose").projectDir = file("third_party/remote-creation-compose/compose")
 
+// Compose UI's conversions and captures; the four above have no Compose UI.
+include(":rc-creation-compose-ui")
+
+project(":rc-creation-compose-ui").projectDir =
+  file("third_party/remote-creation-compose/compose-ui")
+
 include(":rc-creation-foundation")
 
 project(":rc-creation-foundation").projectDir =
@@ -457,4 +463,3 @@ val ktfmtProjectPaths = buildList {
 }
 
 System.setProperty("composeai.ktfmtProjectPaths", ktfmtProjectPaths.joinToString(","))
-
