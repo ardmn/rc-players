@@ -584,6 +584,7 @@ jobs:
             :rc-structured-data:jvmTest \
             :rc-structured-data-sample:test \
             :rc-creation-bridge:jvmTest \
+            :rc-creation-live-sample:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
@@ -651,6 +652,7 @@ jobs:
             :rc-player-edit-stream:linuxX64Test \
             :rc-creation-writer:linuxX64Test \
             :rc-creation-bridge:linuxX64Test \
+            :rc-creation-live-sample:linuxX64Test \
             :rc-creation-foundation:compileKotlinLinuxX64
 
       - name: Build and lint the XR sample
@@ -672,6 +674,7 @@ jobs:
             rc-player/edit:jvmTest,testAndroidHostTest,linuxX64Test \
             rc-player/edit-stream:jvmTest,linuxX64Test \
             rc-creation/bridge:jvmTest,linuxX64Test \
+            rc-creation/live-sample:jvmTest,linuxX64Test \
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \

@@ -440,7 +440,7 @@ document, and destroying the service drops the call with UNAVAILABLE.
 | `rc-player-edit-stream` | Changesets (`RcChangeset`: derivation, `RcSlotTable`: applying them, `RcIdRemap`), the wire index (`RcWireIndex`), `RcStreamMessage` and its codec, `RcStreamSource` and `RcStreamSender` (the creator's end: the ring, the changeset cache, one sender per player) and `RcStreamReceiver` (the player's end). Common Kotlin, no Compose and no coroutines: plain state machines returning the messages to send, so they port line for line. |
 | `rc-player-edit-stream-js` | The receiver as a browser Wasm module, for a page that plays with the TypeScript player. |
 | `rc-player-compose` | `RcLiveDocument` (a version held as a slot table, each changeset applied in place) and `RcStreamPlayer`, with the in-place updates below. |
-| `rc-creation-bridge` | `rcDocumentStream`: the creation API. |
+| `rc-creation-bridge` | `rcDocumentStream` and `rcDocumentHost`: the creation API. |
 
 ### Creation: a stream of messages
 
@@ -477,6 +477,14 @@ public fun rcDocumentStream(
 A creator without Compose (the simulator's transcoder, a server writing with `RemoteComposeWriter`)
 uses `RcStreamSource` directly: it publishes each document it writes, and each sender says what to
 send its player.
+
+### Documents over a reactive source
+
+A server whose documents show a database's live queries keeps the rows as snapshot state, which its
+content reads, and one `RcDocumentHost` per document. `rc-creation/live-sample` is such a server
+over SpacetimeDB, on the JVM or native Linux, with a plain request and a WebSocket for each document.
+Its `LiveRows` and `LiveDocuments` (a document opened when first asked for, stopped a while after
+nobody follows it) are the sample's own, to copy from: they are not proven as an API yet.
 
 ### Keyed component ids
 
