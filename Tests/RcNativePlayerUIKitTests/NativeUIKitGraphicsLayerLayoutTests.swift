@@ -79,8 +79,8 @@
 
     /// A root that holds one box under a graphics layer.
     private static func componentView(_ scene: Scene) async throws -> NativeComponentView {
-      let attributes = [
-        (id: Attribute.scaleX, value: scene.scale), (Attribute.scaleY, scene.scale),
+      let attributes: [(id: Int, value: Float)] = [
+        (Attribute.scaleX, scene.scale), (Attribute.scaleY, scene.scale),
         (Attribute.rotationZ, scene.rotation),
         (Attribute.transformOriginX, scene.origin), (Attribute.transformOriginY, scene.origin),
         (Attribute.translationX, scene.translation), (Attribute.translationY, scene.translation),
