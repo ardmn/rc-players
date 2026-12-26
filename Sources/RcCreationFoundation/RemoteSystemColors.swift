@@ -47,18 +47,18 @@ extension RemoteColor {
 
   // MARK: System colours
 
-  public static let systemBlue = adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
-  public static let systemGreen = adaptive(light: .hex(0x34C759), dark: .hex(0x30D158))
-  public static let systemRed = adaptive(light: .hex(0xFF3B30), dark: .hex(0xFF453A))
-  public static let systemOrange = adaptive(light: .hex(0xFF9500), dark: .hex(0xFF9F0A))
-  public static let systemYellow = adaptive(light: .hex(0xFFCC00), dark: .hex(0xFFD60A))
+  public static let systemBlue = blue
+  public static let systemGreen = green
+  public static let systemRed = red
+  public static let systemOrange = orange
+  public static let systemYellow = yellow
   public static let systemPink = adaptive(light: .hex(0xFF2D55), dark: .hex(0xFF375F))
-  public static let systemPurple = adaptive(light: .hex(0xAF52DE), dark: .hex(0xBF5AF2))
-  public static let systemIndigo = adaptive(light: .hex(0x5856D6), dark: .hex(0x5E5CE6))
-  public static let systemTeal = adaptive(light: .hex(0x30B0C7), dark: .hex(0x40CBE0))
-  public static let systemMint = adaptive(light: .hex(0x00C7BE), dark: .hex(0x63E6E2))
-  public static let systemCyan = adaptive(light: .hex(0x32ADE6), dark: .hex(0x64D2FF))
-  public static let systemBrown = adaptive(light: .hex(0xA2845E), dark: .hex(0xAC8E68))
-  public static let systemGray = adaptive(light: .hex(0x8E8E93), dark: .hex(0x8E8E93))
+  public static let systemPurple = purple
+  public static let systemIndigo = adaptive(light: .hex(0x6155F5), dark: .hex(0x6D7CFF))
+  public static let systemTeal = adaptive(light: .hex(0x00C3D0), dark: .hex(0x00D2E0))
+  public static let systemMint = adaptive(light: .hex(0x00C8B3), dark: .hex(0x00DAC3))
+  public static let systemCyan = adaptive(light: .hex(0x00C0E8), dark: .hex(0x3CD3FE))
+  public static let systemBrown = adaptive(light: .hex(0xAC7F5E), dark: .hex(0xB78A66))
+  public static let systemGray = gray
   public static let systemGray5 = adaptive(light: .hex(0xE5E5EA), dark: .hex(0x2C2C2E))
 }

@@ -60,14 +60,15 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
   public static let black = RemoteColorValue(red: 0, green: 0, blue: 0)
   public static let white = RemoteColorValue(red: 1, green: 1, blue: 1)
   public static let clear = RemoteColorValue(red: 0, green: 0, blue: 0, opacity: 0)
-  // Apple's system colours' light values; ``RemoteColor``'s named colours are the light/dark pairs.
+  // The light values of Apple's system colours since iOS 26:
+  // https://developer.apple.com/design/human-interface-guidelines/color#System-colors
   public static let gray = RemoteColorValue.hex(0x8E8E93)
-  public static let red = RemoteColorValue.hex(0xFF3B30)
-  public static let orange = RemoteColorValue.hex(0xFF9500)
+  public static let red = RemoteColorValue.hex(0xFF383C)
+  public static let orange = RemoteColorValue.hex(0xFF8D28)
   public static let yellow = RemoteColorValue.hex(0xFFCC00)
   public static let green = RemoteColorValue.hex(0x34C759)
-  public static let blue = RemoteColorValue.hex(0x007AFF)
-  public static let purple = RemoteColorValue.hex(0xAF52DE)
+  public static let blue = RemoteColorValue.hex(0x0088FF)
+  public static let purple = RemoteColorValue.hex(0xCB30E0)
 }
 
 /// A colour a view draws with: a literal, a light/dark pair the player picks between, or a
@@ -158,13 +159,13 @@ public struct RemoteColor: Hashable, Sendable {
   public static let clear = RemoteColor(.clear)
   // Apple's system colours, each the light/dark pair the Human Interface Guidelines give, as
   // SwiftUI's named colours are. `RemoteColorValue`'s literals are the light values.
-  public static let gray = adaptive(light: .hex(0x8E8E93), dark: .hex(0x8E8E93))
-  public static let red = adaptive(light: .hex(0xFF3B30), dark: .hex(0xFF453A))
-  public static let orange = adaptive(light: .hex(0xFF9500), dark: .hex(0xFF9F0A))
-  public static let yellow = adaptive(light: .hex(0xFFCC00), dark: .hex(0xFFD60A))
-  public static let green = adaptive(light: .hex(0x34C759), dark: .hex(0x30D158))
-  public static let blue = adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
-  public static let purple = adaptive(light: .hex(0xAF52DE), dark: .hex(0xBF5AF2))
+  public static let gray = adaptive(light: .gray, dark: .hex(0x8E8E93))
+  public static let red = adaptive(light: .red, dark: .hex(0xFF4245))
+  public static let orange = adaptive(light: .orange, dark: .hex(0xFF9230))
+  public static let yellow = adaptive(light: .yellow, dark: .hex(0xFFD600))
+  public static let green = adaptive(light: .green, dark: .hex(0x30D158))
+  public static let blue = adaptive(light: .blue, dark: .hex(0x0091FF))
+  public static let purple = adaptive(light: .purple, dark: .hex(0xDB34F2))
 
   /// The foreground before any is set: black in a light appearance, white in a dark one.
   static let label = adaptive(light: .black, dark: .white)

@@ -32,7 +32,7 @@ public struct RemoteEnvironmentValues: Sendable {
 
 private struct TintKey: RemoteEnvironmentKey {
   /// Apple's system blue, light and dark, as SwiftUI's default accent.
-  static let defaultValue = RemoteColor.adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
+  static let defaultValue = RemoteColor.blue
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
