@@ -1,4 +1,6 @@
 import Foundation
+import RcCreationFoundation
+import RcCreationFoundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
 import RcWireOperations
 import Testing
@@ -613,13 +615,20 @@ import Testing
       try first(document).text?.weight == Float(RemoteFontWeight.bold.value))
   }
 
+  /// Gray too, whose two values are equal: the player still picks it by appearance.
   @Test func namedColorsAreLightDarkPairs() throws {
-    let themes = try operations(RemoteDocument(width: 10, height: 10) { RemoteColor.blue })
-      .compactMap { if case .colorTheme(let theme) = $0 { theme } else { nil } }
-    let lightBlue = RemoteColorValue.hex(0x0088FF)  // lint-ok: Apple's values since iOS 26
-    let darkBlue = RemoteColorValue.hex(0x0091FF)  // lint-ok: as above
-    #expect(themes.map(\.lightModeFallback) == [lightBlue.argb])
-    #expect(themes.map(\.darkModeFallback) == [darkBlue.argb])
+    let gray: UInt32 = 0x8E8E93  // lint-ok: Apple's values since iOS 26
+    let pairs: [(RemoteColor, light: UInt32, dark: UInt32)] = [
+      (.blue, 0x0088FF, 0x0091FF),  // lint-ok: as above
+      (.gray, gray, gray), (.systemGray, gray, gray),
+    ]
+    for (color, light, dark) in pairs {
+      let themes = try operations(RemoteDocument(width: 10, height: 10) { color })
+        .compactMap { if case .colorTheme(let theme) = $0 { theme } else { nil } }
+
+      #expect(themes.map(\.lightModeFallback) == [RemoteColorValue.hex(light).argb])
+      #expect(themes.map(\.darkModeFallback) == [RemoteColorValue.hex(dark).argb])
+    }
   }
 
   @Test func identicalValuesAreDeclaredOnce() throws {

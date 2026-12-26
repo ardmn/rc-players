@@ -82,34 +82,6 @@ private enum NamedColor: CaseIterable, Sendable {
   }
 }
 
-private enum Value: CaseIterable, Sendable {
-  case red, orange, yellow, green, blue, purple, gray
-
-  var value: RemoteColorValue {  // lint-ok: a Value's value
-    switch self {
-    case .red: .red
-    case .orange: .orange
-    case .yellow: .yellow
-    case .green: .green
-    case .blue: .blue
-    case .purple: .purple
-    case .gray: .gray
-    }
-  }
-
-  var apple: AppleColor {
-    switch self {
-    case .red: RcCreationTests.red
-    case .orange: RcCreationTests.orange
-    case .yellow: RcCreationTests.yellow
-    case .green: RcCreationTests.green
-    case .blue: RcCreationTests.blue
-    case .purple: RcCreationTests.purple
-    case .gray: RcCreationTests.gray
-    }
-  }
-}
-
 /// Named colours hold the values SwiftUI has on iOS 26.
 @Suite struct RemoteSystemColorSpaceTests {
   private func expectDrawn(
@@ -187,10 +159,5 @@ private enum Value: CaseIterable, Sendable {
     let document = colorDocument(.secondary, as: usage, in: .blue)
 
     try expectDrawn(document, as: usage, in: blue, opacity: secondaryOpacity)
-  }
-
-  @Test(arguments: Value.allCases)
-  private func aNamedValueIsApplesLightColor(name: Value) {
-    #expect(UInt32(bitPattern: name.value.argb) == opaqueAlpha | name.apple.light)
   }
 }

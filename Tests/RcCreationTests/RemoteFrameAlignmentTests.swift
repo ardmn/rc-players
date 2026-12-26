@@ -70,13 +70,9 @@ import Testing
     #expect(throws: Never.self) { try forms.encode() }
   }
 
-  /// `.red` in light and in dark, big-endian ARGB, as recorded and as written now.
-  private static let redWordsSinceBase: [([UInt8], [UInt8])] = [
-    ([0xFF, 0xFF, 0x3B, 0x30], [0xFF, 0xFF, 0x38, 0x3C]),  // lint-ok: the colour words
-    ([0xFF, 0xFF, 0x45, 0x3A], [0xFF, 0xFF, 0x42, 0x45]),  // lint-ok: the colour words
-  ]
-
   @Test func aFrameWithoutAlignmentWritesTheSameBytesAsBase() throws {
+    let recordedRed = RemoteColor.adaptive(
+      light: .hex(0xFF3B30), dark: .hex(0xFF453A))  // lint-ok: the colour in the recorded bytes
     let unaligned = document {
       RemoteText("a").frame(width: 10)
       RemoteText("b").frame(height: 10)
@@ -87,15 +83,10 @@ import Testing
       RemoteText("g").frame(maxWidth: .fraction(0.5))
       RemoteText("h").frame(maxWidth: .infinity, height: 10)
       RemoteText("i").frame(width: 10, maxHeight: .infinity)
-      RemoteColor.red.frame(width: 40, height: 20).frame(width: 60)
+      recordedRed.frame(width: 40, height: 20).frame(width: 60)
     }
 
-    var base = try #require(Data(base64Encoded: Self.bytesWithoutAlignment))
-    // The recorded bytes keep the red of their day; only those two words differ now.
-    for (recorded, current) in Self.redWordsSinceBase {
-      let recordedRange = try #require(base.firstRange(of: recorded))
-      base.replaceSubrange(recordedRange, with: current)
-    }
+    let base = try #require(Data(base64Encoded: Self.bytesWithoutAlignment))
     #expect(try unaligned.encodedData() == documentAddingProfileForColorTheme(to: base))
   }
 
