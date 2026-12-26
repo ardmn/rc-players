@@ -2751,7 +2751,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private let offscreenTargets: NativeOffscreenTargets
   private weak var tapRecognizer: NSClickGestureRecognizer?
   private weak var doubleClickRecognizer: NSClickGestureRecognizer?
-  private var lastTapTimestamp: TimeInterval = -.infinity
   /// Rows, columns, flows and collapsible containers ask a child for its size several times per
   /// layout pass with the same constraint, and each ask recurses through the child's subtree. A
   /// measurement depends only on this subtree's nodes and the constraint, so it is kept until the
@@ -3234,23 +3233,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// Writes the node's resolved semantics onto its element. Activation dispatches the same tap the
-  /// pointer path does: this component's own through `dispatchTap`, or, for a merging node whose
-  /// action belongs to a descendant, that descendant's.
+  /// pointer path does: this component's own, or, for a merging node whose action belongs to a
+  /// descendant, that descendant's.
   private func configureSemanticElement() {
     guard let semanticElement, let behavior = semanticBehavior else { return }
     let descriptor = behavior.descriptor
     let label = resolvedSemanticLabel
     if behavior.activatesTap {
       let target = behavior.componentID
-      let ownsTap = target == node.componentID
-      semanticElement.action = { [weak self] in
-        guard let self else { return }
-        if ownsTap {
-          self.dispatchTap(sample: nil)
-        } else {
-          self.onGesture(target, .tap, nil)
-        }
-      }
+      semanticElement.action = { [weak self] in self?.onGesture(target, .tap, nil) }
     } else {
       semanticElement.action = nil
     }
@@ -3300,14 +3291,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   @objc private func handleTap(_ recognizer: NSClickGestureRecognizer) {
     guard recognizer.state == .ended else { return }
-    dispatchTap(sample: pointerSample(recognizer))
-  }
-
-  private func dispatchTap(sample: NativeSwiftPointerSample?) {
-    let timestamp = NSApp.currentEvent?.timestamp ?? ProcessInfo.processInfo.systemUptime
-    guard timestamp - lastTapTimestamp > 0.001 else { return }
-    lastTapTimestamp = timestamp
-    onGesture(Int(node.componentId), .tap, sample)
+    onGesture(Int(node.componentId), .tap, pointerSample(recognizer))
   }
 
   func gestureRecognizer(
