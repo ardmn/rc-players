@@ -190,6 +190,7 @@ jobs:
       # does not publish can never be swept in by task-name matching — and it now filters them by
       # the plan. `:bom` goes up whenever any module does, and not at all on an empty plan.
       - name: Publish
+        id: publish
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
@@ -208,6 +209,24 @@ jobs:
           # variable and kills the step. That is how v1.64.0 died — before Gradle started, with
           # every other job of the release already green.
           ./gradlew publishPlayers -Pcomposeai.reproducibleKlibs=true ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"}
+
+      # Counted from the bundle the build sent, so Maven Central isn't asked. The comment on the
+      # release PR is `maven-upload-comment`'s, in release-please.yml, which holds none of these secrets.
+      - name: Report what was uploaded
+        id: upload-report
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.publish.outcome }}
+        run: python3 .github/scripts/maven-upload-report.py measure "$TAG_NAME" "$OUTCOME" > "$RUNNER_TEMP/maven-upload-report.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.upload-report.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: maven-upload-report
+          path: ${{ runner.temp }}/maven-upload-report.json
+          overwrite: true
+          retention-days: 7
 
   # The Wasm bundle, published to npm so a web consumer can drop the player into a page without
   # cloning this repo and running Gradle.
