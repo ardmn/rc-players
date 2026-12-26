@@ -217,11 +217,10 @@ public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, Re
   }
 
   /// The same content for SwiftUI's `id:` spelling. The id is not used: a document is built once.
-  // Disfavoured, with a `Void` no caller passes: a client's own initializer of this shape, and
-  // its protocol that requires one, keep their meaning.
+  // Disfavoured: a client's own initializer of this shape is preferred.
   @_disfavoredOverload
   public init<Data: Sequence, ID: Hashable>(
-    _ data: Data, id _: KeyPath<Data.Element, ID>, _: Void = (),
+    _ data: Data, id _: KeyPath<Data.Element, ID>,
     @RemoteViewBuilder content: (Data.Element) -> Content
   ) {
     self.init(data, content: content)
