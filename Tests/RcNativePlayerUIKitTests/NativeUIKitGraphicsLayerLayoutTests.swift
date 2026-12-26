@@ -29,6 +29,7 @@
       var origin: Float
       var translation: Float
       let isHalfAsWideAsTheDocument: Bool
+      var hasLayer = true
     }
 
     /// Every combination: no size at all, mirrored, smaller, unchanged and larger; the turns that
@@ -72,10 +73,12 @@
       withoutEffect.scale = 1
       withoutEffect.rotation = 0
       withoutEffect.translation = 0
+      var withoutLayer = withoutEffect
+      withoutLayer.hasLayer = false
       let view = Self.componentView(of: try await Self.node(scene))
       Self.layOut(view, side: Self.documentSide)
 
-      for next in [withoutEffect, scene] {
+      for next in [withoutEffect, scene, withoutLayer, scene] {
         let isUpdated = view.update(node: try await Self.node(next), images: [:], fontNames: [:])
         Self.layOut(view, side: Self.documentSide)
 
@@ -127,14 +130,8 @@
       return abs(point.x - expected.x) < rounding && abs(point.y - expected.y) < rounding
     }
 
-    /// A root that holds one box under a graphics layer.
+    /// A root that holds one box, under a graphics layer when the scene has one.
     private static func node(_ scene: Scene) async throws -> NativeNode {
-      let attributes: [(id: Int, value: Float)] = [
-        (Attribute.scaleX, scene.scale), (Attribute.scaleY, scene.scale),
-        (Attribute.rotationZ, scene.rotation),
-        (Attribute.transformOriginX, scene.origin), (Attribute.transformOriginY, scene.origin),
-        (Attribute.translationX, scene.translation), (Attribute.translationY, scene.translation),
-      ]
       let wire = NativeTestWire()
       wire.header(width: Int(documentSide), height: Int(documentSide))
       wire.u8(Op.layoutRoot).int(1)
@@ -147,12 +144,7 @@
       }
       wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
       wire.u8(Op.modifierOffset).float(offset.x).float(offset.y)
-      let tagTypeShift = Int(GraphicsLayerAttribute.BitLayout.tagDataTypeShift)
-      wire.u8(Op.modifierGraphicsLayer).int(attributes.count)
-      for attribute in attributes {
-        wire.int(attribute.id | NativeSwiftGraphicsLayerValueType.float << tagTypeShift)
-          .float(attribute.value)
-      }
+      if scene.hasLayer { writeLayer(scene, to: wire) }
       wire.u8(Op.layoutContent).int(-1)
       for _ in ["content", "box", "root"] { wire.u8(Op.containerEnd) }
 
@@ -161,6 +153,21 @@
         defaultMeasureVersion: NativeSwiftMeasureVersion.compositional)
       return NativeNode(
         swiftSnapshot: frame.snapshot.root, densityBehavior: frame.snapshot.densityBehavior)
+    }
+
+    private static func writeLayer(_ scene: Scene, to wire: NativeTestWire) {
+      let attributes: [(id: Int, value: Float)] = [
+        (Attribute.scaleX, scene.scale), (Attribute.scaleY, scene.scale),
+        (Attribute.rotationZ, scene.rotation),
+        (Attribute.transformOriginX, scene.origin), (Attribute.transformOriginY, scene.origin),
+        (Attribute.translationX, scene.translation), (Attribute.translationY, scene.translation),
+      ]
+      let tagTypeShift = Int(GraphicsLayerAttribute.BitLayout.tagDataTypeShift)
+      wire.u8(Op.modifierGraphicsLayer).int(attributes.count)
+      for attribute in attributes {
+        wire.int(attribute.id | NativeSwiftGraphicsLayerValueType.float << tagTypeShift)
+          .float(attribute.value)
+      }
     }
 
     private static func componentView(of node: NativeNode) -> NativeComponentView {
