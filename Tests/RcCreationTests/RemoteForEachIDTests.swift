@@ -27,7 +27,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach(names, id: \.self) { name in RemoteText(name) }
     }
 
-    #expect(try document(repeated) == document(romeThenOslo))
+    #expect(try documentBytes(repeated) == documentBytes(romeThenOslo))
   }
 
   @Test func elementsIdentifiedByAPropertyAreWrittenInOrder() throws {
@@ -38,8 +38,8 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach(Self.cities, id: \.self.id) { city in RemoteText(city.name) }
     }
 
-    #expect(try document(byID) == document(romeThenOslo))
-    #expect(try document(byNestedID) == document(romeThenOslo))
+    #expect(try documentBytes(byID) == documentBytes(romeThenOslo))
+    #expect(try documentBytes(byNestedID) == documentBytes(romeThenOslo))
   }
 
   @Test func aStoredKeyPathIsAnID() throws {
@@ -48,7 +48,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach(Self.cities, id: cityID) { city in RemoteText(city.name) }
     }
 
-    #expect(try document(repeated) == document(romeThenOslo))
+    #expect(try documentBytes(repeated) == documentBytes(romeThenOslo))
   }
 
   @Test func anEnumeratedArrayGivesEachIndexAndElement() throws {
@@ -67,8 +67,8 @@ private let romeThenOslo = RemoteVStack {
       }
     }
 
-    #expect(try document(byOffset) == document(numbered))
-    #expect(try document(byElement) == document(numbered))
+    #expect(try documentBytes(byOffset) == documentBytes(numbered))
+    #expect(try documentBytes(byElement) == documentBytes(numbered))
   }
 
   @Test func tuplesIdentifiedByAFieldAreWrittenInOrder() throws {
@@ -76,7 +76,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach([(1, "Rome"), (2, "Oslo")], id: \.0) { _, name in RemoteText(name) }
     }
 
-    #expect(try document(repeated) == document(romeThenOslo))
+    #expect(try documentBytes(repeated) == documentBytes(romeThenOslo))
   }
 
   @Test func aRangeWithAnIDIsWrittenInOrder() throws {
@@ -84,7 +84,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach(0..<names.count, id: \.self) { index in RemoteText(names[index]) }
     }
 
-    #expect(try document(repeated) == document(romeThenOslo))
+    #expect(try documentBytes(repeated) == documentBytes(romeThenOslo))
   }
 
   /// SwiftUI calls equal ids undefined. Its `HStack` draws all of `ForEach([1, 1, 2], id: \.self)`,
@@ -104,32 +104,25 @@ private let romeThenOslo = RemoteVStack {
       }
     }
 
-    #expect(try document(sameElements) == document(sameElementsByHand))
-    #expect(try document(otherContent) == document(romeThenOslo))
+    #expect(try documentBytes(sameElements) == documentBytes(sameElementsByHand))
+    #expect(try documentBytes(otherContent) == documentBytes(romeThenOslo))
   }
 
   @Test func theIDIsNeverRead() throws {
-    let reads = IDReads()
-    let tracked = names.map { TrackedCity(name: $0, reads: reads) }
+    let tracked = names.map(TrackedCity.init(name:))
 
     let repeated = RemoteVStack {
       RemoteForEach(tracked, id: \.recordedName) { city in RemoteText(city.name) }
     }
 
-    #expect(try document(repeated) == document(romeThenOslo))
-    #expect(reads.count == 0)
-  }
-
-  private final class IDReads {
-    var count = 0
+    #expect(try documentBytes(repeated) == documentBytes(romeThenOslo))
   }
 
   private struct TrackedCity {
     let name: String
-    let reads: IDReads
 
     var recordedName: String {
-      reads.count += 1
+      Issue.record("RemoteForEach read an id")
       return name
     }
   }
@@ -142,8 +135,8 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach(names, id: \.self) { RemoteText($0) }
     }
 
-    #expect(try document(function) == document(romeThenOslo))
-    #expect(try document(closure) == document(romeThenOslo))
+    #expect(try documentBytes(function) == documentBytes(romeThenOslo))
+    #expect(try documentBytes(closure) == documentBytes(romeThenOslo))
   }
 
   @Test func noElementsWriteNothing() throws {
@@ -151,7 +144,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach([String](), id: \.self) { name in RemoteText(name) }
     }
 
-    #expect(try document(empty) == document(RemoteVStack {}))
+    #expect(try documentBytes(empty) == documentBytes(RemoteVStack {}))
   }
 
   /// SwiftUI's `ForEach` is no view of its own: a row spaces and weighs each repeated member.
@@ -169,7 +162,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteSpacer()
     }
 
-    #expect(try document(repeated) == document(byHand))
+    #expect(try documentBytes(repeated) == documentBytes(byHand))
   }
 
   @Test func aModifierGoesToEachElement() throws {
@@ -183,7 +176,7 @@ private let romeThenOslo = RemoteVStack {
       RemoteText("Oslo").padding(padding)
     }
 
-    #expect(try document(repeated) == document(byHand))
+    #expect(try documentBytes(repeated) == documentBytes(byHand))
   }
 }
 
@@ -201,15 +194,15 @@ private let romeThenOslo = RemoteVStack {
       RemoteForEach(names.enumerated()) { _, name in RemoteText(name) }
     }
 
-    #expect(try document(fromArray) == document(romeThenOslo))
-    #expect(try document(fromRange) == document(romeThenOslo))
-    #expect(try document(fromSequence) == document(romeThenOslo))
+    #expect(try documentBytes(fromArray) == documentBytes(romeThenOslo))
+    #expect(try documentBytes(fromRange) == documentBytes(romeThenOslo))
+    #expect(try documentBytes(fromSequence) == documentBytes(romeThenOslo))
   }
 
   @Test func aFunctionIsContent() throws {
     let repeated = RemoteVStack { RemoteForEach(names, content: Self.label) }
 
-    #expect(try document(repeated) == document(romeThenOslo))
+    #expect(try documentBytes(repeated) == documentBytes(romeThenOslo))
   }
 
   @Test func anInitializerReferenceStillTakesDataAndContent() throws {
@@ -220,14 +213,12 @@ private let romeThenOslo = RemoteVStack {
     let labels = RemoteVStack { makeLabels(names, Self.label) }
     let labelsByFullName = RemoteVStack { makeLabelsByFullName(names, Self.label) }
 
-    #expect(try document(labels) == document(romeThenOslo))
-    #expect(try document(labelsByFullName) == document(romeThenOslo))
+    #expect(try documentBytes(labels) == documentBytes(romeThenOslo))
+    #expect(try documentBytes(labelsByFullName) == documentBytes(romeThenOslo))
   }
 }
 
-/// The bytes of a document showing `content`.
-private func document(_ content: some RemoteView) throws -> Data {
-  // Any size: nothing here depends on it.
-  let side = 200.0
-  return try RemoteDocument(width: side, height: side) { content }.encodedData()
+/// The bytes of a document showing `content`, for both `RemoteForEach` test files.
+func documentBytes(_ content: some RemoteView) throws -> Data {
+  try ConditionReaders.document(content).encodedData()
 }

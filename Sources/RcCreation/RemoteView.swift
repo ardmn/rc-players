@@ -217,8 +217,8 @@ public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, Re
   }
 
   /// The same content for SwiftUI's `id:` spelling. Elements are not matched by id between updates.
-  // Disfavoured, with a `Void` no caller passes: a client's own `init(_:id:content:)`, and its
-  // protocol that requires one, keep their meaning.
+  // Disfavoured, with a `Void` no caller passes: a client's ordinary `init(_:id:content:)`, and
+  // its protocol that requires one, keep their meaning.
   @_disfavoredOverload
   public init<Data: Sequence, ID: Hashable>(
     _ data: Data, id _: KeyPath<Data.Element, ID>, _: Void = (),
