@@ -18,11 +18,16 @@
     private static let boxHeight: Float = 10
     private static let documentSide: CGFloat = 100
 
+    /// In degrees, as the document writes a rotation.
+    nonisolated private static let eighthTurn: Float = 45
+    /// An attribute's tag holds its id in the low bits and its type above them.
+    private static let typeShift = 10
+
     nonisolated private static let layers: [[(id: Int, value: Float)]] = [
       [(Attribute.scaleX, 2), (Attribute.scaleY, 2)],
-      [(Attribute.rotationZ, 45)],
-      [(Attribute.rotationZ, 90)],
-      [(Attribute.scaleX, 0.5), (Attribute.rotationZ, 30)],
+      [(Attribute.rotationZ, eighthTurn)],
+      [(Attribute.rotationZ, 2 * eighthTurn)],
+      [(Attribute.scaleX, 0.5), (Attribute.rotationZ, eighthTurn)],
     ]
 
     @Test(arguments: layers.indices)
@@ -61,7 +66,7 @@
       wire.u8(Op.modifierHeight).int(NativeSwiftDimensionType.exact).float(boxHeight)
       wire.u8(Op.modifierGraphicsLayer).int(attributes.count)
       for attribute in attributes {
-        wire.int(attribute.id | NativeSwiftGraphicsLayerValueType.float << 10)
+        wire.int(attribute.id | NativeSwiftGraphicsLayerValueType.float << typeShift)
           .float(attribute.value)
       }
       wire.u8(Op.layoutContent).int(-1)
