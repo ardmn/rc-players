@@ -172,7 +172,8 @@ extension NativeAccessibilityNode {
   /// The label the node's own element announces, or nil when it has no semantic behavior or
   /// nothing to say.
   var resolvedSemanticLabel: String? {
-    guard let descriptor = semanticBehavior?.descriptor else { return nil }
+    // The node's own descriptor: merging changes neither its description, text nor mode.
+    guard let descriptor = semanticDescriptor else { return nil }
     return descriptor.resolvedLabel(
       descendantLabels: semanticLocalLabels + descendantSemanticLabels)
   }

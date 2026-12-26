@@ -2600,13 +2600,14 @@ enum NativeAppKitAccessibility {
   /// Whether the node's element is worth announcing — the UIKit host's rule: it has something to
   /// say, a state, an action, or a role beyond a plain container.
   static func publishes(
-    _ descriptor: NativeAccessibilityDescriptor, label: String?, activates: Bool
+    _ descriptor: NativeAccessibilityDescriptor, label: @autoclosure () -> String?, activates: Bool
   ) -> Bool {
-    if label != nil || descriptor.stateDescription != nil || activates { return true }
+    if descriptor.stateDescription != nil || activates { return true }
     if descriptor.isClickable || !descriptor.isEnabled { return true }
     switch descriptor.elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
-    case .picker, .carousel, .generic: return false
+    // Last, as a label may read the whole subtree.
+    case .picker, .carousel, .generic: return label() != nil
     }
   }
 }
@@ -2676,7 +2677,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   var activates: Bool { read { $0.semanticBehavior?.activatesTap } == true }
 
   override func isAccessibilityElement() -> Bool {
-    read { $0.publishesSemanticElement } == true
+    read { owner in owner.semanticBehavior.map(owner.publishesSemanticElement) } == true
   }
 
   override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
@@ -3246,7 +3247,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let semanticElement, let behavior = semanticBehavior else {
       return local + descendants
     }
-    let owner: [Any] = publishesSemanticElement ? [semanticElement] : []
+    let owner: [Any] = publishesSemanticElement(behavior) ? [semanticElement] : []
     return behavior.descriptor.hidesDescendants ? owner : owner + local + descendants
   }
 
@@ -3271,10 +3272,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return clipped.isNull ? .zero : clipped
   }
 
-  /// Whether the document lists this component's semantic element.
-  var publishesSemanticElement: Bool {
-    guard let behavior = semanticBehavior else { return false }
-    return NativeAppKitAccessibility.publishes(
+  /// Whether the document lists this component's semantic element, which behaves as `behavior`.
+  func publishesSemanticElement(_ behavior: NativeAccessibilityBehavior) -> Bool {
+    NativeAppKitAccessibility.publishes(
       behavior.descriptor, label: resolvedSemanticLabel, activates: behavior.activatesTap)
   }
 
