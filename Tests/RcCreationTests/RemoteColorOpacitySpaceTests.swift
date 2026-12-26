@@ -10,11 +10,8 @@ private let opacityChains: [[Double]] = [
   [1e40], [.infinity],  // lint-ok: factors past a wire float's range
 ]
 
-private let maxChannel = 255.0
-private let rgbMask: UInt32 = 0x00FF_FFFF
 /// One level of each of red, green and blue.
 private let greyStep: UInt32 = 0x01_0101
-private let alphaShift: UInt32 = 24
 
 private let halfOpacity = 0.5
 private let lightSideOpacity = 0.8

@@ -4,9 +4,11 @@ import Testing
 
 @testable import RcCreation
 
-private let maxChannel = 255.0
-private let rgbMask: UInt32 = 0x00FF_FFFF
-private let alphaShift: UInt32 = 24
+// The parts of an ARGB word.
+let maxChannel = 255.0
+let rgbMask: UInt32 = 0x00FF_FFFF
+let alphaShift: UInt32 = 24
+
 /// AndroidX `Utils.toARGB` rounds a channel to its byte by adding a half and truncating.
 private let byteRounding: Float = 0.5
 
