@@ -680,7 +680,7 @@ private final class ReadCountingNode: NativeAccessibilityNode {
       let descriptors = everyDescriptor()
       let laterChildren: [NativeAccessibilityDescriptor?] = [
         nil, descriptor(nil, clickable: true), descriptor(nil, enabled: false),
-        descriptor(.checkbox, state: "Later"),
+        descriptor(.toggle, state: "Later"),
       ]
 
       for own in descriptors {
