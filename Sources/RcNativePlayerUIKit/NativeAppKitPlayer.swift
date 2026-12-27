@@ -2784,10 +2784,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
-    componentChildren = node.children.enumerated().map { place, child in
+    let viewed = Self.viewedChildren(of: node, laidOutAs: layoutNode)
+    componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
+        fontNames: fontNames, conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets, onGesture: onGesture)
     }
     let drawCommands = Self.canvasCommands(for: node)
@@ -2886,11 +2888,30 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
     }
     reconcileChildren(
-      next.children, images: images, fontNames: fontNames,
+      Self.viewedChildren(of: next, laidOutAs: layoutNode), images: images, fontNames: fontNames,
       conformanceFontName: conformanceFontName)
     applyLayerStyle()
     applyVisibility()
     needsLayout = true
+  }
+
+  /// The nodes that get a view inside `node`'s: a wrapper that only holds children gets none,
+  /// except under a container marquee, which slides it, and a FitBox, which asks if it is GONE.
+  private static func viewedChildren(
+    of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
+  ) -> [NativeMacNode] {
+    var children = node.children
+    if NativeLayoutEngine.isFitBox(layoutNode) || (node.marquee != nil && node.kind != .text) {
+      return children
+    }
+    while let wrapper = children.first, wrapper.onlyHoldsChildren { children = wrapper.children }
+    return children
+  }
+
+  /// Whether a press at `local` can reach the children: a wrapper, with or without a view, stops
+  /// a press outside this view's bounds.
+  private func childrenArePressed(at local: CGPoint) -> Bool {
+    bounds.contains(local) || node.children.first?.onlyHoldsChildren != true
   }
 
   /// Keeps every child whose component survives (matched by component ID, in document order) and
@@ -3420,8 +3441,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
-      if let hit = child.hitTest(local) { return hit }
+    if childrenArePressed(at: local) {
+      for child in childrenInHitOrder.reversed() {
+        if let hit = child.hitTest(local) { return hit }
+      }
     }
     return answersPress(nil, at: local) ? self : nil
   }
@@ -3434,8 +3457,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
-      if let target = child.pressTarget(at: local, for: kind) { return target }
+    if childrenArePressed(at: local) {
+      for child in childrenInHitOrder.reversed() {
+        if let target = child.pressTarget(at: local, for: kind) { return target }
+      }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
   }

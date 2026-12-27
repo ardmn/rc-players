@@ -371,6 +371,8 @@ extension NativeSwiftDocumentSession {
       layoutComputes: node.layoutComputes.map { resolvedLayoutCompute($0, values: values) },
       visibilityTransition: visibilityTransition)
     snapshot.measureVersion = measureVersion
+    snapshot.onlyHoldsChildren =
+      node.onlyHoldsChildren && !document.boundComponentIDs.contains(node.componentID)
     snapshot.presentedVisibility = presentedVisibility ?? visibility
     snapshot.alignBy = node.alignByWord.flatMap { word -> Float? in
       guard node.kind == .text else { return 0 }
