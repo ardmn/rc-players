@@ -94,7 +94,7 @@
       operation: AlphaTextOperation, content: TextContent
     ) throws {
       let transparent = WireColor.opaqueBlack.withAlpha(0)
-      let halfTransparent = WireColor.opaqueBlack.withAlpha(0x80)
+      let halfTransparent = WireColor.opaqueBlack.withAlpha(WireColor.half)
       let player = try TextAlphaPlayer(
         TextAlphaDocument(
           operation: operation, source: .hostNamedID, color: transparent, content: content))

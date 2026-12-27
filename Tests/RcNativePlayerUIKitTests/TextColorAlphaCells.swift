@@ -47,7 +47,9 @@
     static let opaqueSlateBlue = WireColor(argb: 0xFF33_6699)
 
     /// Nothing, the smallest step, 30 %, half and full.
-    static let testedAlphas: [UInt8] = [0x00, 0x01, 0x4D, 0x80, 0xFF]
+    static let testedAlphas: [UInt8] = [0x00, 0x01, thirtyPercent, half, 0xFF]
+    static let thirtyPercent: UInt8 = 0x4D
+    static let half: UInt8 = 0x80
     /// Every tested alpha of one colour, `00RRGGBB` included, and the all-zero word.
     static let tested =
       testedAlphas.map { opaqueSlateBlue.withAlpha($0) } + [opaqueBlack.withAlpha(0)]
@@ -179,7 +181,7 @@
     /// Two texts, one with a colour glyph, in two colours, at nothing, 30 % and full.
     static let all = [TextContent.letters, .lettersAndEmoji].flatMap { content in
       [WireColor.opaqueBlack, .opaqueSlateBlue].flatMap { opaqueColor in
-        [0x00, 0x4D, 0xFF].map {
+        [UInt8.min, WireColor.thirtyPercent, .max].map {
           ShownText(content: content, color: opaqueColor.withAlpha($0))
         }
       }
