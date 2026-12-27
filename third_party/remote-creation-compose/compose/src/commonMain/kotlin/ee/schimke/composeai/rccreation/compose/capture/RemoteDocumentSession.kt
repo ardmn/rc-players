@@ -74,6 +74,7 @@ public class RemoteDocumentSession(
     // capture loop checks; anything written here would carry ids the next render reuses.
     private val compositionWriter = RemoteDocumentWriter(1, 1)
     private val compositionWriterSize = compositionWriter.encodeToByteArray().size
+    private val encodedImages = EncodedImages()
     private val creationState =
         RemoteComposeCaptureState(
             creationDisplayInfo = creationDisplayInfo,
@@ -81,7 +82,7 @@ public class RemoteDocumentSession(
             writer = compositionWriter,
             remoteDensity = remoteDensity,
             layoutDirection = layoutDirection,
-            platform = EncodeOncePlatform(platform),
+            platform = EncodeOncePlatform(platform, encodedImages),
         )
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
@@ -242,6 +243,7 @@ public class RemoteDocumentSession(
             creationState.journal = null
             // They lead to the canvas, and so to the document and its parts.
             journal.releaseOwners()
+            encodedImages.forgetCollected()
         }
         return writer
     }
@@ -431,18 +433,9 @@ public class RemoteDocumentSession(
  * [platform], asked once for each image: a live session re-renders on every edit, and a PNG encode
  * costs far more than the rest of a render.
  */
-private class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
-    RemoteCapturePlatform by platform {
-    private val encoded = HashMap<Any, RemotePngImage?>()
-
-    override fun encodePng(image: Any): RemotePngImage? {
-        if (image !in encoded) {
-            // Copied: the encoder may write its next image into the same array.
-            encoded[image] =
-                platform.encodePng(image)?.let {
-                    RemotePngImage(it.bytes.copyOf(), it.width, it.height)
-                }
-        }
-        return encoded[image]
-    }
+private class EncodeOncePlatform(
+    private val platform: RemoteCapturePlatform,
+    private val encodedImages: EncodedImages,
+) : RemoteCapturePlatform by platform {
+    override fun encodePng(image: Any): RemotePngImage? = encodedImages.getOrEncode(image, platform)
 }

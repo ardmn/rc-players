@@ -130,7 +130,9 @@ targets it is published for; `compose/` has none, as AndroidX's common creation 
 
 `compose/src/` and `compose-ui/src/` hold what has no
 upstream file: the local additions, the stand-in for a Java class (`RemotePath`), the layout nodes'
-`WriterOp`, and the platform `actual`s. `expression/src/commonMain` holds the three fork-only files
+`WriterOp`, and the platform `actual`s. `compose/src/*/…/capture/WeakReference*.kt` is the Compose
+runtime's internal `WeakReference` (androidx `4cd983e99fe1`, Apache-2.0), which `EncodedImages`
+needs. `expression/src/commonMain` holds the three fork-only files
 the expression module's own sources need (`RemoteDecimalFormat`, `MeshExpressionLowering`,
 `RemoteTextUnitDp.kt`), and `expression/src/jvmTest` what AndroidX's own tests, carried under
 `expression/upstream/remote-creation-expression/src/test`, need in place of the Java writer.

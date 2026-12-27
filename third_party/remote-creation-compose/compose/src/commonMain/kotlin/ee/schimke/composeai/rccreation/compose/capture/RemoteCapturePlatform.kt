@@ -34,8 +34,8 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 public interface RemoteCapturePlatform {
     /**
      * [image], a toolkit's own, as PNG bytes; null when it cannot be encoded, which drops it. A
-     * [RemoteDocumentSession] asks once for each image and keeps the answer; if this throws, its
-     * render fails and the next one asks again.
+     * [RemoteDocumentSession] asks once for each image and keeps the answer as long as the image
+     * exists; if this throws, its render fails and the next one asks again.
      */
     public fun encodePng(image: Any): RemotePngImage?
 
