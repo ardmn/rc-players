@@ -43,13 +43,13 @@ func nativeComponentAccessibilityIdentifier(componentID: Int) -> String {
 }
 
 struct NativeAccessibilityDescriptor: Equatable, Sendable {
-  let role: NativeAccessibilityRole?
+  private(set) var role: NativeAccessibilityRole?
   let mode: NativeAccessibilityMode
   let contentDescription: String?
   let text: String?
-  let stateDescription: String?
-  let isEnabled: Bool
-  let isClickable: Bool
+  private(set) var stateDescription: String?
+  private(set) var isEnabled: Bool
+  private(set) var isClickable: Bool
 
   var elementKind: NativeAccessibilityElementKind {
     switch role {
@@ -80,28 +80,21 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     }
   }
 
+  /// Whether the label holds what the descendants say.
+  var readsDescendantLabels: Bool { mode == .merge || derivesLabelFromDescendants }
+
   var hidesDescendants: Bool {
     mode == .clearAndSet || mode == .merge || derivesLabelFromDescendants
   }
 
-  func mergingBehavior(from descendant: NativeAccessibilityDescriptor) -> Self {
-    guard mode == .merge else { return self }
-    return NativeAccessibilityDescriptor(
-      role: mergeRole ?? descendant.mergeRole,
-      mode: mode,
-      contentDescription: contentDescription,
-      text: text,
-      stateDescription: stateDescription ?? descendant.stateDescription,
-      isEnabled: isEnabled && descendant.isEnabled,
-      isClickable: isClickable || descendant.isClickable)
-  }
-
-  /// Whether merging `descendant` would change nothing, as for most descendants of a large group.
-  func describesBehavior(of descendant: NativeAccessibilityDescriptor) -> Bool {
-    (mergeRole != nil || descendant.mergeRole == nil)
-      && (stateDescription != nil || descendant.stateDescription == nil)
-      && (!isEnabled || descendant.isEnabled)
-      && (isClickable || !descendant.isClickable)
+  /// Adds what a descendant does to a merging node: its role and state if the node has none, and
+  /// whether it is enabled and clickable. In place, as a group may have hundreds of descendants.
+  mutating func mergeBehavior(of descendant: NativeAccessibilityDescriptor) {
+    guard mode == .merge else { return }
+    if mergeRole == nil { role = descendant.mergeRole }
+    if stateDescription == nil { stateDescription = descendant.stateDescription }
+    isEnabled = isEnabled && descendant.isEnabled
+    isClickable = isClickable || descendant.isClickable
   }
 
   private var mergeRole: NativeAccessibilityRole? {
@@ -113,7 +106,7 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     var fragments: [String] = []
     if let description = Self.nonBlank(contentDescription) { fragments.append(description) }
     if let text = Self.nonBlank(text) { fragments.append(text) }
-    if mode == .merge || derivesLabelFromDescendants {
+    if readsDescendantLabels {
       fragments += descendantLabels().compactMap(Self.nonBlank)
     }
     if fragments.count < 2 { return fragments.first }
@@ -164,30 +157,31 @@ protocol NativeAccessibilityNode {
 }
 
 extension NativeAccessibilityNode {
-  /// Adds `effectiveSemanticLabels`; one array for the whole subtree, as a group may be large.
-  private func appendEffectiveSemanticLabels(to labels: inout [String]) {
-    guard isSemanticallyVisible else { return }
-    guard let descriptor = semanticDescriptor else {
-      return appendSubtreeSemanticLabels(to: &labels)
-    }
+  /// Gives `body` each label this subtree contributes to an ancestor that merges or derives its
+  /// label, in document order, until `body` returns false. Returns whether it never did.
+  @discardableResult
+  private func forEachEffectiveSemanticLabel(_ body: (String) -> Bool) -> Bool {
+    guard isSemanticallyVisible else { return true }
+    guard let descriptor = semanticDescriptor else { return forEachSubtreeSemanticLabel(body) }
     let label =
       descriptor.mode == .merge
-      ? descriptor.resolvedLabel(
-        descendantLabels: semanticLocalLabels + descendantSemanticLabels)
-      : descriptor.resolvedLabel(descendantLabels: [])
-    if let label { labels.append(label) }
-    if descriptor.mode == .set { appendSubtreeSemanticLabels(to: &labels) }
+      ? resolvedSemanticLabel : descriptor.resolvedLabel(descendantLabels: [])
+    if let label, !body(label) { return false }
+    return descriptor.mode != .set || forEachSubtreeSemanticLabel(body)
   }
 
-  private func appendSubtreeSemanticLabels(to labels: inout [String]) {
-    labels += semanticLocalLabels
-    for child in semanticChildren { child.appendEffectiveSemanticLabels(to: &labels) }
+  private func forEachSubtreeSemanticLabel(_ body: (String) -> Bool) -> Bool {
+    semanticLocalLabels.allSatisfy(body)
+      && semanticChildren.allSatisfy { $0.forEachEffectiveSemanticLabel(body) }
   }
 
   /// The labels this subtree contributes to an ancestor that merges or derives its label.
   var effectiveSemanticLabels: [String] {
     var labels: [String] = []
-    appendEffectiveSemanticLabels(to: &labels)
+    forEachEffectiveSemanticLabel {
+      labels.append($0)
+      return true
+    }
     return labels
   }
 
@@ -208,20 +202,8 @@ extension NativeAccessibilityNode {
   var hasSemanticLabel: Bool {
     guard let descriptor = semanticDescriptor else { return false }
     if descriptor.hasOwnLabel { return true }
-    let readsSubtree = descriptor.mode == .merge || descriptor.derivesLabelFromDescendants
-    return readsSubtree && hasLabelInSubtree
-  }
-
-  private var hasLabelInSubtree: Bool {
-    semanticLocalLabels.contains { NativeAccessibilityDescriptor.nonBlank($0) != nil }
-      || semanticChildren.contains { $0.contributesSemanticLabel }
-  }
-
-  /// Whether `effectiveSemanticLabels` holds a label that is not blank.
-  private var contributesSemanticLabel: Bool {
-    guard isSemanticallyVisible else { return false }
-    guard let descriptor = semanticDescriptor else { return hasLabelInSubtree }
-    return descriptor.hasOwnLabel || (descriptor.mode != .clearAndSet && hasLabelInSubtree)
+    return descriptor.readsDescendantLabels
+      && !forEachSubtreeSemanticLabel { NativeAccessibilityDescriptor.nonBlank($0) == nil }
   }
 
   /// The node's semantic element, if it has one: its own descriptor, or for a merging node, the
@@ -238,9 +220,7 @@ extension NativeAccessibilityNode {
     var descendantAction: (componentID: Int, clickActionTypes: [NativeSwiftGestureKind])?
     for child in semanticChildren {
       child.forEachEffectiveSemanticBehavior { descriptor, componentID, clickActionTypes in
-        if !mergedDescriptor.describesBehavior(of: descriptor) {
-          mergedDescriptor = mergedDescriptor.mergingBehavior(from: descriptor)
-        }
+        mergedDescriptor.mergeBehavior(of: descriptor)
         if descendantAction == nil, !clickActionTypes.isEmpty {
           descendantAction = (componentID, clickActionTypes)
         }
@@ -271,22 +251,6 @@ extension NativeAccessibilityNode {
       if descriptor.mode == .clearAndSet { return }
     }
     for child in semanticChildren { child.forEachEffectiveSemanticBehavior(body) }
-  }
-}
-
-/// What the policy reads of one node, without the rest of its snapshot: a merging element reads this
-/// of every descendant for each answer.
-struct NativeSemanticNode {
-  let descriptor: NativeAccessibilityDescriptor?
-  let localLabels: [String]
-  let clickActionTypes: [NativeSwiftGestureKind]
-  let isVisible: Bool
-
-  init(_ node: NativeSwiftNodeSnapshot) {
-    descriptor = node.semanticDescriptor
-    localLabels = node.semanticLocalLabels
-    clickActionTypes = node.semanticClickActionTypes
-    isVisible = node.isSemanticallyVisible
   }
 }
 
