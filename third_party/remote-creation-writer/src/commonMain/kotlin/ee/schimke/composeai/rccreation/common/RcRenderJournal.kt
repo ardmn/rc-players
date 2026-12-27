@@ -60,8 +60,8 @@ public class RcRenderJournal {
       }
   }
 
-  /** By table. An array, as a session registers every owner again at each render. */
-  private val owners = arrayOfNulls<Owner>(TABLE_COUNT)
+  /** By table; null once released, so that the next render's owner takes the same entry. */
+  private val owners = HashMap<Int, Owner?>()
   private val frames = ArrayList<Frame>()
 
   /** Whether a part is being recorded: if not, nothing needs reporting. */
@@ -79,7 +79,7 @@ public class RcRenderJournal {
 
   /** Forgets every owner: a journal kept for the next render does not keep this one's document. */
   public fun releaseOwners() {
-    owners.fill(null)
+    for (entry in owners) entry.setValue(null)
   }
 
   /** [table]'s [key] was read, and held [value] ([ABSENT] if it was not there). */
@@ -304,8 +304,6 @@ public class RcRenderJournal {
     // The canvas's.
     public const val CANVAS_PAINT: Int = 60
     public const val CANVAS_PAINT_FLAGS: Int = 61
-
-    private const val TABLE_COUNT = CANVAS_PAINT_FLAGS + 1
   }
 }
 

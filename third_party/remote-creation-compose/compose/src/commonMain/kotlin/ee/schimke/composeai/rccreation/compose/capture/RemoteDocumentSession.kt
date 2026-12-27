@@ -233,6 +233,20 @@ public class RemoteDocumentSession(
         check(compositionWriter.encodeToByteArray().size == compositionWriterSize) {
             "The document was written to during composition"
         }
+        try {
+            renderInto(writer)
+        } finally {
+            changedWhileRendering.store(null)
+            creationState.document = compositionDocument
+            (writer as? RemoteDocumentWriter)?.journal = null
+            creationState.journal = null
+            // They lead to the canvas, and so to the document and its parts.
+            journal.releaseOwners()
+        }
+        return writer
+    }
+
+    private fun renderInto(writer: RemoteWriter) {
         val state = creationState
         // KMP (rc-players): the document interface over the fork's writer.
         state.document = state.adapt(writer)
@@ -357,15 +371,8 @@ public class RemoteDocumentSession(
             if (snapshot.hasPendingChanges()) snapshot.apply().check()
             renderInputs = RenderInputs(reads, emptySet(), readers)
         } finally {
-            changedWhileRendering.store(null)
             snapshot.dispose()
-            creationState.document = compositionDocument
-            document?.journal = null
-            state.journal = null
-            // They lead to the canvas, and so to the document and its parts.
-            journal.releaseOwners()
         }
-        return writer
     }
 
     /** Marks each node whose subtree holds a changed node, itself included. */

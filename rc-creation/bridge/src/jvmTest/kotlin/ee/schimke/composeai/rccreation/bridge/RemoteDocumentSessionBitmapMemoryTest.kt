@@ -25,6 +25,8 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
 import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -43,6 +45,9 @@ private const val MANY_RENDERS = 1000
 
 /** The least that one object takes on a 64-bit JVM. */
 private const val OBJECT_BYTES = 16
+
+/** Not one of the tables that the writer, the state and the canvas have. */
+private const val OWN_TABLE = 1000
 
 /** Far longer than a collection of this small heap, so only a held object reaches it. */
 private val COLLECTION_DEADLINE = 10.seconds
@@ -122,23 +127,62 @@ val RemoteDocumentSessionBitmapMemoryTest by
       }
     }
 
-    test("a journal kept for the next render makes no object for each table again") {
-      val owner =
-        object : RcRenderJournal.Owner {
-          override fun current(table: Int, key: Any?): Any? = null
-
-          override fun apply(table: Int, key: Any?, value: Any?) = Unit
+    test("a render that fails before it starts keeps nothing of its document") {
+      ManualRecomposer().use { composer ->
+        val session =
+          RemoteDocumentSession(
+            creationDisplayInfo =
+              RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI),
+            parent = composer.recomposer,
+          )
+        val readOnly = Snapshot.takeSnapshot()
+        fun failedDocument(): WeakReference<RemoteDocumentWriter> {
+          val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+          // A render needs a snapshot that it can write to, which a read-only one does not give.
+          assertFailsWith<IllegalStateException> { readOnly.enter { session.render(writer) } }
+          return WeakReference(writer)
         }
+        try {
+          session.reuseUnchangedComponents = true
+          session.setContent { RemoteText("text".rs) }
+          composer.settle()
+
+          val document = failedDocument()
+
+          assertTrue(document.isCollected(), "The document is still held")
+        } finally {
+          readOnly.dispose()
+          session.dispose()
+        }
+      }
+    }
+
+    test("a journal answers for a table of any number, also after it released its owners") {
+      val journal = RcRenderJournal()
+      val value = "value"
+
+      for (render in 1..2) {
+        journal.register(OwnerOf(value), OWN_TABLE)
+        assertEquals(value, journal.currentValue(OWN_TABLE, key = null), "render $render")
+
+        journal.releaseOwners()
+        assertFailsWith<IllegalStateException> { journal.currentValue(OWN_TABLE, key = null) }
+      }
+    }
+
+    test("a journal kept for the next render makes no object for each table again") {
+      val owner = OwnerOf(value = null)
       val tables =
         (RcRenderJournal.WRITER_NEXT_DATA_ID..RcRenderJournal.CANVAS_PAINT_FLAGS)
           .toList()
           .toIntArray()
       val journal = RcRenderJournal()
+      journal.register(owner, *tables)
 
       val allocated = allocatedBytes {
         repeat(MANY_RENDERS) {
-          journal.register(owner, *tables)
           journal.releaseOwners()
+          journal.register(owner, *tables)
         }
       }
 
@@ -177,6 +221,12 @@ private fun WeakReference<*>.isCollected(): Boolean {
     "This JVM collected no garbage"
   }
   return get() == null
+}
+
+private class OwnerOf(private val value: Any?) : RcRenderJournal.Owner {
+  override fun current(table: Int, key: Any?): Any? = value
+
+  override fun apply(table: Int, key: Any?, value: Any?) = Unit
 }
 
 private enum class SharedPicture(val title: String) {
