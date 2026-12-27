@@ -49,7 +49,7 @@ private const val PICTURE_NAME = "photo"
 private const val LONG_PICTURE_BYTES = 120
 
 private val photo = EmbeddedPicture(width = 8, height = 6, bytes = listOf<Byte>(1, 2, 3, 4))
-private val badge = EmbeddedPicture(width = 12, height = 10, bytes = listOf<Byte>(9, 8, 7))
+private val badge = EmbeddedPicture(width = 12, height = 10, bytes = listOf<Byte>(9, 8, 7, 6))
 private val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI)
 
 val RemoteDocumentSessionBitmapTest by
@@ -99,8 +99,8 @@ val RemoteDocumentSessionBitmapTest by
       assertEquals(idsOfVariants, idsOfCopies)
     }
 
-    test("an array filled with another picture is another bitmap") {
-      for (changedByte in 0 until LONG_PICTURE_BYTES) {
+    for (changedByte in 0 until LONG_PICTURE_BYTES) {
+      test("an array refilled with a picture that differs in byte $changedByte is another bitmap") {
         val png = ByteArray(LONG_PICTURE_BYTES) { it.toByte() }
         val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
 
@@ -108,24 +108,50 @@ val RemoteDocumentSessionBitmapTest by
         png[changedByte] = -1
         val secondId = writer.addBitmapPng(png, photo.width, photo.height)
 
-        assertNotEquals(firstId, secondId, "byte $changedByte")
+        assertNotEquals(firstId, secondId)
       }
     }
 
-    test("different pictures of one hash are different bitmaps") {
-      val first = byteArrayOf(0, 31)
-      val second = byteArrayOf(1, 0)
+    test("an array refilled with a picture of the same hash is another bitmap") {
+      val hashMultiplier: Byte = 31
+      val png = byteArrayOf(0, hashMultiplier)
+      val sameHash = byteArrayOf(1, 0)
       val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+      assertEquals(png.contentHashCode(), sameHash.contentHashCode())
 
-      val firstId = writer.addBitmapPng(first, photo.width, photo.height)
-      val secondId = writer.addBitmapPng(second, photo.width, photo.height)
+      val firstId = writer.addBitmapPng(png, photo.width, photo.height)
+      sameHash.copyInto(png)
+      val secondId = writer.addBitmapPng(png, photo.width, photo.height)
 
-      assertEquals(first.contentHashCode(), second.contentHashCode())
       assertNotEquals(firstId, secondId)
     }
 
     for (use in PictureUse.entries) {
-      test("a picture of ${use.title} its encoder first returned null for is embedded later") {
+      test("a picture of ${use.title} that cannot be encoded is asked for once and copied") {
+        val encoder = FakeEncoder()
+        val bitmap = encoder.bitmapOf(photo, returnsNull = true)
+        val label = mutableStateOf("one")
+
+        withSession(
+          platform = encoder.platform,
+          copies = true,
+          content = {
+            RemoteColumn {
+              key(0) { RemoteText(label.value.rs) }
+              key(1) { RemoteColumn { Show(RemoteImageBitmap(bitmap), use) } }
+            }
+          },
+        ) { copying ->
+          assertPictures(copying.render(), emptyList(), dropped = 1)
+          Snapshot.withMutableSnapshot { label.value = "two" }
+          assertPictures(copying.render(), emptyList(), dropped = 1)
+          assertTrue(copying.reusedComponentCount > 0, "nothing copied")
+        }
+
+        assertEquals(mapOf(bitmap to 1), encoder.calls)
+      }
+
+      test("sessions agree on a picture of ${use.title} their encoder returned null for once") {
         val encoder = FakeEncoder()
         val bitmap = encoder.bitmapOf(photo, returnsNull = true)
         val label = mutableStateOf("one")
@@ -142,10 +168,7 @@ val RemoteDocumentSessionBitmapTest by
           assertPictures(both.render(), emptyList(), dropped = 1)
           encoder.encodesTo(bitmap, photo)
           Snapshot.withMutableSnapshot { label.value = "two" }
-          assertPictures(both.render(), listOf(photo))
-          Snapshot.withMutableSnapshot { label.value = "three" }
-          assertPictures(both.render(), listOf(photo))
-          assertTrue(both.copying.reusedComponentCount > 0, "nothing copied")
+          assertPictures(both.render(), emptyList(), dropped = 1)
         }
       }
     }
@@ -211,6 +234,25 @@ val RemoteDocumentSessionBitmapTest by
           assertFailsWith<EncoderFailure> { live.render() }
           encoder.broken = false
 
+          assertPictures(live.render(), listOf(photo))
+        }
+      }
+
+      test("$kind keeps each picture of an encoder that refills one array") {
+        val encoder = FakeEncoder(refilledArray = ByteArray(photo.bytes.size))
+        val first = encoder.bitmapOf(photo)
+        val second = encoder.bitmapOf(badge)
+        val shown = mutableStateOf(first)
+
+        withSession(
+          platform = encoder.platform,
+          copies = copies,
+          content = { Show(RemoteImageBitmap(shown.value), PictureUse.Image) },
+        ) { live ->
+          assertPictures(live.render(), listOf(photo))
+          Snapshot.withMutableSnapshot { shown.value = second }
+          assertPictures(live.render(), listOf(badge))
+          Snapshot.withMutableSnapshot { shown.value = first }
           assertPictures(live.render(), listOf(photo))
         }
       }
@@ -400,7 +442,8 @@ private enum class CaptureWay(val title: String) {
 
 private class EncoderFailure : RuntimeException("encoder is broken")
 
-private class FakeEncoder {
+/** Returns a new array for each picture, or [refilledArray] with the picture's bytes. */
+private class FakeEncoder(private val refilledArray: ByteArray? = null) {
   private val encodings = mutableMapOf<ImageBitmap, ByteArray?>()
   val calls = mutableMapOf<ImageBitmap, Int>()
   var broken = false
@@ -410,7 +453,8 @@ private class FakeEncoder {
       encodePng = { bitmap ->
         calls[bitmap] = (calls[bitmap] ?: 0) + 1
         if (broken) throw EncoderFailure()
-        encodings.getValue(bitmap)
+        val png = encodings.getValue(bitmap)
+        if (refilledArray == null) png else png?.copyInto(refilledArray)
       },
     )
 

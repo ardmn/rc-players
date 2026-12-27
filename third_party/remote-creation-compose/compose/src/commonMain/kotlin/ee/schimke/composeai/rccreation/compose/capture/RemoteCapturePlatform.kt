@@ -31,7 +31,11 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
  * server that authors without a UI toolkit needs [None].
  */
 public interface RemoteCapturePlatform {
-    /** [image], a toolkit's own, as PNG bytes; null when it cannot be encoded, which drops it. */
+    /**
+     * [image], a toolkit's own, as PNG bytes; null when it cannot be encoded, which drops it. A
+     * [RemoteDocumentSession] asks once for each image and keeps the answer; if this throws, its
+     * render fails and the next one asks again.
+     */
     public fun encodePng(image: Any): RemotePngImage?
 
     /** The composition locals the toolkit's own code reads, for content captured for a display. */

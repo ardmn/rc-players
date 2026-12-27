@@ -751,9 +751,9 @@ Kept as the fork had it:
   (path strings parsed as `RemotePath` does); layouts stay recorded as `WriterOp`s through
   `RemoteCanvas` (its layout methods throw), an image is encoded by the capture's
   `RemoteCapturePlatform`, and operations the fork's writer has no counterpart for (two-point
-  conical gradients, `drawBitmap` at a point, `drawBitmapInt` and `drawBitmapTextAnchored`) throw rather than write something else.
-  `CanvasOp.write` keeps the fork writer, and `Span.record` has an overload for the document so the
-  draw lambdas keep upstream's text.
+  conical gradients, `drawBitmap` at a point, `drawBitmapInt` and `drawBitmapTextAnchored`) throw
+  rather than write something else. `CanvasOp.write` keeps the fork writer, and `Span.record` has an
+  overload for the document so the draw lambdas keep upstream's text.
 - The fork's writer retires what a body declared when the body ends (local patch below). Upstream's
   interface has no such query, so the adapter also implements the fork-only `document/RetiredIds`
   and the creation state asks the document through it; a document that does not implement it,
@@ -1343,8 +1343,9 @@ is pure Kotlin), and `WidgetsProfileWriterV6`'s checks of a level 6 operation's 
 it declares to what its operations need.
 
 In the Compose module, `RemoteComposeCaptureState` has upstream's `profile` and constructors again
-(those that take a density also take the `RemoteCapturePlatform` the fork adds), `capture/RemoteProfileCapabilities.kt`,
-`capture/PaintTracker.kt` and `vector/RemoteVector.kt` read it as upstream's text does, and
+(those that take a density also take the `RemoteCapturePlatform` the fork adds),
+`capture/RemoteProfileCapabilities.kt`, `capture/PaintTracker.kt` and `vector/RemoteVector.kt` read
+it as upstream's text does, and
 `capture/Profile.kt` is upstream's `Profile.android.kt` in common code, with a `headerTags`
 parameter for what a consumer of AndroidX's API passes its own writer factory. The capture entry
 points and `RemoteDocumentSession` take `profile` (default `RcPlatformProfiles.ANDROIDX`); the
