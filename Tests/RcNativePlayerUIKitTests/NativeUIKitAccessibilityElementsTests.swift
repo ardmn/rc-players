@@ -1,10 +1,10 @@
 #if canImport(UIKit)
   import Foundation
-  import RcNativePlayerCore
   import RcNativePlayerTestDocuments
   import Testing
   import UIKit
 
+  @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
   /// Which components VoiceOver on the iPhone is given, and in which order: the merged tree of
