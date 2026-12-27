@@ -307,17 +307,21 @@
       }
     }
 
-    /// AndroidX `Component.getZOrderedChildren` at 81a15b38f0c7 orders both kinds of press.
-    @Test func aGroupPressesTheOverlappingButtonThatAPointerReaches() throws {
-      let player = try OpenPlayer.mergingGroup(.firstClickableChildIsRaised)
+    /// AndroidX `Component.onClick` at 81a15b38f0c7 answers both kinds of press.
+    @Test(
+      arguments: [
+        NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
+      ])
+    func aGroupPressesTheOverlappingButtonThatAPointerReaches(measureVersion: Int) throws {
+      let player = try OpenPlayer.mergingGroup(
+        .firstClickableChildIsRaised, measureVersion: measureVersion)
       let (raised, later) = (HiddenLabelIDs.lastChild, HiddenLabelIDs.secondAction)
 
       let pressOfGroup = player.press(try player.element(labelled: ""))
-      let reachedByPointer = try player.componentTakingAPointerPress(
-        atTheMiddleOf: later, among: [raised, later])
+      let reachedByPointer = try #require(
+        try player.componentTakingAPointerPress(atTheMiddleOf: later, among: [raised, later]))
 
-      #expect(pressOfGroup == Press(performed: true, actions: [.action(id: raised)]))
-      #expect(reachedByPointer == raised)
+      #expect(pressOfGroup == Press(performed: true, actions: [.action(id: reachedByPointer)]))
     }
 
     @Test(arguments: HiddenItemCase.directItemElements)

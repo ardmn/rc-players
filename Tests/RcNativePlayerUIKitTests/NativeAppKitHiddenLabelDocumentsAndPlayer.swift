@@ -727,10 +727,13 @@
     }
 
     /// Opens a document of its own, at the large side.
-    private static func opening(_ data: (HiddenItemCase) -> Data) throws -> OpenPlayer {
+    private static func opening(
+      measureVersion: Int = NativeSwiftMeasureVersion.compositional,
+      _ data: (HiddenItemCase) -> Data
+    ) throws -> OpenPlayer {
       let largeFirst = HiddenItemCase(
         container: .collapsibleRow, placement: .containerOfDirectItem, history: .madeSmall,
-        measureVersion: NativeSwiftMeasureVersion.compositional, roles: .allButtons)
+        measureVersion: measureVersion, roles: .allButtons)
       return try OpenPlayer(largeFirst, data: data(largeFirst))
     }
 
@@ -815,8 +818,10 @@
       view.subviews.last?.componentView(withID: id)?.isHiddenOrHasHiddenAncestor == false
     }
 
-    static func mergingGroup(_ group: MergingGroup) throws -> OpenPlayer {
-      try opening { HiddenItemDocument.mergingGroupData($0, group) }
+    static func mergingGroup(
+      _ group: MergingGroup, measureVersion: Int = NativeSwiftMeasureVersion.compositional
+    ) throws -> OpenPlayer {
+      try opening(measureVersion: measureVersion) { HiddenItemDocument.mergingGroupData($0, group) }
     }
 
     /// Returns once the fade has hidden or removed the component and the main queue has had a turn

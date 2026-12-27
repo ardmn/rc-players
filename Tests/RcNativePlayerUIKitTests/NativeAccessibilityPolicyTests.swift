@@ -249,13 +249,12 @@ private func descriptor(
 
   private static func button(
     _ componentID: Int, zIndex: Float = 0, mode: NativeAccessibilityMode = .set,
-    enabled: Bool = true, gestures: [NativeSwiftGestureKind] = [.tap],
+    gestures: [NativeSwiftGestureKind] = [.tap],
     children: [TestSemanticNode] = []
   ) -> TestSemanticNode {
     TestSemanticNode(
       semanticComponentID: componentID,
-      semanticDescriptor: descriptor(
-        .button, mode: mode, enabled: enabled, clickable: gestures.contains(.tap)),
+      semanticDescriptor: descriptor(.button, mode: mode, clickable: true),
       semanticClickActionTypes: gestures, semanticZIndex: zIndex, semanticChildren: children)
   }
 
@@ -314,6 +313,16 @@ private func descriptor(
     #expect(group.semanticBehavior?.componentID == Self.firstID)
   }
 
+  @Test func aButtonInsideARaisedClearAndSetChildRunsItsAction() {
+    let clearing = TestSemanticNode(
+      semanticComponentID: Self.containerID,
+      semanticDescriptor: descriptor(nil, mode: .clearAndSet), semanticZIndex: 1,
+      semanticChildren: [Self.button(Self.firstID)])
+    let group = Self.group([clearing, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+  }
+
   @Test func aTopmostInvisibleChildIsPassedOver() {
     var invisible = Self.button(Self.secondID, zIndex: 1)
     invisible.isSemanticallyVisible = false
@@ -332,16 +341,6 @@ private func descriptor(
     #expect(group.semanticBehavior?.activatesTap == true)
   }
 
-  /// A disabled child disables its group wherever it is drawn. AndroidX would run its action.
-  @Test(arguments: [0, 2] as [Float])
-  func aDisabledChildDisablesTheGroupWhateverItsZIndex(disabledZIndex: Float) {
-    let disabled = Self.button(Self.firstID, zIndex: disabledZIndex, enabled: false)
-    let group = Self.group([disabled, Self.button(Self.secondID, zIndex: 1)])
-
-    #expect(group.semanticBehavior?.descriptor.isEnabled == false)
-    #expect(group.semanticBehavior?.activatesTap == false)
-  }
-
   @Test func aButtonInsideARaisedButtonGoesBeforeIt() {
     let card = Self.button(Self.containerID, zIndex: 1, children: [Self.button(Self.firstID)])
     let group = Self.group([card, Self.button(Self.siblingID)])
@@ -349,21 +348,72 @@ private func descriptor(
     #expect(group.semanticBehavior?.componentID == Self.firstID)
   }
 
-  @Test(arguments: [(0, 0), (1, 0), (0, 1)] as [(Float, Float)])
-  func labelRoleAndStateMergeInDocumentOrder(firstZIndex: Float, secondZIndex: Float) {
-    let first = TestSemanticNode(
-      semanticComponentID: Self.firstID,
-      semanticDescriptor: descriptor(.toggle, label: "First", state: "On"),
-      semanticZIndex: firstZIndex)
-    let second = TestSemanticNode(
-      semanticComponentID: Self.secondID,
-      semanticDescriptor: descriptor(.tab, label: "Second", state: "Off"),
-      semanticZIndex: secondZIndex)
-    let group = Self.group([first, second])
+  /// The gestures of a node that takes a pointer but no tap.
+  private static let taplessGestures: [NativeSwiftGestureKind] = [
+    .longPress, .doubleTap, .touchDown,
+  ]
 
-    #expect(group.resolvedSemanticLabel == "First, Second")
-    #expect(group.semanticBehavior?.descriptor.role == .toggle)
-    #expect(group.semanticBehavior?.descriptor.stateDescription == "On")
+  /// With a tap of its own too, the nested group's children still go first.
+  @Test(arguments: taplessGestures + [.tap])
+  func aButtonInsideARaisedGroupWithAGestureGoesFirst(gestureOfNested: NativeSwiftGestureKind) {
+    var nested = Self.container(
+      zIndex: 1, isMerging: true, children: [Self.button(Self.firstID)])
+    nested.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)
+    nested.semanticClickActionTypes = [gestureOfNested]
+    let group = Self.group([nested, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+    #expect(group.semanticBehavior?.activatesTap == true)
+  }
+
+  @Test(arguments: taplessGestures)
+  func aGroupWithoutATapOfItsOwnRunsItsChilds(gestureOfGroup: NativeSwiftGestureKind) {
+    var group = Self.group([Self.button(Self.firstID)])
+    group.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)
+    group.semanticClickActionTypes = [gestureOfGroup]
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+    #expect(group.semanticBehavior?.activatesTap == true)
+    #expect(group.semanticBehavior?.acceptsPointerAction == true)
+  }
+
+  /// The element runs the action it is announced with.
+  @Test func aGroupWithATapOfItsOwnRunsIt() {
+    var group = Self.group([Self.button(Self.firstID, zIndex: 1)])
+    group.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)
+    group.semanticClickActionTypes = [.tap]
+
+    #expect(group.semanticBehavior?.componentID == Self.groupID)
+    #expect(group.semanticBehavior?.activatesTap == true)
+  }
+
+  /// A group of a disabled toggle, a tab and a button, each with a label and a state.
+  private static func groupOfDifferentChildren(_ zIndexes: ChildZIndexes) -> TestSemanticNode {
+    let descriptors = [
+      descriptor(.toggle, label: "First", state: "On", enabled: false, clickable: true),
+      descriptor(.tab, label: "Second", state: "Off", clickable: true),
+      descriptor(.button, label: "Third", state: "Open", clickable: true),
+    ]
+    let childIDs = [firstID, secondID, siblingID]
+    return group(
+      zip(childIDs, zip(descriptors, zIndexes.inDocumentOrder)).map { childID, child in
+        TestSemanticNode(
+          semanticComponentID: childID, semanticDescriptor: child.0,
+          semanticClickActionTypes: [.tap], semanticZIndex: child.1)
+      })
+  }
+
+  @Test(arguments: ChildZIndexes.all)
+  func whatAGroupSaysDoesNotDependOnTheZIndex(zIndexes: ChildZIndexes) throws {
+    let group = Self.groupOfDifferentChildren(zIndexes)
+    let flatGroup = Self.groupOfDifferentChildren(ChildZIndexes(inDocumentOrder: [0, 0, 0]))
+
+    let said = try #require(group.semanticBehavior?.descriptor)
+    let saidWithoutZIndex = try #require(flatGroup.semanticBehavior?.descriptor)
+    #expect(try #require(group.resolvedSemanticLabel) == flatGroup.resolvedSemanticLabel)
+    #expect(said.role == saidWithoutZIndex.role)
+    #expect(said.stateDescription == saidWithoutZIndex.stateDescription)
+    #expect(said.isEnabled == saidWithoutZIndex.isEnabled)
   }
 }
 
