@@ -2669,7 +2669,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   private func read<Value: Sendable>(
     _ value: @MainActor (NativeMacComponentView) -> Value?
   ) -> Value? {
-    // Capture the view, not `self`, so nothing non-Sendable crosses into the main-actor closure.
+    // AppKit asks on the main thread. Capture the view, not `self`, which is not Sendable.
     let owner = self.owner
     return MainActor.assumeIsolated {
       guard let owner, owner.isDisplayedAfterLayout() else { return nil }
@@ -2712,17 +2712,10 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     } ?? ""
   }
 
-  /// Resolved on every read, in screen coordinates, so a scrolled ancestor or a moved window is
-  /// never stale.
-  override func accessibilityFrame() -> NSRect {
-    // Nonisolated in the SDK; the owning view's geometry is main-actor state, read on AppKit's
-    // main-thread accessibility query.
-    read { $0.semanticScreenFrame } ?? .zero
-  }
+  /// In screen coordinates, so a scrolled ancestor or a moved window is never stale.
+  override func accessibilityFrame() -> NSRect { read { $0.semanticScreenFrame } ?? .zero }
 
-  override func accessibilityPerformPress() -> Bool {
-    read { $0.activateSemanticElement() } == true
-  }
+  override func accessibilityPerformPress() -> Bool { read { $0.activateSemanticElement() } == true }
 }
 
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view

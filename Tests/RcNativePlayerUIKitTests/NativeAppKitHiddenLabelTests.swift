@@ -39,7 +39,7 @@
     @Test(arguments: HiddenItemCase.buttonAboveContainer(.openedWithItemHidden))
     func aReadBeforeTheFirstLayoutLeavesNothingStale(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase, laidOut: false)
-      _ = player.labels()
+      #expect(player.labels() == testCase.expected.labels, "before the layout")
 
       player.layout()
 
