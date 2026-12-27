@@ -5,6 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
+import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.RemoteWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
@@ -27,6 +29,13 @@ internal val sessionDisplay =
   RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI)
 
 internal fun newDocumentWriter() = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+
+internal fun newDocumentWriter(profile: Profile) =
+  RemoteDocumentWriter(
+    CreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI),
+    null,
+    profile,
+  )
 
 internal enum class SessionKind(val title: String, val copies: Boolean) {
   RendersAll("a session", copies = false),
@@ -101,6 +110,7 @@ private fun captureInSession(
 internal class BitmapSession(
   private val session: RemoteDocumentSession,
   private val composer: ManualRecomposer,
+  private val newWriter: () -> RemoteDocumentWriter,
 ) {
   val reusedComponentCount: Int
     get() = session.reusedComponentCount
@@ -108,13 +118,13 @@ internal class BitmapSession(
   /** The document after every change made so far. */
   fun render(): ByteArray {
     composer.settle()
-    return session.render(newDocumentWriter()).encodeToByteArray()
+    return session.render(newWriter()).encodeToByteArray()
   }
 
   /** Renders into the writer that [wrap] makes of a document's. */
   fun renderInto(wrap: (RemoteWriter) -> RemoteWriter) {
     composer.settle()
-    session.render(wrap(newDocumentWriter()))
+    session.render(wrap(newWriter()))
   }
 }
 
@@ -122,6 +132,8 @@ internal fun withSession(
   platform: RemoteCapturePlatform,
   copies: Boolean,
   content: @Composable () -> Unit,
+  newWriter: () -> RemoteDocumentWriter = ::newDocumentWriter,
+  keyedIds: Boolean = true,
   block: (BitmapSession) -> Unit,
 ) =
   ManualRecomposer().use { composer ->
@@ -134,9 +146,9 @@ internal fun withSession(
     session.reuseUnchangedComponents = copies
     try {
       session.setContent {
-        CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
+        CompositionLocalProvider(LocalKeyedComponentIds provides keyedIds, content = content)
       }
-      block(BitmapSession(session, composer))
+      block(BitmapSession(session, composer, newWriter))
     } finally {
       session.dispose()
     }

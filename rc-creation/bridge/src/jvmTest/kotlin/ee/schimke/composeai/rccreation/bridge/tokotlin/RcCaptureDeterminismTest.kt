@@ -77,10 +77,10 @@ private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArra
   )
 }
 
-private fun encodePng(bitmap: ImageBitmap): ByteArray? =
+internal fun encodePng(bitmap: ImageBitmap): ByteArray? =
   Image.makeFromBitmap(bitmap.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes
 
-private fun assertSameCapture(expected: ByteArray, actual: ByteArray, label: String) {
+internal fun assertSameCapture(expected: ByteArray, actual: ByteArray, label: String) {
   if (expected.contentEquals(actual)) return
   val diff = runCatching {
     RcDocumentCodec.decode(expected)

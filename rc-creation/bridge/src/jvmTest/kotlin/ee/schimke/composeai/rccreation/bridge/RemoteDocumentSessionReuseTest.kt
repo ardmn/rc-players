@@ -10,18 +10,6 @@ import androidx.compose.ui.graphics.Color
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusButtonFilled
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusTextBody
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusTitleCard
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.ImageSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.InteractionSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.InteractionSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.LayoutSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.LayoutSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.NamedValuesSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.TextSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.TextSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.VariableLengthsSampleDp
 import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
@@ -130,22 +118,7 @@ val RemoteDocumentSessionReuseTest by
      * row beside it change, and its copy writes what rendering it writes.
      */
     test("each corpus sample is copied as it renders") {
-      val samples: List<Pair<String, @Composable () -> Unit>> =
-        listOf(
-          "CorpusButtonFilled" to { CorpusButtonFilled() },
-          "CorpusTextBody" to { CorpusTextBody() },
-          "CorpusTitleCard" to { CorpusTitleCard() },
-          "ImageSampleDp" to { ImageSampleDp() },
-          "InteractionSampleDp" to { InteractionSampleDp() },
-          "InteractionSampleLegacy" to { InteractionSampleLegacy() },
-          "LayoutSampleDp" to { LayoutSampleDp() },
-          "LayoutSampleLegacy" to { LayoutSampleLegacy() },
-          "NamedValuesSampleDp" to { NamedValuesSampleDp() },
-          "TextSampleDp" to { TextSampleDp() },
-          "TextSampleLegacy" to { TextSampleLegacy() },
-          "VariableLengthsSampleDp" to { VariableLengthsSampleDp() },
-        )
-      for ((name, sample) in samples) {
+      for ((name, sample) in corpusSamples) {
         val header = mutableStateOf("Header")
         val before = mutableStateOf(false)
         val reused = ArrayList<Int>()
@@ -311,9 +284,11 @@ private fun sessions(
 ) =
   ManualRecomposer().use { composer ->
     val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
-    val copying = RemoteDocumentSession(display, composer.recomposer)
+    val copying =
+      RemoteDocumentSession(display, composer.recomposer, platform = corpusPicturePlatform)
     copying.reuseUnchangedComponents = true
-    val whole = RemoteDocumentSession(display, composer.recomposer)
+    val whole =
+      RemoteDocumentSession(display, composer.recomposer, platform = corpusPicturePlatform)
     for (session in listOf(copying, whole)) {
       session.setContent {
         CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)

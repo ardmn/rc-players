@@ -1,8 +1,6 @@
 package ee.schimke.composeai.rccreation.bridge.tokotlin
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asSkiaBitmap
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.bridge.ExperimentalProfile
 import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusButtonFilled
@@ -43,7 +41,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.Bitmap
-import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 
 /**
@@ -111,9 +108,6 @@ private const val DENSITY_DPI = 320
 private val Dp = RemoteDensityBehavior.Dp
 
 private val Legacy = RemoteDensityBehavior.Legacy
-
-private fun encodePng(bitmap: ImageBitmap): ByteArray? =
-  Image.makeFromBitmap(bitmap.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes
 
 private val cases =
   listOf(
