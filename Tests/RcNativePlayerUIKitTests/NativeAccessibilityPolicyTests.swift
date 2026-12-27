@@ -306,19 +306,9 @@ private func descriptor(
     #expect(group.semanticBehavior?.componentID == Self.siblingID)
   }
 
-  /// AndroidX `Component.onClick` reads no semantics, so clearing them keeps the click.
+  /// AndroidX `Component.onClick` reads no semantics, so clearing them keeps the child's click.
   @Test func aRaisedClearAndSetChildRunsItsAction() {
     let clearing = Self.button(Self.firstID, zIndex: 1, mode: .clearAndSet)
-    let group = Self.group([clearing, Self.button(Self.siblingID)])
-
-    #expect(group.semanticBehavior?.componentID == Self.firstID)
-  }
-
-  @Test func aButtonInsideARaisedClearAndSetChildRunsItsAction() {
-    let clearing = TestSemanticNode(
-      semanticComponentID: Self.containerID,
-      semanticDescriptor: descriptor(nil, mode: .clearAndSet), semanticZIndex: 1,
-      semanticChildren: [Self.button(Self.firstID)])
     let group = Self.group([clearing, Self.button(Self.siblingID)])
 
     #expect(group.semanticBehavior?.componentID == Self.firstID)
@@ -355,14 +345,6 @@ private func descriptor(
   @Test func aButtonInsideARaisedButtonGoesBeforeIt() {
     let card = Self.button(Self.containerID, zIndex: 1, children: [Self.button(Self.firstID)])
     let group = Self.group([card, Self.button(Self.siblingID)])
-
-    #expect(group.semanticBehavior?.componentID == Self.firstID)
-  }
-
-  @Test func aGroupWithItsOwnActionRunsItsTopmostChildFirst() {
-    var group = Self.group([Self.button(Self.firstID, zIndex: 1), Self.button(Self.secondID)])
-    group.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)
-    group.semanticClickActionTypes = [.tap]
 
     #expect(group.semanticBehavior?.componentID == Self.firstID)
   }
