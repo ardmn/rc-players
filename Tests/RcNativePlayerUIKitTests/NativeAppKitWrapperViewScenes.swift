@@ -13,6 +13,8 @@
     static let state = 13
     static let toggle = 90
     static let restore = 91
+    private static let buttonCornerBox = 92
+    private static let buttonRow = 93
     static let wrapper = 203
     static let innerWrapper = 204
     static let secondWrapper = 205
@@ -22,8 +24,12 @@
     static let childSide: Float = 30
     static let inset: Float = 8
     static let buttonSide: Float = 20
-    /// Both axes of a button's origin: clear of the parent and inside the document.
-    static let buttonCorner: Float = 100
+    /// The middles of the buttons, side by side in the document's bottom right corner.
+    static let toggleMiddle = CGPoint(
+      x: WrapperDocument.side - Int(buttonSide) * 3 / 2,
+      y: WrapperDocument.side - Int(buttonSide) / 2)
+    static let restoreMiddle = CGPoint(
+      x: WrapperDocument.side - Int(buttonSide) / 2, y: WrapperDocument.side - Int(buttonSide) / 2)
     /// The last measure version before compositional layout, and compositional layout.
     static let measureVersions = [
       NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
@@ -45,16 +51,6 @@
 
     static func box(_ componentID: Int, _ modifiers: [WrapperModifier]) -> WrapperItem {
       box(componentID, .red, side: childSide, modifiers)
-    }
-
-    /// A clickable box whose click moves with its offset of `-distance` on both axes.
-    static func childMovedBack(by distance: Float) -> WrapperItem {
-      .node(
-        .box, componentID: first,
-        [
-          .size(width: childSide, height: childSide), .background(.red),
-          .offset(x: -distance, y: -distance), .click(action: first),
-        ])
     }
 
     static func parentNode(
@@ -82,14 +78,24 @@
       }
     }
 
-    /// A button, away from the parent, that writes `write` when clicked.
-    static func button(_ componentID: Int, _ write: ClickWrite) -> WrapperItem {
+    private static func button(_ componentID: Int, _ write: ClickWrite) -> WrapperItem {
       .node(
         .box, componentID: componentID,
         [
           .size(width: buttonSide, height: buttonSide),
-          .offset(x: buttonCorner, y: buttonCorner),
           .click(action: componentID, write: write),
+        ])
+    }
+
+    /// Placed by a layout, since AndroidX presses a button moved by an offset at its old place
+    /// before compositional layout (`LayoutComponent.java:684-693`).
+    private static func buttons(_ write: ClickWrite, _ back: ClickWrite) -> WrapperItem {
+      let side = Float(WrapperDocument.side)
+      return .node(
+        .cornerBox, componentID: buttonCornerBox, [.size(width: side, height: side)],
+        [
+          .node(
+            .row, componentID: buttonRow, [], [button(toggle, write), button(restore, back)])
         ])
     }
 
@@ -99,7 +105,7 @@
       measureVersion: Int = NativeSwiftMeasureVersion.compositional
     ) -> WrapperDocument {
       WrapperDocument(
-        items: items + [button(toggle, write), button(restore, back)],
+        items: [buttons(write, back)] + items,
         measureVersion: measureVersion)
     }
 

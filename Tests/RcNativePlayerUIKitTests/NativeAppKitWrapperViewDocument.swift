@@ -6,15 +6,8 @@
 
   private typealias Op = NativeSwiftWireOpcode
 
-  /// AndroidX `Operations.java` at 81a15b38f0c7: MODIFIER_ZINDEX and MODIFIER_MARQUEE.
-  private enum AndroidXOpcode {
-    static let zIndex = 223
-    static let marquee = 228
-  }
-
   enum WrapperVariables {
     static let firstVisibility = 700
-    static let secondVisibility = 701
     static let offsetX = 702
     static let stateIndex = 703
     static let scrollPosition = 704
@@ -23,6 +16,10 @@
     static let width = 707
     static let measureBounds = NativeSwiftIDRegion.array + 1
     static let measuredValue = 708
+
+    /// 1 once the click of `componentID` has run.
+    static func pressed(_ componentID: Int) -> Int { firstPressed + componentID }
+    private static let firstPressed = 800
   }
 
   enum WrapperTexts {
@@ -36,7 +33,7 @@
   enum WrapperBitmap {
     static let imageID = 45
     static let side = 1
-    /// A 1×1 opaque PNG.
+    /// A 1×1 half transparent green PNG.
     static let png =
       Data(
         base64Encoded:
@@ -62,6 +59,20 @@
     case float(variable: Int, newValue: Float)
   }
 
+  /// The presses AndroidX sends down the tree by one rule (`Component.java:1610`, `:1678`, `:1734`).
+  enum PressKind: CaseIterable {
+    case tap, longPress, doubleTap
+
+    /// `MultiClickModifier.CLICK_TYPE_*`; a tap has an opcode of its own.
+    fileprivate var clickType: Int? {
+      switch self {
+      case .tap: nil
+      case .longPress: 1
+      case .doubleTap: 2
+      }
+    }
+  }
+
   enum WrapperModifier {
     case size(width: Float, height: Float)
     case boundWidth(variable: Int, height: Float)
@@ -70,7 +81,7 @@
     case boundOffsetX(variable: Int)
     case background(WrapperColor)
     case visibility(variable: Int)
-    case click(action: Int, write: ClickWrite? = nil)
+    case click(action: Int, write: ClickWrite? = nil, kind: PressKind = .tap)
     case zIndex(Float)
     case semantics(mode: Int, clickable: Bool = false)
     case marquee(velocity: Float)
@@ -81,17 +92,24 @@
   }
 
   enum WrapperKind {
-    case box, row, column, flow, collapsibleRow, collapsibleColumn, fitBox, state, fadingState
+    case box, row, column, flow, collapsibleRow, collapsibleColumn, fitBox, state
+    /// A box whose children lie in its bottom right corner.
+    case cornerBox
     case text, image, textInput
     case canvas(draws: Bool)
   }
 
   /// A named component, or the `LayoutContent` wrapper around some of its parent's children.
+  ///
+  /// AndroidX 81a15b38f0c7 takes a wrapper apart: its children become the component's own
+  /// (`LayoutComponent.java:371-375`, `:508-510`) and its modifiers are dropped
+  /// (`Component.java:2687-2701` keeps only texts, bitmaps and component data).
   indirect enum WrapperItem {
     case node(WrapperKind, componentID: Int, [WrapperModifier] = [], [WrapperItem] = [])
     case content(wrapperID: Int, [WrapperModifier] = [], [WrapperItem])
 
     /// The same tree with a padding of 0 on every bare wrapper, which therefore keeps its view.
+    /// AndroidX plays both alike, since it drops a wrapper's modifiers.
     var withEveryWrapperKept: WrapperItem {
       switch self {
       case .node(let kind, let componentID, let modifiers, let items):
@@ -126,7 +144,6 @@
     var measureVersion = NativeSwiftMeasureVersion.compositional
     var integers = [
       WrapperVariables.firstVisibility: NativeSwiftVisibility.visible,
-      WrapperVariables.secondVisibility: NativeSwiftVisibility.visible,
       WrapperVariables.stateIndex: 0,
     ]
     var floats: [Int: Float] = [
@@ -212,6 +229,9 @@
       }
       switch kind {
       case .box: layout(Op.layoutBox)
+      case .cornerBox:
+        u8(Op.layoutBox).int(componentID).int(Self.noAnimationID).int(NativeSwiftPositioning.end)
+          .int(NativeSwiftPositioning.bottom)
       case .fitBox: layout(Op.layoutFitBox)
       case .row:
         layout(Op.layoutRow)
@@ -231,11 +251,6 @@
       case .state:
         layout(Op.layoutState)
         int(WrapperVariables.stateIndex)
-      case .fadingState:
-        // Any id but `noAnimationID` leaves the old branch fading out.
-        let animationID = 0
-        u8(Op.layoutState).int(componentID).int(animationID).int(start).int(top)
-          .int(WrapperVariables.stateIndex)
       case .canvas:
         u8(Op.layoutCanvas).int(componentID).int(Self.noAnimationID)
       case .text:
@@ -243,9 +258,9 @@
           id: componentID, reading: WrapperTexts.labelID, color: NativeTestDocuments.opaqueBlack,
           animationID: Self.noAnimationID)
       case .image:
-        let opaque: Float = 1
+        let fullAlpha: Float = 1
         u8(Op.layoutImage).int(componentID).int(Self.noAnimationID).int(WrapperBitmap.imageID)
-          .int(NativeSwiftImageScaleType.fillBounds).float(opaque)
+          .int(NativeSwiftImageScaleType.fillBounds).float(fullAlpha)
       case .textInput:
         // The id, animation, config text, property count, then the value property.
         u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.configID).int(
@@ -260,6 +275,20 @@
       let colorPairWords = 2
       u8(Op.paintValues).int(colorPairWords).int(PaintKey.color).int(color.rawValue)
       u8(Op.drawRect).float(0).float(0).float(side).float(side)
+    }
+
+    /// The expression that moves the scroll with a drag, as AndroidX writes it
+    /// (`RemoteComposeWriter.java:4297-4309`).
+    private func dragScroll() {
+      let (start, minimum, velocity, touchEffects) = (Float(0), Float(0), Float(0), 3)
+      let (expressionWords, noStops, noEasing) = (3, 0, 0)
+      let multiply = NativeSwiftFloatExpression.operatorWord(NativeSwiftFloatOperator.mul)
+      let stopModeShift = 16
+      u8(Op.touchExpression).int(WrapperVariables.scrollPosition).float(start).float(minimum)
+        .int(Self.reference(WrapperVariables.scrollMaximum)).float(velocity).int(touchEffects)
+        .int(expressionWords).int(Self.reference(NativeSwiftSystemVariables.touchX)).float(-1)
+        .int(Int(Int32(bitPattern: multiply)))
+        .int(NativeSwiftTouchStopMode.gently << stopModeShift | noStops).int(noEasing)
     }
 
     private func dimension(_ opcode: Int, _ word: Int) {
@@ -293,8 +322,13 @@
         float(1).int(NativeSwiftBackgroundShape.rectangle)
       case .visibility(let variable):
         u8(Op.modifierVisibility).int(variable)
-      case .click(let action, let write):
-        u8(Op.modifierClick).u8(Op.hostAction).int(action)
+      case .click(let action, let write, let kind):
+        if let clickType = kind.clickType {
+          u8(Op.modifierMultiClick).int(clickType)
+        } else {
+          u8(Op.modifierClick)
+        }
+        u8(Op.hostAction).int(action)
         switch write {
         case .integer(let variable, let newValue):
           u8(Op.valueIntegerChangeAction).int(variable).int(newValue)
@@ -304,7 +338,8 @@
         }
         end()
       case .zIndex(let drawingOrder):
-        u8(AndroidXOpcode.zIndex).float(drawingOrder)
+        let zIndexOpcode = 223  // lint-ok: R13 AndroidX `Operations.java:443`, MODIFIER_ZINDEX
+        u8(zIndexOpcode).float(drawingOrder)
       case .semantics(let mode, let clickable):
         let none = 0
         u8(Op.accessibilitySemantics).int(WrapperTexts.labelID)
@@ -312,7 +347,7 @@
           .u8(clickable ? 1 : 0)
       case .marquee(let velocity):
         let (iterations, immediate, delay, spacing) = (Int(Int32.max), 0, Float(0), Float(0))
-        u8(AndroidXOpcode.marquee).int(iterations).int(immediate).float(delay).float(delay)
+        u8(Op.modifierMarquee).int(iterations).int(immediate).float(delay).float(delay)
           .float(spacing).float(velocity)
       case .draw(let side):
         u8(Op.canvasOperations)
@@ -334,6 +369,7 @@
         ] {
           int(Self.reference(variable))
         }
+        dragScroll()
         end()
       }
     }

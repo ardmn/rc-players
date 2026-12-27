@@ -109,6 +109,8 @@
     }
   }
 
+  /// How many views our player makes, not what AndroidX plays: it drops a wrapper's modifiers
+  /// (see `WrapperItem`). `NativeAppKitWrapperViewBehaviourTests` compares what they show with it.
   @MainActor @Suite struct NativeAppKitKeptWrapperViewTests {
     enum OnWrapper: CaseIterable {
       case background, padding, offset, size, visibility, click, zIndex, semantics, marquee
@@ -159,15 +161,21 @@
       #expect(counts == [1])
     }
 
-    @Test(arguments: Scene.measureVersions)
-    func theWrapperOfAFitBoxKeepsItsView(measureVersion: Int) throws {
+    /// Before compositional layout a FitBox shows its choice whatever that child's own visibility is
+    /// (`FitBoxLayout.java:331-352`), so its wrapper still needs a view there.
+    @Test(
+      arguments: zip(Scene.measureVersions, [1, 0])  // lint-ok: R13 a view, no view
+    )
+    func theWrapperOfAFitBoxHasAViewOnlyBeforeCompositionalLayout(
+      measureVersion: Int, expectedViews: Int
+    ) throws {
       let items = [Scene.wrapped([Scene.box(Scene.first)])]
       let document = WrapperDocument(
         items: [Scene.parentNode(.fitBox, [], items)], measureVersion: measureVersion)
 
       let counts = try viewCounts(of: [Scene.wrapper], in: document)
 
-      #expect(counts == [1])
+      #expect(counts == [expectedViews])
     }
 
     @Test func theWrapperUnderAMarqueeKeepsItsView() throws {

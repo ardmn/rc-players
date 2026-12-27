@@ -39,8 +39,8 @@
     }
 
     private mutating func component(level: Int) -> WrapperItem {
-      defer { nextComponentID += 1 }
       let componentID = nextComponentID
+      nextComponentID += 1
       let sides: [Float] = [20, 40, 90]
       let side = sides.randomElement(using: &random) ?? sides[0]
       var modifiers: [WrapperModifier] = [.size(width: side, height: side)]
@@ -57,7 +57,6 @@
         return .node(.box, componentID: componentID, modifiers + [.background(color())])
       }
 
-      nextComponentID += 1
       let kinds: [WrapperKind] = [
         .box, .row, .column, .flow, .collapsibleRow, .collapsibleColumn,
       ]
@@ -75,16 +74,15 @@
     }
 
     private mutating func wrapper(level: Int) -> WrapperItem {
-      defer { nextWrapperID += 1 }
       let wrapperID = nextWrapperID
       nextWrapperID += 1
       var modifiers: [WrapperModifier] = []
       if chance(Self.wrapperModifierOdds) {
-        modifiers = [.boundOffsetX(variable: WrapperVariables.offsetX)]
+        modifiers.append(.boundOffsetX(variable: WrapperVariables.offsetX))
       }
-      if chance(Self.wrapperModifierOdds) { modifiers = [.background(.gray)] }
+      if chance(Self.wrapperModifierOdds) { modifiers.append(.background(.gray)) }
       if chance(Self.wrapperModifierOdds) {
-        modifiers = [.visibility(variable: WrapperVariables.firstVisibility)]
+        modifiers.append(.visibility(variable: WrapperVariables.firstVisibility))
       }
       if chance(Self.nestedWrapperOdds) {
         return .content(wrapperID: wrapperID, modifiers, [wrapper(level: level)])
@@ -100,6 +98,9 @@
   }
 
   /// Seeded random documents behave as the ones whose every wrapper keeps its view.
+  ///
+  /// This compares our player with itself, because AndroidX plays both documents alike (see
+  /// `WrapperItem`). `NativeAppKitWrapperViewBehaviourTests` checks each part against AndroidX.
   @MainActor @Suite struct NativeAppKitWrapperViewGeneratorTests {
     private static let documentsPerBatch: UInt64 = 25
     /// Batches run as separate cases, 200 documents in all.
