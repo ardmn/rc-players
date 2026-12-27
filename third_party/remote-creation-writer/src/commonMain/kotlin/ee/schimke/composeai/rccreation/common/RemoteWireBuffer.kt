@@ -1,17 +1,17 @@
 package ee.schimke.composeai.rccreation.common
 
-/** The longest array every JVM can make. */
+/** The longest array to ask for, as in the JDK's `ArraysSupport`: some JVMs make no longer ones. */
 internal const val LONGEST_ARRAY: Int = Int.MAX_VALUE - 8
 
 /**
  * The length of the array that replaces one of [current] bytes: twice that, or [required] bytes and
- * [spare] more if they are more. Where that is too long for an array, only what is [required].
+ * [spare] more if they are more, and never more than [LONGEST_ARRAY].
  */
 internal fun grownCapacity(current: Int, required: Long, spare: Int): Int {
   require(required <= LONGEST_ARRAY) { "A document section of $required bytes" }
 
   val preferred = maxOf(current * 2L, required + spare)
-  return (if (preferred <= LONGEST_ARRAY) preferred else required).toInt()
+  return minOf(preferred, LONGEST_ARRAY.toLong()).toInt()
 }
 
 /** Growable, write-only Remote Compose protocol buffer. */

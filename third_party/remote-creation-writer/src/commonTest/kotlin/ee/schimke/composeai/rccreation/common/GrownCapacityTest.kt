@@ -21,16 +21,16 @@ val GrownCapacityTest by testSuite {
     assertEquals(2 * CURRENT + SPARE, capacity)
   }
 
-  test("an array that is too long when doubled has what is required") {
+  test("an array that is too long when doubled is the longest, so that the next writes fit") {
     val required = MORE_THAN_HALF_OF_THE_LONGEST + 1L
 
     val capacity = grownCapacity(MORE_THAN_HALF_OF_THE_LONGEST, required, spare = SPARE)
 
-    assertEquals(required, capacity.toLong())
+    assertEquals(LONGEST_ARRAY, capacity)
   }
 
-  test("an array that is too long with the spare room has what is required") {
-    val required = LONGEST_ARRAY.toLong()
+  test("an array that is too long with the spare room is the longest") {
+    val required = LONGEST_ARRAY - 1L
 
     assertEquals(LONGEST_ARRAY, grownCapacity(CURRENT, required, spare = SPARE))
   }
