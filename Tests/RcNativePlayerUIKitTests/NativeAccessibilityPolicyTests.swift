@@ -305,7 +305,6 @@ private func descriptor(
     #expect(group.semanticBehavior?.componentID == Self.siblingID)
   }
 
-  /// AndroidX `Component.onClick` reads no semantics, so clearing them keeps the child's click.
   @Test func aRaisedClearAndSetChildRunsItsAction() {
     let clearing = Self.button(Self.firstID, zIndex: 1, mode: .clearAndSet)
     let group = Self.group([clearing, Self.button(Self.siblingID)])
@@ -313,14 +312,39 @@ private func descriptor(
     #expect(group.semanticBehavior?.componentID == Self.firstID)
   }
 
-  @Test func aButtonInsideARaisedClearAndSetChildRunsItsAction() {
+  /// VoiceOver does not say what is cleared, so the group does not press it.
+  @Test func aButtonThatARaisedChildClearsIsNotPressed() {
     let clearing = TestSemanticNode(
       semanticComponentID: Self.containerID,
-      semanticDescriptor: descriptor(nil, mode: .clearAndSet), semanticZIndex: 1,
+      semanticDescriptor: descriptor(nil, mode: .clearAndSet, label: "Open"), semanticZIndex: 1,
       semanticChildren: [Self.button(Self.firstID)])
     let group = Self.group([clearing, Self.button(Self.siblingID)])
 
-    #expect(group.semanticBehavior?.componentID == Self.firstID)
+    #expect(group.semanticBehavior?.componentID == Self.siblingID)
+  }
+
+  @Test func aRaisedClickWithoutSemanticsIsNotPressed() {
+    let silent = TestSemanticNode(
+      semanticComponentID: Self.firstID, semanticClickActionTypes: [.tap], semanticZIndex: 1)
+    let group = Self.group([silent, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.siblingID)
+  }
+
+  /// A card that opens an article must not delete it because a group was put around the card.
+  @Test(arguments: [NativeAccessibilityMode.set, .merge, .clearAndSet], [true, false])
+  func anElementRunsTheSameTapInsideAGroup(mode: NativeAccessibilityMode, hasOwnTap: Bool) throws {
+    let card = TestSemanticNode(
+      semanticComponentID: Self.containerID,
+      semanticDescriptor: descriptor(nil, mode: mode, label: "Open", clickable: true),
+      semanticClickActionTypes: hasOwnTap ? [.tap] : [.longPress],
+      semanticChildren: [Self.button(Self.firstID)])
+    let group = Self.group([card])
+
+    let byItself = try #require(card.semanticBehavior)
+    let inGroup = try #require(group.semanticBehavior)
+    #expect(!byItself.activatesTap || inGroup.componentID == byItself.componentID)
+    #expect(byItself.activatesTap == (hasOwnTap || mode == .merge))
   }
 
   @Test func aTopmostInvisibleChildIsPassedOver() {
@@ -341,11 +365,11 @@ private func descriptor(
     #expect(group.semanticBehavior?.activatesTap == true)
   }
 
-  @Test func aButtonInsideARaisedButtonGoesBeforeIt() {
+  @Test func aRaisedButtonRunsItsOwnTapBeforeAButtonInside() {
     let card = Self.button(Self.containerID, zIndex: 1, children: [Self.button(Self.firstID)])
     let group = Self.group([card, Self.button(Self.siblingID)])
 
-    #expect(group.semanticBehavior?.componentID == Self.firstID)
+    #expect(group.semanticBehavior?.componentID == Self.containerID)
   }
 
   /// The gestures of a node that takes a pointer but no tap.
@@ -353,9 +377,8 @@ private func descriptor(
     .longPress, .doubleTap, .touchDown,
   ]
 
-  /// With a tap of its own too, the nested group's children still go first.
-  @Test(arguments: taplessGestures + [.tap])
-  func aButtonInsideARaisedGroupWithAGestureGoesFirst(gestureOfNested: NativeSwiftGestureKind) {
+  @Test(arguments: taplessGestures)
+  func aRaisedGroupWithoutATapOfItsOwnGivesItsButtons(gestureOfNested: NativeSwiftGestureKind) {
     var nested = Self.container(
       zIndex: 1, isMerging: true, children: [Self.button(Self.firstID)])
     nested.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)

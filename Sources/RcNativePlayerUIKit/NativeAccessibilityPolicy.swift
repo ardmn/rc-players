@@ -216,14 +216,11 @@ extension NativeAccessibilityNode {
   /// The node's semantic element, if it has one: its resolved descriptor and the action it runs.
   var semanticBehavior: NativeAccessibilityBehavior? {
     guard let descriptor = resolvedSemanticDescriptor else { return nil }
-    let gestures = semanticClickActionTypes
-    let runsDescendantTap = descriptor.mode == .merge && !gestures.contains(.tap)
-    let descendantAction = runsDescendantTap ? descendantTapAction : nil
+    let action = tapAction ?? (semanticComponentID, semanticClickActionTypes)
     return NativeAccessibilityBehavior(
-      descriptor: descriptor,
-      componentID: descendantAction?.componentID ?? semanticComponentID,
-      clickActionTypes: descendantAction?.clickActionTypes ?? gestures,
-      acceptsPointerAction: !gestures.isEmpty)
+      descriptor: descriptor, componentID: action.componentID,
+      clickActionTypes: action.clickActionTypes,
+      acceptsPointerAction: !semanticClickActionTypes.isEmpty)
   }
 
   /// The node's own descriptor, and for a merging node with its descendants' role, state and
@@ -247,20 +244,26 @@ extension NativeAccessibilityNode {
     }.map(\.element)
   }
 
-  /// The tap of the topmost child that takes one, as AndroidX's `Component.onClick` asks them.
+  /// The tap this element runs: its own, or for a merging one its topmost child's.
+  private var tapAction: NativeAccessibilityAction? {
+    let gestures = semanticClickActionTypes
+    if gestures.contains(.tap) { return (semanticComponentID, gestures) }
+    return semanticDescriptor?.mode == .merge ? descendantTapAction : nil
+  }
+
   private var descendantTapAction: NativeAccessibilityAction? {
     for child in childrenInPressOrder.reversed() {
-      if let action = child.effectiveTapAction { return action }
+      if let action = child.mergedTapAction { return action }
     }
     return nil
   }
 
-  /// The tap this subtree gives an ancestor that merges: a descendant's before the node's own.
-  private var effectiveTapAction: NativeAccessibilityAction? {
+  /// The tap this subtree gives an ancestor that merges: an element runs what it runs by itself,
+  /// and what it clears stays out of reach.
+  private var mergedTapAction: NativeAccessibilityAction? {
     guard isSemanticallyVisible else { return nil }
-    if let action = descendantTapAction { return action }
-    let gestures = semanticClickActionTypes
-    return gestures.contains(.tap) ? (semanticComponentID, gestures) : nil
+    guard let mode = semanticDescriptor?.mode else { return descendantTapAction }
+    return tapAction ?? (mode == .set ? descendantTapAction : nil)
   }
 
   /// The descriptor of each behavior this subtree contributes to an ancestor that merges, in
