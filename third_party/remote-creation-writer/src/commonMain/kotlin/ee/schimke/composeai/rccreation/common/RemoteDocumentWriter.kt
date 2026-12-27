@@ -1368,6 +1368,15 @@ private constructor(
     globalBuffer.writeBytes(global)
   }
 
+  /**
+   * LOCAL PATCH (rc-players): makes room for a part that several [writePart] calls write, and for
+   * an eighth more: with none left, the next operation would double the buffer.
+   */
+  public fun reservePart(bodySize: Int, globalSize: Int) {
+    bodyBuffer.ensureCapacity(bodySize + bodySize / 8)
+    globalBuffer.ensureCapacity(globalSize + globalSize / 8)
+  }
+
   /** Where an operation written now goes. */
   private fun target(): RemoteWireBuffer = targets.lastOrNull()?.buffer ?: bodyBuffer
 

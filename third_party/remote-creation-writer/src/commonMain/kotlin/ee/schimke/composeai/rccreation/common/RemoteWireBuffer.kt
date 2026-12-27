@@ -6,7 +6,8 @@ public class RemoteWireBuffer(initialCapacity: Int = 256) {
   public var size: Int = 0
     private set
 
-  private fun ensureCapacity(additionalBytes: Int) {
+  /** Makes room for [additionalBytes] at once, so that writing them does not grow the array. */
+  internal fun ensureCapacity(additionalBytes: Int) {
     val required = size + additionalBytes
     if (required > bytes.size) bytes = bytes.copyOf(maxOf(bytes.size * 2, required))
   }

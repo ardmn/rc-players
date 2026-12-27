@@ -1162,6 +1162,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun particlesLoop (F[F[[FLkotlin/jvm/functions/Function0;)V
 	public fun particlesLoopEnd ()V
 	public fun reserveFloatVariable ()F
+	public final fun reservePart (II)V
 	public fun restore ()V
 	public final fun root (Lkotlin/jvm/functions/Function1;)V
 	public fun rotate (F)V

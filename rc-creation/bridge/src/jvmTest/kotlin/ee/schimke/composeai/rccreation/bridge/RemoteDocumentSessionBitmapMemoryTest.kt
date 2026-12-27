@@ -43,6 +43,9 @@ private const val SHALLOW = 2
 private const val DEEP = 20
 private const val MANY_RENDERS = 1000
 
+/** Kept once and referred to, not copied into the part around it. */
+private const val LARGE_TEXT_LENGTH = 11_000
+
 /** The least that one object takes on a 64-bit JVM. */
 private const val OBJECT_BYTES = 16
 
@@ -104,6 +107,16 @@ val RemoteDocumentSessionBitmapMemoryTest by
       assertTrue(more < PICTURE_BYTES / 2, "$more more bytes")
     }
 
+    test("copying a part made of $MANY_PARTS large parts makes room for all of it at once") {
+      allocatedToCopy(texts = 1, textLength = 1)
+
+      val allocated = allocatedToCopy(texts = MANY_PARTS, textLength = LARGE_TEXT_LENGTH)
+
+      // A buffer that grows step by step allocates more than twice the bytes of the part.
+      val partBytes = MANY_PARTS * LARGE_TEXT_LENGTH
+      assertTrue(allocated < 2 * partBytes, "$allocated bytes for a part of $partBytes")
+    }
+
     test("a session does not keep a document it has written") {
       ManualRecomposer().use { composer ->
         val session =
@@ -114,7 +127,11 @@ val RemoteDocumentSessionBitmapMemoryTest by
           )
         try {
           session.reuseUnchangedComponents = true
-          session.setContent { RemoteText("text".rs) }
+          session.setContent {
+            CompositionLocalProvider(LocalKeyedComponentIds provides true) {
+              RemoteText("text".rs)
+            }
+          }
           composer.settle()
 
           val document =
@@ -329,6 +346,44 @@ private fun allocated(
         render()
       }
       Allocated(firstRender, laterRender)
+    } finally {
+      session.dispose()
+    }
+  }
+
+/**
+ * What a render allocates to copy a part with [texts], when only a text beside the part changed.
+ */
+private fun allocatedToCopy(texts: Int, textLength: Int): Long =
+  ManualRecomposer().use { composer ->
+    val label = mutableStateOf("one")
+    val largeText = "x".repeat(textLength)
+    val session =
+      RemoteDocumentSession(
+        creationDisplayInfo =
+          RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI),
+        parent = composer.recomposer,
+      )
+    session.reuseUnchangedComponents = true
+    fun render() = session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT))
+
+    try {
+      session.setContent {
+        CompositionLocalProvider(LocalKeyedComponentIds provides true) {
+          RemoteColumn {
+            RemoteText(label.value.rs)
+            key("part") {
+              RemoteColumn { repeat(texts) { key(it) { RemoteText("$it$largeText".rs) } } }
+            }
+          }
+        }
+      }
+      composer.settle()
+      render()
+      Snapshot.withMutableSnapshot { label.value = "two" }
+      composer.settle()
+
+      allocatedBytes { render() }
     } finally {
       session.dispose()
     }

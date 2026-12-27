@@ -24,14 +24,25 @@ internal class RenderedPart(
     /** A large [part], and what the part around it wrote after it, up to the next one. */
     class Inside(val part: RenderedPart, val bodyAfter: ByteArray, val globalAfter: ByteArray)
 
+    /** The bytes that [writeTo] writes to the body, those of the parts [inside] included. */
+    private val bodySize: Int = body.size + inside.sumOf { it.part.bodySize + it.bodyAfter.size }
+
+    private val globalSize: Int =
+        global.size + inside.sumOf { it.part.globalSize + it.globalAfter.size }
+
     /** Whether the part around it refers to it. Only such parts are [inside] another. */
     val isShared: Boolean
         get() = inside.isNotEmpty() || body.size + global.size >= SHARED_PART_BYTES
 
     fun writeTo(document: RemoteDocumentWriter) {
+        document.reservePart(bodySize, globalSize)
+        writePieces(document)
+    }
+
+    private fun writePieces(document: RemoteDocumentWriter) {
         document.writePart(body, global)
         for (next in inside) {
-            next.part.writeTo(document)
+            next.part.writePieces(document)
             document.writePart(next.bodyAfter, next.globalAfter)
         }
     }
