@@ -10,29 +10,28 @@
   /// not in a button's label, is not an element of its own and its action is not run.
   @MainActor @Suite struct NativeAppKitHiddenLabelTests {
     @Test(arguments: HiddenItemCase.all)
-    func onlyWhatIsDisplayedIsReadAndPressed(testCase: HiddenItemCase) async throws {
+    func onlyWhatIsDisplayedIsReadAndPressed(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
 
       player.live(testCase.history)
 
       let expected = testCase.expected
       #expect(player.labels() == expected.labels)
-      #expect(player.actionsOfPressingEveryElement() == expected.actions)
+      #expect(player.pressesOfEveryElement() == expected.presses)
 
-      try await player.showNextFrame()
+      try player.showNextFrame()
 
       #expect(player.labels() == expected.labels, "after one more frame")
-      #expect(player.actionsOfPressingEveryElement() == expected.actions, "after one more frame")
+      #expect(player.pressesOfEveryElement() == expected.presses, "after one more frame")
     }
 
     @Test(arguments: HiddenItemCase.buttonAboveContainer(.madeSmall))
-    func aReadBetweenTwoLayoutsAnswersForWhatIsDisplayed(testCase: HiddenItemCase) throws {
+    func aReadBetweenANewSizeAndItsLayoutAnswersAsAfterTheLayout(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
-      let shownBefore = player.labels()
 
       player.changeSideWithoutLayout(testCase.smallSide)
-      #expect(player.labels() == shownBefore, "before the layout")
 
+      #expect(player.labels() == testCase.expected.labels, "before the layout")
       player.layout()
       #expect(player.labels() == testCase.expected.labels, "after the layout")
     }
@@ -54,20 +53,80 @@
 
       player.live(testCase.history)
 
-      #expect(player.actions(ofPressing: button) == testCase.expected.actions)
+      #expect(player.press(button) == testCase.expectedPressOfKeptElement)
     }
 
     @Test(arguments: HiddenItemCase.buttonAboveResizedContainer)
-    func anElementKeptAcrossAnUpdateAnswersForTheNewFrame(testCase: HiddenItemCase) async throws {
+    func anElementKeptAcrossAnUpdateAnswersForTheNewFrame(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
       let button = try player.button()
 
       player.live(testCase.history)
-      try await player.showNextFrame()
+      try player.showNextFrame()
 
       #expect(try player.button() === button)
       #expect(testCase.expected.labels.contains(button.accessibilityLabel() ?? ""))
-      #expect(player.actions(ofPressing: button) == testCase.expected.actions)
+      #expect(player.press(button) == testCase.expectedPressOfKeptElement)
+    }
+
+    @Test(arguments: HiddenItemCase.elementsOfTheHiddenItem)
+    func anElementKeptForTheHiddenItemAnswersForWhatIsDisplayed(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let item = try player.element(labelled: Label.extra)
+
+      player.live(testCase.history)
+
+      #expect(item.isAccessibilityElement() == testCase.keptElementIsAnElement)
+      #expect(player.press(item) == testCase.expectedPressOfKeptElement)
+    }
+
+    @Test(
+      arguments: HiddenItemCase.buttonAboveResizedContainer
+        + HiddenItemCase.elementsOfTheHiddenItem)
+    func aReadBetweenAFrameAndItsLayoutAnswersAsAfterTheLayout(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let kept =
+        try testCase.placement.buttonIsAncestor
+        ? player.button() : player.element(labelled: Label.extra)
+      player.live(testCase.history)
+      let expected = testCase.expected
+
+      try player.pressNextFrame()
+
+      #expect(kept.isAccessibilityElement() == testCase.keptElementIsAnElement, "before the layout")
+      #expect(player.press(kept) == testCase.expectedPressOfKeptElement, "before the layout")
+      #expect(player.labels() == expected.labels, "before the layout")
+      #expect(player.pressesOfEveryElement() == expected.presses, "before the layout")
+
+      player.layout()
+
+      #expect(player.showsTheNextFrame)
+      #expect(kept.isAccessibilityElement() == testCase.keptElementIsAnElement, "after the layout")
+      #expect(player.press(kept) == testCase.expectedPressOfKeptElement, "after the layout")
+      #expect(player.labels() == expected.labels, "after the layout")
+    }
+
+    @Test(arguments: HiddenItemCase.buttonsWithoutARole)
+    func aButtonWithoutARoleTakesTheRoleOfItsFirstDisplayedChild(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let kept = try player.onlyButton()
+
+      player.live(testCase.history)
+
+      #expect(kept.roleAndSubrole == testCase.expectedRoleOfButton)
+      #expect(try player.onlyButton().roleAndSubrole == testCase.expectedRoleOfButton)
+    }
+
+    @Test(arguments: HiddenItemCase.buttonsWithoutARole)
+    func theRoleBetweenAFrameAndItsLayoutIsTheDisplayedChilds(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let kept = try player.onlyButton()
+      player.live(testCase.history)
+
+      try player.pressNextFrame()
+
+      #expect(kept.roleAndSubrole == testCase.expectedRoleOfButton, "before the layout")
+      #expect(try player.onlyButton().roleAndSubrole == testCase.expectedRoleOfButton)
     }
 
     @Test func anElementWhosePlayerIsGoneSaysAndDoesNothing() throws {
@@ -94,9 +153,22 @@
     // A wrapper between container and item cannot be the button of an item with no wrapper.
     case containerOfDirectItem, ancestorOfDirectItem
     case containerOfWrappedItem, ancestorOfWrappedItem, wrapperOfItem
+    /// No merging button, so the item has an element of its own.
+    case noButtonAboveDirectItem, noButtonAboveWrappedItem
+
+    static let withMergingButton: [ButtonPlacement] = [
+      .containerOfDirectItem, .ancestorOfDirectItem, .containerOfWrappedItem,
+      .ancestorOfWrappedItem, .wrapperOfItem,
+    ]
+
+    /// Those where the hidden item, or its wrapper, is an element of its own.
+    static let withElementOfTheHiddenItem: [ButtonPlacement] = [
+      .wrapperOfItem, .noButtonAboveDirectItem, .noButtonAboveWrappedItem,
+    ]
 
     var wrapsItem: Bool {
       self != .containerOfDirectItem && self != .ancestorOfDirectItem
+        && self != .noButtonAboveDirectItem
     }
 
     var buttonIsContainer: Bool {
@@ -115,28 +187,104 @@
     var endsHidden: Bool { self != .madeSmallThenLargeAgain }
   }
 
+  /// The role a document gives a component.
+  enum WireRole {
+    case none, button, toggleSwitch, tab
+
+    var byte: Int {
+      switch self {
+      case .none: NativeSwiftAccessibilityRole.unknown
+      case .button: NativeSwiftAccessibilityRole.button
+      case .toggleSwitch: NativeSwiftAccessibilityRole.switchRole
+      case .tab: NativeSwiftAccessibilityRole.tab
+      }
+    }
+
+    /// What VoiceOver on the Mac is told; `none` here is a component without a click.
+    var onTheMac: RoleAndSubrole {
+      switch self {
+      case .none: RoleAndSubrole(role: .staticText, subrole: nil)
+      case .button: RoleAndSubrole(role: .button, subrole: nil)
+      case .toggleSwitch:
+        RoleAndSubrole(role: .checkBox, subrole: NSAccessibility.Subrole(rawValue: "AXSwitch"))
+      case .tab:
+        RoleAndSubrole(
+          role: .radioButton, subrole: NSAccessibility.Subrole(rawValue: "AXTabButton"))
+      }
+    }
+  }
+
+  struct RoleAndSubrole: Equatable {
+    let role: NSAccessibility.Role?
+    let subrole: NSAccessibility.Subrole?
+  }
+
+  /// The roles the document gives the merging button and the two items.
+  struct DocumentRoles {
+    var mergingButton = WireRole.button
+    var keptItem = WireRole.button
+    var hiddenItem = WireRole.button
+  }
+
+  /// What a press returns and sends.
+  struct Press: Equatable {
+    let performed: Bool
+    let actions: [RemoteComposeNativePlayerEvent]
+
+    static func of(performed: Bool) -> Press {
+      Press(performed: performed, actions: performed ? [.action(id: ID.extra)] : [])
+    }
+  }
+
   struct HiddenItemCase: CustomTestStringConvertible {
     let container: HidingContainer
     let placement: ButtonPlacement
     let history: ResizeHistory
     let measureVersion: Int
+    var roles = DocumentRoles()
 
     var testDescription: String {
-      "\(container), \(placement), \(history), measure version \(measureVersion)"
+      "\(container), \(placement), \(history), measure version \(measureVersion), "
+        + "shown item's role \(roles.keptItem)"
     }
 
+    private static let measureVersions = [
+      NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
+    ]
+
     // Every container here exists under both versions, so no cell is left out for version 4.
-    static let all: [HiddenItemCase] = HidingContainer.allCases.flatMap { container in
-      ButtonPlacement.allCases.flatMap { placement in
-        ResizeHistory.allCases.flatMap { history in
-          [
-            NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
-          ].map {
-            HiddenItemCase(
-              container: container, placement: placement, history: history, measureVersion: $0)
+    static let all = cells(
+      containers: HidingContainer.allCases, placements: ButtonPlacement.withMergingButton,
+      histories: ResizeHistory.allCases)
+
+    private static func cells(
+      containers: [HidingContainer], placements: [ButtonPlacement], histories: [ResizeHistory],
+      roles: DocumentRoles = DocumentRoles()
+    ) -> [HiddenItemCase] {
+      containers.flatMap { container in
+        placements.flatMap { placement in
+          histories.flatMap { history in
+            measureVersions.map {
+              HiddenItemCase(
+                container: container, placement: placement, history: history, measureVersion: $0,
+                roles: roles)
+            }
           }
         }
       }
+    }
+
+    static let elementsOfTheHiddenItem = cells(
+      containers: HidingContainer.allCases,
+      placements: ButtonPlacement.withElementOfTheHiddenItem,
+      histories: [.madeSmall, .madeSmallThenLargeAgain])
+
+    /// The container merges and has no role; the item it hides is a switch.
+    static let buttonsWithoutARole = [WireRole.tab, .none].flatMap { shownRole in
+      cells(
+        containers: [.fitBox, .collapsibleRow], placements: [.containerOfDirectItem],
+        histories: ResizeHistory.allCases,
+        roles: DocumentRoles(mergingButton: .none, keptItem: shownRole, hiddenItem: .toggleSwitch))
     }
 
     /// The cells of one history whose button stays listed whatever its container shows.
@@ -156,8 +304,21 @@
       container == .emptiedCollapsibleRow ? Side.tooSmallForAnyItem : Side.smallForOneItem
     }
 
-    /// The labels of every element, sorted, and what pressing them all sends.
-    var expected: (labels: [String], actions: [RemoteComposeNativePlayerEvent]) {
+    /// A kept button stays an element; an element of the hidden item only while it is shown.
+    var keptElementIsAnElement: Bool { placement.buttonIsAncestor || !history.endsHidden }
+
+    var expectedPressOfKeptElement: Press { .of(performed: !history.endsHidden) }
+
+    /// The first displayed child that has a role gives it; a FitBox displays one child.
+    var expectedRoleOfButton: RoleAndSubrole {
+      if history.endsHidden { return roles.keptItem.onTheMac }
+      let firstDisplayedRole =
+        container == .fitBox || roles.keptItem == .none ? roles.hiddenItem : roles.keptItem
+      return firstDisplayedRole.onTheMac
+    }
+
+    /// The labels of every element, sorted, and the press of each but the next-frame control.
+    var expected: (labels: [String], presses: [String: [Press]]) {
       let hidden = history.endsHidden
       let emptied = hidden && container == .emptiedCollapsibleRow
       // A FitBox shows one alternative: the large one, or else the one kept.
@@ -171,8 +332,13 @@
       } else {
         labels = kept + extra
       }
+      // Only what is labelled with the clickable item has something to press.
+      let presses = labels.map { label in
+        let pressable = label.components(separatedBy: ", ").contains(Label.extra)
+        return (label, [Press.of(performed: pressable)])
+      }
       labels.append(Label.nextFrame)
-      return (labels.sorted(), hidden ? [] : [.action(id: ID.extra)])
+      return (labels.sorted(), Dictionary(presses, uniquingKeysWith: +))
     }
   }
 
@@ -211,17 +377,16 @@
     static let dataIDs = [kept: 42, extra: 43, always: 44, nextFrame: 45]
   }
 
+  extension NSAccessibilityProtocol {
+    fileprivate var roleAndSubrole: RoleAndSubrole {
+      RoleAndSubrole(
+        role: accessibilityRole(), subrole: accessibilitySubrole())
+    }
+  }
+
   // MARK: - Document
 
   private struct HiddenItemDocument {
-    /// AndroidX's operation codes (`RcOpcodes`).
-    private enum Operation {
-      static let fitBox = 176
-      static let collapsibleRow = 230
-      static let collapsibleColumn = 233
-      static let flow = 240
-    }
-
     private typealias Op = NativeSwiftWireOpcode
     private let wire = NativeTestWire()
     private let testCase: HiddenItemCase
@@ -251,7 +416,7 @@
         beginBox(ID.button)
         mergeSemantics()
         beginContent(ID.button)
-        item(ID.always, Label.always, side: Side.item)
+        item(ID.always, Label.always, side: Side.item, role: .button)
         container()
         wire.end(2)
       } else {
@@ -267,10 +432,10 @@
       let top = NativeSwiftPositioning.top
       let opcode =
         switch testCase.container {
-        case .collapsibleRow, .emptiedCollapsibleRow: Operation.collapsibleRow
-        case .collapsibleColumn: Operation.collapsibleColumn
-        case .flowOfOneLine: Operation.flow
-        case .fitBox: Operation.fitBox
+        case .collapsibleRow, .emptiedCollapsibleRow: Op.layoutCollapsibleRow
+        case .collapsibleColumn: Op.layoutCollapsibleColumn
+        case .flowOfOneLine: Op.layoutFlow
+        case .fitBox: Op.layoutFitBox
         }
       wire.u8(opcode).int(ID.container).int(NativeTestWire.noAnimationID).int(start).int(top)
       switch testCase.container {
@@ -287,32 +452,42 @@
       // A FitBox takes the first alternative that fits, so the one to hide comes first.
       if testCase.container == .fitBox {
         extraItem(side: Side.largeAlternative)
-        item(ID.kept, Label.kept, side: Side.item)
+        keptItem()
       } else {
-        item(ID.kept, Label.kept, side: Side.item)
+        keptItem()
         extraItem(side: Side.item)
       }
       wire.end(2)
     }
 
+    private func keptItem() {
+      item(ID.kept, Label.kept, side: Side.item, role: testCase.roles.keptItem)
+    }
+
     /// The item the container hides, under the wrapper the case asks for.
     private func extraItem(side: Float) {
       guard testCase.placement.wrapsItem else {
-        item(ID.extra, Label.extra, side: side, clickable: true)
+        clickableExtraItem(side: side)
         return
       }
 
       beginBox(ID.wrapper)
       if testCase.placement == .wrapperOfItem { mergeSemantics() }
       beginContent(ID.wrapper)
-      item(ID.extra, Label.extra, side: side, clickable: true)
+      clickableExtraItem(side: side)
       wire.end(2)
+    }
+
+    private func clickableExtraItem(side: Float) {
+      item(ID.extra, Label.extra, side: side, role: testCase.roles.hiddenItem, clickable: true)
     }
 
     private func nextFrameControl() {
       beginBox(ID.nextFrame)
       size(width: Side.witness, height: Side.witness)
-      semantics(label: Label.nextFrame, mode: NativeSwiftAccessibilityMode.set, clickable: true)
+      semantics(
+        label: Label.nextFrame, role: .button, mode: NativeSwiftAccessibilityMode.set,
+        clickable: true)
       wire.u8(Op.modifierClick).u8(Op.valueFloatChangeAction).int(ID.witnessWidth)
         .float(Side.witnessInNextFrame)
       wire.end()
@@ -326,10 +501,13 @@
       wire.end(2)
     }
 
-    private func item(_ id: Int, _ label: String, side: Float, clickable: Bool = false) {
+    private func item(
+      _ id: Int, _ label: String, side: Float, role: WireRole, clickable: Bool = false
+    ) {
       beginBox(id)
       size(width: side, height: side)
-      semantics(label: label, mode: NativeSwiftAccessibilityMode.set, clickable: clickable)
+      semantics(
+        label: label, role: role, mode: NativeSwiftAccessibilityMode.set, clickable: clickable)
       if clickable {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(id)
         wire.end()
@@ -354,14 +532,16 @@
 
     /// A button that takes its label and action from inside.
     private func mergeSemantics() {
-      semantics(label: nil, mode: NativeSwiftAccessibilityMode.merge, clickable: false)
+      semantics(
+        label: nil, role: testCase.roles.mergingButton, mode: NativeSwiftAccessibilityMode.merge,
+        clickable: false)
     }
 
-    private func semantics(label: String?, mode: Int, clickable: Bool) {
+    private func semantics(label: String?, role: WireRole, mode: Int, clickable: Bool) {
       let none = 0
       let labelID = label.flatMap { Label.dataIDs[$0] } ?? none
       // Content description, role, text, state description, mode, enabled, clickable.
-      wire.u8(Op.accessibilitySemantics).int(labelID).u8(NativeSwiftAccessibilityRole.button)
+      wire.u8(Op.accessibilitySemantics).int(labelID).u8(role.byte)
         .int(none).int(none).u8(mode).u8(1).u8(clickable ? 1 : 0)
     }
   }
@@ -418,15 +598,24 @@
       try #require(elements().first { $0.accessibilityLabel()?.contains(Label.always) == true })
     }
 
-    func actions(ofPressing element: any NSAccessibilityProtocol)
-      -> [RemoteComposeNativePlayerEvent]
-    {
-      log.events = []
-      _ = element.accessibilityPerformPress()
-      return log.events
+    /// The one element beside the next-frame control, where the container is the button.
+    func onlyButton() throws -> any NSAccessibilityProtocol {
+      let buttons = elements().filter { $0.accessibilityLabel() != Label.nextFrame }
+      try #require(buttons.count == 1)
+      return buttons[0]
     }
 
-    /// Every element VoiceOver can reach that says something.
+    func element(labelled label: String) throws -> any NSAccessibilityProtocol {
+      try #require(elements().first { $0.accessibilityLabel() == label })
+    }
+
+    func press(_ element: any NSAccessibilityProtocol) -> Press {
+      log.events = []
+      let performed = element.accessibilityPerformPress()
+      return Press(performed: performed, actions: log.events)
+    }
+
+    /// Every element VoiceOver can reach, one without a label included.
     private func elements() -> [any NSAccessibilityProtocol] {
       func reachable(from parent: any NSAccessibilityProtocol) -> [any NSAccessibilityProtocol] {
         (parent.accessibilityChildren() ?? [])
@@ -434,30 +623,34 @@
           .filter { ($0 as? NSView)?.isHiddenOrHasHiddenAncestor != true }
           .flatMap { [$0] + reachable(from: $0) }
       }
-      return reachable(from: view).filter { $0.accessibilityLabel()?.isEmpty == false }
+      return reachable(from: view)
     }
 
     func labels() -> [String] {
-      elements().compactMap { $0.accessibilityLabel() }.sorted()
+      elements().map { $0.accessibilityLabel() ?? "" }.sorted()
     }
 
-    func actionsOfPressingEveryElement() -> [RemoteComposeNativePlayerEvent] {
-      log.events = []
-      for element in elements() where element.accessibilityLabel() != Label.nextFrame {
-        _ = element.accessibilityPerformPress()
-      }
-      return log.events
+    /// The presses of every element but the next-frame control, by label.
+    func pressesOfEveryElement() -> [String: [Press]] {
+      let others = elements().filter { $0.accessibilityLabel() != Label.nextFrame }
+      let presses = others.map { ($0.accessibilityLabel() ?? "", [press($0)]) }
+      return Dictionary(presses, uniquingKeysWith: +)
     }
 
-    /// Changes a width no container depends on, and waits until the player draws it.
-    func showNextFrame() async throws {
-      let control = try #require(elements().first { $0.accessibilityLabel() == Label.nextFrame })
+    /// Changes a width no container depends on; the new frame is not laid out yet.
+    func pressNextFrame() throws {
+      let control = try element(labelled: Label.nextFrame)
       #expect(control.accessibilityPerformPress())
-      try await waitUntil("the next frame is shown") {
-        view.layoutSubtreeIfNeeded()
-        return view.componentView(withID: ID.witness)?.frame.width
-          == CGFloat(Side.witnessInNextFrame)
-      }
+    }
+
+    var showsTheNextFrame: Bool {
+      view.componentView(withID: ID.witness)?.frame.width == CGFloat(Side.witnessInNextFrame)
+    }
+
+    func showNextFrame() throws {
+      try pressNextFrame()
+      layout()
+      #expect(showsTheNextFrame)
     }
   }
 #endif

@@ -96,10 +96,11 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     role == .unknown ? nil : role
   }
 
-  func resolvedLabel(descendantLabels: [String]) -> String? {
+  /// `descendantLabels` is asked for only when the label uses it: collecting it reads the subtree.
+  func resolvedLabel(descendantLabels: @autoclosure () -> [String]) -> String? {
     var fragments = [contentDescription, text].compactMap(Self.nonBlank)
     if mode == .merge || derivesLabelFromDescendants {
-      fragments += descendantLabels.compactMap(Self.nonBlank)
+      fragments += descendantLabels().compactMap(Self.nonBlank)
     }
     var seen = Set<String>()
     let unique = fragments.filter { seen.insert($0).inserted }

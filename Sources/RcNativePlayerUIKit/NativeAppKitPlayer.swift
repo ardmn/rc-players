@@ -2161,6 +2161,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     finishInstall()
   }
 
+  /// Lays out what an installed frame or a new size has left to do. `layoutSubtreeIfNeeded` alone
+  /// visits the whole tree even when nothing is pending.
+  func finishPendingLayout() {
+    if needsLayout { layoutSubtreeIfNeeded() }
+  }
+
   private func finishInstall() {
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
@@ -2202,6 +2208,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
+    finishPendingLayout()
     var children = component?.accessibilityOrder ?? []
     for case let element as NativeMacSemanticElement in children {
       element.setAccessibilityParent(self)
@@ -2651,24 +2658,22 @@ private final class NativeMacClickAreaElement: NSAccessibilityElement {
 }
 
 private final class NativeMacSemanticElement: NSAccessibilityElement {
-  let kind: NativeAccessibilityElementKind
   private weak var owner: NativeMacComponentView?
 
-  init(owner: NativeMacComponentView, kind: NativeAccessibilityElementKind) {
+  init(owner: NativeMacComponentView) {
     self.owner = owner
-    self.kind = kind
     super.init()
   }
 
-  /// What `value` reads of the owner now; nil once the owner is gone. Nothing is stored, so a
-  /// layout between two reads needs no refresh.
+  /// What `value` reads of the owner now; nil once the owner is gone or not displayed. Nothing is
+  /// stored, so a layout between two reads needs no refresh.
   private func read<Value: Sendable>(
     _ value: @MainActor (NativeMacComponentView) -> Value?
   ) -> Value? {
     // Capture the view, not `self`, so nothing non-Sendable crosses into the main-actor closure.
     let owner = self.owner
     return MainActor.assumeIsolated {
-      guard let owner else { return nil }
+      guard let owner, owner.isDisplayedAfterLayout() else { return nil }
       return value(owner)
     }
   }
@@ -2689,8 +2694,11 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   }
 
   override func accessibilitySubrole() -> NSAccessibility.Subrole? {
-    let kind = self.kind
-    return MainActor.assumeIsolated { NativeAppKitAccessibility.subrole(for: kind) }
+    read { owner in
+      owner.semanticBehavior.flatMap {
+        NativeAppKitAccessibility.subrole(for: $0.descriptor.elementKind)
+      }
+    }
   }
 
   override func accessibilityValue() -> Any? {
@@ -2835,9 +2843,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
-    semanticElement = node.semanticBehavior.map {
-      NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
-    }
+    if node.semanticDescriptor != nil { semanticElement = NativeMacSemanticElement(owner: self) }
     wantsLayer = true
     applyLayerStyle()
     applyVisibility()
@@ -2858,7 +2864,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ///
   /// Only this view's own identity is compared: the same component ID, the same kind and class,
   /// the same gestures (so the installed recognizers stay right), and the same helper subviews —
-  /// canvas, promoted text label, promoted images, semantic element kind. Children are reconciled
+  /// canvas, promoted text label, promoted images, semantic element. Children are reconciled
   /// one by one in `update(node:…)`, so a child whose identity changed is rebuilt on its own
   /// without discarding this view or its siblings.
   func canUpdate(with next: NativeMacNode, images: [Int: NSImage]) -> Bool {
@@ -2868,7 +2874,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       node.componentKind == next.componentKind,
       node.custom?.config == next.custom?.config,
       node.supportedGestures == next.supportedGestures,
-      semanticElement?.kind == next.semanticBehavior?.descriptor.elementKind,
+      (semanticElement != nil) == (next.semanticDescriptor != nil),
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count
     else { return false }
@@ -3270,6 +3276,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       .reduce(NSRect.null) { $0.union($1) }
     let clipped = rendered.intersection(bounds)
     return clipped.isNull ? .zero : clipped
+  }
+
+  /// Whether this component and all its ancestors are shown. A pending layout runs first: an update
+  /// shows every child again, and only the layout hides those that do not fit.
+  func isDisplayedAfterLayout() -> Bool {
+    documentView?.finishPendingLayout()
+    var component: NativeMacComponentView? = self
+    while let shown = component {
+      guard !shown.isHidden, shown.alphaValue > 0.01 else { return false }
+      component = shown.superview as? NativeMacComponentView
+    }
+    return true
   }
 
   /// Whether the document lists this component's semantic element, which behaves as `behavior`.
