@@ -2210,8 +2210,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   override func accessibilityChildren() -> [Any]? {
     guard !isHiddenOrHasHiddenAncestor else { return [] }
     finishPendingLayout()
-    var children = component?.accessibilityOrder ?? []
-    for case let element as NativeMacSemanticElement in children {
+    var children: [Any] = []
+    component?.appendAccessibilityOrder(to: &children)
+    for case let element as NativeMacSemanticElement in children where element.document !== self {
       element.setAccessibilityParent(self)
       element.document = self
     }
@@ -3230,17 +3231,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit
   /// host publishes: promoted text and described images, and each semantic element. A node that
   /// merges, clears or derives its label from its descendants hides them behind its own element.
-  var accessibilityOrder: [Any] {
+  func appendAccessibilityOrder(to elements: inout [Any]) {
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
-    guard !isHidden, alphaValue > 0.01 else { return [] }
-    var elements: [Any] = []
+    guard !isHidden, alphaValue > 0.01 else { return }
     if let semanticElement, publishesSemanticElement { elements.append(semanticElement) }
-    if semanticDescriptor?.hidesDescendants == true { return elements }
-    elements += labels.filter { $0.isAccessibilityElement() }
-    elements += imageViews.filter { $0.isAccessibilityElement() }
-    return elements + componentChildren.flatMap { $0.accessibilityOrder }
+    if semanticDescriptor?.hidesDescendants == true { return }
+    for label in labels where label.isAccessibilityElement() { elements.append(label) }
+    for image in imageViews where image.isAccessibilityElement() { elements.append(image) }
+    for child in componentChildren { child.appendAccessibilityOrder(to: &elements) }
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
