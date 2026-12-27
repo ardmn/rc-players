@@ -696,7 +696,7 @@
   }
 
   extension NSAccessibilityProtocol {
-    fileprivate var roleAndSubrole: RoleAndSubrole {
+    var roleAndSubrole: RoleAndSubrole {
       RoleAndSubrole(
         role: accessibilityRole(), subrole: accessibilitySubrole())
     }
