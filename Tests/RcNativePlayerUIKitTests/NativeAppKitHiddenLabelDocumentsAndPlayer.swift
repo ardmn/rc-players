@@ -18,6 +18,9 @@
     /// The box whose width tells that a frame arrived, before and after.
     static let witness: Float = 10
     static let witnessInNextFrame: Float = 20
+    /// Where the click area starts and ends on both axes: inside `large`, clear of one item.
+    static let clickAreaStart: Float = 50
+    static let clickAreaEnd: Float = 90
     /// The scrolled content's width, and a player wider than it.
     static let scrolledContent = 300
     static let widerThanScrolledContent = 400
@@ -139,11 +142,11 @@
 
     private func writeButtonAndClickArea() {
       let none = 0
-      let (topLeft, bottomRight) = (Float(50), Float(90))
+      let (start, end) = (HiddenLabelSides.clickAreaStart, HiddenLabelSides.clickAreaEnd)
       writeHeader(side: HiddenLabelSides.large)
       wire.u8(Op.clickArea).int(HiddenLabelIDs.clickArea)
         .int(HiddenLabelTexts.dataIDs[HiddenLabelTexts.door] ?? none)
-        .float(topLeft).float(topLeft).float(bottomRight).float(bottomRight)
+        .float(start).float(start).float(end).float(end)
         .int(HiddenLabelTexts.dataIDs[HiddenLabelTexts.porch] ?? none)
       wire.beginRoot()
       item(
