@@ -2905,13 +2905,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private static func viewedChildren(
     of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
   ) -> [NativeMacNode] {
-    var children = node.children
+    // The wrapper first: most components have none, and this runs for each of them at each frame.
+    guard !node.children.isEmpty, node.children[0].onlyHoldsChildren else { return node.children }
     let slidesItsContent = node.marquee != nil && node.kind != .text
     let asksForGone =
       NativeLayoutEngine.isFitBox(layoutNode)
       && node.measureVersion < NativeSwiftMeasureVersion.compositional
-    if slidesItsContent || asksForGone { return children }
-    while let wrapper = children.first, wrapper.onlyHoldsChildren { children = wrapper.children }
+    if slidesItsContent || asksForGone { return node.children }
+    var children = node.children
+    while !children.isEmpty, children[0].onlyHoldsChildren { children = children[0].children }
     return children
   }
 
