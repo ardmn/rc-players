@@ -25,10 +25,27 @@ struct BitmapSize: Hashable, CustomStringConvertible {
   var description: String { "\(width)x\(height)" }
 }
 
+/// The size of the box a picture is scaled in.
+struct ContentSize: Hashable, CustomStringConvertible {
+  let width: Int
+  let height: Int
+
+  static let square = ContentSize(width: 80, height: 80)
+  static let wide = ContentSize(width: 100, height: 30)
+  static let tall = ContentSize(width: 37, height: 91)
+  /// Smaller than every bitmap, on both axes.
+  static let small = ContentSize(width: 20, height: 20)
+  static let empty = ContentSize(width: 0, height: 0)
+
+  static let all: [ContentSize] = [.square, .wide, .tall, .small, .empty]
+
+  var description: String { "\(width)x\(height)" }
+}
+
 /// The sizes and paddings around the picture; a "frame" is the box the size modifiers give.
 enum ImageSurroundings: Hashable, CustomStringConvertible {
   /// A box of this size without padding.
-  case exact(width: Int, height: Int)
+  case exact(ContentSize)
   /// Padding 10 after the size 80×80, so within it.
   case inside
   /// Padding 10 before the size 80×80, so around it.
@@ -50,7 +67,7 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
 
   var description: String {
     switch self {
-    case .exact(let width, let height): "exact\(width)x\(height)"
+    case .exact(let size): "exact\(size)"
     case .inside: "inside"
     case .outside: "outside"
     case .both: "both"
@@ -76,17 +93,12 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   }
 
   static let everyBitmap: [BitmapSize] = [.landscape, .portrait, .banner, .square]
-  static let contentSizes: [(width: Int, height: Int)] = [
-    (80, 80), (100, 30), (37, 91), (20, 20), (0, 0),
-  ]
 
   /// Every scale type with every bitmap in every content size.
   static let scaling = ImageScale.allCases.flatMap { scale in
     everyBitmap.flatMap { bitmap in
-      contentSizes.map { size in
-        ImagePlacementScene(
-          surroundings: .exact(width: size.width, height: size.height), scale: scale,
-          bitmaps: [bitmap])
+      ContentSize.all.map { size in
+        ImagePlacementScene(surroundings: .exact(size), scale: scale, bitmaps: [bitmap])
       }
     }
   }
@@ -112,22 +124,20 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   /// The scenes one live player shows one after another.
   static let reloads: [ImagePlacementScene] = {
     let first = ImagePlacementScene(
-      surroundings: .exact(width: 80, height: 80), scale: .crop, bitmaps: [.landscape])
+      surroundings: .exact(.square), scale: .crop, bitmaps: [.landscape])
     var otherRatio = first
     otherRatio.bitmaps = [.portrait]
     var otherScale = otherRatio
     otherScale.scale = .fit
     var otherSize = otherScale
-    otherSize.surroundings = .exact(width: 100, height: 30)
+    otherSize.surroundings = .exact(.wide)
     var empty = otherSize
-    empty.surroundings = .exact(width: 0, height: 0)
+    empty.surroundings = .exact(.empty)
     return [first, first, otherRatio, otherScale, otherSize, empty, otherSize, first]
   }()
 
   /// The content sizes one live player is resized to: the same size, others, nothing and back.
-  static let resizes: [(width: Int, height: Int)] = [
-    (80, 80), (80, 80), (100, 30), (37, 91), (0, 0), (80, 80),
-  ]
+  static let resizes: [ContentSize] = [.square, .square, .wide, .tall, .empty, .square]
 }
 
 // MARK: - Where AndroidX draws
@@ -199,7 +209,10 @@ enum ImagePlacementDocument {
   private static let framePadding: Float = 10
   private static let paddingWithinBoth: Float = 6
   private static let unevenPadding: [Float] = [4, 8, 16, 24]
-  private static let boundedWidth: (width: Float, minimum: Float, maximum: Float) = (50, 60, 100)
+  /// Below the minimum, which only measure version 4 raises it to.
+  private static let boundedWidth: Float = 50
+  private static let minimumWidth: Float = 60
+  private static let maximumWidth: Float = 100
   private static let boundedPadding: Float = 5
   private static let rowGap: Float = 12
 
@@ -298,7 +311,7 @@ enum ImagePlacementDocument {
 
   private static func modifiers(_ surroundings: ImageSurroundings, in wire: NativeTestWire) {
     switch surroundings {
-    case .exact(let width, let height): size(Float(width), Float(height), in: wire)
+    case .exact(let content): size(Float(content.width), Float(content.height), in: wire)
     case .inside:
       size(frameSide, frameSide, in: wire)
       padding(framePadding, in: wire)
@@ -317,8 +330,8 @@ enum ImagePlacementDocument {
       size(smallFrameSide, smallFrameSide, in: wire)
       padding(smallFrameSide / 2, in: wire)
     case .bounded:
-      wire.u8(Op.modifierWidth).int(Dimension.exact).float(boundedWidth.width)
-      wire.u8(Op.modifierWidthIn).float(boundedWidth.minimum).float(boundedWidth.maximum)
+      wire.u8(Op.modifierWidth).int(Dimension.exact).float(boundedWidth)
+      wire.u8(Op.modifierWidthIn).float(minimumWidth).float(maximumWidth)
       wire.u8(Op.modifierHeight).int(Dimension.exact).float(frameSide)
       padding(boundedPadding, in: wire)
     case .row: preconditionFailure("A row holds images, it does not surround one")
@@ -366,7 +379,8 @@ enum PlacementBitmap {
   /// The colour at (`x`, `y`), both 0...1 from the top left; the page outside it.
   static func colour(x: CGFloat, y: CGFloat) -> PlacementColour {
     let whole: Range<CGFloat> = 0..<1
-    let middle: Range<CGFloat> = 0.25..<0.75
+    let quarter: CGFloat = 0.25
+    let middle = quarter..<(1 - quarter)
     guard whole.contains(x), whole.contains(y) else { return .page }
     if middle.contains(x), middle.contains(y) { return .centre }
     return switch (x < 0.5, y < 0.5) {
@@ -396,12 +410,12 @@ enum PlacementBitmap {
   }
 
   static func png(_ size: BitmapSize) throws -> Data {
-    let data = NSMutableData()
+    let png = NSMutableData()
     let destination = try #require(
-      CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+      CGImageDestinationCreateWithData(png, "public.png" as CFString, 1, nil))
     CGImageDestinationAddImage(destination, try image(size), nil)
     try #require(CGImageDestinationFinalize(destination))
-    return data as Data
+    return png as Data
   }
 }
 
@@ -429,10 +443,10 @@ struct PlacementPixels {
     context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
     draw(context)
-    let data = try #require(context.data)
+    let painted = try #require(context.data)
     self.width = width
     self.height = height
-    bytes = Array(UnsafeRawBufferPointer(start: data, count: width * height * 4))
+    bytes = Array(UnsafeRawBufferPointer(start: painted, count: width * height * 4))
   }
 
   /// How far a channel may be from a pure one: less than half way, colour conversion included.

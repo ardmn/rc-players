@@ -49,7 +49,7 @@
         data: ImagePlacementDocument.filling(.landscape, scale))
       for (step, content) in ImagePlacementScene.resizes.enumerated() {
         let scene = ImagePlacementScene(
-          surroundings: .exact(width: content.width, height: content.height), scale: scale,
+          surroundings: .exact(content), scale: scale,
           bitmaps: [.landscape])
 
         let painted = try PlacementWindow.pixels(
@@ -63,7 +63,7 @@
     @Test(arguments: ImageScale.allCases)
     func aNewAlphaLeavesThePictureInItsPlace(scale: ImageScale) throws {
       let places = try ImagePlacementScene(
-        surroundings: .exact(width: 80, height: 80), scale: scale, bitmaps: [.landscape]
+        surroundings: .exact(.square), scale: scale, bitmaps: [.landscape]
       ).places()
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.fading(.landscape, scale))

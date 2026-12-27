@@ -14,7 +14,7 @@ import Testing
 
   /// The crop leaves the box on both sides when it is not clipped, and is no stretch.
   private static let cropped = ImagePlacementScene(
-    surroundings: .exact(width: 80, height: 80), scale: .crop, bitmaps: [.landscape])
+    surroundings: .exact(.square), scale: .crop, bitmaps: [.landscape])
 
   @Test(arguments: ImagePlacementScene.scaling + ImagePlacementScene.padding)
   func onlyThePictureInItsPlaceIsAccepted(scene: ImagePlacementScene) throws {
