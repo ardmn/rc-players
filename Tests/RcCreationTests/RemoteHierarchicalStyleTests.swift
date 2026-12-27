@@ -36,11 +36,12 @@ import Testing
         RemoteText("nested").foregroundStyle(.secondary).foregroundStyle(.secondary)
       }
     }
-    // 60% of 255 is 153 (0x99), 30% is 77 (0x4D), 36% is 92 (0x5C). The default foreground is
-    // black in the light appearance the session opens in.
+    // 60% of 255 is 153 (0x99), 30% is 77 (0x4D). The session opens in the light appearance, where
+    // the default foreground is black and `UIColor.secondaryLabel` is 0x3C3C43 at 60%, which a
+    // second `.secondary` leaves as it is.
     #expect(
       try textColors(open(document)) == [
-        0xFF00_0000, 0x9900_0000, 0xFFFF_0000, 0x99FF_0000, 0x4DFF_0000, 0x5C00_0000,
+        0xFF00_0000, 0x993C_3C43, 0xFFFF_0000, 0x99FF_0000, 0x4DFF_0000, 0x993C_3C43,
       ])
   }
 

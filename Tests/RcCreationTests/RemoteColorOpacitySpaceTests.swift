@@ -25,6 +25,10 @@ private let darkSideOpacity = 0.4
 private let secondaryOpacity = 0.6
 private let tertiaryOpacity = 0.3
 private let quaternaryOpacity = 0.18
+/// `UIColor.quaternaryLabel` in a dark appearance.
+private let darkQuaternaryLabelOpacity = 0.16
+/// The grey of `UIColor`'s label colours below `label`.
+private let labelGrey = (light: UInt32(0x3C3C43), dark: UInt32(0xEBEBF5))  // lint-ok: HIG values
 
 private let brandRGB: UInt32 = 0x3D5AFE
 private let lightRGB: UInt32 = 0x102030
@@ -156,12 +160,27 @@ private enum Kind: Sendable {
         opacity: isLight ? lightSideOpacity : darkSideOpacity)
     case .primary(let foreground): foreground.paint(in: appearance)
     case .secondary(let foreground):
-      dimmed(foreground.paint(in: appearance), by: secondaryOpacity)
+      level(of: foreground, in: appearance, share: secondaryOpacity)
     case .tertiary(let foreground):
-      dimmed(foreground.paint(in: appearance), by: tertiaryOpacity)
+      level(of: foreground, in: appearance, share: tertiaryOpacity)
     case .quaternary(let foreground):
-      dimmed(foreground.paint(in: appearance), by: quaternaryOpacity)
+      level(
+        of: foreground, in: appearance, share: quaternaryOpacity,
+        darkLabelOpacity: darkQuaternaryLabelOpacity)
     }
+  }
+
+  /// A level below `.primary`: the set colour at `share`, or the label colour where none is set.
+  private func level(
+    of foreground: Foreground, in appearance: Appearance, share: Double,
+    darkLabelOpacity: Double? = nil
+  ) -> Paint {
+    guard foreground == .inherited else {
+      return dimmed(foreground.paint(in: appearance), by: share)
+    }
+    return appearance == .light
+      ? Paint(rgb: labelGrey.light, opacity: share)
+      : Paint(rgb: labelGrey.dark, opacity: darkLabelOpacity ?? share)
   }
 
   private func dimmed(_ paint: Paint, by level: Double) -> Paint {

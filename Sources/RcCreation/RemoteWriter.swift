@@ -446,6 +446,10 @@ package final class RemoteWriter {
       // A hierarchical style used other than as the foreground (a background, a stroke) is the
       // foreground the view is drawn under.
       return try color(value.resolved(against: environment.foregroundStyle))
+    case .labelLevel(let base, let level, let opacity):
+      // Nothing is fainter than the last label colour.
+      let rank = min(base + level.rawValue, RemoteColor.labelColors.count - 1)
+      return try color(RemoteColor.labelColors[rank].opacity(opacity))
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
