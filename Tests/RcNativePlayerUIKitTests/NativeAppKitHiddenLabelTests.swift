@@ -118,6 +118,68 @@
       #expect(try player.onlyButton().roleAndSubrole == testCase.expectedRoleOfButton)
     }
 
+    @Test func elementsKeptAcrossAStateChangeAnswerForTheNewBranchAtOnce() throws {
+      let testCase = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
+      let player = try OpenPlayer(testCase, data: HiddenItemDocument.stateLayoutData(testCase))
+      let branchA = try player.element(labelled: Label.branchA)
+      let go = try player.element(labelled: Label.go)
+
+      #expect(go.accessibilityPerformPress())
+
+      #expect(go.isAccessibilityElement())
+      #expect(go.accessibilityLabel() == Label.go)
+      #expect(player.press(go) == Press(performed: true, actions: [.action(id: ID.go)]))
+      #expect(!branchA.isAccessibilityElement())
+      #expect(branchA.accessibilityLabel() == nil)
+      #expect(player.press(branchA) == .of(performed: false))
+      #expect(player.labels() == [Label.branchB, Label.go])
+    }
+
+    @Test(arguments: HiddenItemCase.directItemElements)
+    func theHitTestFindsOnlyDisplayedButtons(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let item = try player.element(labelled: Label.extra)
+      let placeOfItem = item.accessibilityFrame().middle
+
+      player.live(testCase.history)
+
+      let found = player.hit(at: placeOfItem)
+      #expect((found === item) == !testCase.history.endsHidden)
+      if testCase.history.endsHidden {
+        #expect(found.map { player.press($0).actions } ?? [] == [])
+      }
+      if testCase.keepsTheShownItem {
+        let shown = try player.element(labelled: Label.kept)
+        #expect(player.hit(at: shown.accessibilityFrame().middle) === shown)
+      }
+    }
+
+    @Test(arguments: HiddenItemCase.directItemElements)
+    func aKeptElementHasTheFrameOfWhatIsDisplayed(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let item = try player.element(labelled: Label.extra)
+
+      player.live(testCase.history)
+
+      if testCase.history.endsHidden {
+        #expect(item.accessibilityFrame().isEmpty)
+      } else {
+        #expect(item.accessibilityFrame() == (try player.screenFrame(ofComponent: ID.extra)))
+      }
+    }
+
+    @Test(arguments: HiddenItemCase.buttonsOverADisabledStatefulItem)
+    func enabledAndValueComeFromDisplayedChildren(testCase: HiddenItemCase) throws {
+      let player = try OpenPlayer(testCase)
+      let kept = try player.onlyButton()
+
+      player.live(testCase.history)
+
+      let hidden = testCase.history.endsHidden
+      #expect(kept.isAccessibilityEnabled() == hidden)
+      #expect(kept.accessibilityValue() as? String == (hidden ? nil : Label.state))
+    }
+
     @Test func anElementWhosePlayerIsGoneSaysAndDoesNothing() throws {
       let testCase = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
       let button = try autoreleasepool { try OpenPlayer(testCase).button() }
@@ -234,6 +296,8 @@
     let history: ResizeHistory
     let measureVersion: Int
     let roles: DocumentRoles
+    /// The item to be hidden is disabled and has a state description.
+    var hiddenItemIsDisabledAndStateful = false
 
     var testDescription: String {
       "\(container), \(placement), \(history), measure version \(measureVersion), "
@@ -279,6 +343,24 @@
         roles: DocumentRoles(
           mergingButton: .none, alwaysShownItem: shownRole, hiddenItem: .toggleSwitch))
     }.filter { !$0.showsTwoRoles }
+
+    static let directItemElements = elementsOfTheHiddenItem.filter {
+      $0.placement == .noButtonAboveDirectItem
+    }
+
+    static let buttonsOverADisabledStatefulItem = cells(
+      containers: [.fitBox, .collapsibleRow], placements: [.containerOfDirectItem],
+      histories: ResizeHistory.allCases
+    ).map {
+      var testCase = $0
+      testCase.hiddenItemIsDisabledAndStateful = true
+      return testCase
+    }
+
+    /// A FitBox shows one alternative, and the emptied row none.
+    var keepsTheShownItem: Bool {
+      !history.endsHidden ? container != .fitBox : container != .emptiedCollapsibleRow
+    }
 
     /// Whether two displayed children have a role: which of them the button takes is no matter of
     /// what is displayed.
@@ -365,6 +447,11 @@
     static let nextFrame = 16
     static let witness = 17
     static let witnessWidth = 500
+    static let stateLayout = 18
+    static let branchA = 19
+    static let branchB = 20
+    static let go = 21
+    static let branchIndex = 501
   }
 
   private enum Label {
@@ -372,8 +459,14 @@
     static let extra = "Extra"
     static let always = "Always"
     static let nextFrame = "Next frame"
+    static let state = "On"
+    static let branchA = "A"
+    static let branchB = "B"
+    static let go = "Go"
     /// The data id of each label's text.
-    static let dataIDs = [kept: 42, extra: 43, always: 44, nextFrame: 45]
+    static let dataIDs = [
+      kept: 42, extra: 43, always: 44, nextFrame: 45, state: 46, branchA: 47, branchB: 48, go: 49,
+    ]
   }
 
   extension NSAccessibilityProtocol {
@@ -381,6 +474,15 @@
       RoleAndSubrole(
         role: accessibilityRole(), subrole: accessibilitySubrole())
     }
+  }
+
+  extension NSRect {
+    fileprivate var middle: NSPoint { NSPoint(x: midX, y: midY) }
+  }
+
+  /// Keeps the player at its top left corner while it is resized.
+  private final class TopLeftContainer: NSView {
+    override var isFlipped: Bool { true }
   }
 
   // MARK: - Document
@@ -396,12 +498,44 @@
       return document.wire.data
     }
 
-    private func write(openingSide: Int) {
+    /// A `StateLayout` showing A or B, beside the button Go that switches it to B.
+    static func stateLayoutData(_ testCase: HiddenItemCase) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeStateLayout()
+      return document.wire.data
+    }
+
+    private func writeStateLayout() {
+      // Any id but `noAnimationID` leaves the old branch fading out.
+      let animated = 0
+      writeHeader(side: Side.large)
+      wire.u8(Op.dataInt).int(ID.branchIndex).int(0)
+      wire.beginRoot()
+      wire.u8(Op.layoutState).int(ID.stateLayout).int(animated)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(ID.branchIndex)
+      beginContent(ID.stateLayout)
+      for (id, label) in [(ID.branchA, Label.branchA), (ID.branchB, Label.branchB)] {
+        item(id, label, side: Side.item, role: .button, clickable: true, animationID: animated)
+      }
+      wire.end(2)
+      beginBox(ID.go)
+      size(width: Side.item, height: Side.item)
+      semantics(
+        label: Label.go, role: .button, mode: NativeSwiftAccessibilityMode.set, clickable: true)
+      wire.u8(Op.modifierClick).u8(Op.hostAction).int(ID.go)
+      wire.u8(Op.valueIntegerChangeAction).int(ID.branchIndex).int(1)
+      wire.end()
+      beginContent(ID.go)
+      wire.end(2)
+      wire.end()
+    }
+
+    private func writeHeader(side: Int) {
       let headerEntries = 3
       wire.u8(Op.header).int(nativeSwiftHeaderMagic | 1).int(0).int(0).int(headerEntries)
       for (key, value) in [
-        (NativeSwiftHeaderKey.documentWidth, openingSide),
-        (NativeSwiftHeaderKey.documentHeight, openingSide),
+        (NativeSwiftHeaderKey.documentWidth, side),
+        (NativeSwiftHeaderKey.documentHeight, side),
         (NativeSwiftHeaderKey.featureMeasureVersion, testCase.measureVersion),
       ] {
         wire.u16(key).u16(MemoryLayout<Int32>.size).int(value)
@@ -409,6 +543,10 @@
       for (label, dataID) in Label.dataIDs.sorted(by: { $0.value < $1.value }) {
         wire.u8(Op.dataText).int(dataID).utf8(label)
       }
+    }
+
+    private func write(openingSide: Int) {
+      writeHeader(side: openingSide)
       wire.u8(Op.dataFloat).int(ID.witnessWidth).float(Side.witness)
       wire.beginRoot()
       if testCase.placement.buttonIsAncestor {
@@ -478,7 +616,9 @@
     }
 
     private func clickableExtraItem(side: Float) {
-      item(ID.extra, Label.extra, side: side, role: testCase.roles.hiddenItem, clickable: true)
+      item(
+        ID.extra, Label.extra, side: side, role: testCase.roles.hiddenItem, clickable: true,
+        isDisabledAndStateful: testCase.hiddenItemIsDisabledAndStateful)
     }
 
     private func nextFrameControl() {
@@ -501,12 +641,14 @@
     }
 
     private func item(
-      _ id: Int, _ label: String, side: Float, role: WireRole, clickable: Bool = false
+      _ id: Int, _ label: String, side: Float, role: WireRole, clickable: Bool = false,
+      animationID: Int = NativeTestWire.noAnimationID, isDisabledAndStateful: Bool = false
     ) {
-      beginBox(id)
+      beginBox(id, animationID: animationID)
       size(width: side, height: side)
       semantics(
-        label: label, role: role, mode: NativeSwiftAccessibilityMode.set, clickable: clickable)
+        label: label, role: role, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
+        isDisabledAndStateful: isDisabledAndStateful)
       if clickable {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(id)
         wire.end()
@@ -515,8 +657,8 @@
       wire.end(2)
     }
 
-    private func beginBox(_ id: Int) {
-      wire.u8(Op.layoutBox).int(id).int(NativeTestWire.noAnimationID)
+    private func beginBox(_ id: Int, animationID: Int = NativeTestWire.noAnimationID) {
+      wire.u8(Op.layoutBox).int(id).int(animationID)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
     }
 
@@ -536,12 +678,16 @@
         clickable: false)
     }
 
-    private func semantics(label: String?, role: WireRole, mode: Int, clickable: Bool) {
+    private func semantics(
+      label: String?, role: WireRole, mode: Int, clickable: Bool,
+      isDisabledAndStateful: Bool = false
+    ) {
       let none = 0
       let labelID = label.flatMap { Label.dataIDs[$0] } ?? none
       // Content description, role, text, state description, mode, enabled, clickable.
       wire.u8(Op.accessibilitySemantics).int(labelID).u8(role.byte)
-        .int(none).int(none).u8(mode).u8(1).u8(clickable ? 1 : 0)
+        .int(none).int(isDisabledAndStateful ? Label.dataIDs[Label.state] ?? none : none)
+        .u8(mode).u8(isDisabledAndStateful ? 0 : 1).u8(clickable ? 1 : 0)
     }
   }
 
@@ -556,15 +702,23 @@
     private let testCase: HiddenItemCase
     private let log = EventLog()
     private let view: NSView
+    /// Never shown: it gives the elements screen coordinates.
+    private let window: NSWindow
 
-    init(_ testCase: HiddenItemCase, laidOut: Bool = true) throws {
+    init(_ testCase: HiddenItemCase, laidOut: Bool = true, data: Data? = nil) throws {
       self.testCase = testCase
       let openingSide =
         testCase.history == .openedWithItemHidden ? testCase.smallSide : testCase.largeSide
       let log = log
       view = try NativeAppKitWindowController.makeView(
-        data: HiddenItemDocument.data(testCase, openingSide: openingSide),
+        data: data ?? HiddenItemDocument.data(testCase, openingSide: openingSide),
         onEvent: { log.events.append($0) })
+      let frame = NSRect(x: 0, y: 0, width: testCase.largeSide, height: testCase.largeSide)
+      window = NSWindow(
+        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = TopLeftContainer(frame: frame)
+      window.contentView?.addSubview(view)
       if laidOut { resize(openingSide) } else { changeSideWithoutLayout(openingSide) }
     }
 
@@ -623,6 +777,15 @@
 
     func element(labelled label: String) throws -> any NSAccessibilityProtocol {
       try #require(elements().first { $0.accessibilityLabel() == label })
+    }
+
+    func hit(at screenPoint: NSPoint) -> (any NSAccessibilityProtocol)? {
+      view.accessibilityHitTest(screenPoint) as? any NSAccessibilityProtocol
+    }
+
+    func screenFrame(ofComponent id: Int) throws -> NSRect {
+      let component = try #require(view.componentView(withID: id))
+      return window.convertToScreen(component.convert(component.bounds, to: nil))
     }
 
     func press(_ element: any NSAccessibilityProtocol) -> Press {
