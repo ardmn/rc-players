@@ -211,6 +211,29 @@ enum NativeAppKitAccessibility {
     }
   }
 
+  // Each answer with the point where its read of a merging element's descendants may stop.
+  static func role<Node: NativeAccessibilityNode>(of node: Node) -> NSAccessibility.Role? {
+    node.semanticAnswer(role(for:), until: hasSettledRole)
+  }
+
+  static func subrole<Node: NativeAccessibilityNode>(of node: Node) -> NSAccessibility.Subrole? {
+    node.semanticAnswer({ subrole(for: $0.elementKind) }, until: { $0.mergeRole != nil }) ?? nil
+  }
+
+  static func value<Node: NativeAccessibilityNode>(of node: Node) -> String? {
+    node.semanticAnswer(\.stateDescription, until: { $0.stateDescription != nil }) ?? nil
+  }
+
+  static func isEnabled<Node: NativeAccessibilityNode>(_ node: Node) -> Bool {
+    node.semanticAnswer(\.isEnabled, until: { !$0.isEnabled }) == true
+  }
+
+  static func identifier<Node: NativeAccessibilityNode>(of node: Node) -> String? {
+    node.semanticAnswer(
+      { identifier(for: $0, componentID: node.semanticComponentID) },
+      until: { $0.mergeRole != nil })
+  }
+
   /// The same identifier the UIKit host gives the node's element, e.g. `rc-native-button-12`.
   static func identifier(
     for state: NativeAccessibilityState, componentID: Int
@@ -227,6 +250,10 @@ enum NativeAppKitAccessibility {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
     case .picker, .carousel, .generic: return false
     }
+  }
+
+  static func publishes<Node: NativeAccessibilityNode>(of node: Node) -> Bool {
+    node.semanticAnswer(publishes(_:), until: publishes(_:)) == true
   }
 }
 #endif

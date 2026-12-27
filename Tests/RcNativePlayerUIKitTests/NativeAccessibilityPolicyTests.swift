@@ -683,23 +683,42 @@ private final class ReadCountingNode: NativeAccessibilityNode {
         descriptor(.checkbox, state: "Later"),
       ]
 
-      var differing: Set<MacAnswer> = []
       for own in descriptors {
         for first in descriptors {
           for later in laterChildren {
-            let children = [first, later].compactMap { $0 }.map {
+            let childDescriptors = [first, later].compactMap { $0 }
+            let children = childDescriptors.map {
               TestSemanticNode(semanticComponentID: 2, semanticDescriptor: $0)
             }
             let group = TestSemanticNode(
               semanticComponentID: 1, semanticDescriptor: own, semanticChildren: children)
-            for answer in MacAnswer.allCases where !answer.stopsWithTheFullAnswer(for: group) {
-              differing.insert(answer)
+            if let getter = getterThatDiffersFromTheFullRead(of: group) {
+              Issue.record("\(getter) differs for \(own) with \(childDescriptors)")
+              return
             }
           }
         }
       }
+    }
 
-      #expect(differing == [])
+    private func getterThatDiffersFromTheFullRead(of group: TestSemanticNode) -> String? {
+      typealias Mapping = NativeAppKitAccessibility
+      let full = group.semanticAnswer({ $0 }, until: { _ in false })
+      let identifier = full.map {
+        Mapping.identifier(for: $0, componentID: group.semanticComponentID)
+      }
+      let agreements = [
+        ("role", Mapping.role(of: group) == full.map(Mapping.role(for:))),
+        (
+          "subrole",
+          Mapping.subrole(of: group) == full.flatMap { Mapping.subrole(for: $0.elementKind) }
+        ),
+        ("value", Mapping.value(of: group) == full?.stateDescription),
+        ("enabled", Mapping.isEnabled(group) == full?.isEnabled),
+        ("identifier", Mapping.identifier(of: group) == identifier),
+        ("listed", Mapping.publishes(of: group) == full.map(Mapping.publishes(_:))),
+      ]
+      return agreements.first { !$0.1 }?.0
     }
 
     /// Every role, mode, enablement and clickability, with and without a state.
@@ -719,39 +738,4 @@ private final class ReadCountingNode: NativeAccessibilityNode {
     }
   }
 
-  /// What a getter of the Mac element reads of a group, with the stop condition it reads it by.
-  private enum MacAnswer: CaseIterable {
-    case role, subrole, value, enabled, identifier, listed
-
-    func stopsWithTheFullAnswer(for group: TestSemanticNode) -> Bool {
-      typealias Mapping = NativeAppKitAccessibility
-      switch self {
-      case .role:
-        return matches(group, until: Mapping.hasSettledRole, Mapping.role(for:))
-      case .subrole:
-        return matches(
-          group, until: { $0.mergeRole != nil }, { Mapping.subrole(for: $0.elementKind) })
-      case .value:
-        return matches(group, until: { $0.stateDescription != nil }, \.stateDescription)
-      case .enabled:
-        return matches(group, until: { !$0.isEnabled }, \.isEnabled)
-      case .identifier:
-        let componentID = group.semanticComponentID
-        return matches(
-          group, until: { $0.mergeRole != nil },
-          { Mapping.identifier(for: $0, componentID: componentID) })
-      case .listed:
-        return matches(group, until: Mapping.publishes, Mapping.publishes)
-      }
-    }
-
-    private func matches<Answer: Equatable>(
-      _ group: TestSemanticNode,
-      until isAnswered: (NativeAccessibilityState) -> Bool,
-      _ answer: (NativeAccessibilityState) -> Answer
-    ) -> Bool {
-      group.semanticAnswer(answer, until: isAnswered)
-        == group.semanticAnswer(answer) { _ in false }
-    }
-  }
 #endif

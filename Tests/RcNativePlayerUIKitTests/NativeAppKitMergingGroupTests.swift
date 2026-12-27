@@ -222,6 +222,19 @@
       #expect(group.accessibilityIdentifier() == "rc-native-\(kind)-\(HiddenLabelIDs.group)")
     }
 
+    @Test func theIdentifierNamesTheRoleOfACheckboxAfterAClickableChildWithoutARole() throws {
+      let clickable = HiddenLabelIDs.firstChild
+      let player = try OpenPlayer.mergingGroup(
+        of: [
+          GroupChild(componentID: clickable, action: .id(clickable)),
+          GroupChild(componentID: HiddenLabelIDs.secondChild, role: .checkbox),
+        ])
+
+      let group = try player.onlyButton()
+
+      #expect(group.accessibilityIdentifier() == "rc-native-checkbox-\(HiddenLabelIDs.group)")
+    }
+
     @Test func aGroupSaysWhatItsNestedGroupTakesFromItsChild() throws {
       let checkbox = GroupChild(
         componentID: HiddenLabelIDs.innerChild, label: HiddenLabelTexts.kept, role: .checkbox,
