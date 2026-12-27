@@ -2121,14 +2121,13 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       outgoing?.component(withID: transition.stateLayoutID)?.layer?.presentation()?.opacity
     }
     component = NativeMacComponentView(
-      node: snapshot.root, images: images, fontNames: fonts.namesByID,
+      replacing: outgoing, node: snapshot.root, images: images, fontNames: fonts.namesByID,
       conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
     ) {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
     component.layoutContext = layoutContext
-    if let outgoing { component.takeSemanticElements(from: outgoing) }
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2209,6 +2208,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
+    guard !isHiddenOrHasHiddenAncestor else { return [] }
     finishPendingLayout()
     var children = component?.accessibilityOrder ?? []
     for case let element as NativeMacSemanticElement in children {
@@ -2587,11 +2587,6 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   /// The document that listed this element.
   weak var document: NativeMacDocumentView?
 
-  init(owner: NativeMacComponentView) {
-    self.owner = owner
-    super.init()
-  }
-
   /// What `value` reads of the owner now; nil once the owner is gone or not displayed, or the host
   /// hides the document. No answer is stored, so a layout between two reads needs no refresh.
   private func read<Value: Sendable>(
@@ -2773,7 +2768,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override var isFlipped: Bool { true }
 
+  /// Takes over the semantic elements of the view it replaces, if there is one, so an element
+  /// VoiceOver kept answers for what is displayed.
   init(
+    replacing replaced: NativeMacComponentView?,
     node: NativeMacNode,
     images: [Int: NSImage],
     fontNames: [Int: String],
@@ -2786,9 +2784,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
-    componentChildren = node.children.map {
+    componentChildren = node.children.enumerated().map { place, child in
+      // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        node: $0, images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets, onGesture: onGesture)
     }
     let drawCommands = Self.canvasCommands(for: node)
@@ -2805,7 +2804,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
-    if semanticNode != nil { semanticElement = NativeMacSemanticElement(owner: self) }
+    if semanticNode != nil {
+      semanticElement = replaced?.semanticElement ?? NativeMacSemanticElement()
+      semanticElement?.owner = self
+      replaced?.semanticElement = nil
+    }
     wantsLayer = true
     applyLayerStyle()
     applyVisibility()
@@ -2917,11 +2920,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         replaced = candidate
       }
       let child = NativeMacComponentView(
-        node: childNode, images: images, fontNames: fontNames,
+        replacing: replaced, node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
       child.layoutContext = layoutContext
-      if let replaced { child.takeSemanticElements(from: replaced) }
       next.append(child)
     }
     componentChildren = next
@@ -3239,31 +3241,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     elements += labels.filter { $0.isAccessibilityElement() }
     elements += imageViews.filter { $0.isAccessibilityElement() }
     return elements + componentChildren.flatMap { $0.accessibilityOrder }
-  }
-
-  /// Takes the semantic elements of the view this one replaces, each for the component with its
-  /// ID, so an element VoiceOver kept answers for what is displayed.
-  func takeSemanticElements(from replaced: NativeMacComponentView) {
-    var elements: [Int: [NativeMacSemanticElement]] = [:]
-    replaced.releaseSemanticElements(into: &elements)
-    if !elements.isEmpty { claimSemanticElements(from: &elements) }
-  }
-
-  private func releaseSemanticElements(into elements: inout [Int: [NativeMacSemanticElement]]) {
-    if let semanticElement {
-      elements[node.componentID, default: []].append(semanticElement)
-      self.semanticElement = nil
-    }
-    for child in componentChildren { child.releaseSemanticElements(into: &elements) }
-  }
-
-  private func claimSemanticElements(from elements: inout [Int: [NativeMacSemanticElement]]) {
-    if semanticElement != nil, let kept = elements[node.componentID]?.first {
-      elements[node.componentID]?.removeFirst()
-      kept.owner = self
-      semanticElement = kept
-    }
-    for child in componentChildren { child.claimSemanticElements(from: &elements) }
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
