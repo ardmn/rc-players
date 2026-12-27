@@ -2091,8 +2091,9 @@ private constructor(
   override fun addColorExpression(color1: Short, color2: Short, tween: Float): Short =
     writeColorExpression(
       mode = 3,
-      color1 = color1.toInt(),
-      color2 = color2.toInt(),
+      // Ids, of which a keyed one (0x8000 or more) is negative as a Short.
+      color1 = color1.toInt() and 0xffff,
+      color2 = color2.toInt() and 0xffff,
       fourth = tween.toRawBits(),
     )
 

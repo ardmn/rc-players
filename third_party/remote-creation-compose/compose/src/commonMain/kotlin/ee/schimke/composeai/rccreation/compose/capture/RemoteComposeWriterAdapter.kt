@@ -220,21 +220,25 @@ public class RemoteComposeWriterAdapter(
                 .toInt(),
         )
 
+    /**
+     * The writer answers with a colour expression's id as a `Short`, as upstream's does. A keyed id
+     * (a streamed document's) is 0x8000 or more, which a `Short` holds as a negative number.
+     */
+    private fun colorId(id: Short): RemoteColorId = RemoteColorId(id.toInt() and 0xffff)
+
     override fun addColorExpressionArgb(
         alpha: MaybeVariableFloat,
         red: MaybeVariableFloat,
         green: MaybeVariableFloat,
         blue: MaybeVariableFloat,
     ): RemoteColorId =
-        RemoteColorId(
-            delegate
-                .addColorExpression(
-                    alpha.floatValue,
-                    red.floatValue,
-                    green.floatValue,
-                    blue.floatValue,
-                )
-                .toInt(),
+        colorId(
+            delegate.addColorExpression(
+                alpha.floatValue,
+                red.floatValue,
+                green.floatValue,
+                blue.floatValue,
+            ),
         )
 
     override fun addColorExpressionHsv(
@@ -243,29 +247,29 @@ public class RemoteComposeWriterAdapter(
         saturation: MaybeVariableFloat,
         value: MaybeVariableFloat,
     ): RemoteColorId =
-        RemoteColorId(
-            delegate
-                .addColorExpression(
-                    alpha,
-                    hue.floatValue,
-                    saturation.floatValue,
-                    value.floatValue,
-                )
-                .toInt(),
+        colorId(
+            delegate.addColorExpression(
+                alpha,
+                hue.floatValue,
+                saturation.floatValue,
+                value.floatValue,
+            ),
         )
 
     override fun addColorTween(color1: Int, color2: Int, tween: MaybeVariableFloat): RemoteColorId =
-        RemoteColorId(delegate.addColorExpression(color1, color2, tween.floatValue).toInt())
+        colorId(delegate.addColorExpression(color1, color2, tween.floatValue))
 
     override fun addColorIdTween(
         colorId1: RemoteColorId,
         colorId2: RemoteColorId,
         tween: MaybeVariableFloat,
     ): RemoteColorId =
-        RemoteColorId(
-            delegate
-                .addColorExpression(colorId1.id.toShort(), colorId2.id.toShort(), tween.floatValue)
-                .toInt(),
+        colorId(
+            delegate.addColorExpression(
+                colorId1.id.toShort(),
+                colorId2.id.toShort(),
+                tween.floatValue,
+            ),
         )
 
     override fun getColorAttribute(baseColorId: RemoteColorId, attributeType: Int): RemoteFloatId =
