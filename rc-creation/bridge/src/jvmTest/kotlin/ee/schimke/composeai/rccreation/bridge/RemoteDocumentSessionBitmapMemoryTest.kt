@@ -24,8 +24,9 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
 import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 private const val DOCUMENT_WIDTH = 400
 private const val DOCUMENT_HEIGHT = 800
@@ -37,6 +38,9 @@ private const val FEW_PARTS = 2
 private const val MANY_PARTS = 100
 private const val SHALLOW = 2
 private const val DEEP = 20
+
+/** Far longer than a collection of this small heap, so only a held object reaches it. */
+private val COLLECTION_DEADLINE = 10.seconds
 
 /**
  * Showing a picture in more places, or deeper, does not copy its bytes again. Counted in bytes
@@ -98,16 +102,18 @@ val RemoteDocumentSessionBitmapMemoryTest by
               RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI),
             parent = composer.recomposer,
           )
-        session.reuseUnchangedComponents = true
-        session.setContent { RemoteText("text".rs) }
-        composer.settle()
+        try {
+          session.reuseUnchangedComponents = true
+          session.setContent { RemoteText("text".rs) }
+          composer.settle()
 
-        val document =
-          WeakReference(session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)))
-        System.gc()
+          val document =
+            WeakReference(session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)))
 
-        assertNull(document.get())
-        session.dispose()
+          assertTrue(document.isCollected(), "The document is still held")
+        } finally {
+          session.dispose()
+        }
       }
     }
 
@@ -132,6 +138,18 @@ val RemoteDocumentSessionBitmapMemoryTest by
       assertTrue(allocated < PICTURE_BYTES, "$allocated bytes")
     }
   }
+
+/** Whether garbage collection clears this reference: it gets [COLLECTION_DEADLINE] to do so. */
+private fun WeakReference<*>.isCollected(): Boolean {
+  val collectors = ManagementFactory.getGarbageCollectorMXBeans()
+  val collectionsBefore = collectors.sumOf { it.collectionCount }
+  val start = TimeSource.Monotonic.markNow()
+  while (get() != null && start.elapsedNow() < COLLECTION_DEADLINE) System.gc()
+  check(get() == null || collectors.sumOf { it.collectionCount } > collectionsBefore) {
+    "This JVM collected no garbage"
+  }
+  return get() == null
+}
 
 private enum class SharedPicture(val title: String) {
   Bitmap("an ImageBitmap"),

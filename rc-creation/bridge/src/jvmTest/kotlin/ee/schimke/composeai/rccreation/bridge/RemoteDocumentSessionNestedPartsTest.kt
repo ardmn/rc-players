@@ -26,7 +26,6 @@ import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteString
 import ee.schimke.composeai.rccreation.compose.state.rs
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -59,8 +58,8 @@ val RemoteDocumentSessionNestedPartsTest by
           val outline = Outline(Random(seed))
           var copied = 0
 
-          twoSessions(direction, content = { outline.Content() }) { copying, compare ->
-            compare(RcPlatformProfiles.ANDROIDX8)
+          twoSessions(direction, content = { outline.Content() }) {
+            assertSameDocument(RcPlatformProfiles.ANDROIDX8)
             repeat(EDITS) { edit ->
               Snapshot.withMutableSnapshot { outline.edit() }
               // Now and then the session is asked to stop copying, or for another format.
@@ -68,7 +67,7 @@ val RemoteDocumentSessionNestedPartsTest by
               val profile =
                 if (edit % EDITS_PER_FORMAT_CHANGE == 1) RcPlatformProfiles.ANDROIDX7
                 else RcPlatformProfiles.ANDROIDX8
-              compare(profile)
+              assertSameDocument(profile)
               copied += copying.reusedComponentCount
             }
           }
@@ -87,24 +86,26 @@ val RemoteDocumentSessionNestedPartsTest by
         content = {
           RemoteColumn {
             key("before") { outline.Content() }
-            RemoteCanvas(modifier = RemoteModifier) { check(!fails.value) { "asked to fail" } }
+            RemoteCanvas(modifier = RemoteModifier) { if (fails.value) throw RequestedFailure() }
             key("after") { outline.Content() }
           }
         },
-      ) { _, compare ->
-        compare(RcPlatformProfiles.ANDROIDX8)
+      ) {
+        assertSameDocument(RcPlatformProfiles.ANDROIDX8)
         repeat(FAILURES) {
           Snapshot.withMutableSnapshot {
             outline.edit()
             fails.value = true
           }
-          assertFailsWith<IllegalStateException> { compare(RcPlatformProfiles.ANDROIDX8) }
+          assertBothFail(RcPlatformProfiles.ANDROIDX8)
           Snapshot.withMutableSnapshot { fails.value = false }
-          compare(RcPlatformProfiles.ANDROIDX8)
+          assertSameDocument(RcPlatformProfiles.ANDROIDX8)
         }
       }
     }
   }
+
+private class RequestedFailure : RuntimeException()
 
 /** Sections of rows, with a text before, between and after the components in each. */
 private class Outline(private val random: Random) {
@@ -174,44 +175,52 @@ private class Outline(private val random: Random) {
   }
 }
 
-/**
- * Runs two sessions of [content], one copying what did not change. [block] gets that one, and a
- * function that renders both for a profile and checks that they wrote the same bytes, or failed
- * alike.
- */
+/** Two sessions of one content: one is [copying] what did not change, the other renders it all. */
+private class TwoSessions(
+  private val composer: ManualRecomposer,
+  val copying: RemoteDocumentSession,
+  private val whole: RemoteDocumentSession,
+) {
+  fun assertSameDocument(profile: Profile) {
+    composer.settle()
+    assertContentEquals(document(whole, profile), document(copying, profile))
+  }
+
+  fun assertBothFail(profile: Profile) {
+    composer.settle()
+    assertFailsWith<RequestedFailure> { document(whole, profile) }
+    assertFailsWith<RequestedFailure> { document(copying, profile) }
+  }
+
+  private fun document(session: RemoteDocumentSession, profile: Profile): ByteArray {
+    val info = CreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
+    return session.render(RemoteDocumentWriter(info, null, profile)).encodeToByteArray()
+  }
+}
+
 private fun twoSessions(
   direction: RemoteLayoutDirection,
   content: @Composable () -> Unit,
-  block: (copying: RemoteDocumentSession, compare: (Profile) -> Unit) -> Unit,
+  block: TwoSessions.() -> Unit,
 ) =
   ManualRecomposer().use { composer ->
-    val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
     fun newSession() =
       RemoteDocumentSession(
-        creationDisplayInfo = display,
-        parent = composer.recomposer,
-        layoutDirection = direction,
-      )
+          creationDisplayInfo =
+            RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI),
+          parent = composer.recomposer,
+          layoutDirection = direction,
+        )
+        .also {
+          it.setContent {
+            CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
+          }
+        }
     val copying = newSession()
     val whole = newSession()
     copying.reuseUnchangedComponents = true
-    for (session in listOf(copying, whole)) {
-      session.setContent {
-        CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
-      }
-    }
-    fun RemoteDocumentSession.document(profile: Profile): ByteArray {
-      val info = CreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
-      return render(RemoteDocumentWriter(info, null, profile)).encodeToByteArray()
-    }
     try {
-      block(copying) { profile ->
-        composer.settle()
-        val copied = runCatching { copying.document(profile) }
-        val rendered = runCatching { whole.document(profile) }
-        assertEquals(rendered.exceptionOrNull()?.message, copied.exceptionOrNull()?.message)
-        assertContentEquals(rendered.getOrThrow(), copied.getOrThrow())
-      }
+      TwoSessions(composer, copying, whole).block()
     } finally {
       copying.dispose()
       whole.dispose()
