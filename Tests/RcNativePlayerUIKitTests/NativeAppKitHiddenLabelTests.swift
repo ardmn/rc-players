@@ -327,7 +327,8 @@
     @Test(arguments: MeasureVersion.allCases)
     func aReplayedClickRunsTheRaisedButton(version: MeasureVersion) throws {
       let (raised, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
-      let actions = try OpenPlayer.actionsOfAReplayedClick(
+      let actions = try OpenPlayer.actionsOfReplayedClicks(
+        1,
         on: [
           GroupChild(
             componentID: raised, role: .button, zIndex: 1,
@@ -337,6 +338,38 @@
         ], measureVersion: version.number)
 
       #expect(actions == [HiddenLabelTexts.first])
+    }
+
+    @Test(arguments: [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible])
+    func aPointerReachesTheButtonUnderOneThatItsTapHid(visibility: Int) throws {
+      let (lower, upper) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
+      let player = try OpenPlayer.mergingGroup(of: [
+        .button(lower),
+        GroupChild(
+          componentID: upper, role: .button, action: .id(upper), visibilityAfterTap: visibility),
+      ])
+
+      let press = player.press(try player.onlyButton())
+
+      #expect(press.actions == [.action(id: upper)])
+      #expect(
+        try player.componentTakingAPointerPress(atTheMiddleOf: lower, among: [lower, upper])
+          == lower)
+    }
+
+    @Test(arguments: [NativeSwiftVisibility.gone, NativeSwiftVisibility.invisible])
+    func aReplayedClickReachesTheButtonUnderOneThatItsTapHid(visibility: Int) throws {
+      let (lower, upper) = (HiddenLabelTexts.first, HiddenLabelTexts.second)
+      let actions = try OpenPlayer.actionsOfReplayedClicks(
+        2,
+        on: [
+          GroupChild(componentID: HiddenLabelIDs.firstChild, role: .button, action: .named(lower)),
+          GroupChild(
+            componentID: HiddenLabelIDs.secondChild, role: .button, action: .named(upper),
+            visibilityAfterTap: visibility),
+        ])
+
+      #expect(actions == [upper, lower])
     }
 
     @Test(arguments: NativeAccessibilityZIndexTests.ChildZIndexes.all, MeasureVersion.allCases)

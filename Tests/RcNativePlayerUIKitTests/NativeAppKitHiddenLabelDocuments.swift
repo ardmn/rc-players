@@ -57,6 +57,7 @@
     static let clearedChild = 30
     static let lastChild = 31
     static let invisibility = 502
+    static let childVisibility = 520
     static let drawing = 32
     static let toggle = 33
     static let drawingStart = 503
@@ -432,6 +433,7 @@
 
     private func writeMergingGroup(of children: [GroupChild]) {
       writeHeader(side: HiddenLabelSides.large)
+      wire.u8(Op.dataInt).int(HiddenLabelIDs.childVisibility).int(NativeSwiftVisibility.visible)
       wire.beginRoot()
       beginBox(HiddenLabelIDs.group)
       mergeSemantics(role: WireRole.none)
@@ -445,6 +447,9 @@
       beginBox(child.componentID)
       size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
       wire.u8(Op.modifierZindex).float(child.zIndex)
+      if child.visibilityAfterTap != nil {
+        wire.u8(Op.modifierVisibility).int(HiddenLabelIDs.childVisibility)
+      }
       if child.hasSemantics {
         semantics(
           label: child.label, role: child.role, mode: child.mode, clickable: child.action != nil,
@@ -455,6 +460,9 @@
         switch action {
         case .id(let actionID): wire.u8(Op.hostAction).int(actionID)
         case .named(let name): namedHostAction(name)
+        }
+        if let visibility = child.visibilityAfterTap {
+          wire.u8(Op.valueIntegerChangeAction).int(HiddenLabelIDs.childVisibility).int(visibility)
         }
         wire.end()
       }
@@ -721,6 +729,8 @@
     var zIndex: Float = 0
     /// Without one it takes no tap.
     var action: HostAction?
+    /// The `NativeSwiftVisibility` that its own tap gives it.
+    var visibilityAfterTap: Int?
     /// False for a component without a semantics operation.
     var hasSemantics = true
     var isDisabledAndStateful = false

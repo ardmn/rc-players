@@ -183,22 +183,23 @@
       }
     }
 
-    /// The names of the host actions that a replayed click runs in the middle of a merging group's
-    /// overlapping `children`.
-    static func actionsOfAReplayedClick(
-      on children: [GroupChild], measureVersion: Int
+    /// The names of the host actions that replayed clicks, a second apart, run in the middle of a
+    /// merging group's overlapping `children`.
+    static func actionsOfReplayedClicks(
+      _ clickCount: Int, on children: [GroupChild],
+      measureVersion: Int = NativeSwiftMeasureVersion.compositional
     ) throws -> [String] {
       let testCase = HiddenItemCase(
         container: .collapsibleRow, placement: .containerOfDirectItem, history: .madeSmall,
         measureVersion: measureVersion, roles: .allButtons)
       let middle = Double(HiddenLabelSides.item / 2)
-      let click: [[String: Any]] = [
-        ["kind": NativeMacInputStep.Kind.click.rawValue, "x": middle, "y": middle]
-      ]
+      let clicks: [[String: Any]] = (0..<clickCount).map { second in
+        ["kind": NativeMacInputStep.Kind.click.rawValue, "x": middle, "y": middle, "at": second]
+      }
       let frame = try NativeAppKitWindowController.renderFrame(
         data: HiddenItemDocument.mergingGroupData(testCase, of: children), executionLimits: .init(),
         steps: try JSONDecoder().decode(
-          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: click)))
+          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: clicks)))
       let actions = try #require(frame.records["host_actions"] as? [[String: Any]])
       return actions.compactMap { $0["name"] as? String }
     }
