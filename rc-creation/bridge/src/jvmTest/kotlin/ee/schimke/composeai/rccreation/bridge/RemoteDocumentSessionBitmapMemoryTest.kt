@@ -37,6 +37,9 @@ private const val DENSITY_DPI = 160
 private const val PICTURE_SIZE = 8
 private const val PICTURE_BYTES = 1_000_000
 private const val TINY_PICTURE_BYTES = 100
+
+/** Fits where a picture's bytes are free, but not with an eighth of it to spare. */
+private const val PART_THAT_FITS_BYTES = 900_000
 private const val FEW_PARTS = 2
 private const val MANY_PARTS = 100
 private const val SHALLOW = 2
@@ -118,19 +121,21 @@ val RemoteDocumentSessionBitmapMemoryTest by
     }
 
     test("a part that fits in the room there is takes no more") {
-      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
       val nothing = ByteArray(0)
-      val part = ByteArray(PICTURE_BYTES)
-      val start = writer.partMark
-      writer.writePart(part, nothing)
-      val partSize = writer.partMark - start
-      // The one byte that does not fit doubles the room: almost a part's bytes are free now.
+      val partThatFits = ByteArray(PART_THAT_FITS_BYTES)
+      val partSize =
+        with(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)) {
+          val start = partMark
+          writePart(partThatFits, nothing)
+          partMark - start
+        }
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+      writer.writePart(ByteArray(PICTURE_BYTES), nothing)
+      // The one byte that does not fit doubles the room: almost a picture's bytes are free now.
       writer.writePart(ByteArray(1), nothing)
-      val partThatFits = ByteArray(PICTURE_BYTES * 9 / 10)
-      val sizeThatFits = partSize / 10 * 9
 
       val allocated = allocatedBytes {
-        writer.reservePart(sizeThatFits)
+        writer.reservePart(partSize)
         writer.writePart(partThatFits, nothing)
       }
 
