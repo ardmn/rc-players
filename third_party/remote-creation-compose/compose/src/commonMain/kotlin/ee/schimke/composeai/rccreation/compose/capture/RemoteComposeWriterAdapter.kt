@@ -375,14 +375,14 @@ public class RemoteComposeWriterAdapter(
     // here; an image it cannot encode is dropped.
     override fun addBitmap(image: Any): RemoteBitmapId =
         RemoteBitmapId(
-            platform.pngOf(image)?.let { delegate.addBitmapPng(it.bytes, it.width, it.height) }
+            platform.pngOf(image)?.let { delegate.addBitmapPng(it.file, it.width, it.height) }
                 ?: DroppedBitmapId,
         )
 
     override fun addNamedBitmap(name: String, image: Any): RemoteBitmapId =
         RemoteBitmapId(
             platform.pngOf(image)?.let {
-                delegate.addNamedBitmapPng(name, it.bytes, it.width, it.height)
+                delegate.addNamedBitmapPng(name, it.file, it.width, it.height)
             } ?: DroppedBitmapId,
         )
 

@@ -32,10 +32,13 @@ private const val PICTURE_BYTES = 1_000_000
 private const val TINY_PICTURE_BYTES = 100
 private const val FEW_PARTS = 2
 private const val MANY_PARTS = 100
+private const val SHALLOW = 2
+private const val DEEP = 20
 
 /**
- * Showing a picture in more places does not copy its bytes again. Counted in bytes allocated by
- * this thread, which does all the work, so neither time nor garbage collection matters.
+ * Showing a picture in more places, or deeper, does not copy its bytes again. Counted in bytes
+ * allocated by this thread, which does all the work, so neither time nor garbage collection
+ * matters.
  */
 val RemoteDocumentSessionBitmapMemoryTest by
   testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
@@ -57,6 +60,20 @@ val RemoteDocumentSessionBitmapMemoryTest by
           assertTrue(moreInLater < PICTURE_BYTES, "$moreInLater more bytes in a later render")
         }
       }
+    }
+
+    test("a copying session copies a picture no more often $DEEP levels deep than $SHALLOW") {
+      fun allocatedAt(depth: Int) =
+        allocatedForPicture(SharedPicture.Bitmap, copies = true, parts = 1, depth = depth)
+      allocatedAt(SHALLOW)
+
+      val shallow = allocatedAt(SHALLOW)
+      val deep = allocatedAt(DEEP)
+
+      val moreInFirst = deep.firstRender - shallow.firstRender
+      val moreInLater = deep.laterRender - shallow.laterRender
+      assertTrue(moreInFirst < PICTURE_BYTES, "$moreInFirst more bytes in the first render")
+      assertTrue(moreInLater < PICTURE_BYTES, "$moreInLater more bytes in a later render")
     }
 
     test("a writer copies a picture once, into the document") {
@@ -103,21 +120,36 @@ private enum class SharedPicture(val title: String) {
 private class Allocated(val firstRender: Long, val laterRender: Long)
 
 /** What the picture's bytes cost: the same document with a tiny picture is subtracted. */
-private fun allocatedForPicture(source: SharedPicture, copies: Boolean, parts: Int): Allocated {
-  val withPicture = allocated(source, copies, parts, PICTURE_BYTES)
-  val withTinyPicture = allocated(source, copies, parts, TINY_PICTURE_BYTES)
+private fun allocatedForPicture(
+  source: SharedPicture,
+  copies: Boolean,
+  parts: Int,
+  depth: Int = 1,
+): Allocated {
+  val withPicture = allocated(source, copies, parts, PICTURE_BYTES, depth)
+  val withTinyPicture = allocated(source, copies, parts, TINY_PICTURE_BYTES, depth)
   return Allocated(
     firstRender = withPicture.firstRender - withTinyPicture.firstRender,
     laterRender = withPicture.laterRender - withTinyPicture.laterRender,
   )
 }
 
-/** Composes and renders [parts] components that show one picture, then changes and renders all. */
+/** [content] in [levels] more components, one in another. */
+@Composable
+private fun Nested(levels: Int, content: @Composable () -> Unit) {
+  if (levels == 0) content() else RemoteColumn { Nested(levels - 1, content) }
+}
+
+/**
+ * Composes and renders [parts] components that show one picture, [depth] levels deep, then changes
+ * and renders all.
+ */
 private fun allocated(
   source: SharedPicture,
   copies: Boolean,
   parts: Int,
   pictureBytes: Int,
+  depth: Int = 1,
 ): Allocated =
   ManualRecomposer().use { composer ->
     val png = ByteArray(pictureBytes)
@@ -145,7 +177,9 @@ private fun allocated(
                 key(part) {
                   RemoteColumn {
                     RemoteText(label.value.rs)
-                    RemoteImage(bitmap = remoteBitmap(), contentDescription = null)
+                    Nested(depth - 1) {
+                      RemoteImage(bitmap = remoteBitmap(), contentDescription = null)
+                    }
                   }
                 }
               }

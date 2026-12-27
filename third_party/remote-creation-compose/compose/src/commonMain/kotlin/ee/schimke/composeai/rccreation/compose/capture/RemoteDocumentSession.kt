@@ -17,6 +17,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteComposeNode
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRootNode
 import ee.schimke.composeai.rccreation.compose.layout.RenderedPart
+import ee.schimke.composeai.rccreation.compose.layout.WrittenParts
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.text.platformUses24HourTime
 import kotlin.concurrent.Volatile
@@ -283,6 +284,7 @@ public class RemoteDocumentSession(
         if (reuse) {
             fun atBoundary() =
                 document.atPartBoundary && state.atPartBoundary && remoteCanvas.flushed
+            val writtenParts = WrittenParts(document)
             remoteCanvas.parts = RenderedPart.Renderer { node, render ->
                 val part = node.part
                 if (node.compositeKey == 0L) {
@@ -293,7 +295,7 @@ public class RemoteDocumentSession(
                         atBoundary() &&
                         journal.replay(part.recorded)
                 ) {
-                    document.writePart(part.body, part.global)
+                    writtenParts.copy(part)
                     val read = part.reads
                     for (i in read.indices step 2) {
                         val value = read[i]!!
@@ -310,7 +312,8 @@ public class RemoteDocumentSession(
                     render()
                 } else {
                     node.part = null
-                    val mark = document.partMark
+                    val start = document.partMark
+                    val partsBefore = writtenParts.count
                     val logStart = readLog.size
                     journal.open()
                     var recorded: RcRenderJournal.Recorded? = null
@@ -320,12 +323,11 @@ public class RemoteDocumentSession(
                         recorded = journal.close()
                     }
                     if (recorded != null && atBoundary()) {
-                        val (body, global) = document.bytesSince(mark)
                         node.part =
-                            RenderedPart(
+                            writtenParts.keep(
                                 recorded,
-                                body,
-                                global,
+                                start,
+                                partsBefore,
                                 readLog.subList(logStart, readLog.size).toTypedArray(),
                             )
                     }

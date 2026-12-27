@@ -1,0 +1,207 @@
+package ee.schimke.composeai.rccreation.bridge
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
+import ee.schimke.composeai.rccreation.common.Profile
+import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
+import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
+import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
+import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
+import ee.schimke.composeai.rccreation.compose.layout.RemoteRow
+import ee.schimke.composeai.rccreation.compose.layout.RemoteText
+import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
+import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteString
+import ee.schimke.composeai.rccreation.compose.state.rs
+import kotlin.random.Random
+import kotlin.test.assertContentEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+private const val DOCUMENT_WIDTH = 400
+private const val DOCUMENT_HEIGHT = 800
+private const val DOCUMENT_DPI = 160
+
+/** Enough to make each kind of edit, and most pairs of kinds one after the other. */
+private const val EDITS = 400
+
+/** A text of this length makes the part that writes it a large one, whose bytes are shared. */
+private const val LONG_TEXT_LENGTH = 1500
+
+/**
+ * A session that copies what did not change, with components in components in components: whatever
+ * changes, and wherever, it writes the bytes of a session that renders everything.
+ */
+val RemoteDocumentSessionNestedPartsTest by
+  testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+    for (direction in RemoteLayoutDirection.entries) {
+      for (seed in 1..3) {
+        test("nested parts are copied as they render, $direction, seed $seed") {
+          val outline = Outline(Random(seed))
+          var copied = 0
+
+          twoSessions(direction, content = { outline.Content() }) { copying, compare ->
+            compare(RcPlatformProfiles.ANDROIDX8)
+            repeat(EDITS) { edit ->
+              Snapshot.withMutableSnapshot { outline.edit() }
+              // Now and then the session is asked to stop copying, or for another format.
+              copying.reuseUnchangedComponents = edit % 50 != 49
+              val profile =
+                if (edit % 70 < 60) RcPlatformProfiles.ANDROIDX8 else RcPlatformProfiles.ANDROIDX7
+              compare(profile)
+              copied += copying.reusedComponentCount
+            }
+          }
+
+          assertTrue(copied > EDITS, "$copied components copied")
+        }
+      }
+    }
+
+    test("a render that fails between two parts leaves the next one right") {
+      val outline = Outline(Random(seed = 1))
+      val fails = mutableStateOf(false)
+
+      twoSessions(
+        RemoteLayoutDirection.Ltr,
+        content = {
+          RemoteColumn {
+            key("before") { outline.Content() }
+            RemoteCanvas(modifier = RemoteModifier) { check(!fails.value) { "asked to fail" } }
+            key("after") { outline.Content() }
+          }
+        },
+      ) { _, compare ->
+        compare(RcPlatformProfiles.ANDROIDX8)
+        repeat(20) {
+          Snapshot.withMutableSnapshot {
+            outline.edit()
+            fails.value = true
+          }
+          assertFailsWith<IllegalStateException> { compare(RcPlatformProfiles.ANDROIDX8) }
+          Snapshot.withMutableSnapshot { fails.value = false }
+          compare(RcPlatformProfiles.ANDROIDX8)
+        }
+      }
+    }
+  }
+
+/** Sections of rows, with a text before, between and after the components in each. */
+private class Outline(private val random: Random) {
+  private class Row(val id: Int, text: String) {
+    val text = mutableStateOf(text)
+  }
+
+  private class Section(val id: Int, title: String, rows: List<Row>) {
+    val title = mutableStateOf(title)
+    val footer = mutableStateOf(title)
+    val rows = mutableStateListOf<Row>().also { it += rows }
+  }
+
+  private var nextId = 0
+  private val heading = mutableStateOf("Heading")
+  private val sections = mutableStateListOf<Section>().also { it += List(3) { newSection() } }
+
+  private fun newText(): String {
+    val word = "text ${random.nextInt(1000)} "
+    return if (random.nextBoolean()) word else word.repeat(LONG_TEXT_LENGTH / word.length)
+  }
+
+  private fun newRow() = Row(nextId++, newText())
+
+  private fun newSection() = Section(nextId++, newText(), List(3) { newRow() })
+
+  /** Changes one thing. */
+  fun edit() {
+    val section = sections.random(random)
+    when (random.nextInt(9)) {
+      0 -> heading.value = newText()
+      1 -> section.title.value = newText()
+      2 -> section.footer.value = newText()
+      3 -> section.rows.randomOrNull(random)?.text?.value = newText()
+      4 -> section.rows.add(random.nextInt(section.rows.size + 1), newRow())
+      5 -> if (section.rows.isNotEmpty()) section.rows.removeAt(section.rows.indices.random(random))
+      6 -> section.rows.shuffle(random)
+      7 -> sections.shuffle(random)
+      8 -> sections[sections.indices.random(random)] = newSection()
+    }
+  }
+
+  @Composable
+  fun Content() {
+    // A named value is declared once, in the global section, by the first row that shows it.
+    val named = rememberNamedRemoteString("named", "Named")
+    RemoteColumn {
+      RemoteText(heading.value.rs)
+      for (section in sections) {
+        key(section.id) {
+          RemoteColumn {
+            RemoteText(section.title.value.rs)
+            for (row in section.rows) {
+              key(row.id) {
+                RemoteRow {
+                  RemoteText(row.text.value.rs)
+                  RemoteText(named)
+                }
+              }
+            }
+            RemoteText(section.footer.value.rs)
+          }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Runs two sessions of [content], one copying what did not change. [block] gets that one, and a
+ * function that renders both for a profile and checks that they wrote the same bytes.
+ */
+private fun twoSessions(
+  direction: RemoteLayoutDirection,
+  content: @Composable () -> Unit,
+  block: (copying: RemoteDocumentSession, compare: (Profile) -> Unit) -> Unit,
+) =
+  ManualRecomposer().use { composer ->
+    val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
+    fun newSession() =
+      RemoteDocumentSession(
+        creationDisplayInfo = display,
+        parent = composer.recomposer,
+        layoutDirection = direction,
+      )
+    val copying = newSession()
+    val whole = newSession()
+    copying.reuseUnchangedComponents = true
+    for (session in listOf(copying, whole)) {
+      session.setContent {
+        CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
+      }
+    }
+    fun RemoteDocumentSession.document(profile: Profile): ByteArray {
+      val info = CreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
+      return render(RemoteDocumentWriter(info, null, profile)).encodeToByteArray()
+    }
+    try {
+      block(copying) { profile ->
+        composer.settle()
+        val copied = runCatching { copying.document(profile) }
+        val rendered = runCatching { whole.document(profile) }
+        assertContentEquals(rendered.getOrThrow(), copied.getOrThrow())
+      }
+    } finally {
+      copying.dispose()
+      whole.dispose()
+    }
+  }

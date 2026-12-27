@@ -10,8 +10,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.common.RcRenderJournal
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.common.RemoteWriter
 import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
@@ -41,6 +43,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
@@ -129,6 +132,38 @@ val RemoteDocumentSessionBitmapTest by
       val secondId = secondRender.addBitmapPng(png, badge.width, badge.height)
 
       assertNotEquals(firstId, secondId)
+    }
+
+    for (source in listOf(PictureSource.Plain, PictureSource.Png)) {
+      test("${source.title} is hashed once for all its uses and renders") {
+        val encoder = FakeEncoder()
+        val bitmap = encoder.bitmapOf(photo)
+        val label = mutableStateOf("one")
+        val files = mutableListOf<PngBytes>()
+
+        withSession(
+          platform = encoder.platform,
+          copies = false,
+          content = {
+            val picture = remember { source.remoteBitmapOf(bitmap) }
+            RemoteColumn {
+              repeat(2) { part ->
+                key(part) {
+                  RemoteText(label.value.rs)
+                  Show(picture, PictureUse.Image)
+                }
+              }
+            }
+          },
+        ) { live ->
+          live.renderInto { FileRecordingWriter(it, files) }
+          Snapshot.withMutableSnapshot { label.value = "two" }
+          live.renderInto { FileRecordingWriter(it, files) }
+        }
+
+        assertTrue(files.size > 1, "written once")
+        files.forEach { assertSame(files.first(), it) }
+      }
     }
 
     for (use in PictureUse.entries) {
@@ -429,6 +464,14 @@ private enum class PictureSource(val title: String) {
   Mutable("a mutable ImageBitmap"),
   Png("a RemotePngImage with no encoder");
 
+  /** Of the sources that need no composition. */
+  fun remoteBitmapOf(bitmap: ImageBitmap): RemoteImageBitmap =
+    if (this == Png) {
+      remoteBitmapOfPng(RemotePngImage(photo.bytes.toByteArray(), photo.width, photo.height))
+    } else {
+      RemoteImageBitmap(bitmap)
+    }
+
   @Composable
   fun remoteBitmap(
     bitmap: ImageBitmap,
@@ -456,6 +499,17 @@ private enum class CaptureWay(val title: String) {
   FirstRender("a session's first render"),
   SecondRender("a session's second render"),
   CopyingSecondRender("a copying session's second render"),
+}
+
+/** Writes into [writer] and adds each picture's file to [files]. */
+private class FileRecordingWriter(
+  private val writer: RemoteWriter,
+  private val files: MutableList<PngBytes>,
+) : RemoteWriter by writer {
+  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int {
+    files += png
+    return writer.addBitmapPng(png, width, height)
+  }
 }
 
 private class EncoderFailure : RuntimeException("encoder is broken")
@@ -606,6 +660,12 @@ private class BitmapSession(
   fun render(): ByteArray {
     composer.settle()
     return session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)).encodeToByteArray()
+  }
+
+  /** Renders into the writer that [wrap] makes of a document's. */
+  fun renderInto(wrap: (RemoteWriter) -> RemoteWriter) {
+    composer.settle()
+    session.render(wrap(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)))
   }
 }
 

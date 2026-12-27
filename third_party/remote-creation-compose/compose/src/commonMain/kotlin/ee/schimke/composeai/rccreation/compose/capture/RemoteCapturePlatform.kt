@@ -17,6 +17,7 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
 import androidx.compose.runtime.ProvidedValue
+import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.state.RemoteConstantCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
@@ -64,14 +65,17 @@ public class RemotePngImage(
     public val width: Int,
     public val height: Int,
 ) {
+    /** [bytes], hashed once however often the picture is written. */
+    internal val file: PngBytes by lazy(LazyThreadSafetyMode.PUBLICATION) { PngBytes(bytes) }
+
     override fun equals(other: Any?): Boolean =
         this === other ||
             other is RemotePngImage &&
                 width == other.width &&
                 height == other.height &&
-                bytes.contentEquals(other.bytes)
+                file == other.file
 
-    override fun hashCode(): Int = (bytes.contentHashCode() * 31 + width) * 31 + height
+    override fun hashCode(): Int = (file.hashCode() * 31 + width) * 31 + height
 }
 
 /** A [RemoteImageBitmap] of a picture that is already encoded, carried inline in the document. */
