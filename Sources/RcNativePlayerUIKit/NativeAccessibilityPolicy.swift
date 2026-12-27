@@ -110,7 +110,9 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
 
   /// `descendantLabels` is asked for only when the label uses it: collecting it reads the subtree.
   func resolvedLabel(descendantLabels: @autoclosure () -> [String]) -> String? {
-    var fragments = [contentDescription, text].compactMap(Self.nonBlank)
+    var fragments: [String] = []
+    if let description = Self.nonBlank(contentDescription) { fragments.append(description) }
+    if let text = Self.nonBlank(text) { fragments.append(text) }
     if mode == .merge || derivesLabelFromDescendants {
       fragments += descendantLabels().compactMap(Self.nonBlank)
     }
