@@ -17,6 +17,9 @@
   /// before it measures, at the same points in layout where measuring used to configure the label
   /// itself.
   final class NativeTextLabel: UILabel {
+    /// Too little to see. VoiceOver leaves out a view whose alpha is 0.
+    static let leastAlpha: CGFloat = 1 / 1024
+
     private var command: NativeDrawCommand
     private var fontNames: [Int: String]
     private var documentScale: CGFloat = 1
@@ -73,12 +76,14 @@
         self.fontNames = fontNames
         return
       }
-      alpha = command.alpha
-      self.command.alpha = command.alpha
-      // Only the alpha changed: the text stays laid out and drawn as it is.
-      if keepsFont, self.command == command {
-        self.fontNames = fontNames
-        return
+      if self.command.alpha != command.alpha {
+        alpha = command.alpha
+        self.command.alpha = command.alpha
+        // Only the alpha changed: the text stays laid out and drawn as it is.
+        if keepsFont, self.command == command {
+          self.fontNames = fontNames
+          return
+        }
       }
       self.command = command
       self.fontNames = fontNames
@@ -158,7 +163,7 @@
         fontCompatibility: fontCompatibility)
       attributedText = NativeTextAttributes.string(
         for: command, font: font, scale: documentScale,
-        layoutDirection: interfaceDirection, keepingColorAlpha: true)
+        layoutDirection: interfaceDirection)
       configuredTextScales = (document: documentScale, fontSize: fontSizeScale)
       configuredInterfaceDirection = interfaceDirection
       discardMeasurements()

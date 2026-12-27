@@ -492,12 +492,9 @@
     init(text snapshot: NativeSwiftTextSnapshot) {
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
-      // The label is shown at the colour's alpha, which fades emoji too. A transparent text keeps
-      // an opaque label, because VoiceOver leaves out a view whose own alpha is 0.
-      let isTransparent = snapshot.colorARGB >> 24 == 0
-      color = UIColor(
-        remoteComposeARGB: isTransparent ? snapshot.colorARGB : snapshot.colorARGB | 0xff00_0000)
-      alpha = isTransparent ? 1 : CGFloat(snapshot.colorARGB >> 24) / 255
+      // The label is shown at the colour's alpha, which fades emoji too.
+      color = UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
+      alpha = max(CGFloat(snapshot.colorARGB >> 24) / 255, NativeTextLabel.leastAlpha)
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt
@@ -2188,8 +2185,7 @@
       for command: NativeDrawCommand,
       font: UIFont,
       scale: CGFloat,
-      layoutDirection: UIUserInterfaceLayoutDirection,
-      keepingColorAlpha: Bool = false
+      layoutDirection: UIUserInterfaceLayoutDirection
     ) -> NSAttributedString {
       let paragraph = NSMutableParagraphStyle()
       paragraph.alignment = alignment(
@@ -2203,12 +2199,9 @@
       paragraph.lineBreakMode =
         command.textStyle.maxLines > 1
         ? .byWordWrapping : lineBreakMode(command.textStyle.overflow)
-      // The paint alpha replaces the colour's unless the context already carries it.
-      let color =
-        keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: color,
+        .foregroundColor: command.color,
         .paragraphStyle: paragraph,
         .kern: command.textStyle.letterSpacing * font.pointSize,
       ]
@@ -2219,7 +2212,7 @@
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
       if command.isStroke {
-        attributes[.strokeColor] = color
+        attributes[.strokeColor] = command.color
         attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
           strokeWidth: command.strokeWidth, pointSize: font.pointSize)
       }
