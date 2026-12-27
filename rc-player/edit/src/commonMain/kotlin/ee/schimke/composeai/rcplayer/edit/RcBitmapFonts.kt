@@ -1019,10 +1019,10 @@ private const val PAINT_COLOR_ID = 19
 private const val CLEAR_COLOR_FILTER = 21
 
 /** A paint `TYPEFACE` font type above this names a family by text id. */
-private const val MAX_GENERIC_FONT_TYPE = 10
+internal const val MAX_GENERIC_FONT_TYPE = 10
 
 /** The `TYPEFACE` style bit marking a `FontData` id rather than a family name. */
-private const val FONT_DATA_STYLE = 1024
+internal const val FONT_DATA_STYLE = 1024
 
 /** Operations around a draw that leave its paint unknowable without playing the document. */
 private val UNREADABLE_PAINT_OPCODES: Set<Int> =

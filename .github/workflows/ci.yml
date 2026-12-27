@@ -585,6 +585,8 @@ jobs:
             :rc-structured-data-sample:test \
             :rc-creation-bridge:jvmTest \
             :rc-creation-live-sample:jvmTest \
+            :rc-creation-extension-sample:jvmTest \
+            :rc-tools:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
@@ -653,7 +655,25 @@ jobs:
             :rc-creation-writer:linuxX64Test \
             :rc-creation-bridge:linuxX64Test \
             :rc-creation-live-sample:linuxX64Test \
+            :rc-creation-extension-sample:linuxX64Test \
+            :rc-tools:linuxX64Test \
+            :rc-tools:linkDebugExecutableLinuxX64 \
+            :rc-tools:installJvmDist \
             :rc-creation-foundation:compileKotlinLinuxX64
+
+      # Each runs a tool or a script as its README says to, and checks what comes out.
+      - name: Run the command line tools' demos
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sqlite3 img2pdf imagemagick jq
+          rc-tools/demos/run-all.sh
+
+      # The same scripts with rcsed and GNU sed, rcawk and gawk, and rcq and jq must print the same.
+      - name: Compare rcsed, rcawk and rcq with sed, awk and jq
+        run: |
+          command -v gawk >/dev/null || sudo apt-get install -y gawk
+          rc-tools/compare/run.sh
+          rc-tools/compare/jq.sh
 
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
@@ -675,6 +695,7 @@ jobs:
             rc-player/edit-stream:jvmTest,linuxX64Test \
             rc-creation/bridge:jvmTest,linuxX64Test \
             rc-creation/live-sample:jvmTest,linuxX64Test \
+            rc-tools:jvmTest,linuxX64Test \
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \

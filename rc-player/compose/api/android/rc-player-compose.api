@@ -284,13 +284,18 @@ public final class ee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope$De
 
 public abstract interface class ee/schimke/composeai/rcplayer/compose/RcExtensionSession {
 	public fun dispose ()V
-	public abstract fun draw (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope;)V
+	public fun draw (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope;)V
 	public fun endPass (I)V
+	public fun evaluate (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public fun perform (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcExtensionSession$DefaultImpls {
 	public static fun dispose (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;)V
+	public static fun draw (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope;)V
 	public static fun endPass (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;I)V
+	public static fun evaluate (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public static fun perform (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcFontAxis {
@@ -401,6 +406,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcLayoutAnimationsKt {
 public final class ee/schimke/composeai/rcplayer/compose/RcLiveDocument {
 	public static final field $stable I
 	public fun <init> ([B)V
+	public fun <init> ([BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)V
 	public final fun applyChangeset ([B)V
 	public final fun getBytes ()[B
 	public final fun getContentHash ()I

@@ -18,6 +18,7 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcChangeset {
 	public final fun deriveChecked (Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;ZLee/schimke/composeai/rcplayer/editstream/RcCapturedChanges;)[B
 	public static synthetic fun deriveChecked$default (Lee/schimke/composeai/rcplayer/editstream/RcChangeset;Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;ZLee/schimke/composeai/rcplayer/editstream/RcCapturedChanges;ILjava/lang/Object;)[B
 	public final fun describe ([B)Ljava/lang/String;
+	public final fun describe ([BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Ljava/lang/String;
 	public final fun isChangeset ([B)Z
 	public final fun remapOf ([B)Lee/schimke/composeai/rcplayer/editstream/RcIdRemap;
 	public final fun summarize ([B)Lee/schimke/composeai/rcplayer/editstream/RcChangesetSummary;
@@ -454,17 +455,23 @@ public abstract class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$U
 
 public final class ee/schimke/composeai/rcplayer/editstream/RcStreamOptions {
 	public fun <init> ()V
-	public fun <init> (IIIII)V
+	public synthetic fun <init> (IIIII)V
 	public synthetic fun <init> (IIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IIIIILee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)V
+	public synthetic fun <init> (IIIIILee/schimke/composeai/rcplayer/protocol/RcWireExtensions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component2 ()I
 	public final fun component3 ()I
 	public final fun component4 ()I
 	public final fun component5 ()I
-	public final fun copy (IIIII)Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;
+	public final fun component6 ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
+	public final synthetic fun copy (IIIII)Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;
+	public final fun copy (IIIIILee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;IIIIIILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;IIIIILee/schimke/composeai/rcplayer/protocol/RcWireExtensions;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcStreamOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChangesetCacheSize ()I
+	public final fun getExtensions ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
 	public final fun getHistoryBytes ()I
 	public final fun getKeyframeEvery ()I
 	public final fun getMaxInFlight ()I
@@ -474,9 +481,11 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcStreamOptions {
 }
 
 public final class ee/schimke/composeai/rcplayer/editstream/RcStreamReceiver {
-	public fun <init> ()V
+	public synthetic fun <init> ()V
 	public fun <init> (ILee/schimke/composeai/rcplayer/protocol/RcWireLimits;Z)V
 	public synthetic fun <init> (ILee/schimke/composeai/rcplayer/protocol/RcWireLimits;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;ILee/schimke/composeai/rcplayer/protocol/RcWireLimits;Z)V
+	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;ILee/schimke/composeai/rcplayer/protocol/RcWireLimits;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun ack (Lee/schimke/composeai/rcplayer/editstream/RcStreamReceiver$Update;)Lee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Ack;
 	public final fun forget ()Ljava/util/List;
 	public final fun getCurrent ()Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
@@ -544,7 +553,9 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcStreamRecording$As
 }
 
 public final class ee/schimke/composeai/rcplayer/editstream/RcStreamRecording$Companion {
+	public final fun read ([BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/editstream/RcStreamRecording;
 	public final fun read ([BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/editstream/RcStreamRecording;
+	public static synthetic fun read$default (Lee/schimke/composeai/rcplayer/editstream/RcStreamRecording$Companion;[BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcStreamRecording;
 	public static synthetic fun read$default (Lee/schimke/composeai/rcplayer/editstream/RcStreamRecording$Companion;[BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcStreamRecording;
 }
 
@@ -730,6 +741,7 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcWireIndex {
 	public final fun getBytes ()[B
 	public final fun getContentHash ()I
 	public final fun getContentHash64 ()J
+	public final fun getExtensions ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
 	public final fun getOperationCount ()I
 	public final fun idFieldCount (I)I
 	public final fun idFieldKind (II)I
@@ -745,7 +757,9 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcWireIndex {
 public final class ee/schimke/composeai/rcplayer/editstream/RcWireIndex$Companion {
 	public final fun contentHash ([BII)I
 	public final fun hash64 ([BII)J
+	public final fun of ([BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
 	public final fun of ([BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
+	public static synthetic fun of$default (Lee/schimke/composeai/rcplayer/editstream/RcWireIndex$Companion;[BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
 	public static synthetic fun of$default (Lee/schimke/composeai/rcplayer/editstream/RcWireIndex$Companion;[BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
 }
 
