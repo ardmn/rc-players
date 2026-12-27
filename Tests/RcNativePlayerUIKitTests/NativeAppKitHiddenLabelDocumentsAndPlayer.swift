@@ -628,7 +628,47 @@
 
   // MARK: - Player
 
-  /// One player view in a window that is never shown, resized by its frame.
+  /// One window for every case, as hundreds of them took the Mac's login session down.
+  @MainActor enum SharedTestWindow {
+    /// Gives the elements screen coordinates. Deferred and never shown, so WindowServer holds none.
+    static let window: NSWindow = {
+      let window = NSWindow(
+        contentRect: NSRect(
+          x: 0, y: 0, width: HiddenLabelSides.large, height: HiddenLabelSides.large),
+        styleMask: .borderless, backing: .buffered, defer: true)
+      window.isReleasedWhenClosed = false
+      return window
+    }()
+
+    static func clear() {
+      window.contentView = nil
+      CATransaction.flush()
+    }
+  }
+
+  /// Empties the shared window after each case; its suite has to run one case at a time.
+  struct ClearsSharedTestWindow: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func scopeProvider(for test: Test, testCase: Test.Case?) -> Self? {
+      testCase == nil ? nil : self
+    }
+
+    func provideScope(
+      for test: Test, testCase: Test.Case?,
+      performing function: @Sendable () async throws -> Void
+    ) async throws {
+      do {
+        try await function()
+      } catch {
+        await SharedTestWindow.clear()
+        throw error
+      }
+      await SharedTestWindow.clear()
+    }
+  }
+
+  /// One player view in the shared window, resized by its frame.
   @MainActor final class OpenPlayer {
     private final class EventLog {
       var events: [RemoteComposeNativePlayerEvent] = []
@@ -637,9 +677,7 @@
     private let testCase: HiddenItemCase
     private let log = EventLog()
     private let view: NSView
-    /// Gives the elements screen coordinates. Deferred and never shown, so WindowServer holds none
-    /// of the hundreds this suite makes.
-    private let window: NSWindow
+    private var window: NSWindow { SharedTestWindow.window }
 
     init(_ testCase: HiddenItemCase, laidOut: Bool = true, data: Data? = nil) throws {
       self.testCase = testCase
@@ -650,11 +688,9 @@
         data: data ?? HiddenItemDocument.data(testCase, openingSide: openingSide),
         onEvent: { log.events.append($0) })
       let frame = NSRect(x: 0, y: 0, width: testCase.largeSide, height: testCase.largeSide)
-      window = NSWindow(
-        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-      window.isReleasedWhenClosed = false
-      window.contentView = TopLeftContainer(frame: frame)
-      window.contentView?.addSubview(view)
+      let container = TopLeftContainer(frame: frame)
+      container.addSubview(view)
+      SharedTestWindow.window.contentView = container
       if laidOut { resize(openingSide) } else { changeSideWithoutLayout(openingSide) }
     }
 

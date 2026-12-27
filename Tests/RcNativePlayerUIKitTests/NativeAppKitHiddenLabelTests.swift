@@ -8,7 +8,8 @@
 
   /// After a layout VoiceOver reads only what is displayed: a child its container does not show is
   /// not in a button's label, is not an element of its own and its action is not run.
-  @MainActor @Suite struct NativeAppKitHiddenLabelTests {
+  @MainActor @Suite(.serialized, ClearsSharedTestWindow())
+  struct NativeAppKitHiddenLabelTests {
     @Test(arguments: HiddenItemCase.all)
     func onlyWhatIsDisplayedIsReadAndPressed(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
@@ -387,7 +388,10 @@
 
     @Test func anElementWhosePlayerIsGoneSaysAndDoesNothing() throws {
       let testCase = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
-      let button = try autoreleasepool { try OpenPlayer(testCase).button() }
+      let button = try autoreleasepool {
+        defer { SharedTestWindow.clear() }
+        return try OpenPlayer(testCase).button()
+      }
 
       #expect(!button.isAccessibilityElement())
       #expect(button.accessibilityLabel() == nil)
