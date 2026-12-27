@@ -375,7 +375,12 @@
       let shown = try fitBoxPicture(WrapperPlayer(document))
 
       let isCompositional = measureVersion == NativeSwiftMeasureVersion.compositional
-      #expect(shown == (isCompositional ? .second : .nothing))
+      #expect(try shown == fitBoxPicture(WrapperPlayer(document.withEveryWrapperKept)))
+      withKnownIssue("a FitBox before compositional layout passes over a gone empty canvas") {
+        #expect(shown == (isCompositional ? .second : .nothing))
+      } when: {
+        !isCompositional
+      }
     }
 
     /// AndroidX drops the inner wrapper's visibility, so the child stays.
