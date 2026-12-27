@@ -4,10 +4,12 @@ import ee.schimke.composeai.rcplayer.edit.RcProfiles
 import ee.schimke.composeai.rcplayer.edit.RcTargetProfile
 import ee.schimke.composeai.rcplayer.edit.apiLevel
 import ee.schimke.composeai.rcplayer.edit.bitmapUrls
+import ee.schimke.composeai.rcplayer.edit.fontFamilies
 import ee.schimke.composeai.rcplayer.edit.namedVariables
 import ee.schimke.composeai.rcplayer.edit.profiles
 import ee.schimke.composeai.rcplayer.edit.validateFor
 import ee.schimke.composeai.rcplayer.editstream.RcStreamRecording
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
@@ -35,7 +37,8 @@ internal val RCINFO =
       operation NAME COUNT LEVEL     the operations used, and the API level that brought each
       variable NAME TYPE VALUE       what a host can set, and the value until it does
       action NAME TYPE VALUE         what the host is told of a tap; an action may be only an id
-      image URL                      what the host has to load
+      image URL                      what the host has to load, or the path of a file
+      font FAMILY                    what the host has to have or load: google:Lobster
     """,
   ) { args ->
     val options = Options.parse("s", args)
@@ -73,8 +76,19 @@ private fun facts(listing: Listing): List<String> = buildList {
     add("variable ${variable.name} ${typeName(variable.type)} ${listing.shown(variable.id)}")
   }
   document.operations.mapNotNull { listing.action(it) }.distinct().forEach { add("action $it") }
-  document.bitmapUrls.distinct().forEach { add("image $it") }
+  document.bitmapUrls.forEach { add("image $it") }
+  document.fileImages.forEach { add("image $it") }
+  document.fontFamilies.forEach { add("font $it") }
 }
+
+/** The paths of the files that the document's images are in. */
+internal val RcDocument.fileImages: List<String>
+  get() =
+    operations
+      .filterIsInstance<RcBitmapData>()
+      .filter { it.encoding == RcBitmapData.ENCODING_FILE }
+      .map { it.data.decodeToString() }
+      .distinct()
 
 private fun Listing.name(operation: RcOperation): String = operation.json.op
 

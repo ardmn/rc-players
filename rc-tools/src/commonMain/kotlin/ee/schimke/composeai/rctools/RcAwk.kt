@@ -83,6 +83,7 @@ internal val RCAWK =
       // As awk's: a program that is all BEGIN reads nothing, but what its getline asks for.
       if (writes || program.rules.isNotEmpty() || program.end.isNotEmpty()) awk.rules()
       awk.end()
+      if (writes) awk.finish()
     } finally {
       awk.closeAll()
     }
@@ -222,6 +223,8 @@ private class Reading(private val from: Running) {
 /** Text a program writes to a file or a command, kept until it is worth writing. */
 private class Writing(val command: Boolean, var started: Boolean) {
   val text = StringBuilder()
+  /** The command, once it has something to read. */
+  var running: Fed? = null
 }
 
 internal class Awk(
@@ -355,8 +358,9 @@ internal class Awk(
 
   /** Goes on to the next document, if there is one. */
   private fun open(): Boolean {
-    finish()
+    // END still has the last operation of the last document, and may change it.
     val operand = operand() ?: return false
+    finish()
     opened = true
     val from = io.listing(operand)
     path = operand
@@ -372,8 +376,9 @@ internal class Awk(
     return true
   }
 
-  /** The document that the rules leave. END can still look at what it was. */
-  private fun finish() {
+  /** Gives away the document in hand as the program leaves it. */
+  fun finish() {
+    commit()
     val from = listing ?: return
     if (left) return
     left = true
@@ -414,11 +419,8 @@ internal class Awk(
         else -> misplaced(end, "outside a loop or a function")
       }
     }
-    // After an exit, the one being read is still written, and so is one never reached.
-    if (writes) {
-      if (listing == null) open()
-      finish()
-    }
+    // After an exit in BEGIN there is still a document to write.
+    if (writes && listing == null) open()
   }
 
   /** Goes on to the next operation, if there is one. */
@@ -451,7 +453,8 @@ internal class Awk(
     if (!changed || !writes || line == 0) return
     broken?.let { throw it }
     val json = current ?: return
-    if (line == 1) header = json else kept[line - 1] = operationOf(json)
+    // One that was dropped stays so, though END has it.
+    if (line == 1) header = json else if (kept[line - 1] != null) kept[line - 1] = operationOf(json)
     changed = false
   }
 
@@ -725,10 +728,12 @@ internal class Awk(
         json !is JsonPrimitive -> Text(json.toString())
         json.isString ->
           if (name in byteFields[current?.op].orEmpty()) {
-            Text(
+            val shown =
               describe(JsonObject(mapOf("op" to current!!.getValue("op"), name to json)))
-                .substringAfter('='),
-            )
+                .substringAfter('=')
+            // The address of an image is text like any other, and needs no quotes here.
+            if (shown.startsWith('"')) Text(Json.parseToJsonElement(shown).string(), typed = true)
+            else Text(shown)
           } else Text(json.content, typed = true)
         json.content == "true" -> Number(1.0)
         json.content == "false" || json.content == "null" -> Number(0.0)
@@ -793,7 +798,10 @@ internal class Awk(
     val old = json.getValue(name)
     val new =
       if (name in byteFields[json.op].orEmpty())
-        fieldsIn("${json.op} $name=${text(value)}", json).getValue(name)
+        text(value).let { bytes ->
+          val shown = if (ADDRESS.matches(bytes)) quoted(bytes) else bytes
+          fieldsIn("${json.op} $name=$shown", json).getValue(name)
+        }
       else written(old, value)
     if (new == old) return
     current = JsonObject(json + (name to new))
@@ -972,14 +980,21 @@ internal class Awk(
         if (to.isEmpty()) fail("print to a file with no name")
         val writing = writing.getOrPut(to) { Writing(command, started = statement.how == ">>") }
         writing.text.append(text)
-        if (!command && writing.text.length > BUFFER) write(to, writing)
+        if (writing.text.length > BUFFER) write(to, writing)
       }
     }
   }
 
   private fun write(path: String, writing: Writing) {
     val bytes = writing.text.toString().encodeToByteArray()
-    if (writing.started) io.appendFile(path, bytes) else io.writeFile(path, bytes)
+    if (writing.command) {
+      if (writing.running == null) {
+        flush()
+        // Standard output is the document's when that is written.
+        writing.running = io.feed(if (writes) "{ $path\n} >&2" else path)
+      }
+      writing.running?.write(bytes)
+    } else if (writing.started) io.appendFile(path, bytes) else io.writeFile(path, bytes)
     writing.started = true
     writing.text.clear()
   }
@@ -987,14 +1002,9 @@ internal class Awk(
   private fun close(name: String): Int {
     val read = reading.remove(name)?.close()
     val written = writing.remove(name) ?: return read ?: -1
-    if (!written.command) {
-      write(name, written)
-      return 0
-    }
     flush()
-    val (output, status) = io.shell(name, written.text.toString().encodeToByteArray())
-    out(output.decodeToString())
-    return status
+    write(name, written)
+    return written.running?.stop() ?: 0
   }
 
   fun closeAll() {
@@ -1005,7 +1015,7 @@ internal class Awk(
   /** What other programs may look at is written before they do. */
   private fun settle() {
     flush()
-    for ((path, each) in writing) if (!each.command) write(path, each)
+    for ((path, each) in writing) if (each.text.isNotEmpty() || !each.command) write(path, each)
   }
 
   private fun getline(e: Expr.Getline): AwkValue {

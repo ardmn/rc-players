@@ -4,9 +4,58 @@ import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private fun texts(document: ByteArray): List<String> =
   ok("rcawk", "text { print text }", input = document).lines
+
+/** The lines `rccat -q` prints of it, without their indents. */
+private fun shown(document: ByteArray): List<String> =
+  ok("rccat", "-q", input = document).lines.map { it.trim() }
+
+/** What `rcinfo` says it takes from elsewhere. */
+private fun elsewhere(document: ByteArray): List<String> =
+  ok("rcinfo", input = document).lines.filter { it.matches(Regex("(image|font) .*")) }
+
+private const val DRAW_RECT = """{"op":"DrawRect","first":0,"second":0,"third":"@42","fourth":10}"""
+
+private const val DRAW_CONTENT = """{"op":"DrawContent"}"""
+
+/** A box, 40 wide, with [drawing] around its content, by the width of the box. */
+private fun painted(vararg drawing: String = arrayOf(DRAW_RECT, DRAW_CONTENT)): ByteArray =
+  document(
+    """{"op":"RootLayout","componentId":-2}""",
+    """{"op":"BoxLayout","componentId":-3,"animationId":-1,"horizontalPositioning":2,"verticalPositioning":2}""",
+    """{"op":"WidthModifier","type":0,"value":40}""",
+    """{"op":"PaddingModifier","left":1,"top":2,"right":3,"bottom":4}""",
+    """{"op":"ModifierDrawContent"}""",
+    """{"op":"LayoutContent","componentId":-4}""",
+    """{"op":"ComponentValue","type":0,"componentId":-4,"valueId":42}""",
+    """{"op":"CanvasOperations"}""",
+    *drawing,
+    """{"op":"ContainerEnd"}""",
+    """{"op":"ContainerEnd"}""",
+    """{"op":"ContainerEnd"}""",
+    """{"op":"ContainerEnd"}""",
+  )
+
+/** A box whose background is the color 43, which [operations] define. */
+private fun painting(vararg operations: String): ByteArray =
+  document(
+    *operations,
+    """{"op":"RootLayout","componentId":-2}""",
+    """{"op":"BoxLayout","componentId":-3,"animationId":-1,"horizontalPositioning":2,"verticalPositioning":2}""",
+    """{"op":"BackgroundModifier","flags":2,"colorId":43,"reserved1":0,"reserved2":0,"red":0,"green":0,"blue":0,"alpha":0,"shapeType":0}""",
+    """{"op":"ContainerEnd"}""",
+    """{"op":"ContainerEnd"}""",
+  )
+
+private data class FirstColor(
+  val name: String,
+  val document: ByteArray,
+  val theme: String,
+  val shown: String,
+)
 
 val EditToolsTest by testSuite {
   testSuite("rcsed") {
@@ -245,6 +294,38 @@ val EditToolsTest by testSuite {
       assertEquals(listOf("Hi", "World, hello"), texts(edited.bytes))
     }
 
+    // The last operation is END's too, unless it was dropped; CARD's last text is in line 8.
+    val ends =
+      listOf(
+        "NR == 8 { exit } END { text = \"last\" }" to listOf("Hello", "last"),
+        "NR == 8 { exit } END { \$0 = \"TextData id=44 text=\\\"last\\\"\" }" to
+          listOf("Hello", "last"),
+        "NR == 8 { drop } END { print op }" to listOf("Hello"),
+        "BEGIN { exit } END { x = 1 }" to listOf("Hello", "World, hello"),
+      )
+    for ((program, expected) in ends) {
+      test("-i $program") {
+        val io = FakeIo("card.rc" to CARD)
+        assertEquals(0, run("rcawk", listOf("-i", program, "card.rc"), io), io.errors.value)
+        assertEquals(expected, texts(io.files.getValue("card.rc")))
+      }
+    }
+
+    test("an operation that was dropped stays so when END sets it") {
+      val program = "op == \"BoxLayout\" { drop } END { componentId = 5 }"
+      val rest = ok("rcawk", "-w", program, input = CARD)
+      assertEquals(6, ok("rccat", input = rest.bytes).lines.size)
+    }
+
+    test("fflush gives a command what was printed to it so far") {
+      val io = FakeIo("card.rc" to CARD)
+      io.shells += listOf("")
+      val program =
+        "BEGIN { print \"a\" | \"c\"; print \"b\" | \"c\"; fflush(\"c\"); print \"d\" | \"c\" }"
+      assertEquals(0, run("rcawk", listOf(program, "card.rc"), io), io.errors.value)
+      assertEquals(listOf("a\nb\n", "d\n"), io.fed)
+    }
+
     test("a command reads what is printed to it, and prints what getline reads") {
       val io = FakeIo("card.rc" to CARD)
       io.shells += listOf("today\n", "")
@@ -272,6 +353,132 @@ val EditToolsTest by testSuite {
 
     test("-v sets a variable first") {
       assertEquals("7", ok("rcawk", "-v", "n=3", "BEGIN { print n + 4 }", input = CARD).text)
+    }
+  }
+
+  testSuite("rcedit") {
+    test("-e puts in what the document takes from elsewhere, as rcinfo names it") {
+      val outside =
+        document(
+          """{"op":"BitmapData","imageId":42,"width":4,"height":4,"type":1,"encoding":1,"data":"aHR0cDovL2EvYi5wbmc="}""",
+          """{"op":"TextData","id":43,"text":"google:Lobster"}""",
+          """{"op":"TextData","id":44,"text":"Hello"}""",
+          """{"op":"CoreText","textId":44,"properties":[{"kind":"IntValue","id":8,"value":43}]}""",
+        )
+      assertEquals(listOf("image http://a/b.png", "font google:Lobster"), elsewhere(outside))
+
+      val program = """data == "http://a/b.png" { encoding = 2; data = "file:///b.png" }"""
+      val moved = ok("rcawk", "-w", program, input = outside).bytes
+      assertEquals("image file:///b.png", elsewhere(moved).first())
+
+      val io = FakeIo("a.rc" to outside, "b.png" to byteArrayOf(1), "l.ttf" to byteArrayOf(2))
+      val names = listOf("-e", "http://a/b.png=b.png", "-e", "google:Lobster=l.ttf")
+      assertEquals(0, run("rcedit", names + listOf("-i", "embed", "a.rc"), io), io.errors.value)
+      assertEquals(emptyList(), elsewhere(io.files.getValue("a.rc")))
+      assertEquals(2, run("rcedit", listOf("-e", "Inter=l.ttf", "embed", "a.rc"), io))
+
+      val local = FakeIo("a.rc" to moved, "b.png" to byteArrayOf(1))
+      val file = listOf("-e", "file:///b.png=b.png", "-i", "embed", "a.rc")
+      assertEquals(0, run("rcedit", file, local), local.errors.value)
+      assertEquals(listOf("font google:Lobster"), elsewhere(local.files.getValue("a.rc")))
+    }
+
+    test("a background is drawn by a canvas behind its component, in a box of its size") {
+      val lines = shown(ok("rcedit", "backgrounds", input = painted()).bytes)
+      val canvas = lines.indexOfFirst { it.startsWith("CanvasLayout") }
+      val component = lines.indexOfFirst { it.startsWith("BoxLayout componentId=-3") }
+      val box = lines.indexOfFirst { it.startsWith("BoxLayout") }
+      assertEquals(true, box < canvas && canvas < component, lines.joinToString("\n"))
+      val boxId = lines[box].substringAfter("componentId=").substringBefore(' ')
+      assertEquals("WidthModifier type=0 value=40", lines[box + 1])
+      assertContains(lines, "ComponentValue type=0 componentId=$boxId valueId=42")
+      assertEquals(true, lines.indexOfFirst { it.startsWith("PaddingModifier") } > component)
+      assertEquals(false, lines.any { "DrawContent" in it })
+    }
+
+    val save = """{"op":"MatrixSave"}"""
+    val clip = """{"op":"ClipRect","first":0,"second":0,"third":9,"fourth":9}"""
+    val restore = """{"op":"MatrixRestore"}"""
+    for ((how, drawing) in
+      listOf(
+        "a clip" to arrayOf(save, clip, DRAW_CONTENT, restore),
+        "a clip that nothing ends" to arrayOf(clip, DRAW_CONTENT),
+      )) {
+      test("content that is drawn in $how stays there, and is no widget's") {
+        val around = painted(*drawing)
+        assertContentEquals(around, ok("rcedit", "backgrounds", input = around).bytes)
+        val ran = tool("rcedit", "appwidget36", input = around)
+        assertEquals(1, ran.status)
+        assertContains(ran.error, "recursive-draw-content")
+      }
+    }
+
+    test("a clip that ends before the content is no matter") {
+      val around = painted(save, clip, DRAW_RECT, restore, DRAW_CONTENT, DRAW_RECT)
+      val lines = shown(ok("rcedit", "backgrounds", input = around).bytes)
+      assertEquals(false, "DrawContent" in lines)
+      assertEquals(2, lines.count { it.startsWith("CanvasLayout") })
+    }
+
+    val theme =
+      """{"op":"ColorTheme","outId":43,"colorGroupId":0,"lightModeIndex":0,"darkModeIndex":0,"lightModeFallback":-65536,"darkModeFallback":-16711936}"""
+    val touch =
+      """{"op":"TouchExpression","id":45,"defaultValue":1,"min":0,"max":1,"velocityId":0,"touchEffects":0,"expression":["@13"],"stopMode":0,"stopSpec":[],"easingSpec":[]}"""
+    // From red to green by the value 45, whose id is in the bits of a float.
+    val between =
+      """{"op":"ColorExpression","outId":43,"modeAndAlpha":0,"first":-65536,"second":-16711936,"third":-8388563}"""
+    for ((name, colored, option, color) in
+      listOf(
+        FirstColor("the theme's, light", painting(theme), "light", "red=1 green=0"),
+        FirstColor("the theme's, dark", painting(theme), "dark", "red=0 green=1"),
+        FirstColor("what a touch changes", painting(touch, between), "light", "red=0 green=1"),
+      )) {
+      test("the first color of $name is written in the background") {
+        val lines = shown(tool("rcedit", "-t", option, "colors", input = colored).bytes)
+        val background = lines.single { it.startsWith("BackgroundModifier") }
+        assertContains(background, "$color blue=0 alpha=1")
+      }
+    }
+
+    test("a widget's sizes come after the layout, and its values before it") {
+      val ran = tool("rcedit", "appwidget36", input = painted())
+      assertEquals(0, ran.status, ran.error)
+      assertEquals("ComponentValue", shown(ran.bytes).last().substringBefore(' '))
+      val card = shown(tool("rcedit", "appwidget36", input = CARD).bytes)
+      assertEquals(
+        true,
+        card.indexOfFirst { "World" in it } < card.indexOf("RootLayout componentId=-2"),
+      )
+      assertEquals(false, card.any { "NamedVariable" in it })
+    }
+
+    test("the square root of a size is kept above zero, once") {
+      val root =
+        document(
+          """{"op":"FloatExpression","id":42,"expression":["@5",":sqrt"],"animation":null}""",
+        )
+      val once = ok("rcedit", "roots", input = root).bytes
+      assertContains(shown(once)[1], """["@5",0,":max",":sqrt"]""")
+      assertContentEquals(once, ok("rcedit", "roots", input = once).bytes)
+    }
+
+    test("strip drops what is only for whoever debugs it") {
+      val noted = document("""{"op":"Remark","text":"made by hand"}""")
+      assertEquals(1, shown(ok("rcedit", "strip", input = noted).bytes).size)
+    }
+
+    test("-i edits each file, and more than one needs it") {
+      val io = FakeIo("a.rc" to CARD, "b.rc" to CARD)
+      assertEquals(2, run("rcedit", listOf("optimize", "a.rc", "b.rc"), io))
+      assertEquals(0, run("rcedit", listOf("-i", "optimize", "a.rc", "b.rc"), io), io.errors.value)
+      assertTrue(io.files.getValue("b.rc").size < CARD.size)
+      assertContentEquals(io.files.getValue("a.rc"), io.files.getValue("b.rc"))
+    }
+
+    test("an edit or a theme that is not there is a mistake") {
+      assertEquals(2, tool("rcedit", "everything", input = CARD).status)
+      assertEquals(2, tool("rcedit", "-t", "sepia", "appwidget36", input = CARD).status)
+      assertEquals(2, tool("rcedit", "wear,appwidget36", input = CARD).status)
     }
   }
 }

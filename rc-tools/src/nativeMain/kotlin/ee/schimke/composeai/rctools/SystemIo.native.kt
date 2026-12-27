@@ -14,10 +14,11 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import platform.posix.EINTR
 import platform.posix.FILE
+import platform.posix.SIGPIPE
+import platform.posix.SIG_IGN
 import platform.posix.STDERR_FILENO
 import platform.posix.STDIN_FILENO
 import platform.posix.STDOUT_FILENO
-import platform.posix.close
 import platform.posix.errno
 import platform.posix.fclose
 import platform.posix.fileno
@@ -25,13 +26,12 @@ import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fwrite
 import platform.posix.isatty
-import platform.posix.mkstemp
 import platform.posix.pclose
 import platform.posix.popen
 import platform.posix.rename
+import platform.posix.signal
 import platform.posix.snprintf
 import platform.posix.strerror
-import platform.posix.unlink
 
 internal actual object SystemIo : Io {
   private val buffer = ByteArray(1 shl 16)
@@ -117,19 +117,28 @@ internal actual object SystemIo : Io {
 
   private fun problem(): String = strerror(errno)?.toKString() ?: "error $errno"
 
-  override fun shell(command: String, input: ByteArray?): Pair<ByteArray, Int> {
-    if (input == null) return run(command)
-    // popen goes one way only, so what the command reads waits in a file.
-    val template = "/tmp/rctools.XXXXXX".encodeToByteArray() + 0
-    val descriptor = template.usePinned { mkstemp(it.addressOf(0)) }
-    if (descriptor < 0) fail("a temporary file: ${problem()}")
-    val path = template.toKString()
-    try {
-      write(descriptor, input)
-      close(descriptor)
-      return run("{ $command\n} < $path")
-    } finally {
-      unlink(path)
+  override fun shell(command: String): Pair<ByteArray, Int> = run(command)
+
+  override fun feed(command: String): Fed {
+    val pipe = popen(command, "w") ?: fail("cannot run $command")
+    return object : Fed {
+      override fun write(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        // A command that reads no more is no reason for this process to end. What it starts would
+        // inherit this, so it is only for the moment.
+        val before = signal(SIGPIPE, SIG_IGN)
+        bytes.usePinned {
+          var at = 0
+          while (at < bytes.size) {
+            val left = (bytes.size - at).convert<platform.posix.size_t>()
+            val count = platform.posix.write(fileno(pipe), it.addressOf(at), left)
+            if (count > 0) at += count.toInt() else if (errno != EINTR) break
+          }
+        }
+        signal(SIGPIPE, before)
+      }
+
+      override fun stop() = exitStatus(pclose(pipe))
     }
   }
 

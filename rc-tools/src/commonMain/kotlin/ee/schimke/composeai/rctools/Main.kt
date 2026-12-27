@@ -19,6 +19,7 @@ internal val TOOLS: List<Tool> =
     RCLINT,
     RCSED,
     RCAWK,
+    RCEDIT,
     RCDIFF,
     RCPATCH,
     RC2KT,

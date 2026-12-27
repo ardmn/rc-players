@@ -5,6 +5,7 @@ import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import java.io.File
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** The catalog's 700 documents, which hold nearly every operation there is. */
@@ -39,4 +40,37 @@ val CorpusTest by testSuite {
   everyDocument("rcinfo has something to say") {
     assertTrue(ok("rcinfo", input = it).lines.size > 10)
   }
+
+  everyDocument("what rcedit's optimize leaves is a document the player takes, and no larger") {
+    val smaller = ok("rcedit", "optimize", input = it).bytes
+    ok("rclint", input = smaller)
+    assertTrue(smaller.size <= it.size)
+  }
+
+  // Not all of them can be made safe, so what is reported has to be the reason.
+  for (place in listOf("appwidget36", "appwidget37", "wear")) {
+    everyDocument("what rcedit makes for $place passes its check, or says why not") {
+      val made = tool("rcedit", place, input = it)
+      val check = tool("rclint", "-p", place, input = made.bytes)
+      if (made.status == 0) {
+        assertEquals("", check.text)
+        // Made safe again it still is, and has not grown.
+        val again = tool("rcedit", place, input = made.bytes)
+        assertEquals(0, again.status, again.error)
+        assertTrue(again.bytes.size <= made.bytes.size)
+      } else {
+        assertEquals(1, made.status)
+        assertTrue(made.error.lines().any { line -> PROBLEM.containsMatchIn(line) }, made.error)
+      }
+    }
+
+    test("rcedit makes most of the catalog safe for $place") {
+      val sample = CORPUS.filterIndexed { i, _ -> i % 10 == 0 }
+      val safe = sample.count { tool("rcedit", place, input = it.readBytes()).status == 0 }
+      assertTrue(safe > sample.size * 8 / 10, "$safe safe of ${sample.size}")
+    }
+  }
 }
+
+/** A line of a report: the operation, the kind of problem, and what it is. */
+private val PROBLEM = Regex("""^-:\d+: [a-z-]+: """)

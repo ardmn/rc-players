@@ -7,7 +7,6 @@ import java.math.MathContext
 import java.math.RoundingMode
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 internal actual object SystemIo : Io {
@@ -73,15 +72,33 @@ internal actual object SystemIo : Io {
     }
   }
 
-  override fun shell(command: String, input: ByteArray?): Pair<ByteArray, Int> {
+  override fun feed(command: String): Fed {
+    val process =
+      ProcessBuilder("sh", "-c", command)
+        .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+        .redirectError(ProcessBuilder.Redirect.INHERIT)
+        .start()
+    return object : Fed {
+      override fun write(bytes: ByteArray) {
+        // A command that does not read all of it closes its end first.
+        runCatching {
+          process.outputStream.write(bytes)
+          process.outputStream.flush()
+        }
+      }
+
+      override fun stop(): Int {
+        runCatching { process.outputStream.close() }
+        return process.waitFor()
+      }
+    }
+  }
+
+  override fun shell(command: String): Pair<ByteArray, Int> {
     val process =
       ProcessBuilder("sh", "-c", command).redirectError(ProcessBuilder.Redirect.INHERIT).start()
-    val writer = thread {
-      // A command that does not read all of it closes its end first.
-      runCatching { process.outputStream.use { if (input != null) it.write(input) } }
-    }
+    process.outputStream.close()
     val output = process.inputStream.readBytes()
-    writer.join()
     return output to process.waitFor()
   }
 

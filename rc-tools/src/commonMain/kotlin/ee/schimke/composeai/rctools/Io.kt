@@ -30,8 +30,11 @@ internal interface Io {
   /** Starts [command] with the shell, to read what it prints as it does. */
   fun start(command: String): Running
 
-  /** Runs [command] with the shell, on [input] if any: what it printed, and its status. */
-  fun shell(command: String, input: ByteArray? = null): Pair<ByteArray, Int>
+  /** Starts [command] with the shell, to write what it reads; it prints where this process does. */
+  fun feed(command: String): Fed
+
+  /** Runs [command] with the shell: what it printed, and its status. */
+  fun shell(command: String): Pair<ByteArray, Int>
 
   /** The environment's variables, which takes a moment to list. */
   val environment: Map<String, String>
@@ -46,6 +49,15 @@ internal interface Running {
   fun read(): ByteArray?
 
   /** Reads no more, which ends a command that still prints, and waits for its exit status. */
+  fun stop(): Int
+}
+
+/** A command that runs, and reads what it is given. */
+internal interface Fed {
+  /** Gives it [bytes], now. One that has stopped reading, as `head` does, misses them. */
+  fun write(bytes: ByteArray)
+
+  /** Ends its input, and waits for its exit status. */
   fun stop(): Int
 }
 

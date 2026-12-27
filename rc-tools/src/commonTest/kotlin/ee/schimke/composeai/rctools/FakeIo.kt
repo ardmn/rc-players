@@ -56,8 +56,27 @@ internal class FakeIo(
     }
   }
 
-  override fun shell(command: String, input: ByteArray?): Pair<ByteArray, Int> {
-    input?.let { shellInputs += it.decodeToString() }
+  /** Prints when its input ends. */
+  override fun feed(command: String) =
+    object : Fed {
+      private val given = StringBuilder()
+
+      override fun write(bytes: ByteArray) {
+        given.append(bytes.decodeToString())
+        fed += bytes.decodeToString()
+      }
+
+      override fun stop(): Int {
+        shellInputs += given.toString()
+        this@FakeIo.write(shells.removeFirst().encodeToByteArray())
+        return 0
+      }
+    }
+
+  /** What commands were given to read, a part at a time. */
+  val fed = ArrayList<String>()
+
+  override fun shell(command: String): Pair<ByteArray, Int> {
     return shells.removeFirst().encodeToByteArray() to 0
   }
 
