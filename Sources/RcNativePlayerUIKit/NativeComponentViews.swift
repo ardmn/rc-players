@@ -410,7 +410,7 @@
     let kind: Int
     let values: [CGFloat]
     let color: UIColor
-    let alpha: CGFloat
+    var alpha: CGFloat
     let strokeWidth: CGFloat
     let isStroke: Bool
     let strokeCap: NativeSwiftStrokeCap
@@ -492,9 +492,12 @@
     init(text snapshot: NativeSwiftTextSnapshot) {
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
-      color = UIColor(remoteComposeARGB: snapshot.colorARGB)
-      // The label draws `color` at this alpha, so it is the colour's own.
-      alpha = CGFloat(snapshot.colorARGB >> 24) / 255
+      // The label is shown at the colour's alpha, which fades emoji too. A transparent text keeps
+      // an opaque label, because VoiceOver leaves out a view whose own alpha is 0.
+      let isTransparent = snapshot.colorARGB >> 24 == 0
+      color =
+        isTransparent ? .clear : UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
+      alpha = isTransparent ? 1 : CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt

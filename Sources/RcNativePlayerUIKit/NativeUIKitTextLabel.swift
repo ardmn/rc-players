@@ -52,7 +52,8 @@
       self.fontNames = fontNames
       super.init(frame: .zero)
       text = command.text
-      textColor = command.color.withAlphaComponent(command.alpha)
+      textColor = command.color
+      alpha = command.alpha
       backgroundColor = .clear
       configureParagraph(layoutDirection: .leftToRight)
       adjustsFontForContentSizeCategory = true
@@ -67,14 +68,22 @@
 
     func update(command: NativeDrawCommand, fontNames: [Int: String]) {
       let fontID = command.textStyle.fontFamilyID
-      if self.command == command, self.fontNames[fontID] == fontNames[fontID] {
+      let keepsFont = self.fontNames[fontID] == fontNames[fontID]
+      if keepsFont, self.command == command {
+        self.fontNames = fontNames
+        return
+      }
+      alpha = command.alpha
+      self.command.alpha = command.alpha
+      // Only the alpha changed: the text stays laid out and drawn as it is.
+      if keepsFont, self.command == command {
         self.fontNames = fontNames
         return
       }
       self.command = command
       self.fontNames = fontNames
       text = command.text
-      textColor = command.color.withAlphaComponent(command.alpha)
+      textColor = command.color
       invalidateTextLayout()
       configureParagraph(layoutDirection: layoutDirection)
       configureFont()
@@ -149,7 +158,7 @@
         fontCompatibility: fontCompatibility)
       attributedText = NativeTextAttributes.string(
         for: command, font: font, scale: documentScale,
-        layoutDirection: interfaceDirection)
+        layoutDirection: interfaceDirection, keepingColorAlpha: true)
       configuredTextScales = (document: documentScale, fontSize: fontSizeScale)
       configuredInterfaceDirection = interfaceDirection
       discardMeasurements()
