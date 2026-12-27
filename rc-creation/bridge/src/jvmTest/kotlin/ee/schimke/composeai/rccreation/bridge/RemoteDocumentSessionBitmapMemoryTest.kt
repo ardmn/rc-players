@@ -79,6 +79,17 @@ val RemoteDocumentSessionBitmapMemoryTest by
       assertTrue(moreInLater < PICTURE_BYTES, "$moreInLater more bytes in a later render")
     }
 
+    test("a picture beside a changed text is copied no more often than it is rendered") {
+      fun laterRender(copies: Boolean) =
+        allocatedForPicture(SharedPicture.Bitmap, copies, parts = 1).laterRender
+      laterRender(copies = true)
+
+      val more = laterRender(copies = true) - laterRender(copies = false)
+
+      // One more copy would be a whole picture.
+      assertTrue(more < PICTURE_BYTES / 2, "$more more bytes")
+    }
+
     test("a session does not keep a document it has written") {
       ManualRecomposer().use { composer ->
         val session =
