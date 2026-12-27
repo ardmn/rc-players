@@ -17,9 +17,6 @@
   /// before it measures, at the same points in layout where measuring used to configure the label
   /// itself.
   final class NativeTextLabel: UILabel {
-    /// Too little to see. VoiceOver leaves out a view whose alpha is 0.
-    static let leastAlpha: CGFloat = 1 / 1024
-
     private var command: NativeDrawCommand
     private var fontNames: [Int: String]
     private var documentScale: CGFloat = 1
@@ -56,7 +53,6 @@
       super.init(frame: .zero)
       text = command.text
       textColor = command.color
-      alpha = command.alpha
       backgroundColor = .clear
       configureParagraph(layoutDirection: .leftToRight)
       adjustsFontForContentSizeCategory = true
@@ -71,19 +67,14 @@
 
     func update(command: NativeDrawCommand, fontNames: [Int: String]) {
       let fontID = command.textStyle.fontFamilyID
-      let keepsFont = self.fontNames[fontID] == fontNames[fontID]
-      if keepsFont, self.command == command {
+      if self.command.alpha != command.alpha {
+        // Another alpha alone draws the text again and leaves it laid out.
+        self.command.alpha = command.alpha
+        setNeedsDisplay()
+      }
+      if self.command == command, self.fontNames[fontID] == fontNames[fontID] {
         self.fontNames = fontNames
         return
-      }
-      if self.command.alpha != command.alpha {
-        alpha = command.alpha
-        self.command.alpha = command.alpha
-        // Only the alpha changed: the text stays laid out and drawn as it is.
-        if keepsFont, self.command == command {
-          self.fontNames = fontNames
-          return
-        }
       }
       self.command = command
       self.fontNames = fontNames
@@ -93,6 +84,14 @@
       configureParagraph(layoutDirection: layoutDirection)
       configureFont()
       setNeedsLayout()
+    }
+
+    /// Each glyph at the alpha of the text's colour, as AndroidX's paint draws it.
+    override func drawText(in rect: CGRect) {
+      if command.alpha < 1 {
+        UIGraphicsGetCurrentContext()?.setAlpha(command.alpha)
+      }
+      super.drawText(in: rect)
     }
 
     /// Builds the label's font and attributed string at `documentScale`, with a dp-typed font

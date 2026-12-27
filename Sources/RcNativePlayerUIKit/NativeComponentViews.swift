@@ -492,9 +492,9 @@
     init(text snapshot: NativeSwiftTextSnapshot) {
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
-      // The label is shown at the colour's alpha, which fades emoji too.
+      // UIKit does not fade emoji by the colour of the text, so the label draws at this alpha.
       color = UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
-      alpha = max(CGFloat(snapshot.colorARGB >> 24) / 255, NativeTextLabel.leastAlpha)
+      alpha = CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt
