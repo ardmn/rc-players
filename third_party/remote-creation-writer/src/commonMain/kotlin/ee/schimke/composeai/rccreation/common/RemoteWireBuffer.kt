@@ -1,5 +1,19 @@
 package ee.schimke.composeai.rccreation.common
 
+/** The longest array every JVM can make. */
+internal const val LONGEST_ARRAY: Int = Int.MAX_VALUE - 8
+
+/**
+ * The length of the array that replaces one of [current] bytes: twice that, or [required] bytes and
+ * [spare] more if they are more. Where that is too long for an array, only what is [required].
+ */
+internal fun grownCapacity(current: Int, required: Long, spare: Int): Int {
+  require(required <= LONGEST_ARRAY) { "A document section of $required bytes" }
+
+  val preferred = maxOf(current * 2L, required + spare)
+  return (if (preferred <= LONGEST_ARRAY) preferred else required).toInt()
+}
+
 /** Growable, write-only Remote Compose protocol buffer. */
 public class RemoteWireBuffer(initialCapacity: Int = 256) {
   private var bytes = ByteArray(initialCapacity)
@@ -20,8 +34,7 @@ public class RemoteWireBuffer(initialCapacity: Int = 256) {
 
     val required = size.toLong() + byteCount
     if (required <= bytes.size) return
-    val capacity = maxOf(bytes.size * 2L, required + byteCount / 8)
-    bytes = bytes.copyOf(capacity.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    bytes = bytes.copyOf(grownCapacity(bytes.size, required, spare = byteCount / 8))
   }
 
   public fun writeByte(value: Int) {
