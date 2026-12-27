@@ -9,7 +9,22 @@ They are one native program with no JVM to start: `rccat` on a document takes a 
 Four are programs for a JVM and take a second or so to start: `rcrender`, since it draws with the
 Compose player, and `json2rc`, `rc2json` and `rcq`, since they are AndroidX's own code.
 It is a sample of what `rc-player-edit` and `rc-player-edit-stream` can do in Kotlin/Native, and is
-not published.
+not published to Maven.
+
+## Installing
+
+From the release after 4.22.0, each [release](https://github.com/yschimke/rc-players/releases) has
+the tools as `rc-tools-linux-x64.zip`, `rc-tools-linux-arm64.zip` and `rc-tools-macos-arm64.zip`.
+Unpack one anywhere and put its `bin` on the `PATH`. The four JVM programs need Java 17 or later;
+the others need nothing.
+
+```sh
+curl -fLO https://github.com/yschimke/rc-players/releases/latest/download/rc-tools-linux-x64.zip
+unzip -q rc-tools-linux-x64.zip -d ~/.local/share
+export PATH="$HOME/.local/share/rc-tools-linux-x64/bin:$PATH"
+```
+
+Or from this repository, on Linux x64 or a Mac with Apple silicon:
 
 ```sh
 rc-tools/install.sh              # builds it, and links each tool's name into ~/.local/bin
@@ -128,7 +143,14 @@ rcinfo *.rc | awk '/^[^ ]*: / { file = $1 } $1 == "needs" && $2 > 6 { print file
 - They show a document as the player's decoder does, which already took a skip that applies: a
   document with a `SKIP` at its top level is written without it. An OEM's own operations are
   refused, not guessed at.
-- macOS and Linux arm64 build from the same source. CI runs Linux x64 only.
+- macOS and Linux arm64 build from the same source. CI runs the tests and demos on Linux x64 only;
+  the packed tools are tried on all three before a release has them.
+
+## Packing them
+
+[`scripts/package-rc-tools.sh`](../scripts/package-rc-tools.sh) makes a release's zip, and
+[`scripts/check-rc-tools.sh`](../scripts/check-rc-tools.sh) unpacks one and tries it.
+[`rc-tools-package.yml`](../.github/workflows/rc-tools-package.yml) does both for each platform.
 
 ## Adding an operation or a tool
 

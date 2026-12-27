@@ -346,6 +346,20 @@ kotlin {
   }
 }
 
+// The JVM programs draw with Skia, which is native, and `:rc-player-desktop` brings this machine's.
+// To
+// pack them for another, `-Prc.tools.platform=linux-arm64` takes that one's instead.
+providers.gradleProperty("rc.tools.platform").orNull?.let { platform ->
+  val desktop = "org.jetbrains.compose.desktop:desktop-jvm"
+  configurations.named("jvmRuntimeClasspath") {
+    resolutionStrategy.eachDependency {
+      if ("${requested.group}:${requested.name}".startsWith("$desktop-")) {
+        useTarget("$desktop-$platform:${requested.version}")
+      }
+    }
+  }
+}
+
 // The JSON tools are for a JVM too, so they are more programs in `rcrender`'s directory.
 val rcrenderScripts = tasks.named<CreateStartScripts>("startScriptsForJvm")
 
