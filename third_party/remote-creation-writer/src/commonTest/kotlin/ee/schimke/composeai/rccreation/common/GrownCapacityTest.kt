@@ -6,7 +6,9 @@ import kotlin.test.assertFailsWith
 
 private const val CURRENT = 1_000
 private const val SPARE = 100
-private const val MORE_THAN_HALF_OF_THE_LONGEST = LONGEST_ARRAY / 2 + 1
+
+/** Twice as much is more than an Int holds. */
+private const val TOO_LONG_TO_DOUBLE = Int.MAX_VALUE / 2 + 1
 
 val GrownCapacityTest by testSuite {
   test("an array is doubled where that is enough") {
@@ -22,9 +24,9 @@ val GrownCapacityTest by testSuite {
   }
 
   test("an array that is too long when doubled is the longest, so that the next writes fit") {
-    val required = MORE_THAN_HALF_OF_THE_LONGEST + 1L
+    val required = TOO_LONG_TO_DOUBLE + 1L
 
-    val capacity = grownCapacity(MORE_THAN_HALF_OF_THE_LONGEST, required, spare = SPARE)
+    val capacity = grownCapacity(TOO_LONG_TO_DOUBLE, required, spare = SPARE)
 
     assertEquals(LONGEST_ARRAY, capacity)
   }
