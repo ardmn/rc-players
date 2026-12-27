@@ -129,8 +129,8 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
 /// component whose tap an activation dispatches.
 struct NativeAccessibilityBehavior: Equatable, Sendable {
   let descriptor: NativeAccessibilityDescriptor
-  /// The component an activation taps: the node itself, or for a merging node without an action of
-  /// its own, the topmost merged descendant that takes a tap.
+  /// The component an activation taps: the node itself, or for a merging node without a tap of
+  /// its own, the topmost merged descendant that takes one.
   let componentID: Int
   let clickActionTypes: [NativeSwiftGestureKind]
   /// Whether the node itself accepts the pointer action, rather than a merged descendant.

@@ -307,7 +307,8 @@
       }
     }
 
-    /// AndroidX `Component.onClick` at 81a15b38f0c7 answers both kinds of press.
+    /// The button on top takes both kinds of press. AndroidX tests a tap by `zIndex` only from the
+    /// compositional version on (`Component.getZOrderedChildren`), though it draws by it before.
     @Test(
       arguments: [
         NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
