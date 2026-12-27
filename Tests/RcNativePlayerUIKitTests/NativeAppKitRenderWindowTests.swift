@@ -21,7 +21,7 @@
     @Test(arguments: Render.allCases)
     func windowsInTheWindowServerDoNotGrowWithRenders(render: Render) throws {
       let document = Self.boxDocument()
-      // The first render of a process opens AppKit's own text input window, which then stays.
+      // AppKit may open a window of its own for text input, once per process, and keeps it.
       try autoreleasepool { try Self.run(render, document) }
       let windowsBefore = try Self.windowServerWindowNumbers()
 
