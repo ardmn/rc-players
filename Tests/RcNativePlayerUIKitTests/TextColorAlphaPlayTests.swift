@@ -78,7 +78,7 @@
       expect(try player.picture(), isInkOf: light)
 
       try player.setTheme(NativeSwiftTheme.dark)
-      expectInk(try player.picture(), isAlpha: darkAlpha)
+      expect(try player.picture(), isInkOf: dark)
 
       try player.setTheme(NativeSwiftTheme.light)
       expect(try player.picture(), isInkOf: light)

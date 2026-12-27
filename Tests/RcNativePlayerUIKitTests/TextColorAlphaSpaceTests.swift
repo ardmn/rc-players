@@ -96,7 +96,7 @@
       let player = try TextAlphaPlayer(
         TextAlphaDocument(operation: operation, source: .literal, color: nil))
 
-      expectInk(try player.picture(), isAlpha: .max)
+      expect(try player.picture(), isInkOf: .opaqueBlack)
     }
 
     // MARK: Pixels
@@ -152,6 +152,9 @@
       try expect(
         drawn, of: cell.content, isFadeOf: try opaquePlayer.picture(in: middle), to: cell.alpha)
       if cell.content == .filledBlock { expectInk(drawn, isAlpha: cell.alpha) }
+      let wholeTarget = try player.picture(in: TextAlphaDocument.bitmapFrame)
+      let isDrawn = wholeTarget.strength(over: DrawnPicture.white) > 0
+      #expect(isDrawn == (cell.alpha > 0), "drawn: \(isDrawn)")
       let ownPlaceInk = try player.picture(in: TextAlphaDocument.textFrame).strongestInk
       #expect(ownPlaceInk == 0, "the text is drawn past the target")
     }
