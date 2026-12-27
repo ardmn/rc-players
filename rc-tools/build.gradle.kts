@@ -334,9 +334,29 @@ kotlin {
         implementation(libs.ktor.server.websockets)
       }
     }
-    jvmMain.dependencies { implementation(project(":rc-player-desktop")) }
+    jvmMain.dependencies {
+      implementation(project(":rc-player-desktop"))
+      // AndroidX's own readers and writers of its JSON, at the `org.json` it builds them with.
+      implementation(libs.compose.remote.core)
+      implementation(libs.compose.remote.creation.core)
+      implementation(libs.remote.generator.json)
+    }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
+}
+
+// The JSON tools are for a JVM too, so they are two more programs in `rcrender`'s directory.
+val rcrenderScripts = tasks.named<CreateStartScripts>("startScriptsForJvm")
+
+for ((tool, program) in listOf("json2rc" to "Json2Rc", "rc2json" to "Rc2Json")) {
+  val scripts =
+    tasks.register<CreateStartScripts>("startScriptsFor$program") {
+      applicationName = tool
+      mainClass.set("ee.schimke.composeai.rctools.$program")
+      classpath = rcrenderScripts.get().classpath
+      outputDir = layout.buildDirectory.dir("scripts/$tool").get().asFile
+    }
+  tasks.named<Sync>("installJvmDist") { from(scripts) { into("bin") } }
 }
 
 // The catalog's documents, which `CorpusTest` takes through the tools.

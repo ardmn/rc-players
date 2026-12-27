@@ -4,7 +4,8 @@
 #   rc-tools/install.sh [DIRECTORY]
 #   rc-tools/install.sh --links-only BINARY DIRECTORY    link a binary that is already built
 #
-# rcrender is a program of its own, for a JVM: it goes beside them where there is one to run it.
+# rcrender, json2rc and rc2json are programs for a JVM: they go beside the others where there is one
+# to run them.
 set -euo pipefail
 
 if [[ "${1:-}" == --links-only ]]; then
@@ -28,9 +29,9 @@ else
     "$root/gradlew" -p "$root" :rc-tools:installJvmDist
     rm -rf "$into/rcrender.d"
     cp -R "$root/rc-tools/build/install/rcrender-jvm" "$into/rcrender.d"
-    ln -sf rcrender.d/bin/rcrender "$into/rcrender"
+    for tool in rcrender json2rc rc2json; do ln -sf "rcrender.d/bin/$tool" "$into/$tool"; done
   else
-    echo "no java here: rcrender is left out" >&2
+    echo "no java here: rcrender, json2rc and rc2json are left out" >&2
   fi
 fi
 

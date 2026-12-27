@@ -6,8 +6,8 @@ file, writes to standard output, and says with its exit status how it went, so t
 and scripts, with each other and with the tools already there.
 
 They are one native program with no JVM to start: `rccat` on a document takes a few milliseconds.
-Only `rcrender` is a program of its own, for a JVM, since it draws with the Compose player: a
-picture takes a second or two, and the next in the same run a small part of that.
+Three are programs for a JVM and take a second or so to start: `rcrender`, since it draws with the
+Compose player, and `json2rc` and `rc2json`, since they are AndroidX's own code.
 It is a sample of what `rc-player-edit` and `rc-player-edit-stream` can do in Kotlin/Native, and is
 not published.
 
@@ -35,6 +35,8 @@ command before it runs it.
 | [`rcsocat`](demos/rcsocat.sh) | `socat` | See the file you are editing on a real phone; record what a live server sends |
 | [`rctar`](demos/rctar.sh) | `tar` | Take the moment that was wrong out of a tester's recording, as a document |
 | [`rcrender`](demos/rcrender.sh) | `rsvg-convert` | See what an edit does, with no phone; check that a catalog still draws the same |
+| [`json2rc`](demos/json2rc.sh) | `protoc --encode` | Make a card from a template with `jq`, or a hundred of them, with no Compose |
+| [`rc2json`](demos/rc2json.sh) | `protoc --decode` | Ask anything of a document that `jq` can ask |
 | [`rc2kt`](demos/rc2kt.sh) | a decompiler | Start from a document's Compose source |
 
 ## How they fit together
@@ -77,6 +79,15 @@ set of them: `rcedit appwidget36 card.rc > widget.rc` makes what an Android 16 w
 what will look different, and checks the result as `rclint -p appwidget36` does. Of the 826
 documents in this repository it makes 706 pass, where none did, and says of the rest what is left.
 
+**JSON is AndroidX's, both ways,** so `jq` is the tool for it. `json2rc` runs AndroidX's parser of
+the JSON that a person or a script writes. `rc2json` prints what AndroidX's own operations say of
+themselves:
+
+```sh
+jq '.header.width = 600' card.json | json2rc | rcrender > wide.png
+rc2json card.rc | jq -r '.. | objects | select(.type == "TextData").text'
+```
+
 **One way to show a value.** A field that names another value is `@42`, an operator in an
 expression is `:mul`, and a color is `#ff4fc3f7`.
 
@@ -93,8 +104,10 @@ rcinfo *.rc | awk '/^[^ ]*: / { file = $1 } $1 == "needs" && $2 > 6 { print file
 
 ## What they do not do
 
-- They do not read or write JSON. AndroidX has a format for that (`RemoteComposeJsonParser`), which
-  tools for it should use.
+- They have no JSON of their own, and `rc2json | json2rc` is not a round trip: AndroidX has one
+  JSON to write by hand, with no way to say much of what Compose captures (it has no color
+  expressions, images or drawing around content), and another that its operations print. To change
+  a document that exists use `rcsed` or `rcawk`.
 - `rcsed` and `rcawk` work on documents, not on a stream's messages; `rccat stream.rcrec | awk` does.
 - They show a document as the player's decoder does, which already took a skip that applies: a
   document with a `SKIP` at its top level is written without it. An OEM's own operations are

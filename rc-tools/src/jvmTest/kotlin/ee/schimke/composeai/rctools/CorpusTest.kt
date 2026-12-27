@@ -47,6 +47,12 @@ val CorpusTest by testSuite {
     assertTrue(smaller.size <= it.size)
   }
 
+  everyDocument("rc2json leaves out no operation") {
+    val io = FakeIo("card.rc" to it)
+    assertEquals(0, run("rc2json", listOf("card.rc"), io, listOf(RC2JSON)))
+    assertEquals("", io.errors.value)
+  }
+
   // Not all of them can be made safe, so what is reported has to be the reason.
   for (place in listOf("appwidget36", "appwidget37", "wear")) {
     everyDocument("what rcedit makes for $place passes its check, or says why not") {

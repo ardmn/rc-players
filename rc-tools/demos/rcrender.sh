@@ -2,10 +2,7 @@
 # rcrender, like rsvg-convert. Use case: what does an edit do to a card? Look, with no phone, and
 # from a script.
 source "$(dirname "$0")/lib.sh"
-if ! command -v rcrender >/dev/null; then
-  echo "build it first: ./gradlew :rc-tools:installJvmDist" >&2
-  exit 1
-fi
+needs rcrender
 
 say "A picture of a card, and of the same card with an edit that is never saved"
 run "rcrender -l -s 2 titlecard.rc > before.png"

@@ -26,9 +26,11 @@ fi
 WORK=$(mktemp -d)
 trap 'jobs -p | xargs -r kill 2>/dev/null || true; rm -rf "$WORK"' EXIT
 "$DEMOS/../install.sh" --links-only "$RCTOOLS" "$WORK/bin"
-# A program of its own, which only its demo needs: rc-tools:installJvmDist builds it.
-RCRENDER="$REPO/rc-tools/build/install/rcrender-jvm/bin/rcrender"
-[[ ! -x "$RCRENDER" ]] || ln -s "$RCRENDER" "$WORK/bin/rcrender"
+# Programs of their own, which only their demos need: rc-tools:installJvmDist builds them.
+for tool in rcrender json2rc rc2json; do
+  program="$REPO/rc-tools/build/install/rcrender-jvm/bin/$tool"
+  [[ ! -x "$program" ]] || ln -s "$program" "$WORK/bin/$tool"
+done
 export PATH="$WORK/bin:$PATH"
 
 CORPUS="$REPO/scripts/rc-catalog-corpus/corpus"
@@ -36,6 +38,14 @@ cp "$REPO/scripts/prepared-card/speaker.rc" "$WORK/speaker.rc"
 cp "$CORPUS/titlecard__ideal__default__compact.rc" "$WORK/titlecard.rc"
 cp "$REPO/renders/rcrec-tools/demo.rcrec" "$WORK/cart.rcrec"
 cd "$WORK"
+
+# For the demo of a tool that runs on a JVM.
+needs() {
+  if ! command -v "$1" >/dev/null; then
+    echo "build it first: ./gradlew :rc-tools:installJvmDist" >&2
+    exit 1
+  fi
+}
 
 say() { printf '\n# %s\n' "$*"; }
 
