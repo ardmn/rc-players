@@ -2572,7 +2572,6 @@ private extension NativeSwiftNodeSnapshot {
 /// How the shared accessibility policy reads on AppKit: the role, subrole and identifier each
 /// element kind announces, and whether a node publishes an element at all. Kept apart from the
 /// views so it is testable without a window.
-@MainActor
 enum NativeAppKitAccessibility {
   static func role(for descriptor: NativeAccessibilityDescriptor) -> NSAccessibility.Role {
     switch descriptor.elementKind {
@@ -2687,28 +2686,22 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 
   override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
 
+  /// The descriptor with what a merging component takes from its displayed descendants.
+  private var descriptor: NativeAccessibilityDescriptor? {
+    read { $0.semanticBehavior?.descriptor }
+  }
+
   override func accessibilityRole() -> NSAccessibility.Role? {
-    read { owner in
-      owner.semanticBehavior.map { NativeAppKitAccessibility.role(for: $0.descriptor) }
-    }
+    descriptor.map(NativeAppKitAccessibility.role(for:))
   }
 
   override func accessibilitySubrole() -> NSAccessibility.Subrole? {
-    read { owner in
-      owner.semanticBehavior.flatMap {
-        NativeAppKitAccessibility.subrole(for: $0.descriptor.elementKind)
-      }
-    }
+    descriptor.flatMap { NativeAppKitAccessibility.subrole(for: $0.elementKind) }
   }
 
-  override func accessibilityValue() -> Any? {
-    let description: String? = read { $0.semanticBehavior?.descriptor.stateDescription }
-    return description
-  }
+  override func accessibilityValue() -> Any? { descriptor?.stateDescription }
 
-  override func isAccessibilityEnabled() -> Bool {
-    read { $0.semanticBehavior?.descriptor.isEnabled } == true
-  }
+  override func isAccessibilityEnabled() -> Bool { descriptor?.isEnabled == true }
 
   override func accessibilityIdentifier() -> String {
     read { owner in

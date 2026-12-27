@@ -221,9 +221,12 @@
 
   /// The roles the document gives the merging button and the two items.
   struct DocumentRoles {
-    var mergingButton = WireRole.button
-    var keptItem = WireRole.button
-    var hiddenItem = WireRole.button
+    let mergingButton: WireRole
+    let alwaysShownItem: WireRole
+    let hiddenItem: WireRole
+
+    static let allButtons = DocumentRoles(
+      mergingButton: .button, alwaysShownItem: .button, hiddenItem: .button)
   }
 
   /// What a press returns and sends.
@@ -241,11 +244,11 @@
     let placement: ButtonPlacement
     let history: ResizeHistory
     let measureVersion: Int
-    var roles = DocumentRoles()
+    let roles: DocumentRoles
 
     var testDescription: String {
       "\(container), \(placement), \(history), measure version \(measureVersion), "
-        + "shown item's role \(roles.keptItem)"
+        + "shown item's role \(roles.alwaysShownItem)"
     }
 
     private static let measureVersions = [
@@ -259,7 +262,7 @@
 
     private static func cells(
       containers: [HidingContainer], placements: [ButtonPlacement], histories: [ResizeHistory],
-      roles: DocumentRoles = DocumentRoles()
+      roles: DocumentRoles = .allButtons
     ) -> [HiddenItemCase] {
       containers.flatMap { container in
         placements.flatMap { placement in
@@ -284,7 +287,8 @@
       cells(
         containers: [.fitBox, .collapsibleRow], placements: [.containerOfDirectItem],
         histories: ResizeHistory.allCases,
-        roles: DocumentRoles(mergingButton: .none, keptItem: shownRole, hiddenItem: .toggleSwitch))
+        roles: DocumentRoles(
+          mergingButton: .none, alwaysShownItem: shownRole, hiddenItem: .toggleSwitch))
     }
 
     /// The cells of one history whose button stays listed whatever its container shows.
@@ -311,9 +315,10 @@
 
     /// The first displayed child that has a role gives it; a FitBox displays one child.
     var expectedRoleOfButton: RoleAndSubrole {
-      if history.endsHidden { return roles.keptItem.onTheMac }
+      if history.endsHidden { return roles.alwaysShownItem.onTheMac }
       let firstDisplayedRole =
-        container == .fitBox || roles.keptItem == .none ? roles.hiddenItem : roles.keptItem
+        container == .fitBox || roles.alwaysShownItem == .none
+        ? roles.hiddenItem : roles.alwaysShownItem
       return firstDisplayedRole.onTheMac
     }
 
@@ -452,16 +457,16 @@
       // A FitBox takes the first alternative that fits, so the one to hide comes first.
       if testCase.container == .fitBox {
         extraItem(side: Side.largeAlternative)
-        keptItem()
+        alwaysShownItem()
       } else {
-        keptItem()
+        alwaysShownItem()
         extraItem(side: Side.item)
       }
       wire.end(2)
     }
 
-    private func keptItem() {
-      item(ID.kept, Label.kept, side: Side.item, role: testCase.roles.keptItem)
+    private func alwaysShownItem() {
+      item(ID.kept, Label.kept, side: Side.item, role: testCase.roles.alwaysShownItem)
     }
 
     /// The item the container hides, under the wrapper the case asks for.
