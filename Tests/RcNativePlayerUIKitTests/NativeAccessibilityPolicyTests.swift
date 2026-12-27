@@ -387,6 +387,16 @@ private func descriptor(
     #expect(group.semanticBehavior?.activatesTap == true)
   }
 
+  /// Its children are elements of their own, or are cleared: only merging takes an action over.
+  @Test(arguments: [NativeAccessibilityMode.set, .clearAndSet])
+  func aNodeThatDoesNotMergeTakesNoTapFromItsChildren(mode: NativeAccessibilityMode) {
+    var labelled = Self.group([Self.button(Self.firstID)])
+    labelled.semanticDescriptor = descriptor(nil, mode: mode, label: "Group")
+
+    #expect(labelled.semanticBehavior?.componentID == Self.groupID)
+    #expect(labelled.semanticBehavior?.activatesTap == false)
+  }
+
   /// A group of a disabled toggle, a tab and a button, each with a label and a state.
   private static func groupOfDifferentChildren(_ zIndexes: ChildZIndexes) -> TestSemanticNode {
     let descriptors = [
