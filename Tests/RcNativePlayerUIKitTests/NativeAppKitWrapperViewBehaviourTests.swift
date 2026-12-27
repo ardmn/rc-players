@@ -272,7 +272,7 @@
     }
 
     enum ContentOfClickedBox: CaseIterable {
-      case bareWrapper, wrapperWithOffset, childBesideWrapper
+      case bareWrapper, wrapperWithOffset, childBesideWrapper, childMovedBackOut
 
       var items: [WrapperItem] {
         let child = WrapperScene.box(WrapperScene.first)
@@ -285,6 +285,9 @@
             WrapperScene.wrapped([child]),
             WrapperScene.box(WrapperScene.second, .blue, side: WrapperScene.inset),
           ]
+        case .childMovedBackOut:
+          // Offsets the child, then clicks: it answers outside the box, over the parent's place.
+          [WrapperScene.wrapped([WrapperScene.childMovedBack(by: WrapperScene.inset * 3)])]
         }
       }
     }
@@ -440,6 +443,25 @@
 
       #expect(kept.accessibilityPerformPress())
       #expect(player.events.last == action(Scene.first))
+    }
+
+    /// A StateLayout switching branch rebuilds the whole tree.
+    @Test func aKeptElementAnswersAfterAStateLayoutRebuildsTheTree() throws {
+      let child = Scene.box(
+        Scene.first, [.semantics(mode: NativeSwiftAccessibilityMode.set, clickable: true)])
+      let branches = [Scene.box(Scene.second, .blue), Scene.box(Scene.third, .green)]
+      let (write, back) = Scene.switchingState
+      let items = [
+        Scene.parentNode([Scene.wrapped([child])]), .node(.state, id: Scene.state, [], branches),
+      ]
+      let player = try WrapperPlayer(Scene.document(items, write: write, back: back))
+      let kept = try #require(
+        player.elements().first { $0.accessibilityLabel() == WrapperTexts.label })
+
+      try player.press(component: Scene.toggle)
+
+      let shown = player.elements().first { $0.accessibilityLabel() == WrapperTexts.label }
+      #expect(shown === kept)
     }
 
     /// An operation on the wrapper keeps its view, so both documents already agree.

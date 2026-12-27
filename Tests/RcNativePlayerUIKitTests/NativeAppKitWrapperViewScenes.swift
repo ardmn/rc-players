@@ -10,6 +10,7 @@
     static let first = 10
     static let second = 11
     static let third = 12
+    static let state = 13
     static let toggle = 90
     static let restore = 91
     static let wrapper = 203
@@ -34,6 +35,16 @@
 
     static func box(_ id: Int, _ modifiers: [WrapperModifier]) -> WrapperItem {
       box(id, .red, side: childSide, modifiers)
+    }
+
+    /// A clickable box whose click moves with its offset of `-distance` on both axes.
+    static func childMovedBack(by distance: Float) -> WrapperItem {
+      .node(
+        .box, id: first,
+        [
+          .size(width: childSide, height: childSide), .background(.red),
+          .offset(x: -distance, y: -distance), .click(action: first),
+        ])
     }
 
     static func parentNode(
