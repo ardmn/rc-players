@@ -63,7 +63,7 @@
       static let dragged = 30.0
       static let pressedAt = 0.3  // lint-ok: R13 seconds, after the drag
       static var drag: [[String: Any]] {
-        let (startX, y) = (60.0, 20.0)
+        let (startX, y) = (60.0, 20.0)  // lint-ok: R13 a point inside the row
         let (movedAt, liftedAt) = (0.1, 0.2)  // lint-ok: R13 seconds, in order
         return [
           ["kind": "touch_down", "x": startX, "y": y, "at": 0],

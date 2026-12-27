@@ -101,9 +101,8 @@
 
   /// A named component, or the `LayoutContent` wrapper around some of its parent's children.
   ///
-  /// AndroidX 81a15b38f0c7 takes a wrapper apart: its children become the component's own
-  /// (`LayoutComponent.java:371-375`, `:508-510`) and its modifiers are dropped
-  /// (`Component.java:2687-2701` keeps only texts, bitmaps and component data).
+  /// AndroidX 81a15b38f0c7 gives its children to the component and drops its modifiers
+  /// (`LayoutComponent.java:371-375`, `:508-510`; `Component.java:2687-2701`).
   indirect enum WrapperItem {
     case node(WrapperKind, componentID: Int, [WrapperModifier] = [], [WrapperItem] = [])
     case content(wrapperID: Int, [WrapperModifier] = [], [WrapperItem])

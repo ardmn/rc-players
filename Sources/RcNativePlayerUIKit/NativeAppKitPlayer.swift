@@ -2214,11 +2214,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     guard isShownByTheHost else { return [] }
     finishPendingLayout()
     var children: [Any] = []
-    component?.appendAccessibilityOrder(to: &children)
-    for case let element as NativeMacSemanticElement in children where element.document !== self {
-      element.setAccessibilityParent(self)
-      element.document = self
-    }
+    component?.appendAccessibilityOrder(to: &children, of: self)
     for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
       let element = NativeMacClickAreaElement(
         area: area, shownOwner: { [weak self] in self?.isShownByTheHost == true ? self : nil },
@@ -2561,6 +2557,7 @@ extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
     isDisplayed && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
+  var semanticZIndex: Float { node.semanticZIndex }
 }
 
 private extension NativeSwiftNodeSnapshot {
@@ -2618,30 +2615,25 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 
   override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
 
-  /// The descriptor with what a merging component takes from its displayed descendants.
-  private var descriptor: NativeAccessibilityDescriptor? {
-    read { $0.semanticBehavior?.descriptor }
-  }
-
   override func accessibilityRole() -> NSAccessibility.Role? {
-    descriptor.map(NativeAppKitAccessibility.role(for:))
+    read { NativeAppKitAccessibility.role(of: $0) }
   }
 
   override func accessibilitySubrole() -> NSAccessibility.Subrole? {
-    descriptor.flatMap { NativeAppKitAccessibility.subrole(for: $0.elementKind) }
+    read { NativeAppKitAccessibility.subrole(of: $0) }
   }
 
-  override func accessibilityValue() -> Any? { descriptor?.stateDescription }
+  override func accessibilityValue() -> Any? {
+    let stateDescription: String? = read { NativeAppKitAccessibility.value(of: $0) }
+    return stateDescription
+  }
 
-  override func isAccessibilityEnabled() -> Bool { descriptor?.isEnabled == true }
+  override func isAccessibilityEnabled() -> Bool {
+    read { NativeAppKitAccessibility.isEnabled($0) } == true
+  }
 
   override func accessibilityIdentifier() -> String {
-    read { owner in
-      owner.semanticBehavior.map {
-        NativeAppKitAccessibility.identifier(
-          for: $0.descriptor, componentID: owner.node.componentID)
-      }
-    } ?? ""
+    read { NativeAppKitAccessibility.identifier(of: $0) } ?? ""
   }
 
   /// The frame of an element the document has just listed.
@@ -3257,19 +3249,25 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit
-  /// host publishes: promoted text and described images, and each semantic element. A node that
-  /// merges, clears or derives its label from its descendants hides them behind its own element.
-  func appendAccessibilityOrder(to elements: inout [Any]) {
+  /// The elements VoiceOver reaches in this subtree, in document order: promoted text and
+  /// described images, and each semantic element. A node that merges, clears or derives its label
+  /// from its descendants hides them behind its own element.
+  func appendAccessibilityOrder(to elements: inout [Any], of document: NativeMacDocumentView) {
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
     guard !isHidden, alphaValue > 0.01 else { return }
-    if let semanticElement, publishesSemanticElement { elements.append(semanticElement) }
+    if let semanticElement, publishesSemanticElement {
+      if semanticElement.document !== document {
+        semanticElement.setAccessibilityParent(document)
+        semanticElement.document = document
+      }
+      elements.append(semanticElement)
+    }
     if semanticDescriptor?.hidesDescendants == true { return }
     for label in labels where label.isAccessibilityElement() { elements.append(label) }
     for image in imageViews where image.isAccessibilityElement() { elements.append(image) }
-    for child in componentChildren { child.appendAccessibilityOrder(to: &elements) }
+    for child in componentChildren { child.appendAccessibilityOrder(to: &elements, of: document) }
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
@@ -3296,12 +3294,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Whether the document lists this component's semantic element.
   var publishesSemanticElement: Bool {
     guard let own = semanticDescriptor else { return false }
-    // Merging only adds to what the component announces itself, so the subtree is merged last.
-    return NativeAppKitAccessibility.publishes(own, activates: false)
-      || hasSemanticLabel
-      || semanticBehavior.map {
-        NativeAppKitAccessibility.publishes($0.descriptor, activates: $0.activatesTap)
-      } == true
+    // Merging only adds to what the component announces itself, so the subtree is read last.
+    return NativeAppKitAccessibility.publishes(own.state) || hasSemanticLabel
+      || NativeAppKitAccessibility.publishes(of: self)
   }
 
   /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node
@@ -3441,16 +3436,19 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
+    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
+    guard !super.isHidden else { return nil }
+
     // `hitTest` is handed a point in the **superview's** coordinates, and the superview is not
     // always this view's own origin — the document view is flipped while the window's content view
     // is not, so an unconverted point lands mirrored, and a child at a non-zero frame origin lands
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    guard bounds.contains(local) || answersPress(nil, at: local), alphaValue > 0.01
     else { return nil }
     if childrenArePressed(at: local) {
-      for child in childrenInHitOrder.reversed() {
+      for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
         if let hit = child.hitTest(local) { return hit }
       }
     }
@@ -3462,26 +3460,18 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// answers there (`NativeSwiftPressRegion`). A component is entered where its box or any of its
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
+    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
+    guard !super.isHidden else { return nil }
+
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    guard bounds.contains(local) || answersPress(nil, at: local), alphaValue > 0.01
     else { return nil }
     if childrenArePressed(at: local) {
-      for child in childrenInHitOrder.reversed() {
+      for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
         if let target = child.pressTarget(at: local, for: kind) { return target }
       }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
-  }
-
-  /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
-  /// breaking ties (`LayoutComponent.stableSortByZIndex`).
-  private var childrenInHitOrder: [NativeMacComponentView] {
-    guard componentChildren.contains(where: { $0.node.zIndex != 0 }) else {
-      return componentChildren
-    }
-    return componentChildren.enumerated().sorted {
-      ($0.element.node.zIndex, $0.offset) < ($1.element.node.zIndex, $1.offset)
-    }.map(\.element)
   }
 
   /// Whether a handler of `kind` this component has, or any of its handlers when `kind` is nil,
