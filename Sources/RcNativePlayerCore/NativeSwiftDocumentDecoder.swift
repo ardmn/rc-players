@@ -3886,7 +3886,7 @@ final class ParsedNode {
   /// a StateLayout's branch, which has a visibility no operation wrote.
   var onlyHoldsChildren: Bool {
     kind == .content && !isCanvasContent && parent?.children.count == 1 && !hasOwnOperations
-      && commands.isEmpty && accessibility == nil && layoutComputes.isEmpty
+      && accessibility == nil && layoutComputes.isEmpty
   }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {

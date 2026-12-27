@@ -239,6 +239,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// `.content` with an empty `componentKind`, but a `CanvasLayout` holding a canvas content sizes
   /// every child to itself, while one without lays its children out as a `BoxLayout` does.
   public let isCanvasContent: Bool
+  /// Whether this is its parent's only child and a content wrapper with nothing of its own, whose
+  /// size no value reads. The same in every frame of a document.
+  @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
   public let componentID: Int
   public let children: [NativeSwiftNodeSnapshot]
   public let commands: [NativeSwiftDrawCommandSnapshot]
@@ -347,9 +350,6 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// Where each of the component's press handlers answers, in wire order. Empty for a component
   /// with none.
   public internal(set) var pressRegions: [NativeSwiftPressRegion] = []
-  /// Whether this is its parent's only child and a content wrapper with nothing of its own, whose
-  /// size no value reads. The same in every frame of a document.
-  public internal(set) var onlyHoldsChildren = false
 }
 
 /// Where one press handler (a click, multi-click or touch modifier) answers, as Compose UI's
