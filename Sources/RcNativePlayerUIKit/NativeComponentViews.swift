@@ -495,8 +495,8 @@
       // The label is shown at the colour's alpha, which fades emoji too. A transparent text keeps
       // an opaque label, because VoiceOver leaves out a view whose own alpha is 0.
       let isTransparent = snapshot.colorARGB >> 24 == 0
-      color =
-        isTransparent ? .clear : UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
+      color = UIColor(
+        remoteComposeARGB: isTransparent ? snapshot.colorARGB : snapshot.colorARGB | 0xff00_0000)
       alpha = isTransparent ? 1 : CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
