@@ -331,12 +331,16 @@
     func aGroupAndAPointerPressTheSameOfThreeOverlappingButtons(
       zIndexes: NativeAccessibilityZIndexTests.ChildZIndexes, version: MeasureVersion
     ) throws {
-      let ids = [HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild, HiddenLabelIDs.thirdChild]
-      let buttons = zip(ids, zIndexes.inDocumentOrder).map { GroupChild.button($0, zIndex: $1) }
+      let buttonIDs = [
+        HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild, HiddenLabelIDs.thirdChild,
+      ]
+      let buttons = zip(buttonIDs, zIndexes.inDocumentOrder).map {
+        GroupChild.button($0, zIndex: $1)
+      }
 
       let topmost = try #require(zIndexes.topmostPosition)
-      let expected = version == .compositional ? ids[topmost] : HiddenLabelIDs.thirdChild
-      try expectGroupAndPointer(toPress: expected, among: ids, of: buttons, version)
+      let expected = version == .compositional ? buttonIDs[topmost] : HiddenLabelIDs.thirdChild
+      try expectGroupAndPointer(toPress: expected, among: buttonIDs, of: buttons, version)
     }
 
     @Test(arguments: MeasureVersion.allCases)
@@ -344,7 +348,7 @@
       let (raised, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
       let children = [
         GroupChild.button(raised, zIndex: 1), .button(later),
-        GroupChild(id: HiddenLabelIDs.thirdChild, zIndex: 2),
+        GroupChild(componentID: HiddenLabelIDs.thirdChild, zIndex: 2),
       ]
 
       let expected = version == .compositional ? raised : later
@@ -358,9 +362,10 @@
       let (shared, other) = (HiddenLabelIDs.sharedAction, HiddenLabelIDs.otherAction)
       let player = try OpenPlayer.mergingGroup(
         of: [
-          GroupChild(id: HiddenLabelIDs.firstChild, role: .button, action: shared),
-          GroupChild(id: HiddenLabelIDs.secondChild, role: .button, zIndex: raised, action: other),
-          GroupChild(id: HiddenLabelIDs.thirdChild, role: .button, action: shared),
+          GroupChild(componentID: HiddenLabelIDs.firstChild, role: .button, action: shared),
+          GroupChild(
+            componentID: HiddenLabelIDs.secondChild, role: .button, zIndex: raised, action: other),
+          GroupChild(componentID: HiddenLabelIDs.thirdChild, role: .button, action: shared),
         ], measureVersion: version.number)
 
       let press = player.press(try player.onlyButton())
@@ -374,7 +379,7 @@
     func aGroupAndAPointerPressTheButtonInsideALabelledChild(version: MeasureVersion) throws {
       let (sibling, inner) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.innerChild)
       let labelled = GroupChild(
-        id: HiddenLabelIDs.secondChild, label: HiddenLabelTexts.kept, zIndex: 1,
+        componentID: HiddenLabelIDs.secondChild, label: HiddenLabelTexts.kept, zIndex: 1,
         children: [.button(inner)])
 
       try expectGroupAndPointer(
@@ -385,7 +390,8 @@
     @Test(arguments: MeasureVersion.allCases)
     func aGroupPressesARaisedChildWithATapAndNoSemantics(version: MeasureVersion) throws {
       let (silent, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
-      let raisedSilent = GroupChild(id: silent, zIndex: 1, action: silent, hasSemantics: false)
+      let raisedSilent = GroupChild(
+        componentID: silent, zIndex: 1, action: silent, hasSemantics: false)
 
       let expected = version == .compositional ? silent : later
       try expectGroupAndPointer(
@@ -395,7 +401,7 @@
     @Test func aGroupOfAChildWithATapAndNoSemanticsIsAButton() throws {
       let silent = HiddenLabelIDs.firstChild
       let player = try OpenPlayer.mergingGroup(
-        of: [GroupChild(id: silent, action: silent, hasSemantics: false)])
+        of: [GroupChild(componentID: silent, action: silent, hasSemantics: false)])
 
       let group = try player.onlyButton()
 
@@ -409,7 +415,7 @@
       roleOfFirst: WireRole, later: LaterDescendant
     ) throws {
       let first = GroupChild(
-        id: HiddenLabelIDs.firstChild, label: HiddenLabelTexts.kept, role: roleOfFirst)
+        componentID: HiddenLabelIDs.firstChild, label: HiddenLabelTexts.kept, role: roleOfFirst)
       let player = try OpenPlayer.mergingGroup(of: [first] + later.children)
 
       let group = try player.onlyButton()
@@ -423,8 +429,8 @@
       let clickable = HiddenLabelIDs.firstChild
       let player = try OpenPlayer.mergingGroup(
         of: [
-          GroupChild(id: clickable, action: clickable),
-          GroupChild(id: HiddenLabelIDs.secondChild, role: .checkbox),
+          GroupChild(componentID: clickable, action: clickable),
+          GroupChild(componentID: HiddenLabelIDs.secondChild, role: .checkbox),
         ])
 
       let group = try player.onlyButton()
@@ -439,7 +445,8 @@
     ) throws {
       let player = try OpenPlayer.mergingGroup(
         of: [
-          GroupChild(id: HiddenLabelIDs.firstChild, label: HiddenLabelTexts.kept, role: roleOfChild)
+          GroupChild(
+            componentID: HiddenLabelIDs.firstChild, label: HiddenLabelTexts.kept, role: roleOfChild)
         ])
 
       let group = try player.onlyButton()
@@ -449,13 +456,13 @@
 
     @Test func aGroupSaysWhatItsNestedGroupTakesFromItsChild() throws {
       let checkbox = GroupChild(
-        id: HiddenLabelIDs.innerChild, label: HiddenLabelTexts.kept, role: .checkbox,
+        componentID: HiddenLabelIDs.innerChild, label: HiddenLabelTexts.kept, role: .checkbox,
         isDisabledAndStateful: true)
       let nested = GroupChild(
-        id: HiddenLabelIDs.firstChild, mode: NativeSwiftAccessibilityMode.merge,
+        componentID: HiddenLabelIDs.firstChild, mode: NativeSwiftAccessibilityMode.merge,
         children: [checkbox])
       let player = try OpenPlayer.mergingGroup(
-        of: [nested, GroupChild(id: HiddenLabelIDs.secondChild, role: .tab)])
+        of: [nested, GroupChild(componentID: HiddenLabelIDs.secondChild, role: .tab)])
 
       let group = try player.onlyButton()
 
@@ -464,16 +471,17 @@
       #expect(!group.isAccessibilityEnabled())
     }
 
-    /// Presses the group, and asks which of `ids` a pointer press inside it reaches.
+    /// Presses the group, and asks which of `buttonIDs` a pointer press inside it reaches.
     private func expectGroupAndPointer(
-      toPress expected: Int, among ids: [Int], of children: [GroupChild], _ version: MeasureVersion,
+      toPress expected: Int, among buttonIDs: [Int], of children: [GroupChild],
+      _ version: MeasureVersion,
       sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       let player = try OpenPlayer.mergingGroup(of: children, measureVersion: version.number)
 
       let pressOfGroup = player.press(try player.onlyButton())
       let reachedByPointer = try player.componentTakingAPointerPress(
-        atTheMiddleOf: expected, among: ids)
+        atTheMiddleOf: expected, among: buttonIDs)
 
       #expect(
         pressOfGroup == Press(performed: true, actions: [.action(id: expected)]), "group",
@@ -690,12 +698,13 @@
       let (second, inner) = (HiddenLabelIDs.secondChild, HiddenLabelIDs.innerChild)
       return switch self {
       case .none: []
-      case .notClickable: [GroupChild(id: second, label: HiddenLabelTexts.extra)]
-      case .clickable: [GroupChild(id: second, action: second)]
+      case .notClickable: [GroupChild(componentID: second, label: HiddenLabelTexts.extra)]
+      case .clickable: [GroupChild(componentID: second, action: second)]
       case .clickableInsideAContainer:
         [
           GroupChild(
-            id: second, hasSemantics: false, children: [GroupChild(id: inner, action: inner)])
+            componentID: second, hasSemantics: false,
+            children: [GroupChild(componentID: inner, action: inner)])
         ]
       }
     }
