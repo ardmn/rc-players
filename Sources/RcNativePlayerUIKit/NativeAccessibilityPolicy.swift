@@ -96,6 +96,14 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
       isClickable: isClickable || descendant.isClickable)
   }
 
+  /// Whether merging `descendant` would change nothing, as for most descendants of a large group.
+  func describesBehavior(of descendant: NativeAccessibilityDescriptor) -> Bool {
+    (mergeRole != nil || descendant.mergeRole == nil)
+      && (stateDescription != nil || descendant.stateDescription == nil)
+      && (!isEnabled || descendant.isEnabled)
+      && (isClickable || !descendant.isClickable)
+  }
+
   private var mergeRole: NativeAccessibilityRole? {
     role == .unknown ? nil : role
   }
@@ -106,12 +114,15 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     if mode == .merge || derivesLabelFromDescendants {
       fragments += descendantLabels().compactMap(Self.nonBlank)
     }
+    if fragments.count < 2 { return fragments.first }
     var seen = Set<String>()
     let unique = fragments.filter { seen.insert($0).inserted }
-    return unique.isEmpty ? nil : unique.joined(separator: ", ")
+    return unique.joined(separator: ", ")
   }
 
   static func nonBlank(_ value: String?) -> String? {
+    // A visible ASCII character first is the common case, and trimming is slow.
+    if let first = value?.utf8.first, (0x21...0x7E).contains(first) { return value }
     guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return nil
     }
@@ -151,23 +162,31 @@ protocol NativeAccessibilityNode {
 }
 
 extension NativeAccessibilityNode {
+  /// Adds `effectiveSemanticLabels`; one array for the whole subtree, as a group may be large.
+  private func appendEffectiveSemanticLabels(to labels: inout [String]) {
+    guard isSemanticallyVisible else { return }
+    guard let descriptor = semanticDescriptor else {
+      return appendSubtreeSemanticLabels(to: &labels)
+    }
+    let label =
+      descriptor.mode == .merge
+      ? descriptor.resolvedLabel(
+        descendantLabels: semanticLocalLabels + descendantSemanticLabels)
+      : descriptor.resolvedLabel(descendantLabels: [])
+    if let label { labels.append(label) }
+    if descriptor.mode == .set { appendSubtreeSemanticLabels(to: &labels) }
+  }
+
+  private func appendSubtreeSemanticLabels(to labels: inout [String]) {
+    labels += semanticLocalLabels
+    for child in semanticChildren { child.appendEffectiveSemanticLabels(to: &labels) }
+  }
+
   /// The labels this subtree contributes to an ancestor that merges or derives its label.
   var effectiveSemanticLabels: [String] {
-    guard isSemanticallyVisible else { return [] }
-    let descendants = descendantSemanticLabels
-    guard let descriptor = semanticDescriptor else {
-      return semanticLocalLabels + descendants
-    }
-    switch descriptor.mode {
-    case .clearAndSet:
-      return [descriptor.resolvedLabel(descendantLabels: [])].compactMap { $0 }
-    case .merge:
-      return [descriptor.resolvedLabel(descendantLabels: semanticLocalLabels + descendants)]
-        .compactMap { $0 }
-    case .set:
-      return [descriptor.resolvedLabel(descendantLabels: [])].compactMap { $0 }
-        + semanticLocalLabels + descendants
-    }
+    var labels: [String] = []
+    appendEffectiveSemanticLabels(to: &labels)
+    return labels
   }
 
   var descendantSemanticLabels: [String] {
@@ -214,12 +233,14 @@ extension NativeAccessibilityNode {
         acceptsPointerAction: !semanticClickActionTypes.isEmpty)
     }
     var mergedDescriptor = own
-    var descendantAction: NativeAccessibilityBehavior?
+    var descendantAction: (componentID: Int, clickActionTypes: [NativeSwiftGestureKind])?
     for child in semanticChildren {
-      child.forEachEffectiveSemanticBehavior { descendant in
-        mergedDescriptor = mergedDescriptor.mergingBehavior(from: descendant.descriptor)
-        if descendantAction == nil, !descendant.clickActionTypes.isEmpty {
-          descendantAction = descendant
+      child.forEachEffectiveSemanticBehavior { descriptor, componentID, clickActionTypes in
+        if !mergedDescriptor.describesBehavior(of: descriptor) {
+          mergedDescriptor = mergedDescriptor.mergingBehavior(from: descriptor)
+        }
+        if descendantAction == nil, !clickActionTypes.isEmpty {
+          descendantAction = (componentID, clickActionTypes)
         }
       }
     }
@@ -233,14 +254,37 @@ extension NativeAccessibilityNode {
       acceptsPointerAction: ownsAction)
   }
 
-  /// The behaviors this subtree contributes to an ancestor that merges, in document order.
-  private func forEachEffectiveSemanticBehavior(_ body: (NativeAccessibilityBehavior) -> Void) {
+  /// The descriptor, action component and gestures of each behavior this subtree contributes to an
+  /// ancestor that merges, in document order.
+  private func forEachEffectiveSemanticBehavior(
+    _ body: (NativeAccessibilityDescriptor, Int, [NativeSwiftGestureKind]) -> Void
+  ) {
     guard isSemanticallyVisible else { return }
-    if let semanticBehavior {
-      body(semanticBehavior)
-      if semanticBehavior.descriptor.mode != .set { return }
+    if let descriptor = semanticDescriptor {
+      if descriptor.mode == .merge {
+        guard let merged = semanticBehavior else { return }
+        return body(merged.descriptor, merged.componentID, merged.clickActionTypes)
+      }
+      body(descriptor, semanticComponentID, semanticClickActionTypes)
+      if descriptor.mode == .clearAndSet { return }
     }
     for child in semanticChildren { child.forEachEffectiveSemanticBehavior(body) }
+  }
+}
+
+/// What the policy reads of one node, without the rest of its snapshot: a merging element reads this
+/// of every descendant for each answer.
+struct NativeSemanticNode {
+  let descriptor: NativeAccessibilityDescriptor?
+  let localLabels: [String]
+  let clickActionTypes: [NativeSwiftGestureKind]
+  let isVisible: Bool
+
+  init(_ node: NativeSwiftNodeSnapshot) {
+    descriptor = node.semanticDescriptor
+    localLabels = node.semanticLocalLabels
+    clickActionTypes = node.semanticClickActionTypes
+    isVisible = node.isSemanticallyVisible
   }
 }
 

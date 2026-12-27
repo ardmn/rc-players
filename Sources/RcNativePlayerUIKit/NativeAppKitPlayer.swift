@@ -2213,6 +2213,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     var children = component?.accessibilityOrder ?? []
     for case let element as NativeMacSemanticElement in children {
       element.setAccessibilityParent(self)
+      element.document = self
     }
     for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
       let element = NativeMacClickAreaElement(owner: self, area: area) { [weak self] in
@@ -2545,11 +2546,11 @@ private typealias NativeMacNode = NativeSwiftNodeSnapshot
 /// ancestor has to take that alternative's label and action. Everything else is the node's.
 extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
   var semanticComponentID: Int { node.semanticComponentID }
-  var semanticDescriptor: NativeAccessibilityDescriptor? { node.semanticDescriptor }
-  var semanticLocalLabels: [String] { node.semanticLocalLabels }
-  var semanticClickActionTypes: [NativeSwiftGestureKind] { node.semanticClickActionTypes }
+  var semanticDescriptor: NativeAccessibilityDescriptor? { semanticNode.descriptor }
+  var semanticLocalLabels: [String] { semanticNode.localLabels }
+  var semanticClickActionTypes: [NativeSwiftGestureKind] { semanticNode.clickActionTypes }
   var isSemanticallyVisible: Bool {
-    !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
+    !isHidden && (semanticNode.isVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
 }
@@ -2574,12 +2575,7 @@ private extension NativeSwiftNodeSnapshot {
   var backgroundColor: Int32 { Int32(bitPattern: backgroundARGB ?? 0) }
 }
 
-/// A component's VoiceOver identity: role, label, value and activation, without a view.
-///
-/// The document owns every pixel and every pointer gesture, so the semantic node is a plain
-/// accessibility element rather than a control overlaid on the component. It announces the owning
-/// component view's area (the structural union for a flattened component), and activation
-/// dispatches the same tap event the pointer path does.
+/// A document-level click area as VoiceOver reads and presses it.
 private final class NativeMacClickAreaElement: NSAccessibilityElement {
   private weak var owner: NSView?
   private let area: NativeSwiftClickAreaSnapshot
@@ -2612,25 +2608,36 @@ private final class NativeMacClickAreaElement: NSAccessibilityElement {
   }
 }
 
+/// A component's VoiceOver identity: role, label, value and activation, without a view.
+///
+/// The document owns every pixel and every pointer gesture, so the semantic node is a plain
+/// accessibility element rather than a control overlaid on the component. It announces the owning
+/// component view's area (the structural union for a flattened component), and activation
+/// dispatches the same tap event the pointer path does.
 private final class NativeMacSemanticElement: NSAccessibilityElement {
   /// The view of the component this element stands for, which changes when that view is rebuilt.
   weak var owner: NativeMacComponentView?
+  /// The document that listed this element.
+  weak var document: NativeMacDocumentView?
 
   init(owner: NativeMacComponentView) {
     self.owner = owner
     super.init()
   }
 
-  /// What `value` reads of the owner now; nil once the owner is gone or not displayed. Nothing is
+  /// What `value` reads of the owner now; nil once the owner is gone or not displayed. No answer is
   /// stored, so a layout between two reads needs no refresh.
   private func read<Value: Sendable>(
     _ value: @MainActor (NativeMacComponentView) -> Value?
   ) -> Value? {
-    // AppKit asks on the main thread. Capture the view, not `self`, which is not Sendable.
+    // AppKit asks on the main thread. Capture the views, not `self`, which is not Sendable.
+    let document = self.document
+    MainActor.assumeIsolated { document?.finishPendingLayout() }
+    // Read after the layout, which may have replaced the owner's view.
     let owner = self.owner
     return MainActor.assumeIsolated {
-      guard let displayed = owner?.displayedAfterLayout() else { return nil }
-      return value(displayed)
+      guard let owner, owner.isDisplayed else { return nil }
+      return value(owner)
     }
   }
 
@@ -2692,6 +2699,15 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var node: NativeMacNode
   /// What the shared layout engine reads of `node`, kept in step with it.
   private(set) var layoutNode: NativeLayoutNode
+  /// What the accessibility policy reads of `node`, kept in step with it.
+  private var semanticNode: NativeSemanticNode
+  /// Whether this component and every component around it are shown, in a tree that is installed.
+  private(set) var isDisplayed = false
+  /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
+  /// moves too.
+  private var isInvisible = false
+
+  override var isHidden: Bool { didSet { updateIsDisplayed() } }
 
   /// Set by a `FitBox` on its alternatives. The reference ignores an alternative's own visibility
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
@@ -2768,6 +2784,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
+    semanticNode = NativeSemanticNode(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
     componentChildren = node.children.map {
@@ -2789,7 +2806,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
-    if node.semanticDescriptor != nil { semanticElement = NativeMacSemanticElement(owner: self) }
+    if semanticNode.descriptor != nil { semanticElement = NativeMacSemanticElement(owner: self) }
     wantsLayer = true
     applyLayerStyle()
     applyVisibility()
@@ -2851,6 +2868,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
+    semanticNode = NativeSemanticNode(next)
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
     layoutCache.removeAll()
@@ -3108,13 +3126,33 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
+  override func viewDidMoveToSuperview() {
+    super.viewDidMoveToSuperview()
+    updateIsDisplayed()
+  }
+
+  private func updateIsDisplayed() {
+    // The view around the top component is the document.
+    let isInDisplayed = (superview as? NativeMacComponentView)?.isDisplayed ?? (superview != nil)
+    let displayed = isInDisplayed && !isHidden && !isInvisible
+    guard displayed != isDisplayed else { return }
+    isDisplayed = displayed
+    for child in componentChildren { child.updateIsDisplayed() }
+  }
+
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
   /// layout. Written only when it changes, so an in-flight fade on this view is not reset.
   private func applyVisibility() {
     let hidden = node.visibility == NativeSwiftVisibility.gone
     if isHidden != hidden { isHidden = hidden }
-    let alpha: CGFloat = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
+    setInvisible(node.visibility == NativeSwiftVisibility.invisible)
+  }
+
+  private func setInvisible(_ invisible: Bool) {
+    let alpha: CGFloat = invisible ? 0 : 1
     if alphaValue != alpha { alphaValue = alpha }
+    isInvisible = invisible
+    updateIsDisplayed()
   }
 
   private static func canvasCommands(for node: NativeMacNode) -> [NativeMacDrawCommand] {
@@ -3248,19 +3286,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       .reduce(NSRect.null) { $0.union($1) }
     let clipped = rendered.intersection(bounds)
     return clipped.isNull ? .zero : clipped
-  }
-
-  /// This component while it and all its ancestors are shown. A pending layout runs first: an
-  /// update shows every child again, and only the layout hides those that do not fit.
-  func displayedAfterLayout() -> NativeMacComponentView? {
-    guard let document = documentView else { return nil }
-    document.finishPendingLayout()
-    var component: NativeMacComponentView? = self
-    while let shown = component {
-      guard !shown.isHidden, shown.alphaValue > 0.01 else { return nil }
-      component = shown.superview as? NativeMacComponentView
-    }
-    return self
   }
 
   /// Whether the document lists this component's semantic element.
@@ -3685,7 +3710,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           specID: node.animationSpecID)
       }
       change.item.isHidden = change.isHidden
-      if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
+      if change.resetsAlpha { change.item.setInvisible(false) }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
