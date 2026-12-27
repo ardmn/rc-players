@@ -1,4 +1,5 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+import AppKit
 import Foundation
 #if canImport(RcNativePlayerCore)
   import RcNativePlayerCore
@@ -171,6 +172,55 @@ public enum NativeMacPolicy {
       pending.append(contentsOf: node.children.map { ($0, depth + 1) })
     }
     return budget
+  }
+}
+
+/// How the shared accessibility policy reads on AppKit: the role, subrole and identifier each
+/// element kind announces, and whether a node publishes an element at all. Kept apart from the
+/// views so it is testable without a window.
+enum NativeAppKitAccessibility {
+  static func role(for descriptor: NativeAccessibilityDescriptor) -> NSAccessibility.Role {
+    switch descriptor.elementKind {
+    case .button: return .button
+    case .checkbox, .toggle: return .checkBox
+    case .radioButton, .tab: return .radioButton
+    case .dropdownList, .picker: return .popUpButton
+    case .image: return descriptor.isClickable ? .button : .image
+    case .carousel: return descriptor.isClickable ? .button : .group
+    case .generic: return descriptor.isClickable ? .button : .staticText
+    }
+  }
+
+  /// A toggle is a switch-styled checkbox and a tab a tab-styled radio button, as AppKit's own
+  /// `NSSwitch` and `NSTabView` report them.
+  static func subrole(for kind: NativeAccessibilityElementKind) -> NSAccessibility.Subrole? {
+    switch kind {
+    case .toggle: return NSAccessibility.Subrole(rawValue: "AXSwitch")
+    case .tab: return NSAccessibility.Subrole(rawValue: "AXTabButton")
+    case .button, .checkbox, .radioButton, .image, .dropdownList, .picker, .carousel, .generic:
+      return nil
+    }
+  }
+
+  /// The same identifier the UIKit host gives the node's element, e.g. `rc-native-button-12`.
+  static func identifier(
+    for descriptor: NativeAccessibilityDescriptor, componentID: Int
+  ) -> String {
+    "rc-native-\(String(describing: descriptor.elementKind))-\(componentID)"
+  }
+
+  /// Whether the node's element is worth announcing — the UIKit host's rule: it has something to
+  /// say, a state, an action, or a role beyond a plain container.
+  static func publishes(
+    _ descriptor: NativeAccessibilityDescriptor, label: @autoclosure () -> String?, activates: Bool
+  ) -> Bool {
+    if descriptor.stateDescription != nil || activates { return true }
+    if descriptor.isClickable || !descriptor.isEnabled { return true }
+    switch descriptor.elementKind {
+    case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
+    // Last, as a label may read the whole subtree.
+    case .picker, .carousel, .generic: return label() != nil
+    }
   }
 }
 #endif
