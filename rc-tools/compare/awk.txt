@@ -157,4 +157,4 @@ BEGIN { print !"x" ~ /z/, ! "x" ~ "0", !x ~ y; x = "ab"; print !x ~ "b", (!x) ~ 
 BEGIN { $0 = "a b"; FS = ":"; print NF; $0 = "a:b c"; print NF, $1 } { FS = "="; print $1; if (NR > 3) exit }
 BEGIN { print "abc" ~ /\b/, "a\bc" ~ /\b/, "abc" ~ "\\b", "abc" ~ /\yabc\y/, "abc" ~ /\Bb/; s = "a b"; gsub(/\y/, "|", s); print s }
 BEGIN { $0 = "a 65"; printf "%c%c%c\n", $2, "65", 65; print match("xabcd", /a|ab|abc/), RLENGTH }
-BEGIN { print "a" | "cat > out.txt"; fflush("cat > out.txt"); system("sleep 0.2; cat out.txt"); print "b" | "cat > out.txt"; close("cat > out.txt"); system("cat out.txt") }
+BEGIN { system("rm -f out.txt"); print "a" | "cat > out.txt"; fflush("cat > out.txt"); system("for i in $(seq 100); do [ -s out.txt ] && break; sleep 0.1; done; cat out.txt"); print "b" | "cat > out.txt"; close("cat > out.txt"); system("cat out.txt") }
