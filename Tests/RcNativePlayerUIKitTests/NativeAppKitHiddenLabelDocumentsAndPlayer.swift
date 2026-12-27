@@ -922,9 +922,9 @@
       return reachable(from: view)
     }
 
-    func labels() -> [String] {
-      elements().map { $0.accessibilityLabel() ?? "" }.sorted()
-    }
+    func labels() -> [String] { labelsInOrder().sorted() }
+
+    func labelsInOrder() -> [String] { elements().map { $0.accessibilityLabel() ?? "" } }
 
     /// The presses of every element but the next-frame control, by label.
     func pressesOfEveryElement() -> [String: [Press]] {

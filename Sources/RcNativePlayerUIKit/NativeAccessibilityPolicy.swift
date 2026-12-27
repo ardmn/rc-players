@@ -221,7 +221,8 @@ extension NativeAccessibilityNode {
     for child in semanticChildren {
       child.forEachEffectiveSemanticBehavior { descriptor, componentID, clickActionTypes in
         mergedDescriptor.mergeBehavior(of: descriptor)
-        if descendantAction == nil, !clickActionTypes.isEmpty {
+        // The last one: a click in AndroidX asks the children from the topmost down.
+        if !clickActionTypes.isEmpty {
           descendantAction = (componentID, clickActionTypes)
         }
       }

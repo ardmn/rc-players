@@ -139,6 +139,22 @@ private func descriptor(
     #expect(row.resolvedSemanticLabel == "Open, Settings")
   }
 
+  /// AndroidX `Component.onClick` asks the children from the last one.
+  @Test func mergingNodeRunsTheActionOfItsLastClickableDescendant() {
+    let clickableChildren = [2, 3].map { componentID in
+      TestSemanticNode(
+        semanticComponentID: componentID,
+        semanticDescriptor: descriptor(.button, clickable: true),
+        semanticClickActionTypes: [.tap])
+    }
+    let silentChild = TestSemanticNode(semanticComponentID: 4)
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(nil, mode: .merge),
+      semanticChildren: clickableChildren + [silentChild])
+
+    #expect(row.semanticBehavior?.componentID == 3)
+  }
+
   @Test func clearAndSetHidesDescendantLabels() {
     let image = TestSemanticNode(
       semanticComponentID: 1,

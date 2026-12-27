@@ -283,6 +283,14 @@
       #expect(player.labels() == [HiddenLabelTexts.final, HiddenLabelTexts.rename])
     }
 
+    @Test func buttonsAreListedInDocumentOrder() throws {
+      let player = try OpenPlayer.stateLayout(extraButtons: .back)
+
+      #expect(
+        player.labelsInOrder()
+          == [HiddenLabelTexts.branchA, HiddenLabelTexts.go, HiddenLabelTexts.back])
+    }
+
     @Test(arguments: MergingGroup.allCases)
     func aMergingGroupIsListedForWhatItsDisplayedChildrenSay(group: MergingGroup) throws {
       let player = try OpenPlayer.mergingGroup(group)
@@ -295,11 +303,7 @@
         #expect(element.accessibilityRole() == group.expectedRole)
         let press = player.press(element)
         #expect(press.performed == (group.expectedAction != nil))
-        withKnownIssue("AndroidX runs the last child's action") {
-          #expect(press.actions == [group.expectedAction].compactMap { $0 })
-        } when: {
-          group == .childrenAreClickable
-        }
+        #expect(press.actions == [group.expectedAction].compactMap { $0 })
       }
     }
 
