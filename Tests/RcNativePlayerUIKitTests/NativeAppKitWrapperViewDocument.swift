@@ -1,0 +1,333 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import Foundation
+  import RcNativePlayerTestDocuments
+
+  @testable import RcNativePlayerCore
+
+  private typealias Op = NativeSwiftWireOpcode
+
+  /// AndroidX `Operations.java` at 81a15b38f0c7: MODIFIER_ZINDEX and MODIFIER_MARQUEE.
+  private enum AndroidXOpcode {
+    static let zIndex = 223
+    static let marquee = 228
+  }
+
+  enum WrapperVariables {
+    static let firstVisibility = 700
+    static let secondVisibility = 701
+    static let offsetX = 702
+    static let stateIndex = 703
+    static let scrollPosition = 704
+    static let scrollMaximum = 705
+    static let scrollNotchMaximum = 706
+    static let width = 707
+    static let measureBounds = NativeSwiftIDRegion.array + 1
+    static let measuredValue = 708
+  }
+
+  enum WrapperTexts {
+    static let labelID = 40
+    static let inputID = 41
+    static let configID = 42
+    static let label = "Word"
+    static let typed = "ab"
+  }
+
+  enum WrapperBitmap {
+    static let id = 45
+    static let side = 1
+    /// A 1×1 opaque PNG.
+    static let png =
+      Data(
+        base64Encoded:
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+      ) ?? Data()
+  }
+
+  enum WrapperColor: Int, CaseIterable {
+    case red = 0xFFFF_0000
+    case green = 0xFF00_FF00
+    case blue = 0xFF00_00FF
+    case gray = 0xFF80_8080
+
+    var channels: [Float] {
+      [16, 8, 0].map { Float((rawValue >> $0) & 0xFF) / 255 }
+    }
+  }
+
+  enum ClickWrite {
+    case integer(variable: Int, value: Int)
+    case float(variable: Int, value: Float)
+  }
+
+  enum WrapperModifier {
+    case size(width: Float, height: Float)
+    case boundWidth(variable: Int, height: Float)
+    case padding(Float)
+    case offset(x: Float, y: Float)
+    case boundOffsetX(variable: Int)
+    case background(WrapperColor)
+    case visibility(variable: Int)
+    case click(action: Int, write: ClickWrite? = nil)
+    case zIndex(Float)
+    case semantics(mode: Int, clickable: Bool = false)
+    case marquee(velocity: Float)
+    case draw(side: Float)
+    case layoutCompute
+    case clipRect
+    case horizontalScroll
+  }
+
+  enum WrapperKind {
+    case box, row, column, flow, collapsibleRow, collapsibleColumn, fitBox, state, fadingState
+    case text, image, textInput
+    case canvas(draws: Bool)
+  }
+
+  /// A named component, or the `LayoutContent` wrapper around some of its parent's children.
+  indirect enum WrapperItem {
+    case node(WrapperKind, id: Int, [WrapperModifier] = [], [WrapperItem] = [])
+    case content(id: Int, [WrapperModifier] = [], [WrapperItem])
+
+    /// The same tree with a padding of 0 on every bare wrapper, which therefore keeps its view.
+    var withEveryWrapperKept: WrapperItem {
+      switch self {
+      case .node(let kind, let id, let modifiers, let items):
+        .node(kind, id: id, modifiers, items.map(\.withEveryWrapperKept))
+      case .content(let id, let modifiers, let items):
+        .content(
+          id: id, modifiers.isEmpty ? [.padding(0)] : modifiers, items.map(\.withEveryWrapperKept))
+      }
+    }
+
+    var componentIDs: [Int] {
+      switch self {
+      case .node(_, let id, _, let items): [id] + items.flatMap(\.componentIDs)
+      case .content(_, _, let items): items.flatMap(\.componentIDs)
+      }
+    }
+
+    var wrapperIDs: [Int] {
+      switch self {
+      case .node(_, _, _, let items): items.flatMap(\.wrapperIDs)
+      case .content(let id, _, let items): [id] + items.flatMap(\.wrapperIDs)
+      }
+    }
+  }
+
+  struct WrapperDocument {
+    static let side = 120
+
+    var items: [WrapperItem]
+    var measureVersion = 5
+    var integers = [
+      WrapperVariables.firstVisibility: NativeSwiftVisibility.visible,
+      WrapperVariables.secondVisibility: NativeSwiftVisibility.visible,
+      WrapperVariables.stateIndex: 0,
+    ]
+    var floats: [Int: Float] = [WrapperVariables.offsetX: 0, WrapperVariables.width: 40]
+    /// A component whose measured width the document reads.
+    var measuredID: Int?
+
+    var withEveryWrapperKept: WrapperDocument {
+      var document = self
+      document.items = items.map(\.withEveryWrapperKept)
+      return document
+    }
+
+    var componentIDs: [Int] { items.flatMap(\.componentIDs) }
+    var wrapperIDs: [Int] { items.flatMap(\.wrapperIDs) }
+
+    var data: Data {
+      let wire = NativeTestWire()
+      let header = [
+        (NativeSwiftHeaderKey.documentWidth, Self.side),
+        (NativeSwiftHeaderKey.documentHeight, Self.side),
+        (NativeSwiftHeaderKey.featureMeasureVersion, measureVersion),
+      ]
+      wire.u8(Op.header).int(nativeSwiftHeaderMagic | 1).int(0).int(0).int(header.count)
+      for (key, value) in header {
+        wire.u16(key).u16(MemoryLayout<Int32>.size).int(value)
+      }
+      wire.u8(Op.dataText).int(WrapperTexts.labelID).utf8(WrapperTexts.label)
+      wire.u8(Op.dataText).int(WrapperTexts.inputID).utf8("")
+      wire.u8(Op.dataText).int(WrapperTexts.configID).utf8(NativeSwiftInput.text)
+      wire.inlinePNG(
+        id: WrapperBitmap.id, WrapperBitmap.png, width: WrapperBitmap.side,
+        height: WrapperBitmap.side)
+      for (id, value) in integers.sorted(by: { $0.key < $1.key }) {
+        wire.u8(Op.dataInt).int(id).int(value)
+      }
+      for (id, value) in floats.sorted(by: { $0.key < $1.key }) {
+        wire.u8(Op.dataFloat).int(id).float(value)
+      }
+      for id in [
+        WrapperVariables.scrollMaximum, WrapperVariables.scrollNotchMaximum,
+      ] {
+        wire.u8(Op.dataFloat).int(id).float(0)
+      }
+      if let measuredID {
+        wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
+          .int(WrapperVariables.measuredValue)
+      }
+      wire.beginRoot()
+      for item in items { wire.write(item) }
+      wire.end()
+      return wire.data
+    }
+  }
+
+  extension NativeTestWire {
+    fileprivate func write(_ item: WrapperItem) {
+      switch item {
+      case .content(let id, let modifiers, let items):
+        u8(Op.layoutContent).int(id)
+        write(modifiers)
+        for child in items { write(child) }
+        end()
+      case .node(let kind, let id, let modifiers, let items):
+        open(kind, id: id)
+        write(modifiers)
+        if case .canvas(let draws) = kind {
+          u8(Op.layoutCanvasContent).int(id + Self.contentIDOffset)
+          if draws { fill(.green, side: 10) }
+          end()
+        }
+        for child in items { write(child) }
+        end()
+      }
+    }
+
+    private func open(_ kind: WrapperKind, id: Int) {
+      let (start, top) = (NativeSwiftPositioning.start, NativeSwiftPositioning.top)
+      let noSpacing: Float = 0
+      func layout(_ opcode: Int) {
+        u8(opcode).int(id).int(Self.noAnimationID).int(start).int(top)
+      }
+      switch kind {
+      case .box: layout(Op.layoutBox)
+      case .fitBox: layout(Op.layoutFitBox)
+      case .row:
+        layout(Op.layoutRow)
+        float(noSpacing)
+      case .column:
+        layout(Op.layoutColumn)
+        float(noSpacing)
+      case .flow:
+        layout(Op.layoutFlow)
+        float(noSpacing).int(Int(Int32.max)).int(Int(Int32.max))
+      case .collapsibleRow:
+        layout(Op.layoutCollapsibleRow)
+        float(noSpacing)
+      case .collapsibleColumn:
+        layout(Op.layoutCollapsibleColumn)
+        float(noSpacing)
+      case .state:
+        layout(Op.layoutState)
+        int(WrapperVariables.stateIndex)
+      case .fadingState:
+        // Any id but `noAnimationID` leaves the old branch fading out.
+        let animationID = 0
+        u8(Op.layoutState).int(id).int(animationID).int(start).int(top)
+          .int(WrapperVariables.stateIndex)
+      case .canvas:
+        u8(Op.layoutCanvas).int(id).int(Self.noAnimationID)
+      case .text:
+        textLayout(
+          id: id, reading: WrapperTexts.labelID, color: NativeTestDocuments.opaqueBlack,
+          animationID: Self.noAnimationID)
+      case .image:
+        let opaque: Float = 1
+        u8(Op.layoutImage).int(id).int(Self.noAnimationID).int(WrapperBitmap.id)
+          .int(NativeSwiftImageScaleType.fillBounds).float(opaque)
+      case .textInput:
+        // The id, animation, config text, property count, then the value property.
+        u8(Op.layoutCustom).int(id).int(Self.noAnimationID).int(WrapperTexts.configID).int(1)
+          .u16(Int(NativeSwiftInput.value)).u16(Int(NativeSwiftCustomPropertyType.stringProperty))
+          .int(WrapperTexts.inputID)
+      }
+    }
+
+    private func fill(_ color: WrapperColor, side: Float) {
+      let colorPairWords = 2
+      u8(Op.paintValues).int(colorPairWords).int(PaintKey.color).int(color.rawValue)
+      u8(Op.drawRect).float(0).float(0).float(side).float(side)
+    }
+
+    private func dimension(_ opcode: Int, _ word: Int) {
+      u8(opcode).int(NativeSwiftDimensionType.exact).int(word)
+    }
+
+    private func write(_ modifiers: [WrapperModifier]) {
+      for modifier in modifiers { write(modifier) }
+    }
+
+    private func write(_ modifier: WrapperModifier) {
+      func word(_ value: Float) -> Int { Int(Int32(bitPattern: value.bitPattern)) }
+      switch modifier {
+      case .size(let width, let height):
+        dimension(Op.modifierWidth, word(width))
+        dimension(Op.modifierHeight, word(height))
+      case .boundWidth(let variable, let height):
+        dimension(Op.modifierWidth, Self.reference(variable))
+        dimension(Op.modifierHeight, word(height))
+      case .padding(let inset):
+        u8(Op.modifierPadding).float(inset).float(inset).float(inset).float(inset)
+      case .offset(let x, let y):
+        u8(Op.modifierOffset).float(x).float(y)
+      case .boundOffsetX(let variable):
+        u8(Op.modifierOffset).int(Self.reference(variable)).float(0)
+      case .background(let color):
+        let literalColorHeader = [0, 0, 0, 0]
+        u8(Op.modifierBackground)
+        for headerWord in literalColorHeader { int(headerWord) }
+        for channel in color.channels { float(channel) }
+        float(1).int(NativeSwiftBackgroundShape.rectangle)
+      case .visibility(let variable):
+        u8(Op.modifierVisibility).int(variable)
+      case .click(let action, let write):
+        u8(Op.modifierClick).u8(Op.hostAction).int(action)
+        switch write {
+        case .integer(let variable, let value):
+          u8(Op.valueIntegerChangeAction).int(variable).int(value)
+        case .float(let variable, let value):
+          u8(Op.valueFloatChangeAction).int(variable).float(value)
+        case nil: break
+        }
+        end()
+      case .zIndex(let z):
+        u8(AndroidXOpcode.zIndex).float(z)
+      case .semantics(let mode, let clickable):
+        let none = 0
+        u8(Op.accessibilitySemantics).int(WrapperTexts.labelID)
+          .u8(NativeSwiftAccessibilityRole.button).int(none).int(none).u8(mode).u8(1)
+          .u8(clickable ? 1 : 0)
+      case .marquee(let velocity):
+        let (iterations, immediate, delay, spacing) = (Int(Int32.max), 0, Float(0), Float(0))
+        u8(AndroidXOpcode.marquee).int(iterations).int(immediate).float(delay).float(delay)
+          .float(spacing).float(velocity)
+      case .draw(let side):
+        u8(Op.canvasOperations)
+        fill(.gray, side: side)
+        end()
+      case .layoutCompute:
+        let boundsWords: Float = 6
+        u8(Op.layoutCompute).int(NativeSwiftLayoutComputeType.measure)
+          .int(WrapperVariables.measureBounds).u8(0)
+        u8(Op.dynamicFloatList).int(WrapperVariables.measureBounds).float(boundsWords)
+        end()
+      case .clipRect:
+        u8(Op.modifierClipRect)
+      case .horizontalScroll:
+        u8(Op.modifierScroll).int(NativeSwiftScrollDirection.horizontal.rawValue)
+        for variable in [
+          WrapperVariables.scrollPosition, WrapperVariables.scrollMaximum,
+          WrapperVariables.scrollNotchMaximum,
+        ] {
+          int(Self.reference(variable))
+        }
+        end()
+      }
+    }
+  }
+#endif
