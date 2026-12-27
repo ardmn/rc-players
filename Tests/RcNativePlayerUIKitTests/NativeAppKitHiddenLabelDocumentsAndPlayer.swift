@@ -71,6 +71,8 @@
     static let scrollMaximum = 505
     static let scrollNotchMaximum = 506
     static let outerVisibility = 507
+    static let alternativeVisibility = 508
+    static let secondAction = 44
   }
 
   enum HiddenLabelTexts {
@@ -320,13 +322,13 @@
     }
 
     /// A merging group whose only child is a text that Rename rewrites.
-    static func groupOfChangingTextData(_ testCase: HiddenItemCase) -> Data {
+    static func groupOfChangingTextData(_ testCase: HiddenItemCase, child: ChangingChild) -> Data {
       let document = HiddenItemDocument(testCase: testCase)
-      document.writeGroupOfChangingText()
+      document.writeGroupOfChangingText(child: child)
       return document.wire.data
     }
 
-    private func writeGroupOfChangingText() {
+    private func writeGroupOfChangingText(child: ChangingChild) {
       let none = 0
       let draftTextID = HiddenLabelTexts.dataIDs[HiddenLabelTexts.draft] ?? none
       writeHeader(side: HiddenLabelSides.large)
@@ -334,11 +336,19 @@
       beginBox(HiddenLabelIDs.group)
       mergeSemantics()
       beginContent(HiddenLabelIDs.group)
-      wire.textLayout(
-        id: HiddenLabelIDs.changingText, reading: draftTextID,
-        color: NativeTestDocuments.opaqueBlack,
-        animationID: NativeTestWire.noAnimationID)
-      wire.end(3)
+      switch child {
+      case .drawnText:
+        wire.textLayout(
+          id: HiddenLabelIDs.changingText, reading: draftTextID,
+          color: NativeTestDocuments.opaqueBlack,
+          animationID: NativeTestWire.noAnimationID)
+        wire.end()
+      case .label:
+        item(
+          HiddenLabelIDs.changingText, HiddenLabelTexts.draft, side: HiddenLabelSides.item,
+          role: .none)
+      }
+      wire.end(2)
       beginBox(HiddenLabelIDs.rename)
       size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
       semantics(
@@ -374,6 +384,9 @@
       case .childHasState: unlabelledChild(hasState: true)
       case .childIsDisabled: unlabelledChild(isEnabled: false)
       case .childIsClickable: unlabelledChild(clickable: true)
+      case .childrenAreClickable:
+        unlabelledChild(clickable: true)
+        unlabelledChild(HiddenLabelIDs.secondAction, clickable: true)
       }
       wire.end(2)
       wire.end()
@@ -402,19 +415,48 @@
     }
 
     private func unlabelledChild(
-      hasState: Bool = false, isEnabled: Bool = true, clickable: Bool = false
+      _ id: Int = HiddenLabelIDs.lastChild, hasState: Bool = false, isEnabled: Bool = true,
+      clickable: Bool = false
     ) {
-      beginBox(HiddenLabelIDs.lastChild)
+      beginBox(id)
       size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
       semantics(
         label: nil, role: .none, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
         hasState: hasState, isEnabled: isEnabled)
       if clickable {
-        wire.u8(Op.modifierClick).u8(Op.hostAction).int(HiddenLabelIDs.lastChild)
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(id)
         wire.end()
       }
-      beginContent(HiddenLabelIDs.lastChild)
+      beginContent(id)
       wire.end(2)
+    }
+
+    /// A FitBox whose only alternative, a button, has a visibility modifier of its own.
+    static func fitBoxData(_ testCase: HiddenItemCase, alternativeVisibility: Int) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeFitBox(alternativeVisibility: alternativeVisibility)
+      return document.wire.data
+    }
+
+    private func writeFitBox(alternativeVisibility: Int) {
+      writeHeader(side: HiddenLabelSides.large)
+      wire.u8(Op.dataInt).int(HiddenLabelIDs.alternativeVisibility).int(alternativeVisibility)
+      wire.beginRoot()
+      wire.u8(Op.layoutFitBox).int(HiddenLabelIDs.container).int(NativeTestWire.noAnimationID)
+        .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
+      if testCase.placement.buttonIsContainer { mergeSemantics() }
+      beginContent(HiddenLabelIDs.container)
+      beginBox(HiddenLabelIDs.extra)
+      size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
+      wire.u8(Op.modifierVisibility).int(HiddenLabelIDs.alternativeVisibility)
+      semantics(
+        label: HiddenLabelTexts.extra, role: .button, mode: NativeSwiftAccessibilityMode.set,
+        clickable: true)
+      wire.u8(Op.modifierClick).u8(Op.hostAction).int(HiddenLabelIDs.extra)
+      wire.end()
+      beginContent(HiddenLabelIDs.extra)
+      wire.end(4)
+      wire.end()
     }
 
     private func writeHeader(side: Int) {
@@ -535,9 +577,9 @@
 
     private func item(
       _ id: Int, _ label: String, side: Float, role: WireRole, clickable: Bool = false,
-      animationID: Int = NativeTestWire.noAnimationID, isDisabledAndStateful: Bool = false
+      isDisabledAndStateful: Bool = false
     ) {
-      beginBox(id, animationID: animationID)
+      beginBox(id)
       size(width: side, height: side)
       semantics(
         label: label, role: role, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
@@ -586,7 +628,7 @@
 
   // MARK: - Player
 
-  /// One player view without a window, resized by its frame.
+  /// One player view in a window that is never shown, resized by its frame.
   @MainActor final class OpenPlayer {
     private final class EventLog {
       var events: [RemoteComposeNativePlayerEvent] = []
@@ -618,7 +660,9 @@
 
     /// Opens a document of its own, at the large side.
     private static func opening(_ data: (HiddenItemCase) -> Data) throws -> OpenPlayer {
-      let largeFirst = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
+      let largeFirst = HiddenItemCase(
+        container: .collapsibleRow, placement: .containerOfDirectItem, history: .madeSmall,
+        measureVersion: NativeSwiftMeasureVersion.compositional, roles: .allButtons)
       return try OpenPlayer(largeFirst, data: data(largeFirst))
     }
 
@@ -658,9 +702,25 @@
       try opening { HiddenItemDocument.buttonNestedUnderVisibilityData($0, hiding: hidden) }
     }
 
-    static func groupOfChangingText() throws -> OpenPlayer {
-      try opening(HiddenItemDocument.groupOfChangingTextData)
+    /// Measured as version 4, where a FitBox shows its choice whatever the choice's own visibility:
+    /// AndroidX `FitBoxLayout.computeSizeOriginal` at 81a15b38f0c7, OVERRIDE_VISIBLE.
+    static func fitBox(
+      alternativeVisibility: Int, placement: ButtonPlacement
+    ) throws -> OpenPlayer {
+      let testCase = HiddenItemCase(
+        container: .fitBox, placement: placement, history: .madeSmall,
+        measureVersion: NativeSwiftMeasureVersion.enforceConstraints, roles: .allButtons)
+      return try OpenPlayer(
+        testCase,
+        data: HiddenItemDocument.fitBoxData(testCase, alternativeVisibility: alternativeVisibility))
     }
+
+    static func groupOfChangingText(child: ChangingChild = .drawnText) throws -> OpenPlayer {
+      try opening { HiddenItemDocument.groupOfChangingTextData($0, child: child) }
+    }
+
+    /// The host hides or shows the view the player is in.
+    func setHostHidden(_ isHidden: Bool) { view.superview?.isHidden = isHidden }
 
     func changeWidthWithoutLayout(_ width: Int) {
       view.frame = NSRect(x: 0, y: 0, width: width, height: testCase.largeSide)
@@ -691,6 +751,7 @@
       #expect(element.isAccessibilityElement())
       #expect(element.accessibilityLabel() == label)
       #expect(element.accessibilityRole() == .button)
+      #expect(element.accessibilityIdentifier() == "rc-native-button-\(component)")
       #expect(element.accessibilityFrame() == (try screenFrame(ofComponent: component)))
       #expect(press(element) == Press(performed: true, actions: [.action(id: action)]))
       #expect(try self.element(labelled: label) === element)

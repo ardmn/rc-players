@@ -270,8 +270,9 @@
         player.press(kept) == Press(performed: true, actions: [.action(id: HiddenLabelIDs.nested)]))
     }
 
-    @Test func aGroupIsLabelledWithItsChildsNewText() throws {
-      let player = try OpenPlayer.groupOfChangingText()
+    @Test(arguments: ChangingChild.allCases)
+    func aGroupIsLabelledWithItsChildsNewText(child: ChangingChild) throws {
+      let player = try OpenPlayer.groupOfChangingText(child: child)
       let kept = try player.element(labelled: HiddenLabelTexts.draft)
 
       #expect(try player.element(labelled: HiddenLabelTexts.rename).accessibilityPerformPress())
@@ -290,7 +291,14 @@
         let element = try player.element(labelled: "")
         #expect(element.accessibilityValue() as? String == group.expectedValue)
         #expect(element.isAccessibilityEnabled() == (group != .childIsDisabled))
-        #expect(player.press(element).performed == (group == .childIsClickable))
+        #expect(element.accessibilityRole() == group.expectedRole)
+        let press = player.press(element)
+        #expect(press.performed == (group.expectedAction != nil))
+        withKnownIssue("AndroidX runs the last child's action") {
+          #expect(press.actions == [group.expectedAction].compactMap { $0 })
+        } when: {
+          group == .childrenAreClickable
+        }
       }
     }
 
@@ -340,6 +348,43 @@
       #expect(kept.accessibilityValue() as? String == (hidden ? nil : HiddenLabelTexts.state))
     }
 
+    @Test(
+      arguments: [
+        NativeSwiftVisibility.visible, NativeSwiftVisibility.invisible, NativeSwiftVisibility.gone,
+      ], [ButtonPlacement.containerOfDirectItem, .noButtonAboveDirectItem])
+    func theAlternativeAFitBoxShowsSpeaksWhateverItsOwnVisibility(
+      visibility: Int, placement: ButtonPlacement
+    ) throws {
+      let player = try OpenPlayer.fitBox(alternativeVisibility: visibility, placement: placement)
+
+      #expect(player.labels() == [HiddenLabelTexts.extra])
+      #expect(player.pressesOfEveryElement() == [HiddenLabelTexts.extra: [.of(performed: true)]])
+    }
+
+    @Test func anElementAnswersNothingWhileTheHostHidesThePlayer() throws {
+      let player = try OpenPlayer.groupOfChangingText()
+      let rename = try player.element(labelled: HiddenLabelTexts.rename)
+      let listed = player.labels()
+      let placeOfRename = rename.accessibilityFrame().middle
+
+      player.setHostHidden(true)
+
+      #expect(!rename.isAccessibilityElement())
+      #expect(rename.accessibilityLabel() == nil)
+      #expect(player.press(rename) == .of(performed: false))
+      #expect(player.labels() == [])
+      #expect(player.hit(at: placeOfRename) !== rename)
+
+      player.setHostHidden(false)
+
+      #expect(player.labels() == listed)
+      #expect(player.hit(at: placeOfRename) === rename)
+
+      #expect(rename.isAccessibilityElement())
+      #expect(rename.accessibilityLabel() == HiddenLabelTexts.rename)
+      #expect(player.press(rename).performed)
+    }
+
     @Test func anElementWhosePlayerIsGoneSaysAndDoesNothing() throws {
       let testCase = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
       let button = try autoreleasepool { try OpenPlayer(testCase).button() }
@@ -363,17 +408,36 @@
   enum MergingGroup: CaseIterable {
     /// Blank, invisible and cleared children, then a labelled one.
     case labelAfterSilentChildren
-    case nothingSaid, childHasState, childIsDisabled, childIsClickable
+    case nothingSaid, childHasState, childIsDisabled, childIsClickable, childrenAreClickable
 
     var expectedLabels: [String] {
       switch self {
       case .labelAfterSilentChildren: [HiddenLabelTexts.last]
       case .nothingSaid: []
-      case .childHasState, .childIsDisabled, .childIsClickable: [""]
+      case .childHasState, .childIsDisabled, .childIsClickable, .childrenAreClickable: [""]
       }
     }
 
     var expectedValue: String? { self == .childHasState ? HiddenLabelTexts.state : nil }
+
+    private var isClickable: Bool { self == .childIsClickable || self == .childrenAreClickable }
+
+    var expectedRole: NSAccessibility.Role { isClickable ? .button : .staticText }
+
+    /// With two clickable children the last one's: AndroidX `Component.onClick` at 81a15b38f0c7
+    /// asks them backwards.
+    var expectedAction: RemoteComposeNativePlayerEvent? {
+      switch self {
+      case .childIsClickable: .action(id: HiddenLabelIDs.lastChild)
+      case .childrenAreClickable: .action(id: HiddenLabelIDs.secondAction)
+      default: nil
+      }
+    }
+  }
+
+  /// Where a group's child has the text that a press changes.
+  enum ChangingChild: CaseIterable {
+    case drawnText, label
   }
 
   /// The first thing asked of a kept element.

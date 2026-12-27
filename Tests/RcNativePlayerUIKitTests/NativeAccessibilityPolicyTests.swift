@@ -2,11 +2,11 @@ import Foundation
 import RcNativePlayerCore
 import Testing
 
+@testable import RcNativePlayerUIKit
+
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
 #endif
-
-@testable import RcNativePlayerUIKit
 
 @Suite struct NativeAccessibilityPolicyTests {
   @Test func accessibilityPolicy() {
@@ -34,29 +34,32 @@ import Testing
     #expect(merged.elementKind == .toggle)
     #expect(merged.hidesDescendants)
     #expect(merged.resolvedLabel(descendantLabels: ["Network", "Network"]) == "Wi-Fi, Network")
-    let mergedChild = merged.mergingBehavior(
-      from: NativeAccessibilityDescriptor(
+    var mergedChild = merged
+    mergedChild.mergeBehavior(
+      of: NativeAccessibilityDescriptor(
         role: .button, mode: .set, contentDescription: "Open", text: nil,
         stateDescription: "Expanded", isEnabled: true, isClickable: true))
     #expect(mergedChild.role == .toggle)
     #expect(mergedChild.isClickable)
     #expect(mergedChild.stateDescription == "Connected")
 
-    let rolelessMerge = NativeAccessibilityDescriptor(
+    var rolelessMerge = NativeAccessibilityDescriptor(
       role: nil, mode: .merge, contentDescription: nil, text: nil, stateDescription: nil,
       isEnabled: true, isClickable: false
-    ).mergingBehavior(
-      from: NativeAccessibilityDescriptor(
+    )
+    rolelessMerge.mergeBehavior(
+      of: NativeAccessibilityDescriptor(
         role: .button, mode: .set, contentDescription: "Open", text: nil,
         stateDescription: "Expanded", isEnabled: true, isClickable: true))
     #expect(rolelessMerge.elementKind == .button)
     #expect(rolelessMerge.stateDescription == "Expanded")
 
-    let unknownRoleMerge = NativeAccessibilityDescriptor(
+    var unknownRoleMerge = NativeAccessibilityDescriptor(
       role: .unknown, mode: .merge, contentDescription: nil, text: nil, stateDescription: nil,
       isEnabled: true, isClickable: false
-    ).mergingBehavior(
-      from: NativeAccessibilityDescriptor(
+    )
+    unknownRoleMerge.mergeBehavior(
+      of: NativeAccessibilityDescriptor(
         role: .button, mode: .set, contentDescription: "Open", text: nil,
         stateDescription: nil, isEnabled: true, isClickable: true))
     #expect(unknownRoleMerge.role == .button)
