@@ -307,6 +307,19 @@
       }
     }
 
+    /// AndroidX `Component.getZOrderedChildren` at 81a15b38f0c7 orders both kinds of press.
+    @Test func aGroupPressesTheOverlappingButtonThatAPointerReaches() throws {
+      let player = try OpenPlayer.mergingGroup(.firstClickableChildIsRaised)
+      let (raised, later) = (HiddenLabelIDs.lastChild, HiddenLabelIDs.secondAction)
+
+      let pressOfGroup = player.press(try player.element(labelled: ""))
+      let reachedByPointer = try player.componentTakingAPointerPress(
+        atTheMiddleOf: later, among: [raised, later])
+
+      #expect(pressOfGroup == Press(performed: true, actions: [.action(id: raised)]))
+      #expect(reachedByPointer == raised)
+    }
+
     @Test(arguments: HiddenItemCase.directItemElements)
     func theHitTestFindsOnlyDisplayedButtons(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
@@ -464,26 +477,30 @@
     /// Blank, invisible and cleared children, then a labelled one.
     case labelAfterSilentChildren
     case nothingSaid, childHasState, childIsDisabled, childIsClickable, childrenAreClickable
+    /// The first of two overlapping clickable children has a zIndex of 1.
+    case firstClickableChildIsRaised
 
     var expectedLabels: [String] {
       switch self {
       case .labelAfterSilentChildren: [HiddenLabelTexts.last]
       case .nothingSaid: []
-      case .childHasState, .childIsDisabled, .childIsClickable, .childrenAreClickable: [""]
+      case .childHasState, .childIsDisabled, .childIsClickable, .childrenAreClickable,
+        .firstClickableChildIsRaised:
+        [""]
       }
     }
 
     var expectedValue: String? { self == .childHasState ? HiddenLabelTexts.state : nil }
 
-    private var isClickable: Bool { self == .childIsClickable || self == .childrenAreClickable }
+    private var isClickable: Bool { expectedAction != nil }
 
     var expectedRole: NSAccessibility.Role { isClickable ? .button : .staticText }
 
-    /// With two clickable children the last one's: AndroidX `Component.onClick` at 81a15b38f0c7
-    /// asks them backwards.
+    /// With two clickable children the topmost one's: AndroidX `Component.onClick` at 81a15b38f0c7
+    /// asks them from the last drawn.
     var expectedAction: RemoteComposeNativePlayerEvent? {
       switch self {
-      case .childIsClickable: .action(id: HiddenLabelIDs.lastChild)
+      case .childIsClickable, .firstClickableChildIsRaised: .action(id: HiddenLabelIDs.lastChild)
       case .childrenAreClickable: .action(id: HiddenLabelIDs.secondAction)
       default: nil
       }

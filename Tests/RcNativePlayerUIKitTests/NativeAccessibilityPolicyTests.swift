@@ -99,6 +99,7 @@ private struct TestSemanticNode: NativeAccessibilityNode {
   var semanticLocalLabels: [String] = []
   var semanticClickActionTypes: [NativeSwiftGestureKind] = []
   var isSemanticallyVisible = true
+  var semanticZIndex: Float = 0
   var semanticChildren: [TestSemanticNode] = []
 }
 
@@ -212,6 +213,175 @@ private func descriptor(
     // The fixture's call to action, which the UIKit evidence also counts as its one button.
     #expect(
       behaviors.contains { $0.descriptor.isClickable || $0.descriptor.elementKind == .button })
+  }
+}
+
+/// Which child a merging group presses: AndroidX `Component.onClick` at 81a15b38f0c7 asks the
+/// children of each parent from the topmost down.
+@Suite struct NativeAccessibilityZIndexTests {
+  private static let groupID = 1
+  private static let firstID = 2
+  private static let secondID = 3
+  private static let containerID = 4
+  private static let siblingID = 5
+
+  /// The zIndex of each of three children, in document order.
+  struct ChildZIndexes: CustomTestStringConvertible {
+    let inDocumentOrder: [Float]
+
+    /// Every assignment of a negative, the default and a positive zIndex: 27 of them.
+    static let all: [ChildZIndexes] = {
+      let choices: [Float] = [-1, 0, 2]
+      return choices.flatMap { first in
+        choices.flatMap { second in
+          choices.map { third in ChildZIndexes(inDocumentOrder: [first, second, third]) }
+        }
+      }
+    }()
+
+    /// The highest zIndex, and the last in the document among equal ones.
+    var topmostPosition: Int? {
+      inDocumentOrder.lastIndex { $0 == inDocumentOrder.max() }
+    }
+
+    var testDescription: String { "zIndex \(inDocumentOrder)" }
+  }
+
+  private static func button(
+    _ componentID: Int, zIndex: Float = 0, mode: NativeAccessibilityMode = .set,
+    enabled: Bool = true, gestures: [NativeSwiftGestureKind] = [.tap],
+    children: [TestSemanticNode] = []
+  ) -> TestSemanticNode {
+    TestSemanticNode(
+      semanticComponentID: componentID,
+      semanticDescriptor: descriptor(
+        .button, mode: mode, enabled: enabled, clickable: gestures.contains(.tap)),
+      semanticClickActionTypes: gestures, semanticZIndex: zIndex, semanticChildren: children)
+  }
+
+  private static func group(_ children: [TestSemanticNode]) -> TestSemanticNode {
+    TestSemanticNode(
+      semanticComponentID: groupID, semanticDescriptor: descriptor(nil, mode: .merge),
+      semanticChildren: children)
+  }
+
+  /// A plain container, or a merging group when `isMerging`.
+  private static func container(
+    zIndex: Float, isMerging: Bool, children: [TestSemanticNode]
+  ) -> TestSemanticNode {
+    TestSemanticNode(
+      semanticComponentID: containerID,
+      semanticDescriptor: isMerging ? descriptor(nil, mode: .merge) : nil,
+      semanticZIndex: zIndex, semanticChildren: children)
+  }
+
+  @Test(arguments: ChildZIndexes.all)
+  func aGroupRunsItsTopmostChild(zIndexes: ChildZIndexes) throws {
+    let childIDs = [Self.firstID, Self.secondID, Self.siblingID]
+    let group = Self.group(
+      zip(childIDs, zIndexes.inDocumentOrder).map { Self.button($0, zIndex: $1) })
+
+    let topmost = try #require(zIndexes.topmostPosition)
+    #expect(group.semanticBehavior?.componentID == childIDs[topmost])
+    #expect(group.semanticBehavior?.activatesTap == true)
+    #expect(group.semanticBehavior?.clickActionTypes == [.tap])
+  }
+
+  @Test(arguments: [false, true])
+  func aRaisedContainerIsAskedFirstAndOrdersItsOwnChildren(isMerging: Bool) {
+    let raisedContainer = Self.container(
+      zIndex: 1, isMerging: isMerging,
+      children: [Self.button(Self.firstID, zIndex: 1), Self.button(Self.secondID)])
+    let group = Self.group([raisedContainer, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+  }
+
+  @Test(arguments: [false, true])
+  func aNestedZIndexIsNotComparedWithNodesOfAnotherParent(isMerging: Bool) {
+    let container = Self.container(
+      zIndex: 0, isMerging: isMerging, children: [Self.button(Self.firstID, zIndex: 2)])
+    let group = Self.group([Self.button(Self.siblingID, zIndex: 1), container])
+
+    #expect(group.semanticBehavior?.componentID == Self.siblingID)
+  }
+
+  /// AndroidX `Component.onClick` reads no semantics, so clearing them keeps the click.
+  @Test func aRaisedClearAndSetChildRunsItsAction() {
+    let clearing = Self.button(Self.firstID, zIndex: 1, mode: .clearAndSet)
+    let group = Self.group([clearing, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+  }
+
+  @Test func aButtonInsideARaisedClearAndSetChildRunsItsAction() {
+    let clearing = TestSemanticNode(
+      semanticComponentID: Self.containerID,
+      semanticDescriptor: descriptor(nil, mode: .clearAndSet), semanticZIndex: 1,
+      semanticChildren: [Self.button(Self.firstID)])
+    let group = Self.group([clearing, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+  }
+
+  @Test func aTopmostInvisibleChildIsPassedOver() {
+    var invisible = Self.button(Self.secondID, zIndex: 1)
+    invisible.isSemanticallyVisible = false
+    let group = Self.group([Self.button(Self.firstID), invisible])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+    #expect(group.semanticBehavior?.activatesTap == true)
+  }
+
+  @Test(arguments: [[], [.longPress], [.doubleTap], [.touchDown]] as [[NativeSwiftGestureKind]])
+  func aTopmostChildThatTakesNoTapIsPassedOver(gestures: [NativeSwiftGestureKind]) {
+    let tapless = Self.button(Self.secondID, zIndex: 1, gestures: gestures)
+    let group = Self.group([Self.button(Self.firstID), tapless])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+    #expect(group.semanticBehavior?.activatesTap == true)
+  }
+
+  /// A disabled child disables its group wherever it is drawn. AndroidX would run its action.
+  @Test(arguments: [0, 2] as [Float])
+  func aDisabledChildDisablesTheGroupWhateverItsZIndex(disabledZIndex: Float) {
+    let disabled = Self.button(Self.firstID, zIndex: disabledZIndex, enabled: false)
+    let group = Self.group([disabled, Self.button(Self.secondID, zIndex: 1)])
+
+    #expect(group.semanticBehavior?.descriptor.isEnabled == false)
+    #expect(group.semanticBehavior?.activatesTap == false)
+  }
+
+  @Test func aButtonInsideARaisedButtonGoesBeforeIt() {
+    let card = Self.button(Self.containerID, zIndex: 1, children: [Self.button(Self.firstID)])
+    let group = Self.group([card, Self.button(Self.siblingID)])
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+  }
+
+  @Test func aGroupWithItsOwnActionRunsItsTopmostChildFirst() {
+    var group = Self.group([Self.button(Self.firstID, zIndex: 1), Self.button(Self.secondID)])
+    group.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)
+    group.semanticClickActionTypes = [.tap]
+
+    #expect(group.semanticBehavior?.componentID == Self.firstID)
+  }
+
+  @Test(arguments: [(0, 0), (1, 0), (0, 1)] as [(Float, Float)])
+  func labelRoleAndStateMergeInDocumentOrder(firstZIndex: Float, secondZIndex: Float) {
+    let first = TestSemanticNode(
+      semanticComponentID: Self.firstID,
+      semanticDescriptor: descriptor(.toggle, label: "First", state: "On"),
+      semanticZIndex: firstZIndex)
+    let second = TestSemanticNode(
+      semanticComponentID: Self.secondID,
+      semanticDescriptor: descriptor(.tab, label: "Second", state: "Off"),
+      semanticZIndex: secondZIndex)
+    let group = Self.group([first, second])
+
+    #expect(group.resolvedSemanticLabel == "First, Second")
+    #expect(group.semanticBehavior?.descriptor.role == .toggle)
+    #expect(group.semanticBehavior?.descriptor.stateDescription == "On")
   }
 }
 

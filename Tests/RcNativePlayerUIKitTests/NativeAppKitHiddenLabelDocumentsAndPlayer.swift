@@ -415,6 +415,9 @@
       case .childrenAreClickable:
         unlabelledChild(clickable: true)
         unlabelledChild(HiddenLabelIDs.secondAction, clickable: true)
+      case .firstClickableChildIsRaised:
+        unlabelledChild(clickable: true, zIndex: 1)
+        unlabelledChild(HiddenLabelIDs.secondAction, clickable: true)
       }
       wire.end(2)
       wire.end()
@@ -444,10 +447,11 @@
 
     private func unlabelledChild(
       _ id: Int = HiddenLabelIDs.lastChild, hasState: Bool = false, isEnabled: Bool = true,
-      clickable: Bool = false
+      clickable: Bool = false, zIndex: Float? = nil
     ) {
       beginBox(id)
       size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
+      if let zIndex { wire.u8(Op.modifierZIndex).float(zIndex) }
       semantics(
         label: nil, role: .none, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
         hasState: hasState, isEnabled: isEnabled)
@@ -903,6 +907,28 @@
     func screenFrame(ofComponent id: Int) throws -> NSRect {
       let component = try #require(view.componentView(withID: id))
       return window.convertToScreen(component.convert(component.bounds, to: nil))
+    }
+
+    /// The one of `ids` whose click recognizer takes a pointer press at the middle of `target`,
+    /// asked of the recognizers as AppKit does: a window that is not shown recognizes nothing.
+    func componentTakingAPointerPress(atTheMiddleOf target: Int, among ids: [Int]) throws -> Int? {
+      let component = try #require(view.componentView(withID: target))
+      let middle = NSPoint(x: component.bounds.midX, y: component.bounds.midY)
+      let location = component.convert(middle, to: nil)
+      let press = try #require(
+        NSEvent.mouseEvent(
+          with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
+          windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
+          pressure: 1))
+      let hit = view.hitTest(component.convert(middle, to: view.superview))
+      let receiver = sequence(first: hit, next: { $0?.superview }).first { candidate in
+        candidate?.gestureRecognizers.contains { recognizer in
+          recognizer is NSClickGestureRecognizer
+            && recognizer.delegate?.gestureRecognizer?(
+              recognizer, shouldAttemptToRecognizeWith: press) ?? true
+        } == true
+      }
+      return ids.first { view.componentView(withID: $0) === receiver }
     }
 
     func press(_ element: any NSAccessibilityProtocol) -> Press {
