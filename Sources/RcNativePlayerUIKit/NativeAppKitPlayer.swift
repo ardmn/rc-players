@@ -2917,6 +2917,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return children
   }
 
+  /// Whether a press at `local` can reach the children: a wrapper, with or without a view, stops
+  /// a press outside this view's bounds.
+  private func childrenArePressed(at local: CGPoint) -> Bool {
+    bounds.contains(local) || node.children.first?.onlyHoldsChildren != true
+  }
+
   /// Keeps every child whose component survives (matched by component ID, in document order) and
   /// can take its new node, and builds a new view only for the rest.
   private func reconcileChildren(
@@ -3443,8 +3449,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
-      if let hit = child.hitTest(local) { return hit }
+    if childrenArePressed(at: local) {
+      for child in childrenInHitOrder.reversed() {
+        if let hit = child.hitTest(local) { return hit }
+      }
     }
     return answersPress(nil, at: local) ? self : nil
   }
@@ -3457,8 +3465,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
-      if let target = child.pressTarget(at: local, for: kind) { return target }
+    if childrenArePressed(at: local) {
+      for child in childrenInHitOrder.reversed() {
+        if let target = child.pressTarget(at: local, for: kind) { return target }
+      }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
   }

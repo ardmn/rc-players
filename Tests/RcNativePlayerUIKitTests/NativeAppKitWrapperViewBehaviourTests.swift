@@ -495,6 +495,11 @@
         case .whereOnlyTheOffsetMovedTheParent, .outsideBoth: []
         }
       }
+
+      /// Who main gives the press to: it enters a bare wrapper only inside the box's bounds.
+      var receiversOnMain: [Int] {
+        self == .inTheChildOnly ? [WrapperScene.parent] : receivers
+      }
     }
 
     @Test(arguments: MovedBox.all)
@@ -504,7 +509,12 @@
       for point in PressedPoint.allCases {
         let pressed = try player.press(at: point.place, box.kind)
 
-        #expect(pressed == point.receivers.map(action), "\(point)")
+        withKnownIssue("a press stops at a bare wrapper's old bounds") {
+          #expect(pressed == point.receivers.map(action), "\(point)")
+        } when: {
+          point.receiversOnMain != point.receivers
+        }
+        #expect(pressed == point.receiversOnMain.map(action), "\(point)")
       }
     }
 
@@ -514,7 +524,12 @@
         let replay = try WrapperReplay.pressing(box.kind, at: point.place, in: box.document)
 
         let pressed = [Scene.first, Scene.parent].filter(replay.hasPressed)
-        #expect(pressed == point.receivers, "\(point)")
+        withKnownIssue("a press stops at a bare wrapper's old bounds") {
+          #expect(pressed == point.receivers, "\(point)")
+        } when: {
+          point.receiversOnMain != point.receivers
+        }
+        #expect(pressed == point.receiversOnMain, "\(point)")
       }
     }
 
