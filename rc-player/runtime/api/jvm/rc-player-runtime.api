@@ -112,6 +112,19 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcDocumentLinker {
 	public final fun link (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/runtime/RcLinkedDocument;
 }
 
+public abstract interface class ee/schimke/composeai/rcplayer/runtime/RcExtensionHandler {
+	public abstract fun evaluate (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public abstract fun perform (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/runtime/RcExtensionValues {
+	public abstract fun getState ()Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;
+	public abstract fun setColor (II)V
+	public abstract fun setFloat (IF)V
+	public abstract fun setInteger (II)V
+	public abstract fun setText (ILjava/lang/String;)V
+}
+
 public final class ee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvaluator {
 	public static final field Companion Lee/schimke/composeai/rcplayer/runtime/RcFloatExpressionEvaluator$Companion;
 	public static final field DEFAULT_RANDOM_SEED J
@@ -1007,6 +1020,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun emitDebugMessage (Lee/schimke/composeai/rcplayer/protocol/RcDebugMessage;)V
 	public final fun endPaint ()V
 	public final fun evaluateConditional (Lee/schimke/composeai/rcplayer/protocol/RcConditionalOperations;)Z
+	public final fun evaluateExtension (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;)V
 	public final fun evaluateImpulse (Lee/schimke/composeai/rcplayer/protocol/RcImpulseStart;)Lee/schimke/composeai/rcplayer/runtime/RcImpulsePhase;
 	public final fun evaluateLayoutCompute (Lee/schimke/composeai/rcplayer/runtime/RcLayoutComputeBlock;[F)[F
 	public final fun executeClick (Lee/schimke/composeai/rcplayer/runtime/RcClickActionBlock;)V
@@ -1025,6 +1039,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun getClickAreas ()Ljava/util/List;
 	public final fun getClockReadCount ()J
 	public final fun getDocument ()Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun getExtensionHandler ()Lee/schimke/composeai/rcplayer/runtime/RcExtensionHandler;
 	public final fun getFrameWallClockMillis ()J
 	public final fun getHasActiveFloatAnimations ()Z
 	public final fun getHasAnyComponentValues ()Z
@@ -1069,6 +1084,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun setColor (II)V
 	public final fun setComponentProperty (III)Z
 	public final fun setDynamicFloatValues (I[F)V
+	public final fun setExtensionHandler (Lee/schimke/composeai/rcplayer/runtime/RcExtensionHandler;)V
 	public final fun setFloat (IF)V
 	public final fun setHostDensity (FF)V
 	public static synthetic fun setHostDensity$default (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;FFILjava/lang/Object;)V

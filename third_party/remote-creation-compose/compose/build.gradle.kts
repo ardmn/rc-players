@@ -16,6 +16,9 @@ plugins {
 
 kotlin {
     explicitApi()
+    sourceSets.all {
+        languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
+    }
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class) abiValidation()
     jvm()
     iosArm64()

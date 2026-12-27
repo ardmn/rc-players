@@ -1504,7 +1504,8 @@ public sealed interface MutableRemoteFloat : RemoteFloat, MutableRemoteValue<Flo
     }
 }
 
-private class MutableRemoteFloatImpl(
+// LOCAL PATCH (rc-players): internal, for `ProvidedRemoteValues.kt`.
+internal class MutableRemoteFloatImpl(
     cacheKey: RemoteStateCacheKey,
     private val idProvider: FloatIdProvider,
 ) : BaseRemoteFloat(cacheKey), MutableRemoteFloat {

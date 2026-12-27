@@ -814,6 +814,9 @@ Lee/schimke/composeai/rcplayer/protocol/RcDrawTextOnPath;
 Lee/schimke/composeai/rcplayer/protocol/RcDrawToBitmap;
 Lee/schimke/composeai/rcplayer/protocol/RcDrawTweenPath;
 Lee/schimke/composeai/rcplayer/protocol/RcDynamicFloatList;
+Lee/schimke/composeai/rcplayer/protocol/RcExtendedOpcode;
+HSPLee/schimke/composeai/rcplayer/protocol/RcExtendedOpcode;-><clinit>()V
+HSPLee/schimke/composeai/rcplayer/protocol/RcExtendedOpcode;-><init>()V
 Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
 Lee/schimke/composeai/rcplayer/protocol/RcFitBoxLayout;
 Lee/schimke/composeai/rcplayer/protocol/RcFloatConstant;
@@ -1173,6 +1176,10 @@ Lee/schimke/composeai/rcplayer/protocol/RcTransform2;
 Lee/schimke/composeai/rcplayer/protocol/RcUpdateDynamicFloatList;
 Lee/schimke/composeai/rcplayer/protocol/RcValueFloatChangeAction;
 Lee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;
+HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;-><init>(II)V
+HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;->getExpressionId()I
+HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;->getOpcode()I
+HSPLee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;->getTargetValueId()I
 Lee/schimke/composeai/rcplayer/protocol/RcValueIntegerChangeAction;
 Lee/schimke/composeai/rcplayer/protocol/RcValueIntegerExpressionChangeAction;
 HSPLee/schimke/composeai/rcplayer/protocol/RcValueIntegerExpressionChangeAction;-><init>(JJ)V
@@ -1202,6 +1209,7 @@ Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;-><init>(Ljava/util/List;)V
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;->access$getNone$cp()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
+HSPLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;->readOpcode$ee_schimke_composeai_rc_player_protocol(ILee/schimke/composeai/rcplayer/protocol/RcWireReader;)I
 Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions$Companion;
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireExtensions$Companion;-><init>()V
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireExtensions$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1236,6 +1244,7 @@ HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readFloatWord-TypcxcU(
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readId(Ljava/lang/String;)I
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readInt(Ljava/lang/String;)I
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readLong(Ljava/lang/String;)J
+HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readRemappedLong(Ljava/lang/String;)J
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readU16(Ljava/lang/String;)I
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readU8(Ljava/lang/String;)I
 HSPLee/schimke/composeai/rcplayer/protocol/RcWireReader;->readU8Unchecked()I
@@ -1434,6 +1443,10 @@ HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatChangeActionCodec;->getSpec
 Lee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;
 HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;-><clinit>()V
 HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;-><init>()V
+HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->decode(Lee/schimke/composeai/rcplayer/protocol/RcWireReader;)Lee/schimke/composeai/rcplayer/protocol/RcOperation;
+HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->decode(Lee/schimke/composeai/rcplayer/protocol/RcWireReader;)Lee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;
+HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->encode(Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcOperation;)V
+HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->encode(Lee/schimke/composeai/rcplayer/protocol/RcWireWriter;Lee/schimke/composeai/rcplayer/protocol/RcValueFloatExpressionChangeAction;)V
 HSPLee/schimke/composeai/rcplayer/protocol/ValueFloatExpressionChangeActionCodec;->getSpec()Lee/schimke/composeai/rcplayer/protocol/RcOperationSpec;
 Lee/schimke/composeai/rcplayer/protocol/ValueIntegerChangeActionCodec;
 HSPLee/schimke/composeai/rcplayer/protocol/ValueIntegerChangeActionCodec;-><clinit>()V

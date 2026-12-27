@@ -6,24 +6,33 @@
 
   /// A document-level click area as VoiceOver reads and presses it.
   final class NativeMacClickAreaElement: NSAccessibilityElement {
-    private weak var owner: NSView?
+    /// The document view; nil once it is gone or while the host hides it.
+    private let shownOwner: @MainActor () -> NSView?
     private let area: NativeSwiftClickAreaSnapshot
-    private let activate: () -> Void
+    private let activate: @MainActor () -> Void
 
-    init(owner: NSView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
-      self.owner = owner
+    init(
+      area: NativeSwiftClickAreaSnapshot, shownOwner: @escaping @MainActor () -> NSView?,
+      activate: @escaping @MainActor () -> Void
+    ) {
+      self.shownOwner = shownOwner
       self.area = area
       self.activate = activate
       super.init()
       setAccessibilityRole(.button)
-      setAccessibilityLabel(area.contentDescription ?? area.metadata ?? "Action")
+    }
+
+    override func isAccessibilityElement() -> Bool {
+      MainActor.assumeIsolated { [shownOwner] in shownOwner() != nil }
+    }
+
+    override func accessibilityLabel() -> String? {
+      isAccessibilityElement() ? area.contentDescription ?? area.metadata ?? "Action" : nil
     }
 
     override func accessibilityFrame() -> NSRect {
-      let owner = self.owner
-      let area = self.area
-      return MainActor.assumeIsolated {
-        guard let owner, let window = owner.window else { return .zero }
+      MainActor.assumeIsolated { [shownOwner, area] in
+        guard let owner = shownOwner(), let window = owner.window else { return .zero }
         let frame = NSRect(
           x: CGFloat(area.left), y: CGFloat(area.top),
           width: CGFloat(area.right - area.left), height: CGFloat(area.bottom - area.top))
@@ -32,7 +41,8 @@
     }
 
     override func accessibilityPerformPress() -> Bool {
-      activate()
+      guard isAccessibilityElement() else { return false }
+      MainActor.assumeIsolated { [activate] in activate() }
       return true
     }
   }

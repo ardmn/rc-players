@@ -949,8 +949,10 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcDocumentCodec {
 	public final fun decode ([BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;II)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static synthetic fun decode$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static synthetic fun decode$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun decodeOperations ([BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;Lee/schimke/composeai/rcplayer/protocol/RcIdRemapper;Lee/schimke/composeai/rcplayer/protocol/RcOperationBudget;)Ljava/util/List;
 	public final fun decodeOperations ([BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;Lee/schimke/composeai/rcplayer/protocol/RcIdRemapper;)Ljava/util/List;
 	public final fun decodeOperations ([BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;Lee/schimke/composeai/rcplayer/protocol/RcIdRemapper;Lee/schimke/composeai/rcplayer/protocol/RcOperationBudget;)Ljava/util/List;
+	public static synthetic fun decodeOperations$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;Lee/schimke/composeai/rcplayer/protocol/RcIdRemapper;Lee/schimke/composeai/rcplayer/protocol/RcOperationBudget;ILjava/lang/Object;)Ljava/util/List;
 	public static synthetic fun decodeOperations$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;Lee/schimke/composeai/rcplayer/protocol/RcIdRemapper;ILjava/lang/Object;)Ljava/util/List;
 	public static synthetic fun decodeOperations$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireLimits;Lee/schimke/composeai/rcplayer/protocol/RcIdRemapper;Lee/schimke/composeai/rcplayer/protocol/RcOperationBudget;ILjava/lang/Object;)Ljava/util/List;
 	public final fun encode (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)[B
@@ -960,7 +962,9 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcDocumentCodec {
 	public final fun getSupportedOperations ()Ljava/util/List;
 	public final fun isBuiltIn (I)Z
 	public final fun scan ([BLee/schimke/composeai/rcplayer/protocol/RcWireScanSink;IILee/schimke/composeai/rcplayer/protocol/RcWireLimits;)V
+	public final fun scan ([BLee/schimke/composeai/rcplayer/protocol/RcWireScanSink;Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;IILee/schimke/composeai/rcplayer/protocol/RcWireLimits;)V
 	public static synthetic fun scan$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireScanSink;IILee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)V
+	public static synthetic fun scan$default (Lee/schimke/composeai/rcplayer/protocol/RcDocumentCodec;[BLee/schimke/composeai/rcplayer/protocol/RcWireScanSink;Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;IILee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILjava/lang/Object;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcDocumentSupport {
@@ -1401,8 +1405,29 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcExtendedOpcode {
 	public final fun vendorId (I)I
 }
 
+public abstract interface class ee/schimke/composeai/rcplayer/protocol/RcExtensionBody {
+	public abstract fun play ()V
+	public abstract fun repeat (Ljava/util/Map;)V
+	public static synthetic fun repeat$default (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcExtensionBody$DefaultImpls {
+	public static synthetic fun repeat$default (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;Ljava/util/Map;ILjava/lang/Object;)V
+}
+
 public abstract interface class ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation : ee/schimke/composeai/rcplayer/protocol/RcOperation {
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public abstract fun getExtensionId ()Ljava/lang/String;
+	public fun getOpensContainer ()Z
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation$DefaultImpls {
+	public static fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public static fun getCodec (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;)Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public static fun getDeclaredIds (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;)Ljava/util/Set;
+	public static fun getOpensContainer (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;)Z
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcFitBoxLayout : ee/schimke/composeai/rcplayer/protocol/RcOperation {
@@ -2440,10 +2465,12 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcMacroDefine : ee/sch
 	public fun <init> (ILjava/util/List;[B)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBody ()[B
+	public final fun getExtensions ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
 	public final fun getId ()I
 	public fun getOpcode ()I
 	public final fun getParameterIds ()Ljava/util/List;
 	public fun hashCode ()I
+	public final fun with (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/protocol/RcMacroDefine;
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcMacroForEach : ee/schimke/composeai/rcplayer/protocol/RcOperation {
@@ -4282,6 +4309,11 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcWireExtensions {
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcWireExtensions$Companion {
 	public final fun getNone ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
+	public final fun of (Ljava/lang/Iterable;)Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcWireExtensionsKt {
+	public static final fun getStartsContainer (Lee/schimke/composeai/rcplayer/protocol/RcOperation;)Z
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcWireIdField {

@@ -60,6 +60,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextSubtext
 import ee.schimke.composeai.rcplayer.protocol.RcTextTransform
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 
 /**
  * What every [RcPlayerState] of [document] starts from, scanned from the document once: its
@@ -369,8 +370,7 @@ internal fun rcPropertyBundleIndexOf(document: RcDocument): RcPropertyBundleInde
         if (componentId != null) {
           componentStack.addLast(componentId)
         } else if (
-          operation.opcode in RcOpcodes.CONTAINER_STARTS ||
-            (operation is RcMacroDefine && operation.body.isEmpty())
+          operation.startsContainer || (operation is RcMacroDefine && operation.body.isEmpty())
         ) {
           componentStack.addLast(null)
         }

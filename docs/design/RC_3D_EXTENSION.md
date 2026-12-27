@@ -25,7 +25,8 @@ The browser player (`rc-player/wasm`) installs it when its page asks with `?exte
 
 A host that decodes the document itself passes the same extensions to the codec:
 `RcDocumentCodec.decode(bytes, extensions.wire)`. `Rc3DDocumentBuilder` writes documents that use
-the operations; there is no creation-API support for them, since AndroidX's writer has none yet.
+the operations; there are no creation functions for them. A vendor's own operations have them:
+[RC_OEM_EXTENSIONS.md](RC_OEM_EXTENSIONS.md).
 
 ## The extension mechanism
 
@@ -42,8 +43,9 @@ once. `RcExtensionDrawScope.size` is the area the drawing covers in the document
 document with a scaling `ROOT_CONTENT_BEHAVIOR` scales its 3D with its 2D. An extension writes variables with `RcPlayerState.setFloat` (`VECTOR_EXPRESSION` does), and
 later operations in the same pass read them.
 
-Limit: extensions apply to the top-level operation stream. Bodies the runtime decodes later (macro
-and referenced-operation blobs) see only the built-in table.
+A session can also work out values an operation declares (`evaluate`) and run one that is a tap's
+action (`perform`), and an operation can hold others (`RcExtensionOperation.expand`):
+[RC_OEM_EXTENSIONS.md](RC_OEM_EXTENSIONS.md).
 
 ## Rendering, and where the GPU comes in
 

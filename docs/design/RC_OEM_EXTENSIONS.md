@@ -1,0 +1,90 @@
+# A vendor's own operations, from creation to the player
+
+**Status: experimental** (`@ExperimentalRcWireExtension`, `@ExperimentalRcPlayerApi`).
+
+AndroidX reserves opcode `0xFF` for operations a vendor (an OEM) defines: the byte, then a 32-bit
+opcode that holds the vendor's id and its own number for the operation, and a profile bit,
+`PROFILE_OEM`, for the documents that use them. `RcExtendedOpcode` is that format. This is how such
+an operation is written by content, edited, streamed and played, with no module here knowing what
+any vendor's operations are.
+
+[`rc-creation/extension-sample`](../../rc-creation/extension-sample) is a whole one: an invented
+vendor's value, drawing, action and container.
+
+![The sample's card; after a tap; in a player without the extension](../../renders/oem-extension/rating-card.png)
+
+*The sample's card as it opens, after one tap on the star, and in a player without the extension.*
+
+## The three halves
+
+| | A vendor writes | Where it is used |
+| --- | --- | --- |
+| The wire | An `RcExtensionOperation` and its `RcOperationCodec` for each operation, listed by an `RcWireExtension` | Everywhere below: creation, `rc-player-edit`, both ends of a stream, players |
+| Creation | Functions over the document's values, on the hooks below | Content, on every target creation has, Linux native included |
+| The player | An `RcPlayerExtension`, whose `RcExtensionSession` draws, evaluates and performs the operations | `LocalRcPlayerExtensions`, in the Compose player |
+
+An operation carries its own codec, so a document that holds one can be encoded, rewritten and
+optimised with no list of extensions. Only decoding needs the list: `RcDocumentCodec.decode(bytes,
+extensions)`, `RcWireIndex.of(bytes, extensions)`.
+
+## Four kinds of operation
+
+| | In creation | In the operation | In the player's session |
+| --- | --- | --- | --- |
+| A drawing | `RemoteDrawScope.drawExtension(paint) { … }` | | `draw(operation, scope)` |
+| A value | `remoteExtensionFloat`, `Int`, `Boolean`, `String`, `Color` | `declaredIds` | `evaluate(operation, values)` |
+| An action | `remoteExtensionAction { … }`, wherever a `RemoteAction` goes | | `perform(operation, values)` |
+| A container | `RemoteExtensionContainer({ … }) { content }`; `RemoteDrawScope.extensionContainer` in a canvas | `opensContainer`, `expand(body)` | nothing more: it is expanded as the document is linked |
+
+The lambdas build the operation from the document's values as it is written: `id(value)` for a field
+that is an id, `float(value)` for a float field, which can be a number or an id.
+
+```kotlin
+fun rememberInitials(text: RemoteString): RemoteString = remember(text) {
+  remoteExtensionString { id -> RcInitials(id, id(text)) }
+}
+```
+
+- **A value** is declared once, by what first reads it, and placed as any other declaration is: in
+  a block when it reads something of the block's, ahead of it otherwise. The player asks for it to
+  be evaluated before the drawing that follows it, and again when something it read changes. What
+  the host sets by name wins over what is evaluated.
+- **An action** runs where the player's own do, in order with them, and what it sets stays. A tap on
+  an action nobody handles is an error, reported as any other failed action.
+- **A container** says what becomes of its content: `body.play()` once, `body.repeat(ids)` for a copy
+  that reads other ids in place of the container's own, or neither. Each copy gets ids of its own for
+  what it declares, as `MacroForEach`'s copies do; it is the same code.
+
+## Players without the extension
+
+A vendor's operation is only written for a profile that says it may be:
+`RcPlatformProfiles.ANDROIDX.withVendorExtensions()`. Writing one for any other fails, naming the
+operation.
+
+From document API 7, each operation is written after a `Skip` that a player without `PROFILE_OEM`
+follows past it, so the rest of the document plays. A container that declares something for its
+content is skipped with its content, which would read ids nobody declared. One that declares nothing
+is skipped alone, and its content plays as if it weren't there. Content for such a player to show
+instead can't be written yet.
+
+A player that does set `PROFILE_OEM` and doesn't know this vendor's operations refuses the document,
+as AndroidX's format gives no length to pass over an unknown one.
+
+## Streams
+
+Both ends need the wire half: `RcStreamOptions(extensions = …)` where the document is made, and
+`RcStreamReceiver(extensions)` where it is played. `RcStreamPlayer` makes its receiver from
+`LocalRcPlayerExtensions`, and `RcEmbeddedPlayer` uses them for content composed in place.
+A changeset treats the operations as any others: a value keeps its state while its operation stays.
+
+## What it doesn't do
+
+- **Other players.** The Swift, Rust and TypeScript players have no support for a vendor's
+  operations; they pass over the ones a `Skip` guards.
+- **State owned by a copy.** What a container's content declares without reading the container's ids
+  is written ahead of it, and is one for all the copies: a tap in one row changes every row.
+- **Expansion from outside data.** `expand` sees the operation's own fields as the document is
+  linked. It isn't asked again when something of the host's changes, and a copy made again gets new
+  ids.
+- **AndroidX's writer and player** have the format (`remote-generator`) and nothing on top of it yet
+  (December 2026). The names here are ours and may move to theirs.

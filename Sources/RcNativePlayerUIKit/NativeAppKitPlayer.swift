@@ -2205,20 +2205,24 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     }
   }
 
+  /// False while the host hides the player, so that no element answers for what nobody sees.
+  var isShownByTheHost: Bool { !isHiddenOrHasHiddenAncestor }
+
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
-    guard !isHiddenOrHasHiddenAncestor else { return [] }
+    guard isShownByTheHost else { return [] }
     finishPendingLayout()
-    var children = component?.accessibilityOrder ?? []
-    for case let element as NativeMacSemanticElement in children {
+    var children: [Any] = []
+    component?.appendAccessibilityOrder(to: &children)
+    for case let element as NativeMacSemanticElement in children where element.document !== self {
       element.setAccessibilityParent(self)
       element.document = self
     }
     for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
-      let element = NativeMacClickAreaElement(owner: self, area: area) { [weak self] in
-        self?.activateClickArea(area)
-      }
+      let element = NativeMacClickAreaElement(
+        area: area, shownOwner: { [weak self] in self?.isShownByTheHost == true ? self : nil },
+        activate: { [weak self] in self?.activateClickArea(area) })
       element.setAccessibilityParent(self)
       children.append(element)
     }
@@ -2598,7 +2602,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     // Read after the layout, which may have replaced the owner's view.
     let owner = self.owner
     return MainActor.assumeIsolated {
-      guard let owner, owner.isDisplayed, document?.isHiddenOrHasHiddenAncestor != true else {
+      guard let owner, owner.isDisplayed, document?.isShownByTheHost != false else {
         return nil
       }
       return value(owner)
@@ -3251,17 +3255,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit
   /// host publishes: promoted text and described images, and each semantic element. A node that
   /// merges, clears or derives its label from its descendants hides them behind its own element.
-  var accessibilityOrder: [Any] {
+  func appendAccessibilityOrder(to elements: inout [Any]) {
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
-    guard !isHidden, alphaValue > 0.01 else { return [] }
-    var elements: [Any] = []
+    guard !isHidden, alphaValue > 0.01 else { return }
     if let semanticElement, publishesSemanticElement { elements.append(semanticElement) }
-    if semanticDescriptor?.hidesDescendants == true { return elements }
-    elements += labels.filter { $0.isAccessibilityElement() }
-    elements += imageViews.filter { $0.isAccessibilityElement() }
-    return elements + componentChildren.flatMap { $0.accessibilityOrder }
+    if semanticDescriptor?.hidesDescendants == true { return }
+    for label in labels where label.isAccessibilityElement() { elements.append(label) }
+    for image in imageViews where image.isAccessibilityElement() { elements.append(image) }
+    for child in componentChildren { child.appendAccessibilityOrder(to: &elements) }
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or

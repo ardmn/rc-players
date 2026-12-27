@@ -76,7 +76,7 @@ public class RcDocumentHost
 internal constructor(
   scope: CoroutineScope,
   private val thread: CoroutineDispatcher,
-  private val options: RcStreamOptions,
+  internal val options: RcStreamOptions,
   private val maxDisplays: Int,
   private val onPlayerEvent: (RcStreamEvent) -> Unit,
   /** A saved host's sources, its own display's first ([RcDocumentHostSaved]). */
@@ -142,7 +142,7 @@ internal constructor(
 
     fun publish(document: ByteArray, captured: RcCapturedChanges?) {
       if (source.closed != null) return
-      if (source.update(RcWireIndex.of(document), captured))
+      if (source.update(RcWireIndex.of(document, options.extensions), captured))
         wakes.values.forEach { it.trySend(Unit) }
     }
   }

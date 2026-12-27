@@ -1563,7 +1563,8 @@ private fun DrawScope.drawOperationsRouted(
           RcOpcodes.MATRIX_RESTORE -> targets.restoreCanvas(drawContext.canvas)
           RcOpcodes.DRAW_CONTENT -> targets.drawContent(this, drawContent)
         }
-      is RcExtensionOperation ->
+      is RcExtensionOperation -> {
+        state.evaluateExtension(operation)
         paint.extensions?.draw(
           operation,
           RcExtensionDrawScopeImpl(
@@ -1579,6 +1580,7 @@ private fun DrawScope.drawOperationsRouted(
             },
           ),
         )
+      }
       else -> Unit // Constants/data have already populated RcPlayerState.
     }
   }

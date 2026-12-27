@@ -929,6 +929,31 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteDrawTran
 	public static synthetic fun translate$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawTransform;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ILjava/lang/Object;)V
 }
 
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteExtensionKt {
+	public static final fun RemoteExtensionContainer (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V
+	public static final fun drawExtension (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun drawExtension$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun extensionContainer (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)V
+	public static final fun remoteExtensionAction (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/action/RemoteAction;
+	public static final fun remoteExtensionBoolean (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public static final fun remoteExtensionColor (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public static final fun remoteExtensionFloat (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun remoteExtensionInt (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun remoteExtensionString (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun remoteItemBoolean ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public static final fun remoteItemColor ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public static final fun remoteItemFloat ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun remoteItemInt ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun remoteItemString ()Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+}
+
+public final class ee/schimke/composeai/rccreation/compose/layout/RemoteExtensionScope {
+	public static final field $stable I
+	public final fun declare (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)I
+	public final fun float-TypcxcU (Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;)I
+	public final fun id (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)I
+}
+
 public final class ee/schimke/composeai/rccreation/compose/layout/RemoteFitBoxKt {
 	public static final fun RemoteFitBox (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lee/schimke/composeai/rccreation/compose/layout/RemoteAlignment;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }

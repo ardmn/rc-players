@@ -18,6 +18,9 @@
     /// The box whose width tells that a frame arrived, before and after.
     static let witness: Float = 10
     static let witnessInNextFrame: Float = 20
+    /// Where the click area starts and ends on both axes: inside `large`, clear of one item.
+    static let clickAreaStart: Float = 50
+    static let clickAreaEnd: Float = 90
     /// The scrolled content's width, and a player wider than it.
     static let scrolledContent = 300
     static let widerThanScrolledContent = 400
@@ -73,6 +76,7 @@
     static let outerVisibility = 507
     static let alternativeVisibility = 508
     static let secondAction = 44
+    static let clickArea = 45
   }
 
   enum HiddenLabelTexts {
@@ -100,12 +104,14 @@
     static let draft = "Draft"
     static let final = "Final"
     static let rename = "Rename"
+    static let door = "Door"
+    static let porch = "Porch"
     /// The data id of each label's text.
     static let dataIDs = [
       kept: 42, extra: 43, always: 44, nextFrame: 45, state: 46, branchA: 47, branchB: 48, go: 49,
       back: 50, first: 51, second: 52, last: 53, blank: 54, invisible: 55, cleared: 56,
       drawing: 57, toggle: 58, alpha: 59, nested: 60, hide: 61, show: 62, draft: 63, final: 64,
-      rename: 65,
+      rename: 65, door: 66, porch: 67,
     ]
   }
 
@@ -125,6 +131,28 @@
       let document = HiddenItemDocument(testCase: testCase)
       document.write(openingSide: openingSide)
       return document.wire.data
+    }
+
+    /// The button Go and, apart from it, a click area of the document itself.
+    static func buttonAndClickAreaData(_ testCase: HiddenItemCase) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeButtonAndClickArea()
+      return document.wire.data
+    }
+
+    private func writeButtonAndClickArea() {
+      let none = 0
+      let (start, end) = (HiddenLabelSides.clickAreaStart, HiddenLabelSides.clickAreaEnd)
+      writeHeader(side: HiddenLabelSides.large)
+      wire.u8(Op.clickArea).int(HiddenLabelIDs.clickArea)
+        .int(HiddenLabelTexts.dataIDs[HiddenLabelTexts.door] ?? none)
+        .float(start).float(start).float(end).float(end)
+        .int(HiddenLabelTexts.dataIDs[HiddenLabelTexts.porch] ?? none)
+      wire.beginRoot()
+      item(
+        HiddenLabelIDs.go, HiddenLabelTexts.go, side: HiddenLabelSides.item, role: .button,
+        clickable: true)
+      wire.end()
     }
 
     /// A `StateLayout` showing A or B, beside the button Go that switches it to B. Its cross-fade
@@ -628,7 +656,47 @@
 
   // MARK: - Player
 
-  /// One player view in a window that is never shown, resized by its frame.
+  /// One window for every case, as hundreds of them took the Mac's login session down.
+  @MainActor enum SharedTestWindow {
+    /// Gives the elements screen coordinates. Deferred and never shown, so WindowServer holds none.
+    static let window: NSWindow = {
+      let window = NSWindow(
+        contentRect: NSRect(
+          x: 0, y: 0, width: HiddenLabelSides.large, height: HiddenLabelSides.large),
+        styleMask: .borderless, backing: .buffered, defer: true)
+      window.isReleasedWhenClosed = false
+      return window
+    }()
+
+    static func clear() {
+      window.contentView = nil
+      CATransaction.flush()
+    }
+  }
+
+  /// Empties the shared window after each case; its suite has to run one case at a time.
+  struct ClearsSharedTestWindow: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func scopeProvider(for test: Test, testCase: Test.Case?) -> Self? {
+      testCase == nil ? nil : self
+    }
+
+    func provideScope(
+      for test: Test, testCase: Test.Case?,
+      performing function: @Sendable () async throws -> Void
+    ) async throws {
+      do {
+        try await function()
+      } catch {
+        await SharedTestWindow.clear()
+        throw error
+      }
+      await SharedTestWindow.clear()
+    }
+  }
+
+  /// One player view in the shared window, resized by its frame.
   @MainActor final class OpenPlayer {
     private final class EventLog {
       var events: [RemoteComposeNativePlayerEvent] = []
@@ -637,9 +705,7 @@
     private let testCase: HiddenItemCase
     private let log = EventLog()
     private let view: NSView
-    /// Gives the elements screen coordinates. Deferred and never shown, so WindowServer holds none
-    /// of the hundreds this suite makes.
-    private let window: NSWindow
+    private var window: NSWindow { SharedTestWindow.window }
 
     init(_ testCase: HiddenItemCase, laidOut: Bool = true, data: Data? = nil) throws {
       self.testCase = testCase
@@ -650,11 +716,9 @@
         data: data ?? HiddenItemDocument.data(testCase, openingSide: openingSide),
         onEvent: { log.events.append($0) })
       let frame = NSRect(x: 0, y: 0, width: testCase.largeSide, height: testCase.largeSide)
-      window = NSWindow(
-        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
-      window.isReleasedWhenClosed = false
-      window.contentView = TopLeftContainer(frame: frame)
-      window.contentView?.addSubview(view)
+      let container = TopLeftContainer(frame: frame)
+      container.addSubview(view)
+      SharedTestWindow.window.contentView = container
       if laidOut { resize(openingSide) } else { changeSideWithoutLayout(openingSide) }
     }
 
@@ -719,8 +783,24 @@
       try opening { HiddenItemDocument.groupOfChangingTextData($0, child: child) }
     }
 
+    static func buttonAndClickArea() throws -> OpenPlayer {
+      try opening(HiddenItemDocument.buttonAndClickAreaData)
+    }
+
     /// The host hides or shows the view the player is in.
     func setHostHidden(_ isHidden: Bool) { view.superview?.isHidden = isHidden }
+
+    /// The host does `hiding` to the player view or to the view it is in.
+    func apply(_ hiding: HostHiding) {
+      switch hiding {
+      case .none: break
+      case .playerHidden: view.isHidden = true
+      case .ancestorHidden: setHostHidden(true)
+      case .hiddenAndShownAgain:
+        setHostHidden(true)
+        setHostHidden(false)
+      }
+    }
 
     func changeWidthWithoutLayout(_ width: Int) {
       view.frame = NSRect(x: 0, y: 0, width: width, height: testCase.largeSide)

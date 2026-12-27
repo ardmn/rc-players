@@ -12,18 +12,75 @@ package ee.schimke.composeai.rcplayer.protocol
   level = RequiresOptIn.Level.WARNING,
 )
 @Retention(AnnotationRetention.BINARY)
-@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+@Target(
+  AnnotationTarget.CLASS,
+  AnnotationTarget.CONSTRUCTOR,
+  AnnotationTarget.FUNCTION,
+  AnnotationTarget.PROPERTY,
+)
 public annotation class ExperimentalRcWireExtension
 
 /**
  * An operation decoded by an [RcWireExtension] rather than by [RcDocumentCodec] itself.
  *
- * The player treats it as an opaque leaf: it is kept in document order, and drawing hands it back
- * to the extension that decoded it. [extensionId] names that extension.
+ * It is kept in document order, and the player hands it back to the extension that decoded it, to
+ * draw it, to work out the values it declares, or to run it as an action. [extensionId] names that
+ * extension.
  */
 public interface RcExtensionOperation : RcOperation {
   public val extensionId: String
+
+  /**
+   * The codec that writes this operation, and reads it back. With one, everything that encodes an
+   * operation it holds (the creation writer, the edit library, the linker) can, without being told
+   * which extensions there are. Without one, only what is given its extension's [RcWireExtensions]
+   * can.
+   */
+  @ExperimentalRcWireExtension
+  public val codec: RcOperationCodec<out RcExtensionOperation>?
+    get() = null
+
+  /**
+   * The ids of the values this operation declares, each read in its codec by
+   * [RcWireReader.readDeclaredId]. The extension works them out when the player evaluates it.
+   */
+  public val declaredIds: Set<Int>
+    get() = emptySet()
+
+  /**
+   * Whether this operation opens a container: what follows it, up to the matching
+   * [RcOpcodes.CONTAINER_END], is its body. It has to be the same for every operation of its
+   * opcode.
+   */
+  public val opensContainer: Boolean
+    get() = false
+
+  /**
+   * Says what a container's [body] becomes when a player links the document, as `MacroForEach`
+   * does: nothing, the body once ([RcExtensionBody.play]), or a copy for each of the things it is
+   * repeated over ([RcExtensionBody.repeat]). The operation itself stays ahead of the result, as an
+   * operation with no body.
+   */
+  public fun expand(body: RcExtensionBody): Unit = body.play()
 }
+
+/** The body of a vendor's container, for [RcExtensionOperation.expand] to place. */
+public interface RcExtensionBody {
+  /** Places the body as it was written, with its own ids; at most once. */
+  public fun play()
+
+  /**
+   * Places a copy of the body. Every id the body declares (each operation's own, a component's
+   * included) is a new one in the copy, and what the copy reads of them follows; [ids] says what
+   * each of the container's own ids stands for in it; and any other id is the one outside, shared
+   * by every copy.
+   */
+  public fun repeat(ids: Map<Int, Int> = emptyMap())
+}
+
+/** Whether this operation opens a container: one of the built-in ones, or a vendor's. */
+public val RcOperation.startsContainer: Boolean
+  get() = if (this is RcExtensionOperation) opensContainer else opcode in RcOpcodes.CONTAINER_STARTS
 
 /**
  * A named set of codecs for operations outside the built-in table.
@@ -135,5 +192,33 @@ public class RcWireExtensions(extensions: List<RcWireExtension>) {
   public companion object {
     /** No extensions: exactly the built-in decoder. */
     public val None: RcWireExtensions = RcWireExtensions(emptyList())
+
+    /**
+     * What reads back the vendors' operations among [operations]: the codec each has
+     * ([RcExtensionOperation.codec]), and what each macro's body was decoded with. For code that
+     * has a document's operations and not the extensions it was decoded with.
+     */
+    public fun of(operations: Iterable<RcOperation>): RcWireExtensions {
+      var codecs: LinkedHashMap<Int, RcOperationCodec<out RcExtensionOperation>>? = null
+      fun add(codec: RcOperationCodec<out RcExtensionOperation>) {
+        val held =
+          codecs
+            ?: LinkedHashMap<Int, RcOperationCodec<out RcExtensionOperation>>().also {
+              codecs = it
+            }
+        if (codec.spec.opcode !in held) held[codec.spec.opcode] = codec
+      }
+      for (operation in operations) {
+        if (operation is RcExtensionOperation) operation.codec?.let(::add)
+        if (operation is RcMacroDefine) operation.extensions.codecs.values.forEach(::add)
+      }
+      val found = codecs?.values?.toList() ?: return None
+      return RcWireExtensions(
+        object : RcWireExtension {
+          override val id: String = "operations"
+          override val codecs: List<RcOperationCodec<out RcExtensionOperation>> = found
+        },
+      )
+    }
   }
 }

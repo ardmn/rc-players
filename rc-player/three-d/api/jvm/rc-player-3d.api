@@ -196,11 +196,16 @@ public final class ee/schimke/composeai/rcplayer/threed/Rc3DOpcodes {
 }
 
 public abstract interface class ee/schimke/composeai/rcplayer/threed/Rc3DOperation : ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation {
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
 	public fun getExtensionId ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rcplayer/threed/Rc3DOperation$DefaultImpls {
+	public static fun expand (Lee/schimke/composeai/rcplayer/threed/Rc3DOperation;Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public static fun getCodec (Lee/schimke/composeai/rcplayer/threed/Rc3DOperation;)Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public static fun getDeclaredIds (Lee/schimke/composeai/rcplayer/threed/Rc3DOperation;)Ljava/util/Set;
 	public static fun getExtensionId (Lee/schimke/composeai/rcplayer/threed/Rc3DOperation;)Ljava/lang/String;
+	public static fun getOpensContainer (Lee/schimke/composeai/rcplayer/threed/Rc3DOperation;)Z
 }
 
 public final class ee/schimke/composeai/rcplayer/threed/Rc3DOptions {
@@ -246,11 +251,15 @@ public final class ee/schimke/composeai/rcplayer/threed/RcDefineMesh3D : ee/schi
 	public static final field $stable I
 	public fun <init> (I[I[F[F[F)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public final fun getId ()I
 	public final fun getIndices ()[I
 	public final fun getNormals ()[F
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getUv ()[F
 	public final fun getVerts ()[F
 	public fun hashCode ()I
@@ -265,10 +274,14 @@ public final class ee/schimke/composeai/rcplayer/threed/RcDrawMesh3D : ee/schimk
 	public final fun copy (II)Lee/schimke/composeai/rcplayer/threed/RcDrawMesh3D;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcDrawMesh3D;IIILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcDrawMesh3D;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public final fun getMeshId ()I
 	public final fun getMode ()I
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -281,9 +294,13 @@ public final class ee/schimke/composeai/rcplayer/threed/RcMatrix3DOp : ee/schimk
 	public final fun copy (ILjava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcMatrix3DOp;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcMatrix3DOp;ILjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcMatrix3DOp;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
 	public final fun getArgs ()Ljava/util/List;
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getSub ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -302,11 +319,15 @@ public final class ee/schimke/composeai/rcplayer/threed/RcMeshExpression3D : ee/
 	public final fun copy (IIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcMeshExpression3D;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcMeshExpression3D;IIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcMeshExpression3D;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public final fun getFlags ()I
 	public final fun getId ()I
 	public final fun getNormal ()Ljava/util/List;
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getParams ()Ljava/util/List;
 	public final fun getPosition ()Ljava/util/List;
 	public final fun getType ()I
@@ -326,11 +347,15 @@ public final class ee/schimke/composeai/rcplayer/threed/RcMeshPrimitive3D : ee/s
 	public final fun copy-asiKSxE (IIIILjava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcMeshPrimitive3D;
 	public static synthetic fun copy-asiKSxE$default (Lee/schimke/composeai/rcplayer/threed/RcMeshPrimitive3D;IIIILjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcMeshPrimitive3D;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
 	public final fun getData ()Ljava/util/List;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public final fun getFlags ()I
 	public final fun getId ()I
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getSegments-tGZKRUM ()I
 	public final fun getType ()I
 	public fun hashCode ()I
@@ -345,8 +370,12 @@ public final class ee/schimke/composeai/rcplayer/threed/RcPaint3DState : ee/schi
 	public final fun copy (ILjava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcPaint3DState;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcPaint3DState;ILjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcPaint3DState;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getParams ()Ljava/util/List;
 	public final fun getSub ()I
 	public fun hashCode ()I
@@ -362,8 +391,12 @@ public final class ee/schimke/composeai/rcplayer/threed/RcSetCamera3D : ee/schim
 	public final fun copy (ILjava/util/List;Ljava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcSetCamera3D;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcSetCamera3D;ILjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcSetCamera3D;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getProjParams ()Ljava/util/List;
 	public final fun getProjection ()I
 	public final fun getViewParams ()Ljava/util/List;
@@ -380,9 +413,13 @@ public final class ee/schimke/composeai/rcplayer/threed/RcSetLights3D : ee/schim
 	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcSetLights3D;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcSetLights3D;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcSetLights3D;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
 	public final fun getColors ()Ljava/util/List;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getParams ()Ljava/util/List;
 	public final fun getTypes ()Ljava/util/List;
 	public fun hashCode ()I
@@ -396,9 +433,13 @@ public final class ee/schimke/composeai/rcplayer/threed/RcSetTexture3D : ee/schi
 	public final fun copy (I)Lee/schimke/composeai/rcplayer/threed/RcSetTexture3D;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcSetTexture3D;IILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcSetTexture3D;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
 	public final fun getBitmapId ()I
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public fun getExtensionId ()Ljava/lang/String;
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -413,11 +454,15 @@ public final class ee/schimke/composeai/rcplayer/threed/RcVectorExpression : ee/
 	public final fun copy (IIILjava/util/List;)Lee/schimke/composeai/rcplayer/threed/RcVectorExpression;
 	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/threed/RcVectorExpression;IIILjava/util/List;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/threed/RcVectorExpression;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
 	public final fun getDimension ()I
 	public fun getExtensionId ()Ljava/lang/String;
 	public final fun getFlags ()I
 	public final fun getId ()I
 	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
 	public final fun getProgram ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

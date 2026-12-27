@@ -1,10 +1,13 @@
 package ee.schimke.composeai.rcplayer.editstream
 
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcSkip
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireScanSink
@@ -42,6 +45,8 @@ internal constructor(
    * and the operations a changeset inserts or rewrites are held to the same ones.
    */
   internal val limits: RcWireLimits,
+  /** The vendors' operations the document was scanned with; every version made from it has them. */
+  @ExperimentalRcWireExtension public val extensions: RcWireExtensions = RcWireExtensions.None,
 ) {
   /** The first byte of operation [index]: its opcode. */
   public fun start(index: Int): Int = starts[index]
@@ -49,8 +54,24 @@ internal constructor(
   /** One past the last byte of operation [index]. */
   public fun end(index: Int): Int = starts[index + 1]
 
-  /** Operation [index]'s opcode. */
-  public fun opcode(index: Int): Int = bytes[starts[index]].toInt() and 0xff
+  /**
+   * Operation [index]'s opcode: its first byte, or for a vendor's operation the 32-bit opcode after
+   * that ([RcExtendedOpcode]).
+   */
+  public fun opcode(index: Int): Int {
+    val first = byte(starts[index])
+    if (first != RcExtendedOpcode.ESCAPE) return first
+    return word(starts[index] + 1)
+  }
+
+  /** The first byte of operation [index]'s payload, past its opcode. */
+  internal fun payload(index: Int): Int =
+    starts[index] + if (byte(starts[index]) == RcExtendedOpcode.ESCAPE) 5 else 1
+
+  private fun byte(at: Int): Int = bytes[at].toInt() and 0xff
+
+  internal fun word(at: Int): Int =
+    (byte(at) shl 24) or (byte(at + 1) shl 16) or (byte(at + 2) shl 8) or byte(at + 3)
 
   /** How many id fields operation [index] has. */
   public fun idFieldCount(index: Int): Int = idStarts[index + 1] - idStarts[index]
@@ -86,6 +107,7 @@ internal constructor(
           if (result == null) result = operation
         }
       },
+      extensions,
       start = starts[index],
       end = starts[index + 1],
       limits = limits,
@@ -167,8 +189,21 @@ internal constructor(
 
   public companion object {
     /** Scans [bytes], a whole document, once. */
-    public fun of(bytes: ByteArray, limits: RcWireLimits = RcWireLimits()): RcWireIndex {
-      val builder = Builder(bytes, expectedOperations = bytes.size / 16 + 8, limits)
+    public fun of(bytes: ByteArray, limits: RcWireLimits = RcWireLimits()): RcWireIndex =
+      of(bytes, RcWireExtensions.None, limits)
+
+    /**
+     * As [of], for a document that may use the operations of [extensions]. The two ends of a stream
+     * need the same ones: an operation only one of them can read is one the other skips (`RcSkip`)
+     * or refuses, and they then disagree on what a changeset counts.
+     */
+    @ExperimentalRcWireExtension
+    public fun of(
+      bytes: ByteArray,
+      extensions: RcWireExtensions,
+      limits: RcWireLimits = RcWireLimits(),
+    ): RcWireIndex {
+      val builder = Builder(bytes, expectedOperations = bytes.size / 16 + 8, limits, extensions)
       builder.scan(0, bytes.size)
       return builder.build(hash = null)
     }
@@ -222,6 +257,7 @@ internal constructor(
      * runs a changeset makes it from.
      */
     private val limits: RcWireLimits = RcWireLimits(),
+    private val extensions: RcWireExtensions = RcWireExtensions.None,
   ) {
     private val maxOperations: Int = limits.maxOperations
 
@@ -313,6 +349,7 @@ internal constructor(
             opStart = end
           }
         },
+        extensions,
         start = from,
         end = to,
         limits = limits,
@@ -335,6 +372,7 @@ internal constructor(
         if (anyShape) shapes else null,
         hash,
         limits,
+        extensions,
       )
     }
   }
