@@ -76,13 +76,15 @@ internal class WrittenParts(private val document: RemoteDocumentWriter) {
         reads: Array<Any?>,
     ): RenderedPart {
         val placedInside = placed.subList(countBefore, placed.size)
-        fun startOf(index: Int) = placedInside.getOrNull(index)?.start ?: document.partMark
-        val (body, global) = document.bytesBetween(start, startOf(0))
+        fun bytesUpTo(next: Int, mark: Long) =
+            placedInside.getOrNull(next)?.let { document.bytesBetween(mark, it.start) }
+                ?: document.bytesSince(mark)
+        val (body, global) = bytesUpTo(next = 0, mark = start)
         val inside =
             if (placedInside.isEmpty()) emptyList()
             else
                 placedInside.mapIndexed { index, it ->
-                    val (bodyAfter, globalAfter) = document.bytesBetween(it.end, startOf(index + 1))
+                    val (bodyAfter, globalAfter) = bytesUpTo(next = index + 1, mark = it.end)
                     RenderedPart.Inside(it.part, bodyAfter, globalAfter)
                 }
         placedInside.clear()

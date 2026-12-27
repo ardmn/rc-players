@@ -73,7 +73,7 @@ public class RemotePngImage(
             other is RemotePngImage &&
                 width == other.width &&
                 height == other.height &&
-                file == other.file
+                bytes.contentEquals(other.bytes)
 
     override fun hashCode(): Int = (file.hashCode() * 31 + width) * 31 + height
 }
