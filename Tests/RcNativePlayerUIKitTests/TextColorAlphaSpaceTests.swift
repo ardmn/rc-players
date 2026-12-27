@@ -7,13 +7,8 @@
   @_spi(RemoteComposeController) @testable import RcNativePlayerCore
   @_spi(RemoteComposeController) @testable import RcNativePlayerUIKit
 
-  // A text is drawn in the whole of its colour, alpha included.
-  //
-  // The reference is AndroidX at 81a15b38f0c7, `remote-core/.../operations/layout/managers`:
-  // `mPaint.setColor(mColorValue)` (CoreText.java:530, TextLayout.java:343), which reaches the
-  // platform paint whole (`remote-player-core/.../AndroidPaintContext.java:1253`).
-  //
-  // Out of scope: a colour id that names no colour; the Mac player.
+  // AndroidX at 81a15b38f0c7 sets a text's whole colour, alpha included, on the paint:
+  // CoreText.java:530, TextLayout.java:343, AndroidPaintContext.java:1253.
 
   // MARK: - Input space
 
@@ -52,6 +47,9 @@
     let argb: UInt32
 
     static let opaqueBlack = WireColor(argb: 0xFF00_0000)
+    /// The bit each channel of `0xAARRGGBB` starts at.
+    private static let (alphaShift, redShift, greenShift, blueShift) = (24, 16, 8, 0)
+    private static let withoutAlpha: UInt32 = (1 << alphaShift) - 1
     /// Three different channels, so a swapped or lost one shows.
     static let opaqueSlateBlue = WireColor(argb: 0xFF33_6699)
 
@@ -63,18 +61,18 @@
 
     /// Red, green, blue and alpha, in 0...1.
     var channels: [CGFloat] {
-      [16, 8, 0, 24].map { shift in
-        CGFloat(UInt8(truncatingIfNeeded: argb >> UInt32(shift))) / CGFloat(UInt8.max)
+      [Self.redShift, Self.greenShift, Self.blueShift, Self.alphaShift].map { shift in
+        CGFloat(UInt8(truncatingIfNeeded: argb >> shift)) / CGFloat(UInt8.max)
       }
     }
-    var word: Int { Int(Int32(bitPattern: argb)) }
+    var wireWord: Int { Int(Int32(bitPattern: argb)) }
     var testDescription: String {
       let digits = String(argb, radix: 16, uppercase: true)
       return String(repeating: "0", count: 8 - digits.count) + digits
     }
 
     func withAlpha(_ alpha: UInt8) -> WireColor {
-      WireColor(argb: argb & 0x00FF_FFFF | UInt32(alpha) << 24)
+      WireColor(argb: argb & Self.withoutAlpha | UInt32(alpha) << Self.alphaShift)
     }
   }
 
@@ -115,6 +113,7 @@
     static let hostAlphaName = "opacity"
     static let hostVisibilityName = "shown"
     static let leavingDuration: TimeInterval = 0.3
+    private static let millisecondsPerSecond: TimeInterval = 1_000
 
     private static let textID = 20
     private static let stringID = 60
@@ -151,7 +150,7 @@
     var otherThemeColor = WireColor.opaqueBlack
     var surroundings = TextSurroundings.nothing
 
-    var data: Data {
+    var encoded: Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()
       writeHeader(wire)
@@ -181,10 +180,10 @@
       let (major, minor, patch) = (1, 1, 0)
       let noCapabilities = [0, 0]
       wire.u8(NativeSwiftWireOpcode.header)
-      for word in [major, minor, patch, Int(Self.size.width), Int(Self.size.height)]
+      for headerWord in [major, minor, patch, Int(Self.size.width), Int(Self.size.height)]
         + noCapabilities
       {
-        wire.int(word)
+        wire.int(headerWord)
       }
     }
 
@@ -194,16 +193,16 @@
       case .literal:
         break
       case .constantID:
-        wire.u8(Op.colorConstant).int(Self.colorID).int(color.word)
+        wire.u8(Op.colorConstant).int(Self.colorID).int(color.wireWord)
       case .hostNamedID:
-        wire.u8(Op.colorConstant).int(Self.colorID).int(color.word)
+        wire.u8(Op.colorConstant).int(Self.colorID).int(color.wireWord)
           .named(Self.colorID, NativeTestWire.NamedType.color, Self.hostColorName)
       case .lightThemeID, .darkThemeID:
         let isLight = source == .lightThemeID
         let (noGroup, noIndex) = (0, 0)
         wire.u8(Op.colorTheme).int(Self.colorID).int(noGroup).u16(noIndex).u16(noIndex)
-          .int((isLight ? color : otherThemeColor).word)
-          .int((isLight ? otherThemeColor : color).word)
+          .int((isLight ? color : otherThemeColor).wireWord)
+          .int((isLight ? otherThemeColor : color).wireWord)
       case .expressionID:
         let channels = color.channels.map { Float($0) }
         wire.u8(Op.dataFloat).int(Self.alphaID).float(channels[3])
@@ -219,7 +218,7 @@
         let flags = source == .literal ? 0 : Self.colorIsAnIDFlag
         wire.u8(NativeSwiftWireOpcode.layoutText).int(Self.textID)
           .int(NativeTestWire.noAnimationID).int(Self.stringID)
-          .int(source == .literal ? (color ?? .opaqueBlack).word : Self.colorID)
+          .int(source == .literal ? (color ?? .opaqueBlack).wireWord : Self.colorID)
           .float(Self.fontSize).int(NativeSwiftFontStyle.normal)
           .float(NativeSwiftTextSnapshot.normalWeight).int(Self.noFamily)
           .int(
@@ -261,7 +260,7 @@
     private var colorParameters: [ParameterWriter] {
       guard let color else { return [] }
       return source == .literal
-        ? [{ $0.u8(StyleParameter.color).int(color.word) }]
+        ? [{ $0.u8(StyleParameter.color).int(color.wireWord) }]
         : [{ $0.u8(StyleParameter.colorID).int(Self.colorID) }]
     }
 
@@ -271,8 +270,10 @@
       case .nothing:
         break
       case .graphicsLayer(let alpha):
-        // `GraphicsLayerModifierOperation`: an attribute's id with its type from bit 10 up.
-        let (attributeCount, floatType, typeShift) = (1, 1, 10)
+        let attributeCount = 1
+        // `GraphicsLayerModifierOperation`: an attribute's id with its type from this bit up.
+        let typeShift = 10
+        let floatType = 1
         wire.u8(Op.modifierGraphicsLayer).int(attributeCount)
           .int(NativeSwiftGraphicsLayerAttribute.alpha | floatType << typeShift).float(alpha)
       case .yellowBackground:
@@ -283,7 +284,7 @@
         wire.int(NativeSwiftBackgroundShape.rectangle)
       case .offscreenTargetWhileLeaving:
         let easing = Int(NativeSwiftFloatEasingType.cubicLinear.rawValue)
-        let milliseconds = Float(Self.leavingDuration * 1_000)
+        let milliseconds = Float(Self.leavingDuration * Self.millisecondsPerSecond)
         wire.u8(Op.modifierVisibility).int(Self.visibilityID)
         wire.u8(Op.animationSpec).int(Self.animationSpecID)
         // The motion, then the visibility change.
@@ -345,7 +346,7 @@
     private let session: NativeSwiftDocumentSession
 
     init(_ document: TextAlphaDocument) throws {
-      session = try NativeSwiftDocumentSession.open(data: document.data)
+      session = try NativeSwiftDocumentSession.open(data: document.encoded)
       if document.source == .lightThemeID { session.setRequestedTheme(NativeSwiftTheme.light) }
       if document.source == .darkThemeID { session.setRequestedTheme(NativeSwiftTheme.dark) }
       let snapshot = try session.snapshot(timeSeconds: Self.openingTime)
@@ -608,7 +609,7 @@
       let document = TextAlphaDocument(
         operation: operation, source: .hostNamedID, color: .opaqueSlateBlue)
       let view = RemoteComposeNativePlayerView(
-        data: document.data, resourceResolver: nil, onError: { Issue.record("\($0)") })
+        data: document.encoded, resourceResolver: nil, onError: { Issue.record("\($0)") })
       view.frame = CGRect(origin: .zero, size: TextAlphaDocument.size)
       try await waitUntil("the document opens") { !view.isOpeningDocument && !view.isBusy }
 
