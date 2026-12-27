@@ -707,7 +707,7 @@ private final class ReadCountingNode: NativeAccessibilityNode {
       let identifier = full.map {
         Mapping.identifier(for: $0, componentID: group.semanticComponentID)
       }
-      let agreements = [
+      let agreements: [(getter: String, isSame: Bool)] = [
         ("role", Mapping.role(of: group) == full.map(Mapping.role(for:))),
         (
           "subrole",
@@ -718,7 +718,7 @@ private final class ReadCountingNode: NativeAccessibilityNode {
         ("identifier", Mapping.identifier(of: group) == identifier),
         ("listed", Mapping.publishes(of: group) == full.map(Mapping.publishes(_:))),
       ]
-      return agreements.first { !$0.1 }?.0
+      return agreements.first { !$0.isSame }?.getter
     }
 
     /// Every role, mode, enablement and clickability, with and without a state.
