@@ -2617,7 +2617,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 
   /// The descriptor with what a merging component takes from its displayed descendants.
   private var descriptor: NativeAccessibilityDescriptor? {
-    read { $0.semanticBehavior?.descriptor }
+    read { $0.resolvedSemanticDescriptor }
   }
 
   override func accessibilityRole() -> NSAccessibility.Role? {
@@ -2634,9 +2634,8 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 
   override func accessibilityIdentifier() -> String {
     read { owner in
-      owner.semanticBehavior.map {
-        NativeAppKitAccessibility.identifier(
-          for: $0.descriptor, componentID: owner.node.componentID)
+      owner.resolvedSemanticDescriptor.map {
+        NativeAppKitAccessibility.identifier(for: $0, componentID: owner.node.componentID)
       }
     } ?? ""
   }

@@ -213,24 +213,28 @@ extension NativeAccessibilityNode {
       && !forEachSubtreeSemanticLabel { NativeAccessibilityDescriptor.nonBlank($0) == nil }
   }
 
-  /// The node's semantic element, if it has one: its own descriptor, or for a merging node, the
-  /// descriptor with its descendants' role, state, enablement and action folded in.
+  /// The node's semantic element, if it has one: its resolved descriptor and the action it runs.
   var semanticBehavior: NativeAccessibilityBehavior? {
-    guard let own = semanticDescriptor else { return nil }
-    guard own.mode == .merge else {
-      return NativeAccessibilityBehavior(
-        descriptor: own, componentID: semanticComponentID,
-        clickActionTypes: semanticClickActionTypes,
-        acceptsPointerAction: !semanticClickActionTypes.isEmpty)
-    }
-    let ownsAction = !semanticClickActionTypes.isEmpty
-    let action =
-      ownsAction ? (semanticComponentID, semanticClickActionTypes) : descendantTapAction
+    guard let descriptor = resolvedSemanticDescriptor else { return nil }
+    let gestures = semanticClickActionTypes
+    let runsDescendantTap = descriptor.mode == .merge && !gestures.contains(.tap)
+    let descendantAction = runsDescendantTap ? descendantTapAction : nil
     return NativeAccessibilityBehavior(
-      descriptor: mergedDescriptor(of: own),
-      componentID: action?.componentID ?? semanticComponentID,
-      clickActionTypes: action?.clickActionTypes ?? [],
-      acceptsPointerAction: ownsAction)
+      descriptor: descriptor,
+      componentID: descendantAction?.componentID ?? semanticComponentID,
+      clickActionTypes: descendantAction?.clickActionTypes ?? gestures,
+      acceptsPointerAction: !gestures.isEmpty)
+  }
+
+  /// The node's own descriptor, and for a merging node with its descendants' role, state and
+  /// enablement folded in, in document order.
+  var resolvedSemanticDescriptor: NativeAccessibilityDescriptor? {
+    guard var resolved = semanticDescriptor else { return nil }
+    guard resolved.mode == .merge else { return resolved }
+    for child in semanticChildren {
+      child.forEachEffectiveSemanticDescriptor { resolved.mergeBehavior(of: $0) }
+    }
+    return resolved
   }
 
   /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
@@ -243,8 +247,7 @@ extension NativeAccessibilityNode {
     }.map(\.element)
   }
 
-  /// The tap a click on this node without a handler of its own runs: as in AndroidX's
-  /// `Component.onClick`, the topmost child that takes it.
+  /// The tap of the topmost child that takes one, as AndroidX's `Component.onClick` asks them.
   private var descendantTapAction: NativeAccessibilityAction? {
     for child in childrenInPressOrder.reversed() {
       if let action = child.effectiveTapAction { return action }
@@ -255,32 +258,18 @@ extension NativeAccessibilityNode {
   /// The tap this subtree gives an ancestor that merges: a descendant's before the node's own.
   private var effectiveTapAction: NativeAccessibilityAction? {
     guard isSemanticallyVisible else { return nil }
-    guard let mode = semanticDescriptor?.mode else { return descendantTapAction }
+    if let action = descendantTapAction { return action }
     let gestures = semanticClickActionTypes
-    let ownAction = gestures.contains(.tap) ? (semanticComponentID, gestures) : nil
-    let hidesDescendants = mode == .clearAndSet || mode == .merge && !gestures.isEmpty
-    return hidesDescendants ? ownAction : descendantTapAction ?? ownAction
-  }
-
-  /// `own` with the role, state and enablement of the descendants folded in, in document order.
-  private func mergedDescriptor(
-    of own: NativeAccessibilityDescriptor
-  ) -> NativeAccessibilityDescriptor {
-    var merged = own
-    for child in semanticChildren {
-      child.forEachEffectiveSemanticDescriptor { merged.mergeBehavior(of: $0) }
-    }
-    return merged
+    return gestures.contains(.tap) ? (semanticComponentID, gestures) : nil
   }
 
   /// The descriptor of each behavior this subtree contributes to an ancestor that merges, in
   /// document order.
   private func forEachEffectiveSemanticDescriptor(_ body: (NativeAccessibilityDescriptor) -> Void) {
     guard isSemanticallyVisible else { return }
-    if let descriptor = semanticDescriptor {
-      if descriptor.mode == .merge { return body(mergedDescriptor(of: descriptor)) }
+    if let descriptor = resolvedSemanticDescriptor {
       body(descriptor)
-      if descriptor.mode == .clearAndSet { return }
+      if descriptor.mode != .set { return }
     }
     for child in semanticChildren { child.forEachEffectiveSemanticDescriptor(body) }
   }
