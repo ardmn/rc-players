@@ -29,6 +29,9 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val DOCUMENT_SIZE = 200
+private const val DOCUMENT_DPI = 160
+
 /**
  * [RemoteDocumentSession.changedGroups]: after each render, the components Compose touched since
  * the last one, as it would recompose them — a row whose state changed, a column whose rows moved,
@@ -139,12 +142,13 @@ private fun change(block: () -> Unit) {
 /** Runs [block] with a live session, and a render of every change made before it. */
 private fun session(block: (RemoteDocumentSession, () -> Set<Long>) -> Unit) =
   ManualRecomposer().use { composer ->
-    val display = RemoteCreationDisplayInfo(200, 200, 160)
+    val display = RemoteCreationDisplayInfo(DOCUMENT_SIZE, DOCUMENT_SIZE, DOCUMENT_DPI)
     val session = RemoteDocumentSession(display, composer.recomposer)
     try {
       block(session) {
         composer.settle()
-        session.lastBytes = session.render(RemoteDocumentWriter(200, 200)).encodeToByteArray()
+        session.lastBytes =
+          session.render(RemoteDocumentWriter(DOCUMENT_SIZE, DOCUMENT_SIZE)).encodeToByteArray()
         session.changedGroups
       }
     } finally {

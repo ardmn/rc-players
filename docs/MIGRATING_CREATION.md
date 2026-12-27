@@ -412,6 +412,7 @@ implementation("ee.schimke.composeai:rc-creation-compose-ui")
 | `encodePng = …` in `RemoteDocumentSession`, `rcDocumentStream`, `rcDocumentHost` and `RcCompositionDriver` | `platform = ComposeUiCapturePlatform(encodePng)` |
 | `PlatformImageProvider`, and `platformImageProvider = …` in `captureCommonRemoteDocumentInto` and `RemoteComposeCaptureState` | Removed: pass `platform = ComposeUiCapturePlatform(encodePng)`, which now also encodes the pictures |
 | `RemoteComposeCreationState.addBitmap(image)`, `addNamedBitmap(name, image)` | `document.addBitmap(image)`, `document.addNamedBitmap(name, image)`, as in AndroidX. They return a `RemoteBitmapId`; its `id` is the `Int` |
+| `RemoteComposeWriterAdapter(writer) { … }` | `RemoteComposeWriterAdapter(writer, platform) { … }`; `RemoteCapturePlatform.None` drops a toolkit's images |
 | Your own `RemoteWriter` | Also implements `addBitmapPng` and `addNamedBitmapPng`, which write a PNG file's bytes and return the bitmap's id |
 | `RcHostBridge.color(name) { Color }` and `HostContent(…)`, members | Extensions in `ee.schimke.composeai.rcplayer.embedded` (`rc-player-embedded`); `argb(name) { Int }` is the member |
 

@@ -135,7 +135,7 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
         this.densityBehavior = creationDisplayInfo.densityBehavior
     }
 
-    // KMP (rc-players): takes the density, the direction and the image encoder too, for a capture
+    // KMP (rc-players): takes the density, the direction and the platform too, for a capture
     // into a writer its caller made (`captureCommonRemoteDocumentInto`, `RemoteDocumentSession`).
     public constructor(
         creationDisplayInfo: RemoteCreationDisplayInfo,

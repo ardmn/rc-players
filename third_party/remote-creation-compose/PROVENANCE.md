@@ -751,7 +751,7 @@ Kept as the fork had it:
   (path strings parsed as `RemotePath` does); layouts stay recorded as `WriterOp`s through
   `RemoteCanvas` (its layout methods throw), an image is encoded by the capture's
   `RemoteCapturePlatform`, and operations the fork's writer has no counterpart for (two-point
-  conical gradients and the bitmap draws that take them) throw rather than write something else.
+  conical gradients, `drawBitmap` at a point, `drawBitmapInt` and `drawBitmapTextAnchored`) throw rather than write something else.
   `CanvasOp.write` keeps the fork writer, and `Span.record` has an overload for the document so the
   draw lambdas keep upstream's text.
 - The fork's writer retires what a body declared when the body ends (local patch below). Upstream's
@@ -921,8 +921,8 @@ recorded in the refreshes above.
   resolves tokens through the member; `RemoteComposeCreationState` is upstream's base class
   (caches, token state, the canvas-scope frames, which nothing here enters) and
   `RemoteComposeCaptureState` is split from it in `remote-creation-compose` (display info, layout
-  direction, density behaviour, `time`), with the fork's `supportedOperations` and image encoder
-  where upstream has a `Profile`. `LocalRemoteComposeCreationState` holds a
+  direction, density behaviour, `time`), with the fork's `supportedOperations` and
+  `RemoteCapturePlatform` where upstream has a `Profile`. `LocalRemoteComposeCreationState` holds a
   `RemoteComposeCaptureState`. The port's `RemoteComposeCreationContext` interface is gone, and
   with it `enqueueGlobalDeclaration`, `enterComponentScope` and `platformState`, which nothing
   read. A layout node's scope is built over the canvas (`overriddenScope(remoteCanvas)`), as
@@ -1332,8 +1332,8 @@ What is still moved, each marked `LOCAL PATCH (rc-players)` where it is done:
 `CreationDisplayInfo`, `HTag` (`remote-creation-core`), `RcProfiles`, `Header`,
 `Operations.getOperations` (`remote-core`) and `RcPlatformProfiles` (`remote-creation`'s
 `androidMain`). `scripts/upstream-fqn.tsv` maps them. Not carried: `RcPlatformServices`, which
-upstream's profile also holds (the fork's capture takes an image encoder, and its path is pure
-Kotlin), and `WidgetsProfileWriterV6`'s checks of a level 6 operation's fields.
+upstream's profile also holds (the fork's capture takes a `RemoteCapturePlatform`, and its path
+is pure Kotlin), and `WidgetsProfileWriterV6`'s checks of a level 6 operation's fields.
 
 `RemoteDocumentWriter` honours a profile as `RemoteComposeWriter` and `RemoteComposeBuffer` do:
 `WireBuffer.start`'s refusal and message, `addTextComponentStart`'s `TextLayout` backstop,
@@ -1343,7 +1343,7 @@ Kotlin), and `WidgetsProfileWriterV6`'s checks of a level 6 operation's fields.
 it declares to what its operations need.
 
 In the Compose module, `RemoteComposeCaptureState` has upstream's `profile` and constructors again
-(each with the image encoder the fork adds), `capture/RemoteProfileCapabilities.kt`,
+(those that take a density also take the `RemoteCapturePlatform` the fork adds), `capture/RemoteProfileCapabilities.kt`,
 `capture/PaintTracker.kt` and `vector/RemoteVector.kt` read it as upstream's text does, and
 `capture/Profile.kt` is upstream's `Profile.android.kt` in common code, with a `headerTags`
 parameter for what a consumer of AndroidX's API passes its own writer factory. The capture entry

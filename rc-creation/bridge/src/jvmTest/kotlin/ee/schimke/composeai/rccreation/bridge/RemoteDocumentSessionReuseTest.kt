@@ -53,6 +53,13 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+private const val DOCUMENT_WIDTH = 400
+private const val DOCUMENT_HEIGHT = 800
+private const val DOCUMENT_DPI = 160
+
+/** Enough to make every kind of edit several times. */
+private const val EDITS = 60
+
 /**
  * [RemoteDocumentSession.reuseUnchangedComponents]: a session that copies what did not change
  * writes, at every version, the bytes a session that renders everything writes, and copies most of
@@ -85,7 +92,7 @@ val RemoteDocumentSessionReuseTest by
           }
         },
       ) { renderWith ->
-        fun render() = renderWith { RemoteDocumentWriter(400, 800) }
+        fun render() = renderWith { RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT) }
         render()
         val edits: List<() -> Unit> =
           listOf(
@@ -106,7 +113,7 @@ val RemoteDocumentSessionReuseTest by
             { header.value = "List ${random.nextInt(100)}" },
             { items.random(random).label.value = "Bread" },
           )
-        repeat(60) { step ->
+        repeat(EDITS) { step ->
           val edit = edits[step % edits.size]
           Snapshot.withMutableSnapshot { edit() }
           reused += render()
@@ -151,7 +158,7 @@ val RemoteDocumentSessionReuseTest by
             }
           },
         ) { renderWith ->
-          fun render() = renderWith { RemoteDocumentWriter(400, 800) }
+          fun render() = renderWith { RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT) }
           render()
           Snapshot.withMutableSnapshot { header.value = "Changed" }
           reused += render()
@@ -174,7 +181,7 @@ val RemoteDocumentSessionReuseTest by
           }
         },
       ) { renderWith ->
-        fun render() = renderWith { RemoteDocumentWriter(400, 800) }
+        fun render() = renderWith { RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT) }
         reused += render()
         Snapshot.withMutableSnapshot { labels[3].value = "Changed" }
         reused += render()
@@ -207,7 +214,11 @@ val RemoteDocumentSessionReuseTest by
         },
       ) { render ->
         fun writer(profile: Profile) = {
-          RemoteDocumentWriter(CreationDisplayInfo(400, 800, 160), null, profile)
+          RemoteDocumentWriter(
+            CreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI),
+            null,
+            profile,
+          )
         }
         reused += render(writer(RcPlatformProfiles.ANDROIDX8))
         reused += render(writer(RcPlatformProfiles.ANDROIDX7))
@@ -299,7 +310,7 @@ private fun sessions(
   block: ((writer: () -> RemoteDocumentWriter) -> Int) -> Unit,
 ) =
   ManualRecomposer().use { composer ->
-    val display = RemoteCreationDisplayInfo(400, 800, 160)
+    val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
     val copying = RemoteDocumentSession(display, composer.recomposer)
     copying.reuseUnchangedComponents = true
     val whole = RemoteDocumentSession(display, composer.recomposer)

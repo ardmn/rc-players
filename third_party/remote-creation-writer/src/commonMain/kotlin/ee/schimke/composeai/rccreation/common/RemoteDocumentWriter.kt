@@ -3207,21 +3207,16 @@ private class PathKey(pathData: FloatArray, private val winding: Int) {
 private data class NamedKey(val type: Int, val name: String)
 
 /**
- * A PNG file by its content. A live session looks its pictures up at every render, so the hash
- * reads a fixed number of bytes, and the same array is equal without reading any.
+ * A PNG file by its content when it was written. The hash is taken once, then: a caller may fill
+ * the same array with another picture later, and that one is not this one.
  */
 private class PngBytes(private val png: ByteArray) {
+  private val hash = png.contentHashCode()
+
   override fun equals(other: Any?): Boolean =
-    other is PngBytes && (png === other.png || png.contentEquals(other.png))
+    other is PngBytes && hash == other.hash && png.contentEquals(other.png)
 
-  override fun hashCode(): Int {
-    val step = png.size / HASHED_BYTES + 1
-    return png.indices.step(step).fold(png.size) { hash, index -> hash * 31 + png[index] }
-  }
-
-  private companion object {
-    const val HASHED_BYTES = 64
-  }
+  override fun hashCode(): Int = hash
 }
 
 private data class TextFromFloatKey(

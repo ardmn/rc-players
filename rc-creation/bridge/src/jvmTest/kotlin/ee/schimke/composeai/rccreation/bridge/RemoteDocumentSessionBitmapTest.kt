@@ -39,6 +39,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
@@ -91,33 +92,61 @@ val RemoteDocumentSessionBitmapTest by
       val variants = picture.indices.map { at -> picture.copyOf().also { it[at] = -1 } }
       val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
 
-      val ids = variants.map { writer.addBitmapPng(it, photo.width, photo.height) }
+      val idsOfVariants = variants.map { writer.addBitmapPng(it, photo.width, photo.height) }
       val idsOfCopies = variants.map { writer.addBitmapPng(it.copyOf(), photo.width, photo.height) }
 
-      assertEquals(variants.size, ids.toSet().size)
-      assertEquals(ids, idsOfCopies)
+      assertEquals(variants.size, idsOfVariants.toSet().size)
+      assertEquals(idsOfVariants, idsOfCopies)
     }
 
-    test("a session embeds a picture its encoder first returned null for") {
-      val encoder = FakeEncoder()
-      val bitmap = encoder.bitmapOf(photo, returnsNull = true)
-      val label = mutableStateOf("one")
+    test("an array filled with another picture is another bitmap") {
+      for (changedByte in 0 until LONG_PICTURE_BYTES) {
+        val png = ByteArray(LONG_PICTURE_BYTES) { it.toByte() }
+        val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
 
-      withSession(
-        platform = encoder.platform,
-        copies = false,
-        content = {
-          RemoteColumn {
-            RemoteText(label.value.rs)
-            Show(RemoteImageBitmap(bitmap), PictureUse.Image)
-          }
-        },
-      ) { live ->
-        assertPictures(live.render(), emptyList(), dropped = 1)
-        encoder.encodesTo(bitmap, photo)
-        Snapshot.withMutableSnapshot { label.value = "two" }
+        val firstId = writer.addBitmapPng(png, photo.width, photo.height)
+        png[changedByte] = -1
+        val secondId = writer.addBitmapPng(png, photo.width, photo.height)
 
-        assertPictures(live.render(), listOf(photo))
+        assertNotEquals(firstId, secondId, "byte $changedByte")
+      }
+    }
+
+    test("different pictures of one hash are different bitmaps") {
+      val first = byteArrayOf(0, 31)
+      val second = byteArrayOf(1, 0)
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+
+      val firstId = writer.addBitmapPng(first, photo.width, photo.height)
+      val secondId = writer.addBitmapPng(second, photo.width, photo.height)
+
+      assertEquals(first.contentHashCode(), second.contentHashCode())
+      assertNotEquals(firstId, secondId)
+    }
+
+    for (use in PictureUse.entries) {
+      test("a picture of ${use.title} its encoder first returned null for is embedded later") {
+        val encoder = FakeEncoder()
+        val bitmap = encoder.bitmapOf(photo, returnsNull = true)
+        val label = mutableStateOf("one")
+
+        withBothSessions(
+          platform = encoder.platform,
+          content = {
+            RemoteColumn {
+              key(0) { RemoteText(label.value.rs) }
+              key(1) { RemoteColumn { Show(RemoteImageBitmap(bitmap), use) } }
+            }
+          },
+        ) { both ->
+          assertPictures(both.render(), emptyList(), dropped = 1)
+          encoder.encodesTo(bitmap, photo)
+          Snapshot.withMutableSnapshot { label.value = "two" }
+          assertPictures(both.render(), listOf(photo))
+          Snapshot.withMutableSnapshot { label.value = "three" }
+          assertPictures(both.render(), listOf(photo))
+          assertTrue(both.copying.reusedComponentCount > 0, "nothing copied")
+        }
       }
     }
 
