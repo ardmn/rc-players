@@ -130,7 +130,7 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
 struct NativeAccessibilityBehavior: Equatable, Sendable {
   let descriptor: NativeAccessibilityDescriptor
   /// The component an activation taps: the node itself, or for a merging node without an action of
-  /// its own, the last merged descendant that takes a tap.
+  /// its own, the topmost merged descendant that takes a tap.
   let componentID: Int
   let clickActionTypes: [NativeSwiftGestureKind]
   /// Whether the node itself accepts the pointer action, rather than a merged descendant.
@@ -154,7 +154,14 @@ protocol NativeAccessibilityNode {
   var semanticClickActionTypes: [NativeSwiftGestureKind] { get }
   var isSemanticallyVisible: Bool { get }
   var semanticChildren: [Self] { get }
+  /// Where the node lies among its siblings: a higher one is pressed first.
+  var semanticZIndex: Float { get }
 }
+
+/// A component and the gestures it takes.
+typealias NativeAccessibilityAction = (
+  componentID: Int, clickActionTypes: [NativeSwiftGestureKind]
+)
 
 extension NativeAccessibilityNode {
   /// Gives `body` each label this subtree contributes to an ancestor that merges or derives its
@@ -216,42 +223,66 @@ extension NativeAccessibilityNode {
         clickActionTypes: semanticClickActionTypes,
         acceptsPointerAction: !semanticClickActionTypes.isEmpty)
     }
-    var mergedDescriptor = own
-    var descendantAction: (componentID: Int, clickActionTypes: [NativeSwiftGestureKind])?
-    for child in semanticChildren {
-      child.forEachEffectiveSemanticBehavior { descriptor, componentID, clickActionTypes in
-        mergedDescriptor.mergeBehavior(of: descriptor)
-        // The last one: a click in AndroidX asks the children from the topmost down.
-        if clickActionTypes.contains(.tap) {
-          descendantAction = (componentID, clickActionTypes)
-        }
-      }
-    }
     let ownsAction = !semanticClickActionTypes.isEmpty
+    let action =
+      ownsAction ? (semanticComponentID, semanticClickActionTypes) : descendantTapAction
     return NativeAccessibilityBehavior(
-      descriptor: mergedDescriptor,
-      componentID: ownsAction
-        ? semanticComponentID : descendantAction?.componentID ?? semanticComponentID,
-      clickActionTypes: ownsAction
-        ? semanticClickActionTypes : descendantAction?.clickActionTypes ?? [],
+      descriptor: mergedDescriptor(of: own),
+      componentID: action?.componentID ?? semanticComponentID,
+      clickActionTypes: action?.clickActionTypes ?? [],
       acceptsPointerAction: ownsAction)
   }
 
-  /// The descriptor, action component and gestures of each behavior this subtree contributes to an
-  /// ancestor that merges, in document order.
-  private func forEachEffectiveSemanticBehavior(
-    _ body: (NativeAccessibilityDescriptor, Int, [NativeSwiftGestureKind]) -> Void
-  ) {
+  /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
+  /// breaking ties (`LayoutComponent.stableSortByZIndex`).
+  var childrenInPressOrder: [Self] {
+    let children = semanticChildren
+    guard children.contains(where: { $0.semanticZIndex != 0 }) else { return children }
+    return children.enumerated().sorted {
+      ($0.element.semanticZIndex, $0.offset) < ($1.element.semanticZIndex, $1.offset)
+    }.map(\.element)
+  }
+
+  /// The tap a click on this node without a handler of its own runs: as in AndroidX's
+  /// `Component.onClick`, the topmost child that takes it.
+  private var descendantTapAction: NativeAccessibilityAction? {
+    for child in childrenInPressOrder.reversed() {
+      if let action = child.effectiveTapAction { return action }
+    }
+    return nil
+  }
+
+  /// The tap this subtree gives an ancestor that merges: a descendant's before the node's own.
+  private var effectiveTapAction: NativeAccessibilityAction? {
+    guard isSemanticallyVisible else { return nil }
+    guard let mode = semanticDescriptor?.mode else { return descendantTapAction }
+    let gestures = semanticClickActionTypes
+    let ownAction = gestures.contains(.tap) ? (semanticComponentID, gestures) : nil
+    let hidesDescendants = mode == .clearAndSet || mode == .merge && !gestures.isEmpty
+    return hidesDescendants ? ownAction : descendantTapAction ?? ownAction
+  }
+
+  /// `own` with the role, state and enablement of the descendants folded in, in document order.
+  private func mergedDescriptor(
+    of own: NativeAccessibilityDescriptor
+  ) -> NativeAccessibilityDescriptor {
+    var merged = own
+    for child in semanticChildren {
+      child.forEachEffectiveSemanticDescriptor { merged.mergeBehavior(of: $0) }
+    }
+    return merged
+  }
+
+  /// The descriptor of each behavior this subtree contributes to an ancestor that merges, in
+  /// document order.
+  private func forEachEffectiveSemanticDescriptor(_ body: (NativeAccessibilityDescriptor) -> Void) {
     guard isSemanticallyVisible else { return }
     if let descriptor = semanticDescriptor {
-      if descriptor.mode == .merge {
-        guard let merged = semanticBehavior else { return }
-        return body(merged.descriptor, merged.componentID, merged.clickActionTypes)
-      }
-      body(descriptor, semanticComponentID, semanticClickActionTypes)
+      if descriptor.mode == .merge { return body(mergedDescriptor(of: descriptor)) }
+      body(descriptor)
       if descriptor.mode == .clearAndSet { return }
     }
-    for child in semanticChildren { child.forEachEffectiveSemanticBehavior(body) }
+    for child in semanticChildren { child.forEachEffectiveSemanticDescriptor(body) }
   }
 }
 
@@ -300,4 +331,6 @@ extension NativeSwiftNodeSnapshot: NativeAccessibilityNode {
   var isSemanticallyVisible: Bool { visibility == NativeSwiftVisibility.visible }
 
   var semanticChildren: [NativeSwiftNodeSnapshot] { children }
+
+  var semanticZIndex: Float { zIndex }
 }

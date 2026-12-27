@@ -373,6 +373,7 @@
     var semanticComponentID: Int { componentID }
     var isSemanticallyVisible: Bool { visibility == NativeSwiftVisibility.visible }
     var semanticChildren: [NativeNode] { children }
+    var semanticZIndex: Float { Float(zIndex) }
   }
 
   /// The accessibility policy reads each component as it is displayed rather than as the document
@@ -388,6 +389,7 @@
       !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
     }
     var semanticChildren: [NativeComponentView] { componentChildren }
+    var semanticZIndex: Float { node.semanticZIndex }
   }
 
   struct NativeCustomComponent: Equatable {

@@ -2557,6 +2557,7 @@ extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
     isDisplayed && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
+  var semanticZIndex: Float { node.semanticZIndex }
 }
 
 private extension NativeSwiftNodeSnapshot {
@@ -3229,8 +3230,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// The elements VoiceOver reaches in this subtree, in document order: promoted text and
-  /// described images, and each semantic element. A node that
-  /// merges, clears or derives its label from its descendants hides them behind its own element.
+  /// described images, and each semantic element. A node that merges, clears or derives its label
+  /// from its descendants hides them behind its own element.
   func appendAccessibilityOrder(to elements: inout [Any], of document: NativeMacDocumentView) {
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
@@ -3426,7 +3427,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
+    for child in childrenInPressOrder.reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
     return answersPress(nil, at: local) ? self : nil
@@ -3440,21 +3441,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
+    for child in childrenInPressOrder.reversed() {
       if let target = child.pressTarget(at: local, for: kind) { return target }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
-  }
-
-  /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
-  /// breaking ties (`LayoutComponent.stableSortByZIndex`).
-  private var childrenInHitOrder: [NativeMacComponentView] {
-    guard componentChildren.contains(where: { $0.node.zIndex != 0 }) else {
-      return componentChildren
-    }
-    return componentChildren.enumerated().sorted {
-      ($0.element.node.zIndex, $0.offset) < ($1.element.node.zIndex, $1.offset)
-    }.map(\.element)
   }
 
   /// Whether a handler of `kind` this component has, or any of its handlers when `kind` is nil,
