@@ -59,6 +59,15 @@ val RemoteDocumentSessionBitmapMemoryTest by
       }
     }
 
+    test("a writer copies a picture once, into the document") {
+      val png = ByteArray(PICTURE_BYTES)
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+
+      val allocated = allocatedBytes { writer.addBitmapPng(png, PICTURE_SIZE, PICTURE_SIZE) }
+
+      assertTrue(allocated < 2 * PICTURE_BYTES, "$allocated bytes")
+    }
+
     test("a writer does not copy a picture it has already written") {
       val png = ByteArray(PICTURE_BYTES)
       val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
@@ -158,7 +167,11 @@ private fun allocated(
 private fun allocatedBytes(work: () -> Unit): Long {
   val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
   val thread = @Suppress("DEPRECATION") Thread.currentThread().id
-  val before = threads.getThreadAllocatedBytes(thread)
+  fun allocated() =
+    threads.getThreadAllocatedBytes(thread).also {
+      check(it >= 0) { "This JVM does not count allocated bytes" }
+    }
+  val before = allocated()
   work()
-  return threads.getThreadAllocatedBytes(thread) - before
+  return allocated() - before
 }

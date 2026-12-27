@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.common.RcRenderJournal
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
@@ -47,6 +48,8 @@ private const val DOCUMENT_HEIGHT = 800
 private const val DENSITY_DPI = 160
 private const val PICTURE_NAME = "photo"
 private const val LONG_PICTURE_BYTES = 120
+private const val SIMILAR_PICTURE_BYTES = 10_000
+private const val SIMILAR_PICTURE_COUNT = 100
 
 private val photo = EmbeddedPicture(width = 8, height = 6, bytes = listOf<Byte>(1, 2, 3, 4))
 private val badge = EmbeddedPicture(width = 12, height = 10, bytes = listOf<Byte>(9, 8, 7, 6))
@@ -112,16 +115,35 @@ val RemoteDocumentSessionBitmapTest by
       }
     }
 
-    test("an array refilled with a picture of the same hash is another bitmap") {
-      val hashMultiplier: Byte = 31
-      val png = byteArrayOf(0, hashMultiplier)
-      val sameHash = byteArrayOf(1, 0)
+    test("an array refilled many times with long, similar pictures gives as many bitmaps") {
+      val png = ByteArray(SIMILAR_PICTURE_BYTES)
       val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
-      assertEquals(png.contentHashCode(), sameHash.contentHashCode())
 
-      val firstId = writer.addBitmapPng(png, photo.width, photo.height)
-      sameHash.copyInto(png)
-      val secondId = writer.addBitmapPng(png, photo.width, photo.height)
+      // Each differs from the one before in two bytes near the middle, and in nothing at the end.
+      val ids =
+        (0 until SIMILAR_PICTURE_COUNT).map { at ->
+          png.fill(0)
+          png[SIMILAR_PICTURE_BYTES / 2 + at] = 1
+          writer.addBitmapPng(png, photo.width, photo.height)
+        }
+
+      assertEquals(SIMILAR_PICTURE_COUNT, ids.toSet().size)
+    }
+
+    test("a copied part keeps its picture's id after the array was refilled") {
+      val journal = RcRenderJournal()
+      fun newRender() =
+        RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT).also { it.journal = journal }
+      val png = photo.bytes.toByteArray()
+      val firstRender = newRender()
+      journal.open()
+      val firstId = firstRender.addBitmapPng(png, photo.width, photo.height)
+      val part = checkNotNull(journal.close())
+
+      badge.bytes.toByteArray().copyInto(png)
+      val secondRender = newRender()
+      assertTrue(journal.replay(part))
+      val secondId = secondRender.addBitmapPng(png, badge.width, badge.height)
 
       assertNotEquals(firstId, secondId)
     }

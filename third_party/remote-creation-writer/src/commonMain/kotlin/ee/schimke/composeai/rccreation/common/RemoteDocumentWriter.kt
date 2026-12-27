@@ -77,10 +77,6 @@ private constructor(
   public var journal: RcRenderJournal? = null
     set(value) {
       field = value
-      // The records of earlier renders hold these copies: use them rather than make others.
-      val earlierBitmapIds =
-        value?.ownerOrNull(RcRenderJournal.WRITER_INLINE_BITMAP_IDS) as? RcJournaledMap<*, *>
-      earlierBitmapIds?.keys?.filterIsInstance<PngBytes>()?.associateWithTo(ownPngs) { it }
       value?.register(
         journalOwner,
         RcRenderJournal.WRITER_NEXT_DATA_ID,
@@ -260,9 +256,6 @@ private constructor(
     RcJournaledMap<String, Int>(RcRenderJournal.WRITER_BITMAP_URL_IDS, ::recording)
   private val inlineBitmapIds =
     RcJournaledMap<PngBytes, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
-
-  /** The writer's own copies of the pictures it was given, by content. See [ownCopy]. */
-  private val ownPngs = HashMap<PngBytes, PngBytes>()
   private val componentValueIds =
     RcJournaledMap<Long, Int>(RcRenderJournal.WRITER_COMPONENT_VALUE_IDS, ::recording)
   private val patternDefinitions = mutableListOf<Pair<RemoteWireBuffer, Int>>()
@@ -1859,7 +1852,7 @@ private constructor(
    * id.
    */
   override fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
-    inlineBitmapIds.getOrPut(ownCopy(png)) {
+    inlineBitmapIds.getOrPut(PngBytes(png)) {
       val id = newId()
       writeBitmapData(
         id = id,
@@ -1874,13 +1867,6 @@ private constructor(
       )
       id
     }
-
-  /**
-   * The one copy of [png]'s bytes that this writer and the records of its parts keep: the caller
-   * may fill its array with another picture later.
-   */
-  private fun ownCopy(png: ByteArray): PngBytes =
-    ownPngs[PngBytes(png)] ?: PngBytes(png.copyOf()).also { ownPngs[it] = it }
 
   /** [addBitmapPng], bound to [name] the way [addNamedBitmapUrl] binds a URL bitmap. */
   override fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
@@ -3219,6 +3205,19 @@ private class PathKey(pathData: FloatArray, private val winding: Int) {
 }
 
 private data class NamedKey(val type: Int, val name: String)
+
+/**
+ * A PNG file by its content. The array is the caller's, not a copy. The hash is of the bytes it had
+ * at first, so once the caller fills it with another picture, that one is not taken for this.
+ */
+private class PngBytes(private val bytes: ByteArray) {
+  private val hash = bytes.contentHashCode()
+
+  override fun equals(other: Any?): Boolean =
+    other is PngBytes && hash == other.hash && bytes.contentEquals(other.bytes)
+
+  override fun hashCode(): Int = hash
+}
 
 private data class TextFromFloatKey(
   val valueBits: Int,
