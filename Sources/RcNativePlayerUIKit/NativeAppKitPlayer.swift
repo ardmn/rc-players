@@ -2615,35 +2615,40 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 
   override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
 
-  /// The descriptor with what a merging component takes from its displayed descendants, as far as
-  /// `isAnswered` needs it.
-  private func descriptor(
-    until isAnswered: @MainActor (NativeAccessibilityDescriptor) -> Bool
-  ) -> NativeAccessibilityDescriptor? {
-    read { $0.resolvedSemanticDescriptor(until: isAnswered) }
+  /// `answer` about the state the element announces now; `isAnswered` ends the read early.
+  private func semanticAnswer<Answer: Sendable>(
+    _ answer: @MainActor (NativeAccessibilityState) -> Answer,
+    until isAnswered: @MainActor (NativeAccessibilityState) -> Bool
+  ) -> Answer? {
+    read { $0.semanticAnswer(answer, until: isAnswered) }
   }
 
   override func accessibilityRole() -> NSAccessibility.Role? {
-    descriptor(until: NativeAppKitAccessibility.hasSettledRole)
-      .map(NativeAppKitAccessibility.role(for:))
+    semanticAnswer(
+      NativeAppKitAccessibility.role(for:), until: NativeAppKitAccessibility.hasSettledRole)
   }
 
   override func accessibilitySubrole() -> NSAccessibility.Subrole? {
-    descriptor { $0.mergeRole != nil }
-      .flatMap { NativeAppKitAccessibility.subrole(for: $0.elementKind) }
+    semanticAnswer(
+      { NativeAppKitAccessibility.subrole(for: $0.elementKind) }, until: { $0.mergeRole != nil })
+      ?? nil
   }
 
   override func accessibilityValue() -> Any? {
-    descriptor { $0.stateDescription != nil }?.stateDescription
+    let value: String? =
+      semanticAnswer(\.stateDescription) { $0.stateDescription != nil } ?? nil
+    return value
   }
 
-  override func isAccessibilityEnabled() -> Bool { descriptor { !$0.isEnabled }?.isEnabled == true }
+  override func isAccessibilityEnabled() -> Bool {
+    semanticAnswer(\.isEnabled) { !$0.isEnabled } == true
+  }
 
   override func accessibilityIdentifier() -> String {
     read { owner in
-      owner.resolvedSemanticDescriptor { $0.mergeRole != nil }.map {
-        NativeAppKitAccessibility.identifier(for: $0, componentID: owner.node.componentID)
-      }
+      owner.semanticAnswer(
+        { NativeAppKitAccessibility.identifier(for: $0, componentID: owner.node.componentID) },
+        until: { $0.mergeRole != nil })
     } ?? ""
   }
 
@@ -3282,8 +3287,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard let own = semanticDescriptor else { return false }
     // Merging only adds to what the component announces itself, so the subtree is read last.
     let publishes = NativeAppKitAccessibility.publishes
-    return publishes(own) || hasSemanticLabel
-      || resolvedSemanticDescriptor(until: publishes).map(publishes) == true
+    return publishes(own.state) || hasSemanticLabel
+      || semanticAnswer(publishes, until: publishes) == true
   }
 
   /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node

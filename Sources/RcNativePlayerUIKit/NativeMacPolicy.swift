@@ -179,23 +179,23 @@ public enum NativeMacPolicy {
 /// element kind announces, and whether a node publishes an element at all. Kept apart from the
 /// views so it is testable without a window.
 enum NativeAppKitAccessibility {
-  static func role(for descriptor: NativeAccessibilityDescriptor) -> NSAccessibility.Role {
-    switch descriptor.elementKind {
+  static func role(for state: NativeAccessibilityState) -> NSAccessibility.Role {
+    switch state.elementKind {
     case .button: return .button
     case .checkbox, .toggle: return .checkBox
     case .radioButton, .tab: return .radioButton
     case .dropdownList, .picker: return .popUpButton
-    case .image: return descriptor.isClickable ? .button : .image
-    case .carousel: return descriptor.isClickable ? .button : .group
-    case .generic: return descriptor.isClickable ? .button : .staticText
+    case .image: return state.isClickable ? .button : .image
+    case .carousel: return state.isClickable ? .button : .group
+    case .generic: return state.isClickable ? .button : .staticText
     }
   }
 
   /// Whether `role(for:)` stays as it is, whatever else a merging element takes from its descendants.
-  static func hasSettledRole(_ descriptor: NativeAccessibilityDescriptor) -> Bool {
-    switch descriptor.mergeRole {
+  static func hasSettledRole(_ state: NativeAccessibilityState) -> Bool {
+    switch state.mergeRole {
     case nil: false
-    case .image, .carousel: descriptor.isClickable
+    case .image, .carousel: state.isClickable
     default: true
     }
   }
@@ -213,17 +213,17 @@ enum NativeAppKitAccessibility {
 
   /// The same identifier the UIKit host gives the node's element, e.g. `rc-native-button-12`.
   static func identifier(
-    for descriptor: NativeAccessibilityDescriptor, componentID: Int
+    for state: NativeAccessibilityState, componentID: Int
   ) -> String {
-    "rc-native-\(String(describing: descriptor.elementKind))-\(componentID)"
+    "rc-native-\(String(describing: state.elementKind))-\(componentID)"
   }
 
   /// Whether the node's element is worth announcing — the UIKit host's rule: it has a state,
   /// an action, or a role beyond a plain container. A label, dearer to find, is asked apart.
-  static func publishes(_ descriptor: NativeAccessibilityDescriptor) -> Bool {
-    if descriptor.stateDescription != nil { return true }
-    if descriptor.isClickable || !descriptor.isEnabled { return true }
-    switch descriptor.elementKind {
+  static func publishes(_ state: NativeAccessibilityState) -> Bool {
+    if state.stateDescription != nil { return true }
+    if state.isClickable || !state.isEnabled { return true }
+    switch state.elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
     case .picker, .carousel, .generic: return false
     }

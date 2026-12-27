@@ -15,80 +15,69 @@ import Testing
       .carousel, .generic,
     ]
     let resolvedKinds = (0...9).map { role in
-      NativeAccessibilityDescriptor(
-        role: NativeAccessibilityRole(rawValue: role), mode: .set,
-        contentDescription: nil, text: nil, stateDescription: nil,
+      NativeAccessibilityState(
+        role: NativeAccessibilityRole(rawValue: role), stateDescription: nil,
         isEnabled: true, isClickable: false
       ).elementKind
     }
     #expect(resolvedKinds == roleKinds)
 
     let merged = NativeAccessibilityDescriptor(
-      role: .toggle,
       mode: .merge,
       contentDescription: "Wi-Fi",
       text: "Wi-Fi",
-      stateDescription: "Connected",
-      isEnabled: true,
-      isClickable: true)
-    #expect(merged.elementKind == .toggle)
+      state: NativeAccessibilityState(
+        role: .toggle, stateDescription: "Connected", isEnabled: true, isClickable: true))
+    #expect(merged.state.elementKind == .toggle)
     #expect(merged.hidesDescendants)
     #expect(merged.resolvedLabel(descendantLabels: ["Network", "Network"]) == "Wi-Fi, Network")
-    var mergedChild = merged
-    mergedChild.mergeBehavior(
-      of: NativeAccessibilityDescriptor(
-        role: .button, mode: .set, contentDescription: "Open", text: nil,
-        stateDescription: "Expanded", isEnabled: true, isClickable: true))
-    #expect(mergedChild.role == .toggle)
-    #expect(mergedChild.isClickable)
-    #expect(mergedChild.stateDescription == "Connected")
+    let child = descriptor(
+      .button, label: "Open", state: "Expanded", clickable: true)
+    let mergedChild = mergedState(of: merged, and: child)
+    #expect(mergedChild?.role == .toggle)
+    #expect(mergedChild?.isClickable == true)
+    #expect(mergedChild?.stateDescription == "Connected")
 
-    var rolelessMerge = NativeAccessibilityDescriptor(
-      role: nil, mode: .merge, contentDescription: nil, text: nil, stateDescription: nil,
-      isEnabled: true, isClickable: false
-    )
-    rolelessMerge.mergeBehavior(
-      of: NativeAccessibilityDescriptor(
-        role: .button, mode: .set, contentDescription: "Open", text: nil,
-        stateDescription: "Expanded", isEnabled: true, isClickable: true))
-    #expect(rolelessMerge.elementKind == .button)
-    #expect(rolelessMerge.stateDescription == "Expanded")
+    let rolelessMerge = mergedState(of: descriptor(nil, mode: .merge), and: child)
+    #expect(rolelessMerge?.elementKind == .button)
+    #expect(rolelessMerge?.stateDescription == "Expanded")
 
-    var unknownRoleMerge = NativeAccessibilityDescriptor(
-      role: .unknown, mode: .merge, contentDescription: nil, text: nil, stateDescription: nil,
-      isEnabled: true, isClickable: false
-    )
-    unknownRoleMerge.mergeBehavior(
-      of: NativeAccessibilityDescriptor(
-        role: .button, mode: .set, contentDescription: "Open", text: nil,
-        stateDescription: nil, isEnabled: true, isClickable: true))
-    #expect(unknownRoleMerge.role == .button)
-    #expect(unknownRoleMerge.elementKind == .button)
+    let unknownRoleMerge = mergedState(
+      of: descriptor(.unknown, mode: .merge),
+      and: descriptor(.button, label: "Open", clickable: true))
+    #expect(unknownRoleMerge?.role == .button)
+    #expect(unknownRoleMerge?.elementKind == .button)
 
     let cleared = NativeAccessibilityDescriptor(
-      role: .image,
       mode: .clearAndSet,
       contentDescription: "Runner",
       text: nil,
-      stateDescription: nil,
-      isEnabled: false,
-      isClickable: false)
-    #expect(cleared.elementKind == .image)
+      state: NativeAccessibilityState(
+        role: .image, stateDescription: nil, isEnabled: false, isClickable: false))
+    #expect(cleared.state.elementKind == .image)
     #expect(cleared.resolvedLabel(descendantLabels: ["hidden"]) == "Runner")
 
     let inferredButton = NativeAccessibilityDescriptor(
-      role: nil,
       mode: .set,
       contentDescription: nil,
       text: nil,
-      stateDescription: nil,
-      isEnabled: true,
-      isClickable: true)
-    #expect(inferredButton.elementKind == .button)
+      state: NativeAccessibilityState(
+        role: nil, stateDescription: nil, isEnabled: true, isClickable: true))
+    #expect(inferredButton.state.elementKind == .button)
     #expect(inferredButton.hidesDescendants)
     #expect(
       inferredButton.resolvedLabel(descendantLabels: ["Morning run", "5.2 km · 28 min"])
         == "Morning run, 5.2 km · 28 min")
+  }
+
+  /// The state that a merging element `own` with the one child announces.
+  private func mergedState(
+    of own: NativeAccessibilityDescriptor, and child: NativeAccessibilityDescriptor
+  ) -> NativeAccessibilityState? {
+    TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: own,
+      semanticChildren: [TestSemanticNode(semanticComponentID: 2, semanticDescriptor: child)]
+    ).semanticBehavior?.state
   }
 }
 
@@ -112,8 +101,9 @@ private func descriptor(
   clickable: Bool = false
 ) -> NativeAccessibilityDescriptor {
   NativeAccessibilityDescriptor(
-    role: role, mode: mode, contentDescription: label, text: nil, stateDescription: state,
-    isEnabled: enabled, isClickable: clickable)
+    mode: mode, contentDescription: label, text: nil,
+    state: NativeAccessibilityState(
+      role: role, stateDescription: state, isEnabled: enabled, isClickable: clickable))
 }
 
 @Suite struct NativeAccessibilityNodeTests {
@@ -131,8 +121,8 @@ private func descriptor(
           semanticComponentID: 4, semanticLocalLabels: ["Hidden"], isSemanticallyVisible: false),
       ])
     let behavior = row.semanticBehavior
-    #expect(behavior?.descriptor.elementKind == .button)
-    #expect(behavior?.descriptor.hidesDescendants == true)
+    #expect(behavior?.state.elementKind == .button)
+    #expect(row.semanticDescriptor?.hidesDescendants == true)
     #expect(behavior?.componentID == 2)
     #expect(behavior?.clickActionTypes == [NativeSwiftGestureKind.tap])
     #expect(behavior?.acceptsPointerAction == false)
@@ -212,7 +202,7 @@ private func descriptor(
     walk(root)
     // The fixture's call to action, which the UIKit evidence also counts as its one button.
     #expect(
-      behaviors.contains { $0.descriptor.isClickable || $0.descriptor.elementKind == .button })
+      behaviors.contains { $0.state.isClickable || $0.state.elementKind == .button })
   }
 }
 
@@ -449,8 +439,8 @@ private func descriptor(
     let group = Self.groupOfDifferentChildren(zIndexes)
     let flatGroup = Self.groupOfDifferentChildren(ChildZIndexes(inDocumentOrder: [0, 0, 0]))
 
-    let said = try #require(group.semanticBehavior?.descriptor)
-    let saidWithoutZIndex = try #require(flatGroup.semanticBehavior?.descriptor)
+    let said = try #require(group.semanticBehavior?.state)
+    let saidWithoutZIndex = try #require(flatGroup.semanticBehavior?.state)
     #expect(try #require(group.resolvedSemanticLabel) == flatGroup.resolvedSemanticLabel)
     #expect(said.role == saidWithoutZIndex.role)
     #expect(said.stateDescription == saidWithoutZIndex.stateDescription)
@@ -505,8 +495,8 @@ private func descriptor(
     let group = Self.group([nested, Self.laterSibling])
 
     let expected: NativeAccessibilityElementKind = roleOfNested == .tab ? .tab : .checkbox
-    #expect(nested.semanticBehavior?.descriptor.elementKind == expected)
-    #expect(group.semanticBehavior?.descriptor.elementKind == expected)
+    #expect(nested.semanticBehavior?.state.elementKind == expected)
+    #expect(group.semanticBehavior?.state.elementKind == expected)
   }
 
   @Test(arguments: [nil, "Own state"])
@@ -515,8 +505,8 @@ private func descriptor(
     let group = Self.group([nested, Self.laterSibling])
 
     let expected = stateOfNested ?? "Child state"
-    #expect(nested.semanticBehavior?.descriptor.stateDescription == expected)
-    #expect(group.semanticBehavior?.descriptor.stateDescription == expected)
+    #expect(nested.semanticBehavior?.state.stateDescription == expected)
+    #expect(group.semanticBehavior?.state.stateDescription == expected)
   }
 
   @Test(arguments: [true, false], [true, false])
@@ -536,8 +526,8 @@ private func descriptor(
     let group = Self.group([nested])
 
     let isEnabled = isNestedEnabled && isChildOfNestedEnabled
-    #expect(nested.semanticBehavior?.descriptor.isEnabled == isEnabled)
-    #expect(group.semanticBehavior?.descriptor.isEnabled == isEnabled)
+    #expect(nested.semanticBehavior?.state.isEnabled == isEnabled)
+    #expect(group.semanticBehavior?.state.isEnabled == isEnabled)
   }
 
   /// As in Compose, which merges nothing from below a node that clears (`SemanticsNode.mergeConfig`).
@@ -551,7 +541,7 @@ private func descriptor(
       semanticChildren: [cleared])
     let group = Self.group([clearing, Self.laterSibling])
 
-    let announced = group.semanticBehavior?.descriptor
+    let announced = group.semanticBehavior?.state
     #expect(announced?.elementKind == .dropdownList)
     #expect(announced?.stateDescription == "Sibling state")
     #expect(announced?.isEnabled == true)
@@ -569,17 +559,16 @@ private func descriptor(
       semanticComponentID: Self.siblingID, semanticDescriptor: descriptor(.checkbox))
     let group = Self.group(clickable: isGroupClickable, [clickable, checkbox])
 
-    #expect(group.semanticBehavior?.descriptor.elementKind == .checkbox)
+    #expect(group.semanticBehavior?.state.elementKind == .checkbox)
   }
 
   @Test func aRoleReadStopsAtANestedButtonBeforeItsChildren() {
     let childrenOfNested = Self.countingButtons()
     let group = Self.countingGroup(roleOfNested: .button, childrenOfNested)
 
-    let resolved: NativeAccessibilityDescriptor? =
-      group.resolvedSemanticDescriptor(until: { $0.role != nil })
+    let role = group.semanticAnswer(\.role) { $0.role != nil }
 
-    #expect(resolved?.role == .button)
+    #expect(role == .button)
     #expect(childrenOfNested.map(\.readCount) == childrenOfNested.map { _ in 0 })
   }
 
@@ -587,12 +576,11 @@ private func descriptor(
     let childrenOfNested = Self.countingButtons()
     let group = Self.countingGroup(roleOfNested: nil, childrenOfNested)
 
-    let resolved: NativeAccessibilityDescriptor? =
-      group.resolvedSemanticDescriptor(until: { $0.role != nil })
+    let role = group.semanticAnswer(\.role) { $0.role != nil }
 
     let first = try #require(childrenOfNested.first)
     let later = childrenOfNested.dropFirst()
-    #expect(resolved?.role == .button)
+    #expect(role == .button)
     #expect(first.readCount > 0)
     #expect(later.map(\.readCount) == later.map { _ in 0 })
   }
@@ -602,7 +590,7 @@ private func descriptor(
     let childrenOfNested = Self.countingButtons()
     let group = Self.countingGroup(roleOfNested: .button, childrenOfNested)
 
-    _ = group.resolvedSemanticDescriptor(until: { _ in false })
+    _ = group.semanticAnswer(\.role) { _ in false }
 
     #expect(childrenOfNested.allSatisfy { $0.readCount > 0 })
   }
@@ -656,35 +644,114 @@ private final class ReadCountingNode: NativeAccessibilityNode {
   @Suite struct NativeAppKitAccessibilityTests {
     @MainActor @Test func rolesFollowTheSharedElementKind() {
       typealias Mapping = NativeAppKitAccessibility
-      #expect(Mapping.role(for: descriptor(.button)) == .button)
-      #expect(Mapping.role(for: descriptor(.checkbox)) == .checkBox)
-      #expect(Mapping.role(for: descriptor(.toggle)) == .checkBox)
+      #expect(Mapping.role(for: descriptor(.button).state) == .button)
+      #expect(Mapping.role(for: descriptor(.checkbox).state) == .checkBox)
+      #expect(Mapping.role(for: descriptor(.toggle).state) == .checkBox)
       #expect(Mapping.subrole(for: .toggle)?.rawValue == "AXSwitch")
-      #expect(Mapping.role(for: descriptor(.tab)) == .radioButton)
+      #expect(Mapping.role(for: descriptor(.tab).state) == .radioButton)
       #expect(Mapping.subrole(for: .tab)?.rawValue == "AXTabButton")
       #expect(Mapping.subrole(for: .button) == nil)
-      #expect(Mapping.role(for: descriptor(.dropdownList)) == .popUpButton)
-      #expect(Mapping.role(for: descriptor(.image)) == .image)
-      #expect(Mapping.role(for: descriptor(.image, clickable: true)) == .button)
-      #expect(Mapping.role(for: descriptor(nil)) == .staticText)
-      #expect(Mapping.role(for: descriptor(nil, clickable: true)) == .button)
+      #expect(Mapping.role(for: descriptor(.dropdownList).state) == .popUpButton)
+      #expect(Mapping.role(for: descriptor(.image).state) == .image)
+      #expect(Mapping.role(for: descriptor(.image, clickable: true).state) == .button)
+      #expect(Mapping.role(for: descriptor(nil).state) == .staticText)
+      #expect(Mapping.role(for: descriptor(nil, clickable: true).state) == .button)
     }
 
     @MainActor @Test func identifiersMatchTheUIKitHost() {
       #expect(
-        NativeAppKitAccessibility.identifier(for: descriptor(.button), componentID: 12)
+        NativeAppKitAccessibility.identifier(for: descriptor(.button).state, componentID: 12)
           == "rc-native-button-12")
       #expect(
-        NativeAppKitAccessibility.identifier(for: descriptor(.radioButton), componentID: 3)
+        NativeAppKitAccessibility.identifier(for: descriptor(.radioButton).state, componentID: 3)
           == "rc-native-radioButton-3")
     }
 
     @MainActor @Test func silentContainersAreNotPublished() {
       typealias Mapping = NativeAppKitAccessibility
-      #expect(!Mapping.publishes(descriptor(nil)))
-      #expect(!Mapping.publishes(descriptor(.carousel)))
-      #expect(Mapping.publishes(descriptor(.picker, enabled: false)))
-      #expect(Mapping.publishes(descriptor(.button)))
+      #expect(!Mapping.publishes(descriptor(nil).state))
+      #expect(!Mapping.publishes(descriptor(.carousel).state))
+      #expect(Mapping.publishes(descriptor(.picker, enabled: false).state))
+      #expect(Mapping.publishes(descriptor(.button).state))
+    }
+
+    /// The only check that each stop condition waits for all that its answer reads.
+    @Test func anEarlyStopAnswersAsTheReadOfEveryChildDoes() {
+      let descriptors = everyDescriptor()
+      let laterChildren: [NativeAccessibilityDescriptor?] = [
+        nil, descriptor(nil, clickable: true), descriptor(nil, enabled: false),
+        descriptor(.checkbox, state: "Later"),
+      ]
+
+      var differing: Set<MacAnswer> = []
+      for own in descriptors {
+        for first in descriptors {
+          for later in laterChildren {
+            let children = [first, later].compactMap { $0 }.map {
+              TestSemanticNode(semanticComponentID: 2, semanticDescriptor: $0)
+            }
+            let group = TestSemanticNode(
+              semanticComponentID: 1, semanticDescriptor: own, semanticChildren: children)
+            for answer in MacAnswer.allCases where !answer.stopsWithTheFullAnswer(for: group) {
+              differing.insert(answer)
+            }
+          }
+        }
+      }
+
+      #expect(differing == [])
+    }
+
+    /// Every role, mode, enablement and clickability, with and without a state.
+    private func everyDescriptor() -> [NativeAccessibilityDescriptor] {
+      let roles = [nil] + (0...9).map(NativeAccessibilityRole.init(rawValue:))
+      return roles.flatMap { role in
+        [NativeAccessibilityMode.set, .clearAndSet, .merge].flatMap { mode in
+          [true, false].flatMap { enabled in
+            [true, false].flatMap { clickable in
+              [nil, "On"].map { state in
+                descriptor(role, mode: mode, state: state, enabled: enabled, clickable: clickable)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /// What a getter of the Mac element reads of a group, with the stop condition it reads it by.
+  private enum MacAnswer: CaseIterable {
+    case role, subrole, value, enabled, identifier, listed
+
+    func stopsWithTheFullAnswer(for group: TestSemanticNode) -> Bool {
+      typealias Mapping = NativeAppKitAccessibility
+      switch self {
+      case .role:
+        return matches(group, until: Mapping.hasSettledRole, Mapping.role(for:))
+      case .subrole:
+        return matches(
+          group, until: { $0.mergeRole != nil }, { Mapping.subrole(for: $0.elementKind) })
+      case .value:
+        return matches(group, until: { $0.stateDescription != nil }, \.stateDescription)
+      case .enabled:
+        return matches(group, until: { !$0.isEnabled }, \.isEnabled)
+      case .identifier:
+        let componentID = group.semanticComponentID
+        return matches(
+          group, until: { $0.mergeRole != nil },
+          { Mapping.identifier(for: $0, componentID: componentID) })
+      case .listed:
+        return matches(group, until: Mapping.publishes, Mapping.publishes)
+      }
+    }
+
+    private func matches<Answer: Equatable>(
+      _ group: TestSemanticNode,
+      until isAnswered: (NativeAccessibilityState) -> Bool,
+      _ answer: (NativeAccessibilityState) -> Answer
+    ) -> Bool {
+      group.semanticAnswer(answer, until: isAnswered)
+        == group.semanticAnswer(answer) { _ in false }
     }
   }
 #endif

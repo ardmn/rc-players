@@ -120,6 +120,43 @@
       #expect(events == [.action(id: expected.rawValue)])
     }
 
+    struct GroupAroundButton: Sendable {
+      var roleOfButton = NativeSwiftAccessibilityRole.button
+      var stateOfButton: String?
+      var isButtonEnabled = true
+      let traits: UIAccessibilityTraits
+    }
+
+    /// The group takes its button's role and state, is disabled when the button is, and is
+    /// clickable when the button is (AndroidX `BaseSemanticNodeApplier` says the same of one node).
+    @Test(
+      arguments: [
+        GroupAroundButton(traits: .button),
+        GroupAroundButton(
+          roleOfButton: NativeSwiftAccessibilityRole.checkbox,
+          stateOfButton: ElementsDocument.state, traits: .button),
+        GroupAroundButton(
+          roleOfButton: NativeSwiftAccessibilityRole.image, traits: [.image, .button]),
+        GroupAroundButton(isButtonEnabled: false, traits: [.button, .notEnabled]),
+        GroupAroundButton(
+          roleOfButton: NativeSwiftAccessibilityRole.image, isButtonEnabled: false,
+          traits: [.image, .button, .notEnabled]),
+      ])
+    func aGroupAnnouncesWhatItTakesFromItsButton(group: GroupAroundButton) async throws {
+      let document = ElementsDocument(
+        outer: .merging, content: .button, roleOfGo: group.roleOfButton,
+        stateOfGo: group.stateOfButton, isGoEnabled: group.isButtonEnabled)
+
+      let listed = try await listedElements(of: document)
+      try #require(listed.count == 3)
+      let element = listed[1]
+      let isActivated = element.accessibilityActivate()
+
+      #expect(element.accessibilityTraits == group.traits)
+      #expect(element.accessibilityValue == group.stateOfButton)
+      #expect(isActivated == group.isButtonEnabled)
+    }
+
     /// The labels of the listed elements, "" for an element without one.
     private func listedLabels(of document: ElementsDocument) async throws -> [String] {
       try await listedElements(of: document).map { $0.accessibilityLabel ?? "" }
@@ -175,7 +212,8 @@
     static let side = 200
     private static let boxSide: Float = 40
     private static let visibilityID = 500
-    private static let texts = ["First", "Outer", "Group", "Go", "Last"]
+    static let state = "Done"
+    private static let texts = ["First", "Outer", "Group", "Go", "Last", state]
     /// The data id of the first of `texts`; the others follow it.
     private static let firstTextID = 42
     let wire = NativeTestWire()
@@ -184,7 +222,9 @@
       outer: NativeUIKitAccessibilityElementsTests.Outer,
       content: NativeUIKitAccessibilityElementsTests.Content,
       visibility: Int = NativeSwiftVisibility.visible,
-      roleOfGo: Int = NativeSwiftAccessibilityRole.button
+      roleOfGo: Int = NativeSwiftAccessibilityRole.button,
+      stateOfGo: String? = nil,
+      isGoEnabled: Bool = true
     ) {
       wire.header(width: Self.side, height: Self.side)
       writeTexts()
@@ -203,7 +243,8 @@
       }
       beginContent(.outer)
       switch content {
-      case .button: button(.go, "Go", role: roleOfGo)
+      case .button:
+        button(.go, "Go", role: roleOfGo, state: stateOfGo, isEnabled: isGoEnabled)
       case .mergingGroupOfButton:
         beginBox(.group)
         semantics("Group", Role.unknown, Mode.merge)
@@ -256,9 +297,12 @@
       }
     }
 
-    private func button(_ id: ComponentID, _ label: String, role: Int = Role.button) {
+    private func button(
+      _ id: ComponentID, _ label: String, role: Int = Role.button, state: String? = nil,
+      isEnabled: Bool = true
+    ) {
       beginBox(id)
-      click(id, label: label, role: role)
+      click(id, label: label, role: role, state: state, isEnabled: isEnabled)
       beginContent(id)
       wire.end(2)
     }
@@ -276,19 +320,26 @@
     }
 
     /// The semantics of a button, or of another `role`, and a click that runs the host action `id`.
-    private func click(_ id: ComponentID, label: String?, role: Int = Role.button) {
-      semantics(label, role, Mode.set, clickable: true)
+    private func click(
+      _ id: ComponentID, label: String?, role: Int = Role.button, state: String? = nil,
+      isEnabled: Bool = true
+    ) {
+      semantics(label, role, Mode.set, clickable: true, state: state, isEnabled: isEnabled)
       wire.u8(Op.modifierClick).u8(Op.hostAction).int(id.rawValue)
       wire.end()
     }
 
-    private func semantics(_ label: String?, _ role: Int, _ mode: Int, clickable: Bool = false) {
+    private func semantics(
+      _ label: String?, _ role: Int, _ mode: Int, clickable: Bool = false, state: String? = nil,
+      isEnabled: Bool = true
+    ) {
       let none = 0
-      let textIndex = label.flatMap { Self.texts.firstIndex(of: $0) }
-      let labelID = textIndex.map { Self.firstTextID + $0 } ?? none
+      func dataID(of text: String?) -> Int {
+        text.flatMap { Self.texts.firstIndex(of: $0) }.map { Self.firstTextID + $0 } ?? none
+      }
       // Content description, role, text, state description, mode, enabled, clickable.
-      wire.u8(Op.accessibilitySemantics).int(labelID).u8(role).int(none)
-        .int(none).u8(mode).u8(1).u8(clickable ? 1 : 0)
+      wire.u8(Op.accessibilitySemantics).int(dataID(of: label)).u8(role).int(none)
+        .int(dataID(of: state)).u8(mode).u8(isEnabled ? 1 : 0).u8(clickable ? 1 : 0)
     }
   }
 #endif

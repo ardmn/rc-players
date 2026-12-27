@@ -42,14 +42,12 @@ func nativeComponentAccessibilityIdentifier(componentID: Int) -> String {
   "rc-native-component-\(componentID)"
 }
 
-struct NativeAccessibilityDescriptor: Equatable, Sendable {
-  private(set) var role: NativeAccessibilityRole?
-  let mode: NativeAccessibilityMode
-  let contentDescription: String?
-  let text: String?
-  private(set) var stateDescription: String?
-  private(set) var isEnabled: Bool
-  private(set) var isClickable: Bool
+/// What VoiceOver says a component is and does; a merging one adds what its descendants say.
+struct NativeAccessibilityState: Equatable, Sendable {
+  let role: NativeAccessibilityRole?
+  let stateDescription: String?
+  let isEnabled: Bool
+  let isClickable: Bool
 
   var elementKind: NativeAccessibilityElementKind {
     switch role {
@@ -66,13 +64,35 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     }
   }
 
+  /// Private to this file, as only the walk over a merging node's descendants may combine two.
+  fileprivate func merging(_ descendant: Self) -> Self {
+    Self(
+      role: mergeRole == nil ? descendant.mergeRole : role,
+      stateDescription: stateDescription ?? descendant.stateDescription,
+      isEnabled: isEnabled && descendant.isEnabled,
+      isClickable: isClickable || descendant.isClickable)
+  }
+
+  /// The role a merging ancestor takes over; nil when there is none to take.
+  var mergeRole: NativeAccessibilityRole? {
+    role == .unknown ? nil : role
+  }
+}
+
+struct NativeAccessibilityDescriptor: Equatable, Sendable {
+  let mode: NativeAccessibilityMode
+  let contentDescription: String?
+  let text: String?
+  /// The component's own, without what a merging one takes from its descendants.
+  let state: NativeAccessibilityState
+
   var hasOwnLabel: Bool {
     Self.nonBlank(contentDescription) != nil || Self.nonBlank(text) != nil
   }
 
   var derivesLabelFromDescendants: Bool {
     guard !hasOwnLabel else { return false }
-    switch elementKind {
+    switch state.elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .dropdownList, .picker, .carousel:
       return true
     case .image, .generic:
@@ -85,21 +105,6 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
 
   var hidesDescendants: Bool {
     mode == .clearAndSet || mode == .merge || derivesLabelFromDescendants
-  }
-
-  /// Adds what a descendant does to a merging node: its role and state if the node has none, and
-  /// whether it is enabled and clickable. In place, as a group may have hundreds of descendants.
-  mutating func mergeBehavior(of descendant: NativeAccessibilityDescriptor) {
-    guard mode == .merge else { return }
-    if mergeRole == nil { role = descendant.mergeRole }
-    if stateDescription == nil { stateDescription = descendant.stateDescription }
-    isEnabled = isEnabled && descendant.isEnabled
-    isClickable = isClickable || descendant.isClickable
-  }
-
-  /// The role a merging ancestor takes over; nil when there is none to take.
-  var mergeRole: NativeAccessibilityRole? {
-    role == .unknown ? nil : role
   }
 
   /// `descendantLabels` is asked for only when the label uses it: collecting it reads the subtree.
@@ -126,10 +131,10 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
   }
 }
 
-/// What a renderer announces for one semantic node: the (possibly merged) descriptor, and the
+/// What a renderer announces for one semantic node: the (possibly merged) state, and the
 /// component whose tap an activation dispatches.
 struct NativeAccessibilityBehavior: Equatable, Sendable {
-  let descriptor: NativeAccessibilityDescriptor
+  let state: NativeAccessibilityState
   /// The component an activation taps: the node itself, or for a merging node without a tap of
   /// its own, the topmost merged descendant that takes one.
   let componentID: Int
@@ -139,7 +144,7 @@ struct NativeAccessibilityBehavior: Equatable, Sendable {
 
   /// Whether activating this node dispatches a tap: an enabled node with a tap action.
   var activatesTap: Bool {
-    descriptor.isEnabled && clickActionTypes.contains(.tap)
+    state.isEnabled && clickActionTypes.contains(.tap)
   }
 }
 
@@ -216,36 +221,33 @@ extension NativeAccessibilityNode {
       && !forEachSubtreeSemanticLabel { NativeAccessibilityDescriptor.nonBlank($0) == nil }
   }
 
-  /// The node's semantic element, if it has one: its resolved descriptor and the action it runs.
+  /// The node's semantic element, if it has one: its resolved state and the action it runs.
   var semanticBehavior: NativeAccessibilityBehavior? {
-    guard let descriptor = resolvedSemanticDescriptor else { return nil }
+    guard let state = semanticAnswer({ $0 }, until: { _ in false }) else { return nil }
     let action = tapAction ?? (semanticComponentID, semanticClickActionTypes)
     return NativeAccessibilityBehavior(
-      descriptor: descriptor, componentID: action.componentID,
+      state: state, componentID: action.componentID,
       clickActionTypes: action.clickActionTypes,
       acceptsPointerAction: !semanticClickActionTypes.isEmpty)
   }
 
-  /// The node's own descriptor, and for a merging node with its descendants' role, state and
-  /// enablement folded in, in document order.
-  var resolvedSemanticDescriptor: NativeAccessibilityDescriptor? {
-    resolvedSemanticDescriptor { _ in false }
-  }
-
-  /// The same, read only until it answers what the caller asks: a group may have hundreds of
-  /// descendants.
-  func resolvedSemanticDescriptor(
-    until isAnswered: (NativeAccessibilityDescriptor) -> Bool
-  ) -> NativeAccessibilityDescriptor? {
-    guard var resolved = semanticDescriptor else { return nil }
-    guard resolved.mode == .merge, !isAnswered(resolved) else { return resolved }
-    _ = semanticChildren.allSatisfy {
-      $0.forEachEffectiveSemanticDescriptor {
-        resolved.mergeBehavior(of: $0)
-        return !isAnswered(resolved)
+  /// What `answer` reads of the element's state. A merging node reads descendants only until
+  /// `isAnswered`, as a group may have hundreds, so a half-merged state never leaves this.
+  func semanticAnswer<Answer>(
+    _ answer: (NativeAccessibilityState) -> Answer,
+    until isAnswered: (NativeAccessibilityState) -> Bool
+  ) -> Answer? {
+    guard let own = semanticDescriptor else { return nil }
+    var state = own.state
+    if own.mode == .merge, !isAnswered(state) {
+      _ = semanticChildren.allSatisfy {
+        $0.forEachEffectiveSemanticState {
+          state = state.merging($0)
+          return !isAnswered(state)
+        }
       }
     }
-    return resolved
+    return answer(state)
   }
 
   /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
@@ -281,17 +283,17 @@ extension NativeAccessibilityNode {
     return tapAction ?? (mode == .set ? descendantTapAction : nil)
   }
 
-  /// Gives `body` the descriptor of each behavior this subtree contributes to an ancestor that
+  /// Gives `body` the state of each behavior this subtree contributes to an ancestor that
   /// merges, in document order, until `body` returns false. Returns whether it never did.
-  private func forEachEffectiveSemanticDescriptor(
-    _ body: (NativeAccessibilityDescriptor) -> Bool
+  private func forEachEffectiveSemanticState(
+    _ body: (NativeAccessibilityState) -> Bool
   ) -> Bool {
     guard isSemanticallyVisible else { return true }
     if let descriptor = semanticDescriptor {
-      guard body(descriptor) else { return false }
+      guard body(descriptor.state) else { return false }
       if descriptor.mode == .clearAndSet { return true }
     }
-    return semanticChildren.allSatisfy { $0.forEachEffectiveSemanticDescriptor(body) }
+    return semanticChildren.allSatisfy { $0.forEachEffectiveSemanticState(body) }
   }
 }
 
@@ -310,13 +312,14 @@ extension NativeSwiftNodeSnapshot: NativeAccessibilityNode {
       role = clickable ? .button : nil
     }
     return NativeAccessibilityDescriptor(
-      role: role,
       mode: accessibility.flatMap { NativeAccessibilityMode(rawValue: $0.mode) } ?? .set,
       contentDescription: accessibility?.contentDescription,
       text: accessibility?.text ?? text?.value,
-      stateDescription: accessibility?.stateDescription,
-      isEnabled: accessibility?.isEnabled ?? true,
-      isClickable: clickable)
+      state: NativeAccessibilityState(
+        role: role,
+        stateDescription: accessibility?.stateDescription,
+        isEnabled: accessibility?.isEnabled ?? true,
+        isClickable: clickable))
   }
 
   /// The UIKit host's order: the node's own description and text, then what its draw commands

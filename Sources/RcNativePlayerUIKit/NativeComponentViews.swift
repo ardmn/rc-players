@@ -1868,7 +1868,7 @@
     private func makeSemanticElement() -> NativeSemanticElement? {
       guard let behavior = semanticBehavior else { return nil }
       let element = NativeSemanticElement(
-        owner: self, kind: behavior.descriptor.elementKind, componentID: behavior.componentID)
+        owner: self, kind: behavior.state.elementKind, componentID: behavior.componentID)
       configure(element, behavior: behavior)
       return element
     }
@@ -1884,38 +1884,38 @@
     private func configure(
       _ element: NativeSemanticElement, behavior: NativeAccessibilityBehavior
     ) {
-      let descriptor = behavior.descriptor
+      let state = behavior.state
       let onGesture = onGesture
       let action: ((Int) -> Void)? =
         behavior.activatesTap ? { componentID in onGesture(componentID, .tap, nil) } : nil
-      element.kind = descriptor.elementKind
+      element.kind = state.elementKind
       element.componentID = behavior.componentID
       element.action = action
       // An image never gated activation on enablement; every control-backed kind did.
-      element.requiresEnabledToActivate = descriptor.elementKind != .image
-      element.isEnabled = descriptor.isEnabled
+      element.requiresEnabledToActivate = state.elementKind != .image
+      element.isEnabled = state.isEnabled
       let label = resolvedSemanticLabel
-      let traits = Self.accessibilityTraits(for: descriptor)
+      let traits = Self.accessibilityTraits(for: state)
       element.isAccessibilityElement =
-        label != nil || descriptor.stateDescription != nil || !traits.isEmpty || action != nil
+        label != nil || state.stateDescription != nil || !traits.isEmpty || action != nil
       element.accessibilityLabel = label
-      element.accessibilityValue = descriptor.stateDescription
+      element.accessibilityValue = state.stateDescription
       element.accessibilityTraits = traits
       element.accessibilityIdentifier =
-        "rc-native-\(String(describing: descriptor.elementKind))-\(node.componentID)"
+        "rc-native-\(String(describing: state.elementKind))-\(node.componentID)"
     }
 
     private static func accessibilityTraits(
-      for descriptor: NativeAccessibilityDescriptor
+      for state: NativeAccessibilityState
     ) -> UIAccessibilityTraits {
       var traits: UIAccessibilityTraits
-      switch descriptor.elementKind {
+      switch state.elementKind {
       case .button, .checkbox, .toggle, .radioButton, .tab, .dropdownList: traits = .button
       case .image: traits = .image
       case .picker, .carousel, .generic: traits = []
       }
-      if descriptor.isClickable { traits.insert(.button) }
-      if !descriptor.isEnabled { traits.insert(.notEnabled) }
+      if state.isClickable { traits.insert(.button) }
+      if !state.isEnabled { traits.insert(.notEnabled) }
       return traits
     }
   }
