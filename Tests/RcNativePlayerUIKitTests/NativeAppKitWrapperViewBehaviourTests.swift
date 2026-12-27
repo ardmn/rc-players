@@ -19,6 +19,9 @@
     CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(side), height: CGFloat(side))
   }
 
+  private let smallerThanTheDocumentSide = 60
+  private let largerThanTheDocumentSide = 200
+
   /// A lone bare wrapper changes nothing a user can see or do.
   @MainActor @Suite struct NativeAppKitWrapperViewBehaviourTests {
     enum ChildShape: CaseIterable {
@@ -159,10 +162,7 @@
       try twins.expectSame("added")
     }
 
-    /// Below and above the document's own side.
-    private nonisolated static let resizedSides = [60, 200]
-
-    @Test(arguments: resizedSides)
+    @Test(arguments: [smallerThanTheDocumentSide, largerThanTheDocumentSide])
     func aResizedPlayerBehavesAsWithAKeptWrapper(side: Int) throws {
       let items = [Scene.wrapped(Scene.overlappingChildren)]
       let twins = try WrapperTwins(WrapperDocument(items: [Scene.parentNode(items)]))
