@@ -48,7 +48,10 @@
 
     static let opaqueBlack = WireColor(argb: 0xFF00_0000)
     /// The bit each channel of `0xAARRGGBB` starts at.
-    private static let (alphaShift, redShift, greenShift, blueShift) = (24, 16, 8, 0)
+    private static let blueShift = 0
+    private static let greenShift = blueShift + UInt8.bitWidth
+    private static let redShift = greenShift + UInt8.bitWidth
+    private static let alphaShift = redShift + UInt8.bitWidth
     private static let withoutAlpha: UInt32 = (1 << alphaShift) - 1
     /// Three different channels, so a swapped or lost one shows.
     static let opaqueSlateBlue = WireColor(argb: 0xFF33_6699)
@@ -126,7 +129,7 @@
     private static let functionArgumentIDs = 500...505
     private static let animationSpecID = 1
     /// Large enough that a stem of the sample covers whole pixels at one pixel per point.
-    private static let fontSize: Float = 60
+    static let fontSize: Float = 60
     private static let minimumAutosizeFontSize: Float = 10
     private static let oneLine = 1
     private static let noFamily = -1
@@ -392,18 +395,7 @@
       view.layoutIfNeeded()
     }
 
-    /// The view on white, one pixel per point.
-    func pixelsOnWhite() throws -> DrawnPixels {
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
-      format.preferredRange = .standard
-      let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
-        UIColor.white.setFill()
-        context.fill(view.bounds)
-        view.layer.render(in: context.cgContext)
-      }
-      return try DrawnPixels(try #require(image.cgImage))
-    }
+    func pixelsOnWhite() throws -> DrawnPixels { try DrawnPixels(onWhite: view) }
   }
 
   /// The colour channels of an opaque image.
@@ -412,7 +404,20 @@
     private let reds: [UInt8]
     private let blues: [UInt8]
 
-    init(_ image: CGImage) throws {
+    /// The view on white, one pixel per point.
+    @MainActor init(onWhite view: UIView) throws {
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      format.preferredRange = .standard
+      let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
+        UIColor.white.setFill()
+        context.fill(view.bounds)
+        view.layer.render(in: context.cgContext)
+      }
+      try self.init(try #require(image.cgImage))
+    }
+
+    private init(_ image: CGImage) throws {
       var bytes = [UInt8](repeating: 0, count: image.width * image.height * Self.channelCount)
       try bytes.withUnsafeMutableBytes { buffer in
         let context = try #require(
@@ -483,14 +488,27 @@
       }
     }
 
+    /// The ink of a plain `UILabel` in black at `alpha`. UIKit draws a translucent label up to
+    /// 7 % stronger than its colour, 137 for 128, so this is the strongest right ink.
+    private func plainLabelInk(alpha: UInt8) throws -> Int {
+      let label = UILabel(frame: CGRect(origin: .zero, size: TextAlphaDocument.size))
+      label.font = .systemFont(ofSize: CGFloat(TextAlphaDocument.fontSize))
+      label.text = TextAlphaDocument.sample
+      label.textColor = UIColor.black.withAlphaComponent(CGFloat(alpha) / CGFloat(UInt8.max))
+      return try DrawnPixels(onWhite: label).strongestInk
+    }
+
+    /// Checks that the ink is as strong as the alpha, or as a plain label draws that alpha.
     private func expectInk(
-      _ drawn: DrawnPixels, isAlpha expectedAlpha: Float,
+      _ drawn: DrawnPixels, isAlpha alpha: UInt8, underLayerAlpha layerAlpha: Float = 1,
       sourceLocation: SourceLocation = #_sourceLocation
-    ) {
-      let expectedInk = Int(expectedAlpha.rounded())
+    ) throws {
+      let weakest = Int((Float(alpha) * layerAlpha).rounded())
+      let strongest = Int((Float(try plainLabelInk(alpha: alpha)) * layerAlpha).rounded())
+      let rightInk = weakest - Self.inkTolerance...strongest + Self.inkTolerance
       #expect(
-        abs(drawn.strongestInk - expectedInk) <= Self.inkTolerance,
-        "ink \(drawn.strongestInk), expected \(expectedInk)", sourceLocation: sourceLocation)
+        rightInk.contains(drawn.strongestInk), "ink \(drawn.strongestInk), expected \(rightInk)",
+        sourceLocation: sourceLocation)
     }
 
     private func blackText(
@@ -519,7 +537,7 @@
         TextAlphaDocument(operation: operation, source: .literal, color: nil))
 
       try expectText(in: player.view, isDrawnIn: .opaqueBlack)
-      expectInk(try player.pixelsOnWhite(), isAlpha: Float(UInt8.max))
+      try expectInk(try player.pixelsOnWhite(), isAlpha: .max)
     }
 
     // MARK: Pixels
@@ -528,7 +546,7 @@
     func aTextsInkIsAsStrongAsItsAlpha(operation: AlphaTextOperation, alpha: UInt8) throws {
       let player = try TextAlphaPlayer(blackText(operation, alpha: alpha))
 
-      expectInk(try player.pixelsOnWhite(), isAlpha: Float(alpha))
+      try expectInk(try player.pixelsOnWhite(), isAlpha: alpha)
     }
 
     @Test(arguments: AlphaTextOperation.allCases, WireColor.testedAlphas)
@@ -538,7 +556,8 @@
       let player = try TextAlphaPlayer(
         blackText(operation, alpha: alpha, .graphicsLayer(alpha: Self.halfLayerAlpha)))
 
-      expectInk(try player.pixelsOnWhite(), isAlpha: Float(alpha) * Self.halfLayerAlpha)
+      try expectInk(
+        try player.pixelsOnWhite(), isAlpha: alpha, underLayerAlpha: Self.halfLayerAlpha)
     }
 
     @Test(arguments: AlphaTextOperation.allCases, WireColor.testedAlphas)
@@ -548,7 +567,7 @@
       let player = try TextAlphaPlayer(blackText(operation, alpha: alpha, .yellowBackground))
 
       let drawn = try player.pixelsOnWhite()
-      expectInk(drawn, isAlpha: Float(alpha))
+      try expectInk(drawn, isAlpha: alpha)
       #expect(drawn.strongestBlue <= Self.inkTolerance, "white shows through the yellow")
     }
 
@@ -561,7 +580,7 @@
 
       try player.leaveHalfway()
 
-      expectInk(try player.pixelsOnWhite(), isAlpha: Float(alpha))
+      try expectInk(try player.pixelsOnWhite(), isAlpha: alpha)
     }
 
     // MARK: During play
@@ -579,7 +598,7 @@
         try player.setColor(color, through: source)
 
         try expectText(in: player.view, isDrawnIn: color)
-        expectInk(try player.pixelsOnWhite(), isAlpha: Float(alpha))
+        try expectInk(try player.pixelsOnWhite(), isAlpha: alpha)
       }
     }
 
