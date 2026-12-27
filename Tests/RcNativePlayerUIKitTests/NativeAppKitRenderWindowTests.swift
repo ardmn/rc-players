@@ -11,35 +11,36 @@
   /// Each test is synchronous on the main actor, so no other test opens a window meanwhile.
   @MainActor @Suite struct NativeAppKitRenderWindowTests {
     enum Render: CaseIterable {
-      case pixelBox, documentSize, frame, evidence
+      case pixelBox, documentSize, resizedFrame, evidence
     }
 
-    /// Enough to tell a leak from a constant, few enough that a failing run does no harm.
+    /// Few enough that a failing run does no harm.
     private static let renderCount = 40
-    /// AppKit keeps one text input window per process (`TUINSWindow`); a leak leaves `renderCount`.
-    private static let appKitWindowAllowance = 3
     private static let side = 50
 
     @Test(arguments: Render.allCases)
     func windowsInTheWindowServerDoNotGrowWithRenders(render: Render) throws {
       let document = Self.boxDocument()
+      // The first render of a process opens AppKit's own text input window, which then stays.
+      try autoreleasepool { try Self.run(render, document) }
       let windowsBefore = try Self.windowServerWindowNumbers()
 
       for _ in 0..<Self.renderCount { try autoreleasepool { try Self.run(render, document) } }
 
-      let windowsLeft = try Self.windowServerWindowNumbers().subtracting(windowsBefore)
-      #expect(windowsLeft.count <= Self.appKitWindowAllowance)
+      #expect(try Self.windowServerWindowNumbers().subtracting(windowsBefore).isEmpty)
     }
 
     /// Without this, a session whose windows the list does not show passes the test above for free.
     @Test func theListShowsAWindowThatIsNotDeferred() throws {
+      let windowsBefore = try Self.windowServerWindowNumbers()
+
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: Self.side, height: Self.side),
         styleMask: .borderless, backing: .buffered, defer: false)
       window.isReleasedWhenClosed = false
       defer { window.close() }
 
-      #expect(try Self.windowServerWindowNumbers().contains(window.windowNumber))
+      #expect(try !Self.windowServerWindowNumbers().subtracting(windowsBefore).isEmpty)
     }
 
     private static func run(_ render: Render, _ document: Data) throws {
@@ -49,12 +50,22 @@
           data: document, pixelWidth: side, pixelHeight: side, density: 1)
       case .documentSize:
         _ = try NativeAppKitWindowController.renderPNG(data: document)
-      case .frame:
-        _ = try NativeAppKitWindowController.renderFrame(data: document, executionLimits: .init())
+      case .resizedFrame:
+        _ = try NativeAppKitWindowController.renderFrame(
+          data: document, executionLimits: .init(), steps: resizingSteps())
       case .evidence:
         _ = try NativeAppKitWindowController.measureEvidence(
           data: document, fixture: "box", iterations: 1, frames: 1, executionLimits: .init())
       }
+    }
+
+    /// Two taps, the second in a window twice as wide.
+    private static func resizingSteps() throws -> [NativeMacInputStep] {
+      let taps = [side, 2 * side].map { width in
+        ["kind": "click", "width": width, "height": side] as [String: Any]
+      }
+      return try JSONDecoder().decode(
+        [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: taps))
     }
 
     private static func boxDocument() -> Data {
