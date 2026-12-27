@@ -260,7 +260,7 @@ private constructor(
   private val bitmapUrlIds =
     RcJournaledMap<String, Int>(RcRenderJournal.WRITER_BITMAP_URL_IDS, ::recording)
   private val inlineBitmapIds =
-    RcJournaledMap<List<Byte>, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
+    RcJournaledMap<PngBytes, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
   private val componentValueIds =
     RcJournaledMap<Long, Int>(RcRenderJournal.WRITER_COMPONENT_VALUE_IDS, ::recording)
   private val patternDefinitions = mutableListOf<Pair<RemoteWireBuffer, Int>>()
@@ -1460,8 +1460,12 @@ private constructor(
     get() = (bodyBuffer.size.toLong() shl 32) or globalBuffer.size.toLong()
 
   /** LOCAL PATCH (rc-players): what was written to the body and the global section since [mark]. */
-  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> =
-    bodyBuffer.copyRange((mark ushr 32).toInt()) to globalBuffer.copyRange(mark.toInt())
+  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> = bytesBetween(mark, partMark)
+
+  /** LOCAL PATCH (rc-players): what was written to both from the mark [start] to the mark [end]. */
+  public fun bytesBetween(start: Long, end: Long): Pair<ByteArray, ByteArray> =
+    bodyBuffer.copyRange((start ushr 32).toInt(), (end ushr 32).toInt()) to
+      globalBuffer.copyRange(start.toInt(), end.toInt())
 
   /**
    * LOCAL PATCH (rc-players): writes a part's bytes again ([bytesSince]), after its effects were
@@ -1471,6 +1475,15 @@ private constructor(
     check(atPartBoundary) { "A part is written only where one can start" }
     bodyBuffer.writeBytes(body)
     globalBuffer.writeBytes(global)
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): makes room for a part that several [writePart] calls write. [size] is
+   * the [partMark] after the part less the one before it.
+   */
+  public fun reservePart(size: Long) {
+    bodyBuffer.reserve((size ushr 32).toInt())
+    globalBuffer.reserve(size.toInt())
   }
 
   /** Where an operation written now goes. */
@@ -1962,8 +1975,8 @@ private constructor(
    * it already encoded (see `captureCommonRemoteDocument`'s `encodePng`). Identical bytes share one
    * id.
    */
-  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
-    inlineBitmapIds.getOrPut(png.asList()) {
+  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int =
+    inlineBitmapIds.getOrPut(png) {
       val id = newId()
       writeBitmapData(
         id = id,
@@ -1974,14 +1987,22 @@ private constructor(
         width = width,
         encoding = BitmapEncodingInline,
         height = height,
-        data = png,
+        data = png.bytes,
       )
       id
     }
 
   /** [addBitmapPng], bound to [name] the way [addNamedBitmapUrl] binds a URL bitmap. */
-  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+  override fun addNamedBitmapPng(name: String, png: PngBytes, width: Int, height: Int): Int =
     nameBitmap(name, addBitmapPng(png, width, height))
+
+  /** [addBitmapPng] of a file whose [PngBytes] the caller does not keep: it is hashed each time. */
+  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
+    addBitmapPng(PngBytes(png), width, height)
+
+  /** [addNamedBitmapPng] of a file whose [PngBytes] the caller does not keep. */
+  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+    addNamedBitmapPng(name, PngBytes(png), width, height)
 
   override fun addNamedBitmapUrl(name: String, url: String): Int =
     nameBitmap(name, addBitmapUrl(url))

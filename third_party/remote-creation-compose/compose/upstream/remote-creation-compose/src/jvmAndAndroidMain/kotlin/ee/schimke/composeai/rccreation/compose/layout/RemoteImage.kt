@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import ee.schimke.composeai.rccreation.common.RemoteImageData
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeCreationState
 import ee.schimke.composeai.rccreation.compose.capture.WriterOp
-import ee.schimke.composeai.rccreation.compose.capture.addBitmap
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap

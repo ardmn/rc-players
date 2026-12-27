@@ -1,5 +1,19 @@
 package ee.schimke.composeai.rccreation.common
 
+/** The longest array to ask for, as in the JDK's `ArraysSupport`: some JVMs make no longer ones. */
+internal const val LONGEST_ARRAY: Int = Int.MAX_VALUE - 8
+
+/**
+ * The length of the array that replaces one of [current] bytes: twice that, or [required] bytes and
+ * [spare] more if they are more, and never more than [LONGEST_ARRAY].
+ */
+internal fun grownCapacity(current: Int, required: Long, spare: Int): Int {
+  require(required <= LONGEST_ARRAY) { "A document section of $required bytes" }
+
+  val preferred = maxOf(current * 2L, required + spare)
+  return minOf(preferred, LONGEST_ARRAY.toLong()).toInt()
+}
+
 /** Growable, write-only Remote Compose protocol buffer. */
 public class RemoteWireBuffer(initialCapacity: Int = 256) {
   private var bytes = ByteArray(initialCapacity)
@@ -9,6 +23,18 @@ public class RemoteWireBuffer(initialCapacity: Int = 256) {
   private fun ensureCapacity(additionalBytes: Int) {
     val required = size + additionalBytes
     if (required > bytes.size) bytes = bytes.copyOf(maxOf(bytes.size * 2, required))
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): makes room for [byteCount] bytes that several writes bring. A new
+   * array has room for an eighth of them more: with none left, the next write would double it.
+   */
+  internal fun reserve(byteCount: Int) {
+    require(byteCount >= 0) { "Room for $byteCount bytes" }
+
+    val required = size.toLong() + byteCount
+    if (required <= bytes.size) return
+    bytes = bytes.copyOf(grownCapacity(bytes.size, required, spare = byteCount / 8))
   }
 
   public fun writeByte(value: Int) {
