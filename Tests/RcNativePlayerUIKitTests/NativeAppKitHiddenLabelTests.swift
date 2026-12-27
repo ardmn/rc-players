@@ -96,7 +96,7 @@
     }
 
     @Test(arguments: HiddenItemCase.buttonsWithoutARole)
-    func aButtonWithoutARoleTakesTheRoleOfItsFirstDisplayedChild(testCase: HiddenItemCase) throws {
+    func aButtonWithoutARoleTakesTheRoleOfItsDisplayedChild(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
       let kept = try player.onlyButton()
 
@@ -311,13 +311,9 @@
 
     var expectedPressOfKeptElement: Press { .of(performed: !history.endsHidden) }
 
-    /// The first displayed child that has a role gives it; a FitBox displays one child.
+    /// The role of the one displayed child that has a role.
     var expectedRoleOfButton: RoleAndSubrole {
-      if history.endsHidden { return roles.alwaysShownItem.onTheMac }
-      let firstDisplayedRole =
-        container == .fitBox || roles.alwaysShownItem == .none
-        ? roles.hiddenItem : roles.alwaysShownItem
-      return firstDisplayedRole.onTheMac
+      (history.endsHidden ? roles.alwaysShownItem : roles.hiddenItem).onTheMac
     }
 
     /// The labels of every element, sorted, and the press of each but the next-frame control.
