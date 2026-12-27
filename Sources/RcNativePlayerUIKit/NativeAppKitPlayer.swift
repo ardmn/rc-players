@@ -2557,7 +2557,7 @@ extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
     isDisplayed && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
-  var semanticZIndex: Float { node.semanticZIndex }
+  var semanticZIndex: Float { node.zIndex }
 }
 
 private extension NativeSwiftNodeSnapshot {
@@ -2615,26 +2615,33 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
 
   override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
 
-  /// The descriptor with what a merging component takes from its displayed descendants.
-  private var descriptor: NativeAccessibilityDescriptor? {
-    read { $0.resolvedSemanticDescriptor }
+  /// The descriptor with what a merging component takes from its displayed descendants, as far as
+  /// `isAnswered` needs it.
+  private func descriptor(
+    until isAnswered: @MainActor (NativeAccessibilityDescriptor) -> Bool
+  ) -> NativeAccessibilityDescriptor? {
+    read { $0.resolvedSemanticDescriptor(until: isAnswered) }
   }
 
   override func accessibilityRole() -> NSAccessibility.Role? {
-    descriptor.map(NativeAppKitAccessibility.role(for:))
+    descriptor(until: NativeAppKitAccessibility.hasSettledRole)
+      .map(NativeAppKitAccessibility.role(for:))
   }
 
   override func accessibilitySubrole() -> NSAccessibility.Subrole? {
-    descriptor.flatMap { NativeAppKitAccessibility.subrole(for: $0.elementKind) }
+    descriptor { $0.mergeRole != nil }
+      .flatMap { NativeAppKitAccessibility.subrole(for: $0.elementKind) }
   }
 
-  override func accessibilityValue() -> Any? { descriptor?.stateDescription }
+  override func accessibilityValue() -> Any? {
+    descriptor { $0.stateDescription != nil }?.stateDescription
+  }
 
-  override func isAccessibilityEnabled() -> Bool { descriptor?.isEnabled == true }
+  override func isAccessibilityEnabled() -> Bool { descriptor { !$0.isEnabled }?.isEnabled == true }
 
   override func accessibilityIdentifier() -> String {
     read { owner in
-      owner.resolvedSemanticDescriptor.map {
+      owner.resolvedSemanticDescriptor { $0.mergeRole != nil }.map {
         NativeAppKitAccessibility.identifier(for: $0, componentID: owner.node.componentID)
       }
     } ?? ""
@@ -3273,12 +3280,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Whether the document lists this component's semantic element.
   var publishesSemanticElement: Bool {
     guard let own = semanticDescriptor else { return false }
-    // Merging only adds to what the component announces itself, so the subtree is merged last.
-    return NativeAppKitAccessibility.publishes(own, activates: false)
-      || hasSemanticLabel
-      || semanticBehavior.map {
-        NativeAppKitAccessibility.publishes($0.descriptor, activates: $0.activatesTap)
-      } == true
+    // Merging only adds to what the component announces itself, so the subtree is read last, and
+    // for its action only when nothing else in it is worth announcing.
+    let publishes = { NativeAppKitAccessibility.publishes($0, activates: false) }
+    return publishes(own) || hasSemanticLabel
+      || resolvedSemanticDescriptor(until: publishes).map(publishes) == true
+      || semanticBehavior?.activatesTap == true
   }
 
   /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node
@@ -3424,7 +3431,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    // `super`: the override below observes the property and makes each read dearer.
+    guard !super.isHidden, alphaValue > 0.01,
+      bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
     for child in childrenInPressOrder.reversed() {
       if let hit = child.hitTest(local) { return hit }
@@ -3438,7 +3447,9 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
+    // `super`: the override below observes the property and makes each read dearer.
+    guard !super.isHidden, alphaValue > 0.01,
+      bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
     for child in childrenInPressOrder.reversed() {
       if let target = child.pressTarget(at: local, for: kind) { return target }

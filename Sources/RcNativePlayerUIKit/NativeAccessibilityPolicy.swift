@@ -97,7 +97,8 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     isClickable = isClickable || descendant.isClickable
   }
 
-  private var mergeRole: NativeAccessibilityRole? {
+  /// The role a merging ancestor takes over; nil when there is none to take.
+  var mergeRole: NativeAccessibilityRole? {
     role == .unknown ? nil : role
   }
 
@@ -226,10 +227,21 @@ extension NativeAccessibilityNode {
   /// The node's own descriptor, and for a merging node with its descendants' role, state and
   /// enablement folded in, in document order.
   var resolvedSemanticDescriptor: NativeAccessibilityDescriptor? {
+    resolvedSemanticDescriptor { _ in false }
+  }
+
+  /// The same, read only until it answers what the caller asks: a group may have hundreds of
+  /// descendants.
+  func resolvedSemanticDescriptor(
+    until isAnswered: (NativeAccessibilityDescriptor) -> Bool
+  ) -> NativeAccessibilityDescriptor? {
     guard var resolved = semanticDescriptor else { return nil }
-    guard resolved.mode == .merge else { return resolved }
-    for child in semanticChildren {
-      child.forEachEffectiveSemanticDescriptor { resolved.mergeBehavior(of: $0) }
+    guard resolved.mode == .merge, !isAnswered(resolved) else { return resolved }
+    _ = semanticChildren.allSatisfy {
+      $0.forEachEffectiveSemanticDescriptor {
+        resolved.mergeBehavior(of: $0)
+        return !isAnswered(resolved)
+      }
     }
     return resolved
   }
@@ -239,9 +251,10 @@ extension NativeAccessibilityNode {
   var childrenInPressOrder: [Self] {
     let children = semanticChildren
     guard children.contains(where: { $0.semanticZIndex != 0 }) else { return children }
-    return children.enumerated().sorted {
-      ($0.element.semanticZIndex, $0.offset) < ($1.element.semanticZIndex, $1.offset)
-    }.map(\.element)
+    // Each `zIndex` is read once, not at every comparison: a pointer asks at each move.
+    return children.enumerated().map { (zIndex: $1.semanticZIndex, place: $0) }
+      .sorted { ($0.zIndex, $0.place) < ($1.zIndex, $1.place) }
+      .map { children[$0.place] }
   }
 
   /// The tap this element runs: its own, or for a merging one its topmost child's.
@@ -266,15 +279,19 @@ extension NativeAccessibilityNode {
     return tapAction ?? (mode == .set ? descendantTapAction : nil)
   }
 
-  /// The descriptor of each behavior this subtree contributes to an ancestor that merges, in
-  /// document order.
-  private func forEachEffectiveSemanticDescriptor(_ body: (NativeAccessibilityDescriptor) -> Void) {
-    guard isSemanticallyVisible else { return }
-    if let descriptor = resolvedSemanticDescriptor {
-      body(descriptor)
-      if descriptor.mode != .set { return }
+  /// Gives `body` the descriptor of each behavior this subtree contributes to an ancestor that
+  /// merges, in document order, until `body` returns false. Returns whether it never did.
+  private func forEachEffectiveSemanticDescriptor(
+    _ body: (NativeAccessibilityDescriptor) -> Bool
+  ) -> Bool {
+    guard isSemanticallyVisible else { return true }
+    if let own = semanticDescriptor {
+      guard let descriptor = own.mode == .merge ? resolvedSemanticDescriptor : own,
+        body(descriptor)
+      else { return false }
+      if own.mode != .set { return true }
     }
-    for child in semanticChildren { child.forEachEffectiveSemanticDescriptor(body) }
+    return semanticChildren.allSatisfy { $0.forEachEffectiveSemanticDescriptor(body) }
   }
 }
 

@@ -7,11 +7,12 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// Which components VoiceOver on the iPhone is given, and in which order: the merged tree of
-  /// AndroidX `CoreDocumentAccessibility.semanticallyRelevantChildComponents`.
+  /// Which components VoiceOver on the iPhone is given, and in which order. As in AndroidX
+  /// `CoreDocumentAccessibility.semanticallyRelevantChildComponents`, except that a button without
+  /// a label stands for what it holds.
   @MainActor @Suite struct NativeUIKitAccessibilityElementsTests {
     enum Outer: CaseIterable {
-      case withoutSemantics, labelledImage, unlabelledButton, merging, clearing
+      case withoutSemantics, nothingToSay, labelledImage, unlabelledButton, merging, clearing
     }
 
     enum Content: CaseIterable {
@@ -23,6 +24,9 @@
       (.withoutSemantics, .button, ["First", "Go", "Last"]),
       (.withoutSemantics, .mergingGroupOfButton, ["First", "Group, Go", "Last"]),
       (.withoutSemantics, .nothing, ["First", "Last"]),
+      (.nothingToSay, .button, ["First", "Go", "Last"]),
+      (.nothingToSay, .mergingGroupOfButton, ["First", "Group, Go", "Last"]),
+      (.nothingToSay, .nothing, ["First", "Last"]),
       (.labelledImage, .button, ["First", "Outer", "Go", "Last"]),
       (.labelledImage, .mergingGroupOfButton, ["First", "Outer", "Group, Go", "Last"]),
       (.labelledImage, .nothing, ["First", "Outer", "Last"]),
@@ -59,15 +63,35 @@
       }
     }
 
-    /// The labels of the document view's elements, "" for an element without one.
+    @Test func aButtonWithoutALabelIsListedInsteadOfTheButtonInside() async throws {
+      let document = ElementsDocument(outer: .unlabelledButton, content: .button)
+
+      let identifiers = try await listedElements(of: document).map(\.accessibilityIdentifier)
+
+      #expect(
+        identifiers == [
+          "rc-native-button-\(ElementsDocument.ComponentID.first.rawValue)",
+          "rc-native-button-\(ElementsDocument.ComponentID.outer.rawValue)",
+          "rc-native-button-\(ElementsDocument.ComponentID.last.rawValue)",
+        ])
+    }
+
+    /// The labels of the listed elements, "" for an element without one.
     private func listedLabels(of document: ElementsDocument) async throws -> [String] {
+      try await listedElements(of: document).map { $0.accessibilityLabel ?? "" }
+    }
+
+    /// The elements the document view gives VoiceOver.
+    private func listedElements(of document: ElementsDocument) async throws
+      -> [UIAccessibilityElement]
+    {
       let player = RemoteComposeNativePlayerView(data: document.wire.data, resourceResolver: nil)
       try await waitUntil("the document opens") { !player.isOpeningDocument }
       let side = CGFloat(ElementsDocument.side)
       player.frame = CGRect(x: 0, y: 0, width: side, height: side)
       player.layoutIfNeeded()
       let elements = try #require(player.subviews.compactMap(\.accessibilityElements).first)
-      return try elements.map { try #require($0 as? NSObject).accessibilityLabel ?? "" }
+      return try elements.map { try #require($0 as? UIAccessibilityElement) }
     }
   }
 
@@ -77,7 +101,7 @@
     private typealias Mode = NativeSwiftAccessibilityMode
     private typealias Role = NativeSwiftAccessibilityRole
 
-    private enum ComponentID: Int {
+    enum ComponentID: Int {
       case first = 10
       case outer, group, go, last
     }
@@ -106,6 +130,7 @@
       wire.u8(Op.modifierVisibility).int(Self.visibilityID)
       switch outer {
       case .withoutSemantics: break
+      case .nothingToSay: semantics(nil, Role.unknown, Mode.set)
       case .labelledImage: semantics("Outer", Role.image, Mode.set)
       case .unlabelledButton: click(.outer, label: nil)
       case .merging: semantics("Outer", Role.unknown, Mode.merge)

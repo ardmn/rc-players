@@ -191,6 +191,15 @@ enum NativeAppKitAccessibility {
     }
   }
 
+  /// Whether `role(for:)` stays as it is, whatever else a merging element takes from its descendants.
+  static func hasSettledRole(_ descriptor: NativeAccessibilityDescriptor) -> Bool {
+    switch descriptor.mergeRole {
+    case nil: false
+    case .image, .carousel: descriptor.isClickable
+    default: true
+    }
+  }
+
   /// A toggle is a switch-styled checkbox and a tab a tab-styled radio button, as AppKit's own
   /// `NSSwitch` and `NSTabView` report them.
   static func subrole(for kind: NativeAccessibilityElementKind) -> NSAccessibility.Subrole? {
