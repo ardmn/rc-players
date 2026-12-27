@@ -3220,29 +3220,6 @@ private class PathKey(pathData: FloatArray, private val winding: Int) {
 
 private data class NamedKey(val type: Int, val name: String)
 
-/**
- * A PNG file by its content. The hash reads a fixed number of its bytes, as a live session looks
- * its pictures up in every render: some of them all, and the end, where the last checksum tells
- * similar pictures of one size apart (https://www.w3.org/TR/png-3/#5Chunk-layout).
- */
-internal class PngBytes(private val bytes: ByteArray) {
-  override fun equals(other: Any?): Boolean =
-    other is PngBytes && (bytes === other.bytes || bytes.contentEquals(other.bytes))
-
-  override fun hashCode(): Int {
-    val spread = bytes.indices step bytes.size / SPREAD_BYTES + 1
-    val end = maxOf(0, bytes.size - END_BYTES) until bytes.size
-    return (spread + end).fold(bytes.size) { hash, index -> hash * 31 + bytes[index] }
-  }
-
-  private companion object {
-    const val SPREAD_BYTES = 64
-
-    /** The last data chunk's checksum, 4 bytes, and the IEND chunk, 12. */
-    const val END_BYTES = 16
-  }
-}
-
 private data class TextFromFloatKey(
   val valueBits: Int,
   val before: Int,

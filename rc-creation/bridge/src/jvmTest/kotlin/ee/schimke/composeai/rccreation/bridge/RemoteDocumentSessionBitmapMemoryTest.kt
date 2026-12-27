@@ -24,6 +24,9 @@ import ee.schimke.composeai.rccreation.compose.state.rs
 import java.lang.management.ManagementFactory
 import kotlin.test.assertTrue
 
+private const val DOCUMENT_WIDTH = 400
+private const val DOCUMENT_HEIGHT = 800
+private const val DENSITY_DPI = 160
 private const val PICTURE_SIZE = 8
 private const val PICTURE_BYTES = 1_000_000
 private const val TINY_PICTURE_BYTES = 100
@@ -58,7 +61,7 @@ val RemoteDocumentSessionBitmapMemoryTest by
 
     test("a writer does not copy a picture it has already written") {
       val png = ByteArray(PICTURE_BYTES)
-      val writer = RemoteDocumentWriter(400, 800)
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
       writer.addBitmapPng(png, PICTURE_SIZE, PICTURE_SIZE)
 
       val allocated = allocatedBytes {
@@ -113,14 +116,15 @@ private fun allocated(
     val label = mutableStateOf("one")
     val session =
       RemoteDocumentSession(
-        creationDisplayInfo = RemoteCreationDisplayInfo(400, 800, 160),
+        creationDisplayInfo =
+          RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI),
         parent = composer.recomposer,
         platform = ComposeUiCapturePlatform { png },
       )
     session.reuseUnchangedComponents = copies
     fun render() {
       composer.settle()
-      session.render(RemoteDocumentWriter(400, 800))
+      session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT))
     }
 
     try {

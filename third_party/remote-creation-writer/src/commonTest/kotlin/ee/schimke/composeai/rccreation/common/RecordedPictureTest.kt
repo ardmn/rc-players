@@ -57,8 +57,8 @@ class RecordedPictureTest {
     // As PNG files end: the checksum of the picture's data, then the IEND chunk.
     val iendChunkBytes = 12
     val files =
-      List(100) { index ->
-        ByteArray(10_000).also { it[it.size - iendChunkBytes - 1] = index.toByte() }
+      List(PICTURE_COUNT) { index ->
+        ByteArray(PICTURE_BYTES).also { it[it.size - iendChunkBytes - 1] = index.toByte() }
       }
 
     val hashes = files.map { PngBytes(it).hashCode() }.toSet()
@@ -66,7 +66,8 @@ class RecordedPictureTest {
     assertEquals(files.size, hashes.size)
   }
 
-  private fun newRender() = RemoteDocumentWriter(400, 800).also { it.journal = journal }
+  private fun newRender() =
+    RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT).also { it.journal = journal }
 
   /** Records a part that shows the picture, from an array of its own. */
   private fun RemoteDocumentWriter.recordPicture(): RcRenderJournal.Recorded {
@@ -89,6 +90,13 @@ class RecordedPictureTest {
     }
 
   private companion object {
+    const val DOCUMENT_WIDTH = 400
+    const val DOCUMENT_HEIGHT = 800
+    const val PICTURE_COUNT = 100
+
+    // Far more than a hash reads.
+    const val PICTURE_BYTES = 10_000
+
     // RcRenderJournal's log: a kind, a table, a key and a value for each entry.
     const val ENTRY_SLOTS = 4
     const val KEY_SLOT = 2
