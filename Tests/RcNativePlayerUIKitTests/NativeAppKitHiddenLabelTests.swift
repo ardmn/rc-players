@@ -28,7 +28,7 @@
     @Test(arguments: HiddenItemCase.keptAcrossAResize)
     func aReadBetweenANewSizeAndItsLayoutAnswersAsAfterTheLayout(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
-      let kept = try player.keptElement()
+      let kept = try player.elementFromBeforeTheResize()
 
       player.live(testCase.history, layingOutTheLastSize: false)
 
@@ -84,7 +84,7 @@
     @Test(arguments: HiddenItemCase.keptAcrossAResize)
     func aReadBetweenAFrameAndItsLayoutAnswersAsAfterTheLayout(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
-      let kept = try player.keptElement()
+      let kept = try player.elementFromBeforeTheResize()
       player.live(testCase.history)
 
       try player.pressNextFrame()
@@ -278,6 +278,12 @@
         histories: ResizeHistory.allCases,
         roles: DocumentRoles(
           mergingButton: .none, alwaysShownItem: shownRole, hiddenItem: .toggleSwitch))
+    }.filter { !$0.showsTwoRoles }
+
+    /// Whether two displayed children have a role: which of them the button takes is no matter of
+    /// what is displayed.
+    private var showsTwoRoles: Bool {
+      container != .fitBox && !history.endsHidden && roles.alwaysShownItem != .none
     }
 
     /// The cells of one history whose button stays listed whatever its container shows.
@@ -581,7 +587,7 @@
     }
 
     /// The button where it stays listed, or else the element of the item to be hidden.
-    func keptElement() throws -> any NSAccessibilityProtocol {
+    func elementFromBeforeTheResize() throws -> any NSAccessibilityProtocol {
       try testCase.placement.buttonIsAncestor ? button() : element(labelled: Label.extra)
     }
 
