@@ -220,10 +220,8 @@ enum NativeAppKitAccessibility {
 
   /// Whether the node's element is worth announcing — the UIKit host's rule: it has a state,
   /// an action, or a role beyond a plain container. A label, dearer to find, is asked apart.
-  static func publishes(
-    _ descriptor: NativeAccessibilityDescriptor, activates: Bool
-  ) -> Bool {
-    if descriptor.stateDescription != nil || activates { return true }
+  static func publishes(_ descriptor: NativeAccessibilityDescriptor) -> Bool {
+    if descriptor.stateDescription != nil { return true }
     if descriptor.isClickable || !descriptor.isEnabled { return true }
     switch descriptor.elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true

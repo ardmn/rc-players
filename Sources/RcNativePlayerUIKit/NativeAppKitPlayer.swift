@@ -2557,7 +2557,7 @@ extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
     isDisplayed && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
-  var semanticZIndex: Float { node.zIndex }
+  var semanticZIndex: Float { node.semanticZIndex }
 }
 
 private extension NativeSwiftNodeSnapshot {
@@ -3280,12 +3280,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Whether the document lists this component's semantic element.
   var publishesSemanticElement: Bool {
     guard let own = semanticDescriptor else { return false }
-    // Merging only adds to what the component announces itself, so the subtree is read last, and
-    // for its action only when nothing else in it is worth announcing.
-    let publishes = { NativeAppKitAccessibility.publishes($0, activates: false) }
+    // Merging only adds to what the component announces itself, so the subtree is read last.
+    let publishes = NativeAppKitAccessibility.publishes
     return publishes(own) || hasSemanticLabel
       || resolvedSemanticDescriptor(until: publishes).map(publishes) == true
-      || semanticBehavior?.activatesTap == true
   }
 
   /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node
@@ -3431,7 +3429,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    // `super`: the override below observes the property and makes each read dearer.
+    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
     guard !super.isHidden, alphaValue > 0.01,
       bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
@@ -3447,7 +3445,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
     let local = superview.map { convert(point, from: $0) } ?? point
-    // `super`: the override below observes the property and makes each read dearer.
+    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
     guard !super.isHidden, alphaValue > 0.01,
       bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }

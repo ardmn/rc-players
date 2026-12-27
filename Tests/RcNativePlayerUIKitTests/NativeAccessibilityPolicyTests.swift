@@ -480,10 +480,10 @@ private func descriptor(
 
     @MainActor @Test func silentContainersAreNotPublished() {
       typealias Mapping = NativeAppKitAccessibility
-      #expect(!Mapping.publishes(descriptor(nil), activates: false))
-      #expect(!Mapping.publishes(descriptor(.carousel), activates: false))
-      #expect(Mapping.publishes(descriptor(.picker, enabled: false), activates: false))
-      #expect(Mapping.publishes(descriptor(.button), activates: false))
+      #expect(!Mapping.publishes(descriptor(nil)))
+      #expect(!Mapping.publishes(descriptor(.carousel)))
+      #expect(Mapping.publishes(descriptor(.picker, enabled: false)))
+      #expect(Mapping.publishes(descriptor(.button)))
     }
   }
 #endif

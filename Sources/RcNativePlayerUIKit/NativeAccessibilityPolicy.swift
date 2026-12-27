@@ -155,7 +155,9 @@ protocol NativeAccessibilityNode {
   var semanticClickActionTypes: [NativeSwiftGestureKind] { get }
   var isSemanticallyVisible: Bool { get }
   var semanticChildren: [Self] { get }
-  /// Where the node lies among its siblings: a higher one is pressed first.
+  /// Where a press finds the node among its siblings: a higher one is pressed first. 0 before
+  /// compositional measurement, where AndroidX presses the last declared one
+  /// (`Component.getZOrderedChildren`).
   var semanticZIndex: Float { get }
 }
 
@@ -251,7 +253,7 @@ extension NativeAccessibilityNode {
   var childrenInPressOrder: [Self] {
     let children = semanticChildren
     guard children.contains(where: { $0.semanticZIndex != 0 }) else { return children }
-    // Each `zIndex` is read once, not at every comparison: a pointer asks at each move.
+    // The comparisons read no component: a pointer asks for this order at each move.
     return children.enumerated().map { (zIndex: $1.semanticZIndex, place: $0) }
       .sorted { ($0.zIndex, $0.place) < ($1.zIndex, $1.place) }
       .map { children[$0.place] }
@@ -285,11 +287,9 @@ extension NativeAccessibilityNode {
     _ body: (NativeAccessibilityDescriptor) -> Bool
   ) -> Bool {
     guard isSemanticallyVisible else { return true }
-    if let own = semanticDescriptor {
-      guard let descriptor = own.mode == .merge ? resolvedSemanticDescriptor : own,
-        body(descriptor)
-      else { return false }
-      if own.mode != .set { return true }
+    if let descriptor = semanticDescriptor {
+      guard body(descriptor) else { return false }
+      if descriptor.mode == .clearAndSet { return true }
     }
     return semanticChildren.allSatisfy { $0.forEachEffectiveSemanticDescriptor(body) }
   }
@@ -341,5 +341,7 @@ extension NativeSwiftNodeSnapshot: NativeAccessibilityNode {
 
   var semanticChildren: [NativeSwiftNodeSnapshot] { children }
 
-  var semanticZIndex: Float { zIndex }
+  var semanticZIndex: Float {
+    measureVersion >= NativeSwiftMeasureVersion.compositional ? zIndex : 0
+  }
 }

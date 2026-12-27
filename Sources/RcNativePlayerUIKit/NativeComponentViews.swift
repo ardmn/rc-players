@@ -373,7 +373,9 @@
     var semanticComponentID: Int { componentID }
     var isSemanticallyVisible: Bool { visibility == NativeSwiftVisibility.visible }
     var semanticChildren: [NativeNode] { children }
-    var semanticZIndex: Float { Float(zIndex) }
+    var semanticZIndex: Float {
+      layout.measureVersion >= NativeSwiftMeasureVersion.compositional ? Float(zIndex) : 0
+    }
   }
 
   /// The accessibility policy reads each component as it is displayed rather than as the document
