@@ -3423,15 +3423,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
+    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
+    guard !super.isHidden else { return nil }
+
     // `hitTest` is handed a point in the **superview's** coordinates, and the superview is not
     // always this view's own origin — the document view is flipped while the window's content view
     // is not, so an unconverted point lands mirrored, and a child at a non-zero frame origin lands
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
-    guard !super.isHidden, alphaValue > 0.01,
-      bounds.contains(local) || answersPress(nil, at: local)
+    guard bounds.contains(local) || answersPress(nil, at: local), alphaValue > 0.01
     else { return nil }
     for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
       if let hit = child.hitTest(local) { return hit }
@@ -3444,10 +3445,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// answers there (`NativeSwiftPressRegion`). A component is entered where its box or any of its
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    let local = superview.map { convert(point, from: $0) } ?? point
     // `super`: this class observes `isHidden`, which makes each read of its own dearer.
-    guard !super.isHidden, alphaValue > 0.01,
-      bounds.contains(local) || answersPress(nil, at: local)
+    guard !super.isHidden else { return nil }
+
+    let local = superview.map { convert(point, from: $0) } ?? point
+    guard bounds.contains(local) || answersPress(nil, at: local), alphaValue > 0.01
     else { return nil }
     for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
       if let target = child.pressTarget(at: local, for: kind) { return target }

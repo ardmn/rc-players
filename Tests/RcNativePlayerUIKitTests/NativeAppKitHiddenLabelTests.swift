@@ -323,6 +323,22 @@
       }
     }
 
+    /// As the live pointer, with the same known issue before the compositional version.
+    @Test(arguments: MeasureVersion.allCases)
+    func aReplayedClickRunsTheRaisedButton(version: MeasureVersion) throws {
+      let (raised, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
+      let actions = try OpenPlayer.actionsOfAReplayedClick(
+        on: [
+          GroupChild(
+            componentID: raised, label: HiddenLabelTexts.first, role: .button, zIndex: 1,
+            action: raised),
+          GroupChild(
+            componentID: later, label: HiddenLabelTexts.second, role: .button, action: later),
+        ], measureVersion: version.number)
+
+      #expect(actions == [HiddenLabelTexts.first])
+    }
+
     @Test(arguments: NativeAccessibilityZIndexTests.ChildZIndexes.all, MeasureVersion.allCases)
     func aGroupAndAPointerPressTheTopmostOfThreeOverlappingButtons(
       zIndexes: NativeAccessibilityZIndexTests.ChildZIndexes, version: MeasureVersion

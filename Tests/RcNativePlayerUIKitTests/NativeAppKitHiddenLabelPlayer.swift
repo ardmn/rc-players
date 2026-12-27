@@ -183,6 +183,26 @@
       }
     }
 
+    /// The names of the host actions that a replayed click runs in the middle of a merging group's
+    /// overlapping `children`.
+    static func actionsOfAReplayedClick(
+      on children: [GroupChild], measureVersion: Int
+    ) throws -> [String] {
+      let testCase = HiddenItemCase(
+        container: .collapsibleRow, placement: .containerOfDirectItem, history: .madeSmall,
+        measureVersion: measureVersion, roles: .allButtons)
+      let middle = Double(HiddenLabelSides.item / 2)
+      let click: [[String: Any]] = [
+        ["kind": NativeMacInputStep.Kind.click.rawValue, "x": middle, "y": middle]
+      ]
+      let frame = try NativeAppKitWindowController.renderFrame(
+        data: HiddenItemDocument.mergingGroupData(testCase, of: children), executionLimits: .init(),
+        steps: try JSONDecoder().decode(
+          [NativeMacInputStep].self, from: JSONSerialization.data(withJSONObject: click)))
+      let actions = try #require(frame.records["host_actions"] as? [[String: Any]])
+      return actions.compactMap { $0["name"] as? String }
+    }
+
     /// Returns once the fade has hidden or removed the component and the main queue has had a turn
     /// for what the fade's end queued.
     func waitUntilHidden(_ id: Int) async throws {

@@ -452,11 +452,19 @@
       }
       if let action = child.action {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(action)
+        if let label = child.label { namedHostAction(label) }
         wire.end()
       }
       beginContent(child.componentID)
       child.children.forEach(groupChild)
       wire.end(2)
+    }
+
+    /// A host action without a value, named by one of the document's texts.
+    private func namedHostAction(_ name: String) {
+      let noValueID = 0
+      wire.u8(Op.hostNamedAction).int(HiddenLabelTexts.dataIDs[name] ?? noValueID)
+        .int(NativeSwiftHostActionValueType.none).int(noValueID)
     }
 
     private func silentChildren() {
@@ -701,7 +709,7 @@
     var role = WireRole.none
     var mode = NativeSwiftAccessibilityMode.set
     var zIndex: Float = 0
-    /// The host action its tap runs; without one it takes no tap.
+    /// The host action its tap runs, beside one named by its label; without one it takes no tap.
     var action: Int?
     /// False for a component without a semantics operation.
     var hasSemantics = true
