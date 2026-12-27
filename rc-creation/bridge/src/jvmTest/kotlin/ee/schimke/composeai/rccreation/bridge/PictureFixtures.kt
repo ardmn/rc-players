@@ -23,6 +23,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
 import kotlin.test.assertEquals
 
 internal const val PICTURE_NAME = "photo"
+internal const val PICTURE_SIZE = 8
+internal const val PICTURE_BYTES = 1_000_000
 
 internal val photo = EmbeddedPicture(width = 8, height = 6, bytes = listOf<Byte>(1, 2, 3, 4))
 internal val badge = EmbeddedPicture(width = 12, height = 10, bytes = listOf<Byte>(9, 8, 7, 6))
