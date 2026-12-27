@@ -155,7 +155,7 @@
     }
 
     @Test(arguments: HiddenItemCase.directItemElements)
-    func aKeptElementHasTheFrameOfWhatIsDisplayed(testCase: HiddenItemCase) throws {
+    func anElementFromBeforeAResizeHasTheFrameOfWhatIsDisplayed(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
       let item = try player.element(labelled: Label.extra)
 
@@ -702,7 +702,8 @@
     private let testCase: HiddenItemCase
     private let log = EventLog()
     private let view: NSView
-    /// Never shown: it gives the elements screen coordinates.
+    /// Gives the elements screen coordinates. Deferred and never shown, so WindowServer holds none
+    /// of the hundreds this suite makes.
     private let window: NSWindow
 
     init(_ testCase: HiddenItemCase, laidOut: Bool = true, data: Data? = nil) throws {
@@ -715,7 +716,7 @@
         onEvent: { log.events.append($0) })
       let frame = NSRect(x: 0, y: 0, width: testCase.largeSide, height: testCase.largeSide)
       window = NSWindow(
-        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
       window.isReleasedWhenClosed = false
       window.contentView = TopLeftContainer(frame: frame)
       window.contentView?.addSubview(view)
