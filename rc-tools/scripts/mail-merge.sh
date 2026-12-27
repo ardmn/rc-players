@@ -9,7 +9,7 @@
 #   -w  only the rows for which this SQL is true: "strftime('%m', birthday) = '12'". Every column is
 #       text, so a number is compared as "age + 0 > 17".
 #
-# {name} in any text of TEMPLATE becomes what the column "name" says. The paper lies the way the
+# DIRECTORY may have no PDFs in it yet. {name} in any text of TEMPLATE becomes what the column "name" says. The paper lies the way the
 # template does. A template has no size of its own on paper: it is laid out again in the paper's
 # shape, as wide as its header says, so the same one makes an A6 card and a Letter poster.
 #
@@ -40,6 +40,9 @@ millimetres() {
       echo "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}" ;;
   esac
 }
+
+# What an earlier run made for others would be printed with this one's.
+for old in "$out"/*.pdf; do [[ ! -e "$old" ]] || fail "$out has PDFs in it already"; done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

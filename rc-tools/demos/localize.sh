@@ -43,7 +43,7 @@ run "rcinfo local.rc | grep '^image\\|^font' || echo 'nothing from elsewhere'"
 check "! rcinfo local.rc | grep -q '^image\\|^font'"
 
 say "Or keep the photo in a file, and point at that"
-run "localize.sh -f flyer.rc downloads > files.rc"
+run "localize.sh -f flyer.rc 'my pictures, für später' > files.rc"
 run "rcinfo files.rc | grep '^image' | sed 's|//.*/|//…/|'"
 check "rcinfo files.rc | grep -q '^image file://'"
 

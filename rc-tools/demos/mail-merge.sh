@@ -48,8 +48,9 @@ run "mail-merge.sh -r 150 -p halfletter -n letter card.rc people.csv sheets"
 run "pages sheets/sheets.pdf"
 check "pages sheets/sheets.pdf | grep -q ' 2 279x216 mm'"
 
-say "Nobody, or paper that nobody makes, is a mistake"
+say "Nobody, a directory with others in it, or paper that nobody makes, is a mistake"
 run_failing "mail-merge.sh -w 'age + 0 > 100' card.rc people.csv none"
+run_failing "mail-merge.sh card.rc people.csv sheets"
 run_failing "mail-merge.sh -p a99 card.rc people.csv none"
 
 [[ -z "${KEEP:-}" ]] || cp cards/*.pdf sheets/sheets.pdf "$KEEP"

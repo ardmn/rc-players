@@ -340,15 +340,16 @@ kotlin {
       implementation(libs.compose.remote.core)
       implementation(libs.compose.remote.creation.core)
       implementation(libs.remote.generator.json)
+      implementation(libs.jackson.jq)
     }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
 }
 
-// The JSON tools are for a JVM too, so they are two more programs in `rcrender`'s directory.
+// The JSON tools are for a JVM too, so they are more programs in `rcrender`'s directory.
 val rcrenderScripts = tasks.named<CreateStartScripts>("startScriptsForJvm")
 
-for ((tool, program) in listOf("json2rc" to "Json2Rc", "rc2json" to "Rc2Json")) {
+for ((tool, program) in listOf("json2rc" to "Json2Rc", "rc2json" to "Rc2Json", "rcq" to "RcQ")) {
   val scripts =
     tasks.register<CreateStartScripts>("startScriptsFor$program") {
       applicationName = tool

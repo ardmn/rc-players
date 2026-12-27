@@ -239,6 +239,8 @@ grpc-binder = { module = "io.grpc:grpc-binder", version.ref = "grpc" }
 remote-generator-annotation = { module = "androidx.annotation:annotation", version = "1.11.0" }
 remote-generator-javapoet = { module = "com.squareup:javapoet", version = "1.13.0" }
 remote-generator-json = { module = "org.json:json", version = "20231013" }
+# The jq that `rcq` runs its queries with.
+jackson-jq = { module = "net.thisptr:jackson-jq", version = "1.6.5" }
 remote-generator-jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
 remote-generator-kotlinpoet = { module = "com.squareup:kotlinpoet", version = "2.5.0" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }

@@ -76,26 +76,31 @@ internal val RC2JSON =
     val options = Options.parse("c", args)
     val json = if ('c' in options) Json else PRETTY
     for (path in options.operands.ifEmpty { listOf("-") }) {
-      val bytes = version(path)
-      val header = decode(path, bytes).header
-      val writer = AndroidXJson()
-      val written =
-        androidX(path) {
-          val document = CoreDocument()
-          document.initFromBuffer(buffer(bytes))
-          // Its player takes these from the header when it starts.
-          document.width = header.width
-          document.height = header.height
-          writer.of(document)
-        }
-      println(json.encodeToString(JsonElement.serializer(), written))
-      val silent = writer.silent - "Header"
-      if (silent.isNotEmpty()) error("$path: AndroidX has no fields for ${silent.joinToString()}\n")
-      val dropped = androidX(path) { dropped(bytes, writer.counts) }
-      if (dropped.isNotEmpty()) error("$path: AndroidX does not keep ${dropped.joinToString()}\n")
+      println(json.encodeToString(JsonElement.serializer(), androidXJson(path)))
     }
     0
   }
+
+/** The document at [path] as AndroidX's operations write it. What they leave out is reported. */
+internal fun Io.androidXJson(path: String): JsonElement {
+  val bytes = version(path)
+  val header = decode(path, bytes).header
+  val writer = AndroidXJson()
+  val written =
+    androidX(path) {
+      val document = CoreDocument()
+      document.initFromBuffer(buffer(bytes))
+      // Its player takes these from the header when it starts.
+      document.width = header.width
+      document.height = header.height
+      writer.of(document)
+    }
+  val silent = writer.silent - "Header"
+  if (silent.isNotEmpty()) error("$path: AndroidX has no fields for ${silent.joinToString()}\n")
+  val dropped = androidX(path) { dropped(bytes, writer.counts) }
+  if (dropped.isNotEmpty()) error("$path: AndroidX does not keep ${dropped.joinToString()}\n")
+  return written
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 private val PRETTY = Json {

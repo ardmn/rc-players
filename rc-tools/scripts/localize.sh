@@ -39,6 +39,16 @@ font() {
   [[ -n "$address" ]] && download "$address" ttf
 }
 
+# A path as an address has it: a space is %20.
+address_of() {
+  local LC_ALL=C path=$1 at c
+  printf file://
+  for ((at = 0; at < ${#path}; at++)); do
+    c=${path:at:1}
+    case $c in [a-zA-Z0-9/._~-]) printf %s "$c" ;; *) printf %%%02X "$(($(printf %d "'$c") & 255))" ;; esac
+  done
+}
+
 status=0
 missing() {
   echo "$card: $1 was not downloaded, and is left as it is" >&2
@@ -52,7 +62,7 @@ while read -r kind name; do
   case $kind:$name in
     image:http*)
       if ! file=$(download "$name" image); then missing "$name"
-      elif [[ -n "$files" ]]; then printf '%s\t%s\n' "$name" "file://$file" >> "$moved"
+      elif [[ -n "$files" ]]; then printf '%s\t%s\n' "$name" "$(address_of "$file")" >> "$moved"
       else embed+=(-e "$name=$file"); fi ;;
     font:google:*) if file=$(font "$name"); then embed+=(-e "$name=$file"); else missing "$name"; fi ;;
     font:*) missing "the font $name" ;;

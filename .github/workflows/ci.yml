@@ -668,11 +668,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends sqlite3 img2pdf imagemagick jq
           rc-tools/demos/run-all.sh
 
-      # The same scripts with rcsed and GNU sed, and with rcawk and gawk, must print the same.
-      - name: Compare rcsed and rcawk with sed and awk
+      # The same scripts with rcsed and GNU sed, rcawk and gawk, and rcq and jq must print the same.
+      - name: Compare rcsed, rcawk and rcq with sed, awk and jq
         run: |
           command -v gawk >/dev/null || sudo apt-get install -y gawk
           rc-tools/compare/run.sh
+          rc-tools/compare/jq.sh
 
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'

@@ -6,8 +6,8 @@ file, writes to standard output, and says with its exit status how it went, so t
 and scripts, with each other and with the tools already there.
 
 They are one native program with no JVM to start: `rccat` on a document takes a few milliseconds.
-Three are programs for a JVM and take a second or so to start: `rcrender`, since it draws with the
-Compose player, and `json2rc` and `rc2json`, since they are AndroidX's own code.
+Four are programs for a JVM and take a second or so to start: `rcrender`, since it draws with the
+Compose player, and `json2rc`, `rc2json` and `rcq`, since they are AndroidX's own code.
 It is a sample of what `rc-player-edit` and `rc-player-edit-stream` can do in Kotlin/Native, and is
 not published.
 
@@ -37,6 +37,7 @@ command before it runs it.
 | [`rcrender`](demos/rcrender.sh) | `rsvg-convert` | See what an edit does, with no phone; check that a catalog still draws the same |
 | [`json2rc`](demos/json2rc.sh) | `protoc --encode` | Make a card from a template with `jq`, or a hundred of them, with no Compose |
 | [`rc2json`](demos/rc2json.sh) | `protoc --decode` | Ask anything of a document that `jq` can ask |
+| [`rcq`](demos/rcq.sh) | `jq` | The same in one step, for a whole catalog: a table of its cards, or a check for CI |
 | [`rc2kt`](demos/rc2kt.sh) | a decompiler | Start from a document's Compose source |
 
 ## Scripts
@@ -96,8 +97,12 @@ themselves:
 
 ```sh
 jq '.header.width = 600' card.json | json2rc | rcrender > wide.png
-rc2json card.rc | jq -r '.. | objects | select(.type == "TextData").text'
+rcq -r '.. | objects | select(.type == "TextData").text' card.rc
 ```
+
+`rcq` is `rc2json` and a jq in one: [jackson-jq](https://github.com/eiiches/jackson-jq), jq 1.7 for
+a JVM. [`compare/jq.sh`](compare/jq.sh) asks 70 questions with it and with jq, and wants the same
+answers. It has no dates, `input`, `halt` or `$ENV`; `rc2json card.rc | jq` has.
 
 **One way to show a value.** A field that names another value is `@42`, an operator in an
 expression is `:mul`, and a color is `#ff4fc3f7`.

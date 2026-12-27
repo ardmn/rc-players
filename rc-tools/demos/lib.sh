@@ -27,7 +27,7 @@ WORK=$(mktemp -d)
 trap 'jobs -p | xargs -r kill 2>/dev/null || true; rm -rf "$WORK"' EXIT
 "$DEMOS/../install.sh" --links-only "$RCTOOLS" "$WORK/bin"
 # Programs of their own, which only their demos need: rc-tools:installJvmDist builds them.
-for tool in rcrender json2rc rc2json; do
+for tool in rcrender json2rc rc2json rcq; do
   program="$REPO/rc-tools/build/install/rcrender-jvm/bin/$tool"
   [[ ! -x "$program" ]] || ln -s "$program" "$WORK/bin/$tool"
 done
