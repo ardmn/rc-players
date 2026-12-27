@@ -451,7 +451,7 @@
     ) {
       beginBox(id)
       size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
-      if let zIndex { wire.u8(Op.modifierZIndex).float(zIndex) }
+      if let zIndex { wire.u8(Op.modifierZindex).float(zIndex) }
       semantics(
         label: nil, role: .none, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
         hasState: hasState, isEnabled: isEnabled)
@@ -920,14 +920,16 @@
           with: .leftMouseDown, location: location, modifierFlags: [], timestamp: 0,
           windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
           pressure: 1))
-      let hit = view.hitTest(component.convert(middle, to: view.superview))
-      let receiver = sequence(first: hit, next: { $0?.superview }).first { candidate in
-        candidate?.gestureRecognizers.contains { recognizer in
+      let hit = try #require(view.hitTest(component.convert(middle, to: view.superview)))
+      let receiver = sequence(first: hit, next: \.superview).first { candidate in
+        candidate.gestureRecognizers.contains { recognizer in
           recognizer is NSClickGestureRecognizer
             && recognizer.delegate?.gestureRecognizer?(
               recognizer, shouldAttemptToRecognizeWith: press) ?? true
-        } == true
+        }
       }
+      guard let receiver else { return nil }
+
       return ids.first { view.componentView(withID: $0) === receiver }
     }
 
