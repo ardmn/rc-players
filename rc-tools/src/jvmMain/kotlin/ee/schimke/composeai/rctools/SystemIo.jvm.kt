@@ -7,6 +7,7 @@ import java.math.MathContext
 import java.math.RoundingMode
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 internal actual object SystemIo : Io {
@@ -41,6 +42,9 @@ internal actual object SystemIo : Io {
       Files.move(part.toPath(), File(path).toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
+  override fun appendFile(path: String, bytes: ByteArray) =
+    writing(path) { File(path).appendBytes(bytes) }
+
   private fun writing(path: String, block: () -> Unit) {
     try {
       block()
@@ -48,6 +52,41 @@ internal actual object SystemIo : Io {
       fail("$path: ${e.message}")
     }
   }
+
+  override fun start(command: String): Running {
+    val process =
+      ProcessBuilder("sh", "-c", command)
+        .redirectInput(ProcessBuilder.Redirect.INHERIT)
+        .redirectError(ProcessBuilder.Redirect.INHERIT)
+        .start()
+    return object : Running {
+      override fun read(): ByteArray? {
+        val buffer = ByteArray(1 shl 16)
+        val count = process.inputStream.read(buffer)
+        return if (count < 0) null else buffer.copyOf(count)
+      }
+
+      override fun stop(): Int {
+        process.inputStream.close()
+        return process.waitFor()
+      }
+    }
+  }
+
+  override fun shell(command: String, input: ByteArray?): Pair<ByteArray, Int> {
+    val process =
+      ProcessBuilder("sh", "-c", command).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+    val writer = thread {
+      // A command that does not read all of it closes its end first.
+      runCatching { process.outputStream.use { if (input != null) it.write(input) } }
+    }
+    val output = process.inputStream.readBytes()
+    writer.join()
+    return output to process.waitFor()
+  }
+
+  override val environment: Map<String, String>
+    get() = System.getenv()
 }
 
 internal actual fun decimals(value: Double, conversion: Char, places: Int): String {

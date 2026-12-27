@@ -664,6 +664,12 @@ jobs:
       - name: Run the command line tools' demos
         run: rc-tools/demos/run-all.sh
 
+      # The same scripts with rcsed and GNU sed, and with rcawk and gawk, must print the same.
+      - name: Compare rcsed and rcawk with sed and awk
+        run: |
+          command -v gawk >/dev/null || sudo apt-get install -y gawk
+          rc-tools/compare/run.sh
+
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
         run: |

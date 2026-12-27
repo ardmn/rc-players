@@ -13,6 +13,11 @@ val OptionsTest by testSuite {
     assertEquals(true, 'a' in options && 'b' in options)
   }
 
+  test("options of different kinds keep their order") {
+    val options = Options.parse("e:f:", listOf("-f", "1", "-e2", "-f", "3"))
+    assertEquals(listOf('f' to "1", 'e' to "2", 'f' to "3"), options.given)
+  }
+
   test("- is a file, not an option") {
     assertEquals(listOf("-"), Options.parse("a", listOf("-")).operands)
   }

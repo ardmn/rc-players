@@ -37,13 +37,6 @@ internal fun encode(document: RcDocument): ByteArray =
 
 internal fun plural(count: Int, what: String): String = "$count $what" + if (count == 1) "" else "s"
 
-internal fun regex(pattern: String, ignoreCase: Boolean = false): Regex =
-  try {
-    if (ignoreCase) Regex(pattern, RegexOption.IGNORE_CASE) else Regex(pattern)
-  } catch (e: IllegalArgumentException) {
-    fail("bad pattern $pattern: ${e.message?.lineSequence()?.first()}")
-  }
-
 /** The text people may see: a name is for the app that binds it. */
 internal val SHOWN = textFields - "NamedVariable"
 

@@ -198,6 +198,16 @@ internal fun balance(operations: Iterable<RcOperation>): Int = operations.sumOf 
   (if (it.opens) 1 else 0) - (if (it.closes) 1 else 0).toInt()
 }
 
+/** Whether each container in [operations] ends, and nothing ends that has not begun. */
+internal fun isNested(operations: Iterable<RcOperation>): Boolean {
+  var depth = 0
+  for (operation in operations) {
+    if (operation.opens) depth++
+    if (operation.closes && --depth < 0) return false
+  }
+  return depth == 0
+}
+
 /**
  * The document that [lines] say, the first of them its header. A line of [known] is that operation,
  * which need not be read again.

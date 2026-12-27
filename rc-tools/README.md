@@ -25,6 +25,8 @@ command before it runs it.
 | [`rccat`](demos/rccat.sh) | `cat`, `objdump`, `tcpdump` | What is in this binary? What is a live card sent, how often, and what does that save? |
 | [`rcinfo`](demos/rcinfo.sh) | `file`, `readelf` | Which values can an app set, which taps is it told of, and where does the card play? |
 | [`rclint`](demos/rclint.sh) | `lint` | Find in CI what Android 16's home screen will not draw, or which download is damaged |
+| [`rcsed`](demos/rcsed.sh) | `sed` | Translate or fix a card with no source, or a directory of them |
+| [`rcawk`](demos/rcawk.sh) | `awk` | Where do the bytes go? Fill in a named value, or make every padding half as large again |
 | [`rcdiff`](demos/rcdiff.sh) | `diff` | Review a changed `.rc` in git, where there is only "Binary files differ" |
 | [`rcpatch`](demos/rcpatch.sh) | `patch` | Send 50 bytes to a watch that has yesterday's card, not the card |
 | [`rc2kt`](demos/rc2kt.sh) | a decompiler | Start from a document's Compose source |
@@ -41,6 +43,18 @@ document that such text says, to the byte. So `sed`, `vim` or a script can edit 
 
 ```sh
 rccat -qa card.rc | sed 's/fontSize=14/fontSize=20/' | rccat -r > large.rc
+```
+
+**`rcsed` and `rcawk` do that in one step,** and know what a document is besides: an operation that
+goes takes its container with it, and what they write is a document or an error. `rcsed` is GNU sed
+over the lines of `rccat -qa`, all of it but `e`. `rcawk` is POSIX awk with much of gawk's, and an
+operation's fields are variables. [`compare/run.sh`](compare/run.sh) runs 314 scripts with both and
+with GNU sed and gawk, on two documents, and wants the same output. Where awks differ, `rcawk`
+takes `010` as ten, as POSIX and mawk do, and not as gawk's eight.
+
+```sh
+rcsed -i 's/"Hello/"Bonjour/' *.rc
+rcawk -w 'op == "TextData" && name(id) == "USER:title" { text = "Hi" }' card.rc > filled.rc
 ```
 
 **One way to show a value.** A field that names another value is `@42`, an operator in an
@@ -62,6 +76,7 @@ rcinfo *.rc | awk '/^[^ ]*: / { file = $1 } $1 == "needs" && $2 > 6 { print file
 - They do not draw. The [desktop viewer](../rc-player/desktop) does.
 - They do not read or write JSON. AndroidX has a format for that (`RemoteComposeJsonParser`), which
   tools for it should use.
+- `rcsed` and `rcawk` work on documents, not on a stream's messages; `rccat stream.rcrec | awk` does.
 - They show a document as the player's decoder does, which already took a skip that applies: a
   document with a `SKIP` at its top level is written without it. An OEM's own operations are
   refused, not guessed at.
