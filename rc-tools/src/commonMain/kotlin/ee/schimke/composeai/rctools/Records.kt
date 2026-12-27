@@ -22,7 +22,10 @@ internal class Record(val micros: Long, val track: Int, val payload: ByteArray) 
 internal class RecordReader {
   private var bytes = ByteArray(0)
   private var at = 0
-  private var micros = 0L
+  /** The time of the last record, which ends the recording. */
+  var micros = 0L
+    private set
+
   private var opened = false
 
   /** Whether the recording said it was finished: what follows is its index. */

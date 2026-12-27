@@ -9,6 +9,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeightInModifier
 import ee.schimke.composeai.rcplayer.protocol.RcHeightModifier
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcWidthInModifier
@@ -22,13 +24,12 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
  */
 internal fun RcDocument.firstColors(theme: Int): RcDocument {
   val state =
-    copy(operations = operations.filter { it.isValue || it is RcColorTheme || it is RcTheme })
-      .let { values ->
-        // Made of the whole document, which has the first value of what a touch changes.
-        RcPlayerState(this).also {
-          it.applyContentStateOperations(RcDocumentLinker.link(values).operations, theme)
-        }
+    copy(operations = values()).let { values ->
+      // Made of the whole document, which has the first value of what a touch changes.
+      RcPlayerState(this).also {
+        it.applyContentStateOperations(RcDocumentLinker.link(values).operations, theme)
       }
+    }
   return copy(
     operations =
       operations.map { operation ->
@@ -65,6 +66,25 @@ internal fun RcDocument.firstColors(theme: Int): RcDocument {
         }
       },
   )
+}
+
+/**
+ * The operations that define values, without the containers they are in. A theme's marker holds
+ * until the end of its container, so where one ends, the theme around it is marked again.
+ */
+private fun RcDocument.values(): List<RcOperation> = buildList {
+  val around = ArrayDeque<Int>()
+  var theme = RcTheme.UNSPECIFIED
+  for (operation in operations) {
+    if (operation.opcode in RcOpcodes.CONTAINER_STARTS) around.addLast(theme)
+    if (operation.opcode == RcOpcodes.CONTAINER_END) {
+      val before = around.removeLastOrNull() ?: theme
+      if (before != theme) add(RcTheme(before))
+      theme = before
+    }
+    if (operation is RcTheme) theme = operation.theme
+    if (operation.isValue || operation is RcColorTheme || operation is RcTheme) add(operation)
+  }
 }
 
 /** An ARGB color as the four numbers a modifier holds. */

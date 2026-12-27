@@ -427,10 +427,23 @@ val EditToolsTest by testSuite {
     // From red to green by the value 45, whose id is in the bits of a float.
     val between =
       """{"op":"ColorExpression","outId":43,"modeAndAlpha":0,"first":-65536,"second":-16711936,"third":-8388563}"""
+    // A box that ends in the dark theme's part, and then a color for both.
+    val box =
+      """{"op":"BoxLayout","componentId":-9,"animationId":-1,"horizontalPositioning":2,"verticalPositioning":2}"""
+    val dark = """{"op":"Theme","theme":-2}"""
+    val end = """{"op":"ContainerEnd"}"""
+    val same =
+      """{"op":"ColorExpression","outId":43,"modeAndAlpha":0,"first":-65536,"second":-65536,"third":0}"""
     for ((name, colored, option, color) in
       listOf(
         FirstColor("the theme's, light", painting(theme), "light", "red=1 green=0"),
         FirstColor("the theme's, dark", painting(theme), "dark", "red=0 green=1"),
+        FirstColor(
+          "what comes after a themed box",
+          painting(box, dark, end, same),
+          "light",
+          "red=1 green=0",
+        ),
         FirstColor("what a touch changes", painting(touch, between), "light", "red=0 green=1"),
       )) {
       test("the first color of $name is written in the background") {

@@ -4,6 +4,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcFontData
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyle
@@ -52,11 +53,34 @@ public fun RcDocument.embedFonts(fonts: Map<String, ByteArray>): RcDocument {
 /** The families by the id of the text that names each. */
 private fun RcDocument.externalFonts(): Map<Int, String> {
   val fonts = operations.filterIsInstance<RcFontData>().mapTo(mutableSetOf()) { it.fontId }
-  val used = operations.mapNotNullTo(mutableSetOf()) { it.fontFamily }
+  val used = operations.flatMapTo(mutableSetOf()) { it.namedFonts }
   return operations
     .filterIsInstance<RcTextData>()
     .filter { it.id in used && it.id !in fonts && it.text.lowercase() !in GENERIC_FAMILIES }
     .associate { it.id to it.text }
+}
+
+/** The ids of the texts whose families this draws in. */
+private val RcOperation.namedFonts: List<Int>
+  get() =
+    if (this is RcPaintData) namedTypefaces.map { words[it + 1] } else listOfNotNull(fontFamily)
+
+/** Where in a paint's words a typeface is named by a text, and not by the id of a `FontData`. */
+private val RcPaintData.namedTypefaces: List<Int>
+  get() =
+    commands().orEmpty().filter {
+      words[it] and 0xffff == PAINT_TYPEFACE &&
+        words[it + 1] > MAX_GENERIC_FONT_TYPE &&
+        (words[it] ushr 16) and FONT_DATA_STYLE == 0
+    }
+
+private fun RcPaintData.inFonts(ids: Map<Int, Int>): RcPaintData {
+  val changed = words.toMutableList()
+  for (at in namedTypefaces) {
+    changed[at + 1] = ids[words[at + 1]] ?: continue
+    changed[at] = words[at] or (FONT_DATA_STYLE shl 16)
+  }
+  return if (changed == words) this else copy(words = changed)
 }
 
 private val RcOperation.fontFamily: Int?
@@ -73,6 +97,7 @@ private val List<RcTextStyleProperty>.fontFamily: Int?
     filterIsInstance<RcTextStyleProperty.IntValue>().lastOrNull { it.id == FONT_FAMILY }?.value
 
 private fun RcOperation.inFonts(ids: Map<Int, Int>): RcOperation {
+  if (this is RcPaintData) return inFonts(ids)
   val id = ids[fontFamily ?: return this] ?: return this
   fun List<RcTextStyleProperty>.inFont() = map {
     if (it.id == FONT_FAMILY) RcTextStyleProperty.IntValue(FONT_FAMILY, id) else it

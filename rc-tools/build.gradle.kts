@@ -319,13 +319,14 @@ kotlin {
         implementation(project(":rc-player-protocol"))
         implementation(project(":rc-player-edit"))
         implementation(project(":rc-player-edit-stream"))
+        implementation(libs.kotlinx.coroutines.core)
         implementation(libs.kotlinx.serialization.json)
+        implementation(libs.ktor.client.cio)
+        implementation(libs.ktor.server.cio)
+        implementation(libs.ktor.server.websockets)
       }
     }
-    commonTest.dependencies {
-      implementation(kotlin("test"))
-      implementation(libs.kotlinx.coroutines.core)
-    }
+    commonTest.dependencies { implementation(kotlin("test")) }
   }
 }
 

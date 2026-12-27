@@ -23,6 +23,8 @@ internal val TOOLS: List<Tool> =
     RCDIFF,
     RCPATCH,
     RC2KT,
+    RCSOCAT,
+    RCTAR,
   )
 
 /**

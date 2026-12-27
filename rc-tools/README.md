@@ -30,6 +30,8 @@ command before it runs it.
 | [`rcedit`](demos/rcedit.sh) | `strip` | Make a card safe for a home screen widget on Android 16; make a document smaller |
 | [`rcdiff`](demos/rcdiff.sh) | `diff` | Review a changed `.rc` in git, where there is only "Binary files differ" |
 | [`rcpatch`](demos/rcpatch.sh) | `patch` | Send 50 bytes to a watch that has yesterday's card, not the card |
+| [`rcsocat`](demos/rcsocat.sh) | `socat` | See the file you are editing on a real phone; record what a live server sends |
+| [`rctar`](demos/rctar.sh) | `tar` | Take the moment that was wrong out of a tester's recording, as a document |
 | [`rc2kt`](demos/rc2kt.sh) | a decompiler | Start from a document's Compose source |
 
 ## How they fit together
@@ -38,6 +40,15 @@ command before it runs it.
 `.rcrec`: messages with their times, one after another. So saving a stream is `> session.rcrec`,
 replaying it is `cat`, and a socket, a pipe and a file are the same to `rccat`. A patch is a stream
 too, one that starts after the document it is for.
+
+**Documents one after another are a stream too,** each the next version, so a card that updates
+itself needs no more than the shell. `rcsocat` reads them from a pipe, and `rctar -c` makes a
+recording of them. With `watch`, write a file and serve that:
+
+```sh
+while sleep 60; do rcawk -w -f fill.awk card.rc; done | rcsocat - WS-LISTEN:8080
+watch -n 60 'rcawk -w -f fill.awk card.rc > live.rc'     # and: rcsocat WATCH:live.rc WS-LISTEN:8080
+```
 
 **Text goes both ways.** `rccat -qa` prints all there is in a document, and `rccat -r` makes the
 document that such text says, to the byte. So `sed`, `vim` or a script can edit one:
