@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rccreation.common
 
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+
 /** Typed, resolved modifier operations retained until document serialization. */
 public sealed interface RemoteModifierOperation {
   public data class Width(val type: Int, val value: Float) : RemoteModifierOperation
@@ -151,6 +153,15 @@ public sealed interface RemoteActionData {
    * `remote-creation-core`'s `ValueStringChange` does.
    */
   public data class StringChangeText(val targetId: Int, val value: String) : RemoteActionData
+
+  /**
+   * LOCAL PATCH (rc-players): a vendor's operation run as an action; see
+   * [RemoteWriter.extensionOperation].
+   */
+  public data class Extension(
+    val operation: RcExtensionOperation,
+    val reads: Set<Int> = emptySet(),
+  ) : RemoteActionData
 }
 
 /** Resolved modifier chain attached to one layout component. */

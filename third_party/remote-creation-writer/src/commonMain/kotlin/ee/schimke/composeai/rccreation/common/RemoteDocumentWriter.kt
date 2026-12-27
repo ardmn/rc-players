@@ -1,6 +1,11 @@
 package ee.schimke.composeai.rccreation.common
 
 import ee.schimke.composeai.rccreation.common.Header as HeaderTags
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcSkip
+import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
 /**
  * Common Kotlin write side for Remote Compose documents.
@@ -806,6 +811,12 @@ private constructor(
         wire.writeInt(action.targetId)
         wire.writeInt(valueId)
       }
+      is RemoteActionData.Extension -> {
+        require(action.operation.declaredIds.isEmpty() && !action.operation.opensContainer) {
+          "An action declares no values and holds no operations"
+        }
+        extensionOperation(action.operation, action.reads)
+      }
     }
   }
 
@@ -1007,6 +1018,104 @@ private constructor(
     containerEnd()
     endTemplate()
     paintResetPending = true
+  }
+
+  // LOCAL PATCH (rc-players): vendors' operations ([RemoteWriter.extensionOperation]).
+  private var extensionsUsed: Boolean
+    get() = "extensions" in usedFeatures
+    set(_) {
+      usedFeatures += "extensions"
+    }
+
+  /** One entry per open [startExtension]. */
+  private val openExtensions = mutableListOf<OpenExtension>()
+
+  /** [skipAll]: where the length of the `Skip` over all of it goes, in [buffer]; or null. */
+  private class OpenExtension(
+    val declaresIds: Boolean,
+    val buffer: RemoteWireBuffer,
+    val skipAll: Int?,
+  )
+
+  override fun extensionOperation(operation: RcExtensionOperation, reads: Set<Int>) {
+    require(!operation.opensContainer) { "$operation opens a container: write startExtension" }
+    val bytes = encoded(operation)
+    val ids = operation.declaredIds
+    placeExtension(ids, readsBody = reads.count(::inBody) + ids.count(::isBodys) > 0)
+    guardExtension(bytes.size)
+    wire.writeBytes(bytes)
+  }
+
+  override fun startExtension(operation: RcExtensionOperation, reads: Set<Int>) {
+    require(operation.opensContainer) { "$operation opens no container" }
+    val bytes = encoded(operation)
+    reads.forEach { inBody(it) }
+    targets += Target(RemoteWireBuffer(), template = true)
+    placeExtension(emptySet(), readsBody = false)
+    val declaresIds = operation.declaredIds.isNotEmpty()
+    val length = guardExtension(bytes.size)
+    openExtensions += OpenExtension(declaresIds, wire, length.takeIf { declaresIds })
+    wire.writeBytes(bytes)
+    openBody(operation.declaredIds.toMutableSet())
+    // Drawn with whatever paint the player has when it plays the body, or not at all: see
+    // [definePattern].
+    paintResetPending = true
+  }
+
+  override fun endExtension() {
+    check(openExtensions.isNotEmpty()) { "endExtension without startExtension" }
+    val open = openExtensions.removeAt(openExtensions.lastIndex)
+    endBodyScope()
+    if (!open.declaresIds) {
+      // The body stays when the container is skipped, so its end is skipped by itself.
+      placeExtension(emptySet(), readsBody = false)
+      guardExtension(1)
+    }
+    containerEnd()
+    open.skipAll?.let { open.buffer.overwriteInt(it, open.buffer.size - it - 4) }
+    endTemplate()
+    paintResetPending = true
+  }
+
+  private fun encoded(operation: RcExtensionOperation): ByteArray {
+    require(operation.codec != null) {
+      "$operation has no codec to write it with (RcExtensionOperation.codec)"
+    }
+    check(profile == null || documentProfiles and RcProfiles.PROFILE_OEM != 0) {
+      "$profile holds no vendor's operations: write for profile.withVendorExtensions()"
+    }
+    extensionsUsed = true
+    return RcWireWriter().also { RcDocumentCodec.encodeOperation(it, operation) }.toByteArray()
+  }
+
+  /**
+   * Makes [wire] where a vendor's operation goes: as [declaration] says for one that declares
+   * [ids], and as [operation] does, in place, for one that declares none.
+   */
+  private fun placeExtension(ids: Set<Int>, readsBody: Boolean) {
+    if (undefinedId != NoId) {
+      bodyScopes.lastOrNull()?.add(undefinedId)
+      undefinedId = NoId
+    }
+    if (ids.isEmpty()) {
+      readsComponentId = false
+      wire = target()
+    } else {
+      wire = declarationTarget(ids, readsBody, keptInLayoutContent = false)
+    }
+  }
+
+  /**
+   * Writes the `Skip` ahead of [length] bytes that only a player with vendors' operations reads,
+   * and returns where its length is written; or null if the profile has no `Skip`.
+   */
+  private fun guardExtension(length: Int): Int? {
+    if (apiLevel < 7 || validOperations != null && !validOperations[RcOpcodes.SKIP]) return null
+    wire.writeByte(RcOpcodes.SKIP)
+    wire.writeInt(RcSkip.IF_PROFILE_EXCLUDES)
+    wire.writeInt(RcProfiles.PROFILE_OEM)
+    wire.writeInt(length)
+    return wire.size - 4
   }
 
   override fun conditionalOperations(type: Int, first: Float, second: Float) {
@@ -1480,6 +1589,8 @@ private constructor(
     ) {
       profiles = profiles or ProfileAndroidx
     }
+    // LOCAL PATCH (rc-players): and a vendor's operations, whose profile says it may hold them.
+    if (upgrade && extensionsUsed) profiles = profiles or RcProfiles.PROFILE_OEM
     val header =
       // LOCAL PATCH (rc-players): a document with a custom component is version 1.2, whoever it
       // is written for; rc-players' players read a custom component's properties by it.
@@ -2682,6 +2793,16 @@ private constructor(
     check(opcode in DeclarationOpcodes) { "Operation $opcode is not a declaration" }
     checkSupported(opcode)
     undefinedId = NoId
+    wire = declarationTarget(setOf(id), readsBody, opcode in KeptInLayoutContent)
+    wire.writeByte(opcode)
+  }
+
+  /** Where a declaration of [ids] goes (see [declaration]), noting whose they are. */
+  private fun declarationTarget(
+    ids: Set<Int>,
+    readsBody: Boolean,
+    keptInLayoutContent: Boolean,
+  ): RemoteWireBuffer {
     val innermost = targets.lastOrNull()
     check(!readsBody || innermost?.buffer !== globalBuffer) {
       "A declaration in a global section reads what a loop, pattern or for-each body owns"
@@ -2691,22 +2812,21 @@ private constructor(
       innermost?.buffer !== globalBuffer &&
         bodyScopes.isNotEmpty() &&
         (readsBody || functionScopes.isNotEmpty())
-    if (owned) bodyScopes.last() += id
-    wire =
+    if (owned) bodyScopes.last() += ids
+    val wire =
       when {
         innermost?.template == true && !owned ->
           targets.lastOrNull { !it.template }?.buffer ?: bodyBuffer
         // Not one a player keeps among a layout's operations: ahead of the root, unless it reads
         // what a component declares, which the document cannot read before the component has.
-        opcode !in KeptInLayoutContent && !owned && !readsComponentId && inLayoutContent() ->
-          globalBuffer
+        !keptInLayoutContent && !owned && !readsComponentId && inLayoutContent() -> globalBuffer
         else -> target()
       }
-    if (wire === globalBuffer || !rootOpen) documentIds += id
+    if (wire === globalBuffer || !rootOpen) ids.forEach { documentIds.add(it) }
     // LOCAL PATCH (rc-players): an impulse pass's; see [impulsePasses].
-    if (wire !== globalBuffer) impulsePasses.forEach { it += id }
+    if (wire !== globalBuffer) impulsePasses.forEach { it += ids }
     readsComponentId = false
-    wire.writeByte(opcode)
+    return wire
   }
 
   /**

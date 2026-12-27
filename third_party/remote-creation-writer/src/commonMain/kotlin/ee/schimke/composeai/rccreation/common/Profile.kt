@@ -220,6 +220,21 @@ public class Profile(
   public val supportedOperations: Set<Int>
     get() = supportedOperationsProvider.getSupportedOperations()
 
+  /**
+   * LOCAL PATCH (rc-players): this profile for a document that may also hold vendors' operations
+   * ([RemoteWriter.extensionOperation]), which its header then declares ([RcProfiles.PROFILE_OEM]).
+   */
+  public fun withVendorExtensions(): Profile =
+    if (operationsProfiles and RcProfiles.PROFILE_OEM != 0) this
+    else {
+      Profile(
+        apiLevel,
+        operationsProfiles or RcProfiles.PROFILE_OEM,
+        supportedOperationsProvider,
+        profileFactory,
+      )
+    }
+
   /** A writer for a document of [creationDisplayInfo] under this profile. */
   public fun create(
     creationDisplayInfo: CreationDisplayInfo,

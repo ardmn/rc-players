@@ -252,6 +252,9 @@ public fun RcDocument.composeSupportReport(
   // A text id is declared either by a literal DATA_TEXT or by a runtime operation that publishes a
   // string under its out id. Only the literals carry a value the report can inspect (font family
   // names, style properties), so `texts` stays literal-only while `textIds` covers both.
+  // What a vendor's operation declares may be of any type: only its extension knows.
+  val extensionIds =
+    operations.filterIsInstance<RcExtensionOperation>().flatMapTo(mutableSetOf()) { it.declaredIds }
   val textIds =
     texts.keys +
       operations.mapNotNull { operation ->
@@ -272,7 +275,8 @@ public fun RcDocument.composeSupportReport(
             }
           else -> null
         }
-      }
+      } +
+      extensionIds
   // A colour id is declared by a literal `ColorConstant` or by one of the two operations that
   // *compute* a colour under an out id — `ColorExpression` (a tween/HSV/ARGB build) and
   // `ColorTheme` (a light/dark pair, resolved by `applyColorTheme`). The player publishes all
@@ -288,7 +292,7 @@ public fun RcDocument.composeSupportReport(
         is ee.schimke.composeai.rcplayer.protocol.RcColorTheme -> operation.outId
         else -> null
       }
-    }
+    } + extensionIds
   val dynamicLists = operations.filterIsInstance<RcDynamicFloatList>().associateBy { it.id }
   val integerExpressionIds =
     operations.filterIsInstance<RcIntegerExpression>().map { it.outId }.toSet()
@@ -1413,7 +1417,8 @@ private fun invalidActionChild(
       node.children.forEach { child ->
         val operation = (child as? RcLinkedNode.Operation)?.operation ?: return child.operation()
         if (
-          operation !is RcHostAction &&
+          operation !is RcExtensionOperation &&
+            operation !is RcHostAction &&
             operation !is RcHapticFeedback &&
             operation !is RcPlaySound &&
             operation !is RcHostMetadataAction &&

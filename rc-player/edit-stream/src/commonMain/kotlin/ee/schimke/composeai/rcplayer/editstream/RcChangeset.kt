@@ -1,6 +1,10 @@
 package ee.schimke.composeai.rcplayer.editstream
 
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
+import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 
 /**
  * How a stream turns one version of a document into the next, modelled on Compose's change lists
@@ -117,7 +121,7 @@ public object RcChangeset {
   /** Whether [changeset] makes [next] from [previous]. */
   internal fun makes(previous: RcWireIndex, next: RcWireIndex, changeset: ByteArray): Boolean =
     try {
-      apply(previous.bytes, changeset).contentEquals(next.bytes)
+      RcSlotTable.of(previous).also { it.apply(changeset) }.bytes().contentEquals(next.bytes)
     } catch (e: RuntimeException) {
       false
     }
@@ -140,7 +144,11 @@ public object RcChangeset {
   }
 
   /** [changeset]'s operations, one a line, with each literal's operations decoded. */
-  public fun describe(changeset: ByteArray): String = buildString {
+  public fun describe(changeset: ByteArray): String = describe(changeset, RcWireExtensions.None)
+
+  /** [describe], for a document that may use the operations of [extensions]. */
+  @ExperimentalRcWireExtension
+  public fun describe(changeset: ByteArray, extensions: RcWireExtensions): String = buildString {
     val r = RcByteReader(changeset, 1)
     r.varint()
     r.int32()
@@ -163,7 +171,7 @@ public object RcChangeset {
       } else if (op == INSERT || op == UPDATE) {
         val from = r.skip(n)
         val fragment = changeset.copyOfRange(from, from + n)
-        val index = RcWireIndex.of(fragment)
+        val index = RcWireIndex.of(fragment, extensions)
         append(" ")
           .append((0 until index.operationCount).joinToString { index.operation(it).toString() })
       } else if (op != DOWN && op != UP) {
@@ -214,6 +222,7 @@ public object RcChangeset {
   internal fun opensGroup(index: RcWireIndex, operation: Int): Boolean {
     val opcode = index.opcode(operation)
     if (opcode in RcOpcodes.CONTAINER_STARTS) return true
+    if (RcExtendedOpcode.isExtended(opcode)) return index.operation(operation).startsContainer
     if (opcode != RcOpcodes.MACRO_DEFINE) return false
     val define = index.operation(operation)
     return define is ee.schimke.composeai.rcplayer.protocol.RcMacroDefine && define.body.isEmpty()
@@ -231,18 +240,12 @@ public object RcChangeset {
   ): Long {
     val opcode = index.opcode(operation)
     if (opcode in KEYED_BY_FIRST_WORD && index.end(operation) - index.start(operation) >= 5) {
-      val at = index.start(operation) + 1
-      val b = index.bytes
-      val word =
-        ((b[at].toInt() and 0xff) shl 24) or
-          ((b[at + 1].toInt() and 0xff) shl 16) or
-          ((b[at + 2].toInt() and 0xff) shl 8) or
-          (b[at + 3].toInt() and 0xff)
+      val word = index.word(index.start(operation) + 1)
       return (opcode.toLong() shl 32) or (remap.map(word).toLong() and 0xffffffffL)
     }
     if (
       index.idFieldCount(operation) > 0 &&
-        index.idFieldOffset(operation, 0) - index.start(operation) == 1
+        index.idFieldOffset(operation, 0) == index.payload(operation)
     ) {
       val id = remap.map(index.idFieldValue(operation, 0))
       return (opcode.toLong() shl 32) or (id.toLong() and 0xffffffffL)

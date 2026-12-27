@@ -98,6 +98,9 @@ public object Rc3D {
 public sealed interface Rc3DOperation : RcExtensionOperation {
   override val extensionId: String
     get() = Rc3DExtension.ID
+
+  override val codec: RcOperationCodec<out Rc3DOperation>
+    get() = rc3DCodecs.first { it.spec.opcode == opcode }
 }
 
 /** `DEFINE_MESH_3D`: upload, or replace, the mesh [id]. Literal geometry only. */

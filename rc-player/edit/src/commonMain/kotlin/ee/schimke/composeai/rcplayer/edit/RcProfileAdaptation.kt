@@ -6,6 +6,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcBorderModifier
 import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
 import ee.schimke.composeai.rcplayer.protocol.RcDimensionType
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
@@ -25,6 +26,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentLinker
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 
@@ -436,7 +438,13 @@ private fun RcDocument.inlineStructuralOperations(target: RcTargetProfile): RcDo
   val flat = buildList {
     fun flatten(node: RcLinkedNode) {
       when (node) {
-        is RcLinkedNode.Operation -> add(node.operation)
+        is RcLinkedNode.Operation -> {
+          add(node.operation)
+          // A vendor's container is linked as itself, then what its body expanded to.
+          if (node.operation is RcExtensionOperation && node.operation.startsContainer) {
+            add(RcNoArg(RcOpcodes.CONTAINER_END))
+          }
+        }
         is RcLinkedNode.Container -> {
           add(node.operation)
           node.children.forEach(::flatten)

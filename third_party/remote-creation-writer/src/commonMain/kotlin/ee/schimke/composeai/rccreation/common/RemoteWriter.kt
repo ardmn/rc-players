@@ -1,5 +1,7 @@
 package ee.schimke.composeai.rccreation.common
 
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+
 /**
  * Platform-neutral write surface consumed by the typed Creation Compose document program.
  *
@@ -139,6 +141,39 @@ public interface RemoteWriter {
   public fun addPatternForEach(collectionId: Int, localItemId: Int)
 
   public fun endPatternForEach()
+
+  /**
+   * LOCAL PATCH (rc-players): writes a vendor's [operation]: one that draws, one that declares
+   * values ([RcExtensionOperation.declaredIds], each an id from [nextId]), or an action's. [reads]
+   * are the ids of the document's values it reads, which say where a declaration may go. It needs a
+   * codec of its own ([RcExtensionOperation.codec]).
+   *
+   * It is written behind a `Skip` that only a player which knows the vendor's operations passes,
+   * where the profile has one, so that the others leave it out rather than refuse the document. A
+   * value it declares is then undeclared to them, and reads as 0 or empty text.
+   */
+  public fun extensionOperation(
+    operation: RcExtensionOperation,
+    reads: Set<Int> = emptySet(),
+  ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
+
+  /**
+   * LOCAL PATCH (rc-players): opens a vendor's container ([RcExtensionOperation.opensContainer]):
+   * what is written until [endExtension] is its body. The ids [operation] declares are the body's,
+   * as a for-each's item is, and what the body computes from them is computed in it.
+   *
+   * A player that does not know the operation plays the body as if it had been written with no
+   * container, unless the operation declares ids the body may read: it then leaves the body out
+   * too.
+   */
+  public fun startExtension(
+    operation: RcExtensionOperation,
+    reads: Set<Int> = emptySet(),
+  ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
+
+  /** LOCAL PATCH (rc-players): closes what [startExtension] opened. */
+  public fun endExtension(): Unit =
+    throw UnsupportedOperationException("This writer writes no vendor's operations")
 
   public fun conditionalOperations(type: Int, first: Float, second: Float)
 

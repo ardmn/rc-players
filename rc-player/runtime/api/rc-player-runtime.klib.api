@@ -77,6 +77,21 @@ abstract fun interface ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer { 
     abstract fun rasterize(ee.schimke.composeai.rcplayer.runtime/RcStyledText): ee.schimke.composeai.rcplayer.runtime/RcRasterizedText? // ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer.rasterize|rasterize(ee.schimke.composeai.rcplayer.runtime.RcStyledText){}[0]
 }
 
+abstract interface ee.schimke.composeai.rcplayer.runtime/RcExtensionHandler { // ee.schimke.composeai.rcplayer.runtime/RcExtensionHandler|null[0]
+    abstract fun evaluate(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.runtime/RcExtensionValues) // ee.schimke.composeai.rcplayer.runtime/RcExtensionHandler.evaluate|evaluate(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.runtime.RcExtensionValues){}[0]
+    abstract fun perform(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.runtime/RcExtensionValues) // ee.schimke.composeai.rcplayer.runtime/RcExtensionHandler.perform|perform(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.runtime.RcExtensionValues){}[0]
+}
+
+abstract interface ee.schimke.composeai.rcplayer.runtime/RcExtensionValues { // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues|null[0]
+    abstract val state // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues.state|{}state[0]
+        abstract fun <get-state>(): ee.schimke.composeai.rcplayer.runtime/RcPlayerState // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues.state.<get-state>|<get-state>(){}[0]
+
+    abstract fun setColor(kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues.setColor|setColor(kotlin.Int;kotlin.Int){}[0]
+    abstract fun setFloat(kotlin/Int, kotlin/Float) // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues.setFloat|setFloat(kotlin.Int;kotlin.Float){}[0]
+    abstract fun setInteger(kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues.setInteger|setInteger(kotlin.Int;kotlin.Int){}[0]
+    abstract fun setText(kotlin/Int, kotlin/String) // ee.schimke.composeai.rcplayer.runtime/RcExtensionValues.setText|setText(kotlin.Int;kotlin.String){}[0]
+}
+
 abstract interface ee.schimke.composeai.rcplayer.runtime/RcTimeSource { // ee.schimke.composeai.rcplayer.runtime/RcTimeSource|null[0]
     abstract fun currentTimeMillis(): kotlin/Long // ee.schimke.composeai.rcplayer.runtime/RcTimeSource.currentTimeMillis|currentTimeMillis(){}[0]
     abstract fun snapshot(kotlin/Long): ee.schimke.composeai.rcplayer.runtime/RcTimeSnapshot // ee.schimke.composeai.rcplayer.runtime/RcTimeSource.snapshot|snapshot(kotlin.Long){}[0]
@@ -1253,6 +1268,9 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
         final fun <get-clockReadCount>(): kotlin/Long // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.clockReadCount.<get-clockReadCount>|<get-clockReadCount>(){}[0]
     final var document // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.document|{}document[0]
         final fun <get-document>(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.document.<get-document>|<get-document>(){}[0]
+    final var extensionHandler // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.extensionHandler|{}extensionHandler[0]
+        final fun <get-extensionHandler>(): ee.schimke.composeai.rcplayer.runtime/RcExtensionHandler? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.extensionHandler.<get-extensionHandler>|<get-extensionHandler>(){}[0]
+        final fun <set-extensionHandler>(ee.schimke.composeai.rcplayer.runtime/RcExtensionHandler?) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.extensionHandler.<set-extensionHandler>|<set-extensionHandler>(ee.schimke.composeai.rcplayer.runtime.RcExtensionHandler?){}[0]
     final var onBeforeActions // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onBeforeActions|{}onBeforeActions[0]
         final fun <get-onBeforeActions>(): kotlin/Function0<kotlin/Unit>? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onBeforeActions.<get-onBeforeActions>|<get-onBeforeActions>(){}[0]
         final fun <set-onBeforeActions>(kotlin/Function0<kotlin/Unit>?) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.onBeforeActions.<set-onBeforeActions>|<set-onBeforeActions>(kotlin.Function0<kotlin.Unit>?){}[0]
@@ -1298,6 +1316,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun emitDebugMessage(ee.schimke.composeai.rcplayer.protocol/RcDebugMessage) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.emitDebugMessage|emitDebugMessage(ee.schimke.composeai.rcplayer.protocol.RcDebugMessage){}[0]
     final fun endPaint() // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.endPaint|endPaint(){}[0]
     final fun evaluateConditional(ee.schimke.composeai.rcplayer.protocol/RcConditionalOperations): kotlin/Boolean // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.evaluateConditional|evaluateConditional(ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations){}[0]
+    final fun evaluateExtension(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.evaluateExtension|evaluateExtension(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation){}[0]
     final fun evaluateImpulse(ee.schimke.composeai.rcplayer.protocol/RcImpulseStart): ee.schimke.composeai.rcplayer.runtime/RcImpulsePhase // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.evaluateImpulse|evaluateImpulse(ee.schimke.composeai.rcplayer.protocol.RcImpulseStart){}[0]
     final fun evaluateLayoutCompute(ee.schimke.composeai.rcplayer.runtime/RcLayoutComputeBlock, kotlin/FloatArray): kotlin/FloatArray // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.evaluateLayoutCompute|evaluateLayoutCompute(ee.schimke.composeai.rcplayer.runtime.RcLayoutComputeBlock;kotlin.FloatArray){}[0]
     final fun executeClick(ee.schimke.composeai.rcplayer.runtime/RcClickActionBlock) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.executeClick|executeClick(ee.schimke.composeai.rcplayer.runtime.RcClickActionBlock){}[0]

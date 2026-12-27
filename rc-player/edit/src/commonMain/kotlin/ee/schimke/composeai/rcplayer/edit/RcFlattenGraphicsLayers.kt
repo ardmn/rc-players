@@ -17,6 +17,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -80,7 +81,7 @@ private fun flattenRange(
   var i = from
   while (i < to) {
     val op = ops[i]
-    if (op.opcode in RcOpcodes.CONTAINER_STARTS) {
+    if (op.startsContainer) {
       val end = findContainerEnd(ops, i, to)
       if (end < 0) {
         out += op
@@ -169,7 +170,7 @@ private fun flattenContainerBody(
       i++
       continue
     }
-    if (op.opcode in RcOpcodes.CONTAINER_STARTS) {
+    if (op.startsContainer) {
       val end = findContainerEnd(ops, i, to)
       if (end >= 0) {
         flattenRange(ops, i, end + 1, childParentHeight, alphaScale, colors, out)
@@ -236,7 +237,7 @@ private fun findContainerEnd(ops: List<RcOperation>, start: Int, limit: Int): In
   var depth = 0
   for (i in start until limit) {
     val op = ops[i]
-    if (op.opcode in RcOpcodes.CONTAINER_STARTS) depth++
+    if (op.startsContainer) depth++
     else if (op.opcode == RcOpcodes.CONTAINER_END) {
       depth--
       if (depth == 0) return i
@@ -254,8 +255,7 @@ private fun findDirectGraphicsLayer(
   for (i in from until to) {
     val op = ops[i]
     if (depth == 0 && op is RcGraphicsLayerModifier) return op
-    if (op.opcode in RcOpcodes.CONTAINER_STARTS) depth++
-    else if (op.opcode == RcOpcodes.CONTAINER_END) depth--
+    if (op.startsContainer) depth++ else if (op.opcode == RcOpcodes.CONTAINER_END) depth--
   }
   return null
 }
@@ -270,8 +270,7 @@ private fun findDirectLiteralHeight(
   for (i in from until to) {
     val op = ops[i]
     if (depth == 0 && op is RcHeightModifier && isLiteralHeight(op)) found = op
-    if (op.opcode in RcOpcodes.CONTAINER_STARTS) depth++
-    else if (op.opcode == RcOpcodes.CONTAINER_END) depth--
+    if (op.startsContainer) depth++ else if (op.opcode == RcOpcodes.CONTAINER_END) depth--
   }
   return found
 }

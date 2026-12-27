@@ -19,6 +19,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcParticleCompare
 import ee.schimke.composeai.rcplayer.protocol.RcParticleLoop
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 import ee.schimke.composeai.rcplayer.runtime.RcFloatExpressionEvaluator
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import ee.schimke.composeai.rcplayer.threed.engine.Rc3DMeshData
@@ -586,7 +587,7 @@ internal class RcCompositeFrame(val frame: RcArgbFrame) {
  * operations that expand into copies of other bodies.
  */
 private fun RcOperation.repeatsOrSkips(): Boolean =
-  opcode in RcOpcodes.CONTAINER_STARTS ||
+  startsContainer ||
     (this is RcMacroDefine && body.isEmpty()) ||
     this is RcParticleLoop ||
     this is RcParticleCompare ||

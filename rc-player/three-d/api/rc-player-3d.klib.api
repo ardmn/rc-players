@@ -25,6 +25,8 @@ abstract fun interface ee.schimke.composeai.rcplayer.threed/Rc3DSceneListener { 
 }
 
 sealed interface ee.schimke.composeai.rcplayer.threed/Rc3DOperation : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rcplayer.threed/Rc3DOperation|null[0]
+    open val codec // ee.schimke.composeai.rcplayer.threed/Rc3DOperation.codec|{}codec[0]
+        open fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcplayer.threed/Rc3DOperation> // ee.schimke.composeai.rcplayer.threed/Rc3DOperation.codec.<get-codec>|<get-codec>(){}[0]
     open val extensionId // ee.schimke.composeai.rcplayer.threed/Rc3DOperation.extensionId|{}extensionId[0]
         open fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rcplayer.threed/Rc3DOperation.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
 }

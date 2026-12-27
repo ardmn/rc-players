@@ -5,6 +5,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcBitmapTextMeasure
 import ee.schimke.composeai.rcplayer.protocol.RcCanvasLayout
 import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
 import ee.schimke.composeai.rcplayer.protocol.RcConditionalOperations
+import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapFontTextRun
 import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapFontTextRunOnPath
@@ -30,6 +31,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcReferencedOperations
 import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
 import ee.schimke.composeai.rcplayer.protocol.RcRunAction
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcTheme
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireException
@@ -214,6 +216,25 @@ val RcDocumentLinkerTest by testSuite {
         assertIs<RcIdOperation>(assertIs<RcLinkedNode.Operation>(it).operation).id
       },
     )
+  }
+
+  test("each copy of a repeated text is a component of its own") {
+    val operations =
+      listOf(
+        RcIdList(1, listOf(10, 11)),
+        RcMacroForEach(1, 100),
+        RcCoreText(100, listOf(RcTextStyleProperty.IntValue(1, -1000002))),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+        RcNoArg(RcOpcodes.CONTAINER_END),
+      )
+
+    val texts =
+      RcDocumentLinker.link(RcDocument(header, operations)).operations.drop(1).map {
+        assertIs<RcCoreText>(assertIs<RcLinkedNode.Container>(it).operation)
+      }
+
+    assertEquals(listOf(10, 11), texts.map { it.textId })
+    assertEquals(2, texts.map { it.componentId }.distinct().size)
   }
 
   test("rejects recursive macros and argument mismatches") {

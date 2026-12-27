@@ -10,11 +10,15 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
+import ee.schimke.composeai.rcplayer.runtime.RcExtensionHandler
+import ee.schimke.composeai.rcplayer.runtime.RcExtensionValues
+import ee.schimke.composeai.rcplayer.runtime.RcLinkedDocument
+import ee.schimke.composeai.rcplayer.runtime.RcLinkedNode
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 
 /**
- * A player extension: operations the player does not ship, decoded by [wire] and drawn by a
- * [RcExtensionSession] the extension creates for each document.
+ * A player extension: operations the player does not ship, decoded by [wire], and drawn, evaluated
+ * and run as actions by a [RcExtensionSession] the extension creates for each document.
  *
  * Extensions are opt-in. A host installs them with [LocalRcPlayerExtensions]; with none installed
  * the player refuses an unknown opcode exactly as it always has, which is also what AndroidX's own
@@ -38,7 +42,24 @@ public interface RcExtensionSession {
    * holds it is drawn. Values read through [RcExtensionDrawScope.state] are tracked as the player's
    * own reads are, so a document whose 3D camera follows the clock is redrawn with it.
    */
-  public fun draw(operation: RcExtensionOperation, scope: RcExtensionDrawScope)
+  public fun draw(operation: RcExtensionOperation, scope: RcExtensionDrawScope) {}
+
+  /**
+   * Works out the values [operation] declares ([RcExtensionOperation.declaredIds]) and hands them
+   * to [values], for what follows it in the document to read. Called for each of the extension's
+   * operations wherever the player evaluates the stream that holds it: before layout, and again
+   * before [draw]. That may be several times a frame, so the values have to follow from what is
+   * read alone: of the operation, and through [RcExtensionValues.state], which is tracked as the
+   * player's own reads are.
+   */
+  public fun evaluate(operation: RcExtensionOperation, values: RcExtensionValues) {}
+
+  /**
+   * Runs [operation] as an action: it is in a click's (or another gesture's) actions, and the user
+   * made it. What is set through [values] stays, as a value an action of the document's own changes
+   * does.
+   */
+  public fun perform(operation: RcExtensionOperation, values: RcExtensionValues) {}
 
   /**
    * Called when a complete drawing of one stream has finished, if this session drew in it.
@@ -120,7 +141,7 @@ public val LocalRcPlayerExtensions: ProvidableCompositionLocal<RcPlayerExtension
 /** The sessions of one played document, created only for extensions it actually uses. */
 @OptIn(ExperimentalRcWireExtension::class)
 internal class RcExtensionSessions
-private constructor(private val sessions: Map<String, RcExtensionSession>) {
+private constructor(private val sessions: Map<String, RcExtensionSession>) : RcExtensionHandler {
   /** Sessions that drew since the last [endPass]; a pass that drew nothing reports nothing. */
   private val drewThisPass = LinkedHashSet<RcExtensionSession>()
 
@@ -128,6 +149,14 @@ private constructor(private val sessions: Map<String, RcExtensionSession>) {
     val session = sessions[operation.extensionId] ?: return
     drewThisPass += session
     session.draw(operation, scope)
+  }
+
+  override fun evaluate(operation: RcExtensionOperation, values: RcExtensionValues) {
+    sessions[operation.extensionId]?.evaluate(operation, values)
+  }
+
+  override fun perform(operation: RcExtensionOperation, values: RcExtensionValues) {
+    sessions[operation.extensionId]?.perform(operation, values)
   }
 
   fun endPass(componentId: Int) {
@@ -145,13 +174,23 @@ private constructor(private val sessions: Map<String, RcExtensionSession>) {
     fun create(
       extensions: RcPlayerExtensions,
       document: RcDocument,
+      linked: RcLinkedDocument,
       state: RcPlayerState,
     ): RcExtensionSessions? {
       if (extensions.extensions.isEmpty()) return null
-      val used =
-        document.operations.mapNotNullTo(LinkedHashSet()) {
-          (it as? RcExtensionOperation)?.extensionId
+      val used = LinkedHashSet<String>()
+      document.operations.forEach { if (it is RcExtensionOperation) used += it.extensionId }
+      // Those only a macro's body holds are first seen where it is called.
+      fun visit(nodes: List<RcLinkedNode>) {
+        for (node in nodes) {
+          when (node) {
+            is RcLinkedNode.Operation ->
+              (node.operation as? RcExtensionOperation)?.let { used += it.extensionId }
+            is RcLinkedNode.Container -> visit(node.children)
+          }
         }
+      }
+      visit(linked.operations)
       if (used.isEmpty()) return null
       return RcExtensionSessions(
         used

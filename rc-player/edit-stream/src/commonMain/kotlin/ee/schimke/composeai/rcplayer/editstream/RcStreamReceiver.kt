@@ -9,6 +9,8 @@ import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Hello
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Resync
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Start
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Upstream
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 
 /**
@@ -21,17 +23,41 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
  *
  * Not thread-safe: one receiver per stream, driven by one consumer.
  */
-public class RcStreamReceiver(
+public class RcStreamReceiver
+private constructor(
   /** What this player can apply: [RcStreamMessage.FEATURE_REMAP], or 0. */
-  public val features: Int = RcStreamMessage.FEATURE_REMAP,
-  private val limits: RcWireLimits = RcWireLimits(),
+  public val features: Int,
+  private val limits: RcWireLimits,
   /**
    * Whether each version is decoded before it is taken, so one that does not decode is answered
    * with a resync rather than failing where the player shows it. A receiver whose player decodes
    * elsewhere (a page's TypeScript player) passes false and keeps only the bytes.
    */
-  private val decode: Boolean = true,
+  private val decode: Boolean,
+  private val extensions: RcWireExtensions,
 ) {
+  public constructor(
+    features: Int = RcStreamMessage.FEATURE_REMAP,
+    limits: RcWireLimits = RcWireLimits(),
+    decode: Boolean = true,
+  ) : this(features, limits, decode, RcWireExtensions.None)
+
+  /** For binaries that call the constructor with no arguments, as it was published. */
+  @Deprecated("Use the constructor with defaults", level = DeprecationLevel.HIDDEN)
+  public constructor() : this(RcStreamMessage.FEATURE_REMAP)
+
+  /**
+   * A receiver of documents that may use the operations of [extensions]. The creator's end needs
+   * the same ones; see [RcWireIndex.of].
+   */
+  @ExperimentalRcWireExtension
+  public constructor(
+    extensions: RcWireExtensions,
+    features: Int = RcStreamMessage.FEATURE_REMAP,
+    limits: RcWireLimits = RcWireLimits(),
+    decode: Boolean = true,
+  ) : this(features, limits, decode, extensions)
+
   /** What one message did. */
   public class Update
   internal constructor(
@@ -104,7 +130,7 @@ public class RcStreamReceiver(
   public fun hold(stream: Long, document: ByteArray) {
     current =
       try {
-        RcWireIndex.of(document, limits)
+        RcWireIndex.of(document, extensions, limits)
       } catch (e: IllegalArgumentException) {
         throw e
       } catch (e: RuntimeException) {
@@ -158,7 +184,7 @@ public class RcStreamReceiver(
     if (message.seq <= lastSeq || endReason != null) return Update(null, 0, emptyList())
     val next =
       try {
-        RcWireIndex.of(message.bytes, limits).also { if (decode) it.document() }
+        RcWireIndex.of(message.bytes, extensions, limits).also { if (decode) it.document() }
       } catch (e: RuntimeException) {
         return Update(null, 0, resync(RcStreamMessage.RESYNC_DOCUMENT_REJECTED))
       }

@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcplayer.editstream
 
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 
@@ -36,6 +37,10 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   /** What the document was scanned under: every operation a changeset writes is held to it too. */
   private val limits: RcWireLimits
     get() = origin?.limits ?: RcWireLimits()
+
+  /** The vendors' operations the document was scanned with; a changeset may write more of them. */
+  private val extensions: RcWireExtensions
+    get() = origin?.extensions ?: RcWireExtensions.None
 
   /** [bytes] as [apply] wrote them to check the changeset, until the table next changes. */
   private var written: ByteArray? = null
@@ -218,7 +223,7 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   public fun index(): RcWireIndex {
     val from = origin
     val bytes = written ?: bytes()
-    val builder = RcWireIndex.Builder(bytes, operationCount, limits)
+    val builder = RcWireIndex.Builder(bytes, operationCount, limits, extensions)
     var at = 0
     var i = 0
     while (i < operationCount) {
@@ -297,7 +302,7 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
   /** [from, to) of [source], whole operations, appended to the arena as slots with their sizes. */
   private fun scan(source: ByteArray, from: Int, to: Int, head: Boolean = false): List<Slot> {
     val fragment = source.copyOfRange(from, to)
-    val index = RcWireIndex.of(fragment, limits)
+    val index = RcWireIndex.of(fragment, extensions, limits)
     val tree = RcGroupTree(index, head)
     val base = append(fragment)
     return List(index.operationCount) {
@@ -425,7 +430,7 @@ public class RcSlotTable private constructor(arena: ByteArray, capacity: Int) {
  */
 internal fun RcWireIndex.remapped(remap: RcIdRemap): RcWireIndex {
   val out = bytes.copyOf()
-  val builder = RcWireIndex.Builder(out, operationCount, limits)
+  val builder = RcWireIndex.Builder(out, operationCount, limits, extensions)
   builder.copyRun(this, 0, operationCount, 0)
   for (k in 0 until operationCount) {
     var changed = false

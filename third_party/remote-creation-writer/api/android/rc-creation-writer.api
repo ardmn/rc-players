@@ -625,6 +625,7 @@ public final class ee/schimke/composeai/rccreation/common/Profile {
 	public final fun getProfileFactory ()Lee/schimke/composeai/rccreation/common/RemoteComposeWriterFactory;
 	public final fun getSupportedOperations ()Ljava/util/Set;
 	public fun toString ()Ljava/lang/String;
+	public final fun withVendorExtensions ()Lee/schimke/composeai/rccreation/common/Profile;
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/common/Profile$SupportedOperationsProvider {
@@ -789,6 +790,20 @@ public final class ee/schimke/composeai/rccreation/common/RcRenderJournal$Record
 }
 
 public abstract interface class ee/schimke/composeai/rccreation/common/RemoteActionData {
+}
+
+public final class ee/schimke/composeai/rccreation/common/RemoteActionData$Extension : ee/schimke/composeai/rccreation/common/RemoteActionData {
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun copy (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)Lee/schimke/composeai/rccreation/common/RemoteActionData$Extension;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/common/RemoteActionData$Extension;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/common/RemoteActionData$Extension;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOperation ()Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
+	public final fun getReads ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class ee/schimke/composeai/rccreation/common/RemoteActionData$FloatChange : ee/schimke/composeai/rccreation/common/RemoteActionData {
@@ -1108,6 +1123,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun endColumn ()V
 	public fun endConditionalOperations ()V
 	public fun endCustom ()V
+	public fun endExtension ()V
 	public fun endFitBox ()V
 	public fun endFloatFunction ()V
 	public fun endFlow ()V
@@ -1120,6 +1136,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun endRow ()V
 	public fun endStateLayout ()V
 	public fun endTextComponent ()V
+	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
 	public fun floatExpression ([F)F
 	public fun floatExpression ([F[F)F
 	public final fun getAtPartBoundary ()Z
@@ -1172,6 +1189,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun startCollapsibleRow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public fun startColumn (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public fun startCustom (Lee/schimke/composeai/rccreation/common/RemoteModifierData;ILjava/util/List;)V
+	public fun startExtension (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
 	public fun startFitBox (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public fun startFlow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;IIII)V
 	public fun startLoop (IFFF)V
@@ -1798,6 +1816,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun endColumn ()V
 	public abstract fun endConditionalOperations ()V
 	public abstract fun endCustom ()V
+	public fun endExtension ()V
 	public abstract fun endFitBox ()V
 	public abstract fun endFloatFunction ()V
 	public abstract fun endFlow ()V
@@ -1810,6 +1829,8 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun endRow ()V
 	public abstract fun endStateLayout ()V
 	public abstract fun endTextComponent ()V
+	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public static synthetic fun extensionOperation$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public abstract fun floatExpression ([F)F
 	public abstract fun floatExpression ([F[F)F
 	public fun getBuffer ()Lee/schimke/composeai/rccreation/common/RemoteWriter;
@@ -1856,6 +1877,8 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun startCollapsibleRow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public abstract fun startColumn (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public abstract fun startCustom (Lee/schimke/composeai/rccreation/common/RemoteModifierData;ILjava/util/List;)V
+	public fun startExtension (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public static synthetic fun startExtension$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public abstract fun startFitBox (Lee/schimke/composeai/rccreation/common/RemoteModifierData;II)V
 	public abstract fun startFlow (Lee/schimke/composeai/rccreation/common/RemoteModifierData;IIII)V
 	public abstract fun startLoop (IFFF)V
@@ -1900,7 +1923,10 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun drawComponentToBitmap (Lee/schimke/composeai/rccreation/common/RemoteWriter;II)V
 	public static synthetic fun drawMesh2D$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;IIIILjava/lang/Object;)V
 	public static fun drawTextRun (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/lang/String;IIIIFFZ)V
+	public static fun endExtension (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public static fun endGlobal (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
+	public static fun extensionOperation (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public static synthetic fun extensionOperation$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public static fun getBuffer (Lee/schimke/composeai/rccreation/common/RemoteWriter;)Lee/schimke/composeai/rccreation/common/RemoteWriter;
 	public static fun impulse (Lee/schimke/composeai/rccreation/common/RemoteWriter;FFLkotlin/jvm/functions/Function0;)V
 	public static fun impulseProcess (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lkotlin/jvm/functions/Function0;)V
@@ -1915,6 +1941,8 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun setColorName (Lee/schimke/composeai/rccreation/common/RemoteWriter;ILjava/lang/String;)V
 	public static fun setFloatName (Lee/schimke/composeai/rccreation/common/RemoteWriter;ILjava/lang/String;)V
 	public static fun setStringName (Lee/schimke/composeai/rccreation/common/RemoteWriter;ILjava/lang/String;)V
+	public static fun startExtension (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public static synthetic fun startExtension$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public static fun textCreateId (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/lang/String;)I
 }
 

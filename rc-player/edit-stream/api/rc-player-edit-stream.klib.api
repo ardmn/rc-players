@@ -298,9 +298,12 @@ final class ee.schimke.composeai.rcplayer.editstream/RcSlotTable { // ee.schimke
 
 final class ee.schimke.composeai.rcplayer.editstream/RcStreamOptions { // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions|null[0]
     constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...) // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireExtensions = ...) // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
 
     final val changesetCacheSize // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.changesetCacheSize|{}changesetCacheSize[0]
         final fun <get-changesetCacheSize>(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.changesetCacheSize.<get-changesetCacheSize>|<get-changesetCacheSize>(){}[0]
+    final val extensions // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.extensions|{}extensions[0]
+        final fun <get-extensions>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.extensions.<get-extensions>|<get-extensions>(){}[0]
     final val historyBytes // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.historyBytes|{}historyBytes[0]
         final fun <get-historyBytes>(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.historyBytes.<get-historyBytes>|<get-historyBytes>(){}[0]
     final val keyframeEvery // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.keyframeEvery|{}keyframeEvery[0]
@@ -315,13 +318,17 @@ final class ee.schimke.composeai.rcplayer.editstream/RcStreamOptions { // ee.sch
     final fun component3(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.component3|component3(){}[0]
     final fun component4(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.component4|component4(){}[0]
     final fun component5(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.component5|component5(){}[0]
+    final fun component6(): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.component6|component6(){}[0]
     final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rcplayer.editstream/RcStreamOptions // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireExtensions = ...): ee.schimke.composeai.rcplayer.editstream/RcStreamOptions // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.editstream/RcStreamOptions.toString|toString(){}[0]
 }
 
 final class ee.schimke.composeai.rcplayer.editstream/RcStreamReceiver { // ee.schimke.composeai.rcplayer.editstream/RcStreamReceiver|null[0]
+    constructor <init>() // ee.schimke.composeai.rcplayer.editstream/RcStreamReceiver.<init>|<init>(){}[0]
+    constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ..., kotlin/Boolean = ...) // ee.schimke.composeai.rcplayer.editstream/RcStreamReceiver.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;kotlin.Boolean){}[0]
     constructor <init>(kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ..., kotlin/Boolean = ...) // ee.schimke.composeai.rcplayer.editstream/RcStreamReceiver.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcWireLimits;kotlin.Boolean){}[0]
 
     final val features // ee.schimke.composeai.rcplayer.editstream/RcStreamReceiver.features|{}features[0]
@@ -484,6 +491,7 @@ final class ee.schimke.composeai.rcplayer.editstream/RcStreamRecording { // ee.s
     }
 
     final object Companion { // ee.schimke.composeai.rcplayer.editstream/RcStreamRecording.Companion|null[0]
+        final fun read(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...): ee.schimke.composeai.rcplayer.editstream/RcStreamRecording // ee.schimke.composeai.rcplayer.editstream/RcStreamRecording.Companion.read|read(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
         final fun read(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...): ee.schimke.composeai.rcplayer.editstream/RcStreamRecording // ee.schimke.composeai.rcplayer.editstream/RcStreamRecording.Companion.read|read(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
     }
 }
@@ -545,6 +553,8 @@ final class ee.schimke.composeai.rcplayer.editstream/RcWireIndex { // ee.schimke
         final fun <get-contentHash>(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.contentHash.<get-contentHash>|<get-contentHash>(){}[0]
     final val contentHash64 // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.contentHash64|{}contentHash64[0]
         final fun <get-contentHash64>(): kotlin/Long // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.contentHash64.<get-contentHash64>|<get-contentHash64>(){}[0]
+    final val extensions // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.extensions|{}extensions[0]
+        final fun <get-extensions>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.extensions.<get-extensions>|<get-extensions>(){}[0]
     final val operationCount // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.operationCount|{}operationCount[0]
         final fun <get-operationCount>(): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.operationCount.<get-operationCount>|<get-operationCount>(){}[0]
 
@@ -563,6 +573,7 @@ final class ee.schimke.composeai.rcplayer.editstream/RcWireIndex { // ee.schimke
     final object Companion { // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.Companion|null[0]
         final fun contentHash(kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.Companion.contentHash|contentHash(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
         final fun hash64(kotlin/ByteArray, kotlin/Int, kotlin/Int): kotlin/Long // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.Companion.hash64|hash64(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+        final fun of(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...): ee.schimke.composeai.rcplayer.editstream/RcWireIndex // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.Companion.of|of(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
         final fun of(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...): ee.schimke.composeai.rcplayer.editstream/RcWireIndex // ee.schimke.composeai.rcplayer.editstream/RcWireIndex.Companion.of|of(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
     }
 }
@@ -880,6 +891,7 @@ final object ee.schimke.composeai.rcplayer.editstream/RcChangeset { // ee.schimk
     final fun derive(kotlin/ByteArray, kotlin/ByteArray): kotlin/ByteArray // ee.schimke.composeai.rcplayer.editstream/RcChangeset.derive|derive(kotlin.ByteArray;kotlin.ByteArray){}[0]
     final fun deriveChecked(ee.schimke.composeai.rcplayer.editstream/RcWireIndex, ee.schimke.composeai.rcplayer.editstream/RcWireIndex, kotlin/Boolean = ..., ee.schimke.composeai.rcplayer.editstream/RcCapturedChanges? = ...): kotlin/ByteArray // ee.schimke.composeai.rcplayer.editstream/RcChangeset.deriveChecked|deriveChecked(ee.schimke.composeai.rcplayer.editstream.RcWireIndex;ee.schimke.composeai.rcplayer.editstream.RcWireIndex;kotlin.Boolean;ee.schimke.composeai.rcplayer.editstream.RcCapturedChanges?){}[0]
     final fun describe(kotlin/ByteArray): kotlin/String // ee.schimke.composeai.rcplayer.editstream/RcChangeset.describe|describe(kotlin.ByteArray){}[0]
+    final fun describe(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): kotlin/String // ee.schimke.composeai.rcplayer.editstream/RcChangeset.describe|describe(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
     final fun isChangeset(kotlin/ByteArray): kotlin/Boolean // ee.schimke.composeai.rcplayer.editstream/RcChangeset.isChangeset|isChangeset(kotlin.ByteArray){}[0]
     final fun remapOf(kotlin/ByteArray): ee.schimke.composeai.rcplayer.editstream/RcIdRemap // ee.schimke.composeai.rcplayer.editstream/RcChangeset.remapOf|remapOf(kotlin.ByteArray){}[0]
     final fun summarize(kotlin/ByteArray): ee.schimke.composeai.rcplayer.editstream/RcChangesetSummary // ee.schimke.composeai.rcplayer.editstream/RcChangeset.summarize|summarize(kotlin.ByteArray){}[0]

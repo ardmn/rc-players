@@ -191,8 +191,7 @@ public object RcDocumentCodec {
    * this is exactly [decode]. With a vendor's operations registered, the profile a `Skip` tests has
    * [RcExtendedOpcode.PROFILE_OEM].
    *
-   * Extensions apply to the top-level operation stream. Bodies the runtime decodes later (macro and
-   * referenced-operation blobs) see only the built-in table.
+   * A macro's body, which the runtime decodes when the macro is called, is decoded with them too.
    */
   @ExperimentalRcWireExtension
   public fun decode(
@@ -226,6 +225,7 @@ public object RcDocumentCodec {
   ) {
     val codec =
       codecs[operation.opcode]
+        ?: (operation as? RcExtensionOperation)?.codec
         ?: extensions.codec(operation.opcode)
         ?: error("No codec for opcode ${operation.opcode}")
     if (RcExtendedOpcode.isExtended(operation.opcode)) {
@@ -279,20 +279,7 @@ public object RcDocumentCodec {
         val opcodeOffset = input.offset
         val opcode = extensions.readOpcode(input.readU8("opcode"), input)
         operationBudget.consume(opcodeOffset, opcode, "Document")
-        val codec =
-          codecs[opcode]
-            ?: extensions.codec(opcode)
-            ?: throw RcWireException(
-              opcodeOffset,
-              opcode,
-              fieldName = "opcode",
-              message =
-                if (RcExtendedOpcode.isExtended(opcode)) {
-                  "Unsupported operation of vendor ${RcExtendedOpcode.vendorId(opcode)}"
-                } else {
-                  "Unsupported operation"
-                },
-            )
+        val codec = codec(opcode, extensions, opcodeOffset)
         val operation = input.inOperation(opcode, codec.spec.name) { decodeUnchecked(codec, this) }
         if (operation !is RcSkip) operations += operation
       }
@@ -326,6 +313,17 @@ public object RcDocumentCodec {
     start: Int = 0,
     end: Int = bytes.size,
     limits: RcWireLimits = RcWireLimits(),
+  ): Unit = scan(bytes, sink, RcWireExtensions.None, start, end, limits)
+
+  /** As [scan], also reading the operations of [extensions], as [decode] with them does. */
+  @ExperimentalRcWireExtension
+  public fun scan(
+    bytes: ByteArray,
+    sink: RcWireScanSink,
+    extensions: RcWireExtensions,
+    start: Int = 0,
+    end: Int = bytes.size,
+    limits: RcWireLimits = RcWireLimits(),
   ) {
     require(start in 0..end && end <= bytes.size) { "Invalid scan range $start..$end" }
     if (bytes.size > limits.maxDocumentBytes) {
@@ -337,7 +335,8 @@ public object RcDocumentCodec {
         limits,
         idRemapper = null,
         libraryApiLevel = 8,
-        profile = RcWireProfiles.ANDROIDX_EXPERIMENTAL,
+        profile = RcWireProfiles.ANDROIDX_EXPERIMENTAL or extensions.profiles,
+        extensions = extensions,
         startOffset = start,
         endOffset = end,
       )
@@ -345,20 +344,32 @@ public object RcDocumentCodec {
     val operationBudget = RcOperationBudget(limits.maxOperations)
     while (input.remaining > 0) {
       val opcodeOffset = input.offset
-      val opcode = input.readU8("opcode")
+      val opcode = extensions.readOpcode(input.readU8("opcode"), input)
       operationBudget.consume(opcodeOffset, opcode, "Document")
-      val codec =
-        codecs[opcode]
-          ?: throw RcWireException(
-            opcodeOffset,
-            opcode,
-            fieldName = "opcode",
-            message = "Unsupported operation",
-          )
+      val codec = codec(opcode, extensions, opcodeOffset)
       val operation = input.inOperation(opcode, codec.spec.name) { decodeUnchecked(codec, this) }
       sink.operation(opcodeOffset, input.offset, operation)
     }
   }
+
+  private fun codec(
+    opcode: Int,
+    extensions: RcWireExtensions,
+    offset: Int,
+  ): RcOperationCodec<out RcOperation> =
+    codecs[opcode]
+      ?: extensions.codec(opcode)
+      ?: throw RcWireException(
+        offset,
+        opcode,
+        fieldName = "opcode",
+        message =
+          if (RcExtendedOpcode.isExtended(opcode)) {
+            "Unsupported operation of vendor ${RcExtendedOpcode.vendorId(opcode)}"
+          } else {
+            "Unsupported operation"
+          },
+      )
 
   /** Decodes an unframed operation body used by macro definitions. */
   public fun decodeOperations(
@@ -375,13 +386,25 @@ public object RcDocumentCodec {
     idRemapper: RcIdRemapper? = null,
     operationBudget: RcOperationBudget,
   ): List<RcOperation> =
+    decodeOperations(bytes, RcWireExtensions.None, limits, idRemapper, operationBudget)
+
+  /** As [decodeOperations], also reading the operations of [extensions]. */
+  @ExperimentalRcWireExtension
+  public fun decodeOperations(
+    bytes: ByteArray,
+    extensions: RcWireExtensions,
+    limits: RcWireLimits = RcWireLimits(),
+    idRemapper: RcIdRemapper? = null,
+    operationBudget: RcOperationBudget = RcOperationBudget(limits.maxOperations),
+  ): List<RcOperation> =
     decodeOperationsForReader(
       bytes,
       limits,
       idRemapper,
       libraryApiLevel = 8,
-      profile = RcWireProfiles.ANDROIDX_EXPERIMENTAL,
+      profile = RcWireProfiles.ANDROIDX_EXPERIMENTAL or extensions.profiles,
       operationBudget = operationBudget,
+      extensions = extensions,
     )
 
   internal fun decodeOperationsForReader(
@@ -391,24 +414,18 @@ public object RcDocumentCodec {
     libraryApiLevel: Int,
     profile: Int,
     operationBudget: RcOperationBudget = RcOperationBudget(limits.maxOperations),
+    extensions: RcWireExtensions = RcWireExtensions.None,
   ): List<RcOperation> {
     if (bytes.size > limits.maxBlobBytes) {
       throw RcWireException(0, message = "Operation body exceeds ${limits.maxBlobBytes} bytes")
     }
-    val input = RcWireReader(bytes, limits, idRemapper, libraryApiLevel, profile)
+    val input = RcWireReader(bytes, limits, idRemapper, libraryApiLevel, profile, extensions)
     return buildList {
       while (input.remaining > 0) {
         val opcodeOffset = input.offset
-        val opcode = input.readU8("opcode")
+        val opcode = extensions.readOpcode(input.readU8("opcode"), input)
         operationBudget.consume(opcodeOffset, opcode, "Operation body")
-        val codec =
-          codecs[opcode]
-            ?: throw RcWireException(
-              opcodeOffset,
-              opcode,
-              "opcode",
-              message = "Unsupported operation",
-            )
+        val codec = codec(opcode, extensions, opcodeOffset)
         val operation = input.inOperation(opcode, codec.spec.name) { decodeUnchecked(codec, this) }
         if (operation !is RcSkip) add(operation)
       }
@@ -423,11 +440,8 @@ public object RcDocumentCodec {
       output.toByteArray()
     }
 
-  public fun encodeOperation(output: RcWireWriter, operation: RcOperation) {
-    val codec = codecs[operation.opcode] ?: error("No codec for opcode ${operation.opcode}")
-    output.writeU8(operation.opcode)
-    encodeUnchecked(codec, output, operation)
-  }
+  public fun encodeOperation(output: RcWireWriter, operation: RcOperation): Unit =
+    encodeOperation(output, operation, RcWireExtensions.None)
 
   @Suppress("UNCHECKED_CAST")
   private fun decodeUnchecked(
@@ -901,11 +915,17 @@ private val textStyleFloatProperties: Set<Int> = setOf(5, 7, 12, 13, 14, 25, 26)
 private val textStyleBooleanProperties: Set<Int> = setOf(18, 19, 22)
 
 /**
- * The text style properties AndroidX's `TextStyle` and `CoreText` read through the remap context:
- * component id, animation id, colour id, font family and parent style. A remapping reader — macro
+ * The id a `CoreText` (its component) or a `TextStyle` (the style) declares. Each copy of a
+ * repeated body needs one of its own, as every other component's: a player refuses two with one id.
+ */
+private const val TEXT_STYLE_DECLARED_ID = 1
+
+/**
+ * The other text style properties AndroidX's `TextStyle` and `CoreText` read through the remap
+ * context: animation id, colour id, font family and parent style. A remapping reader — macro
  * expansion, a merge — must move them with the ids they name.
  */
-private val textStyleIdProperties: Set<Int> = setOf(1, 2, 4, 8, 24)
+private val textStyleIdProperties: Set<Int> = setOf(2, 4, 8, 24)
 
 private fun RcWireReader.readTextStyleProperties(field: String): List<RcTextStyleProperty> {
   val count = readU16("$field.count")
@@ -913,6 +933,8 @@ private fun RcWireReader.readTextStyleProperties(field: String): List<RcTextStyl
   return List(count) { index ->
     val propertyField = "$field[$index]"
     when (val id = readU8("$propertyField.id")) {
+      TEXT_STYLE_DECLARED_ID ->
+        RcTextStyleProperty.IntValue(id, readDeclaredId("$propertyField.value"))
       in textStyleIdProperties ->
         RcTextStyleProperty.IntValue(
           id,
