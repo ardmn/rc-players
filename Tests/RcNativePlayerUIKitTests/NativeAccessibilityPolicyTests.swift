@@ -540,6 +540,23 @@ private func descriptor(
     #expect(group.semanticBehavior?.descriptor.isEnabled == isEnabled)
   }
 
+  /// As in Compose, which merges nothing from below a node that clears (`SemanticsNode.mergeConfig`).
+  @Test func aGroupTakesNothingThatItsChildCleared() {
+    let cleared = TestSemanticNode(
+      semanticComponentID: Self.firstChildOfNestedID,
+      semanticDescriptor: descriptor(.checkbox, state: "Cleared state", enabled: false))
+    let clearing = TestSemanticNode(
+      semanticComponentID: Self.nestedID,
+      semanticDescriptor: descriptor(nil, mode: .clearAndSet, label: "Card"),
+      semanticChildren: [cleared])
+    let group = Self.group([clearing, Self.laterSibling])
+
+    let announced = group.semanticBehavior?.descriptor
+    #expect(announced?.elementKind == .dropdownList)
+    #expect(announced?.stateDescription == "Sibling state")
+    #expect(announced?.isEnabled == true)
+  }
+
   @Test(arguments: [false, true], [nil, .unknown] as [NativeAccessibilityRole?])
   func aClickableChildWithoutARoleLeavesTheRoleToALaterCheckbox(
     isGroupClickable: Bool, roleOfClickable: NativeAccessibilityRole?
