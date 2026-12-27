@@ -130,7 +130,7 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
 struct NativeAccessibilityBehavior: Equatable, Sendable {
   let descriptor: NativeAccessibilityDescriptor
   /// The component an activation taps: the node itself, or for a merging node without an action of
-  /// its own, the first merged descendant that has one.
+  /// its own, the last merged descendant that takes a tap.
   let componentID: Int
   let clickActionTypes: [NativeSwiftGestureKind]
   /// Whether the node itself accepts the pointer action, rather than a merged descendant.
@@ -222,7 +222,7 @@ extension NativeAccessibilityNode {
       child.forEachEffectiveSemanticBehavior { descriptor, componentID, clickActionTypes in
         mergedDescriptor.mergeBehavior(of: descriptor)
         // The last one: a click in AndroidX asks the children from the topmost down.
-        if !clickActionTypes.isEmpty {
+        if clickActionTypes.contains(.tap) {
           descendantAction = (componentID, clickActionTypes)
         }
       }

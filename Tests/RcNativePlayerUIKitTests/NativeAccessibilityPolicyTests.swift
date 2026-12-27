@@ -155,6 +155,25 @@ private func descriptor(
     #expect(row.semanticBehavior?.componentID == 3)
   }
 
+  /// AndroidX `MultiClickModifier.onClick` answers a click only when its own type is the single click.
+  @Test(arguments: [NativeSwiftGestureKind.longPress, .doubleTap, .touchDown], [true, false])
+  func mergingNodePassesOverADescendantThatTakesNoTap(
+    otherGesture: NativeSwiftGestureKind, tapComesFirst: Bool
+  ) {
+    let tapped = TestSemanticNode(
+      semanticComponentID: 2, semanticDescriptor: descriptor(.button, clickable: true),
+      semanticClickActionTypes: [.tap])
+    let held = TestSemanticNode(
+      semanticComponentID: 3, semanticDescriptor: descriptor(.button),
+      semanticClickActionTypes: [otherGesture])
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(nil, mode: .merge),
+      semanticChildren: tapComesFirst ? [tapped, held] : [held, tapped])
+
+    #expect(row.semanticBehavior?.componentID == 2)
+    #expect(row.semanticBehavior?.activatesTap == true)
+  }
+
   @Test func clearAndSetHidesDescendantLabels() {
     let image = TestSemanticNode(
       semanticComponentID: 1,
