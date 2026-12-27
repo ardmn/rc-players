@@ -159,13 +159,14 @@
       #expect(try player.element(labelled: HiddenLabelTexts.back).accessibilityPerformPress())
       try await player.waitUntilHidden(HiddenLabelIDs.branchB)
 
-      try player.expectDisplayedButton(
-        go, HiddenLabelTexts.go, component: HiddenLabelIDs.go, action: HiddenLabelIDs.go)
+      #expect(
+        player.labels() == [HiddenLabelTexts.branchA, HiddenLabelTexts.back, HiddenLabelTexts.go])
       try player.expectDisplayedButton(
         branchA, HiddenLabelTexts.branchA, component: HiddenLabelIDs.branchA,
         action: HiddenLabelIDs.branchA)
-      #expect(
-        player.labels() == [HiddenLabelTexts.branchA, HiddenLabelTexts.back, HiddenLabelTexts.go])
+      // Last, as pressing Go changes the state again.
+      try player.expectDisplayedButton(
+        go, HiddenLabelTexts.go, component: HiddenLabelIDs.go, action: HiddenLabelIDs.go)
     }
 
     @Test func theElementOfOneOfTwoButtonsWithOneComponentIDStaysItsOwn() async throws {
@@ -227,6 +228,24 @@
       }
       player.layout()
       #expect(player.displays(component: HiddenLabelIDs.branchB))
+    }
+
+    @Test(arguments: FirstRead.allCases)
+    func theFirstReadOfABranchThatTheLayoutHidesAnswersNothing(read: FirstRead) throws {
+      let player = try OpenPlayer.stateChosenByTheScrollMaximum()
+      let branchA = try player.element(labelled: HiddenLabelTexts.branchA)
+      #expect(player.displays(component: HiddenLabelIDs.branchA))
+
+      player.changeWidthWithoutLayout(HiddenLabelSides.scrolledContent - 1)
+
+      switch read {
+      case .isElement: #expect(!branchA.isAccessibilityElement())
+      case .label: #expect(branchA.accessibilityLabel() == nil)
+      case .role: #expect(branchA.accessibilityRole() == nil)
+      case .frame: #expect(branchA.accessibilityFrame() == .zero)
+      case .press: #expect(player.press(branchA) == .of(performed: false))
+      }
+      #expect(!player.displays(component: HiddenLabelIDs.branchA))
     }
 
     @Test(arguments: [NativeSwiftVisibility.invisible, NativeSwiftVisibility.gone])

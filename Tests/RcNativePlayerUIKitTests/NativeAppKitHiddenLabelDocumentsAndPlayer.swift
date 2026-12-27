@@ -23,6 +23,11 @@
     static let widerThanScrolledContent = 400
   }
 
+  enum HiddenLabelTimes {
+    /// In seconds.
+    static let longerThanAnyTest: Float = 1_000_000
+  }
+
   enum HiddenLabelIDs {
     static let button = 10
     static let container = 11
@@ -51,7 +56,7 @@
     static let invisibility = 502
     static let drawing = 32
     static let toggle = 33
-    static let isDrawn = 503
+    static let drawingStart = 503
     static let alpha = 34
     static let scrollRow = 35
     static let scrolledContent = 36
@@ -179,7 +184,7 @@
       _ id: Int, _ label: String, action: Int,
       settingInteger integerWrite: (variable: Int, value: Int)? = nil,
       animationID: Int = NativeTestWire.noAnimationID, fadeDuration: Float? = nil,
-      setting write: (variable: Int, value: Float)? = nil, fillingWhileOne fillFlag: Int? = nil
+      setting write: (variable: Int, value: Float)? = nil, fillingFrom fillStart: Int? = nil
     ) {
       beginBox(id, animationID: animationID)
       size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
@@ -193,14 +198,14 @@
         wire.u8(Op.valueFloatChangeAction).int(write.variable).float(write.value)
       }
       wire.end()
-      if let fillFlag { fill(whileOne: fillFlag) }
+      if let fillStart { fill(from: fillStart) }
       fade(lasting: fadeDuration)
       beginContent(id)
       wire.end(2)
     }
 
-    /// A button that fills itself only while a variable is 1, beside the button Toggle that
-    /// changes it.
+    /// A button that fills itself from a time in a variable on, beside the button Toggle that
+    /// changes it. The Swift players evaluate a conditional once, an impulse in every frame.
     static func conditionalDrawingData(_ testCase: HiddenItemCase, isDrawnAtFirst: Bool) -> Data {
       let document = HiddenItemDocument(testCase: testCase)
       document.writeConditionalDrawing(isDrawnAtFirst: isDrawnAtFirst)
@@ -208,30 +213,38 @@
     }
 
     private func writeConditionalDrawing(isDrawnAtFirst: Bool) {
-      let (drawn, notDrawn): (Float, Float) = (1, 0)
+      let (started, notStarted) = (Float(0), HiddenLabelTimes.longerThanAnyTest)
       writeHeader(side: HiddenLabelSides.large)
-      wire.u8(Op.dataFloat).int(HiddenLabelIDs.isDrawn).float(isDrawnAtFirst ? drawn : notDrawn)
+      wire.u8(Op.dataFloat).int(HiddenLabelIDs.drawingStart)
+        .float(isDrawnAtFirst ? started : notStarted)
       wire.beginRoot()
       button(
         HiddenLabelIDs.drawing, HiddenLabelTexts.drawing, action: HiddenLabelIDs.drawing,
-        fillingWhileOne: HiddenLabelIDs.isDrawn)
+        fillingFrom: HiddenLabelIDs.drawingStart)
       button(
         HiddenLabelIDs.toggle, HiddenLabelTexts.toggle, action: HiddenLabelIDs.toggle,
-        setting: (HiddenLabelIDs.isDrawn, isDrawnAtFirst ? notDrawn : drawn))
+        setting: (HiddenLabelIDs.drawingStart, isDrawnAtFirst ? notStarted : started))
       wire.end()
     }
 
-    /// A canvas block that fills the component while `variable` is 1.
-    private func fill(whileOne variable: Int) {
-      let (colorPairWords, filled) = (2, Float(1))
+    /// A canvas block that fills the component from the time in `variable` on.
+    private func fill(from variable: Int) {
+      let colorPairWords = 2
       wire.u8(Op.canvasOperations)
       wire.u8(Op.paintValues).int(colorPairWords)
       wire.int(NativeTestWire.PaintKey.color).int(NativeTestDocuments.opaqueBlack)
-      wire.u8(Op.conditionalOperations).u8(NativeSwiftConditionalType.equal)
-        .int(NativeTestWire.reference(variable)).float(filled)
+      wire.u8(Op.impulseStart).float(HiddenLabelTimes.longerThanAnyTest)
+        .int(NativeTestWire.reference(variable))
+      fillItem()
+      // An impulse draws its own operations in its first frame, these in the later ones.
+      wire.u8(Op.impulseProcess)
+      fillItem()
+      wire.end(3)
+    }
+
+    private func fillItem() {
       wire.u8(Op.drawRect).float(0).float(0).float(HiddenLabelSides.item).float(
         HiddenLabelSides.item)
-      wire.end(2)
     }
 
     /// A horizontal scroll whose maximum picks the branch of a `StateLayout`, beside Alpha.
@@ -349,7 +362,8 @@
       wire.u8(Op.dataInt).int(HiddenLabelIDs.invisibility).int(NativeSwiftVisibility.invisible)
       wire.beginRoot()
       beginBox(HiddenLabelIDs.group)
-      mergeSemantics()
+      // A button is listed even when it has nothing to say.
+      mergeSemantics(role: WireRole.none)
       beginContent(HiddenLabelIDs.group)
       switch group {
       case .labelAfterSilentChildren:
@@ -551,10 +565,10 @@
     }
 
     /// A button that takes its label and action from inside.
-    private func mergeSemantics() {
+    private func mergeSemantics(role: WireRole? = nil) {
       semantics(
-        label: nil, role: testCase.roles.mergingButton, mode: NativeSwiftAccessibilityMode.merge,
-        clickable: false)
+        label: nil, role: role ?? testCase.roles.mergingButton,
+        mode: NativeSwiftAccessibilityMode.merge, clickable: false)
     }
 
     private func semantics(
@@ -652,8 +666,9 @@
       view.frame = NSRect(x: 0, y: 0, width: width, height: testCase.largeSide)
     }
 
+    /// Asks the newest tree, which is above the one that fades out.
     func displays(component id: Int) -> Bool {
-      view.componentView(withID: id)?.isHiddenOrHasHiddenAncestor == false
+      view.subviews.last?.componentView(withID: id)?.isHiddenOrHasHiddenAncestor == false
     }
 
     static func mergingGroup(_ group: MergingGroup) throws -> OpenPlayer {
@@ -735,8 +750,9 @@
       return buttons[0]
     }
 
+    /// The first element with `label`; the empty one finds an element without a label.
     func element(labelled label: String) throws -> any NSAccessibilityProtocol {
-      try #require(elements().first { $0.accessibilityLabel() == label })
+      try #require(elements().first { ($0.accessibilityLabel() ?? "") == label })
     }
 
     func hit(at screenPoint: NSPoint) -> (any NSAccessibilityProtocol)? {

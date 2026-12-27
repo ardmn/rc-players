@@ -3205,7 +3205,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// Takes the semantic elements of the view this one replaces, each for the component with its
-  /// ID, so an element VoiceOver kept answers for what is displayed. The others answer nothing.
+  /// ID, so an element VoiceOver kept answers for what is displayed.
   func takeSemanticElements(from replaced: NativeMacComponentView) {
     var elements: [Int: [NativeMacSemanticElement]] = [:]
     replaced.releaseSemanticElements(into: &elements)
@@ -3214,7 +3214,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   private func releaseSemanticElements(into elements: inout [Int: [NativeMacSemanticElement]]) {
     if let semanticElement {
-      semanticElement.owner = nil
       elements[node.componentID, default: []].append(semanticElement)
       self.semanticElement = nil
     }
