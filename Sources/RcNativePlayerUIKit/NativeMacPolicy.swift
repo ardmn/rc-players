@@ -212,14 +212,13 @@ enum NativeAppKitAccessibility {
   /// Whether the node's element is worth announcing — the UIKit host's rule: it has something to
   /// say, a state, an action, or a role beyond a plain container.
   static func publishes(
-    _ descriptor: NativeAccessibilityDescriptor, label: @autoclosure () -> String?, activates: Bool
+    _ descriptor: NativeAccessibilityDescriptor, label: String?, activates: Bool
   ) -> Bool {
-    if descriptor.stateDescription != nil || activates { return true }
+    if label != nil || descriptor.stateDescription != nil || activates { return true }
     if descriptor.isClickable || !descriptor.isEnabled { return true }
     switch descriptor.elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
-    // Last, as a label may read the whole subtree.
-    case .picker, .carousel, .generic: return label() != nil
+    case .picker, .carousel, .generic: return false
     }
   }
 }

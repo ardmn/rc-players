@@ -66,8 +66,12 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     }
   }
 
+  var hasOwnLabel: Bool {
+    Self.nonBlank(contentDescription) != nil || Self.nonBlank(text) != nil
+  }
+
   var derivesLabelFromDescendants: Bool {
-    guard Self.nonBlank(contentDescription) == nil, Self.nonBlank(text) == nil else { return false }
+    guard !hasOwnLabel else { return false }
     switch elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .dropdownList, .picker, .carousel:
       return true
@@ -107,7 +111,7 @@ struct NativeAccessibilityDescriptor: Equatable, Sendable {
     return unique.isEmpty ? nil : unique.joined(separator: ", ")
   }
 
-  private static func nonBlank(_ value: String?) -> String? {
+  static func nonBlank(_ value: String?) -> String? {
     guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       return nil
     }
@@ -179,6 +183,26 @@ extension NativeAccessibilityNode {
       descendantLabels: semanticLocalLabels + descendantSemanticLabels)
   }
 
+  /// Whether `resolvedSemanticLabel` is not nil. Stops at the first label it finds.
+  var hasSemanticLabel: Bool {
+    guard let descriptor = semanticDescriptor else { return false }
+    if descriptor.hasOwnLabel { return true }
+    let readsSubtree = descriptor.mode == .merge || descriptor.derivesLabelFromDescendants
+    return readsSubtree && hasLabelInSubtree
+  }
+
+  private var hasLabelInSubtree: Bool {
+    semanticLocalLabels.contains { NativeAccessibilityDescriptor.nonBlank($0) != nil }
+      || semanticChildren.contains { $0.contributesSemanticLabel }
+  }
+
+  /// Whether `effectiveSemanticLabels` holds a label that is not blank.
+  private var contributesSemanticLabel: Bool {
+    guard isSemanticallyVisible else { return false }
+    guard let descriptor = semanticDescriptor else { return hasLabelInSubtree }
+    return descriptor.hasOwnLabel || (descriptor.mode != .clearAndSet && hasLabelInSubtree)
+  }
+
   /// The node's semantic element, if it has one: its own descriptor, or for a merging node, the
   /// descriptor with its descendants' role, state, enablement and action folded in.
   var semanticBehavior: NativeAccessibilityBehavior? {
@@ -189,12 +213,17 @@ extension NativeAccessibilityNode {
         clickActionTypes: semanticClickActionTypes,
         acceptsPointerAction: !semanticClickActionTypes.isEmpty)
     }
-    let descendants = semanticChildren.flatMap { $0.effectiveSemanticBehaviors }
-    let mergedDescriptor = descendants.reduce(own) { descriptor, descendant in
-      descriptor.mergingBehavior(from: descendant.descriptor)
+    var mergedDescriptor = own
+    var descendantAction: NativeAccessibilityBehavior?
+    for child in semanticChildren {
+      child.forEachEffectiveSemanticBehavior { descendant in
+        mergedDescriptor = mergedDescriptor.mergingBehavior(from: descendant.descriptor)
+        if descendantAction == nil, !descendant.clickActionTypes.isEmpty {
+          descendantAction = descendant
+        }
+      }
     }
     let ownsAction = !semanticClickActionTypes.isEmpty
-    let descendantAction = descendants.first { !$0.clickActionTypes.isEmpty }
     return NativeAccessibilityBehavior(
       descriptor: mergedDescriptor,
       componentID: ownsAction
@@ -204,15 +233,14 @@ extension NativeAccessibilityNode {
       acceptsPointerAction: ownsAction)
   }
 
-  private var effectiveSemanticBehaviors: [NativeAccessibilityBehavior] {
-    guard isSemanticallyVisible else { return [] }
+  /// The behaviors this subtree contributes to an ancestor that merges, in document order.
+  private func forEachEffectiveSemanticBehavior(_ body: (NativeAccessibilityBehavior) -> Void) {
+    guard isSemanticallyVisible else { return }
     if let semanticBehavior {
-      if semanticBehavior.descriptor.mode == .set {
-        return [semanticBehavior] + semanticChildren.flatMap { $0.effectiveSemanticBehaviors }
-      }
-      return [semanticBehavior]
+      body(semanticBehavior)
+      if semanticBehavior.descriptor.mode != .set { return }
     }
-    return semanticChildren.flatMap { $0.effectiveSemanticBehaviors }
+    for child in semanticChildren { child.forEachEffectiveSemanticBehavior(body) }
   }
 }
 
@@ -243,12 +271,15 @@ extension NativeSwiftNodeSnapshot: NativeAccessibilityNode {
   /// The UIKit host's order: the node's own description and text, then what its draw commands
   /// say, then its promoted text, which the UIKit host appends as one more draw command.
   var semanticLocalLabels: [String] {
-    let own: [String?] = [accessibility?.contentDescription, accessibility?.text ?? text?.value]
-    let drawn: [String] = commands.flatMap { command -> [String] in
-      [command.text, command.image?.contentDescription].compactMap { $0 }
+    var labels: [String] = []
+    if let description = accessibility?.contentDescription { labels.append(description) }
+    if let ownText = accessibility?.text ?? text?.value { labels.append(ownText) }
+    for command in commands {
+      if let drawnText = command.text { labels.append(drawnText) }
+      if let description = command.image?.contentDescription { labels.append(description) }
     }
-    let promoted: [String?] = [text?.value]
-    return own.compactMap { $0 } + drawn + promoted.compactMap { $0 }
+    if let promoted = text?.value { labels.append(promoted) }
+    return labels
   }
 
   var semanticClickActionTypes: [NativeSwiftGestureKind] {

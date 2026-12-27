@@ -2128,6 +2128,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
     component.layoutContext = layoutContext
+    if let outgoing { component.takeSemanticElements(from: outgoing) }
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
     if let changedStateLayoutID = changedStateLayoutIDs.first, let outgoing {
@@ -2165,14 +2166,6 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// visits the whole tree even when nothing is pending.
   func finishPendingLayout() {
     if needsLayout { layoutSubtreeIfNeeded() }
-  }
-
-  /// `view`, or the component that replaced it when `view` belongs to the outgoing branch.
-  func current(_ view: NativeMacComponentView) -> NativeMacComponentView? {
-    guard let outgoingStateComponent, view.isDescendant(of: outgoingStateComponent) else {
-      return view
-    }
-    return component.component(withID: view.node.componentID)
   }
 
   private func finishInstall() {
@@ -2240,7 +2233,8 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   override func accessibilityHitTest(_ point: NSPoint) -> Any? {
     nonisolated(unsafe) var hit: Any?
     MainActor.assumeIsolated { hit = semanticElement(at: point) }
-    return hit ?? super.accessibilityHitTest(point)
+    // What AppKit answers for a miss, without asking every listed element for its frame again.
+    return hit ?? NSAccessibility.unignoredAncestor(of: self)
   }
 
   private func semanticElement(at point: NSPoint) -> Any? {
@@ -2619,7 +2613,8 @@ private final class NativeMacClickAreaElement: NSAccessibilityElement {
 }
 
 private final class NativeMacSemanticElement: NSAccessibilityElement {
-  private weak var owner: NativeMacComponentView?
+  /// The view of the component this element stands for, which changes when that view is rebuilt.
+  weak var owner: NativeMacComponentView?
 
   init(owner: NativeMacComponentView) {
     self.owner = owner
@@ -2643,7 +2638,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
   var activates: Bool { read { $0.semanticBehavior?.activatesTap } == true }
 
   override func isAccessibilityElement() -> Bool {
-    read { owner in owner.semanticBehavior.map(owner.publishesSemanticElement) } == true
+    read { $0.publishesSemanticElement } == true
   }
 
   override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
@@ -2891,6 +2886,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     var next: [NativeMacComponentView] = []
     next.reserveCapacity(nextNodes.count)
     for childNode in nextNodes {
+      var replaced: NativeMacComponentView?
       if var matches = candidates[childNode.componentID], !matches.isEmpty {
         let candidate = matches.removeFirst()
         candidates[childNode.componentID] = matches
@@ -2901,12 +2897,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           next.append(candidate)
           continue
         }
+        replaced = candidate
       }
       let child = NativeMacComponentView(
         node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
       child.layoutContext = layoutContext
+      if let replaced { child.takeSemanticElements(from: replaced) }
       next.append(child)
     }
     componentChildren = next
@@ -3197,15 +3195,38 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
     guard !isHidden, alphaValue > 0.01 else { return [] }
-    let descendants = componentChildren.flatMap { $0.accessibilityOrder }
-    let local: [Any] =
-      labels.filter { $0.isAccessibilityElement() }.map { $0 as Any }
-      + imageViews.filter { $0.isAccessibilityElement() }.map { $0 as Any }
-    guard let semanticElement, let behavior = semanticBehavior else {
-      return local + descendants
+    var elements: [Any] = []
+    if let semanticElement, publishesSemanticElement { elements.append(semanticElement) }
+    if semanticDescriptor?.hidesDescendants == true { return elements }
+    elements += labels.filter { $0.isAccessibilityElement() }
+    elements += imageViews.filter { $0.isAccessibilityElement() }
+    return elements + componentChildren.flatMap { $0.accessibilityOrder }
+  }
+
+  /// Takes the semantic elements of the view this one replaces, each for the component with its
+  /// ID, so an element VoiceOver kept answers for what is displayed. The others answer nothing.
+  func takeSemanticElements(from replaced: NativeMacComponentView) {
+    var elements: [Int: [NativeMacSemanticElement]] = [:]
+    replaced.releaseSemanticElements(into: &elements)
+    if !elements.isEmpty { claimSemanticElements(from: &elements) }
+  }
+
+  private func releaseSemanticElements(into elements: inout [Int: [NativeMacSemanticElement]]) {
+    if let semanticElement {
+      semanticElement.owner = nil
+      elements[node.componentID, default: []].append(semanticElement)
+      self.semanticElement = nil
     }
-    let owner: [Any] = publishesSemanticElement(behavior) ? [semanticElement] : []
-    return behavior.descriptor.hidesDescendants ? owner : owner + local + descendants
+    for child in componentChildren { child.releaseSemanticElements(into: &elements) }
+  }
+
+  private func claimSemanticElements(from elements: inout [Int: [NativeMacSemanticElement]]) {
+    if semanticElement != nil, let kept = elements[node.componentID]?.first {
+      elements[node.componentID]?.removeFirst()
+      kept.owner = self
+      semanticElement = kept
+    }
+    for child in componentChildren { child.claimSemanticElements(from: &elements) }
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
@@ -3230,24 +3251,28 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   /// This component while it and all its ancestors are shown. A pending layout runs first: an
-  /// update shows every child again, and only the layout hides those that do not fit. In a tree that
-  /// is fading out, the same component of the tree that replaced it.
+  /// update shows every child again, and only the layout hides those that do not fit.
   func displayedAfterLayout() -> NativeMacComponentView? {
     guard let document = documentView else { return nil }
     document.finishPendingLayout()
-    guard let current = document.current(self) else { return nil }
-    var component: NativeMacComponentView? = current
+    var component: NativeMacComponentView? = self
     while let shown = component {
       guard !shown.isHidden, shown.alphaValue > 0.01 else { return nil }
       component = shown.superview as? NativeMacComponentView
     }
-    return current
+    return self
   }
 
-  /// Whether the document lists this component's semantic element, which behaves as `behavior`.
-  func publishesSemanticElement(_ behavior: NativeAccessibilityBehavior) -> Bool {
-    NativeAppKitAccessibility.publishes(
-      behavior.descriptor, label: resolvedSemanticLabel, activates: behavior.activatesTap)
+  /// Whether the document lists this component's semantic element.
+  var publishesSemanticElement: Bool {
+    guard let own = semanticDescriptor else { return false }
+    // Merging only adds to what the component announces itself, so the subtree is merged last.
+    return NativeAppKitAccessibility.publishes(own, label: nil, activates: false)
+      || hasSemanticLabel
+      || semanticBehavior.map {
+        NativeAppKitAccessibility.publishes(
+          $0.descriptor, label: nil, activates: $0.activatesTap)
+      } == true
   }
 
   /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node

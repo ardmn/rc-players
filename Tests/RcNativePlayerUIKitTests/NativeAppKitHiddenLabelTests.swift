@@ -119,8 +119,7 @@
     }
 
     @Test func elementsKeptAcrossAStateChangeAnswerForTheNewBranchAtOnce() throws {
-      let testCase = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
-      let player = try OpenPlayer(testCase, data: HiddenItemDocument.stateLayoutData(testCase))
+      let player = try OpenPlayer.stateLayout()
       let branchA = try player.element(labelled: Label.branchA)
       let go = try player.element(labelled: Label.go)
 
@@ -133,6 +132,83 @@
       #expect(branchA.accessibilityLabel() == nil)
       #expect(player.press(branchA) == .of(performed: false))
       #expect(player.labels() == [Label.branchB, Label.go])
+    }
+
+    @Test func elementsKeptAcrossAStateChangeStillAnswerAfterTheFade() async throws {
+      let player = try OpenPlayer.stateLayout(fadeDuration: 0)
+      let branchA = try player.element(labelled: Label.branchA)
+      let go = try player.element(labelled: Label.go)
+
+      #expect(go.accessibilityPerformPress())
+      try await player.waitUntilHidden(ID.branchA)
+
+      try player.expectDisplayedButton(go, Label.go, component: ID.go, action: ID.go)
+      #expect(!branchA.isAccessibilityElement())
+      #expect(branchA.accessibilityLabel() == nil)
+      #expect(player.press(branchA) == .of(performed: false))
+      #expect(player.labels() == [Label.branchB, Label.go])
+    }
+
+    @Test func elementsKeptAcrossTwoStateChangesInOneFadeAnswerAsDisplayedOnes() async throws {
+      let player = try OpenPlayer.stateLayout(extraButtons: .back, fadeDuration: 0)
+      let branchA = try player.element(labelled: Label.branchA)
+      let go = try player.element(labelled: Label.go)
+
+      #expect(go.accessibilityPerformPress())
+      #expect(try player.element(labelled: Label.back).accessibilityPerformPress())
+      try await player.waitUntilHidden(ID.branchB)
+
+      try player.expectDisplayedButton(go, Label.go, component: ID.go, action: ID.go)
+      try player.expectDisplayedButton(
+        branchA, Label.branchA, component: ID.branchA, action: ID.branchA)
+      #expect(player.labels() == [Label.branchA, Label.back, Label.go])
+    }
+
+    @Test func aKeptElementOfTwoWithOneComponentIDStaysItsOwn() async throws {
+      let player = try OpenPlayer.stateLayout(extraButtons: .twins, fadeDuration: 0)
+      let second = try player.element(labelled: Label.second)
+      let go = try player.element(labelled: Label.go)
+      let secondPress = Press(performed: true, actions: [.action(id: ID.secondTwinAction)])
+
+      #expect(go.accessibilityPerformPress())
+
+      #expect(second.accessibilityLabel() == Label.second, "during the fade")
+      #expect(player.press(second) == secondPress, "during the fade")
+
+      try await player.waitUntilHidden(ID.branchA)
+
+      #expect(second.isAccessibilityElement())
+      #expect(second.accessibilityLabel() == Label.second)
+      #expect(player.press(second) == secondPress)
+      #expect(try player.element(labelled: Label.second) === second)
+    }
+
+    @Test(arguments: [false, true])
+    func aKeptButtonWhoseDrawingStartsOrStopsStillAnswers(isDrawnAtFirst: Bool) throws {
+      let player = try OpenPlayer.conditionalDrawing(isDrawnAtFirst: isDrawnAtFirst)
+      let kept = try player.element(labelled: Label.drawing)
+      #expect(try player.paintsTheMiddle(ofComponent: ID.drawing) == isDrawnAtFirst)
+
+      #expect(try player.element(labelled: Label.toggle).accessibilityPerformPress())
+      player.layout()
+
+      #expect(try player.paintsTheMiddle(ofComponent: ID.drawing) == !isDrawnAtFirst)
+      try player.expectDisplayedButton(
+        kept, Label.drawing, component: ID.drawing, action: ID.drawing)
+      #expect(player.labels() == [Label.drawing, Label.toggle])
+    }
+
+    @Test(arguments: MergingGroup.allCases)
+    func aMergingGroupIsListedForWhatItsDisplayedChildrenSay(group: MergingGroup) throws {
+      let player = try OpenPlayer.mergingGroup(group)
+
+      #expect(player.labels() == group.expectedLabels)
+      if group.expectedLabels == [""] {
+        let element = try player.element(labelled: "")
+        #expect(element.accessibilityValue() as? String == group.expectedValue)
+        #expect(element.isAccessibilityEnabled() == (group != .childIsDisabled))
+        #expect(player.press(element).performed == (group == .childIsClickable))
+      }
     }
 
     @Test(arguments: HiddenItemCase.directItemElements)
@@ -188,6 +264,32 @@
       #expect(button.accessibilityLabel() == nil)
       #expect(!button.accessibilityPerformPress())
     }
+  }
+
+  /// What a state layout document has beside the button Go.
+  enum ExtraButtons {
+    case none
+    /// Back, which shows branch A again.
+    case back
+    /// Two buttons with one component ID.
+    case twins
+  }
+
+  /// A merging group without a label of its own, by what its children say.
+  enum MergingGroup: CaseIterable {
+    /// Blank, invisible and cleared children, then a labelled one.
+    case labelAfterSilentChildren
+    case nothingSaid, childHasState, childIsDisabled, childIsClickable
+
+    var expectedLabels: [String] {
+      switch self {
+      case .labelAfterSilentChildren: [Label.last]
+      case .nothingSaid: []
+      case .childHasState, .childIsDisabled, .childIsClickable: [""]
+      }
+    }
+
+    var expectedValue: String? { self == .childHasState ? Label.state : nil }
   }
 
   // MARK: - Matrix
@@ -452,6 +554,20 @@
     static let branchB = 20
     static let go = 21
     static let branchIndex = 501
+    static let back = 22
+    static let twins = 23
+    static let firstTwinAction = 24
+    static let secondTwinAction = 25
+    static let group = 26
+    static let blankChild = 27
+    static let invisibleChild = 28
+    static let clearingChild = 29
+    static let clearedChild = 30
+    static let lastChild = 31
+    static let invisibility = 502
+    static let drawing = 32
+    static let toggle = 33
+    static let isDrawn = 503
   }
 
   private enum Label {
@@ -463,9 +579,20 @@
     static let branchA = "A"
     static let branchB = "B"
     static let go = "Go"
+    static let back = "Back"
+    static let first = "One"
+    static let second = "Two"
+    static let last = "Last"
+    static let blank = ""
+    static let invisible = "Invisible"
+    static let cleared = "Cleared"
+    static let drawing = "Drawing"
+    static let toggle = "Toggle"
     /// The data id of each label's text.
     static let dataIDs = [
       kept: 42, extra: 43, always: 44, nextFrame: 45, state: 46, branchA: 47, branchB: 48, go: 49,
+      back: 50, first: 51, second: 52, last: 53, blank: 54, invisible: 55, cleared: 56,
+      drawing: 57, toggle: 58,
     ]
   }
 
@@ -498,14 +625,17 @@
       return document.wire.data
     }
 
-    /// A `StateLayout` showing A or B, beside the button Go that switches it to B.
-    static func stateLayoutData(_ testCase: HiddenItemCase) -> Data {
+    /// A `StateLayout` showing A or B, beside the button Go that switches it to B. Its cross-fade
+    /// takes `fadeDuration`, or AndroidX's default time when nil.
+    static func stateLayoutData(
+      _ testCase: HiddenItemCase, extraButtons: ExtraButtons, fadeDuration: Float?
+    ) -> Data {
       let document = HiddenItemDocument(testCase: testCase)
-      document.writeStateLayout()
+      document.writeStateLayout(extraButtons: extraButtons, fadeDuration: fadeDuration)
       return document.wire.data
     }
 
-    private func writeStateLayout() {
+    private func writeStateLayout(extraButtons: ExtraButtons, fadeDuration: Float?) {
       // Any id but `noAnimationID` leaves the old branch fading out.
       let animated = 0
       writeHeader(side: Side.large)
@@ -513,21 +643,147 @@
       wire.beginRoot()
       wire.u8(Op.layoutState).int(ID.stateLayout).int(animated)
         .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top).int(ID.branchIndex)
+      fade(lasting: fadeDuration)
       beginContent(ID.stateLayout)
       for (id, label) in [(ID.branchA, Label.branchA), (ID.branchB, Label.branchB)] {
-        item(id, label, side: Side.item, role: .button, clickable: true, animationID: animated)
+        button(id, label, action: id, animationID: animated, fadeDuration: fadeDuration)
       }
       wire.end(2)
-      beginBox(ID.go)
+      button(ID.go, Label.go, action: ID.go, showingBranch: 1)
+      switch extraButtons {
+      case .none: break
+      case .back: button(ID.back, Label.back, action: ID.back, showingBranch: 0)
+      case .twins:
+        button(ID.twins, Label.first, action: ID.firstTwinAction)
+        button(ID.twins, Label.second, action: ID.secondTwinAction)
+      }
+      wire.end()
+    }
+
+    private func fade(lasting duration: Float?) {
+      guard let duration else { return }
+
+      let easing = Int(NativeSwiftFloatEasingType.cubicLinear.rawValue)
+      let animationSpecID = 1
+      // Id, motion duration and easing, visibility duration and easing, enter and exit.
+      wire.u8(Op.animationSpec).int(animationSpecID).float(duration).int(easing).float(duration)
+        .int(easing).int(NativeSwiftLayoutAnimation.fadeIn).int(NativeSwiftLayoutAnimation.fadeOut)
+    }
+
+    private func button(
+      _ id: Int, _ label: String, action: Int, showingBranch branch: Int? = nil,
+      animationID: Int = NativeTestWire.noAnimationID, fadeDuration: Float? = nil,
+      setting write: (variable: Int, value: Float)? = nil, fillingWhileOne fillFlag: Int? = nil
+    ) {
+      beginBox(id, animationID: animationID)
       size(width: Side.item, height: Side.item)
       semantics(
-        label: Label.go, role: .button, mode: NativeSwiftAccessibilityMode.set, clickable: true)
-      wire.u8(Op.modifierClick).u8(Op.hostAction).int(ID.go)
-      wire.u8(Op.valueIntegerChangeAction).int(ID.branchIndex).int(1)
+        label: label, role: .button, mode: NativeSwiftAccessibilityMode.set, clickable: true)
+      wire.u8(Op.modifierClick).u8(Op.hostAction).int(action)
+      if let branch {
+        wire.u8(Op.valueIntegerChangeAction).int(ID.branchIndex).int(branch)
+      }
+      if let write {
+        wire.u8(Op.valueFloatChangeAction).int(write.variable).float(write.value)
+      }
       wire.end()
-      beginContent(ID.go)
+      if let fillFlag { fill(whileOne: fillFlag) }
+      fade(lasting: fadeDuration)
+      beginContent(id)
+      wire.end(2)
+    }
+
+    /// A button that fills itself only while a variable is 1, beside the button Toggle that
+    /// changes it.
+    static func conditionalDrawingData(_ testCase: HiddenItemCase, isDrawnAtFirst: Bool) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeConditionalDrawing(isDrawnAtFirst: isDrawnAtFirst)
+      return document.wire.data
+    }
+
+    private func writeConditionalDrawing(isDrawnAtFirst: Bool) {
+      let (drawn, notDrawn): (Float, Float) = (1, 0)
+      writeHeader(side: Side.large)
+      wire.u8(Op.dataFloat).int(ID.isDrawn).float(isDrawnAtFirst ? drawn : notDrawn)
+      wire.beginRoot()
+      button(ID.drawing, Label.drawing, action: ID.drawing, fillingWhileOne: ID.isDrawn)
+      button(
+        ID.toggle, Label.toggle, action: ID.toggle,
+        setting: (ID.isDrawn, isDrawnAtFirst ? notDrawn : drawn))
+      wire.end()
+    }
+
+    /// A canvas block that fills the component while `variable` is 1.
+    private func fill(whileOne variable: Int) {
+      let (colorPairWords, filled) = (2, Float(1))
+      wire.u8(Op.canvasOperations)
+      wire.u8(Op.paintValues).int(colorPairWords)
+      wire.int(NativeTestWire.PaintKey.color).int(NativeTestDocuments.opaqueBlack)
+      wire.u8(Op.conditionalOperations).u8(NativeSwiftConditionalType.equal)
+        .int(NativeTestWire.reference(variable)).float(filled)
+      wire.u8(Op.drawRect).float(0).float(0).float(Side.item).float(Side.item)
+      wire.end(2)
+    }
+
+    static func mergingGroupData(_ testCase: HiddenItemCase, _ group: MergingGroup) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeMergingGroup(group)
+      return document.wire.data
+    }
+
+    private func writeMergingGroup(_ group: MergingGroup) {
+      writeHeader(side: Side.large)
+      wire.u8(Op.dataInt).int(ID.invisibility).int(NativeSwiftVisibility.invisible)
+      wire.beginRoot()
+      beginBox(ID.group)
+      mergeSemantics()
+      beginContent(ID.group)
+      switch group {
+      case .labelAfterSilentChildren:
+        silentChildren()
+        item(ID.lastChild, Label.last, side: Side.item, role: .none)
+      case .nothingSaid: silentChildren()
+      case .childHasState: unlabelledChild(hasState: true)
+      case .childIsDisabled: unlabelledChild(isEnabled: false)
+      case .childIsClickable: unlabelledChild(clickable: true)
+      }
       wire.end(2)
       wire.end()
+    }
+
+    private func silentChildren() {
+      item(ID.blankChild, Label.blank, side: Side.item, role: .none)
+
+      beginBox(ID.invisibleChild)
+      wire.u8(Op.modifierVisibility).int(ID.invisibility)
+      semantics(
+        label: Label.invisible, role: .none, mode: NativeSwiftAccessibilityMode.set,
+        clickable: false)
+      beginContent(ID.invisibleChild)
+      wire.end(2)
+
+      beginBox(ID.clearingChild)
+      semantics(
+        label: nil, role: .none, mode: NativeSwiftAccessibilityMode.clearAndSet, clickable: false)
+      beginContent(ID.clearingChild)
+      item(ID.clearedChild, Label.cleared, side: Side.item, role: .none)
+      wire.end(2)
+    }
+
+    private func unlabelledChild(
+      hasState: Bool = false, isEnabled: Bool = true, clickable: Bool = false
+    ) {
+      beginBox(ID.lastChild)
+      size(width: Side.item, height: Side.item)
+      semantics(
+        label: nil, role: .none, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
+        hasState: hasState, isEnabled: isEnabled)
+      if clickable {
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(ID.lastChild)
+        wire.end()
+      }
+      beginContent(ID.lastChild)
+      wire.end(2)
     }
 
     private func writeHeader(side: Int) {
@@ -648,7 +904,7 @@
       size(width: side, height: side)
       semantics(
         label: label, role: role, mode: NativeSwiftAccessibilityMode.set, clickable: clickable,
-        isDisabledAndStateful: isDisabledAndStateful)
+        hasState: isDisabledAndStateful, isEnabled: !isDisabledAndStateful)
       if clickable {
         wire.u8(Op.modifierClick).u8(Op.hostAction).int(id)
         wire.end()
@@ -680,14 +936,14 @@
 
     private func semantics(
       label: String?, role: WireRole, mode: Int, clickable: Bool,
-      isDisabledAndStateful: Bool = false
+      hasState: Bool = false, isEnabled: Bool = true
     ) {
       let none = 0
       let labelID = label.flatMap { Label.dataIDs[$0] } ?? none
       // Content description, role, text, state description, mode, enabled, clickable.
       wire.u8(Op.accessibilitySemantics).int(labelID).u8(role.byte)
-        .int(none).int(isDisabledAndStateful ? Label.dataIDs[Label.state] ?? none : none)
-        .u8(mode).u8(isDisabledAndStateful ? 0 : 1).u8(clickable ? 1 : 0)
+        .int(none).int(hasState ? Label.dataIDs[Label.state] ?? none : none)
+        .u8(mode).u8(isEnabled ? 1 : 0).u8(clickable ? 1 : 0)
     }
   }
 
@@ -721,6 +977,61 @@
       window.contentView = TopLeftContainer(frame: frame)
       window.contentView?.addSubview(view)
       if laidOut { resize(openingSide) } else { changeSideWithoutLayout(openingSide) }
+    }
+
+    /// Opens a document of its own, at the large side.
+    private static func opening(_ data: (HiddenItemCase) -> Data) throws -> OpenPlayer {
+      let largeFirst = HiddenItemCase.buttonAboveContainer(.madeSmall)[0]
+      return try OpenPlayer(largeFirst, data: data(largeFirst))
+    }
+
+    static func stateLayout(
+      extraButtons: ExtraButtons = .none, fadeDuration: Float? = nil
+    ) throws -> OpenPlayer {
+      try opening {
+        HiddenItemDocument.stateLayoutData(
+          $0, extraButtons: extraButtons, fadeDuration: fadeDuration)
+      }
+    }
+
+    static func conditionalDrawing(isDrawnAtFirst: Bool) throws -> OpenPlayer {
+      try opening {
+        HiddenItemDocument.conditionalDrawingData($0, isDrawnAtFirst: isDrawnAtFirst)
+      }
+    }
+
+    /// Whether the component, drawn into a bitmap, has paint at its middle.
+    func paintsTheMiddle(ofComponent id: Int) throws -> Bool {
+      let component = try #require(view.componentView(withID: id))
+      let bitmap = try #require(component.bitmapImageRepForCachingDisplay(in: component.bounds))
+      component.cacheDisplay(in: component.bounds, to: bitmap)
+      let middle = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+      return middle.alphaComponent > 0
+    }
+
+    static func mergingGroup(_ group: MergingGroup) throws -> OpenPlayer {
+      try opening { HiddenItemDocument.mergingGroupData($0, group) }
+    }
+
+    /// Returns once the fade has hidden or removed the component and the main queue has had a turn
+    /// for what the fade's end queued.
+    func waitUntilHidden(_ id: Int) async throws {
+      try await waitUntil("component \(id) is hidden") {
+        view.layoutSubtreeIfNeeded()
+        return view.componentView(withID: id)?.isHiddenOrHasHiddenAncestor ?? true
+      }
+      await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+    }
+
+    func expectDisplayedButton(
+      _ element: any NSAccessibilityProtocol, _ label: String, component: Int, action: Int
+    ) throws {
+      #expect(element.isAccessibilityElement())
+      #expect(element.accessibilityLabel() == label)
+      #expect(element.accessibilityRole() == .button)
+      #expect(element.accessibilityFrame() == (try screenFrame(ofComponent: component)))
+      #expect(press(element) == Press(performed: true, actions: [.action(id: action)]))
+      #expect(try self.element(labelled: label) === element)
     }
 
     /// Resizes as `history` says; without its last layout the newest size is only set.
