@@ -399,6 +399,15 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   public static let shared = NativeAppKitWindowController()
   private var windows: [NSWindow] = []
 
+  /// A window for a render that never reaches the screen. A deferred window that is never shown takes
+  /// no WindowServer window; others outlive `close()` until the run loop turns, and a worker has none.
+  private static func offscreenWindow(contentRect: NSRect) -> NSWindow {
+    let window = NSWindow(
+      contentRect: contentRect, styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    return window
+  }
+
   /// - Parameter viewport: the size to lay the document out in, when that differs from the size the
   ///   document declares. The conformance corpus needs it: `resize` is its most common step kind,
   ///   more common than `paint`, and a capture that always uses the document's own size answers a
@@ -505,10 +514,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
     let frame = NSRect(origin: .zero, size: points)
-    let window = NSWindow(
-      contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-    // A long-lived worker renders thousands of these; close the window so AppKit lets it go.
-    window.isReleasedWhenClosed = false
+    let window = offscreenWindow(contentRect: frame)
     defer {
       window.contentView = nil
       window.close()
@@ -658,8 +664,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
     let frame = NSRect(origin: .zero, size: initialSize)
-    let window = NSWindow(
-      contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+    let window = offscreenWindow(contentRect: frame)
     window.contentView = player
     player.frame = frame
     player.layoutSubtreeIfNeeded()
@@ -1261,8 +1266,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
         compatibility: .compatible, executionLimits: executionLimits, report: report,
         fonts: fonts, onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
       let bounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
-      let window = NSWindow(
-        contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      let window = offscreenWindow(contentRect: bounds)
       window.contentView = player
       player.frame = bounds
       player.layoutSubtreeIfNeeded()
@@ -1302,8 +1306,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       fonts: try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let steadyBounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
-    let steadyWindow = NSWindow(
-      contentRect: steadyBounds, styleMask: .borderless, backing: .buffered, defer: false)
+    let steadyWindow = offscreenWindow(contentRect: steadyBounds)
     steadyWindow.contentView = steadyPlayer
     steadyPlayer.frame = steadyBounds
     steadyPlayer.layoutSubtreeIfNeeded()
@@ -1329,9 +1332,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       let cardWidth = max(CGFloat(snapshot.width), 1)
       let feedBounds = NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight * CGFloat(feedCardCount))
       let container = NSView(frame: feedBounds)
-      let feedWindow = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight),
-        styleMask: .borderless, backing: .buffered, defer: false)
+      let feedWindow = offscreenWindow(
+        contentRect: NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight))
       feedWindow.contentView = container
       for index in 0..<feedCardCount {
         let cardSession = try NativeSwiftDocumentSession.open(data: data)
