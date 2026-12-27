@@ -493,7 +493,8 @@
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
       color = UIColor(remoteComposeARGB: snapshot.colorARGB)
-      alpha = 1
+      // The label draws `color` at this alpha, so it is the colour's own.
+      alpha = CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt
