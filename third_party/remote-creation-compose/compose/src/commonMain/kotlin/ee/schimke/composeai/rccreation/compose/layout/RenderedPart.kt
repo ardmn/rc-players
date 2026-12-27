@@ -11,27 +11,28 @@ import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
  * ([reads], in pairs), which a copy reads again for the next render's sake. See
  * `RemoteDocumentSession.reuseUnchangedComponents`.
  *
- * The bytes of a large part inside it are that part's: [ownBytes] are those before, between and
- * after the [inside] ones.
+ * [body] and [global] are what it wrote before the first of the large parts [inside] it. Most parts
+ * have none, so those cost no more than their bytes.
  */
 internal class RenderedPart(
     val recorded: RcRenderJournal.Recorded,
-    private val ownBytes: List<Pair<ByteArray, ByteArray>>,
-    private val inside: List<RenderedPart>,
+    private val body: ByteArray,
+    private val global: ByteArray,
+    private val inside: List<Inside>,
     val reads: Array<Any?>,
 ) {
+    /** A large [part], and what the part around it wrote after it, up to the next one. */
+    class Inside(val part: RenderedPart, val bodyAfter: ByteArray, val globalAfter: ByteArray)
+
     /** Whether the part around it refers to it. Only such parts are [inside] another. */
     val isShared: Boolean
-        get() =
-            inside.isNotEmpty() ||
-                ownBytes.single().let { (body, global) ->
-                    body.size + global.size >= SHARED_PART_BYTES
-                }
+        get() = inside.isNotEmpty() || body.size + global.size >= SHARED_PART_BYTES
 
     fun writeTo(document: RemoteDocumentWriter) {
-        ownBytes.forEachIndexed { i, (body, global) ->
-            document.writePart(body, global)
-            inside.getOrNull(i)?.writeTo(document)
+        document.writePart(body, global)
+        for (next in inside) {
+            next.part.writeTo(document)
+            document.writePart(next.bodyAfter, next.globalAfter)
         }
     }
 
@@ -74,16 +75,18 @@ internal class WrittenParts(private val document: RemoteDocumentWriter) {
         countBefore: Int,
         reads: Array<Any?>,
     ): RenderedPart {
-        val inside = placed.subList(countBefore, placed.size)
-        val ownBytes = ArrayList<Pair<ByteArray, ByteArray>>(inside.size + 1)
-        var ownStart = start
-        for (part in inside) {
-            ownBytes += document.bytesBetween(ownStart, part.start)
-            ownStart = part.end
-        }
-        ownBytes += document.bytesSince(ownStart)
-        val part = RenderedPart(recorded, ownBytes, inside.map { it.part }, reads)
-        inside.clear()
+        val placedInside = placed.subList(countBefore, placed.size)
+        fun startOf(index: Int) = placedInside.getOrNull(index)?.start ?: document.partMark
+        val (body, global) = document.bytesBetween(start, startOf(0))
+        val inside =
+            if (placedInside.isEmpty()) emptyList()
+            else
+                placedInside.mapIndexed { index, it ->
+                    val (bodyAfter, globalAfter) = document.bytesBetween(it.end, startOf(index + 1))
+                    RenderedPart.Inside(it.part, bodyAfter, globalAfter)
+                }
+        placedInside.clear()
+        val part = RenderedPart(recorded, body, global, inside, reads)
         place(part, start)
         return part
     }
