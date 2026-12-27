@@ -2167,6 +2167,14 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     if needsLayout { layoutSubtreeIfNeeded() }
   }
 
+  /// `view`, or the component that replaced it when `view` belongs to the outgoing branch.
+  func current(_ view: NativeMacComponentView) -> NativeMacComponentView? {
+    guard let outgoingStateComponent, view.isDescendant(of: outgoingStateComponent) else {
+      return view
+    }
+    return component.component(withID: view.node.componentID)
+  }
+
   private func finishInstall() {
     // A document that reads a discrete wall-clock field has to be re-resolved at least once a
     // second, or its clock freezes on the first frame; one with a WAKE_IN or an impulse asks for
@@ -2237,7 +2245,10 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
 
   private func semanticElement(at point: NSPoint) -> Any? {
     for child in (accessibilityChildren() ?? []).reversed() {
-      if let element = child as? NSAccessibilityElement,
+      if let element = child as? NativeMacSemanticElement {
+        // Listed, so displayed: its frame needs no second look at its ancestors.
+        if element.listedFrame.contains(point) { return element }
+      } else if let element = child as? NSAccessibilityElement,
         element.accessibilityFrame().contains(point)
       {
         return element
@@ -2672,8 +2683,8 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     // AppKit asks on the main thread. Capture the view, not `self`, which is not Sendable.
     let owner = self.owner
     return MainActor.assumeIsolated {
-      guard let owner, owner.isDisplayedAfterLayout() else { return nil }
-      return value(owner)
+      guard let displayed = owner?.displayedAfterLayout() else { return nil }
+      return value(displayed)
     }
   }
 
@@ -2711,6 +2722,9 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
       }
     } ?? ""
   }
+
+  /// The frame of an element the document has just listed.
+  @MainActor var listedFrame: NSRect { owner?.semanticScreenFrame ?? .zero }
 
   /// In screen coordinates, so a scrolled ancestor or a moved window is never stale.
   override func accessibilityFrame() -> NSRect { read { $0.semanticScreenFrame } ?? .zero }
@@ -3264,16 +3278,19 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return clipped.isNull ? .zero : clipped
   }
 
-  /// Whether this component and all its ancestors are shown. A pending layout runs first: an update
-  /// shows every child again, and only the layout hides those that do not fit.
-  func isDisplayedAfterLayout() -> Bool {
-    documentView?.finishPendingLayout()
-    var component: NativeMacComponentView? = self
+  /// This component while it and all its ancestors are shown. A pending layout runs first: an
+  /// update shows every child again, and only the layout hides those that do not fit. In a tree that
+  /// is fading out, the same component of the tree that replaced it.
+  func displayedAfterLayout() -> NativeMacComponentView? {
+    guard let document = documentView else { return nil }
+    document.finishPendingLayout()
+    guard let current = document.current(self) else { return nil }
+    var component: NativeMacComponentView? = current
     while let shown = component {
-      guard !shown.isHidden, shown.alphaValue > 0.01 else { return false }
+      guard !shown.isHidden, shown.alphaValue > 0.01 else { return nil }
       component = shown.superview as? NativeMacComponentView
     }
-    return true
+    return current
   }
 
   /// Whether the document lists this component's semantic element, which behaves as `behavior`.
