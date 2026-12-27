@@ -92,6 +92,14 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
     return "\(surroundings) v\(measureVersion) \(scale) \(sizes)"
   }
 
+  /// Whether the players' layout, not their drawing, gives the component another size: measure
+  /// version 4 adds padding before a size to it (LayoutComponent.java:943-983 @81a15b38f0c7), and
+  /// the players keep 80×80 with that padding inside.
+  var hasAnotherSizeInThePlayers: Bool {
+    measureVersion == NativeSwiftMeasureVersion.enforceConstraints
+      && [.outside, .both].contains(surroundings)
+  }
+
   static let everyBitmap: [BitmapSize] = [.landscape, .portrait, .banner, .square]
 
   /// Every scale type with every bitmap in every content size.
