@@ -25,15 +25,16 @@
       #expect(player.pressesOfEveryElement() == expected.presses, "after one more frame")
     }
 
-    @Test(arguments: HiddenItemCase.buttonAboveContainer(.madeSmall))
+    @Test(arguments: HiddenItemCase.keptAcrossAResize)
     func aReadBetweenANewSizeAndItsLayoutAnswersAsAfterTheLayout(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
+      let kept = try player.keptElement()
 
-      player.changeSideWithoutLayout(testCase.smallSide)
+      player.live(testCase.history, layingOutTheLastSize: false)
 
-      #expect(player.labels() == testCase.expected.labels, "before the layout")
+      player.expectAnswers(of: kept, "before the layout")
       player.layout()
-      #expect(player.labels() == testCase.expected.labels, "after the layout")
+      player.expectAnswers(of: kept, "after the layout")
     }
 
     @Test(arguments: HiddenItemCase.buttonAboveContainer(.openedWithItemHidden))
@@ -80,30 +81,18 @@
       #expect(player.press(item) == testCase.expectedPressOfKeptElement)
     }
 
-    @Test(
-      arguments: HiddenItemCase.buttonAboveResizedContainer
-        + HiddenItemCase.elementsOfTheHiddenItem)
+    @Test(arguments: HiddenItemCase.keptAcrossAResize)
     func aReadBetweenAFrameAndItsLayoutAnswersAsAfterTheLayout(testCase: HiddenItemCase) throws {
       let player = try OpenPlayer(testCase)
-      let kept =
-        try testCase.placement.buttonIsAncestor
-        ? player.button() : player.element(labelled: Label.extra)
+      let kept = try player.keptElement()
       player.live(testCase.history)
-      let expected = testCase.expected
 
       try player.pressNextFrame()
 
-      #expect(kept.isAccessibilityElement() == testCase.keptElementIsAnElement, "before the layout")
-      #expect(player.press(kept) == testCase.expectedPressOfKeptElement, "before the layout")
-      #expect(player.labels() == expected.labels, "before the layout")
-      #expect(player.pressesOfEveryElement() == expected.presses, "before the layout")
-
+      player.expectAnswers(of: kept, "before the layout")
       player.layout()
-
       #expect(player.showsTheNextFrame)
-      #expect(kept.isAccessibilityElement() == testCase.keptElementIsAnElement, "after the layout")
-      #expect(player.press(kept) == testCase.expectedPressOfKeptElement, "after the layout")
-      #expect(player.labels() == expected.labels, "after the layout")
+      player.expectAnswers(of: kept, "after the layout")
     }
 
     @Test(arguments: HiddenItemCase.buttonsWithoutARole)
@@ -299,6 +288,9 @@
     /// Those whose player opens showing every item and is resized after.
     static let buttonAboveResizedContainer =
       buttonAboveContainer(.madeSmall) + buttonAboveContainer(.madeSmallThenLargeAgain)
+
+    /// Those with an element to keep, which open showing every item and are resized after.
+    static let keptAcrossAResize = buttonAboveResizedContainer + elementsOfTheHiddenItem
 
     /// The player's side when it shows every item.
     var largeSide: Int { Side.large }
@@ -574,14 +566,31 @@
       if laidOut { resize(openingSide) } else { changeSideWithoutLayout(openingSide) }
     }
 
-    func live(_ history: ResizeHistory) {
+    /// Resizes as `history` says; without its last layout the newest size is only set.
+    func live(_ history: ResizeHistory, layingOutTheLastSize: Bool = true) {
+      func last(_ side: Int) {
+        if layingOutTheLastSize { resize(side) } else { changeSideWithoutLayout(side) }
+      }
       switch history {
       case .openedWithItemHidden: break
-      case .madeSmall: resize(testCase.smallSide)
+      case .madeSmall: last(testCase.smallSide)
       case .madeSmallThenLargeAgain:
         resize(testCase.smallSide)
-        resize(testCase.largeSide)
+        last(testCase.largeSide)
       }
+    }
+
+    /// The button where it stays listed, or else the element of the item to be hidden.
+    func keptElement() throws -> any NSAccessibilityProtocol {
+      try testCase.placement.buttonIsAncestor ? button() : element(labelled: Label.extra)
+    }
+
+    /// What the kept element and the list answer once the case's history is over.
+    func expectAnswers(of kept: any NSAccessibilityProtocol, _ moment: Comment) {
+      #expect(kept.isAccessibilityElement() == testCase.keptElementIsAnElement, moment)
+      #expect(press(kept) == testCase.expectedPressOfKeptElement, moment)
+      #expect(labels() == testCase.expected.labels, moment)
+      #expect(pressesOfEveryElement() == testCase.expected.presses, moment)
     }
 
     func changeSideWithoutLayout(_ side: Int) {
