@@ -47,11 +47,6 @@
     var content = TextContent.letters
     var surroundings = TextSurroundings.nothing
 
-    /// Where the text is seen.
-    var drawnTextFrame: CGRect {
-      surroundings == .offscreenTargetWhileLeaving ? Self.bitmapFrame : Self.textFrame
-    }
-
     var encoded: Data {
       typealias Op = NativeSwiftWireOpcode
       let wire = NativeTestWire()

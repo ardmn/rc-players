@@ -91,25 +91,39 @@
   /// What a text shows.
   enum TextContent: CaseIterable, CustomTestStringConvertible {
     case letters, emoji, lettersAndEmoji
+    /// A letter with two strokes (U+0336) at one place, each a glyph of its own.
+    case twiceStruckLetter
+    /// U+2588, all ink, so that its middle is far from any edge.
+    case filledBlock
+
+    /// The texts whose glyphs do not overlap, so that each pixel fades by the alpha.
+    static let withoutOverlap: [TextContent] = [.letters, .emoji, .lettersAndEmoji]
 
     var text: String {
       switch self {
       case .letters: "HI"
       case .emoji: "😀"
       case .lettersAndEmoji: "HI😀"
+      case .twiceStruckLetter: "O\u{336}\u{336}"
+      case .filledBlock: "\u{2588}"
       }
     }
+    var hasAColorGlyph: Bool { self == .emoji || self == .lettersAndEmoji }
     var testDescription: String { text }
   }
 
   /// What surrounds the text.
-  enum TextSurroundings: CaseIterable {
+  enum TextSurroundings {
     case nothing
     case halfAlphaLayer
     case yellowBackground
     /// The text leaves through a function that draws it into a bitmap, then draws the bitmap
     /// below the text's own place.
     case offscreenTargetWhileLeaving
+
+    static let withTheTextInItsPlace: [TextSurroundings] = [
+      .nothing, .halfAlphaLayer, .yellowBackground,
+    ]
   }
 
   /// One picture of a black text.
@@ -120,8 +134,8 @@
     let alpha: UInt8
 
     static let all = AlphaTextOperation.allCases.flatMap { operation in
-      TextContent.allCases.flatMap { content in
-        TextSurroundings.allCases.flatMap { surroundings in
+      TextContent.withoutOverlap.flatMap { content in
+        TextSurroundings.withTheTextInItsPlace.flatMap { surroundings in
           WireColor.testedAlphas.map {
             TextPictureCell(
               operation: operation, content: content, surroundings: surroundings, alpha: $0)
@@ -135,6 +149,25 @@
     }
   }
 
+  /// One black text drawn through a bitmap.
+  struct TextBitmapCell: CustomTestStringConvertible {
+    let operation: AlphaTextOperation
+    let content: TextContent
+    let alpha: UInt8
+
+    static let all = AlphaTextOperation.allCases.flatMap { operation in
+      [TextContent.filledBlock, .emoji].flatMap { content in
+        WireColor.testedAlphas.map {
+          TextBitmapCell(operation: operation, content: content, alpha: $0)
+        }
+      }
+    }
+
+    var testDescription: String {
+      "\(content.testDescription) at \(alpha), \(operation.testDescription)"
+    }
+  }
+
   /// One text whose alpha the host changes.
   struct TextPlayCell: CustomTestStringConvertible {
     let operation: AlphaTextOperation
@@ -143,7 +176,7 @@
 
     static let all = AlphaTextOperation.allCases.flatMap { operation in
       [AlphaColorSource.hostNamedID, .expressionID].flatMap { source in
-        TextContent.allCases.map {
+        TextContent.withoutOverlap.map {
           TextPlayCell(operation: operation, source: source, content: $0)
         }
       }
@@ -186,10 +219,36 @@
         }
       }
     }
-    static let changes = all.flatMap { previous in
-      all.filter { $0 != previous }.map { (previous, $0) }
+    /// The same two texts in black, at nothing, half and full.
+    static let allInBlack = [TextContent.letters, .lettersAndEmoji].flatMap { content in
+      [UInt8.min, WireColor.half, .max].map {
+        ShownText(content: content, color: .opaqueBlack.withAlpha($0))
+      }
     }
 
     var description: String { "\(content.text) in \(color.testDescription)" }
+  }
+
+  /// A change of the text, its colour, its alpha, or several of them, in one frame.
+  struct TextChangeCell: CustomTestStringConvertible {
+    let operation: AlphaTextOperation
+    let previous: ShownText
+    let next: ShownText
+
+    static let all = changes(among: ShownText.all)
+    static let allInBlack = changes(among: ShownText.allInBlack)
+
+    var testDescription: String { "\(previous) to \(next), \(operation.testDescription)" }
+
+    /// Every ordered pair of two different `states`, for every operation.
+    private static func changes(among states: [ShownText]) -> [TextChangeCell] {
+      AlphaTextOperation.allCases.flatMap { operation in
+        states.flatMap { previous in
+          states.filter { $0 != previous }.map {
+            TextChangeCell(operation: operation, previous: previous, next: $0)
+          }
+        }
+      }
+    }
   }
 #endif

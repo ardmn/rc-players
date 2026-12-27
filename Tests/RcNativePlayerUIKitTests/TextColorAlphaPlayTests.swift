@@ -27,33 +27,43 @@
         let color = WireColor.opaqueBlack.withAlpha(alpha)
         try player.setColor(color, through: cell.source)
 
-        try expectText(text, in: player.view, isShownIn: color)
-        try expect(try player.picture(), isFadeOf: opaque, to: alpha)
+        try expect(try player.picture(), of: cell.content, isFadeOf: opaque, to: alpha)
         #expect(try player.view.labelFrame(showing: text) == frame, "alpha \(alpha) moved it")
       }
     }
 
-    /// Every change between two states, of any of text, colour and alpha, shows what a player
-    /// opened in the new state shows.
-    @Test(arguments: AlphaTextOperation.allCases)
-    func aChangeOfTextColourAndAlphaTogetherShowsTheNewState(
-      operation: AlphaTextOperation
-    ) throws {
-      func openedPlayer(in state: ShownText) throws -> TextAlphaPlayer {
-        try TextAlphaPlayer(
-          TextAlphaDocument(
-            operation: operation, source: .hostNamedID, color: state.color, content: state.content))
-      }
-      var freshPictures: [ShownText: DrawnPicture] = [:]
-      for state in ShownText.all { freshPictures[state] = try openedPlayer(in: state).picture() }
+    private func openedPlayer(
+      _ operation: AlphaTextOperation, in state: ShownText
+    ) throws -> TextAlphaPlayer {
+      try TextAlphaPlayer(
+        TextAlphaDocument(
+          operation: operation, source: .hostNamedID, color: state.color, content: state.content))
+    }
 
-      for (previous, next) in ShownText.changes {
-        let player = try openedPlayer(in: previous)
-        try player.show(next)
+    /// A player that has drawn the old state of `cell`, so that a change it does not redraw shows.
+    private func playerThatDrewTheOldState(of cell: TextChangeCell) throws -> TextAlphaPlayer {
+      let player = try openedPlayer(cell.operation, in: cell.previous)
+      _ = try player.picture()
+      return player
+    }
 
-        try expectText(next.content.text, in: player.view, isShownIn: next.color)
-        #expect(try player.picture() == freshPictures[next], "\(previous) to \(next)")
-      }
+    /// Checks that `player` shows what a player opened in the new state of `cell` shows.
+    private func expect(_ player: TextAlphaPlayer, showsTheNewStateOf cell: TextChangeCell) throws {
+      let freshPlayer = try openedPlayer(cell.operation, in: cell.next)
+      let text = cell.next.content.text
+
+      #expect(try player.picture() == freshPlayer.picture())
+      #expect(
+        try player.view.labelFrame(showing: text) == freshPlayer.view.labelFrame(showing: text))
+    }
+
+    @Test(arguments: TextChangeCell.all)
+    func aChangeOfTextColourAndAlphaTogetherShowsTheNewState(cell: TextChangeCell) throws {
+      let player = try playerThatDrewTheOldState(of: cell)
+
+      try player.show(cell.next)
+
+      try expect(player, showsTheNewStateOf: cell)
     }
 
     @Test(arguments: AlphaTextOperation.allCases, WireColor.testedAlphas)
@@ -65,54 +75,41 @@
       let player = try TextAlphaPlayer(
         TextAlphaDocument(
           operation: operation, source: .lightThemeID, color: light, otherThemeColor: dark))
-      try expectText(in: player.view, isShownIn: light)
+      expect(try player.picture(), isInkOf: light)
 
       try player.setTheme(NativeSwiftTheme.dark)
-      try expectText(in: player.view, isShownIn: dark)
       expectInk(try player.picture(), isAlpha: darkAlpha)
 
       try player.setTheme(NativeSwiftTheme.light)
-      try expectText(in: player.view, isShownIn: light)
+      expect(try player.picture(), isInkOf: light)
     }
 
-    /// The opacity `layer` shows when its animation starts, or now when it has none.
-    private func startingOpacity(of layer: CALayer) throws -> CGFloat {
-      let animations = (layer.animationKeys() ?? []).compactMap {
-        layer.animation(forKey: $0) as? CABasicAnimation
+    /// What UIKit animates in `view` and all inside it, apart from places and sizes.
+    private func animatedLooks(in view: UIView) -> [String] {
+      let animations = view.selfAndDescendants.map(\.layer).flatMap { layer in
+        (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) }
       }
-      let opacityKeyPath = #keyPath(CALayer.opacity)
-      guard let animation = animations.first(where: { $0.keyPath == opacityKeyPath }) else {
-        return CGFloat(layer.opacity)
-      }
-      let start = CGFloat(try #require(animation.fromValue as? NSNumber).doubleValue)
-      return animation.isAdditive ? CGFloat(layer.opacity) + start : start
+      let keyPaths = animations.map { ($0 as? CAPropertyAnimation)?.keyPath ?? "\($0)" }
+      return keyPaths.filter { !$0.hasPrefix("position") && !$0.hasPrefix("bounds") }
     }
 
-    /// The new colour is on the glyphs at once, so an opacity that starts from 1 would flash them.
-    @Test(arguments: AlphaTextOperation.allCases, [TextContent.letters, .lettersAndEmoji])
-    func aTextThatAppearsInAnAnimationIsNeverStrongerThanItsNewAlpha(
-      operation: AlphaTextOperation, content: TextContent
-    ) throws {
-      let transparent = WireColor.opaqueBlack.withAlpha(0)
-      let halfTransparent = WireColor.opaqueBlack.withAlpha(WireColor.half)
-      let player = try TextAlphaPlayer(
-        TextAlphaDocument(
-          operation: operation, source: .hostNamedID, color: transparent, content: content))
+    /// An animated look would show strengths between the old state and the new, or the new text at
+    /// the old alpha: strengths the document never gives.
+    @Test(arguments: TextChangeCell.allInBlack)
+    func aChangeInsideAnAnimationShowsTheNewStateAtOnce(cell: TextChangeCell) throws {
+      let player = try playerThatDrewTheOldState(of: cell)
       let animatedView = UIView()
-      animatedView.alpha = 0
 
       var change = Result<Void, any Error>.success(())
       UIView.animate(withDuration: 1) {
-        animatedView.alpha = 1
-        change = Result { try player.setColor(halfTransparent, through: .hostNamedID) }
+        animatedView.alpha = 0
+        change = Result { try player.show(cell.next) }
       }
       try change.get()
 
-      try #require(try startingOpacity(of: animatedView.layer) == 0, "the block animates nothing")
-      try expectText(content.text, in: player.view, isShownIn: halfTransparent)
-      let label = try player.view.label(showing: content.text)
-      let start = try startingOpacity(of: label.layer)
-      #expect(start <= Self.halfAColorStep, "the glyphs start at an opacity of \(start)")
+      try #require(!animatedLooks(in: animatedView).isEmpty, "the block animates nothing")
+      #expect(animatedLooks(in: player.view) == [])
+      try expect(player, showsTheNewStateOf: cell)
     }
 
     /// `document` in the player view an app shows, open and laid out.
@@ -145,7 +142,8 @@
         try await waitUntil("the write is drawn") { !view.isBusy }
         view.layoutIfNeeded()
 
-        try expectText(in: view, isShownIn: color)
+        let drawn = try DrawnPicture(of: view, in: TextAlphaDocument.textFrame)
+        expect(drawn, isInkOf: color)
         #expect(try view.labelFrame(showing: text) == frame, "alpha \(alpha) moved it")
       }
     }

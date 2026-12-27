@@ -10,55 +10,40 @@
   // CoreText.java:530, TextLayout.java:343, AndroidPaintContext.java:1253.
 
   @MainActor @Suite(.serialized) struct TextColorAlphaSpaceTests {
-    /// The wire's alpha is one of 256 steps, so half a step tells neighbours apart.
-    static let halfAColorStep: CGFloat = 0.5 / CGFloat(UInt8.max)
     /// One 8-bit rounding when the ink is multiplied by its alpha, one when it is blended.
     private static let inkTolerance = 2
+    /// A colour glyph is a picture: its alpha is rounded once more, when the glyph is put into the
+    /// label's picture.
+    private static let colorGlyphTolerance = inkTolerance + 1
     private static let smallestAlpha: UInt8 = 1
-    /// The alphas a bitmap of the text shows too strong, and how far off they may be.
-    private static let alphasStrongerThroughABitmap: [UInt8] = [0x4D, 0x80]
-    private static let bitmapTolerance = 6
+    /// The square compared in the middle of a glyph, and its least distance to the glyph's edges,
+    /// where scaling a bitmap changes the ink.
+    private static let sampleSide: CGFloat = 4
+    private static let leastDistanceToAnEdge: CGFloat = 10
     /// A picture this far from its backdrop, or a tint this strong, is no rounding.
     private static let visibleStrength: Double = 64
 
-    /// Checks the colour the label shows `text` in: the channels of each run, and the run's alpha
-    /// times the label's.
-    func expectText(
-      _ text: String = TextContent.letters.text, in view: UIView, isShownIn expected: WireColor,
+    /// Checks that the strongest pixel of a text on white is `color` blended with the white.
+    func expect(
+      _ drawn: DrawnPicture, isInkOf color: WireColor,
       sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-      let label = try view.label(showing: text)
-      let shownText = try #require(label.attributedText, sourceLocation: sourceLocation)
-      var runColors: [UIColor?] = []
-      shownText.enumerateAttribute(
-        .foregroundColor, in: NSRange(location: 0, length: shownText.length)
-      ) { color, _, _ in runColors.append(color as? UIColor) }
-      try #require(!runColors.isEmpty, sourceLocation: sourceLocation)
-
-      for runColor in runColors {
-        let color = try #require(
-          runColor, "a run has no colour", sourceLocation: sourceLocation)
-        var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
-        let hasChannels = color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        try #require(hasChannels, sourceLocation: sourceLocation)
-        let shown = [red, green, blue, alpha * label.alpha]
-        let isExpected = zip(shown, expected.channels).allSatisfy {
-          abs($0 - $1) <= Self.halfAColorStep
-        }
-        #expect(
-          isExpected, "a run is shown in \(shown), not \(expected.channels)",
-          sourceLocation: sourceLocation)
-      }
+    ) {
+      let error = drawn.error(asInkOf: color)
+      #expect(
+        error <= Double(Self.inkTolerance), "a channel is \(error) from \(color.testDescription)",
+        sourceLocation: sourceLocation)
+      let isDrawn = drawn.strength(over: DrawnPicture.white) > 0
+      #expect(
+        isDrawn == (color.channels[3] > 0), "drawn: \(isDrawn)", sourceLocation: sourceLocation)
     }
 
     /// Checks that black ink is as strong as its alpha. The two weakest alphas get no tolerance:
     /// it would take a drawn text for none, and none for a drawn one.
     func expectInk(
       _ drawn: DrawnPicture, isAlpha alpha: UInt8, underLayerAlpha layerAlpha: Float = 1,
-      within givenTolerance: Int? = nil,
       sourceLocation: SourceLocation = #_sourceLocation
     ) {
-      let tolerance = givenTolerance ?? (alpha <= Self.smallestAlpha ? 0 : Self.inkTolerance)
+      let tolerance = alpha <= Self.smallestAlpha ? 0 : Self.inkTolerance
       let ink = Float(alpha) * layerAlpha
       let rightInk =
         Int(ink.rounded(.down)) - tolerance...Int(ink.rounded(.up)) + tolerance
@@ -67,10 +52,11 @@
         sourceLocation: sourceLocation)
     }
 
-    /// Checks that `drawn` is `opaque` faded to `alpha`, pixel by pixel.
+    /// Checks that `drawn`, a picture of `content`, is `opaque` faded to `alpha`, pixel by pixel.
     func expect(
-      _ drawn: DrawnPicture, isFadeOf opaque: DrawnPicture, to alpha: UInt8,
-      over backdrop: DrawnPicture.Pixel = DrawnPicture.white, within givenTolerance: Int? = nil,
+      _ drawn: DrawnPicture, of content: TextContent, isFadeOf opaque: DrawnPicture,
+      to alpha: UInt8,
+      over backdrop: DrawnPicture.Pixel = DrawnPicture.white,
       sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       try #require(
@@ -78,23 +64,11 @@
         sourceLocation: sourceLocation)
 
       let error = drawn.error(asFadeOf: opaque, to: alpha, over: backdrop)
-      let tolerance = givenTolerance ?? (alpha == 0 ? 0 : Self.inkTolerance)
+      let roundings = content.hasAColorGlyph ? Self.colorGlyphTolerance : Self.inkTolerance
+      let tolerance = alpha == 0 ? 0 : roundings
       #expect(
         error <= Double(tolerance), "a channel is \(error) from its fade",
         sourceLocation: sourceLocation)
-    }
-
-    /// Runs `check` on a text drawn through a bitmap: with its own tolerance (nil), and, where the
-    /// bitmap is known to be too strong, with the wider one that must hold.
-    private func expectThroughABitmap(
-      at alpha: UInt8, _ check: (_ tolerance: Int?) throws -> Void
-    ) throws {
-      guard Self.alphasStrongerThroughABitmap.contains(alpha) else { return try check(nil) }
-
-      withKnownIssue("a translucent picture drawn through a bitmap is slightly too strong") {
-        try check(nil)
-      }
-      try check(Self.bitmapTolerance)
     }
 
     func blackText(
@@ -112,7 +86,7 @@
       let player = try TextAlphaPlayer(
         TextAlphaDocument(operation: cell.operation, source: cell.source, color: cell.color))
 
-      try expectText(in: player.view, isShownIn: cell.color)
+      expect(try player.picture(), isInkOf: cell.color)
     }
 
     /// AndroidX's default is `0xFF000000` (CoreText.java:1192). A `TextLayout` always writes its
@@ -122,7 +96,6 @@
       let player = try TextAlphaPlayer(
         TextAlphaDocument(operation: operation, source: .literal, color: nil))
 
-      try expectText(in: player.view, isShownIn: .opaqueBlack)
       expectInk(try player.picture(), isAlpha: .max)
     }
 
@@ -156,15 +129,29 @@
       #expect(drawn.strongestBlue == 0, "white shows through the yellow")
     }
 
-    @Test(arguments: AlphaTextOperation.allCases, WireColor.testedAlphas)
+    @Test(arguments: TextBitmapCell.all)
     func aTextDrawnThroughAnOffscreenTargetKeepsItsAlphaWhereTheTargetIsDrawn(
-      operation: AlphaTextOperation, alpha: UInt8
+      cell: TextBitmapCell
     ) throws {
-      let player = try TextAlphaPlayer(
-        blackText(operation, alpha: alpha, .offscreenTargetWhileLeaving))
+      var document = blackText(cell.operation, alpha: cell.alpha, .offscreenTargetWhileLeaving)
+      document.content = cell.content
+      var opaqueDocument = document
+      opaqueDocument.color = .opaqueBlack
+      let opaquePlayer = try TextAlphaPlayer(opaqueDocument)
+      let glyphFrame = try opaquePlayer.picture(in: TextAlphaDocument.bitmapFrame)
+        .frameOfInk(ofAtLeast: Self.visibleStrength)
+      let middle = CGRect(x: glyphFrame.midX, y: glyphFrame.midY, width: 0, height: 0)
+        .insetBy(dx: -Self.sampleSide / 2, dy: -Self.sampleSide / 2).integral
+      let farFromEdges = middle.insetBy(
+        dx: -Self.leastDistanceToAnEdge, dy: -Self.leastDistanceToAnEdge)
+      try #require(glyphFrame.contains(farFromEdges), "the glyph is too small: \(glyphFrame)")
 
-      let drawn = try player.picture(in: TextAlphaDocument.bitmapFrame)
-      try expectThroughABitmap(at: alpha) { expectInk(drawn, isAlpha: alpha, within: $0) }
+      let player = try TextAlphaPlayer(document)
+      let drawn = try player.picture(in: middle)
+
+      try expect(
+        drawn, of: cell.content, isFadeOf: try opaquePlayer.picture(in: middle), to: cell.alpha)
+      if cell.content == .filledBlock { expectInk(drawn, isAlpha: cell.alpha) }
       let ownPlaceInk = try player.picture(in: TextAlphaDocument.textFrame).strongestInk
       #expect(ownPlaceInk == 0, "the text is drawn past the target")
     }
@@ -176,23 +163,34 @@
       document.content = cell.content
       var opaqueDocument = document
       opaqueDocument.color = .opaqueBlack
-      let frame = document.drawnTextFrame
       let backdrop =
         cell.surroundings == .yellowBackground ? DrawnPicture.yellow : DrawnPicture.white
 
-      let opaque = try TextAlphaPlayer(opaqueDocument).picture(in: frame)
-      let drawn = try TextAlphaPlayer(document).picture(in: frame)
+      let opaque = try TextAlphaPlayer(opaqueDocument).picture()
+      let drawn = try TextAlphaPlayer(document).picture()
 
-      if cell.surroundings == .offscreenTargetWhileLeaving {
-        try expectThroughABitmap(at: cell.alpha) {
-          try expect(drawn, isFadeOf: opaque, to: cell.alpha, over: backdrop, within: $0)
-        }
-      } else {
-        try expect(drawn, isFadeOf: opaque, to: cell.alpha, over: backdrop)
-      }
+      try expect(drawn, of: cell.content, isFadeOf: opaque, to: cell.alpha, over: backdrop)
       if cell.alpha > 0, cell.surroundings != .halfAlphaLayer {
         #expect(drawn.strength(over: backdrop) > 0, "nothing is drawn")
       }
+    }
+
+    /// The canvas blends each glyph with the paint (AndroidPaintContext.java:863), so where one
+    /// stroke lies on the other the ink is blended twice.
+    @Test(arguments: AlphaTextOperation.allCases, [WireColor.thirtyPercent, WireColor.half])
+    func overlappingGlyphsAreBlendedOneAfterTheOther(
+      operation: AlphaTextOperation, alpha: UInt8
+    ) throws {
+      var document = blackText(operation, alpha: alpha)
+      document.content = .twiceStruckLetter
+
+      let ink = try TextAlphaPlayer(document).picture().strongestInk
+
+      let transparency = 1 - Double(alpha) / Double(UInt8.max)
+      let inkOfTwoGlyphs = Double(UInt8.max) * (1 - transparency * transparency)
+      #expect(
+        abs(Double(ink) - inkOfTwoGlyphs) <= Double(Self.inkTolerance),
+        "ink \(ink), expected \(inkOfTwoGlyphs)")
     }
 
     /// Without colour in the opaque picture, the emoji cells above would test letters.

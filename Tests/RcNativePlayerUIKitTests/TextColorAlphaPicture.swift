@@ -2,7 +2,7 @@
   import Testing
   import UIKit
 
-  /// An opaque picture, one pixel per point.
+  /// An opaque picture at the scale of the screen.
   struct DrawnPicture: Equatable {
     /// Red, green and blue, in 0...255.
     typealias Pixel = SIMD3<Double>
@@ -11,12 +11,15 @@
     static let yellow = Pixel(white.x, white.y, 0)
     private static let bytesPerPixel = 4
 
+    private let frame: CGRect
+    private let pixelsPerRow: Int
     private let pixels: [Pixel]
 
     /// The part of `view` inside `frame`, on white.
     @MainActor init(of view: UIView, in frame: CGRect) throws {
       let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
+      // A layer's own picture has this scale, and drawing it smaller overshoots at the edges.
+      format.scale = view.traitCollection.displayScale
       format.preferredRange = .standard
       let rendered = UIGraphicsImageRenderer(bounds: frame, format: format).image { context in
         UIColor.white.setFill()
@@ -34,6 +37,8 @@
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
       }
+      self.frame = frame
+      pixelsPerRow = image.width
       pixels = stride(from: 0, to: bytes.count, by: Self.bytesPerPixel).map { start in
         Pixel(Double(bytes[start]), Double(bytes[start + 1]), Double(bytes[start + 2]))
       }
@@ -49,6 +54,36 @@
     /// The largest difference of a channel from `backdrop`: 0 when nothing is drawn on it.
     func strength(over backdrop: Pixel) -> Double {
       pixels.map { Self.largestChannel(of: $0 - backdrop) }.max() ?? 0
+    }
+
+    /// The frame, in the view, of the pixels at least `strength` away from white.
+    func frameOfInk(ofAtLeast strength: Double) -> CGRect {
+      let inkedPixels = pixels.indices.filter {
+        Self.largestChannel(of: pixels[$0] - Self.white) >= strength
+      }
+      let columns = inkedPixels.map { $0 % pixelsPerRow }
+      guard
+        let left = columns.min(), let right = columns.max(),
+        let first = inkedPixels.first, let last = inkedPixels.last
+      else { return .null }
+
+      let (top, bottom) = (first / pixelsPerRow, last / pixelsPerRow)
+      let pixelSide = frame.width / CGFloat(pixelsPerRow)
+      return CGRect(
+        x: frame.minX + CGFloat(left) * pixelSide, y: frame.minY + CGFloat(top) * pixelSide,
+        width: CGFloat(right - left + 1) * pixelSide,
+        height: CGFloat(bottom - top + 1) * pixelSide)
+    }
+
+    /// How far the pixel that differs most from white is from `color` drawn on white.
+    func error(asInkOf color: WireColor) -> Double {
+      let channels = color.channels.map { Double($0) }
+      let opaqueInk = Pixel(channels[0], channels[1], channels[2]) * Self.white.x
+      let ink = Self.white + (opaqueInk - Self.white) * channels[3]
+      let strongestPixel = pixels.max {
+        Self.largestChannel(of: $0 - Self.white) < Self.largestChannel(of: $1 - Self.white)
+      }
+      return Self.largestChannel(of: (strongestPixel ?? Self.white) - ink)
     }
 
     /// The largest difference of a channel from what `opaque`, drawn over `backdrop`, becomes at
