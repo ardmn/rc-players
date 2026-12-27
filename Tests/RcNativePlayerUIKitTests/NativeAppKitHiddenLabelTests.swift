@@ -324,7 +324,7 @@
     }
 
     @Test(arguments: NativeAccessibilityZIndexTests.ChildZIndexes.all, MeasureVersion.allCases)
-    func aGroupAndAPointerPressTheSameOfThreeOverlappingButtons(
+    func aGroupAndAPointerPressTheTopmostOfThreeOverlappingButtons(
       zIndexes: NativeAccessibilityZIndexTests.ChildZIndexes, version: MeasureVersion
     ) throws {
       let buttonIDs = [
@@ -335,8 +335,10 @@
       }
 
       let topmost = try #require(zIndexes.topmostPosition)
-      let expected = version == .compositional ? buttonIDs[topmost] : HiddenLabelIDs.thirdChild
-      try expectGroupAndPointer(toPress: expected, among: buttonIDs, of: buttons, version)
+      let raised = buttonIDs[topmost]
+      try expectPress(
+        ofGroup: version == .compositional ? raised : HiddenLabelIDs.thirdChild, ofPointer: raised,
+        among: buttonIDs, of: buttons, version)
     }
 
     @Test(arguments: MeasureVersion.allCases)
@@ -347,8 +349,9 @@
         GroupChild(componentID: HiddenLabelIDs.thirdChild, zIndex: 2),
       ]
 
-      let expected = version == .compositional ? raised : later
-      try expectGroupAndPointer(toPress: expected, among: [raised, later], of: children, version)
+      try expectPress(
+        ofGroup: version == .compositional ? raised : later, ofPointer: raised,
+        among: [raised, later], of: children, version)
     }
 
     /// The host sees the action, not the component that ran it.
@@ -378,8 +381,9 @@
         componentID: HiddenLabelIDs.secondChild, label: HiddenLabelTexts.kept, zIndex: 1,
         children: [.button(inner)])
 
-      try expectGroupAndPointer(
-        toPress: inner, among: [sibling, inner], of: [.button(sibling), labelled], version)
+      try expectPress(
+        ofGroup: inner, ofPointer: inner, among: [sibling, inner],
+        of: [.button(sibling), labelled], version)
     }
 
     /// The decoder makes a component with a tap and no semantics operation a button.
@@ -389,9 +393,9 @@
       let raisedSilent = GroupChild(
         componentID: silent, zIndex: 1, action: silent, hasSemantics: false)
 
-      let expected = version == .compositional ? silent : later
-      try expectGroupAndPointer(
-        toPress: expected, among: [silent, later], of: [raisedSilent, .button(later)], version)
+      try expectPress(
+        ofGroup: version == .compositional ? silent : later, ofPointer: silent,
+        among: [silent, later], of: [raisedSilent, .button(later)], version)
     }
 
     @Test func aGroupOfAChildWithATapAndNoSemanticsIsAButton() throws {
@@ -467,25 +471,24 @@
       #expect(!group.isAccessibilityEnabled())
     }
 
-    /// Presses the group, and asks which of `buttonIDs` a pointer press inside it reaches. Before
-    /// the compositional version the pointer has a known issue of its own, tested above.
-    private func expectGroupAndPointer(
-      toPress expected: Int, among buttonIDs: [Int], of children: [GroupChild],
-      _ version: MeasureVersion,
+    /// Presses the group, and asks which of `buttonIDs` a pointer press inside it reaches. The
+    /// pointer goes by `zIndex` in every version: `ofPointer` pins that, the known issue above says
+    /// where AndroidX differs.
+    private func expectPress(
+      ofGroup pressedByGroup: Int, ofPointer pressedByPointer: Int, among buttonIDs: [Int],
+      of children: [GroupChild], _ version: MeasureVersion,
       sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
       let player = try OpenPlayer.mergingGroup(of: children, measureVersion: version.number)
 
       let pressOfGroup = player.press(try player.onlyButton())
       let reachedByPointer = try player.componentTakingAPointerPress(
-        atTheMiddleOf: expected, among: buttonIDs)
+        atTheMiddleOf: pressedByPointer, among: buttonIDs)
 
       #expect(
-        pressOfGroup == Press(performed: true, actions: [.action(id: expected)]), "group",
+        pressOfGroup == Press(performed: true, actions: [.action(id: pressedByGroup)]), "group",
         sourceLocation: sourceLocation)
-      if version == .compositional {
-        #expect(reachedByPointer == expected, "pointer", sourceLocation: sourceLocation)
-      }
+      #expect(reachedByPointer == pressedByPointer, "pointer", sourceLocation: sourceLocation)
     }
 
     @Test(arguments: HiddenItemCase.directItemElements)
