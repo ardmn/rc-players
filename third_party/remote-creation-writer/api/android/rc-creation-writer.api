@@ -1069,8 +1069,8 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun beginGlobal ()V
 	public fun bitmapAttribute (IS)F
 	public fun bitmapTextMeasure (IIIF)F
-	public final fun bytesSince (JJ)Lkotlin/Pair;
-	public static synthetic fun bytesSince$default (Lee/schimke/composeai/rccreation/common/RemoteDocumentWriter;JJILjava/lang/Object;)Lkotlin/Pair;
+	public final fun bytesBetween (JJ)Lkotlin/Pair;
+	public final fun bytesSince (J)Lkotlin/Pair;
 	public fun callFloatFunction (I[F)V
 	public fun checkAndClearForceSendingNewPaint ()Z
 	public fun clipRect (FFFF)V

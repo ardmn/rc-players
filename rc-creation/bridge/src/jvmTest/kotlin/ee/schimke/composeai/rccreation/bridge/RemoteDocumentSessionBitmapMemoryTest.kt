@@ -2,6 +2,7 @@ package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
@@ -22,6 +23,8 @@ import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
 import java.lang.management.ManagementFactory
+import java.lang.ref.WeakReference
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
@@ -74,6 +77,27 @@ val RemoteDocumentSessionBitmapMemoryTest by
       val moreInLater = deep.laterRender - shallow.laterRender
       assertTrue(moreInFirst < PICTURE_BYTES, "$moreInFirst more bytes in the first render")
       assertTrue(moreInLater < PICTURE_BYTES, "$moreInLater more bytes in a later render")
+    }
+
+    test("a session does not keep a document it has written") {
+      ManualRecomposer().use { composer ->
+        val session =
+          RemoteDocumentSession(
+            creationDisplayInfo =
+              RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI),
+            parent = composer.recomposer,
+          )
+        session.reuseUnchangedComponents = true
+        session.setContent { RemoteText("text".rs) }
+        composer.settle()
+
+        val document =
+          WeakReference(session.render(RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)))
+        System.gc()
+
+        assertNull(document.get())
+        session.dispose()
+      }
     }
 
     test("a writer copies a picture once, into the document") {
@@ -134,10 +158,15 @@ private fun allocatedForPicture(
   )
 }
 
-/** [content] in [levels] more components, one in another. */
+/** [content] in [levels] more components, one in another, each with the [label]. */
 @Composable
-private fun Nested(levels: Int, content: @Composable () -> Unit) {
-  if (levels == 0) content() else RemoteColumn { Nested(levels - 1, content) }
+private fun Nested(levels: Int, label: State<String>, content: @Composable () -> Unit) {
+  if (levels == 0) return content()
+
+  RemoteColumn {
+    RemoteText(label.value.rs)
+    Nested(levels - 1, label, content)
+  }
 }
 
 /**
@@ -177,7 +206,7 @@ private fun allocated(
                 key(part) {
                   RemoteColumn {
                     RemoteText(label.value.rs)
-                    Nested(depth - 1) {
+                    Nested(depth - 1, label) {
                       RemoteImage(bitmap = remoteBitmap(), contentDescription = null)
                     }
                   }

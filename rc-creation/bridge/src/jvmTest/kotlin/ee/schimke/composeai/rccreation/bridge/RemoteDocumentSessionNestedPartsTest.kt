@@ -26,6 +26,7 @@ import ee.schimke.composeai.rccreation.compose.state.rememberNamedRemoteString
 import ee.schimke.composeai.rccreation.compose.state.rs
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
@@ -35,6 +36,13 @@ private const val DOCUMENT_DPI = 160
 
 /** Enough to make each kind of edit, and most pairs of kinds one after the other. */
 private const val EDITS = 400
+
+/** Rare enough for parts to be copied in between; both fall on edit 351 too. */
+private const val EDITS_PER_PAUSE = 50
+private const val EDITS_PER_FORMAT_CHANGE = 35
+
+/** Each after another edit, so that other parts are written before and after the failure. */
+private const val FAILURES = 20
 
 /** A text of this length makes the part that writes it a large one, whose bytes are shared. */
 private const val LONG_TEXT_LENGTH = 1500
@@ -56,9 +64,10 @@ val RemoteDocumentSessionNestedPartsTest by
             repeat(EDITS) { edit ->
               Snapshot.withMutableSnapshot { outline.edit() }
               // Now and then the session is asked to stop copying, or for another format.
-              copying.reuseUnchangedComponents = edit % 50 != 49
+              copying.reuseUnchangedComponents = edit % EDITS_PER_PAUSE != 1
               val profile =
-                if (edit % 70 < 60) RcPlatformProfiles.ANDROIDX8 else RcPlatformProfiles.ANDROIDX7
+                if (edit % EDITS_PER_FORMAT_CHANGE == 1) RcPlatformProfiles.ANDROIDX7
+                else RcPlatformProfiles.ANDROIDX8
               compare(profile)
               copied += copying.reusedComponentCount
             }
@@ -84,7 +93,7 @@ val RemoteDocumentSessionNestedPartsTest by
         },
       ) { _, compare ->
         compare(RcPlatformProfiles.ANDROIDX8)
-        repeat(20) {
+        repeat(FAILURES) {
           Snapshot.withMutableSnapshot {
             outline.edit()
             fails.value = true
@@ -99,28 +108,29 @@ val RemoteDocumentSessionNestedPartsTest by
 
 /** Sections of rows, with a text before, between and after the components in each. */
 private class Outline(private val random: Random) {
-  private class Row(val id: Int, text: String) {
+  private class Row(val rowKey: Int, text: String) {
     val text = mutableStateOf(text)
   }
 
-  private class Section(val id: Int, title: String, rows: List<Row>) {
+  private class Section(val sectionKey: Int, title: String, rows: List<Row>) {
     val title = mutableStateOf(title)
     val footer = mutableStateOf(title)
     val rows = mutableStateListOf<Row>().also { it += rows }
   }
 
-  private var nextId = 0
+  private var nextKey = 0
   private val heading = mutableStateOf("Heading")
   private val sections = mutableStateListOf<Section>().also { it += List(3) { newSection() } }
 
   private fun newText(): String {
-    val word = "text ${random.nextInt(1000)} "
-    return if (random.nextBoolean()) word else word.repeat(LONG_TEXT_LENGTH / word.length)
+    val shortText = "text ${random.nextInt(1000)} "
+    return if (random.nextBoolean()) shortText
+    else shortText.repeat(LONG_TEXT_LENGTH / shortText.length)
   }
 
-  private fun newRow() = Row(nextId++, newText())
+  private fun newRow() = Row(nextKey++, newText())
 
-  private fun newSection() = Section(nextId++, newText(), List(3) { newRow() })
+  private fun newSection() = Section(nextKey++, newText(), List(3) { newRow() })
 
   /** Changes one thing. */
   fun edit() {
@@ -145,11 +155,11 @@ private class Outline(private val random: Random) {
     RemoteColumn {
       RemoteText(heading.value.rs)
       for (section in sections) {
-        key(section.id) {
+        key(section.sectionKey) {
           RemoteColumn {
             RemoteText(section.title.value.rs)
             for (row in section.rows) {
-              key(row.id) {
+              key(row.rowKey) {
                 RemoteRow {
                   RemoteText(row.text.value.rs)
                   RemoteText(named)
@@ -166,7 +176,8 @@ private class Outline(private val random: Random) {
 
 /**
  * Runs two sessions of [content], one copying what did not change. [block] gets that one, and a
- * function that renders both for a profile and checks that they wrote the same bytes.
+ * function that renders both for a profile and checks that they wrote the same bytes, or failed
+ * alike.
  */
 private fun twoSessions(
   direction: RemoteLayoutDirection,
@@ -198,6 +209,7 @@ private fun twoSessions(
         composer.settle()
         val copied = runCatching { copying.document(profile) }
         val rendered = runCatching { whole.document(profile) }
+        assertEquals(rendered.exceptionOrNull()?.message, copied.exceptionOrNull()?.message)
         assertContentEquals(rendered.getOrThrow(), copied.getOrThrow())
       }
     } finally {

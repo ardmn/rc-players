@@ -20,15 +20,26 @@ internal class RenderedPart(
     private val inside: List<RenderedPart>,
     val reads: Array<Any?>,
 ) {
-    /** How many bytes it writes, those of the parts inside it included. */
-    val size: Int =
-        ownBytes.sumOf { (body, global) -> body.size + global.size } + inside.sumOf { it.size }
+    /** Whether the part around it refers to it. Only such parts are [inside] another. */
+    val isShared: Boolean
+        get() =
+            inside.isNotEmpty() ||
+                ownBytes.single().let { (body, global) ->
+                    body.size + global.size >= SHARED_PART_BYTES
+                }
 
     fun writeTo(document: RemoteDocumentWriter) {
         ownBytes.forEachIndexed { i, (body, global) ->
             document.writePart(body, global)
             inside.getOrNull(i)?.writeTo(document)
         }
+    }
+
+    private companion object {
+        /**
+         * A part of fewer bytes is copied into the part around it: that costs less than keeping it.
+         */
+        const val SHARED_PART_BYTES = 1024
     }
 
     /** Renders a node, or writes its [RenderedPart] in its place. */
@@ -67,7 +78,7 @@ internal class WrittenParts(private val document: RemoteDocumentWriter) {
         val ownBytes = ArrayList<Pair<ByteArray, ByteArray>>(inside.size + 1)
         var ownStart = start
         for (part in inside) {
-            ownBytes += document.bytesSince(ownStart, part.start)
+            ownBytes += document.bytesBetween(ownStart, part.start)
             ownStart = part.end
         }
         ownBytes += document.bytesSince(ownStart)
@@ -78,13 +89,6 @@ internal class WrittenParts(private val document: RemoteDocumentWriter) {
     }
 
     private fun place(part: RenderedPart, start: Long) {
-        if (part.size >= SHARED_PART_BYTES) placed += Placed(part, start, document.partMark)
-    }
-
-    private companion object {
-        /**
-         * Below this, copying a part's bytes into the part around it costs less than a reference.
-         */
-        const val SHARED_PART_BYTES = 1024
+        if (part.isShared) placed += Placed(part, start, document.partMark)
     }
 }

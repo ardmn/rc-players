@@ -1350,13 +1350,13 @@ private constructor(
   public val partMark: Long
     get() = (bodyBuffer.size.toLong() shl 32) or globalBuffer.size.toLong()
 
-  /**
-   * LOCAL PATCH (rc-players): what was written to the body and the global section from [mark] to
-   * [end].
-   */
-  public fun bytesSince(mark: Long, end: Long = partMark): Pair<ByteArray, ByteArray> =
-    bodyBuffer.copyRange((mark ushr 32).toInt(), (end ushr 32).toInt()) to
-      globalBuffer.copyRange(mark.toInt(), end.toInt())
+  /** LOCAL PATCH (rc-players): what was written to the body and the global section since [mark]. */
+  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> = bytesBetween(mark, partMark)
+
+  /** LOCAL PATCH (rc-players): what was written to both from the mark [start] to the mark [end]. */
+  public fun bytesBetween(start: Long, end: Long): Pair<ByteArray, ByteArray> =
+    bodyBuffer.copyRange((start ushr 32).toInt(), (end ushr 32).toInt()) to
+      globalBuffer.copyRange(start.toInt(), end.toInt())
 
   /**
    * LOCAL PATCH (rc-players): writes a part's bytes again ([bytesSince]), after its effects were

@@ -207,8 +207,6 @@ public class RemoteDocumentSession(
     public var reusedComponentCount: Int = 0
         private set
 
-    private val journal = RcRenderJournal()
-
     /** Applier change count, so a host can skip [render] when nothing was applied. */
     public val changeCount: Long
         get() = applier.changeCount
@@ -248,6 +246,8 @@ public class RemoteDocumentSession(
         val document = writer as? RemoteDocumentWriter
         val reuse = reuseUnchangedComponents && document != null
         reusedComponentCount = 0
+        // Of this render only: it leads to the canvas, and so to the document and its parts.
+        val journal = RcRenderJournal()
         // A part's bytes are its writer's encoding (API level, profile): another writer's
         // render records them afresh rather than copying bytes it would not have written.
         if (reuse && document.partFormat != partFormat) {
