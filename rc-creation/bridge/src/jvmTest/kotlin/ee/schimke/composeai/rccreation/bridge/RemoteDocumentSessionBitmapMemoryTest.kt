@@ -159,11 +159,11 @@ val RemoteDocumentSessionBitmapMemoryTest by
 
     test("a journal answers for a table of any number, also after it released its owners") {
       val journal = RcRenderJournal()
-      val value = "value"
+      val idInTable = 42
 
       for (render in 1..2) {
-        journal.register(OwnerOf(value), OWN_TABLE)
-        assertEquals(value, journal.currentValue(OWN_TABLE, key = null), "render $render")
+        journal.register(OwnerOf(idInTable), OWN_TABLE)
+        assertEquals(idInTable, journal.currentValue(OWN_TABLE, key = null), "render $render")
 
         journal.releaseOwners()
         assertFailsWith<IllegalStateException> { journal.currentValue(OWN_TABLE, key = null) }
@@ -171,7 +171,7 @@ val RemoteDocumentSessionBitmapMemoryTest by
     }
 
     test("a journal kept for the next render makes no object for each table again") {
-      val owner = OwnerOf(value = null)
+      val owner = OwnerOf(heldValue = null)
       val tables =
         (RcRenderJournal.WRITER_NEXT_DATA_ID..RcRenderJournal.CANVAS_PAINT_FLAGS)
           .toList()
@@ -223,8 +223,8 @@ private fun WeakReference<*>.isCollected(): Boolean {
   return get() == null
 }
 
-private class OwnerOf(private val value: Any?) : RcRenderJournal.Owner {
-  override fun current(table: Int, key: Any?): Any? = value
+private class OwnerOf(private val heldValue: Any?) : RcRenderJournal.Owner {
+  override fun current(table: Int, key: Any?): Any? = heldValue
 
   override fun apply(table: Int, key: Any?, value: Any?) = Unit
 }
