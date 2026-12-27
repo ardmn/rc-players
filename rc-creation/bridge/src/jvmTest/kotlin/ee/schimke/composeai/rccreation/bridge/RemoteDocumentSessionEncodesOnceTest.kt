@@ -186,7 +186,7 @@ private class EqualBySizeImage(private val pixels: ImageBitmap) : ImageBitmap by
   override fun equals(other: Any?) =
     other is EqualBySizeImage && other.width == width && other.height == height
 
-  override fun hashCode() = 31 * width + height
+  override fun hashCode() = (width to height).hashCode()
 }
 
 /** [document] shows the one picture, and otherwise what a one-shot capture of [content] does. */
