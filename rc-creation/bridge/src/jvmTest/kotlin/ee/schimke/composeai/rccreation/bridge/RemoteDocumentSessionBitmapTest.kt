@@ -279,29 +279,36 @@ val RemoteDocumentSessionBitmapTest by
           }
         }
 
-        test("$kind follows a picture of ${use.title} replaced, removed and put back") {
-          val encoder = FakeEncoder()
-          val first = encoder.bitmapOf(photo)
-          val second = encoder.bitmapOf(badge)
-          val shown = mutableStateOf<ImageBitmap?>(first)
+        for (source in PictureSource.entries) {
+          test("$kind follows ${source.title} of ${use.title} replaced, removed and put back") {
+            val encoder = FakeEncoder()
+            val bitmaps = listOf(photo, badge).associateWith { encoder.bitmapOf(it) }
+            val shown = mutableStateOf<EmbeddedPicture?>(photo)
+            val names = if (source == PictureSource.Named) listOf(PICTURE_NAME) else emptyList()
 
-          withSession(
-            platform = encoder.platform,
-            copies = copies,
-            content = {
-              RemoteColumn {
-                RemoteText("caption".rs)
-                shown.value?.let { key(1) { Show(RemoteImageBitmap(it), use) } }
-              }
-            },
-          ) { live ->
-            assertPictures(live.render(), listOf(photo))
-            Snapshot.withMutableSnapshot { shown.value = second }
-            assertPictures(live.render(), listOf(badge))
-            Snapshot.withMutableSnapshot { shown.value = null }
-            assertPictures(live.render(), emptyList())
-            Snapshot.withMutableSnapshot { shown.value = first }
-            assertPictures(live.render(), listOf(photo))
+            withSession(
+              platform = encoder.platform,
+              copies = copies,
+              content = {
+                RemoteColumn {
+                  RemoteText("caption".rs)
+                  shown.value?.let { picture ->
+                    // A named value keeps the default it began with, so a new one needs a new key.
+                    key(if (source == PictureSource.Named) picture else source) {
+                      Show(source.remoteBitmap(bitmaps.getValue(picture), picture), use)
+                    }
+                  }
+                }
+              },
+            ) { live ->
+              assertPictures(live.render(), listOf(photo), names)
+              Snapshot.withMutableSnapshot { shown.value = badge }
+              assertPictures(live.render(), listOf(badge), names)
+              Snapshot.withMutableSnapshot { shown.value = null }
+              assertPictures(live.render(), emptyList())
+              Snapshot.withMutableSnapshot { shown.value = photo }
+              assertPictures(live.render(), listOf(photo), names)
+            }
           }
         }
       }
@@ -418,12 +425,18 @@ private enum class PictureSource(val title: String) {
   Png("a RemotePngImage with no encoder");
 
   @Composable
-  fun remoteBitmap(bitmap: ImageBitmap): RemoteImageBitmap =
+  fun remoteBitmap(
+    bitmap: ImageBitmap,
+    picture: EmbeddedPicture = photo,
+  ): RemoteImageBitmap =
     when (this) {
       Plain -> RemoteImageBitmap(bitmap)
       Named -> rememberNamedRemoteImageBitmap(name = PICTURE_NAME, defaultValue = bitmap)
       Mutable -> remember(bitmap) { MutableRemoteImageBitmap(bitmap) }
-      Png -> remoteBitmapOfPng(RemotePngImage(photo.bytes.toByteArray(), photo.width, photo.height))
+      Png ->
+        remoteBitmapOfPng(
+          RemotePngImage(picture.bytes.toByteArray(), picture.width, picture.height),
+        )
     }
 }
 

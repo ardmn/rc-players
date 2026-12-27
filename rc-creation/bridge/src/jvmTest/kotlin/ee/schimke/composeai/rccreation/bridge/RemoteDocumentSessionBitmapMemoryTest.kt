@@ -1,0 +1,160 @@
+package ee.schimke.composeai.rccreation.bridge
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.graphics.ImageBitmap
+import de.infix.testBalloon.framework.core.TestConfig
+import de.infix.testBalloon.framework.core.testScope
+import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
+import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
+import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
+import ee.schimke.composeai.rccreation.compose.capture.RemoteImageBitmap as remoteBitmapOfPng
+import ee.schimke.composeai.rccreation.compose.capture.RemotePngImage
+import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
+import ee.schimke.composeai.rccreation.compose.layout.RemoteImage
+import ee.schimke.composeai.rccreation.compose.layout.RemoteText
+import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
+import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
+import ee.schimke.composeai.rccreation.compose.state.rs
+import java.lang.management.ManagementFactory
+import kotlin.test.assertTrue
+
+private const val PICTURE_SIZE = 8
+private const val PICTURE_BYTES = 1_000_000
+private const val TINY_PICTURE_BYTES = 100
+private const val FEW_PARTS = 2
+private const val MANY_PARTS = 100
+
+/**
+ * Showing a picture in more places does not copy its bytes again. Counted in bytes allocated by
+ * this thread, which does all the work, so neither time nor garbage collection matters.
+ */
+val RemoteDocumentSessionBitmapMemoryTest by
+  testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
+    for (source in SharedPicture.entries) {
+      for (copies in listOf(false, true)) {
+        val session = if (copies) "a copying session" else "a session"
+        test(
+          "$session copies ${source.title} no more often for $MANY_PARTS parts than for $FEW_PARTS",
+        ) {
+          // Loads the classes, which would count for whichever measurement came first.
+          allocated(source, copies, parts = FEW_PARTS, pictureBytes = TINY_PICTURE_BYTES)
+
+          val few = allocatedForPicture(source, copies, parts = FEW_PARTS)
+          val many = allocatedForPicture(source, copies, parts = MANY_PARTS)
+
+          val moreInFirst = many.firstRender - few.firstRender
+          val moreInLater = many.laterRender - few.laterRender
+          assertTrue(moreInFirst < PICTURE_BYTES, "$moreInFirst more bytes in the first render")
+          assertTrue(moreInLater < PICTURE_BYTES, "$moreInLater more bytes in a later render")
+        }
+      }
+    }
+
+    test("a writer does not copy a picture it has already written") {
+      val png = ByteArray(PICTURE_BYTES)
+      val writer = RemoteDocumentWriter(400, 800)
+      writer.addBitmapPng(png, PICTURE_SIZE, PICTURE_SIZE)
+
+      val allocated = allocatedBytes {
+        repeat(MANY_PARTS) { writer.addBitmapPng(png, PICTURE_SIZE, PICTURE_SIZE) }
+      }
+
+      assertTrue(allocated < PICTURE_BYTES, "$allocated bytes")
+    }
+  }
+
+private enum class SharedPicture(val title: String) {
+  Bitmap("an ImageBitmap"),
+  OnePng("one RemotePngImage"),
+  PngOfEachPart("a RemotePngImage made in each part");
+
+  /** What a part shows, given the picture's file. To be called once for all parts. */
+  fun remoteBitmaps(png: ByteArray): @Composable () -> RemoteImageBitmap {
+    val bitmap = ImageBitmap(PICTURE_SIZE, PICTURE_SIZE)
+    val sharedPng = RemotePngImage(png, PICTURE_SIZE, PICTURE_SIZE)
+    return {
+      when (this) {
+        Bitmap -> RemoteImageBitmap(bitmap)
+        OnePng -> remoteBitmapOfPng(sharedPng)
+        PngOfEachPart -> remoteBitmapOfPng(RemotePngImage(png, PICTURE_SIZE, PICTURE_SIZE))
+      }
+    }
+  }
+}
+
+private class Allocated(val firstRender: Long, val laterRender: Long)
+
+/** What the picture's bytes cost: the same document with a tiny picture is subtracted. */
+private fun allocatedForPicture(source: SharedPicture, copies: Boolean, parts: Int): Allocated {
+  val withPicture = allocated(source, copies, parts, PICTURE_BYTES)
+  val withTinyPicture = allocated(source, copies, parts, TINY_PICTURE_BYTES)
+  return Allocated(
+    firstRender = withPicture.firstRender - withTinyPicture.firstRender,
+    laterRender = withPicture.laterRender - withTinyPicture.laterRender,
+  )
+}
+
+/** Composes and renders [parts] components that show one picture, then changes and renders all. */
+private fun allocated(
+  source: SharedPicture,
+  copies: Boolean,
+  parts: Int,
+  pictureBytes: Int,
+): Allocated =
+  ManualRecomposer().use { composer ->
+    val png = ByteArray(pictureBytes)
+    val remoteBitmap = source.remoteBitmaps(png)
+    val label = mutableStateOf("one")
+    val session =
+      RemoteDocumentSession(
+        creationDisplayInfo = RemoteCreationDisplayInfo(400, 800, 160),
+        parent = composer.recomposer,
+        platform = ComposeUiCapturePlatform { png },
+      )
+    session.reuseUnchangedComponents = copies
+    fun render() {
+      composer.settle()
+      session.render(RemoteDocumentWriter(400, 800))
+    }
+
+    try {
+      val firstRender = allocatedBytes {
+        session.setContent {
+          CompositionLocalProvider(LocalKeyedComponentIds provides true) {
+            RemoteColumn {
+              repeat(parts) { part ->
+                key(part) {
+                  RemoteColumn {
+                    RemoteText(label.value.rs)
+                    RemoteImage(bitmap = remoteBitmap(), contentDescription = null)
+                  }
+                }
+              }
+            }
+          }
+        }
+        render()
+      }
+      val laterRender = allocatedBytes {
+        Snapshot.withMutableSnapshot { label.value = "two" }
+        render()
+      }
+      Allocated(firstRender, laterRender)
+    } finally {
+      session.dispose()
+    }
+  }
+
+private fun allocatedBytes(work: () -> Unit): Long {
+  val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+  val thread = @Suppress("DEPRECATION") Thread.currentThread().id
+  val before = threads.getThreadAllocatedBytes(thread)
+  work()
+  return threads.getThreadAllocatedBytes(thread) - before
+}

@@ -55,7 +55,10 @@ public interface RemoteCapturePlatform {
     }
 }
 
-/** A PNG file's [bytes] and the size of the picture in it, in pixels. */
+/**
+ * A PNG file's [bytes] and the size of the picture in it, in pixels. The bytes are not copied, and
+ * must not change afterwards: use a new array for another picture.
+ */
 public class RemotePngImage(
     public val bytes: ByteArray,
     public val width: Int,

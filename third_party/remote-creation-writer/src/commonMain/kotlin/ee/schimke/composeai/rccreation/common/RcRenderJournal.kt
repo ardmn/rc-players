@@ -214,8 +214,11 @@ public class RcRenderJournal {
   /** The value of a cell now. */
   public fun currentValue(table: Int, key: Any?): Any? = owner(table).current(table, key)
 
+  /** What answers for [table], or null before the first writer is registered. */
+  internal fun ownerOrNull(table: Int): Owner? = owners[table]
+
   private fun owner(table: Int): Owner =
-    owners[table] ?: error("Nothing answers for journal table $table")
+    ownerOrNull(table) ?: error("Nothing answers for journal table $table")
 
   public companion object {
     /** The value of an entry or member that is not there. */
