@@ -7,8 +7,9 @@ cd "$(dirname "$0")"
 keep=${1:-}
 [[ -z "$keep" ]] || mkdir -p "$keep"
 failed=()
-for demo in rc*.sh; do
+for demo in *.sh; do
   name=${demo%.sh}
+  [[ "$name" != lib && "$name" != run-all ]] || continue
   if output=$("./$demo" 2>&1); then echo "ok      $name"; else
     echo "FAILED  $name"
     echo "$output" | tail -20

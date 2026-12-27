@@ -39,6 +39,17 @@ command before it runs it.
 | [`rc2json`](demos/rc2json.sh) | `protoc --decode` | Ask anything of a document that `jq` can ask |
 | [`rc2kt`](demos/rc2kt.sh) | a decompiler | Start from a document's Compose source |
 
+## Scripts
+
+What a few of the tools do together with ones that were already there. Each is short, to use as it
+is or to start from, and has a demo of the same name.
+
+| Script | With | For |
+| --- | --- | --- |
+| [`localize.sh`](scripts/localize.sh) ([demo](demos/localize.sh)) | `curl` | Download the images and fonts that a card takes from elsewhere, and put them in it, or point at the files |
+| [`query-card.sh`](scripts/query-card.sh) ([demo](demos/query-card.sh)) | `watch`, `sqlite3`, `jq` | Show the answer to a SQL query on every screen in the building, as it changes |
+| [`mail-merge.sh`](scripts/mail-merge.sh) ([demo](demos/mail-merge.sh)) | `sqlite3`, `jq`, `img2pdf` | A birthday card or a flyer for each person in a spreadsheet, as PDF pages of A6, Letter or any paper, or several to a sheet |
+
 ## How they fit together
 
 **Two formats.** A document is a `.rc`. A stream between tools is the bytes of a recording,

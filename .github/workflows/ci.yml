@@ -661,9 +661,12 @@ jobs:
             :rc-tools:installJvmDist \
             :rc-creation-foundation:compileKotlinLinuxX64
 
-      # Each runs one tool as its README says to, and checks what comes out.
+      # Each runs a tool or a script as its README says to, and checks what comes out.
       - name: Run the command line tools' demos
-        run: rc-tools/demos/run-all.sh
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sqlite3 img2pdf imagemagick jq
+          rc-tools/demos/run-all.sh
 
       # The same scripts with rcsed and GNU sed, and with rcawk and gawk, must print the same.
       - name: Compare rcsed and rcawk with sed and awk

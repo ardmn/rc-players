@@ -31,7 +31,7 @@ for tool in rcrender json2rc rc2json; do
   program="$REPO/rc-tools/build/install/rcrender-jvm/bin/$tool"
   [[ ! -x "$program" ]] || ln -s "$program" "$WORK/bin/$tool"
 done
-export PATH="$WORK/bin:$PATH"
+export PATH="$WORK/bin:$DEMOS/../scripts:$PATH"
 
 CORPUS="$REPO/scripts/rc-catalog-corpus/corpus"
 cp "$REPO/scripts/prepared-card/speaker.rc" "$WORK/speaker.rc"
