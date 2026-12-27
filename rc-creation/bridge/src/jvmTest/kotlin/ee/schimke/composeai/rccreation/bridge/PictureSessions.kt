@@ -105,6 +105,8 @@ internal class BitmapSession(
   val reusedComponentCount: Int
     get() = session.reusedComponentCount
 
+  var reuseUnchangedComponents: Boolean by session::reuseUnchangedComponents
+
   /** The document after every change made so far. */
   fun render(): ByteArray {
     composer.settle()
