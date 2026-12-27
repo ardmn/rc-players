@@ -2787,7 +2787,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     componentChildren = node.children.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
+        fontNames: fontNames, conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets, onGesture: onGesture)
     }
     let drawCommands = Self.canvasCommands(for: node)
@@ -3227,8 +3228,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit
-  /// host publishes: promoted text and described images, and each semantic element. A node that
+  /// The elements VoiceOver reaches in this subtree, in document order: promoted text and
+  /// described images, and each semantic element. A node that
   /// merges, clears or derives its label from its descendants hides them behind its own element.
   func appendAccessibilityOrder(to elements: inout [Any], of document: NativeMacDocumentView) {
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
