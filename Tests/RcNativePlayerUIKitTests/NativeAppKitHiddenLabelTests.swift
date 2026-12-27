@@ -336,7 +336,7 @@
     case none
     /// Back, which shows branch A again.
     case back
-    /// Two buttons with one component HiddenLabelIDs.
+    /// Two buttons with one component ID.
     case twins
   }
 

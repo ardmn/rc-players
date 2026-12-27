@@ -209,50 +209,17 @@ enum NativeAppKitAccessibility {
     "rc-native-\(String(describing: descriptor.elementKind))-\(componentID)"
   }
 
-  /// Whether the node's element is worth announcing — the UIKit host's rule: it has something to
-  /// say, a state, an action, or a role beyond a plain container.
+  /// Whether the node's element is worth announcing — the UIKit host's rule: it has a state,
+  /// an action, or a role beyond a plain container. A label, dearer to find, is asked apart.
   static func publishes(
-    _ descriptor: NativeAccessibilityDescriptor, label: String?, activates: Bool
+    _ descriptor: NativeAccessibilityDescriptor, activates: Bool
   ) -> Bool {
-    if label != nil || descriptor.stateDescription != nil || activates { return true }
+    if descriptor.stateDescription != nil || activates { return true }
     if descriptor.isClickable || !descriptor.isEnabled { return true }
     switch descriptor.elementKind {
     case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
     case .picker, .carousel, .generic: return false
     }
-  }
-}
-
-/// A document-level click area as VoiceOver reads and presses it.
-final class NativeMacClickAreaElement: NSAccessibilityElement {
-  private weak var owner: NSView?
-  private let area: NativeSwiftClickAreaSnapshot
-  private let activate: () -> Void
-
-  init(owner: NSView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
-    self.owner = owner
-    self.area = area
-    self.activate = activate
-    super.init()
-    setAccessibilityRole(.button)
-    setAccessibilityLabel(area.contentDescription ?? area.metadata ?? "Action")
-  }
-
-  override func accessibilityFrame() -> NSRect {
-    let owner = self.owner
-    let area = self.area
-    return MainActor.assumeIsolated {
-      guard let owner, let window = owner.window else { return .zero }
-      let frame = NSRect(
-        x: CGFloat(area.left), y: CGFloat(area.top),
-        width: CGFloat(area.right - area.left), height: CGFloat(area.bottom - area.top))
-      return window.convertToScreen(owner.convert(frame, to: nil))
-    }
-  }
-
-  override func accessibilityPerformPress() -> Bool {
-    activate()
-    return true
   }
 }
 #endif

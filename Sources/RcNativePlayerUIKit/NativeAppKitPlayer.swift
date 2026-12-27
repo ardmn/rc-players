@@ -2720,7 +2720,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private let labels: [NSTextField]
   private let imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
-  /// view: the document view publishes it, and this view only supplies its frame and activation.
+  /// view: the document view publishes it, and it reads everything it answers from this view.
   private var semanticElement: NativeMacSemanticElement?
   private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   /// The document view's `DrawToBitmap` targets, handed to this view's canvas and to every child,
@@ -3255,11 +3255,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   var publishesSemanticElement: Bool {
     guard let own = semanticDescriptor else { return false }
     // Merging only adds to what the component announces itself, so the subtree is merged last.
-    return NativeAppKitAccessibility.publishes(own, label: nil, activates: false)
+    return NativeAppKitAccessibility.publishes(own, activates: false)
       || hasSemanticLabel
       || semanticBehavior.map {
-        NativeAppKitAccessibility.publishes(
-          $0.descriptor, label: nil, activates: $0.activatesTap)
+        NativeAppKitAccessibility.publishes($0.descriptor, activates: $0.activatesTap)
       } == true
   }
 
