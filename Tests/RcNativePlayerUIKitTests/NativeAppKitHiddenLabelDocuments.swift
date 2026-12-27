@@ -451,8 +451,11 @@
           hasState: child.isDisabledAndStateful, isEnabled: !child.isDisabledAndStateful)
       }
       if let action = child.action {
-        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action)
-        if let label = child.label { namedHostAction(label) }
+        wire.u8(Op.modifierClick)
+        switch action {
+        case .id(let actionID): wire.u8(Op.hostAction).int(actionID)
+        case .named(let name): namedHostAction(name)
+        }
         wire.end()
       }
       beginContent(child.componentID)
@@ -704,13 +707,20 @@
 
   /// A component inside a merging group, all of them at the group's top left corner.
   struct GroupChild {
+    /// The host action that a tap runs. A replayed click reports only the named ones.
+    enum HostAction {
+      case id(Int)
+      /// Named by one of the document's texts.
+      case named(String)
+    }
+
     let componentID: Int
     var label: String?
     var role = WireRole.none
     var mode = NativeSwiftAccessibilityMode.set
     var zIndex: Float = 0
-    /// The host action its tap runs, beside one named by its label; without one it takes no tap.
-    var action: Int?
+    /// Without one it takes no tap.
+    var action: HostAction?
     /// False for a component without a semantics operation.
     var hasSemantics = true
     var isDisabledAndStateful = false
@@ -719,7 +729,7 @@
     /// A button whose tap runs the host action with its own id.
     static func button(_ componentID: Int, zIndex: Float = 0) -> GroupChild {
       GroupChild(
-        componentID: componentID, role: .button, zIndex: zIndex, action: componentID)
+        componentID: componentID, role: .button, zIndex: zIndex, action: .id(componentID))
     }
   }
 #endif

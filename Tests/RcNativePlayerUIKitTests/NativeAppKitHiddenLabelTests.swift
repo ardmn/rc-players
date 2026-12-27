@@ -330,10 +330,10 @@
       let actions = try OpenPlayer.actionsOfAReplayedClick(
         on: [
           GroupChild(
-            componentID: raised, label: HiddenLabelTexts.first, role: .button, zIndex: 1,
-            action: raised),
+            componentID: raised, role: .button, zIndex: 1,
+            action: .named(HiddenLabelTexts.first)),
           GroupChild(
-            componentID: later, label: HiddenLabelTexts.second, role: .button, action: later),
+            componentID: later, role: .button, action: .named(HiddenLabelTexts.second)),
         ], measureVersion: version.number)
 
       #expect(actions == [HiddenLabelTexts.first])
@@ -377,10 +377,11 @@
       let (shared, other) = (HiddenLabelIDs.sharedAction, HiddenLabelIDs.otherAction)
       let player = try OpenPlayer.mergingGroup(
         of: [
-          GroupChild(componentID: HiddenLabelIDs.firstChild, role: .button, action: shared),
+          GroupChild(componentID: HiddenLabelIDs.firstChild, role: .button, action: .id(shared)),
           GroupChild(
-            componentID: HiddenLabelIDs.secondChild, role: .button, zIndex: raised, action: other),
-          GroupChild(componentID: HiddenLabelIDs.thirdChild, role: .button, action: shared),
+            componentID: HiddenLabelIDs.secondChild, role: .button, zIndex: raised,
+            action: .id(other)),
+          GroupChild(componentID: HiddenLabelIDs.thirdChild, role: .button, action: .id(shared)),
         ], measureVersion: version.number)
 
       let press = player.press(try player.onlyButton())
@@ -407,7 +408,7 @@
     func aGroupPressesARaisedChildWithATapAndNoSemantics(version: MeasureVersion) throws {
       let (silent, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
       let raisedSilent = GroupChild(
-        componentID: silent, zIndex: 1, action: silent, hasSemantics: false)
+        componentID: silent, zIndex: 1, action: .id(silent), hasSemantics: false)
 
       try expectPress(
         ofGroup: version == .compositional ? silent : later, ofPointer: silent,
@@ -417,7 +418,7 @@
     @Test func aGroupOfAChildWithATapAndNoSemanticsIsAButton() throws {
       let silent = HiddenLabelIDs.firstChild
       let player = try OpenPlayer.mergingGroup(
-        of: [GroupChild(componentID: silent, action: silent, hasSemantics: false)])
+        of: [GroupChild(componentID: silent, action: .id(silent), hasSemantics: false)])
 
       let group = try player.onlyButton()
 
@@ -445,7 +446,7 @@
       let clickable = HiddenLabelIDs.firstChild
       let player = try OpenPlayer.mergingGroup(
         of: [
-          GroupChild(componentID: clickable, action: clickable),
+          GroupChild(componentID: clickable, action: .id(clickable)),
           GroupChild(componentID: HiddenLabelIDs.secondChild, role: .checkbox),
         ])
 
@@ -717,12 +718,12 @@
       return switch self {
       case .none: []
       case .notClickable: [GroupChild(componentID: second, label: HiddenLabelTexts.extra)]
-      case .clickable: [GroupChild(componentID: second, action: second)]
+      case .clickable: [GroupChild(componentID: second, action: .id(second))]
       case .clickableInsideAContainer:
         [
           GroupChild(
             componentID: second, hasSemantics: false,
-            children: [GroupChild(componentID: inner, action: inner)])
+            children: [GroupChild(componentID: inner, action: .id(inner))])
         ]
       }
     }
