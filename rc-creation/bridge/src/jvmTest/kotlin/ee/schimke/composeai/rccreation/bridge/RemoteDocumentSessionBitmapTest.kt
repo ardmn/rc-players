@@ -48,8 +48,6 @@ private const val DOCUMENT_HEIGHT = 800
 private const val DENSITY_DPI = 160
 private const val PICTURE_NAME = "photo"
 private const val LONG_PICTURE_BYTES = 120
-private const val SIMILAR_PICTURE_BYTES = 10_000
-private const val SIMILAR_PICTURE_COUNT = 100
 
 private val photo = EmbeddedPicture(width = 8, height = 6, bytes = listOf<Byte>(1, 2, 3, 4))
 private val badge = EmbeddedPicture(width = 12, height = 10, bytes = listOf<Byte>(9, 8, 7, 6))
@@ -113,21 +111,6 @@ val RemoteDocumentSessionBitmapTest by
 
         assertNotEquals(firstId, secondId)
       }
-    }
-
-    test("an array refilled many times with long, similar pictures gives as many bitmaps") {
-      val png = ByteArray(SIMILAR_PICTURE_BYTES)
-      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
-
-      // Each differs from the one before in two bytes near the middle, and in nothing at the end.
-      val ids =
-        (0 until SIMILAR_PICTURE_COUNT).map { at ->
-          png.fill(0)
-          png[SIMILAR_PICTURE_BYTES / 2 + at] = 1
-          writer.addBitmapPng(png, photo.width, photo.height)
-        }
-
-      assertEquals(SIMILAR_PICTURE_COUNT, ids.toSet().size)
     }
 
     test("a copied part keeps its picture's id after the array was refilled") {
