@@ -775,6 +775,7 @@ public final class ee/schimke/composeai/rccreation/common/RcRenderJournal {
 	public final fun open ()V
 	public final fun read (ILjava/lang/Object;Ljava/lang/Object;)V
 	public final fun register (Lee/schimke/composeai/rccreation/common/RcRenderJournal$Owner;[I)V
+	public final fun releaseOwners ()V
 	public final fun replay (Lee/schimke/composeai/rccreation/common/RcRenderJournal$Recorded;)Z
 	public final fun uncacheable (Ljava/lang/String;)V
 	public final fun write (ILjava/lang/Object;Ljava/lang/Object;)V

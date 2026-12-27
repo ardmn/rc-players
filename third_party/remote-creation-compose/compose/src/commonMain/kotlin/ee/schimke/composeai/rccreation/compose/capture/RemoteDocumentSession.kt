@@ -203,6 +203,9 @@ public class RemoteDocumentSession(
     /** LOCAL PATCH (rc-players): the [RemoteDocumentWriter.partFormat] parts were recorded in. */
     private var partFormat: Any? = null
 
+    /** LOCAL PATCH (rc-players): what the parts of a [render] read and write. */
+    private val journal = RcRenderJournal()
+
     /** LOCAL PATCH (rc-players): how many components the last [render] copied. */
     public var reusedComponentCount: Int = 0
         private set
@@ -246,8 +249,6 @@ public class RemoteDocumentSession(
         val document = writer as? RemoteDocumentWriter
         val reuse = reuseUnchangedComponents && document != null
         reusedComponentCount = 0
-        // Of this render only: it leads to the canvas, and so to the document and its parts.
-        val journal = RcRenderJournal()
         // A part's bytes are its writer's encoding (API level, profile): another writer's
         // render records them afresh rather than copying bytes it would not have written.
         if (reuse && document.partFormat != partFormat) {
@@ -361,6 +362,8 @@ public class RemoteDocumentSession(
             creationState.document = compositionDocument
             document?.journal = null
             state.journal = null
+            // They lead to the canvas, and so to the document and its parts.
+            journal.releaseOwners()
         }
         return writer
     }

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.common.RcRenderJournal
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
@@ -38,6 +39,10 @@ private const val FEW_PARTS = 2
 private const val MANY_PARTS = 100
 private const val SHALLOW = 2
 private const val DEEP = 20
+private const val MANY_RENDERS = 1000
+
+/** The least that one object takes on a 64-bit JVM. */
+private const val OBJECT_BYTES = 16
 
 /** Far longer than a collection of this small heap, so only a held object reaches it. */
 private val COLLECTION_DEADLINE = 10.seconds
@@ -115,6 +120,29 @@ val RemoteDocumentSessionBitmapMemoryTest by
           session.dispose()
         }
       }
+    }
+
+    test("a journal kept for the next render makes no object for each table again") {
+      val owner =
+        object : RcRenderJournal.Owner {
+          override fun current(table: Int, key: Any?): Any? = null
+
+          override fun apply(table: Int, key: Any?, value: Any?) = Unit
+        }
+      val tables =
+        (RcRenderJournal.WRITER_NEXT_DATA_ID..RcRenderJournal.CANVAS_PAINT_FLAGS)
+          .toList()
+          .toIntArray()
+      val journal = RcRenderJournal()
+
+      val allocated = allocatedBytes {
+        repeat(MANY_RENDERS) {
+          journal.register(owner, *tables)
+          journal.releaseOwners()
+        }
+      }
+
+      assertTrue(allocated < MANY_RENDERS * tables.size * OBJECT_BYTES, "$allocated bytes")
     }
 
     test("a writer copies a picture once, into the document") {

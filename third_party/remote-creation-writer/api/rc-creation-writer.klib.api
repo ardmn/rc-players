@@ -1377,6 +1377,7 @@ final class ee.schimke.composeai.rccreation.common/RcRenderJournal { // ee.schim
     final fun open() // ee.schimke.composeai.rccreation.common/RcRenderJournal.open|open(){}[0]
     final fun read(kotlin/Int, kotlin/Any?, kotlin/Any?) // ee.schimke.composeai.rccreation.common/RcRenderJournal.read|read(kotlin.Int;kotlin.Any?;kotlin.Any?){}[0]
     final fun register(ee.schimke.composeai.rccreation.common/RcRenderJournal.Owner, kotlin/IntArray...) // ee.schimke.composeai.rccreation.common/RcRenderJournal.register|register(ee.schimke.composeai.rccreation.common.RcRenderJournal.Owner;kotlin.IntArray...){}[0]
+    final fun releaseOwners() // ee.schimke.composeai.rccreation.common/RcRenderJournal.releaseOwners|releaseOwners(){}[0]
     final fun replay(ee.schimke.composeai.rccreation.common/RcRenderJournal.Recorded): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RcRenderJournal.replay|replay(ee.schimke.composeai.rccreation.common.RcRenderJournal.Recorded){}[0]
     final fun uncacheable(kotlin/String) // ee.schimke.composeai.rccreation.common/RcRenderJournal.uncacheable|uncacheable(kotlin.String){}[0]
     final fun write(kotlin/Int, kotlin/Any?, kotlin/Any?) // ee.schimke.composeai.rccreation.common/RcRenderJournal.write|write(kotlin.Int;kotlin.Any?;kotlin.Any?){}[0]
