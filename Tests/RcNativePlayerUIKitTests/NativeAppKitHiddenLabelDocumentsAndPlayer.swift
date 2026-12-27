@@ -73,6 +73,7 @@
     static let outerVisibility = 507
     static let alternativeVisibility = 508
     static let secondAction = 44
+    static let clickArea = 45
   }
 
   enum HiddenLabelTexts {
@@ -100,12 +101,14 @@
     static let draft = "Draft"
     static let final = "Final"
     static let rename = "Rename"
+    static let door = "Door"
+    static let porch = "Porch"
     /// The data id of each label's text.
     static let dataIDs = [
       kept: 42, extra: 43, always: 44, nextFrame: 45, state: 46, branchA: 47, branchB: 48, go: 49,
       back: 50, first: 51, second: 52, last: 53, blank: 54, invisible: 55, cleared: 56,
       drawing: 57, toggle: 58, alpha: 59, nested: 60, hide: 61, show: 62, draft: 63, final: 64,
-      rename: 65,
+      rename: 65, door: 66, porch: 67,
     ]
   }
 
@@ -125,6 +128,28 @@
       let document = HiddenItemDocument(testCase: testCase)
       document.write(openingSide: openingSide)
       return document.wire.data
+    }
+
+    /// The button Go and, apart from it, a click area of the document itself.
+    static func buttonAndClickAreaData(_ testCase: HiddenItemCase) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeButtonAndClickArea()
+      return document.wire.data
+    }
+
+    private func writeButtonAndClickArea() {
+      let none = 0
+      let (topLeft, bottomRight) = (Float(50), Float(90))
+      writeHeader(side: HiddenLabelSides.large)
+      wire.u8(Op.clickArea).int(HiddenLabelIDs.clickArea)
+        .int(HiddenLabelTexts.dataIDs[HiddenLabelTexts.door] ?? none)
+        .float(topLeft).float(topLeft).float(bottomRight).float(bottomRight)
+        .int(HiddenLabelTexts.dataIDs[HiddenLabelTexts.porch] ?? none)
+      wire.beginRoot()
+      item(
+        HiddenLabelIDs.go, HiddenLabelTexts.go, side: HiddenLabelSides.item, role: .button,
+        clickable: true)
+      wire.end()
     }
 
     /// A `StateLayout` showing A or B, beside the button Go that switches it to B. Its cross-fade
@@ -755,8 +780,24 @@
       try opening { HiddenItemDocument.groupOfChangingTextData($0, child: child) }
     }
 
+    static func buttonAndClickArea() throws -> OpenPlayer {
+      try opening(HiddenItemDocument.buttonAndClickAreaData)
+    }
+
     /// The host hides or shows the view the player is in.
     func setHostHidden(_ isHidden: Bool) { view.superview?.isHidden = isHidden }
+
+    /// The host does `hiding` to the player view or to the view it is in.
+    func apply(_ hiding: HostHiding) {
+      switch hiding {
+      case .none: break
+      case .playerHidden: view.isHidden = true
+      case .ancestorHidden: setHostHidden(true)
+      case .hiddenAndShownAgain:
+        setHostHidden(true)
+        setHostHidden(false)
+      }
+    }
 
     func changeWidthWithoutLayout(_ width: Int) {
       view.frame = NSRect(x: 0, y: 0, width: width, height: testCase.largeSide)

@@ -2205,10 +2205,13 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     }
   }
 
+  /// False while the host hides the player, so that no element answers for what nobody sees.
+  var isShownByTheHost: Bool { !isHiddenOrHasHiddenAncestor }
+
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
-    guard !isHiddenOrHasHiddenAncestor else { return [] }
+    guard isShownByTheHost else { return [] }
     finishPendingLayout()
     var children: [Any] = []
     component?.appendAccessibilityOrder(to: &children)
@@ -2217,9 +2220,9 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       element.document = self
     }
     for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
-      let element = NativeMacClickAreaElement(owner: self, area: area) { [weak self] in
-        self?.activateClickArea(area)
-      }
+      let element = NativeMacClickAreaElement(
+        area: area, shownOwner: { [weak self] in self?.isShownByTheHost == true ? self : nil },
+        activate: { [weak self] in self?.activateClickArea(area) })
       element.setAccessibilityParent(self)
       children.append(element)
     }
@@ -2599,7 +2602,7 @@ private final class NativeMacSemanticElement: NSAccessibilityElement {
     // Read after the layout, which may have replaced the owner's view.
     let owner = self.owner
     return MainActor.assumeIsolated {
-      guard let owner, owner.isDisplayed, document?.isHiddenOrHasHiddenAncestor != true else {
+      guard let owner, owner.isDisplayed, document?.isShownByTheHost != false else {
         return nil
       }
       return value(owner)
