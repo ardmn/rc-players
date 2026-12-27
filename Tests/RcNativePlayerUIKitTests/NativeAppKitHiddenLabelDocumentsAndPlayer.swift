@@ -77,6 +77,13 @@
     static let alternativeVisibility = 508
     static let secondAction = 44
     static let clickArea = 45
+    static let firstChild = 46
+    static let secondChild = 47
+    static let thirdChild = 48
+    /// A child of one of the three.
+    static let innerChild = 49
+    static let sharedAction = 50
+    static let otherAction = 51
   }
 
   enum HiddenLabelTexts {
@@ -423,6 +430,42 @@
       wire.end()
     }
 
+    /// A merging group without a role of its own around overlapping children.
+    static func mergingGroupData(_ testCase: HiddenItemCase, of children: [GroupChild]) -> Data {
+      let document = HiddenItemDocument(testCase: testCase)
+      document.writeMergingGroup(of: children)
+      return document.wire.data
+    }
+
+    private func writeMergingGroup(of children: [GroupChild]) {
+      writeHeader(side: HiddenLabelSides.large)
+      wire.beginRoot()
+      beginBox(HiddenLabelIDs.group)
+      mergeSemantics(role: WireRole.none)
+      beginContent(HiddenLabelIDs.group)
+      children.forEach(groupChild)
+      wire.end(2)
+      wire.end()
+    }
+
+    private func groupChild(_ child: GroupChild) {
+      beginBox(child.id)
+      size(width: HiddenLabelSides.item, height: HiddenLabelSides.item)
+      wire.u8(Op.modifierZindex).float(child.zIndex)
+      if child.hasSemantics {
+        semantics(
+          label: child.label, role: child.role, mode: child.mode, clickable: child.action != nil,
+          hasState: child.isDisabledAndStateful, isEnabled: !child.isDisabledAndStateful)
+      }
+      if let action = child.action {
+        wire.u8(Op.modifierClick).u8(Op.hostAction).int(action)
+        wire.end()
+      }
+      beginContent(child.id)
+      child.children.forEach(groupChild)
+      wire.end(2)
+    }
+
     private func silentChildren() {
       item(
         HiddenLabelIDs.blankChild, HiddenLabelTexts.blank, side: HiddenLabelSides.item, role: .none)
@@ -658,6 +701,26 @@
     }
   }
 
+  /// A component inside a merging group, all of them at the group's top left corner.
+  struct GroupChild {
+    let id: Int
+    var label: String?
+    var role = WireRole.none
+    var mode = NativeSwiftAccessibilityMode.set
+    var zIndex: Float = 0
+    /// The host action its tap runs; without one it takes no tap.
+    var action: Int?
+    /// False for a component without a semantics operation.
+    var hasSemantics = true
+    var isDisabledAndStateful = false
+    var children: [GroupChild] = []
+
+    /// A button whose tap runs the host action with its own id.
+    static func button(_ id: Int, zIndex: Float = 0) -> GroupChild {
+      GroupChild(id: id, role: .button, zIndex: zIndex, action: id)
+    }
+  }
+
   // MARK: - Player
 
   /// One window for every case, as hundreds of them took the Mac's login session down.
@@ -822,6 +885,14 @@
       _ group: MergingGroup, measureVersion: Int = NativeSwiftMeasureVersion.compositional
     ) throws -> OpenPlayer {
       try opening(measureVersion: measureVersion) { HiddenItemDocument.mergingGroupData($0, group) }
+    }
+
+    static func mergingGroup(
+      of children: [GroupChild], measureVersion: Int = NativeSwiftMeasureVersion.compositional
+    ) throws -> OpenPlayer {
+      try opening(measureVersion: measureVersion) {
+        HiddenItemDocument.mergingGroupData($0, of: children)
+      }
     }
 
     /// Returns once the fade has hidden or removed the component and the main queue has had a turn

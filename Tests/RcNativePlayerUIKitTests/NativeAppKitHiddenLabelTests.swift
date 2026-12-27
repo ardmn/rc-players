@@ -307,8 +307,8 @@
       }
     }
 
-    /// The pointer goes by `zIndex` in both versions, AndroidX's only from the compositional one on
-    /// (`Component.getZOrderedChildren`).
+    /// AndroidX goes by `zIndex` only from the compositional version on
+    /// (`Component.getZOrderedChildren` at 81a15b38f0c7), before it by the order of declaration.
     @Test(
       arguments: [
         NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
@@ -322,8 +322,163 @@
       let reachedByPointer = try #require(
         try player.componentTakingAPointerPress(atTheMiddleOf: later, among: [raised, later]))
 
-      #expect(reachedByPointer == raised)
-      #expect(pressOfGroup == Press(performed: true, actions: [.action(id: reachedByPointer)]))
+      let expected = measureVersion == NativeSwiftMeasureVersion.compositional ? raised : later
+      #expect(reachedByPointer == expected)
+      #expect(pressOfGroup == Press(performed: true, actions: [.action(id: expected)]))
+    }
+
+    @Test(arguments: NativeAccessibilityZIndexTests.ChildZIndexes.all, MeasureVersion.allCases)
+    func aGroupAndAPointerPressTheSameOfThreeOverlappingButtons(
+      zIndexes: NativeAccessibilityZIndexTests.ChildZIndexes, version: MeasureVersion
+    ) throws {
+      let ids = [HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild, HiddenLabelIDs.thirdChild]
+      let buttons = zip(ids, zIndexes.inDocumentOrder).map { GroupChild.button($0, zIndex: $1) }
+
+      let topmost = try #require(zIndexes.topmostPosition)
+      let expected = version == .compositional ? ids[topmost] : HiddenLabelIDs.thirdChild
+      try expectGroupAndPointer(toPress: expected, among: ids, of: buttons, version)
+    }
+
+    @Test(arguments: MeasureVersion.allCases)
+    func aGroupAndAPointerPassOverTheTopmostChildWithoutATap(version: MeasureVersion) throws {
+      let (raised, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
+      let children = [
+        GroupChild.button(raised, zIndex: 1), .button(later),
+        GroupChild(id: HiddenLabelIDs.thirdChild, zIndex: 2),
+      ]
+
+      let expected = version == .compositional ? raised : later
+      try expectGroupAndPointer(toPress: expected, among: [raised, later], of: children, version)
+    }
+
+    /// The host sees the action, not the component that ran it.
+    @Test(arguments: MeasureVersion.allCases)
+    func aGroupRunsTheActionOfTheButtonThatItsVersionPutsOnTop(version: MeasureVersion) throws {
+      let raised: Float = 0.5
+      let (shared, other) = (HiddenLabelIDs.sharedAction, HiddenLabelIDs.otherAction)
+      let player = try OpenPlayer.mergingGroup(
+        of: [
+          GroupChild(id: HiddenLabelIDs.firstChild, role: .button, action: shared),
+          GroupChild(id: HiddenLabelIDs.secondChild, role: .button, zIndex: raised, action: other),
+          GroupChild(id: HiddenLabelIDs.thirdChild, role: .button, action: shared),
+        ], measureVersion: version.number)
+
+      let press = player.press(try player.onlyButton())
+
+      let expected = version == .compositional ? other : shared
+      #expect(press == Press(performed: true, actions: [.action(id: expected)]))
+    }
+
+    /// The labelled child is on top in both versions: raised and declared last.
+    @Test(arguments: MeasureVersion.allCases)
+    func aGroupAndAPointerPressTheButtonInsideALabelledChild(version: MeasureVersion) throws {
+      let (sibling, inner) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.innerChild)
+      let labelled = GroupChild(
+        id: HiddenLabelIDs.secondChild, label: HiddenLabelTexts.kept, zIndex: 1,
+        children: [.button(inner)])
+
+      try expectGroupAndPointer(
+        toPress: inner, among: [sibling, inner], of: [.button(sibling), labelled], version)
+    }
+
+    /// The decoder makes a component with a tap and no semantics operation a button.
+    @Test(arguments: MeasureVersion.allCases)
+    func aGroupPressesARaisedChildWithATapAndNoSemantics(version: MeasureVersion) throws {
+      let (silent, later) = (HiddenLabelIDs.firstChild, HiddenLabelIDs.secondChild)
+      let raisedSilent = GroupChild(id: silent, zIndex: 1, action: silent, hasSemantics: false)
+
+      let expected = version == .compositional ? silent : later
+      try expectGroupAndPointer(
+        toPress: expected, among: [silent, later], of: [raisedSilent, .button(later)], version)
+    }
+
+    @Test func aGroupOfAChildWithATapAndNoSemanticsIsAButton() throws {
+      let silent = HiddenLabelIDs.firstChild
+      let player = try OpenPlayer.mergingGroup(
+        of: [GroupChild(id: silent, action: silent, hasSemantics: false)])
+
+      let group = try player.onlyButton()
+
+      #expect(group.roleAndSubrole == WireRole.button.onTheMac)
+      #expect(player.press(group) == Press(performed: true, actions: [.action(id: silent)]))
+    }
+
+    /// AppKit's image and group are not pressed, so one with something to press is a button.
+    @Test(arguments: [WireRole.image, .carousel], LaterDescendant.allCases)
+    func aGroupWithTheRoleOfAnImageOrCarouselIsAButtonOnlyWhenPressable(
+      roleOfFirst: WireRole, later: LaterDescendant
+    ) throws {
+      let first = GroupChild(
+        id: HiddenLabelIDs.firstChild, label: HiddenLabelTexts.kept, role: roleOfFirst)
+      let player = try OpenPlayer.mergingGroup(of: [first] + later.children)
+
+      let group = try player.onlyButton()
+
+      let expected = later.isClickable ? WireRole.button : roleOfFirst
+      #expect(group.roleAndSubrole == expected.onTheMac)
+      #expect(player.press(group).performed == later.isClickable)
+    }
+
+    @Test func aGroupOfAClickableChildWithoutARoleAndACheckboxIsACheckbox() throws {
+      let clickable = HiddenLabelIDs.firstChild
+      let player = try OpenPlayer.mergingGroup(
+        of: [
+          GroupChild(id: clickable, action: clickable),
+          GroupChild(id: HiddenLabelIDs.secondChild, role: .checkbox),
+        ])
+
+      let group = try player.onlyButton()
+
+      #expect(group.roleAndSubrole == WireRole.checkbox.onTheMac)
+      #expect(player.press(group) == Press(performed: true, actions: [.action(id: clickable)]))
+    }
+
+    @Test(arguments: [(WireRole.checkbox, "checkbox"), (.radioButton, "radioButton")])
+    func theIdentifierNamesTheRoleAGroupTakesFromItsChild(
+      roleOfChild: WireRole, kind: String
+    ) throws {
+      let player = try OpenPlayer.mergingGroup(
+        of: [
+          GroupChild(id: HiddenLabelIDs.firstChild, label: HiddenLabelTexts.kept, role: roleOfChild)
+        ])
+
+      let group = try player.onlyButton()
+
+      #expect(group.accessibilityIdentifier() == "rc-native-\(kind)-\(HiddenLabelIDs.group)")
+    }
+
+    @Test func aGroupSaysWhatItsNestedGroupTakesFromItsChild() throws {
+      let checkbox = GroupChild(
+        id: HiddenLabelIDs.innerChild, label: HiddenLabelTexts.kept, role: .checkbox,
+        isDisabledAndStateful: true)
+      let nested = GroupChild(
+        id: HiddenLabelIDs.firstChild, mode: NativeSwiftAccessibilityMode.merge,
+        children: [checkbox])
+      let player = try OpenPlayer.mergingGroup(
+        of: [nested, GroupChild(id: HiddenLabelIDs.secondChild, role: .tab)])
+
+      let group = try player.onlyButton()
+
+      #expect(group.roleAndSubrole == WireRole.checkbox.onTheMac)
+      #expect(group.accessibilityValue() as? String == HiddenLabelTexts.state)
+      #expect(!group.isAccessibilityEnabled())
+    }
+
+    /// Presses the group, and asks which of `ids` a pointer press inside it reaches.
+    private func expectGroupAndPointer(
+      toPress expected: Int, among ids: [Int], of children: [GroupChild], _ version: MeasureVersion,
+      sourceLocation: SourceLocation = #_sourceLocation
+    ) throws {
+      let player = try OpenPlayer.mergingGroup(of: children, measureVersion: version.number)
+
+      let pressOfGroup = player.press(try player.onlyButton())
+      let reachedByPointer = try player.componentTakingAPointerPress(
+        atTheMiddleOf: expected, among: ids)
+
+      #expect(
+        pressOfGroup == Press(performed: true, actions: [.action(id: expected)]), "group",
+        sourceLocation: sourceLocation)
+      #expect(reachedByPointer == expected, "pointer", sourceLocation: sourceLocation)
     }
 
     @Test(arguments: HiddenItemCase.directItemElements)
@@ -513,6 +668,39 @@
     }
   }
 
+  /// The last version that ignores `zIndex` for a press, and the first that goes by it.
+  enum MeasureVersion: CaseIterable {
+    case enforceConstraints, compositional
+
+    var number: Int {
+      switch self {
+      case .enforceConstraints: NativeSwiftMeasureVersion.enforceConstraints
+      case .compositional: NativeSwiftMeasureVersion.compositional
+      }
+    }
+  }
+
+  /// What a merging group has after its first child.
+  enum LaterDescendant: CaseIterable {
+    case none, notClickable, clickable, clickableInsideAContainer
+
+    var isClickable: Bool { self == .clickable || self == .clickableInsideAContainer }
+
+    var children: [GroupChild] {
+      let (second, inner) = (HiddenLabelIDs.secondChild, HiddenLabelIDs.innerChild)
+      return switch self {
+      case .none: []
+      case .notClickable: [GroupChild(id: second, label: HiddenLabelTexts.extra)]
+      case .clickable: [GroupChild(id: second, action: second)]
+      case .clickableInsideAContainer:
+        [
+          GroupChild(
+            id: second, hasSemantics: false, children: [GroupChild(id: inner, action: inner)])
+        ]
+      }
+    }
+  }
+
   /// Where a group's child has the text that a press changes.
   enum ChangingChild: CaseIterable {
     case drawnText, label
@@ -573,7 +761,7 @@
 
   /// The role a document gives a component.
   enum WireRole {
-    case none, button, toggleSwitch, tab
+    case none, button, toggleSwitch, tab, checkbox, radioButton, image, carousel
 
     var byte: Int {
       switch self {
@@ -581,6 +769,10 @@
       case .button: NativeSwiftAccessibilityRole.button
       case .toggleSwitch: NativeSwiftAccessibilityRole.switchRole
       case .tab: NativeSwiftAccessibilityRole.tab
+      case .checkbox: NativeAccessibilityRole.checkbox.rawValue
+      case .radioButton: NativeAccessibilityRole.radioButton.rawValue
+      case .image: NativeSwiftAccessibilityRole.image
+      case .carousel: NativeAccessibilityRole.carousel.rawValue
       }
     }
 
@@ -594,6 +786,10 @@
       case .tab:
         RoleAndSubrole(
           role: .radioButton, subrole: NSAccessibility.Subrole(rawValue: "AXTabButton"))
+      case .checkbox: RoleAndSubrole(role: .checkBox, subrole: nil)
+      case .radioButton: RoleAndSubrole(role: .radioButton, subrole: nil)
+      case .image: RoleAndSubrole(role: .image, subrole: nil)
+      case .carousel: RoleAndSubrole(role: .group, subrole: nil)
       }
     }
   }
