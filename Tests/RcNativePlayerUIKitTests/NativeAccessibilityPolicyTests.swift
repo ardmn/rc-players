@@ -377,10 +377,11 @@ private func descriptor(
     #expect(group.semanticBehavior?.acceptsPointerAction == true)
   }
 
-  /// The element runs the action it is announced with.
+  /// As a clickable card in Compose, where a button inside is never merged into it
+  /// (`SemanticsNode.mergeConfig`). AndroidX's player asks the button first.
   @Test func aGroupWithATapOfItsOwnRunsIt() {
     var group = Self.group([Self.button(Self.firstID, zIndex: 1)])
-    group.semanticDescriptor = descriptor(nil, mode: .merge, clickable: true)
+    group.semanticDescriptor = descriptor(nil, mode: .merge, label: "Open", clickable: true)
     group.semanticClickActionTypes = [.tap]
 
     #expect(group.semanticBehavior?.componentID == Self.groupID)

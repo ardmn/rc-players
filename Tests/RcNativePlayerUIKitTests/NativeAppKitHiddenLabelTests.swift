@@ -307,8 +307,8 @@
       }
     }
 
-    /// The button on top takes both kinds of press. AndroidX tests a tap by `zIndex` only from the
-    /// compositional version on (`Component.getZOrderedChildren`), though it draws by it before.
+    /// The pointer goes by `zIndex` in both versions, AndroidX's only from the compositional one on
+    /// (`Component.getZOrderedChildren`).
     @Test(
       arguments: [
         NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
@@ -322,6 +322,7 @@
       let reachedByPointer = try #require(
         try player.componentTakingAPointerPress(atTheMiddleOf: later, among: [raised, later]))
 
+      #expect(reachedByPointer == raised)
       #expect(pressOfGroup == Press(performed: true, actions: [.action(id: reachedByPointer)]))
     }
 

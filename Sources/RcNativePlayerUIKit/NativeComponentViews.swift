@@ -1301,16 +1301,14 @@
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
       guard !isHidden, alpha > 0.01 else { return [] }
+      let owner: [Any] = semanticElement.map { $0.isAccessibilityElement ? [$0] : [] } ?? []
+      if semanticElement != nil, semanticDescriptor?.hidesDescendants == true { return owner }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
       let local: [Any] =
         textLabels.filter(\.isAccessibilityElement).map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
-      guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
-        return local + descendants
-      }
-      let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      return owner + local + descendants
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
