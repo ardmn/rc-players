@@ -165,7 +165,7 @@ private func descriptor(
       semanticComponentID: 2, semanticDescriptor: descriptor(.button, clickable: true),
       semanticClickActionTypes: [.tap])
     let held = TestSemanticNode(
-      semanticComponentID: 3, semanticDescriptor: descriptor(.button),
+      semanticComponentID: 3, semanticDescriptor: descriptor(.button, clickable: true),
       semanticClickActionTypes: [otherGesture])
     let row = TestSemanticNode(
       semanticComponentID: 1, semanticDescriptor: descriptor(nil, mode: .merge),
