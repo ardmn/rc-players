@@ -11,48 +11,56 @@
   @MainActor @Suite(.serialized) struct NativeUIKitImagePlacementTests {
     @Test(arguments: ImagePlacementScene.scaling)
     func aPictureIsScaledByItsScaleType(scene: ImagePlacementScene) async throws {
+      let places = try scene.places()
       let player = try await openedPlayer(ImagePlacementDocument.data(scene))
 
       let painted = try pixels(of: player)
 
-      #expect(try painted.difference(from: scene.places()) == nil)
+      #expect(painted.difference(from: places) == nil)
     }
 
     @Test(arguments: ImagePlacementScene.padding)
     func aPictureStaysInsideItsPadding(scene: ImagePlacementScene) async throws {
+      let places = try scene.places()
       let player = try await openedPlayer(ImagePlacementDocument.data(scene))
 
       let painted = try pixels(of: player)
 
-      #expect(try painted.difference(from: scene.places()) == nil)
+      #expect(painted.difference(from: places) == nil)
     }
 
     @Test func aPlayerThatLoadsAnotherImageDrawsItInItsPlace() async throws {
       let player = try await openedPlayer(
         ImagePlacementDocument.data(ImagePlacementScene.reloads[0]))
       for (step, scene) in ImagePlacementScene.reloads.enumerated() {
+        let places = try scene.places()
         player.load(try ImagePlacementDocument.data(scene))
         try await settled(player)
 
         let painted = try pixels(of: player)
 
-        #expect(try painted.difference(from: scene.places()) == nil, "step \(step): \(scene)")
+        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
       }
     }
 
     @Test(arguments: ImageScale.allCases)
     func aResizedPictureIsScaledAgain(scale: ImageScale) async throws {
-      let player = try await openedPlayer(ImagePlacementDocument.filling(.landscape, scale))
+      let player = try await openedPlayer(ImagePlacementDocument.sized(.landscape, scale))
       for (step, content) in ImagePlacementScene.resizes.enumerated() {
         let scene = ImagePlacementScene(
           surroundings: .exact(content), scale: scale,
           bitmaps: [.landscape])
+        let places = try scene.places()
 
-        let painted = try pixels(
-          of: player, width: content.width + 2 * ImagePlacementDocument.inset,
-          height: content.height + 2 * ImagePlacementDocument.inset)
+        for (name, length) in [
+          (ImagePlacementDocument.widthName, content.width),
+          (ImagePlacementDocument.heightName, content.height),
+        ] {
+          #expect(await player.setFloat(Float(length), for: name))
+        }
+        let painted = try pixels(of: player)
 
-        #expect(try painted.difference(from: scene.places()) == nil, "step \(step): \(scene)")
+        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
       }
     }
 
@@ -99,12 +107,10 @@
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
     }
 
-    /// What `player` paints at `width`×`height`, one pixel a point.
-    private func pixels(
-      of player: UIView, width: Int = ImagePlacementDocument.side,
-      height: Int = ImagePlacementDocument.side
-    ) throws -> PlacementPixels {
-      player.frame = CGRect(x: 0, y: 0, width: width, height: height)
+    /// What `player` paints at the document's size, one pixel a point.
+    private func pixels(of player: UIView) throws -> PlacementPixels {
+      let side = ImagePlacementDocument.side
+      player.frame = CGRect(x: 0, y: 0, width: side, height: side)
       player.layoutIfNeeded()
       let format = UIGraphicsImageRendererFormat()
       format.scale = 1

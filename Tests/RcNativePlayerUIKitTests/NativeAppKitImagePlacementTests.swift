@@ -10,27 +10,30 @@
   @MainActor @Suite(.serialized) struct NativeAppKitImagePlacementTests {
     @Test(arguments: ImagePlacementScene.scaling)
     func aPictureIsScaledByItsScaleType(scene: ImagePlacementScene) throws {
+      let places = try scene.places()
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(scene))
 
       let painted = try PlacementWindow.pixels(of: player)
 
-      #expect(try painted.difference(from: scene.places()) == nil)
+      #expect(painted.difference(from: places) == nil)
     }
 
     @Test(arguments: ImagePlacementScene.padding)
     func aPictureStaysInsideItsPadding(scene: ImagePlacementScene) throws {
+      let places = try scene.places()
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(scene))
 
       let painted = try PlacementWindow.pixels(of: player)
 
-      #expect(try painted.difference(from: scene.places()) == nil)
+      #expect(painted.difference(from: places) == nil)
     }
 
     @Test func aHostThatLoadsAnotherImageDrawsItInItsPlace() throws {
       let host = NativeMacRepresentableHost()
       for (step, scene) in ImagePlacementScene.reloads.enumerated() {
+        let places = try scene.places()
         let player = RemoteComposeNativePlayerRepresentable(
           data: try ImagePlacementDocument.data(scene))
         host.load(
@@ -39,7 +42,7 @@
 
         let painted = try PlacementWindow.pixels(of: host)
 
-        #expect(try painted.difference(from: scene.places()) == nil, "step \(step): \(scene)")
+        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
       }
     }
 
@@ -51,12 +54,13 @@
         let scene = ImagePlacementScene(
           surroundings: .exact(content), scale: scale,
           bitmaps: [.landscape])
+        let places = try scene.places()
 
         let painted = try PlacementWindow.pixels(
           of: player, width: content.width + 2 * ImagePlacementDocument.inset,
           height: content.height + 2 * ImagePlacementDocument.inset)
 
-        #expect(try painted.difference(from: scene.places()) == nil, "step \(step): \(scene)")
+        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
       }
     }
 

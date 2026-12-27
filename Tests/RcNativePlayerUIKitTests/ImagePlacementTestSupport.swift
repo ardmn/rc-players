@@ -190,6 +190,8 @@ enum ImagePlacementDocument {
   /// The width and height of a document of a fixed size, and the space around its content.
   static let side = 160
   static let inset = 20
+  static let widthName = "pictureWidth"
+  static let heightName = "pictureHeight"
   static let alphaName = "pictureAlpha"
   /// The alpha a press on the picture of `fading` writes.
   static let fadedAlpha: Float = 0.5
@@ -201,8 +203,10 @@ enum ImagePlacementDocument {
   private static let rowID = 4
   private static let firstImageID = 10
   private static let firstBitmapID = 40
-  private static let alphaID = 50
-  private static let labelID = 51
+  private static let widthID = 50
+  private static let heightID = 51
+  private static let alphaID = 52
+  private static let labelID = 53
   /// The sizes and paddings `ImageSurroundings` describes, as AndroidX's table was made with.
   private static let frameSide: Float = 80
   private static let smallFrameSide: Float = 40
@@ -239,6 +243,17 @@ enum ImagePlacementDocument {
   static func filling(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
     try document([bitmap], size: (Dimension.fill, 1)) { wire in
       image(0, scale, in: wire) { size(1, 1, type: Dimension.fill, in: wire) }
+    }
+  }
+
+  /// A document whose image has the size of the variables `widthName` and `heightName`, 80×80 at
+  /// first.
+  static func sized(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
+    try document([bitmap]) { wire in
+      image(0, scale, in: wire) {
+        wire.u8(Op.modifierWidth).int(Dimension.exact).int(NativeTestWire.reference(widthID))
+        wire.u8(Op.modifierHeight).int(Dimension.exact).int(NativeTestWire.reference(heightID))
+      }
     }
   }
 
@@ -284,8 +299,13 @@ enum ImagePlacementDocument {
         id: firstBitmapID + index, try PlacementBitmap.png(bitmap), width: bitmap.width,
         height: bitmap.height)
     }
-    wire.u8(Op.dataFloat).int(alphaID).float(1)
-    wire.named(alphaID, NativeTestWire.NamedType.float, alphaName)
+    let variables = [
+      (widthID, widthName, frameSide), (heightID, heightName, frameSide), (alphaID, alphaName, 1),
+    ]
+    for (variableID, name, start) in variables {
+      wire.u8(Op.dataFloat).int(variableID).float(start)
+      wire.named(variableID, NativeTestWire.NamedType.float, name)
+    }
     wire.u8(Op.dataText).int(labelID).utf8(label)
     wire.beginRoot()
     wire.u8(Op.layoutBox).declare(outerBoxID).int(NativeTestWire.noAnimationID)
