@@ -41,7 +41,8 @@ import Testing
     // second `.secondary` leaves as it is.
     #expect(
       try textColors(open(document)) == [
-        0xFF00_0000, 0x993C_3C43, 0xFFFF_0000, 0x99FF_0000, 0x4DFF_0000, 0x993C_3C43,  // lint-ok: the words the comment above explains
+        0xFF00_0000, 0x993C_3C43, 0xFFFF_0000,  // lint-ok: named above
+        0x99FF_0000, 0x4DFF_0000, 0x993C_3C43,  // lint-ok: named above
       ])
   }
 
