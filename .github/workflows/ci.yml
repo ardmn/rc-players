@@ -658,6 +658,7 @@ jobs:
             :rc-creation-extension-sample:linuxX64Test \
             :rc-tools:linuxX64Test \
             :rc-tools:linkDebugExecutableLinuxX64 \
+            :rc-tools:installJvmDist \
             :rc-creation-foundation:compileKotlinLinuxX64
 
       # Each runs one tool as its README says to, and checks what comes out.

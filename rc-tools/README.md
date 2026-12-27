@@ -6,6 +6,8 @@ file, writes to standard output, and says with its exit status how it went, so t
 and scripts, with each other and with the tools already there.
 
 They are one native program with no JVM to start: `rccat` on a document takes a few milliseconds.
+Only `rcrender` is a program of its own, for a JVM, since it draws with the Compose player: a
+picture takes a second or two, and the next in the same run a small part of that.
 It is a sample of what `rc-player-edit` and `rc-player-edit-stream` can do in Kotlin/Native, and is
 not published.
 
@@ -32,6 +34,7 @@ command before it runs it.
 | [`rcpatch`](demos/rcpatch.sh) | `patch` | Send 50 bytes to a watch that has yesterday's card, not the card |
 | [`rcsocat`](demos/rcsocat.sh) | `socat` | See the file you are editing on a real phone; record what a live server sends |
 | [`rctar`](demos/rctar.sh) | `tar` | Take the moment that was wrong out of a tester's recording, as a document |
+| [`rcrender`](demos/rcrender.sh) | `rsvg-convert` | See what an edit does, with no phone; check that a catalog still draws the same |
 | [`rc2kt`](demos/rc2kt.sh) | a decompiler | Start from a document's Compose source |
 
 ## How they fit together
@@ -90,7 +93,6 @@ rcinfo *.rc | awk '/^[^ ]*: / { file = $1 } $1 == "needs" && $2 > 6 { print file
 
 ## What they do not do
 
-- They do not draw. The [desktop viewer](../rc-player/desktop) does.
 - They do not read or write JSON. AndroidX has a format for that (`RemoteComposeJsonParser`), which
   tools for it should use.
 - `rcsed` and `rcawk` work on documents, not on a stream's messages; `rccat stream.rcrec | awk` does.

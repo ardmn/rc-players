@@ -3,6 +3,8 @@
 #
 #   rc-tools/install.sh [DIRECTORY]
 #   rc-tools/install.sh --links-only BINARY DIRECTORY    link a binary that is already built
+#
+# rcrender is a program of its own, for a JVM: it goes beside them where there is one to run it.
 set -euo pipefail
 
 if [[ "${1:-}" == --links-only ]]; then
@@ -22,6 +24,14 @@ else
   # The binary is copied, so that a later build does not change what is installed.
   cp "$root/rc-tools/build/bin/$dir/releaseExecutable/rctools.kexe" "$into/rctools"
   binary=rctools
+  if command -v java >/dev/null; then
+    "$root/gradlew" -p "$root" :rc-tools:installJvmDist
+    rm -rf "$into/rcrender.d"
+    cp -R "$root/rc-tools/build/install/rcrender-jvm" "$into/rcrender.d"
+    ln -sf rcrender.d/bin/rcrender "$into/rcrender"
+  else
+    echo "no java here: rcrender is left out" >&2
+  fi
 fi
 
 mkdir -p "$into"

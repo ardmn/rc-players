@@ -26,6 +26,9 @@ fi
 WORK=$(mktemp -d)
 trap 'jobs -p | xargs -r kill 2>/dev/null || true; rm -rf "$WORK"' EXIT
 "$DEMOS/../install.sh" --links-only "$RCTOOLS" "$WORK/bin"
+# A program of its own, which only its demo needs: rc-tools:installJvmDist builds it.
+RCRENDER="$REPO/rc-tools/build/install/rcrender-jvm/bin/rcrender"
+[[ ! -x "$RCRENDER" ]] || ln -s "$RCRENDER" "$WORK/bin/rcrender"
 export PATH="$WORK/bin:$PATH"
 
 CORPUS="$REPO/scripts/rc-catalog-corpus/corpus"

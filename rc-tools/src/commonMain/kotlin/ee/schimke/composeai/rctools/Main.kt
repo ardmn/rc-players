@@ -31,15 +31,20 @@ internal val TOOLS: List<Tool> =
  * Runs the tool this program was called as ([program], a link's name), or the one its first
  * argument names: `rccat a.rc` and `rctools rccat a.rc` are the same.
  */
-internal fun run(program: String, args: List<String>, io: Io): Int {
+internal fun run(
+  program: String,
+  args: List<String>,
+  io: Io,
+  tools: List<Tool> = TOOLS,
+): Int {
   val called = program.substringAfterLast('/').removeSuffix(".kexe")
-  val linked = TOOLS.firstOrNull { it.name == called }
-  val tool = linked ?: TOOLS.firstOrNull { it.name == args.firstOrNull() }
+  val linked = tools.firstOrNull { it.name == called }
+  val tool = linked ?: tools.firstOrNull { it.name == args.firstOrNull() }
   if (tool == null) {
     val asked = args.firstOrNull()
     // For `install.sh`, which makes a link for each.
     if (asked == "--names") {
-      TOOLS.forEach { io.println(it.name) }
+      tools.forEach { io.println(it.name) }
       return 0
     }
     if (asked != null && asked != "--help" && asked != "-h") {
@@ -48,7 +53,7 @@ internal fun run(program: String, args: List<String>, io: Io): Int {
     }
     io.println("Tools for Remote Compose documents and streams. Each is a link to this program,")
     io.println("or `rctools TOOL …`. TOOL --help says how it is used.\n")
-    for (each in TOOLS) {
+    for (each in tools) {
       io.println("  ${each.name.padEnd(8)} ${("(" + each.like + ")").padEnd(14)} ${each.summary}")
     }
     return 0

@@ -301,7 +301,15 @@ val generateRcOperationJson =
   }
 
 kotlin {
-  jvm()
+  // `rcrender`: `installJvmDist` writes it with its libraries to build/install.
+  jvm {
+    binaries {
+      executable {
+        applicationName.set("rcrender")
+        mainClass.set("ee.schimke.composeai.rctools.RcRender")
+      }
+    }
+  }
   linuxX64()
   linuxArm64()
   macosArm64()
@@ -326,6 +334,7 @@ kotlin {
         implementation(libs.ktor.server.websockets)
       }
     }
+    jvmMain.dependencies { implementation(project(":rc-player-desktop")) }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
 }
