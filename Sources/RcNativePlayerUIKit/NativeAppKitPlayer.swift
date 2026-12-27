@@ -2554,7 +2554,7 @@ extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
     semanticNode?.clickActionTypes ?? []
   }
   var isSemanticallyVisible: Bool {
-    !isHidden && !isInvisible && (node.isSemanticallyVisible || ignoresOwnVisibility)
+    !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
   var semanticZIndex: Float { node.semanticZIndex }
@@ -2691,10 +2691,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var layoutNode: NativeLayoutNode
   /// What the accessibility policy reads of `node`, kept in step with it.
   private var semanticNode: NativeMacSemanticNode?
-  /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
-  /// moves too.
-  private var isInvisible = false
-
   /// Set by a `FitBox` on its alternatives. The reference ignores an alternative's own visibility
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
   /// rather than the modifier's, and the fit test sees the alternative's real size.
@@ -3121,6 +3117,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
+  /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
+  /// moves too.
+  private var isInvisible: Bool {
+    !ignoresOwnVisibility && node.visibility == NativeSwiftVisibility.invisible
+  }
+
   /// Whether this component and every component around it are shown, in a tree that is installed.
   /// Found when VoiceOver asks: kept up to date, it would make every hiding dearer.
   var isDisplayed: Bool {
@@ -3139,13 +3141,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func applyVisibility() {
     let hidden = node.visibility == NativeSwiftVisibility.gone
     if isHidden != hidden { isHidden = hidden }
-    setInvisible(node.visibility == NativeSwiftVisibility.invisible)
-  }
-
-  private func setInvisible(_ invisible: Bool) {
-    let alpha: CGFloat = invisible ? 0 : 1
+    let alpha: CGFloat = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
     if alphaValue != alpha { alphaValue = alpha }
-    isInvisible = invisible
   }
 
   private static func canvasCommands(for node: NativeMacNode) -> [NativeMacDrawCommand] {
@@ -3667,7 +3664,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           specID: node.animationSpecID)
       }
       if change.item.isHidden != change.isHidden { change.item.isHidden = change.isHidden }
-      if change.resetsAlpha { change.item.setInvisible(false) }
+      if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
