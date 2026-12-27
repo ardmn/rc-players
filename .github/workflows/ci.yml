@@ -585,6 +585,7 @@ jobs:
             :rc-structured-data-sample:test \
             :rc-creation-bridge:jvmTest \
             :rc-creation-live-sample:jvmTest \
+            :rc-creation-extension-sample:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
@@ -653,6 +654,7 @@ jobs:
             :rc-creation-writer:linuxX64Test \
             :rc-creation-bridge:linuxX64Test \
             :rc-creation-live-sample:linuxX64Test \
+            :rc-creation-extension-sample:linuxX64Test \
             :rc-creation-foundation:compileKotlinLinuxX64
 
       - name: Build and lint the XR sample

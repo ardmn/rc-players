@@ -3,6 +3,8 @@ package ee.schimke.composeai.rcplayer.editstream
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Display
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Downstream
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage.Event
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 
 /**
@@ -169,7 +171,7 @@ public class RcStreamRecorder(
      */
     public fun version(micros: Long, document: ByteArray): Boolean {
       checkOpen()
-      if (!source.update(RcWireIndex.of(document))) return false
+      if (!source.update(RcWireIndex.of(document, options.extensions))) return false
       for (message in sender.pending()) downstream(micros, message)
       return true
     }
@@ -413,6 +415,7 @@ private constructor(
     /** The recording's end: a track with no `End` is shown up to and including it. */
     private val recordingEndMicros: Long,
     private val limits: RcWireLimits,
+    private val extensions: RcWireExtensions,
     /** Notes on this document, in its coordinates, with the times they appear. */
     public val annotations: List<Timed<RcRecordingAnnotation>> = emptyList(),
   ) {
@@ -447,7 +450,7 @@ private constructor(
         at <= micros && message is RcStreamMessage.Document
       }
       if (start < 0) return null
-      val receiver = RcStreamReceiver(limits = limits, decode = false)
+      val receiver = RcStreamReceiver(extensions, limits = limits, decode = false)
       messages
         .firstOrNull { it.value is RcStreamMessage.Start }
         ?.let { receiver.receive(it.value as Downstream) }
@@ -481,7 +484,7 @@ private constructor(
      * applied once, rather than [versionAt] from a keyframe for each.
      */
     public fun versions(): List<Timed<ByteArray>> {
-      val receiver = RcStreamReceiver(limits = limits, decode = false)
+      val receiver = RcStreamReceiver(extensions, limits = limits, decode = false)
       val versions = ArrayList<Timed<ByteArray>>()
       for ((at, message) in messages) {
         if (message !is Downstream) continue
@@ -524,7 +527,16 @@ private constructor(
     }
 
     /** Reads [bytes]; throws [IllegalArgumentException] for a file that is not a recording. */
-    public fun read(bytes: ByteArray, limits: RcWireLimits = RcWireLimits()): RcStreamRecording {
+    public fun read(bytes: ByteArray, limits: RcWireLimits = RcWireLimits()): RcStreamRecording =
+      read(bytes, RcWireExtensions.None, limits)
+
+    /** [read], for a recording whose documents may use the operations of [extensions]. */
+    @ExperimentalRcWireExtension
+    public fun read(
+      bytes: ByteArray,
+      extensions: RcWireExtensions,
+      limits: RcWireLimits = RcWireLimits(),
+    ): RcStreamRecording {
       val magic = RcStreamRecordingFormat.MAGIC
       require(bytes.size >= magic.size && bytes.copyOf(magic.size).contentEquals(magic)) {
         "Not an RC stream recording"
@@ -624,6 +636,7 @@ private constructor(
             it.endMicros,
             micros,
             limits,
+            extensions,
             it.annotations,
           )
         },

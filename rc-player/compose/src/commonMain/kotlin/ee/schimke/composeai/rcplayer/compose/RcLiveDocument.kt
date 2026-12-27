@@ -12,6 +12,7 @@ import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import ee.schimke.composeai.rcplayer.editstream.RcIdRemap
 import ee.schimke.composeai.rcplayer.editstream.RcSlotTable
 import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcBooleanConstant
 import ee.schimke.composeai.rcplayer.protocol.RcColorConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
@@ -20,6 +21,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcLongConstant
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcSystemVariables
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.runtime.RcNamedValue
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
@@ -44,6 +46,16 @@ import kotlin.reflect.KClass
 @ExperimentalRcPlayerApi
 public class RcLiveDocument internal constructor(index: RcWireIndex) {
   public constructor(bytes: ByteArray) : this(RcWireIndex.of(bytes))
+
+  /**
+   * A document that may use the operations of [extensions], as may every version after it: the
+   * [RcPlayerExtensions.wire] of what [LocalRcPlayerExtensions] installs where it is played.
+   */
+  @ExperimentalRcWireExtension
+  public constructor(
+    bytes: ByteArray,
+    extensions: RcWireExtensions,
+  ) : this(RcWireIndex.of(bytes, extensions))
 
   // Publish the bytes, structure and value overlay in one snapshot write. A reader can never
   // observe the new structure with the old overlay. Cache preparation only within its version.
@@ -106,7 +118,7 @@ public class RcLiveDocument internal constructor(index: RcWireIndex) {
 
   /** Replaces the current version by [bytes], still reusing whatever images and fonts it can. */
   public fun replace(bytes: ByteArray) {
-    update(RcWireIndex.of(bytes), continues = null)
+    update(RcWireIndex.of(bytes, index.extensions), continues = null)
   }
 
   /**

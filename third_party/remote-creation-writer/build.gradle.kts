@@ -12,6 +12,9 @@ plugins {
 
 kotlin {
   explicitApi()
+  sourceSets.all {
+    languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
+  }
   @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class) abiValidation()
 
   jvm()
@@ -31,8 +34,9 @@ kotlin {
 
   sourceSets {
     // AndroidX's operation tables, by API level and profile (`RcProfileOperations`): what a
-    // `Profile` lets its writer write is what `:rc-player-edit` checks a document against.
-    commonMain.dependencies { implementation(project(":rc-player-protocol")) }
+    // `Profile` lets its writer write is what `:rc-player-edit` checks a document against. And its
+    // `RcExtensionOperation`, which is how a vendor's operation is written.
+    commonMain.dependencies { api(project(":rc-player-protocol")) }
     commonTest.dependencies { implementation(kotlin("test")) }
   }
 }

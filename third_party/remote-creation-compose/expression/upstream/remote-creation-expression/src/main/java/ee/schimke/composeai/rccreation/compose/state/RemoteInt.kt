@@ -851,7 +851,8 @@ public sealed interface MutableRemoteInt : RemoteInt, MutableRemoteValue<Int> {
     }
 }
 
-private class MutableRemoteIntImpl(
+// LOCAL PATCH (rc-players): internal, for `ProvidedRemoteValues.kt`.
+internal class MutableRemoteIntImpl(
     override val constantValueOrNull: Int? = null,
     cacheKey: RemoteStateCacheKey,
     private val idProvider: (creationState: RemoteComposeCreationState) -> Long,

@@ -52,6 +52,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextLayout
 import ee.schimke.composeai.rcplayer.protocol.RcVisibilityModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWidthModifier
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -548,7 +549,7 @@ private class LayerCapture(
       val op = settled[i]
       // A size still measured is of a component that isn't in the picture.
       return unconditional[i] &&
-        op.opcode !in RcOpcodes.CONTAINER_STARTS &&
+        !op.startsContainer &&
         op.definedIds() != null &&
         op !is RcComponentValue
     }
@@ -876,7 +877,7 @@ private val ON_THE_COMPONENT: Set<Int> =
  * font, a list. One that is a container goes with its content.
  */
 private fun RcOperation.isKeptDefinition(): Boolean =
-  isPlainValue() || definedIds() != null && opcode !in RcOpcodes.CONTAINER_STARTS
+  isPlainValue() || definedIds() != null && !startsContainer
 
 /** Whether this is a position that changes when component [moved], this one or around it, moves. */
 private fun RcComponentValue.isMovedWith(moved: Int): Boolean =

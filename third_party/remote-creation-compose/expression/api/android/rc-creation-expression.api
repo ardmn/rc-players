@@ -598,6 +598,14 @@ public final class ee/schimke/composeai/rccreation/compose/state/NanIdEqualityKt
 	public static final fun nanIdContentHashCode ([F)I
 }
 
+public final class ee/schimke/composeai/rccreation/compose/state/ProvidedRemoteValuesKt {
+	public static final fun ProvidedRemoteBoolean (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public static final fun ProvidedRemoteColor (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
+	public static final fun ProvidedRemoteFloat (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public static final fun ProvidedRemoteInt (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun ProvidedRemoteString (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+}
+
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteAnimationKt {
 	public static final fun animateRemoteDpAsState (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteAnimationSpec;F)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;
 	public static synthetic fun animateRemoteDpAsState$default (Lee/schimke/composeai/rccreation/compose/state/RemoteDp;Lee/schimke/composeai/rccreation/compose/state/RemoteAnimationSpec;FILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteDp;

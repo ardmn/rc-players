@@ -693,7 +693,9 @@ internal fun RcComposePlayerResolved(
       state,
       playerExtensions,
     ) {
-      RcExtensionSessions.create(playerExtensions, document, state)
+      RcExtensionSessions.create(playerExtensions, document, base.linked, state).also {
+        state.extensionHandler = it
+      }
     }
   DisposableEffect(extensionSessions) { onDispose { extensionSessions?.dispose() } }
   val fonts = prepared.fonts

@@ -3,6 +3,8 @@ package ee.schimke.composeai.rcplayer.runtime
 import ee.schimke.composeai.rcplayer.protocol.RcComponentStart
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionBody
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcIdList
 import ee.schimke.composeai.rcplayer.protocol.RcIdRemapper
 import ee.schimke.composeai.rcplayer.protocol.RcIncludeReferencedOperations
@@ -16,8 +18,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOperationBudget
 import ee.schimke.composeai.rcplayer.protocol.RcReferencedOperations
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.protocol.RcWireLimits
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
+import ee.schimke.composeai.rcplayer.protocol.startsContainer
 import ee.schimke.composeai.rcplayer.trace.RcTraceCategory
 import ee.schimke.composeai.rcplayer.trace.rcTrace
 
@@ -109,7 +113,7 @@ public object RcDocumentLinker {
         if (candidate.opcode == RcOpcodes.CONTAINER_END) {
           if (depth == 0) break
           depth--
-        } else if (candidate.opcode in RcOpcodes.CONTAINER_STARTS) {
+        } else if (candidate.startsContainer) {
           depth++
         }
         body += candidate
@@ -120,7 +124,9 @@ public object RcDocumentLinker {
       }
       val writer = RcWireWriter()
       body.forEach { RcDocumentCodec.encodeOperation(writer, it) }
-      out += RcMacroDefine(operation.id, operation.parameterIds, writer.toByteArray())
+      out +=
+        RcMacroDefine(operation.id, operation.parameterIds, writer.toByteArray())
+          .with(RcWireExtensions.of(body))
       index = cursor + 1
     }
     return out
@@ -147,7 +153,7 @@ public object RcDocumentLinker {
       }
     if (terminated.isEmpty()) return operations
     val starts = operations.count {
-      it.opcode in RcOpcodes.CONTAINER_STARTS || (it is RcMacroDefine && it.body.isEmpty())
+      it.startsContainer || (it is RcMacroDefine && it.body.isEmpty())
     }
     val ends = operations.count { it.opcode == RcOpcodes.CONTAINER_END }
     if (ends - starts != terminated.size) return operations
@@ -162,7 +168,7 @@ public object RcDocumentLinker {
     var destination = root
     operations.forEachIndexed { index, operation ->
       when {
-        operation.opcode in RcOpcodes.CONTAINER_STARTS -> {
+        operation.startsContainer -> {
           if (stack.size >= MAX_NESTING_DEPTH) {
             throw RcLinkException(
               "Container nesting exceeds $MAX_NESTING_DEPTH at operation $index",
@@ -267,6 +273,7 @@ public object RcDocumentLinker {
           val body =
             RcDocumentCodec.decodeOperations(
               definition.body,
+              extensions = definition.extensions,
               limits = state.limits,
               idRemapper = state.idRemapper.fork(mappings),
               operationBudget = state.operationBudget,
@@ -298,6 +305,37 @@ public object RcDocumentLinker {
             collectDefinitions(remapped, state.references, state.macros, state.arrays)
             result += expand(remapped, state, depth + 1, activeDefinitions, blocks)
           }
+        }
+        node is RcLinkedNode.Container && node.operation is RcExtensionOperation -> {
+          // The vendor's own operation says what its body becomes; it stays, for the extension to
+          // draw or evaluate, as an operation with no body.
+          result += RcLinkedNode.Operation(node.operation)
+          var played = false
+          node.operation.expand(
+            object : RcExtensionBody {
+              override fun play() {
+                if (played) {
+                  throw RcLinkException(
+                    "Extension ${node.operation.extensionId} placed one body, with its own ids, twice",
+                  )
+                }
+                played = true
+                result += expand(node.children, state, depth + 1, activeDefinitions, blocks)
+              }
+
+              override fun repeat(ids: Map<Int, Int>) {
+                val remapped =
+                  remap(
+                    node.children,
+                    state.idRemapper.fork(ids),
+                    state.limits,
+                    state.operationBudget,
+                  )
+                collectDefinitions(remapped, state.references, state.macros, state.arrays)
+                result += expand(remapped, state, depth + 1, activeDefinitions, blocks)
+              }
+            },
+          )
         }
         // A block only means something as a `MacroCall`'s argument, which the call reads from its
         // own children above. Anywhere else AndroidX's `PatternBlock.materialize` emits nothing,
@@ -344,8 +382,10 @@ public object RcDocumentLinker {
     operationBudget: RcOperationBudget,
   ): List<RcLinkedNode> {
     val output = RcWireWriter()
+    val written = ArrayList<RcOperation>()
     fun write(node: RcLinkedNode) {
       RcDocumentCodec.encodeOperation(output, node.operation())
+      written += node.operation()
       if (node is RcLinkedNode.Container) {
         node.children.forEach(::write)
         RcDocumentCodec.encodeOperation(output, RcNoArg(RcOpcodes.CONTAINER_END))
@@ -355,6 +395,7 @@ public object RcDocumentLinker {
     return linkNodes(
       RcDocumentCodec.decodeOperations(
         output.toByteArray(),
+        extensions = RcWireExtensions.of(written),
         limits = limits,
         idRemapper = remapper,
         operationBudget = operationBudget,

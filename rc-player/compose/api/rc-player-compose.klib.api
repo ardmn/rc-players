@@ -92,9 +92,11 @@ abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope { 
 }
 
 abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionSession { // ee.schimke.composeai.rcplayer.compose/RcExtensionSession|null[0]
-    abstract fun draw(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.draw|draw(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.compose.RcExtensionDrawScope){}[0]
     open fun dispose() // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.dispose|dispose(){}[0]
+    open fun draw(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.draw|draw(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.compose.RcExtensionDrawScope){}[0]
     open fun endPass(kotlin/Int) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.endPass|endPass(kotlin.Int){}[0]
+    open fun evaluate(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.runtime/RcExtensionValues) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.evaluate|evaluate(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.runtime.RcExtensionValues){}[0]
+    open fun perform(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.runtime/RcExtensionValues) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.perform|perform(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.runtime.RcExtensionValues){}[0]
 }
 
 abstract interface ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension|null[0]
@@ -403,6 +405,7 @@ final class ee.schimke.composeai.rcplayer.compose/RcGlyphPlacement { // ee.schim
 
 final class ee.schimke.composeai.rcplayer.compose/RcLiveDocument { // ee.schimke.composeai.rcplayer.compose/RcLiveDocument|null[0]
     constructor <init>(kotlin/ByteArray) // ee.schimke.composeai.rcplayer.compose/RcLiveDocument.<init>|<init>(kotlin.ByteArray){}[0]
+    constructor <init>(kotlin/ByteArray, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions) // ee.schimke.composeai.rcplayer.compose/RcLiveDocument.<init>|<init>(kotlin.ByteArray;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
 
     final val bytes // ee.schimke.composeai.rcplayer.compose/RcLiveDocument.bytes|{}bytes[0]
         final fun <get-bytes>(): kotlin/ByteArray // ee.schimke.composeai.rcplayer.compose/RcLiveDocument.bytes.<get-bytes>|<get-bytes>(){}[0]

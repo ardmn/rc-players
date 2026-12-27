@@ -469,6 +469,12 @@ include(":rc-creation-live-sample")
 
 project(":rc-creation-live-sample").projectDir = file("rc-creation/live-sample")
 
+// A sample, never published: a vendor's own operations, written by creation content on the JVM or
+// native Linux, and played by the Compose player (docs/design/RC_OEM_EXTENSIONS.md).
+include(":rc-creation-extension-sample")
+
+project(":rc-creation-extension-sample").projectDir = file("rc-creation/extension-sample")
+
 // Snapshot the project paths that carry ktfmt (every project except the root, which applies no
 // convention plugin) for the root build's `ktfmtCheckAll` / `ktfmtFormatAll` aggregate tasks. We
 // gather the paths here in settings — where every project is already known — and hand them to the

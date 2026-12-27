@@ -8,6 +8,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
 import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
@@ -148,6 +149,8 @@ internal fun RcScrollModifier.variableIds(): Set<Int> =
  */
 private fun RcOperation.mentionedAmong(ids: Set<Int>): Set<Int>? {
   if (this is RcTextData) return if (id in ids) setOf(id) else emptySet()
+  // What a vendor's operation reads is its extension's business: its fields need not say.
+  if (this is RcExtensionOperation) return null
   val bytes =
     runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
       .getOrNull() ?: return null
@@ -258,6 +261,8 @@ internal fun rcChangesLayoutOnItsOwn(operations: List<RcOperation>): Boolean {
  * The ids the NaN-boxed float words of this operation's encoding name; null if it does not encode.
  */
 private fun RcOperation.referencedFloatIds(): Set<Int>? {
+  // As above: a vendor's operation may read what its fields do not name, and change by itself.
+  if (this is RcExtensionOperation) return null
   val bytes =
     runCatching { RcWireWriter().also { RcDocumentCodec.encodeOperation(it, this) }.toByteArray() }
       .getOrNull() ?: return null

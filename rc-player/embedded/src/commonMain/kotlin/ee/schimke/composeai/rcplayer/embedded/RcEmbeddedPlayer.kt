@@ -24,6 +24,7 @@ import ee.schimke.composeai.rccreation.compose.capture.Profile
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
+import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcLiveDocument
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
@@ -32,6 +33,7 @@ import ee.schimke.composeai.rcplayer.compose.rememberRcNamedValues
 import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -99,7 +101,8 @@ public fun RcEmbeddedPlayer(
   val currentOnDocument by rememberUpdatedState(onDocument)
   val currentOnRendered by rememberUpdatedState(onRendered)
   val currentOnFailure by rememberUpdatedState(onFailure)
-  var document by remember(display) { mutableStateOf<RcLiveDocument?>(null) }
+  val extensions = LocalRcPlayerExtensions.current.wire
+  var document by remember(display, extensions) { mutableStateOf<RcLiveDocument?>(null) }
   // A healthy session follows content changes through recomposition. A failed one is dead, and is
   // replaced (a new generation) once the key moves on from the one it failed at.
   var generation by remember { mutableIntStateOf(0) }
@@ -107,7 +110,7 @@ public fun RcEmbeddedPlayer(
   // session whose document is up, so a replacement session (after a failure, or for a new display)
   // takes over only once it has rendered; until then the last good document keeps its values,
   // handlers and host content.
-  val bridge = remember(display, encodePng, generation) { RcLiveBridge() }
+  val bridge = remember(display, encodePng, generation, extensions) { RcLiveBridge() }
   var shownBridge by remember { mutableStateOf<RcLiveBridge?>(null) }
   var failedAt by remember { mutableStateOf<FailedAt?>(null) }
   failedAt?.let { failure ->
@@ -119,7 +122,7 @@ public fun RcEmbeddedPlayer(
     }
   }
 
-  LaunchedEffect(display, encodePng, generation) {
+  LaunchedEffect(display, encodePng, generation, extensions) {
     // What the session reports is applied back here, on the host's dispatcher.
     val host = this
     // A session that replaces a failed one continues the last good document, still on screen.
@@ -139,12 +142,15 @@ public fun RcEmbeddedPlayer(
         RcCompositionDriver(
           this,
           display,
-          RcEmbeddedPlayerProfile,
+          // A vendor's operations too, once the host installs an extension that reads some.
+          if (extensions.opcodes.any(RcExtendedOpcode::isExtended))
+            RcEmbeddedPlayerProfile.withVendorExtensions()
+          else RcEmbeddedPlayerProfile,
           ComposeUiCapturePlatform(encodePng),
         )
       // The version the player holds once every report so far has run: they run in order, and
       // those of a session this one replaced were cancelled with it.
-      var last = playing?.let { RcWireIndex.of(it) }
+      var last = playing?.let { RcWireIndex.of(it, extensions) }
       var renderedOnce = false
       // The key the session last composed, on the session's own thread. A failure belongs to it,
       // not to whatever key the host holds by the time the report reaches it: if the host has
@@ -162,7 +168,7 @@ public fun RcEmbeddedPlayer(
       }
       fun renderNow() {
         try {
-          val next = RcWireIndex.of(driver.render().bytes)
+          val next = RcWireIndex.of(driver.render().bytes, extensions)
           val nextDocument = next.document()
           val previous = last
           // Structural equality: a recomposition that changed nothing the document records (a
@@ -178,7 +184,8 @@ public fun RcEmbeddedPlayer(
           if (changed) {
             report {
               val live = document
-              if (live == null || changeset == null) document = RcLiveDocument(next.bytes)
+              if (live == null || changeset == null)
+                document = RcLiveDocument(next.bytes, extensions)
               else live.advance(changeset, next)
               shownBridge = bridge
               currentOnDocument(nextDocument)

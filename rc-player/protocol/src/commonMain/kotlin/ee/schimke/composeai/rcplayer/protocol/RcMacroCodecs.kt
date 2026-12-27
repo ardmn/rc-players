@@ -20,6 +20,20 @@ public class RcMacroDefine(
 ) : RcOperation {
   override val opcode: Int = RcOpcodes.MACRO_DEFINE
 
+  /**
+   * The extensions the document was decoded with, which may be all that says how to read a vendor's
+   * operation in [body]. Not part of the operation: two that differ only in it are equal.
+   */
+  @ExperimentalRcWireExtension
+  public var extensions: RcWireExtensions = RcWireExtensions.None
+    private set
+
+  /** This definition, its body to be read with [extensions]. */
+  @ExperimentalRcWireExtension
+  public fun with(extensions: RcWireExtensions): RcMacroDefine =
+    if (extensions === this.extensions) this
+    else RcMacroDefine(id, parameterIds, body).also { it.extensions = extensions }
+
   override fun equals(other: Any?): Boolean =
     other is RcMacroDefine &&
       id == other.id &&
@@ -99,6 +113,7 @@ internal object MacroDefineCodec : RcOperationCodec<RcMacroDefine> {
     val parameterIds = List(count) { input.readId("parameterIds[$it]") }
     val bodySize = input.readCount("body.length", input.limits.maxBlobBytes)
     return RcMacroDefine(id, parameterIds, input.readRawBytes(bodySize, "body"))
+      .with(input.extensions)
   }
 
   override fun encode(output: RcWireWriter, value: RcMacroDefine) {

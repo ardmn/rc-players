@@ -42,10 +42,11 @@ import kotlinx.coroutines.withContext
  *
  * [receiver] holds the version shown, and says which in its `Hello` when the stream starts, so the
  * creator sends only what that version lacks: nothing, or one changeset. By default it lives as
- * long as this call does. Hoist it, into a `ViewModel` say, and a player recreated with its
- * activity shows the version it held at once and resumes from it, rather than being sent the whole
- * document again. A hoisted receiver already holds its [features]; one receiver serves one player
- * at a time.
+ * long as this call does, and reads the operations of [LocalRcPlayerExtensions]; one of your own
+ * takes their [RcPlayerExtensions.wire]. Hoist it, into a `ViewModel` say, and a player recreated
+ * with its activity shows the version it held at once and resumes from it, rather than being sent
+ * the whole document again. A hoisted receiver already holds its [features]; one receiver serves
+ * one player at a time.
  *
  * [onUpstream] is called on the main thread; hand each message to the transport.
  *
@@ -65,7 +66,7 @@ public fun RcStreamPlayer(
   systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
   customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
   features: Int = RcStreamMessage.FEATURE_REMAP,
-  receiver: RcStreamReceiver = remember(downstream, features) { RcStreamReceiver(features) },
+  receiver: RcStreamReceiver = rememberRcStreamReceiver(downstream, features),
   onEnd: (reason: Int) -> Unit = {},
 ) {
   RcStreamPlayer(
@@ -104,7 +105,7 @@ public fun RcStreamPlayer(
   systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
   customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
   features: Int = RcStreamMessage.FEATURE_REMAP,
-  receiver: RcStreamReceiver = remember(downstream, features) { RcStreamReceiver(features) },
+  receiver: RcStreamReceiver = rememberRcStreamReceiver(downstream, features),
   onEnd: (reason: Int) -> Unit = {},
 ) {
   // What a hoisted receiver already holds is shown at once: when it holds the newest version the
@@ -171,6 +172,16 @@ public fun RcStreamPlayer(
     systemColors,
     customComponents,
   )
+}
+
+/** A receiver for [downstream] that reads the operations of the extensions installed here. */
+@Composable
+private fun rememberRcStreamReceiver(
+  downstream: Flow<RcStreamMessage.Downstream>,
+  features: Int,
+): RcStreamReceiver {
+  val extensions = LocalRcPlayerExtensions.current.wire
+  return remember(downstream, features, extensions) { RcStreamReceiver(extensions, features) }
 }
 
 private fun RcPlayerEvent.toStreamEvent(): RcStreamEvent? =
