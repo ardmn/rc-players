@@ -34,7 +34,7 @@
   }
 
   enum WrapperBitmap {
-    static let id = 45
+    static let imageID = 45
     static let side = 1
     /// A 1×1 opaque PNG.
     static let png =
@@ -51,13 +51,15 @@
     case gray = 0xFF80_8080
 
     var channels: [Float] {
-      [16, 8, 0].map { Float((rawValue >> $0) & 0xFF) / 255 }
+      let redGreenBlueShifts = [16, 8, 0]  // lint-ok: R13 the channel offsets of 0xAARRGGBB
+      let channelMask = 0xFF  // lint-ok: R13 one 8-bit channel
+      return redGreenBlueShifts.map { Float((rawValue >> $0) & channelMask) / Float(channelMask) }
     }
   }
 
   enum ClickWrite {
-    case integer(variable: Int, value: Int)
-    case float(variable: Int, value: Float)
+    case integer(variable: Int, newValue: Int)
+    case float(variable: Int, newValue: Float)
   }
 
   enum WrapperModifier {
@@ -86,23 +88,24 @@
 
   /// A named component, or the `LayoutContent` wrapper around some of its parent's children.
   indirect enum WrapperItem {
-    case node(WrapperKind, id: Int, [WrapperModifier] = [], [WrapperItem] = [])
-    case content(id: Int, [WrapperModifier] = [], [WrapperItem])
+    case node(WrapperKind, componentID: Int, [WrapperModifier] = [], [WrapperItem] = [])
+    case content(wrapperID: Int, [WrapperModifier] = [], [WrapperItem])
 
     /// The same tree with a padding of 0 on every bare wrapper, which therefore keeps its view.
     var withEveryWrapperKept: WrapperItem {
       switch self {
-      case .node(let kind, let id, let modifiers, let items):
-        .node(kind, id: id, modifiers, items.map(\.withEveryWrapperKept))
-      case .content(let id, let modifiers, let items):
+      case .node(let kind, let componentID, let modifiers, let items):
+        .node(kind, componentID: componentID, modifiers, items.map(\.withEveryWrapperKept))
+      case .content(let wrapperID, let modifiers, let items):
         .content(
-          id: id, modifiers.isEmpty ? [.padding(0)] : modifiers, items.map(\.withEveryWrapperKept))
+          wrapperID: wrapperID, modifiers.isEmpty ? [.padding(0)] : modifiers,
+          items.map(\.withEveryWrapperKept))
       }
     }
 
     var componentIDs: [Int] {
       switch self {
-      case .node(_, let id, _, let items): [id] + items.flatMap(\.componentIDs)
+      case .node(_, let componentID, _, let items): [componentID] + items.flatMap(\.componentIDs)
       case .content(_, _, let items): items.flatMap(\.componentIDs)
       }
     }
@@ -110,22 +113,25 @@
     var wrapperIDs: [Int] {
       switch self {
       case .node(_, _, _, let items): items.flatMap(\.wrapperIDs)
-      case .content(let id, _, let items): [id] + items.flatMap(\.wrapperIDs)
+      case .content(let wrapperID, _, let items): [wrapperID] + items.flatMap(\.wrapperIDs)
       }
     }
   }
 
   struct WrapperDocument {
     static let side = 120
+    private static let initialBoundWidth: Float = 40
 
     var items: [WrapperItem]
-    var measureVersion = 5
+    var measureVersion = NativeSwiftMeasureVersion.compositional
     var integers = [
       WrapperVariables.firstVisibility: NativeSwiftVisibility.visible,
       WrapperVariables.secondVisibility: NativeSwiftVisibility.visible,
       WrapperVariables.stateIndex: 0,
     ]
-    var floats: [Int: Float] = [WrapperVariables.offsetX: 0, WrapperVariables.width: 40]
+    var floats: [Int: Float] = [
+      WrapperVariables.offsetX: 0, WrapperVariables.width: initialBoundWidth,
+    ]
     /// A component whose measured width the document reads.
     var measuredID: Int?
 
@@ -138,7 +144,7 @@
     var componentIDs: [Int] { items.flatMap(\.componentIDs) }
     var wrapperIDs: [Int] { items.flatMap(\.wrapperIDs) }
 
-    var data: Data {
+    var wireData: Data {
       let wire = NativeTestWire()
       let header = [
         (NativeSwiftHeaderKey.documentWidth, Self.side),
@@ -153,18 +159,18 @@
       wire.u8(Op.dataText).int(WrapperTexts.inputID).utf8("")
       wire.u8(Op.dataText).int(WrapperTexts.configID).utf8(NativeSwiftInput.text)
       wire.inlinePNG(
-        id: WrapperBitmap.id, WrapperBitmap.png, width: WrapperBitmap.side,
+        id: WrapperBitmap.imageID, WrapperBitmap.png, width: WrapperBitmap.side,
         height: WrapperBitmap.side)
-      for (id, value) in integers.sorted(by: { $0.key < $1.key }) {
-        wire.u8(Op.dataInt).int(id).int(value)
+      for (variableID, number) in integers.sorted(by: { $0.key < $1.key }) {
+        wire.u8(Op.dataInt).int(variableID).int(number)
       }
-      for (id, value) in floats.sorted(by: { $0.key < $1.key }) {
-        wire.u8(Op.dataFloat).int(id).float(value)
+      for (variableID, number) in floats.sorted(by: { $0.key < $1.key }) {
+        wire.u8(Op.dataFloat).int(variableID).float(number)
       }
-      for id in [
+      for variableID in [
         WrapperVariables.scrollMaximum, WrapperVariables.scrollNotchMaximum,
       ] {
-        wire.u8(Op.dataFloat).int(id).float(0)
+        wire.u8(Op.dataFloat).int(variableID).float(0)
       }
       if let measuredID {
         wire.u8(Op.componentValue).int(NativeTestWire.ComponentValueType.width).int(measuredID)
@@ -180,16 +186,16 @@
   extension NativeTestWire {
     fileprivate func write(_ item: WrapperItem) {
       switch item {
-      case .content(let id, let modifiers, let items):
-        u8(Op.layoutContent).int(id)
+      case .content(let wrapperID, let modifiers, let items):
+        u8(Op.layoutContent).int(wrapperID)
         write(modifiers)
         for child in items { write(child) }
         end()
-      case .node(let kind, let id, let modifiers, let items):
-        open(kind, id: id)
+      case .node(let kind, let componentID, let modifiers, let items):
+        open(kind, componentID: componentID)
         write(modifiers)
         if case .canvas(let draws) = kind {
-          u8(Op.layoutCanvasContent).int(id + Self.contentIDOffset)
+          u8(Op.layoutCanvasContent).int(componentID + Self.contentIDOffset)
           if draws { fill(.green, side: 10) }
           end()
         }
@@ -198,11 +204,11 @@
       }
     }
 
-    private func open(_ kind: WrapperKind, id: Int) {
+    private func open(_ kind: WrapperKind, componentID: Int) {
       let (start, top) = (NativeSwiftPositioning.start, NativeSwiftPositioning.top)
       let noSpacing: Float = 0
       func layout(_ opcode: Int) {
-        u8(opcode).int(id).int(Self.noAnimationID).int(start).int(top)
+        u8(opcode).int(componentID).int(Self.noAnimationID).int(start).int(top)
       }
       switch kind {
       case .box: layout(Op.layoutBox)
@@ -228,23 +234,25 @@
       case .fadingState:
         // Any id but `noAnimationID` leaves the old branch fading out.
         let animationID = 0
-        u8(Op.layoutState).int(id).int(animationID).int(start).int(top)
+        u8(Op.layoutState).int(componentID).int(animationID).int(start).int(top)
           .int(WrapperVariables.stateIndex)
       case .canvas:
-        u8(Op.layoutCanvas).int(id).int(Self.noAnimationID)
+        u8(Op.layoutCanvas).int(componentID).int(Self.noAnimationID)
       case .text:
         textLayout(
-          id: id, reading: WrapperTexts.labelID, color: NativeTestDocuments.opaqueBlack,
+          id: componentID, reading: WrapperTexts.labelID, color: NativeTestDocuments.opaqueBlack,
           animationID: Self.noAnimationID)
       case .image:
         let opaque: Float = 1
-        u8(Op.layoutImage).int(id).int(Self.noAnimationID).int(WrapperBitmap.id)
+        u8(Op.layoutImage).int(componentID).int(Self.noAnimationID).int(WrapperBitmap.imageID)
           .int(NativeSwiftImageScaleType.fillBounds).float(opaque)
       case .textInput:
         // The id, animation, config text, property count, then the value property.
-        u8(Op.layoutCustom).int(id).int(Self.noAnimationID).int(WrapperTexts.configID).int(1)
-          .u16(Int(NativeSwiftInput.value)).u16(Int(NativeSwiftCustomPropertyType.stringProperty))
-          .int(WrapperTexts.inputID)
+        u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.configID).int(
+          1
+        )
+        .u16(Int(NativeSwiftInput.value)).u16(Int(NativeSwiftCustomPropertyType.stringProperty))
+        .int(WrapperTexts.inputID)
       }
     }
 
@@ -263,7 +271,7 @@
     }
 
     private func write(_ modifier: WrapperModifier) {
-      func word(_ value: Float) -> Int { Int(Int32(bitPattern: value.bitPattern)) }
+      func word(_ number: Float) -> Int { Int(Int32(bitPattern: number.bitPattern)) }
       switch modifier {
       case .size(let width, let height):
         dimension(Op.modifierWidth, word(width))
@@ -288,15 +296,15 @@
       case .click(let action, let write):
         u8(Op.modifierClick).u8(Op.hostAction).int(action)
         switch write {
-        case .integer(let variable, let value):
-          u8(Op.valueIntegerChangeAction).int(variable).int(value)
-        case .float(let variable, let value):
-          u8(Op.valueFloatChangeAction).int(variable).float(value)
+        case .integer(let variable, let newValue):
+          u8(Op.valueIntegerChangeAction).int(variable).int(newValue)
+        case .float(let variable, let newValue):
+          u8(Op.valueFloatChangeAction).int(variable).float(newValue)
         case nil: break
         }
         end()
-      case .zIndex(let z):
-        u8(AndroidXOpcode.zIndex).float(z)
+      case .zIndex(let drawingOrder):
+        u8(AndroidXOpcode.zIndex).float(drawingOrder)
       case .semantics(let mode, let clickable):
         let none = 0
         u8(Op.accessibilitySemantics).int(WrapperTexts.labelID)

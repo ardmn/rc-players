@@ -21,26 +21,36 @@
     static let parentSide: Float = 80
     static let childSide: Float = 30
     static let inset: Float = 8
+    static let buttonSide: Float = 20
+    /// Both axes of a button's origin: clear of the parent and inside the document.
+    static let buttonCorner: Float = 100
+    /// The last measure version before compositional layout, and compositional layout.
+    static let measureVersions = [
+      NativeSwiftMeasureVersion.enforceConstraints, NativeSwiftMeasureVersion.compositional,
+    ]
+    /// Deeper than one wrapper inside another.
+    static let deepNesting = 5
     /// The middle of a child at the top left corner.
     static let childMiddle = CGPoint(x: Int(childSide) / 2, y: Int(childSide) / 2)
 
     static func box(
-      _ id: Int, _ color: WrapperColor = .red, side: Float = childSide,
+      _ componentID: Int, _ color: WrapperColor = .red, side: Float = childSide,
       _ modifiers: [WrapperModifier] = []
     ) -> WrapperItem {
       .node(
-        .box, id: id,
-        [.size(width: side, height: side), .background(color), .click(action: id)] + modifiers)
+        .box, componentID: componentID,
+        [.size(width: side, height: side), .background(color), .click(action: componentID)]
+          + modifiers)
     }
 
-    static func box(_ id: Int, _ modifiers: [WrapperModifier]) -> WrapperItem {
-      box(id, .red, side: childSide, modifiers)
+    static func box(_ componentID: Int, _ modifiers: [WrapperModifier]) -> WrapperItem {
+      box(componentID, .red, side: childSide, modifiers)
     }
 
     /// A clickable box whose click moves with its offset of `-distance` on both axes.
     static func childMovedBack(by distance: Float) -> WrapperItem {
       .node(
-        .box, id: first,
+        .box, componentID: first,
         [
           .size(width: childSide, height: childSide), .background(.red),
           .offset(x: -distance, y: -distance), .click(action: first),
@@ -51,7 +61,8 @@
       _ kind: WrapperKind = .box, _ modifiers: [WrapperModifier] = [], _ items: [WrapperItem]
     ) -> WrapperItem {
       .node(
-        kind, id: parent, [.size(width: parentSide, height: parentSide)] + modifiers, items)
+        kind, componentID: parent, [.size(width: parentSide, height: parentSide)] + modifiers, items
+      )
     }
 
     static func parentNode(_ items: [WrapperItem]) -> WrapperItem {
@@ -59,40 +70,41 @@
     }
 
     static func wrapped(
-      _ items: [WrapperItem], _ modifiers: [WrapperModifier] = [], id: Int = wrapper
+      _ items: [WrapperItem], _ modifiers: [WrapperModifier] = [], wrapperID: Int = wrapper
     ) -> WrapperItem {
-      .content(id: id, modifiers, items)
+      .content(wrapperID: wrapperID, modifiers, items)
     }
 
     /// `depth` bare wrappers, one inside another, around `items`.
     static func nested(depth: Int, _ items: [WrapperItem]) -> WrapperItem {
-      (1..<depth).reduce(wrapped(items, id: wrapper + depth - 1)) { inner, level in
-        wrapped([inner], id: wrapper + depth - 1 - level)
+      (1..<depth).reduce(wrapped(items, wrapperID: wrapper + depth - 1)) { inner, level in
+        wrapped([inner], wrapperID: wrapper + depth - 1 - level)
       }
     }
 
     /// A button, away from the parent, that writes `write` when clicked.
-    static func button(_ id: Int, _ write: ClickWrite) -> WrapperItem {
-      let (side, corner): (Float, Float) = (20, 100)
-      return .node(
-        .box, id: id,
+    static func button(_ componentID: Int, _ write: ClickWrite) -> WrapperItem {
+      .node(
+        .box, componentID: componentID,
         [
-          .size(width: side, height: side), .offset(x: corner, y: corner),
-          .click(action: id, write: write),
+          .size(width: buttonSide, height: buttonSide),
+          .offset(x: buttonCorner, y: buttonCorner),
+          .click(action: componentID, write: write),
         ])
     }
 
     /// `items` beside a button that writes `write` and one that writes `back`.
     static func document(
-      _ items: [WrapperItem], write: ClickWrite, back: ClickWrite, measureVersion: Int = 5
+      _ items: [WrapperItem], write: ClickWrite, back: ClickWrite,
+      measureVersion: Int = NativeSwiftMeasureVersion.compositional
     ) -> WrapperDocument {
       WrapperDocument(
         items: items + [button(toggle, write), button(restore, back)],
         measureVersion: measureVersion)
     }
 
-    static func visibility(_ value: Int) -> ClickWrite {
-      .integer(variable: WrapperVariables.firstVisibility, value: value)
+    static func visibility(_ visibilityValue: Int) -> ClickWrite {
+      .integer(variable: WrapperVariables.firstVisibility, newValue: visibilityValue)
     }
 
     static var hiding: (ClickWrite, ClickWrite) {
@@ -101,8 +113,8 @@
 
     static var switchingState: (ClickWrite, ClickWrite) {
       (
-        .integer(variable: WrapperVariables.stateIndex, value: 1),
-        .integer(variable: WrapperVariables.stateIndex, value: 0)
+        .integer(variable: WrapperVariables.stateIndex, newValue: 1),
+        .integer(variable: WrapperVariables.stateIndex, newValue: 0)
       )
     }
 

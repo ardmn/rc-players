@@ -11,8 +11,8 @@
   private typealias OnParent = NativeAppKitWrapperViewCountTests.OnParent
   private typealias OnWrapper = NativeAppKitKeptWrapperViewTests.OnWrapper
 
-  private func action(_ id: Int) -> String {
-    String(describing: RemoteComposeNativePlayerEvent.action(id: id))
+  private func action(_ actionID: Int) -> String {
+    String(describing: RemoteComposeNativePlayerEvent.action(id: actionID))
   }
 
   private func square(_ side: Float, x: Float = 0, y: Float = 0) -> CGRect {
@@ -28,12 +28,12 @@
         let side = WrapperScene.childSide
         let larger = WrapperScene.parentSide + side
         return switch self {
-        case .text: .node(.text, id: WrapperScene.first)
+        case .text: .node(.text, componentID: WrapperScene.first)
         case .image:
-          .node(.image, id: WrapperScene.first, [.size(width: side, height: side)])
+          .node(.image, componentID: WrapperScene.first, [.size(width: side, height: side)])
         case .box:
           .node(
-            .box, id: WrapperScene.first,
+            .box, componentID: WrapperScene.first,
             [.size(width: side, height: side), .background(.red)])
         case .largerThanTheParent: WrapperScene.box(WrapperScene.first, side: larger)
         case .movedOutOfTheParent:
@@ -41,19 +41,21 @@
         case .clickable: WrapperScene.box(WrapperScene.first)
         case .scrolling:
           .node(
-            .row, id: WrapperScene.first,
+            .row, componentID: WrapperScene.first,
             [.size(width: side, height: side), .horizontalScroll],
             [
               .content(
-                id: WrapperScene.innerWrapper, [],
+                wrapperID: WrapperScene.innerWrapper, [],
                 [WrapperScene.box(WrapperScene.second, side: larger)])
             ])
         }
       }
     }
 
-    @Test(arguments: OnParent.allCases, [4, 5])
-    fileprivate func theParentsOperationsBehaveAsWithAKeptWrapper(onParent: OnParent, version: Int)
+    @Test(arguments: OnParent.allCases, Scene.measureVersions)
+    fileprivate func theParentsOperationsBehaveAsWithAKeptWrapper(
+      onParent: OnParent, measureVersion: Int
+    )
       throws
     {
       let (write, back) = Scene.hiding
@@ -61,7 +63,7 @@
       let twins = try WrapperTwins(
         Scene.document(
           [Scene.parentNode(.box, onParent.modifiers, items)], write: write, back: back,
-          measureVersion: version))
+          measureVersion: measureVersion))
 
       try twins.expectSame("opened")
       try twins.both { try $0.press(component: Scene.toggle) }
@@ -92,7 +94,7 @@
       try twins.expectSame("opened")
     }
 
-    @Test(arguments: [1, 2, 5])
+    @Test(arguments: [1, 2, Scene.deepNesting])
     func childrenKeepTheirFramesAtEveryDepth(depth: Int) throws {
       let items = [Scene.nested(depth: depth, [Scene.box(Scene.first)])]
 
@@ -113,8 +115,8 @@
         isOffset
         ? .boundOffsetX(variable: WrapperVariables.offsetX)
         : .visibility(variable: WrapperVariables.firstVisibility)
-      let moved: ClickWrite = .float(variable: WrapperVariables.offsetX, value: Scene.inset)
-      let notMoved: ClickWrite = .float(variable: WrapperVariables.offsetX, value: 0)
+      let moved: ClickWrite = .float(variable: WrapperVariables.offsetX, newValue: Scene.inset)
+      let notMoved: ClickWrite = .float(variable: WrapperVariables.offsetX, newValue: 0)
       let (hide, show) = Scene.hiding
       let items = [Scene.wrapped([Scene.box(Scene.first)], [modifier])]
       let player = try WrapperPlayer(
@@ -134,8 +136,8 @@
       #expect(player.frame(of: Scene.first) == square(Scene.childSide))
     }
 
-    @Test(arguments: [4, 5])
-    func aChildRemovedAndAddedUnderABareWrapperReturnsToItsPlace(version: Int) throws {
+    @Test(arguments: Scene.measureVersions)
+    func aChildRemovedAndAddedUnderABareWrapperReturnsToItsPlace(measureVersion: Int) throws {
       let (write, back) = Scene.hiding
       let items = [
         Scene.wrapped([
@@ -145,7 +147,8 @@
       ]
       let twins = try WrapperTwins(
         Scene.document(
-          [Scene.parentNode(.row, [], items)], write: write, back: back, measureVersion: version))
+          [Scene.parentNode(.row, [], items)], write: write, back: back,
+          measureVersion: measureVersion))
 
       try twins.both { try $0.press(component: Scene.toggle) }
       #expect(twins.player.frame(of: Scene.second) == square(Scene.childSide))
@@ -156,7 +159,10 @@
       try twins.expectSame("added")
     }
 
-    @Test(arguments: [60, 200])
+    /// Below and above the document's own side.
+    private nonisolated static let resizedSides = [60, 200]
+
+    @Test(arguments: resizedSides)
     func aResizedPlayerBehavesAsWithAKeptWrapper(side: Int) throws {
       let items = [Scene.wrapped(Scene.overlappingChildren)]
       let twins = try WrapperTwins(WrapperDocument(items: [Scene.parentNode(items)]))
@@ -167,21 +173,21 @@
     }
 
     /// Matrix cell 1.
-    @Test(arguments: [4, 5], [true, false])
+    @Test(arguments: Scene.measureVersions, [true, false])
     func stateLayoutBranchesThatAreBareWrappersSwitchAndReturn(
-      version: Int, isInsideContent: Bool
+      measureVersion: Int, isInsideContent: Bool
     ) async throws {
       let branches = [
         Scene.wrapped([Scene.box(Scene.first)]),
-        Scene.wrapped([Scene.box(Scene.second, .blue)], id: Scene.secondWrapper),
+        Scene.wrapped([Scene.box(Scene.second, .blue)], wrapperID: Scene.secondWrapper),
       ]
       let items =
-        isInsideContent ? [Scene.wrapped(branches, id: Scene.innerWrapper)] : branches
+        isInsideContent ? [Scene.wrapped(branches, wrapperID: Scene.innerWrapper)] : branches
       let (write, back) = Scene.switchingState
       let twins = try WrapperTwins(
         Scene.document(
           [Scene.parentNode(.state, [], items)], write: write, back: back,
-          measureVersion: version))
+          measureVersion: measureVersion))
 
       try twins.expectSame("state 0")
       try twins.both { try $0.press(component: Scene.toggle) }
@@ -199,10 +205,10 @@
     @Test func aSecondPressDuringAFadeEndsAsWithAKeptWrapper() async throws {
       let branches = [
         Scene.wrapped([Scene.box(Scene.first)]),
-        Scene.wrapped([Scene.box(Scene.second, .blue)], id: Scene.secondWrapper),
+        Scene.wrapped([Scene.box(Scene.second, .blue)], wrapperID: Scene.secondWrapper),
       ]
       let (write, back) = Scene.switchingState
-      let items = [Scene.wrapped(branches, id: Scene.innerWrapper)]
+      let items = [Scene.wrapped(branches, wrapperID: Scene.innerWrapper)]
       let twins = try WrapperTwins(
         Scene.document([Scene.parentNode(.fadingState, [], items)], write: write, back: back))
 
@@ -216,16 +222,16 @@
     }
 
     /// Matrix cell 2.
-    @Test(arguments: [4, 5])
-    func aFitBoxTakesTheAlternativeAfterAGoneCanvasThatDrawsNothing(version: Int) throws {
+    @Test(arguments: Scene.measureVersions)
+    func aFitBoxTakesTheAlternativeAfterAGoneCanvasThatDrawsNothing(measureVersion: Int) throws {
       let canvas = WrapperItem.node(
-        .canvas(draws: false), id: Scene.second,
+        .canvas(draws: false), componentID: Scene.second,
         [.visibility(variable: WrapperVariables.firstVisibility)])
       var document = WrapperDocument(
         items: [
           Scene.parentNode(.fitBox, [], [Scene.wrapped([canvas, Scene.box(Scene.first)])])
         ],
-        measureVersion: version)
+        measureVersion: measureVersion)
       document.integers[WrapperVariables.firstVisibility] = NativeSwiftVisibility.gone
 
       let twins = try WrapperTwins(document)
@@ -235,16 +241,17 @@
     }
 
     /// Matrix cell 3.
-    @Test(arguments: [4, 5])
-    func aFitBoxChildWithAWrapperThatHasAVisibilityBehavesAsBefore(version: Int) throws {
+    @Test(arguments: Scene.measureVersions)
+    func aFitBoxChildWithAWrapperThatHasAVisibilityBehavesAsBefore(measureVersion: Int) throws {
       let visibility = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
-      let inner = Scene.wrapped([Scene.box(Scene.first)], [visibility], id: Scene.innerWrapper)
-      let alternative = WrapperItem.node(.box, id: Scene.second, [], [inner])
+      let inner = Scene.wrapped(
+        [Scene.box(Scene.first)], [visibility], wrapperID: Scene.innerWrapper)
+      let alternative = WrapperItem.node(.box, componentID: Scene.second, [], [inner])
       let (write, back) = Scene.hiding
       let twins = try WrapperTwins(
         Scene.document(
           [Scene.parentNode(.fitBox, [], [Scene.wrapped([alternative])])], write: write,
-          back: back, measureVersion: version))
+          back: back, measureVersion: measureVersion))
 
       try twins.expectSame("shown")
       try twins.both { try $0.press(component: Scene.toggle) }
@@ -256,11 +263,13 @@
 
     /// Matrix cell 4: the twin's wrappers keep their views for a second reason.
     @Test(arguments: [(Scene.wrapper, Scene.secondWrapper), (Scene.repeatedID, Scene.repeatedID)])
-    func wrappersAndChildrenBesideEachOtherBehaveAsBefore(first: Int, second: Int) throws {
+    func wrappersAndChildrenBesideEachOtherBehaveAsBefore(
+      firstWrapperID: Int, secondWrapperID: Int
+    ) throws {
       let side: Float = 24
       let items = [
-        Scene.wrapped([Scene.box(Scene.first, side: side)], id: first),
-        Scene.wrapped([Scene.box(Scene.second, .blue, side: side)], id: second),
+        Scene.wrapped([Scene.box(Scene.first, side: side)], wrapperID: firstWrapperID),
+        Scene.wrapped([Scene.box(Scene.second, .blue, side: side)], wrapperID: secondWrapperID),
         Scene.box(Scene.third, .green, side: side),
       ]
 
@@ -313,23 +322,25 @@
 
     /// Matrix cell 6.
     @Test(arguments: [Scene.first, Scene.second])
-    func aChildWithNegativeZIsPressedAfterItsSibling(behind: Int) throws {
-      let front = behind == Scene.first ? Scene.second : Scene.first
-      let items = [Scene.first, Scene.second].map { id in
-        Scene.box(id, id == Scene.first ? .red : .blue, id == behind ? [.zIndex(-1)] : [])
+    func aChildWithNegativeZIsPressedAfterItsSibling(componentIDBehind: Int) throws {
+      let componentIDInFront = componentIDBehind == Scene.first ? Scene.second : Scene.first
+      let items = [Scene.first, Scene.second].map { componentID in
+        Scene.box(
+          componentID, componentID == Scene.first ? .red : .blue,
+          componentID == componentIDBehind ? [.zIndex(-1)] : [])
       }
       let twins = try WrapperTwins(
         WrapperDocument(items: [Scene.parentNode([Scene.wrapped(items)])]))
 
       let pressed = try twins.player.press(at: Scene.childMiddle)
 
-      #expect(pressed == [action(front)])
+      #expect(pressed == [action(componentIDInFront)])
       try twins.expectSame("opened")
     }
 
     /// Matrix cell 7. An unshown AppKit view takes no drag, so the replay scrolls it.
-    @Test(arguments: [4, 5])
-    func aScrolledRowKeepsItsPositionWhenItsLastChildIsGone(version: Int) throws {
+    @Test(arguments: Scene.measureVersions)
+    func aScrolledRowKeepsItsPositionWhenItsLastChildIsGone(measureVersion: Int) throws {
       let dragged: CGFloat = 30
       let side: Float = 50
       let gone = WrapperModifier.visibility(variable: WrapperVariables.firstVisibility)
@@ -342,14 +353,22 @@
       let (write, back) = Scene.hiding
       let document = Scene.document(
         [Scene.parentNode(.row, [.horizontalScroll], items)], write: write, back: back,
-        measureVersion: version)
-      let (startX, rowY, onTheButton): (CGFloat, CGFloat, CGFloat) = (60, 20, 110)
+        measureVersion: measureVersion)
+      let startX = CGFloat(WrapperDocument.side) / 2
+      let insideTheRow: CGFloat = 20
+      let onTheButton = CGFloat(Scene.buttonCorner + Scene.buttonSide / 2)
+      // Seconds on the replay's clock: the drag, then a tap on the button.
+      let dragDownAt = 0.0
+      let dragMoveAt = 0.1  // lint-ok: R13 replay order
+      let dragUpAt = 0.2  // lint-ok: R13 replay order
+      let tapDownAt = 0.3  // lint-ok: R13 replay order
+      let tapUpAt = 0.4  // lint-ok: R13 replay order
       let steps: [[String: Any]] = [
-        ["kind": "touch_down", "x": startX, "y": rowY, "at": 0.0],
-        ["kind": "touch_drag", "x": startX - dragged, "y": rowY, "at": 0.1],
-        ["kind": "touch_up", "x": startX - dragged, "y": rowY, "at": 0.2],
-        ["kind": "touch_down", "x": onTheButton, "y": onTheButton, "at": 0.3],
-        ["kind": "touch_up", "x": onTheButton, "y": onTheButton, "at": 0.4],
+        ["kind": "touch_down", "x": startX, "y": insideTheRow, "at": dragDownAt],
+        ["kind": "touch_drag", "x": startX - dragged, "y": insideTheRow, "at": dragMoveAt],
+        ["kind": "touch_up", "x": startX - dragged, "y": insideTheRow, "at": dragUpAt],
+        ["kind": "touch_down", "x": onTheButton, "y": onTheButton, "at": tapDownAt],
+        ["kind": "touch_up", "x": onTheButton, "y": onTheButton, "at": tapUpAt],
       ]
       func render(_ data: Data) throws -> (png: Data, frames: [String], position: Double) {
         let frame = try NativeAppKitWindowController.renderFrame(
@@ -368,8 +387,8 @@
         return (frame.png, frames, position.doubleValue)
       }
 
-      let seen = try render(document.data)
-      let expected = try render(document.withEveryWrapperKept.data)
+      let seen = try render(document.wireData)
+      let expected = try render(document.withEveryWrapperKept.wireData)
 
       #expect(seen.position == Double(dragged))
       #expect(seen.position == expected.position)
@@ -382,7 +401,7 @@
       let sibling = Scene.box(
         Scene.second, .blue, [.visibility(variable: WrapperVariables.firstVisibility)])
       let field = WrapperItem.node(
-        .textInput, id: Scene.first,
+        .textInput, componentID: Scene.first,
         [.size(width: Scene.parentSide, height: Scene.childSide)])
       let (write, back) = Scene.hiding
       let player = try WrapperPlayer(
@@ -406,8 +425,8 @@
     }
 
     /// Matrix cell 9, without the sweep: a view that is never shown does not slide.
-    @Test(arguments: [4, 5])
-    func aMarqueeRowKeepsTheNaturalWidthOfItsWrappedContent(version: Int) throws {
+    @Test(arguments: Scene.measureVersions)
+    func aMarqueeRowKeepsTheNaturalWidthOfItsWrappedContent(measureVersion: Int) throws {
       let half: Float = 50
       let items = [
         Scene.wrapped([
@@ -415,16 +434,17 @@
         ])
       ]
       let row = WrapperItem.node(
-        .row, id: Scene.parent, [.size(width: half, height: half), .marquee(velocity: 1)], items)
+        .row, componentID: Scene.parent, [.size(width: half, height: half), .marquee(velocity: 1)],
+        items)
 
-      let player = try WrapperPlayer(WrapperDocument(items: [row], measureVersion: version))
+      let player = try WrapperPlayer(WrapperDocument(items: [row], measureVersion: measureVersion))
 
       #expect(player.frame(of: Scene.second) == square(half, x: half))
       #expect(player.viewCount(of: Scene.wrapper) == 1)
     }
 
     /// Matrix cell 10.
-    @Test func aKeptElementAnswersForTheChildShownAgain() throws {
+    @Test func anElementTakenBeforeHidingPressesTheChildShownAgain() throws {
       let child = Scene.box(
         Scene.first,
         [
@@ -435,33 +455,34 @@
       let player = try WrapperPlayer(
         Scene.document(
           [Scene.parentNode([Scene.wrapped([child])])], write: write, back: back))
-      let kept = try #require(
+      let elementBeforeHiding = try #require(
         player.elements().first { $0.accessibilityLabel() == WrapperTexts.label })
 
       try player.press(component: Scene.toggle)
       try player.press(component: Scene.restore)
 
-      #expect(kept.accessibilityPerformPress())
+      #expect(elementBeforeHiding.accessibilityPerformPress())
       #expect(player.events.last == action(Scene.first))
     }
 
     /// A StateLayout switching branch rebuilds the whole tree.
-    @Test func aKeptElementAnswersAfterAStateLayoutRebuildsTheTree() throws {
+    @Test func aStateLayoutRebuildListsTheSameElement() throws {
       let child = Scene.box(
         Scene.first, [.semantics(mode: NativeSwiftAccessibilityMode.set, clickable: true)])
       let branches = [Scene.box(Scene.second, .blue), Scene.box(Scene.third, .green)]
       let (write, back) = Scene.switchingState
       let items = [
-        Scene.parentNode([Scene.wrapped([child])]), .node(.state, id: Scene.state, [], branches),
+        Scene.parentNode([Scene.wrapped([child])]),
+        .node(.state, componentID: Scene.state, [], branches),
       ]
       let player = try WrapperPlayer(Scene.document(items, write: write, back: back))
-      let kept = try #require(
+      let elementBeforeRebuild = try #require(
         player.elements().first { $0.accessibilityLabel() == WrapperTexts.label })
 
       try player.press(component: Scene.toggle)
 
       let shown = player.elements().first { $0.accessibilityLabel() == WrapperTexts.label }
-      #expect(shown === kept)
+      #expect(shown === elementBeforeRebuild)
     }
 
     /// An operation on the wrapper keeps its view, so both documents already agree.

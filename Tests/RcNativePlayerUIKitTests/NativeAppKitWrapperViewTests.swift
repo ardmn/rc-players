@@ -73,7 +73,7 @@
       #expect(wrappers == wrappers.map { _ in 0 }, sourceLocation: sourceLocation)
     }
 
-    @Test(arguments: Parent.allCases, [4, 5])
+    @Test(arguments: Parent.allCases, Scene.measureVersions)
     func aLoneWrapperInAContainerHasNoView(parent: Parent, measureVersion: Int) throws {
       let items = [Scene.wrapped([Scene.box(Scene.first)])]
 
@@ -101,7 +101,7 @@
         WrapperDocument(items: [Scene.parentNode([Scene.wrapped(children.items)])]))
     }
 
-    @Test(arguments: [2, 5])
+    @Test(arguments: [2, Scene.deepNesting])
     func wrappersInsideWrappersHaveNoViews(depth: Int) throws {
       let items = [Scene.nested(depth: depth, [Scene.box(Scene.first)])]
 
@@ -159,7 +159,7 @@
       #expect(counts == [1])
     }
 
-    @Test(arguments: [4, 5])
+    @Test(arguments: Scene.measureVersions)
     func theWrapperOfAFitBoxKeepsItsView(measureVersion: Int) throws {
       let items = [Scene.wrapped([Scene.box(Scene.first)])]
       let document = WrapperDocument(
@@ -183,8 +183,8 @@
     @Test(arguments: [(Scene.wrapper, Scene.secondWrapper), (Scene.repeatedID, Scene.repeatedID)])
     func wrappersBesideEachOtherKeepTheirViews(first: Int, second: Int) throws {
       let items = [
-        Scene.wrapped([Scene.box(Scene.first)], id: first),
-        Scene.wrapped([Scene.box(Scene.second)], id: second),
+        Scene.wrapped([Scene.box(Scene.first)], wrapperID: first),
+        Scene.wrapped([Scene.box(Scene.second)], wrapperID: second),
       ]
 
       let player = try WrapperPlayer(WrapperDocument(items: [Scene.parentNode(.row, [], items)]))
@@ -195,7 +195,7 @@
 
     @Test func aCanvasKeepsTheViewOfItsContent() throws {
       let canvas = WrapperItem.node(
-        .canvas(draws: true), id: Scene.first,
+        .canvas(draws: true), componentID: Scene.first,
         [.size(width: Scene.childSide, height: Scene.childSide)])
 
       let counts = try viewCounts(

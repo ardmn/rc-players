@@ -8,10 +8,10 @@
 
   /// What a user can see or do with a player.
   struct PlayerObservation: Equatable {
-    var picture: Data
-    var frames: [Int: CGRect]
-    var presses: [String]
-    var voiceOver: [String]
+    let picture: Data
+    let frames: [Int: CGRect]
+    let presses: [String]
+    let voiceOver: [String]
   }
 
   /// A click that has happened at `point`: a window never shown recognizes none itself.
@@ -36,6 +36,9 @@
   @MainActor final class WrapperPlayer {
     private final class Log { var events: [String] = [] }
 
+    /// Points between presses: half the side of the smallest button.
+    static let fineGridStep = 10
+
     let view: NSView
     let window: NSWindow
     let document: WrapperDocument
@@ -44,12 +47,12 @@
 
     var events: [String] { log.events }
 
-    init(_ document: WrapperDocument, gridStep: Int = 10) throws {
+    init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
       self.document = document
       self.gridStep = gridStep
       let log = log
       view = try NativeAppKitWindowController.makeView(
-        data: document.data, onEvent: { log.events.append(String(describing: $0)) })
+        data: document.wireData, onEvent: { log.events.append(String(describing: $0)) })
       let frame = NSRect(x: 0, y: 0, width: WrapperDocument.side, height: WrapperDocument.side)
       window = NSWindow(
         contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
@@ -69,9 +72,9 @@
       view.layoutSubtreeIfNeeded()
     }
 
-    /// How many views in the player stand for the component `id`.
-    func viewCount(of id: Int) -> Int {
-      let identifier = nativeComponentAccessibilityIdentifier(componentID: id)
+    /// How many views in the player stand for the component `componentID`.
+    func viewCount(of componentID: Int) -> Int {
+      let identifier = nativeComponentAccessibilityIdentifier(componentID: componentID)
       func count(in parent: NSView) -> Int {
         parent.subviews.reduce(parent.accessibilityIdentifier() == identifier ? 1 : 0) {
           $0 + count(in: $1)
@@ -92,13 +95,13 @@
     }
 
     /// The frame of the component's view in the player's coordinates, rounded to half points.
-    func frame(of id: Int) -> CGRect? {
-      guard let component = newestTree.componentView(withID: id),
+    func frame(of componentID: Int) -> CGRect? {
+      guard let component = newestTree.componentView(withID: componentID),
         !component.isHiddenOrHasHiddenAncestor
       else { return nil }
 
       let frame = component.convert(component.bounds, to: view)
-      let halves = { (value: CGFloat) in (value * 2).rounded() / 2 }
+      let halves = { (coordinate: CGFloat) in (coordinate * 2).rounded() / 2 }
       return CGRect(
         x: halves(frame.minX), y: halves(frame.minY), width: halves(frame.width),
         height: halves(frame.height))
@@ -135,9 +138,9 @@
       return Array(log.events.dropFirst(before))
     }
 
-    /// Runs the click of the component `id`.
-    func press(component id: Int) throws {
-      let component = try #require(newestTree.componentView(withID: id))
+    /// Runs the click of the component `componentID`.
+    func press(component componentID: Int) throws {
+      let component = try #require(newestTree.componentView(withID: componentID))
       let click = try #require(
         component.gestureRecognizers.compactMap { $0 as? NSClickGestureRecognizer }.first)
       let middle = NSPoint(x: component.bounds.midX, y: component.bounds.midY)
@@ -191,7 +194,9 @@
 
     func observe() throws -> PlayerObservation {
       let picture = try #require(try bitmap().representation(using: .png, properties: [:]))
-      let frames = document.componentIDs.compactMap { id in frame(of: id).map { (id, $0) } }
+      let frames = document.componentIDs.compactMap { componentID in
+        frame(of: componentID).map { (componentID, $0) }
+      }
       let voiceOver = elements().map { element in
         "\(element.accessibilityLabel() ?? "") \(element.accessibilityRole()?.rawValue ?? "") "
           + "\(element.accessibilityFrame().offsetBy(dx: -window.frame.minX, dy: -window.frame.minY))"
@@ -207,7 +212,7 @@
     let player: WrapperPlayer
     let twin: WrapperPlayer
 
-    init(_ document: WrapperDocument, gridStep: Int = 10) throws {
+    init(_ document: WrapperDocument, gridStep: Int = WrapperPlayer.fineGridStep) throws {
       player = try WrapperPlayer(document, gridStep: gridStep)
       twin = try WrapperPlayer(document.withEveryWrapperKept, gridStep: gridStep)
     }
