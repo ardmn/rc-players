@@ -1,0 +1,81 @@
+package ee.schimke.composeai.rctools
+
+import ee.schimke.composeai.rcplayer.editstream.RcStreamRecordingFormat
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcWireException
+
+/** What ends a tool with a message on stderr and [status]. */
+internal class ToolFailure(message: String, val status: Int = 2) : RuntimeException(message)
+
+internal fun fail(message: String): Nothing = throw ToolFailure(message)
+
+/** Everything a tool reads and writes, so that a test can run one without a process. */
+internal interface Io {
+  /** The next bytes of standard input, waiting for them; null at its end. */
+  fun read(): ByteArray?
+
+  fun write(bytes: ByteArray)
+
+  fun error(text: String)
+
+  /** A file's bytes, or null when it cannot be read. */
+  fun readFile(path: String): ByteArray?
+
+  /** Replaces a file whole: a reader sees the old bytes or the new ones. */
+  fun writeFile(path: String, bytes: ByteArray)
+
+  /** Whether standard output is a terminal, which binary output would upset. */
+  val terminal: Boolean
+}
+
+/** The process's own input, output and files. */
+internal expect object SystemIo : Io
+
+internal fun Io.print(text: String) = write(text.encodeToByteArray())
+
+internal fun Io.println(text: String) = print(text + "\n")
+
+internal fun Io.readAll(): ByteArray {
+  val chunks = ArrayList<ByteArray>()
+  while (true) chunks += read() ?: break
+  val out = ByteArray(chunks.sumOf { it.size })
+  var at = 0
+  for (chunk in chunks) {
+    chunk.copyInto(out, at)
+    at += chunk.size
+  }
+  return out
+}
+
+/** The bytes of [path], where `-` is standard input. */
+internal fun Io.input(path: String): ByteArray =
+  if (path == "-") readAll() else readFile(path) ?: fail("$path: cannot be read")
+
+/** Writes a document or a stream, unless that would fill a terminal with it. */
+internal fun Io.writeBinary(bytes: ByteArray) {
+  if (terminal) fail("not writing binary to a terminal: redirect it, or pipe it into rccat")
+  write(bytes)
+}
+
+internal fun isRecording(bytes: ByteArray): Boolean {
+  val magic = RcStreamRecordingFormat.MAGIC
+  return bytes.size >= magic.size && magic.indices.all { bytes[it] == magic[it] }
+}
+
+internal fun decode(name: String, bytes: ByteArray): RcDocument {
+  val label = if (name == "-") "standard input" else name
+  if (bytes.isEmpty()) fail("$label: empty")
+  if (isRecording(bytes)) {
+    fail("$label: a stream recording, not a document: rccat prints one")
+  }
+  try {
+    return RcDocumentCodec.decode(bytes)
+  } catch (e: RcWireException) {
+    fail("$label: ${e.message}")
+  } catch (e: IllegalArgumentException) {
+    fail("$label: ${e.message}")
+  }
+}
+
+internal fun Io.document(path: String): RcDocument = decode(path, input(path))

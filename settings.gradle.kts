@@ -475,6 +475,11 @@ include(":rc-creation-extension-sample")
 
 project(":rc-creation-extension-sample").projectDir = file("rc-creation/extension-sample")
 
+// Unix-style command-line tools for documents and streams, as one native program. Not on Maven.
+include(":rc-tools")
+
+project(":rc-tools").projectDir = file("rc-tools")
+
 // Snapshot the project paths that carry ktfmt (every project except the root, which applies no
 // convention plugin) for the root build's `ktfmtCheckAll` / `ktfmtFormatAll` aggregate tasks. We
 // gather the paths here in settings — where every project is already known — and hand them to the

@@ -57,7 +57,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcUpdateDynamicFloatList
  * The ids an operation gives a value, or null for one that defines nothing. Covers what the player
  * loads when a document opens and every producer it evaluates in a layout's content.
  */
-internal fun RcOperation.definedIds(): List<Int>? =
+public fun RcOperation.definedIds(): List<Int>? =
   when (this) {
     is RcTextData -> listOf(id)
     is RcFloatConstant -> listOf(id)

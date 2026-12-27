@@ -586,6 +586,7 @@ jobs:
             :rc-creation-bridge:jvmTest \
             :rc-creation-live-sample:jvmTest \
             :rc-creation-extension-sample:jvmTest \
+            :rc-tools:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
@@ -655,7 +656,13 @@ jobs:
             :rc-creation-bridge:linuxX64Test \
             :rc-creation-live-sample:linuxX64Test \
             :rc-creation-extension-sample:linuxX64Test \
+            :rc-tools:linuxX64Test \
+            :rc-tools:linkDebugExecutableLinuxX64 \
             :rc-creation-foundation:compileKotlinLinuxX64
+
+      # Each runs one tool as its README says to, and checks what comes out.
+      - name: Run the command line tools' demos
+        run: rc-tools/demos/run-all.sh
 
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
@@ -677,6 +684,7 @@ jobs:
             rc-player/edit-stream:jvmTest,linuxX64Test \
             rc-creation/bridge:jvmTest,linuxX64Test \
             rc-creation/live-sample:jvmTest,linuxX64Test \
+            rc-tools:jvmTest,linuxX64Test \
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \

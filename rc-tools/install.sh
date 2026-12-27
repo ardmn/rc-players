@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Builds the tools for this machine and links each by its name into a directory (~/.local/bin).
+#
+#   rc-tools/install.sh [DIRECTORY]
+#   rc-tools/install.sh --links-only BINARY DIRECTORY    link a binary that is already built
+set -euo pipefail
+
+if [[ "${1:-}" == --links-only ]]; then
+  binary=$2
+  into=$3
+else
+  into=${1:-$HOME/.local/bin}
+  root=$(cd "$(dirname "$0")/.." && pwd)
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) target=LinuxX64 dir=linuxX64 ;;
+    Linux-aarch64) target=LinuxArm64 dir=linuxArm64 ;;
+    Darwin-arm64) target=MacosArm64 dir=macosArm64 ;;
+    *) echo "no build of the tools for this machine" >&2; exit 1 ;;
+  esac
+  "$root/gradlew" -p "$root" ":rc-tools:linkReleaseExecutable$target"
+  mkdir -p "$into"
+  # The binary is copied, so that a later build does not change what is installed.
+  cp "$root/rc-tools/build/bin/$dir/releaseExecutable/rctools.kexe" "$into/rctools"
+  binary=rctools
+fi
+
+mkdir -p "$into"
+[[ "$binary" == rctools ]] || ln -sf "$binary" "$into/rctools"
+"$into/rctools" --names | while read -r name; do ln -sf rctools "$into/$name"; done
+[[ "${1:-}" == --links-only ]] || echo "installed in $into"
