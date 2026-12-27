@@ -77,12 +77,15 @@
     }
 
     @Test(
-      arguments: [(NativeAccessibilityRole.checkbox, "checkbox"), (.radioButton, "radioButton")])
+      arguments: [
+        (NativeSwiftAccessibilityRole.checkbox, "checkbox"),
+        (NativeSwiftAccessibilityRole.radioButton, "radioButton"),
+      ])
     func theIdentifierNamesTheRoleAGroupTakesFromItsChild(
-      roleOfChild: NativeAccessibilityRole, kind: String
+      roleOfChild: Int, kind: String
     ) async throws {
       let document = ElementsDocument(
-        outer: .merging, content: .button, roleOfGo: roleOfChild.rawValue)
+        outer: .merging, content: .button, roleOfGo: roleOfChild)
 
       let identifiers = try await listedElements(of: document).map(\.accessibilityIdentifier)
 

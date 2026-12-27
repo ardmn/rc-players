@@ -458,8 +458,8 @@ private func descriptor(
   }
 }
 
-/// What a merging group takes over from the elements inside it. Compose keeps the role, the state
-/// and the label a merging parent already has (`SemanticsProperties.kt` at 81a15b38f0c7).
+/// What a merging group takes over from the elements inside it. Compose agrees only that a group
+/// keeps its own role and state: it takes no role from a child and nothing from a nested group.
 @Suite struct NativeAccessibilityNestedMergeTests {
   private static let groupID = 1
   private static let nestedID = 2

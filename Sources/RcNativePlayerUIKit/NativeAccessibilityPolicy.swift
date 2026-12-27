@@ -155,7 +155,7 @@ protocol NativeAccessibilityNode {
   var semanticClickActionTypes: [NativeSwiftGestureKind] { get }
   var isSemanticallyVisible: Bool { get }
   var semanticChildren: [Self] { get }
-  /// Where a press finds the node among its siblings: a higher one is pressed first. 0 before
+  /// Where a group's press finds the node among its siblings: a higher one goes first. 0 before
   /// compositional measurement, where AndroidX presses the last declared one
   /// (`Component.getZOrderedChildren`).
   var semanticZIndex: Float { get }
@@ -250,11 +250,11 @@ extension NativeAccessibilityNode {
 
   /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
   /// breaking ties (`LayoutComponent.stableSortByZIndex`).
-  var childrenInPressOrder: [Self] {
+  func childrenInPressOrder(by zIndex: (Self) -> Float) -> [Self] {
     let children = semanticChildren
-    guard children.contains(where: { $0.semanticZIndex != 0 }) else { return children }
+    guard children.contains(where: { zIndex($0) != 0 }) else { return children }
     // The comparisons read no component: a pointer asks for this order at each move.
-    return children.enumerated().map { (zIndex: $1.semanticZIndex, place: $0) }
+    return children.enumerated().map { (zIndex: zIndex($1), place: $0) }
       .sorted { ($0.zIndex, $0.place) < ($1.zIndex, $1.place) }
       .map { children[$0.place] }
   }
@@ -267,7 +267,7 @@ extension NativeAccessibilityNode {
   }
 
   private var descendantTapAction: NativeAccessibilityAction? {
-    for child in childrenInPressOrder.reversed() {
+    for child in childrenInPressOrder(by: { $0.semanticZIndex }).reversed() {
       if let action = child.mergedTapAction { return action }
     }
     return nil

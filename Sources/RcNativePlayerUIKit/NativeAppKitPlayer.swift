@@ -3433,7 +3433,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard !super.isHidden, alphaValue > 0.01,
       bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInPressOrder.reversed() {
+    for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
     return answersPress(nil, at: local) ? self : nil
@@ -3449,7 +3449,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     guard !super.isHidden, alphaValue > 0.01,
       bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInPressOrder.reversed() {
+    for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
       if let target = child.pressTarget(at: local, for: kind) { return target }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
