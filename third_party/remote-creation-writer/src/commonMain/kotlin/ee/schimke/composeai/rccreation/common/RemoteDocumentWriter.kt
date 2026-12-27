@@ -1369,12 +1369,12 @@ private constructor(
   }
 
   /**
-   * LOCAL PATCH (rc-players): makes room for a part that several [writePart] calls write, and for
-   * an eighth more: with none left, the next operation would double the buffer.
+   * LOCAL PATCH (rc-players): makes room for a part that several [writePart] calls write. [size] is
+   * the [partMark] after the part less the one before it.
    */
-  public fun reservePart(bodySize: Int, globalSize: Int) {
-    bodyBuffer.ensureCapacity(bodySize + bodySize / 8)
-    globalBuffer.ensureCapacity(globalSize + globalSize / 8)
+  public fun reservePart(size: Long) {
+    bodyBuffer.reserve((size ushr 32).toInt())
+    globalBuffer.reserve(size.toInt())
   }
 
   /** Where an operation written now goes. */

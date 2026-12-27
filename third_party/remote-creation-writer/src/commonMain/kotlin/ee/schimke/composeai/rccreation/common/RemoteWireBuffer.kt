@@ -6,10 +6,22 @@ public class RemoteWireBuffer(initialCapacity: Int = 256) {
   public var size: Int = 0
     private set
 
-  /** Makes room for [additionalBytes] at once, so that writing them does not grow the array. */
-  internal fun ensureCapacity(additionalBytes: Int) {
+  private fun ensureCapacity(additionalBytes: Int) {
     val required = size + additionalBytes
     if (required > bytes.size) bytes = bytes.copyOf(maxOf(bytes.size * 2, required))
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): makes room for [byteCount] bytes that several writes bring. A new
+   * array has room for an eighth of them more: with none left, the next write would double it.
+   */
+  internal fun reserve(byteCount: Int) {
+    require(byteCount >= 0) { "Room for $byteCount bytes" }
+
+    val required = size.toLong() + byteCount
+    if (required <= bytes.size) return
+    val capacity = maxOf(bytes.size * 2L, required + byteCount / 8)
+    bytes = bytes.copyOf(capacity.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
   }
 
   public fun writeByte(value: Int) {

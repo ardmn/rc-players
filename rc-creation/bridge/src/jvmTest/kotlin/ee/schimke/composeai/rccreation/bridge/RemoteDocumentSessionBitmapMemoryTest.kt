@@ -117,6 +117,32 @@ val RemoteDocumentSessionBitmapMemoryTest by
       assertTrue(allocated < 2 * partBytes, "$allocated bytes for a part of $partBytes")
     }
 
+    test("a part that fits in the room there is takes no more") {
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+      val nothing = ByteArray(0)
+      val part = ByteArray(PICTURE_BYTES)
+      val start = writer.partMark
+      writer.writePart(part, nothing)
+      val partSize = writer.partMark - start
+      // The one byte that does not fit doubles the room: almost a part's bytes are free now.
+      writer.writePart(ByteArray(1), nothing)
+      val partThatFits = ByteArray(PICTURE_BYTES * 9 / 10)
+      val sizeThatFits = partSize / 10 * 9
+
+      val allocated = allocatedBytes {
+        writer.reservePart(sizeThatFits)
+        writer.writePart(partThatFits, nothing)
+      }
+
+      assertTrue(allocated < PICTURE_BYTES, "$allocated bytes")
+    }
+
+    test("room for less than nothing is refused") {
+      val writer = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
+
+      assertFailsWith<IllegalArgumentException> { writer.reservePart(-1) }
+    }
+
     test("a session does not keep a document it has written") {
       ManualRecomposer().use { composer ->
         val session =

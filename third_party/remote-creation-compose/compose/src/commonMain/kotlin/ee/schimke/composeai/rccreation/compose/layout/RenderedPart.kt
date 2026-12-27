@@ -19,23 +19,19 @@ internal class RenderedPart(
     private val body: ByteArray,
     private val global: ByteArray,
     private val inside: List<Inside>,
+    /** What it takes in a document: see [RemoteDocumentWriter.reservePart]. */
+    private val size: Long,
     val reads: Array<Any?>,
 ) {
     /** A large [part], and what the part around it wrote after it, up to the next one. */
     class Inside(val part: RenderedPart, val bodyAfter: ByteArray, val globalAfter: ByteArray)
-
-    /** The bytes that [writeTo] writes to the body, those of the parts [inside] included. */
-    private val bodySize: Int = body.size + inside.sumOf { it.part.bodySize + it.bodyAfter.size }
-
-    private val globalSize: Int =
-        global.size + inside.sumOf { it.part.globalSize + it.globalAfter.size }
 
     /** Whether the part around it refers to it. Only such parts are [inside] another. */
     val isShared: Boolean
         get() = inside.isNotEmpty() || body.size + global.size >= SHARED_PART_BYTES
 
     fun writeTo(document: RemoteDocumentWriter) {
-        document.reservePart(bodySize, globalSize)
+        document.reservePart(size)
         writePieces(document)
     }
 
@@ -86,9 +82,10 @@ internal class WrittenParts(private val document: RemoteDocumentWriter) {
         countBefore: Int,
         reads: Array<Any?>,
     ): RenderedPart {
+        val size = document.partMark - start
         if (count == countBefore) {
             val (body, global) = document.bytesSince(start)
-            return RenderedPart(recorded, body, global, emptyList(), reads).also {
+            return RenderedPart(recorded, body, global, emptyList(), size, reads).also {
                 place(it, start)
             }
         }
@@ -103,7 +100,7 @@ internal class WrittenParts(private val document: RemoteDocumentWriter) {
             RenderedPart.Inside(it.part, bodyAfter, globalAfter)
         }
         placedInside.clear()
-        val part = RenderedPart(recorded, body, global, inside, reads)
+        val part = RenderedPart(recorded, body, global, inside, size, reads)
         place(part, start)
         return part
     }
