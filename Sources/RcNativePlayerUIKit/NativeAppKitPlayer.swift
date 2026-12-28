@@ -2740,7 +2740,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private var inputView: NativeMacInputView?
   private let canvas: NativeMacCanvasView?
   private let labels: [NSTextField]
-  private let imageViews: [NSImageView]
+  private let imageViews: [NativeMacImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
   /// view: the document view publishes it, and it reads everything it answers from this view.
   private var semanticElement: NativeMacSemanticElement?
@@ -2793,7 +2793,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeLabel($0, fontNames: fontNames, conformanceFontName: conformanceFontName)
     }
     imageViews = Self.imageItems(for: node, images: images).map {
-      Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
+      NativeMacImageView(image: $0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
     if semanticNode != nil {
@@ -2835,18 +2835,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count
     else { return false }
-    let currentImages = Self.imageItems(for: node, images: images)
-    let nextImages = Self.imageItems(for: next, images: images)
-    guard imageViews.count == nextImages.count, currentImages.count == nextImages.count else {
-      return false
-    }
-    // A different crop mode may need a different image view class. A change in whether there is
-    // an accessibility label also requires a new view.
-    return zip(currentImages, nextImages).allSatisfy {
-      ($0.draw.contentDescription == nil) == ($1.draw.contentDescription == nil)
-        && ($0.draw.scaleType == NativeSwiftImageScaleType.crop)
-          == ($1.draw.scaleType == NativeSwiftImageScaleType.crop)
-    }
+    return imageViews.count == Self.imageItems(for: next, images: images).count
   }
 
   /// Applies a newer snapshot of the same component to this view and reconciles its children.
@@ -2876,7 +2865,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         densityScale: layoutContext.layoutUnitScale)
     }
     for (view, item) in zip(imageViews, Self.imageItems(for: next, images: images)) {
-      Self.configure(view, image: item.image, draw: item.draw, alpha: item.alpha)
+      view.update(image: item.image, draw: item.draw, alpha: item.alpha)
     }
     reconcileChildren(
       next.children, images: images, fontNames: fontNames,
@@ -3509,7 +3498,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     inputView?.frame = contentRect
     inputView?.refresh()
     canvas?.frame = bounds
-    imageViews.forEach { $0.frame = bounds }
+    if !imageViews.isEmpty {
+      let box = contentRect
+      imageViews.forEach { $0.place(in: box) }
+    }
     prepareStructuralChildren()
     if isStructural { return }
     if node.kind == .text {
@@ -3648,7 +3640,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       }
       return Self.measuredText(label, text: text, maxWidth: available.width)
     case .image:
-      return imageViews.first?.image?.size ?? .zero
+      return imageViews.first?.image.size ?? .zero
     default:
       return .zero
     }
@@ -3818,40 +3810,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     case .tail: return maximumLines > 1 ? .byWordWrapping : .byTruncatingTail
     case .head: return maximumLines > 1 ? .byWordWrapping : .byTruncatingHead
     case .middle: return maximumLines > 1 ? .byWordWrapping : .byTruncatingMiddle
-    }
-  }
-
-  private static func makeImageView(
-    _ image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float
-  ) -> NSImageView {
-    let view: NSImageView
-    if draw.scaleType == NativeSwiftImageScaleType.crop {
-      view = NativeMacCroppedImageView(frame: .zero)
-      view.layerContentsRedrawPolicy = .duringViewResize
-    } else {
-      view = NSImageView(image: image)
-    }
-    view.imageFrameStyle = .none
-    view.imageAlignment = .alignCenter
-    configure(view, image: image, draw: draw, alpha: alpha)
-    return view
-  }
-
-  /// Everything an image view takes from its draw command, for a new view and an updated one alike.
-  private static func configure(
-    _ view: NSImageView, image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float
-  ) {
-    if view.image !== image { view.image = image }
-    let scaling: NSImageScaling =
-      draw.scaleType == NativeSwiftImageScaleType.fillBounds
-      ? .scaleAxesIndependently : .scaleProportionallyUpOrDown
-    if view.imageScaling != scaling { view.imageScaling = scaling }
-    let opacity = CGFloat(min(max(alpha, 0), 1))
-    if view.alphaValue != opacity { view.alphaValue = opacity }
-    view.setAccessibilityIdentifier("rc-native-image-\(draw.imageID)")
-    if let label = draw.contentDescription {
-      view.setAccessibilityElement(true)
-      view.setAccessibilityLabel(label)
     }
   }
 }

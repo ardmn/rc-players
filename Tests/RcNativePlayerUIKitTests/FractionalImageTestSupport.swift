@@ -90,8 +90,10 @@ struct FractionalImage: CustomTestStringConvertible {
       return isNothing ? nil : "\(painted as Any) is painted, expected nothing"
     }
     guard let painted else { return "nothing is painted, expected \(expected)" }
-    let outward = tolerance + Self.channelRounding / pixelsPerPoint
-    let inward = outward + Self.coverageLostTwice / pixelsPerPoint
+    let rounding = tolerance + Self.channelRounding / pixelsPerPoint
+    // An edge that is not smoothed goes on to the end of its pixel.
+    let outward = rounding + (page.edgeSmoothing == .none ? 1 / pixelsPerPoint : 0)
+    let inward = rounding + Self.coverageLostTwice / pixelsPerPoint
     let isInPlace =
       expected.insetBy(dx: -outward, dy: -outward).contains(painted)
       && painted.insetBy(dx: -inward, dy: -inward).contains(expected)

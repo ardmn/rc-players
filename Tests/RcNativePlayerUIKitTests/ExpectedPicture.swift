@@ -38,16 +38,16 @@ struct ExpectedPicture {
 
   init(
     _ place: ImagePlace, width: Int, height: Int, alpha: Float,
-    smoothsUncutEdgesTwice: Bool = false
+    edgeSmoothing: EdgeSmoothing = .once
   ) {
     columns = Line.all(
       count: width, bitmapLength: place.bitmap.width,
       picture: (place.picture.minX, place.picture.maxX), box: (place.box.minX, place.box.maxX),
-      smoothsUncutEdgesTwice: smoothsUncutEdgesTwice)
+      edgeSmoothing: edgeSmoothing)
     rows = Line.all(
       count: height, bitmapLength: place.bitmap.height,
       picture: (place.picture.minY, place.picture.maxY), box: (place.box.minY, place.box.maxY),
-      smoothsUncutEdgesTwice: smoothsUncutEdgesTwice)
+      edgeSmoothing: edgeSmoothing)
     self.alpha = Double(alpha)
   }
 
@@ -98,7 +98,7 @@ extension ExpectedPicture {
   fileprivate struct Line {
     /// The share of the pixel that the visible picture covers.
     let coverage: CGFloat
-    /// The share of the picture's colour in it: less than the coverage at an edge smoothed twice.
+    /// The share of the picture's colour in it, by the drawing's smoothing.
     let paintedShare: CGFloat
     /// The quarters of the bitmap within the smoothing, by their shares in it.
     let quarterShares: [(quarter: Int, share: CGFloat)]
@@ -107,7 +107,7 @@ extension ExpectedPicture {
 
     static func all(
       count: Int, bitmapLength: Int, picture: (start: CGFloat, end: CGFloat),
-      box: (start: CGFloat, end: CGFloat), smoothsUncutEdgesTwice: Bool
+      box: (start: CGFloat, end: CGFloat), edgeSmoothing: EdgeSmoothing
     ) -> [Line] {
       let isCut = picture.start < box.start || picture.end > box.end
       let bitmapPixel = (picture.end - picture.start) / CGFloat(bitmapLength)
@@ -133,9 +133,15 @@ extension ExpectedPicture {
           // Less is rounding.
           return share > 0.001 ? (quarter: quarter, share: share) : nil
         }
+        let paintedShare: CGFloat =
+          switch edgeSmoothing {
+          case .twiceWhereUncut where !isCut: coverage * coverage
+          case .once, .twiceWhereUncut: coverage
+          case .none: coverage.rounded(.up)
+          }
         return Line(
           coverage: coverage,
-          paintedShare: smoothsUncutEdgesTwice && !isCut ? coverage * coverage : coverage,
+          paintedShare: paintedShare,
           quarterShares: shares,
           centreQuarter: starts.lastIndex { $0 <= centre } ?? 0,
           isJudged: !isReduced || shares.count == 1)

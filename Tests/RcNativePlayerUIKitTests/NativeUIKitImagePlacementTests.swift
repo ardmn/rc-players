@@ -307,7 +307,7 @@
       let image = UIGraphicsImageRenderer(bounds: shown, format: format).image {
         player.layer.render(in: $0.cgContext)
       }
-      return try PlacementPixels(renderedLayer: #require(image.cgImage))
+      return try PlacementPixels(#require(image.cgImage), edgeSmoothing: .twiceWhereUncut)
     }
 
     /// Every element VoiceOver visits in `container`, in order.

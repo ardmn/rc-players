@@ -126,20 +126,27 @@ enum PlacementBitmap {
 
 // MARK: - The comparison
 
+/// How a drawing smooths the edge of a picture that ends within a pixel.
+enum EdgeSmoothing {
+  /// The pixel shows the share of it that is covered.
+  case once
+  /// `CALayer.render(in:)` on iOS smooths the edge of a layer and that of its contents, which only
+  /// meet where the contents are not cut: there the pixel shows the square of the share.
+  case twiceWhereUncut
+  /// `CALayer.render(in:)` on the Mac smooths no edge: the whole pixel is painted.
+  case none
+}
+
 /// What a player painted, on a white page.
 struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
   private let bytes: [UInt8]
-  /// Whether an edge pixel shows the square of its covered share, on an axis the picture is not cut
-  /// on.
-  private var smoothsUncutEdgesTwice = false
+  private(set) var edgeSmoothing = EdgeSmoothing.once
 
-  /// What `CALayer.render(in:)` painted: it smooths the edge of a layer and that of its contents,
-  /// which only meet where the contents are not cut.
-  init(renderedLayer image: CGImage) throws {
+  init(_ image: CGImage, edgeSmoothing: EdgeSmoothing) throws {
     try self.init(image)
-    smoothsUncutEdgesTwice = true
+    self.edgeSmoothing = edgeSmoothing
   }
 
   init(_ image: CGImage) throws {
@@ -268,7 +275,7 @@ struct PlacementPixels: Equatable {
         place: place,
         picture: ExpectedPicture(
           place, width: width, height: height, alpha: alpha,
-          smoothsUncutEdgesTwice: smoothsUncutEdgesTwice)
+          edgeSmoothing: edgeSmoothing)
       )
     }
     var counts: [String: Int] = [:]
