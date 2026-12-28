@@ -73,6 +73,9 @@ private enum DecimalOpacities {
 
   static let all =
     pairsOfAnotherByteInDouble + triplesOfAnotherByteInDouble + [productNearTheLargestFloat]
+    + [
+      OpacityChain.halvesThenHugeThenTiny.opacities, OpacityChain.halvesThenTinyThenHuge.opacities,
+    ]
     + randomChains
 }
 

@@ -59,6 +59,8 @@ private struct ChainedSecondaryAlpha: Sendable, CustomTestStringConvertible {
     ChainedSecondaryAlpha(chain: .hugeThenTiny, withNothingSet: 0, insideRed: 31),
     ChainedSecondaryAlpha(chain: .hugeTwiceThenTinyTwice, withNothingSet: 255, insideRed: 153),
     ChainedSecondaryAlpha(chain: .justBelowHalfAByte, withNothingSet: 128, insideRed: 128),
+    ChainedSecondaryAlpha(chain: .halvesThenHugeThenTiny, withNothingSet: 255, insideRed: 38),
+    ChainedSecondaryAlpha(chain: .halvesThenTinyThenHuge, withNothingSet: 0, insideRed: 38),
   ]
 }
 
@@ -167,6 +169,20 @@ private enum FadedForegroundReader {
   }
 
   /// SwiftUI in an iPhone window draws the full grey wherever the chain is split.
+  /// An opacity of 1 is no fading, on a level that was read as on an authored one.
+  @Test(arguments: LabelLevel.allCases, LabelLevel.allCases)
+  func aLevelInsideAReadLevelAtFullOpacityReplacesIt(level: LabelLevel, around: LabelLevel) throws {
+    let document = FadedForegroundReader.document(inside: [.level(around)], opacities: [1]) {
+      whole in
+      AnyRemoteView(
+        RemoteHStack { RemoteText("Text").foregroundStyle(level.color) }.foregroundStyle(whole))
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(player, level.labelColors)
+  }
+
   @Test(arguments: SplitChain.all, textAndOneShape)
   private func aChainSplitBetweenTwoLevelsGoesOnInFloat(chain: SplitChain, usage: ColorUsage)
     throws

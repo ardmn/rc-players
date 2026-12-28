@@ -160,9 +160,15 @@ enum OpacityChain: CaseIterable, Sendable {
   /// A secondary's alpha ends a hair under half a byte.
   case justBelowHalfAByte
   case notANumber, infinityTimesZero
+  /// Past the largest `Float` after its small start, so the order of the later ones counts.
+  case halvesThenHugeThenTiny
+  /// The same opacities, and 0 in `Float` before the huge ones come.
+  case halvesThenTinyThenHuge
 
+  private static let halves = [0.5, 0.5]
   private static let hugeOpacity = 1e30
-  private static let tinyOpacity = 1 / hugeOpacity
+  private static let hugeTwice = [hugeOpacity, hugeOpacity]
+  private static let tinyTwice = [1 / hugeOpacity, 1 / hugeOpacity]
   private static let pastFloatOpacity = 1e308
   private static let factorsByWayOfTheLargestDouble = [pastFloatOpacity, 2, 1e-300, 1e-9]
   private static let factorsJustBelowHalfAByte = [0.9, 0.9259258983311829]
@@ -170,12 +176,13 @@ enum OpacityChain: CaseIterable, Sendable {
   var opacities: [Double] {
     switch self {
     case .hugeThenTiny: Self.factorsByWayOfTheLargestDouble
-    case .hugeTwiceThenTinyTwice:
-      [Self.hugeOpacity, Self.hugeOpacity, Self.tinyOpacity, Self.tinyOpacity]
+    case .hugeTwiceThenTinyTwice: Self.hugeTwice + Self.tinyTwice
     case .pastFloat: [Self.pastFloatOpacity]
     case .justBelowHalfAByte: Self.factorsJustBelowHalfAByte
     case .notANumber: [.nan]
     case .infinityTimesZero: [.infinity, 0]
+    case .halvesThenHugeThenTiny: Self.halves + Self.hugeTwice + Self.tinyTwice
+    case .halvesThenTinyThenHuge: Self.halves + Self.tinyTwice + Self.hugeTwice
     }
   }
 }
