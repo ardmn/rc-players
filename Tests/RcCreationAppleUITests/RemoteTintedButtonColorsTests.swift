@@ -4,35 +4,60 @@ import Testing
 
 @testable import RcCreation
 
+private let tintRGB: UInt32 = 0x123456
+private let accent = RemoteVariable("accent", default: RemoteColorValue.hex(tintRGB))
+
+private struct TintedCell: Sendable, CustomTestStringConvertible {
+  enum Tint: CaseIterable { case fixed, sameAsTheDefault, hostVariable }
+
+  let role: ButtonRole
+  let tint: Tint
+  let isAroundAStack: Bool
+
+  static let all = ButtonRole.allCases.flatMap { role in
+    Tint.allCases.flatMap { tint in
+      [false, true].map { Self(role: role, tint: tint, isAroundAStack: $0) }
+    }
+  }
+
+  var testDescription: String { "\(role) \(tint)\(isAroundAStack ? " around a stack" : "")" }
+
+  var tintColor: RemoteColor {
+    switch tint {
+    case .fixed: .hex(tintRGB)
+    case .sameAsTheDefault: .blue
+    case .hostVariable: RemoteColor(accent)
+    }
+  }
+
+  /// A destructive button is red under any tint.
+  var shownRGB: ColorByAppearance {
+    if role == .destructive { return ButtonPalette.red }
+    return tint == .sameAsTheDefault ? ButtonPalette.blue : (tintRGB, tintRGB)
+  }
+}
+
 /// A `.bordered` button with a tint keeps the colours of main a4d7ce6d1: 15 % of its label's.
 @Suite struct RemoteTintedButtonColorsTests {
-  private static let tintRGB: UInt32 = 0x123456
-  private static let accent = RemoteVariable("accent", default: RemoteColorValue.hex(tintRGB))
-  /// The default accent itself, set as a tint, is a tint too.
-  private static let tints: [(color: RemoteColor, rgb: ColorByAppearance)] = [
-    (.hex(tintRGB), (tintRGB, tintRGB)), (.blue, ButtonPalette.blue),
-    (RemoteColor(accent), (tintRGB, tintRGB)),
-  ]
   /// 15 % of 255 is 38.25.
   private static let fillAlpha: UInt32 = 0x26
 
-  @Test(arguments: ButtonRole.allCases, DocumentAppearance.allCases)
-  private func aTintedButtonKeepsItsColors(role: ButtonRole, appearance: DocumentAppearance) throws
+  @Test(arguments: TintedCell.all, DocumentAppearance.allCases)
+  private func aTintedButtonKeepsItsColors(cell: TintedCell, appearance: DocumentAppearance) throws
   {
-    for (tint, tintRGB) in Self.tints {
-      let onTheButton = try DrawnButtonColors(in: appearance) {
-        role.button.buttonStyle(.bordered).tint(tint)
-      }
-      let aroundAStack = try DrawnButtonColors(in: appearance) {
-        RemoteVStack { role.button.buttonStyle(.bordered) }.tint(tint)
-      }
+    let button = cell.role.button.buttonStyle(.bordered)
 
-      let shownRGB = appearance.pick(role == .destructive ? ButtonPalette.red : tintRGB)
-      for drawn in [onTheButton, aroundAStack] {
-        #expect(drawn.fills == [Self.fillAlpha << alphaShift | shownRGB])
-        #expect(drawn.labels == [ButtonPalette.opaque(shownRGB)])
+    let drawn = try DrawnButtonColors(in: appearance) {
+      if cell.isAroundAStack {
+        RemoteVStack { button }.tint(cell.tintColor)
+      } else {
+        button.tint(cell.tintColor)
       }
     }
+
+    let shownRGB = appearance.pick(cell.shownRGB)
+    #expect(drawn.fills == [Self.fillAlpha << alphaShift | shownRGB])
+    #expect(drawn.labels == [ButtonPalette.opaque(shownRGB)])
   }
 
   @Test(arguments: DocumentAppearance.allCases)
@@ -42,9 +67,9 @@ import Testing
 
     let drawn = try DrawnButtonColors(in: appearance) {
       RemoteVStack { ButtonRole.none.button.buttonStyle(.bordered).tint(.secondary) }
-        .foregroundStyle(.hex(Self.tintRGB))
+        .foregroundStyle(.hex(tintRGB))
     }
 
-    #expect(drawn.fills == [shareOfSecondary << alphaShift | Self.tintRGB])
+    #expect(drawn.fills == [shareOfSecondary << alphaShift | tintRGB])
   }
 }
