@@ -1014,7 +1014,9 @@ package final class RemoteWriter {
 
   /// A canvas: `CanvasLayout`, its modifiers, `LayoutContent`, then `CanvasContent` with the
   /// drawing, in the form every player profile reads.
-  func writeCanvas(_ commands: [RemoteGraphicsContext.Command]) throws(RemoteEncodingError) {
+  func writeCanvas(
+    _ commands: [RemoteGraphicsContext.Command], isComponent: Bool
+  ) throws(RemoteEncodingError) {
     try withFillOnFreeAxes { () throws(RemoteEncodingError) in
       let canvasID = newComponentID()
       let saved = pendingModifiers
@@ -1038,7 +1040,11 @@ package final class RemoteWriter {
 
       var paint: [Int32]? = nil
       for command in commands {
-        let words = try paintWords(command)
+        let color =
+          isComponent
+          ? command.color.resolved(against: environment.foregroundStyle)
+          : command.color.canvasPaint(under: environment.foregroundStyle)
+        let words = try paintWords(command.style, color: color)
         if words != paint {
           emit(.paintData(PaintData(words: words)))
           paint = words
@@ -1153,19 +1159,20 @@ package final class RemoteWriter {
     }
   }
 
-  /// The `PaintData` words for `command`: its colour, style and stroke width, anti-aliased.
-  private func paintWords(_ command: RemoteGraphicsContext.Command)
-    throws(RemoteEncodingError) -> [Int32]
-  {
+  /// The `PaintData` words for a colour, resolved already, and a style with its stroke width,
+  /// anti-aliased.
+  private func paintWords(
+    _ style: RemoteGraphicsContext.Style, color resolvedColor: RemoteColor
+  ) throws(RemoteEncodingError) -> [Int32] {
     func inline(_ tag: Int32, _ value: Int32) -> Int32 {
       tag | value << PaintCommandTags.inlineValueShift
     }
     var words: [Int32] = []
-    switch try color(command.color.canvasPaint(under: environment.foregroundStyle)) {
+    switch try color(resolvedColor) {
     case .literal(let argb): words += [PaintCommandTags.color, argb]
     case .id(let id): words += [PaintCommandTags.colorId, id]
     }
-    switch command.style {
+    switch style {
     case .fill:
       words.append(inline(PaintCommandTags.style, PaintConstants.styleFill))
     case .stroke(let lineWidth, let cap, let join):
@@ -1227,9 +1234,7 @@ package final class RemoteWriter {
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
       let words = try paintWords(
-        RemoteGraphicsContext.Command(
-          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0)), color: drawBehind.color,
-          style: .fill))
+        .fill, color: drawBehind.color.resolved(against: environment.foregroundStyle))
       if words != paint {
         emit(.paintData(PaintData(words: words)))
         paint = words

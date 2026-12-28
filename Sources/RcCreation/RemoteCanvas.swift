@@ -196,8 +196,16 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
   public typealias Body = Never
 
   let commands: [RemoteGraphicsContext.Command]
+  /// Whether this draws a component, such as an icon, and not what an author put on a canvas.
+  let isComponent: Bool
 
   public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {
+    self.init(isComponent: false, draw)
+  }
+
+  package init(
+    isComponent: Bool, _ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void
+  ) {
     var context = RemoteGraphicsContext()
     draw(
       &context,
@@ -205,9 +213,10 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
         width: RemoteFloat(node: .canvasSize(.width)),
         height: RemoteFloat(node: .canvasSize(.height))))
     commands = context.commands
+    self.isComponent = isComponent
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try writer.writeCanvas(commands)
+    try writer.writeCanvas(commands, isComponent: isComponent)
   }
 }

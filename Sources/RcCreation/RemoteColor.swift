@@ -182,7 +182,7 @@ public struct RemoteColor: Hashable, Sendable {
         ? self
         : RemoteColor(
           storage: .hierarchical(
-            level, opacity: RemoteColorValue.opacity(opacity ?? 1, times: factor),
+            level, opacity: Self.levelOpacity(opacity ?? 1, times: factor),
             share: RemoteColorValue.opacity(share, times: factor)))
     case .labelLevel(let base, let level, let opacity):
       // A faded level is a colour of its own, so the levels inside it count from it.
@@ -191,8 +191,15 @@ public struct RemoteColor: Hashable, Sendable {
         : RemoteColor(
           storage: .labelLevel(
             base: base + level.rawValue, level: .primary,
-            opacity: RemoteColorValue.opacity(opacity, times: factor)))
+            opacity: Self.levelOpacity(opacity, times: factor)))
     }
+  }
+
+  /// Multiplied in Float, as SwiftUI does: a product too large for one is infinite, and that times
+  /// a factor too small for one is nothing.
+  private static func levelOpacity(_ opacity: Double, times factor: Double) -> Double {
+    let product = Float(opacity) * Float(factor)
+    return product.isNaN ? 0 : Double(product)
   }
 
   /// This colour drawn under `foreground`: a level becomes its share of a colour, or a level of
@@ -209,7 +216,7 @@ public struct RemoteColor: Hashable, Sendable {
     return RemoteColor(
       storage: .labelLevel(
         base: base + level.rawValue, level: .primary,
-        opacity: RemoteColorValue.opacity(baseOpacity, times: opacity)))
+        opacity: Self.levelOpacity(baseOpacity, times: opacity)))
   }
 
   /// This colour as a canvas under `foreground` paints with it. SwiftUI's `Canvas` moves a level's
