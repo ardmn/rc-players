@@ -40,9 +40,9 @@ internal fun withIdsByOrder(document: ByteArray): ByteArray {
         val allocated =
           if (operation.startsWithHostId()) offsetsAndKinds.drop(1) else offsetsAndKinds
         for ((offset, kind) in allocated) {
-          val id = RcWireIdField.read(document, offset, kind)
-          if (id !in -1 until FIRST_DOCUMENT_ID && id < FIRST_OPERATOR) {
-            RcWireIdField.write(renumbered, offset, kind, placeOf(id))
+          val documentId = RcWireIdField.read(document, offset, kind)
+          if (documentId !in -1 until FIRST_DOCUMENT_ID && documentId < FIRST_OPERATOR) {
+            RcWireIdField.write(renumbered, offset, kind, placeOf(documentId))
           }
         }
         offsetsAndKinds.clear()
