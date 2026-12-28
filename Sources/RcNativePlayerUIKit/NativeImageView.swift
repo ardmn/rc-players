@@ -10,9 +10,6 @@
     /// The last placement; nil once something else it depends on has changed.
     private var placement: Placement?
 
-    /// The part of the stored pixels that shows, 0...1: what the layer has.
-    private var storedPart = CGRect(x: 0, y: 0, width: 1, height: 1)
-
     private struct Placement: Equatable {
       let box: CGRect
       let isScaled: Bool
@@ -59,10 +56,9 @@
           scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor,
           cutsToWholePixels: false) : box
       let shown = whole.intersection(box)
-      guard !shown.isEmpty else {
-        bounds = .zero
-        return
-      }
+      // Hidden and not made empty: an empty `UIImageView` drops its picture.
+      isHidden = shown.isEmpty
+      guard !isHidden else { return }
 
       let part = CGRect(
         x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
@@ -74,22 +70,13 @@
     /// or a half turn leaves it where it is.
     private func show(part: CGRect, in place: CGRect) {
       let isOnItsSide = picture.imageOrientation.isOnItsSide
-      let size = isOnItsSide ? place.size.onItsSide : place.size
-      if bounds.isEmpty {
-        // An empty `UIImageView` drops its picture, and takes one only when its own size is set.
-        bounds.size = size
-      } else {
-        // That costs much more than setting the layer's.
-        layer.bounds.size = size
-      }
+      // Setting the view's own size costs much more.
+      layer.bounds.size = isOnItsSide ? place.size.onItsSide : place.size
       layer.position = CGPoint(x: place.midX, y: place.midY)
       let stored =
         isOnItsSide
         ? CGRect(x: part.minY, y: part.minX, width: part.height, height: part.width) : part
-      guard stored != storedPart else { return }
-
-      storedPart = stored
-      layer.contentsRect = stored
+      if layer.contentsRect != stored { layer.contentsRect = stored }
     }
 
     /// Turns the stored pixels to the picture seen.

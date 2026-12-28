@@ -33,12 +33,11 @@
     /// the picture nothing.
     @Test(arguments: FractionalImage.all)
     func aPictureOfAFractionalLengthIsNotCut(image: FractionalImage) async throws {
-      let pixelsPerPoint = 8
       let player = try await openedPlayer(ImagePlacementDocument.data(image))
 
-      let painted = try pixels(of: player, enlargedBy: pixelsPerPoint, scale: 1)
+      let painted = try pixels(of: player, on: image.page())
 
-      #expect(try image.difference(from: painted, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
+      #expect(try image.difference(from: painted) == nil)
     }
 
     /// UIKit itself draws a turned picture in whole points only.
@@ -46,13 +45,12 @@
     func aPhotoOfAFractionalLengthKeepsToItsBox(
       orientation: StoredOrientation, image: FractionalImage
     ) async throws {
-      let pixelsPerPoint = 8
       let photo = try ImagePlacementDocument.data(image, stored: orientation)
       let player = try await openedPlayer(photo)
 
-      let painted = try pixels(of: player, enlargedBy: pixelsPerPoint, scale: 1)
+      let painted = try pixels(of: player, on: image.page())
 
-      #expect(try image.difference(from: painted, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
+      #expect(try image.difference(from: painted) == nil)
     }
 
     /// The part a photo is cut to is the part seen, not the same corner of its stored pixels.
@@ -125,6 +123,27 @@
         let painted = try pixels(of: player)
 
         #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
+      }
+    }
+
+    /// The view that showed one photo shows the next, also after an image without a size.
+    @Test func aPlayerThatLoadsAPhotoOfAnotherTurnShowsItUpright() async throws {
+      let photos: [(StoredOrientation, ContentSize)] = [
+        (.upright, .tall), (.turnedLeft, .tall), (.mirrored, .tall), (.turnedRight, .empty),
+        (.turnedRight, .tall), (.upright, .tall),
+      ]
+      let player = try await openedPlayer(
+        ImagePlacementDocument.photo(.upright, content: .tall, .crop))
+      for (step, (orientation, content)) in photos.enumerated() {
+        let places = try ImagePlacementScene(
+          surroundings: .exact(content), scale: .crop, bitmaps: [.landscape]
+        ).places()
+        player.load(try ImagePlacementDocument.photo(orientation, content: content, .crop))
+        try await settled(player)
+
+        let painted = try pixels(of: player)
+
+        #expect(painted.difference(from: places) == nil, "step \(step): \(orientation)")
       }
     }
 
@@ -234,17 +253,29 @@
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
     }
 
-    /// What `player` paints on a screen `factor` times the document's size, `scale` pixels for each
-    /// of the screen's points; one for each of the document's by default.
+    /// What `player` paints on a screen `factor` times the document's size, one pixel for each of the
+    /// document's points.
+    private func pixels(of player: UIView, enlargedBy factor: Int = 1) throws -> PlacementPixels {
+      try pixels(
+        of: player, enlargedBy: factor, side: ImagePlacementDocument.side,
+        scale: 1 / CGFloat(factor))
+    }
+
+    private func pixels(of player: UIView, on page: PageScale) throws -> PlacementPixels {
+      try pixels(of: player, enlargedBy: page.pixelsPerPoint, side: page.side, scale: 1)
+    }
+
+    /// The first `side` points of the document, `scale` pixels for each of the screen's points.
     private func pixels(
-      of player: UIView, enlargedBy factor: Int = 1, scale: CGFloat? = nil
+      of player: UIView, enlargedBy factor: Int, side: Int, scale: CGFloat
     ) throws -> PlacementPixels {
-      let side = ImagePlacementDocument.side * factor
-      player.frame = CGRect(x: 0, y: 0, width: side, height: side)
+      let screen = ImagePlacementDocument.side * factor
+      player.frame = CGRect(x: 0, y: 0, width: screen, height: screen)
       player.layoutIfNeeded()
       let format = UIGraphicsImageRendererFormat()
-      format.scale = scale ?? 1 / CGFloat(factor)
-      let image = UIGraphicsImageRenderer(bounds: player.bounds, format: format).image {
+      format.scale = scale
+      let shown = CGRect(x: 0, y: 0, width: side * factor, height: side * factor)
+      let image = UIGraphicsImageRenderer(bounds: shown, format: format).image {
         player.layer.render(in: $0.cgContext)
       }
       return try PlacementPixels(renderedLayer: #require(image.cgImage))

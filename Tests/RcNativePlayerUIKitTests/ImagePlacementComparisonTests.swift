@@ -17,9 +17,6 @@ import Testing
   /// The least change of an edge that shows, more than the comparison leaves to rounding.
   private static let seenChange: CGFloat = 0.1
 
-  /// The least cut whose move shows inside the picture, in points.
-  private static let seenCut: CGFloat = 5
-
   /// The crop leaves the box on both sides when it is not clipped, and is no stretch.
   private static let cropped = ImagePlacementScene(
     surroundings: .exact(.square), scale: .crop, bitmaps: [.landscape])
@@ -104,8 +101,8 @@ import Testing
     let place = try image.place()
     func difference(_ picture: CGRect) throws -> String? {
       let drawn = try Self.page(
-        Self.changed([place]) { _ in picture }, pixelsPerPoint: Self.fractionalPixelsPerPoint)
-      return try image.difference(from: drawn, pixelsPerPoint: Self.fractionalPixelsPerPoint)
+        Self.changed([place]) { _ in picture }, on: image.page())
+      return try image.difference(from: drawn)
     }
 
     #expect(try difference(place.picture) == nil)
@@ -127,15 +124,12 @@ import Testing
       let place = try image.place()
       let cutOff = CGVector(
         dx: place.box.minX - place.picture.minX, dy: place.box.minY - place.picture.minY)
-      guard max(cutOff.dx, cutOff.dy) >= Self.seenCut else { continue }
+      guard max(cutOff.dx, cutOff.dy) > 0 else { continue }
       for wrongPicture in [place.picture.offsetBy(dx: cutOff.dx, dy: cutOff.dy), place.box] {
         let drawn = try Self.page(
-          Self.changed([place]) { _ in wrongPicture },
-          pixelsPerPoint: Self.fractionalPixelsPerPoint)
+          Self.changed([place]) { _ in wrongPicture }, on: image.page())
 
-        #expect(
-          try image.difference(from: drawn, pixelsPerPoint: Self.fractionalPixelsPerPoint) != nil,
-          "\(image.testDescription)")
+        #expect(try image.difference(from: drawn) != nil, "\(image.testDescription)")
         refusedCount += 1
       }
     }
@@ -152,8 +146,6 @@ import Testing
     let acceptedAlphas = otherAlphas.filter { drawn.difference(from: places, alpha: $0) == nil }
     #expect(acceptedAlphas.isEmpty)
   }
-
-  private static let fractionalPixelsPerPoint: CGFloat = 8
 
   private static func changed(
     _ places: [ImagePlace], picture: (CGRect) -> CGRect
@@ -179,14 +171,18 @@ import Testing
     }
   }
 
-  /// `places` drawn by Quartz, with `fault` if any.
+  /// `places` drawn by Quartz, with `fault` if any; one pixel a point unless `scale` says otherwise.
   private static func page(
-    _ places: [ImagePlace], fault: Fault? = nil, pixelsPerPoint: CGFloat = 1
+    _ places: [ImagePlace], fault: Fault? = nil,
+    on scale: PageScale = PageScale(side: ImagePlacementDocument.side, pixelsPerPoint: 1)
   ) throws -> PlacementPixels {
-    let side = ImagePlacementDocument.side * Int(pixelsPerPoint)
+    let side = scale.side * scale.pixelsPerPoint
+    let pixelsPerPoint = CGFloat(scale.pixelsPerPoint)
     let pictures = try places.map { try PlacementBitmap.image($0.bitmap) }
     return try PlacementPixels(width: side, height: side) { context in
       context.scaleBy(x: pixelsPerPoint, y: pixelsPerPoint)
+      // `flipped` counts from the top of the whole document.
+      context.translateBy(x: 0, y: CGFloat(scale.side - ImagePlacementDocument.side))
       for (place, picture) in zip(places, pictures) where !place.box.isEmpty {
         context.saveGState()
         if fault != .unclipped { context.clip(to: flipped(place.box)) }

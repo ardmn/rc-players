@@ -202,11 +202,12 @@ struct PlacementPixels: Equatable {
     return start..<CGFloat(last) + CGFloat(shares[last]) / 255
   }
 
-  /// How many of the pixels looked at show another part of the picture than `place` puts there, judged where its
-  /// colours are farther apart than smoothing and `tolerance`, in points, can mix them.
-  func wrongPartPixels(
+  /// How many pixels were judged, and how many of them show another part of the picture than `place`
+  /// puts there. Judged are those whose colours are farther apart than smoothing and `tolerance`, in
+  /// points, can mix them.
+  func pixelsOfPart(
     of place: ImagePlace, pixelsPerPoint: CGFloat, tolerance: CGFloat
-  ) -> Int {
+  ) -> (judged: Int, wrong: Int) {
     let columns = Self.quarterCentres(
       count: width, bitmapLength: place.bitmap.width, pixelsPerPoint: pixelsPerPoint,
       picture: (place.picture.minX, place.picture.maxX), box: (place.box.minX, place.box.maxX),
@@ -226,11 +227,12 @@ struct PlacementPixels: Equatable {
         if isWrong { wrongCount += 1 }
       }
     }
-    return wrongCount
+    return (rows.count * columns.count, wrongCount)
   }
 
-  /// A part is many pixels wide, so some of them tell it.
-  private static let partStep = 4
+  /// At most: a few pixels of a quarter tell it.
+  private static let largestPartStep = 4
+  private static let looksInAQuarter: CGFloat = 8
   /// Less than half of the step between two colours of the bitmap.
   private static let partTolerance = 100
 
@@ -244,7 +246,9 @@ struct PlacementPixels: Equatable {
     // Smoothing reaches a pixel of the bitmap or of the page to each side.
     let margin = tolerance + max(length / CGFloat(bitmapLength), 1 / pixelsPerPoint)
     let quarterCount = CGFloat(PlacementBitmap.quarters.count)
-    return stride(from: 0, to: count, by: Self.partStep).compactMap { pixel in
+    let quarterPixels = length / quarterCount * pixelsPerPoint
+    let step = min(max(Int(quarterPixels / looksInAQuarter), 1), largestPartStep)
+    return stride(from: 0, to: count, by: step).compactMap { pixel in
       let point = (CGFloat(pixel) + 0.5) / pixelsPerPoint
       let quarter = ((point - picture.start) / length * quarterCount).rounded(.down)
       let start = picture.start + quarter / quarterCount * length

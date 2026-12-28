@@ -33,6 +33,16 @@ enum ImageModifier: Hashable, CustomStringConvertible {
   }
 }
 
+/// How much of a document is painted, and how large.
+struct PageScale {
+  /// In points, from the top left.
+  let side: Int
+  let pixelsPerPoint: Int
+
+  static let whole = PageScale(side: ImagePlacementDocument.side, pixelsPerPoint: 8)
+  static let small = PageScale(side: 24, pixelsPerPoint: 24)
+}
+
 /// An image whose lengths, or those of the boxes around it, are fractions of a point.
 struct FractionalImage: CustomTestStringConvertible {
   /// The modifiers of each box from the outer one in, and then of the image.
@@ -51,6 +61,13 @@ struct FractionalImage: CustomTestStringConvertible {
       try AndroidXImagePlaces.fractions.get().places(testDescription, bitmaps: [bitmap]).first)
   }
 
+  /// The top left of the document that is looked at: a small picture alone, in more pixels, so that
+  /// its colours are farther apart than smoothing mixes them.
+  func page() throws -> PageScale {
+    let box = try place().box
+    return max(box.maxX, box.maxY) <= CGFloat(PageScale.small.side) ? .small : .whole
+  }
+
   /// How far an edge may be from its place: the 1/64 of a point its table is cut to moves the box,
   /// and the picture by that times its aspect ratio more.
   var tolerance: CGFloat {
@@ -62,10 +79,11 @@ struct FractionalImage: CustomTestStringConvertible {
     return (1 + aspectRatio) * tableStep
   }
 
-  /// How the edges and the parts of the picture on a page of `pixelsPerPoint` differ from
-  /// the expected ones; nil when they do not.
-  func difference(from page: PlacementPixels, pixelsPerPoint: CGFloat) throws -> String? {
+  /// How the edges and the parts of the picture on `page` differ from the expected ones; nil when
+  /// they do not.
+  func difference(from page: PlacementPixels) throws -> String? {
     let place = try place()
+    let pixelsPerPoint = CGFloat(try self.page().pixelsPerPoint)
     let painted = page.paintedBounds(pixelsPerPoint: pixelsPerPoint)
     guard let expected = place.visiblePicture, expected.width > tolerance else {
       let isNothing = painted.map { $0.width <= tolerance } ?? true
@@ -78,9 +96,11 @@ struct FractionalImage: CustomTestStringConvertible {
       expected.insetBy(dx: -outward, dy: -outward).contains(painted)
       && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
     guard isInPlace else { return "\(painted) is painted, expected \(expected)" }
-    let wrongPixels = page.wrongPartPixels(
+    let part = page.pixelsOfPart(
       of: place, pixelsPerPoint: pixelsPerPoint, tolerance: tolerance)
-    return wrongPixels == 0 ? nil : "wrong part of the picture: \(wrongPixels) px"
+    // The edges alone do not tell which part of its picture a crop shows.
+    guard scale != .crop || part.judged > 0 else { return "no pixel tells the part of the picture" }
+    return part.wrong == 0 ? nil : "wrong part of the picture: \(part.wrong) px"
   }
 
   /// The part of a pixel that a few of a channel's 255 steps stand for.
