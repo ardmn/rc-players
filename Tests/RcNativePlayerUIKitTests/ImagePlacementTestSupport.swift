@@ -20,8 +20,11 @@ struct BitmapSize: Hashable, CustomStringConvertible {
   static let portrait = BitmapSize(width: 40, height: 60)
   static let banner = BitmapSize(width: 90, height: 30)
   static let square = BitmapSize(width: 32, height: 32)
-  /// One point more than `ContentSize.even` on each side.
+  /// One point wider and higher than `ContentSize.even`.
   static let odd = BitmapSize(width: 31, height: 31)
+  /// One point wide.
+  static let line = BitmapSize(width: 1, height: 80)
+  static let tall = BitmapSize(width: 60, height: 80)
 
   var description: String { "\(width)x\(height)" }
 }
@@ -148,6 +151,10 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
     return single + [row]
   }
 
+  /// A bitmap one point too wide and too high for its box.
+  static let oddPoint = ImagePlacementScene(
+    surroundings: .exact(.even), scale: .none, bitmaps: [.odd])
+
   /// The scenes one live player shows one after another.
   static let reloads: [ImagePlacementScene] = {
     let first = ImagePlacementScene(
@@ -167,109 +174,10 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   static let resizes: [ContentSize] = [.square, .square, .wide, .tall, .empty, .square]
 }
 
-/// A square image whose size or paddings are fractions.
-struct FractionalImage: CustomTestStringConvertible {
-  enum Side {
-    case points(Float)
-    /// A share of the 120 points around the image.
-    case share(Float)
-    /// A share of a box that itself takes a share, `outer`, of 100 points.
-    case shareOfShare(Float, outer: Float, order: Order)
-  }
-
-  /// Which of the image's two shares its document writes first.
-  enum Order { case widthFirst, heightFirst }
-
-  let side: Side
-  /// Each padding from the outer one in: its left and top, and its right and bottom.
-  let paddings: [(before: Float, after: Float)]
-  /// The side of the picture AndroidX's own player draws, printed by its CoreDocument and
-  /// ImageLayout (androidx/androidx 81a15b38f0c7) run on the JVM.
-  let pictureSide: Int
-
-  private init(_ side: Side, _ paddings: [(Float, Float)] = [], draws pictureSide: Int) {
-    self.side = side
-    self.paddings = paddings.map { (before: $0.0, after: $0.1) }
-    self.pictureSide = pictureSide
-  }
-
-  static let all = [
-    FractionalImage(.points(2), [(0.8, 0.2)], draws: 1),
-    FractionalImage(.points(2), [(0.2, 0.8)], draws: 1),
-    FractionalImage(.points(3), [(0.8, 1.2)], draws: 1),
-    FractionalImage(.points(80), [(0.8, 0.2)], draws: 79),
-    FractionalImage(.points(80), [(0.2, 0.8)], draws: 79),
-    // In `float`, 3 less 0.4 and then 1.6 is a little below 1.
-    FractionalImage(.points(3), [(0.2, 0.2), (0.8, 0.8)], draws: 0),
-    FractionalImage(.points(1), [(0.2, 0.8)], draws: 0),
-    FractionalImage(.points(80), [(0.1, 0.2), (0.3, 0.4)], draws: 79),
-    // What is left is a fraction just below and just above a whole point.
-    FractionalImage(.points(3), [(0.8, 1.2005)], draws: 0),
-    FractionalImage(.points(3), [(0.8, 1.1995)], draws: 1),
-    FractionalImage(.points(1.9995117), draws: 1),
-    FractionalImage(.points(2.0004883), draws: 2),
-    FractionalImage(.share(0.7), draws: 84),
-    FractionalImage(.share(0.7), [(0.2, 0.8)], draws: 83),
-    FractionalImage(.share(0.35), draws: 42),
-    FractionalImage(.share(0.35), [(0.2, 0.8)], draws: 41),
-    // In `float` a share of a share comes to a whole point, which `Double` stays just below.
-    FractionalImage(.shareOfShare(0.9, outer: 0.7, order: .widthFirst), draws: 63),
-    FractionalImage(.shareOfShare(0.9, outer: 0.7, order: .heightFirst), draws: 63),
-    FractionalImage(.shareOfShare(0.7, outer: 0.9, order: .widthFirst), draws: 63),
-    FractionalImage(.shareOfShare(0.7, outer: 0.9, order: .heightFirst), draws: 63),
-    FractionalImage(.shareOfShare(0.9, outer: 0.9, order: .widthFirst), draws: 81),
-    FractionalImage(.shareOfShare(0.9, outer: 0.9, order: .heightFirst), draws: 81),
-  ]
-
-  var testDescription: String { "\(side) less \(paddings)" }
-
-  /// How far the picture stands from the left and the top of the image.
-  var start: CGFloat { CGFloat(paddings.reduce(0) { $0 + $1.before }) }
-}
-
-// MARK: - Where AndroidX draws
-
-/// The box a picture is clipped to and the rectangle the whole bitmap is scaled into.
-///
-/// AndroidX: the content frame and its clip, ImageLayout.java:170-176; the rectangle inside it,
-/// ImageScaling.java:134-227, in whole pixels (ImageLayout.java:204-207) @81a15b38f0c7.
-struct ImagePlace {
-  let bitmap: BitmapSize
-  let box: CGRect
-  let picture: CGRect
-}
-
 extension ImagePlacementScene {
-  /// Each scene's rectangles: a box and a picture for each image.
-  private static let table: Result<[String: [CGRect]], any Error> = Result {
-    let text = String(
-      decoding: try NativeTestFixtures.data("image-placement-androidx.txt"), as: UTF8.self)
-    let rows = text.split(separator: "\n").filter { !$0.hasPrefix("#") }
-    return try Dictionary(
-      uniqueKeysWithValues: rows.map { row in
-        let cells = row.components(separatedBy: " | ")
-        return (cells[0], try cells.dropFirst().map(rectangle))
-      })
-  }
-
-  private static func rectangle(_ edges: String) throws -> CGRect {
-    let numbers = edges.split(separator: " ").compactMap { Int($0) }
-    try #require(numbers.count == 4, "not `left top right bottom`: \(edges)")
-    // AndroidX draws nothing in a rectangle whose edges have crossed.
-    return CGRect(
-      x: numbers[0], y: numbers[1], width: max(0, numbers[2] - numbers[0]),
-      height: max(0, numbers[3] - numbers[1]))
-  }
-
   /// Where AndroidX draws each picture of this scene.
   func places() throws -> [ImagePlace] {
-    let rectangles = try #require(
-      try Self.table.get()[testDescription], "no AndroidX place for \(testDescription)")
-    try #require(rectangles.count == 2 * bitmaps.count)
-    return bitmaps.enumerated().map { index, bitmap in
-      ImagePlace(
-        bitmap: bitmap, box: rectangles[2 * index], picture: rectangles[2 * index + 1])
-    }
+    try AndroidXImagePlaces.whole.get().places(testDescription, bitmaps: bitmaps)
   }
 }
 
@@ -290,8 +198,6 @@ enum ImagePlacementDocument {
   private typealias Dimension = NativeSwiftDimensionType
   private static let outerBoxID = 2
   private static let rowID = 4
-  private static let roomID = 6
-  private static let sharingBoxID = 8
   private static let firstImageID = 10
   private static let firstBitmapID = 40
   private static let widthID = 50
@@ -301,8 +207,6 @@ enum ImagePlacementDocument {
   /// The sizes and paddings `ImageSurroundings` describes, as AndroidX's table was made with.
   private static let frameSide: Float = 80
   private static let smallFrameSide: Float = 40
-  /// The box `FractionalImage.Side.shareOfShare` takes its shares of.
-  private static let roomSide: Float = 100
   private static let framePadding: Float = 10
   private static let paddingWithinBoth: Float = 6
   private static let unevenPadding: [Float] = [4, 8, 16, 24]
@@ -337,28 +241,6 @@ enum ImagePlacementDocument {
         }
       }
       wire.end(2)
-    }
-  }
-
-  /// An image of `fractions` whose picture fills what its paddings leave.
-  static func data(_ fractions: FractionalImage) throws -> Data {
-    try document([.landscape]) { wire in
-      guard case .shareOfShare(let share, let outerShare, let order) = fractions.side else {
-        image(0, .fillBounds, in: wire) {
-          switch fractions.side {
-          case .points(let side): size(side, side, in: wire)
-          case .share(let share), .shareOfShare(let share, _, _): fill(share, in: wire)
-          }
-          for (before, after) in fractions.paddings {
-            wire.u8(Op.modifierPadding).float(before).float(before).float(after).float(after)
-          }
-        }
-        return
-      }
-      box(roomID, in: wire) { size(roomSide, roomSide, in: wire) }
-      box(sharingBoxID, in: wire) { fill(outerShare, in: wire) }
-      image(0, .fillBounds, in: wire) { fill(share, order: order, in: wire) }
-      wire.end(4)
     }
   }
 
@@ -409,7 +291,7 @@ enum ImagePlacementDocument {
   }
 
   /// The document of `content` in a box of `side` with the padding `inset`.
-  private static func document(
+  static func document(
     _ bitmaps: [BitmapSize], pngs: [Data]? = nil,
     measureVersion: Int = NativeSwiftMeasureVersion.compositional, content: (NativeTestWire) -> Void
   ) throws -> Data {
@@ -447,7 +329,7 @@ enum ImagePlacementDocument {
   }
 
   /// The image component of the document's bitmap `index`; `alpha` is a float word.
-  private static func image(
+  static func image(
     _ index: Int, _ scale: ImageScale, alpha: Int = Int(Float(1).bitPattern),
     in wire: NativeTestWire, modifiers: () -> Void
   ) {
@@ -515,23 +397,6 @@ enum ImagePlacementDocument {
       padding(framePadding, in: wire)
       size(room, room, in: wire)
     case .row: preconditionFailure("A row holds images, it does not surround one")
-    }
-  }
-
-  /// Opens a box, which two `end`s close.
-  private static func box(_ boxID: Int, in wire: NativeTestWire, modifiers: () -> Void) {
-    wire.u8(Op.layoutBox).declare(boxID).int(NativeTestWire.noAnimationID)
-      .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
-    modifiers()
-    wire.u8(Op.layoutContent).declare(boxID + NativeTestWire.contentIDOffset)
-  }
-
-  private static func fill(
-    _ share: Float, order: FractionalImage.Order = .widthFirst, in wire: NativeTestWire
-  ) {
-    let axes = [Op.modifierWidth, Op.modifierHeight]
-    for axis in order == .widthFirst ? axes : axes.reversed() {
-      wire.u8(axis).int(Dimension.fill).float(share)
     }
   }
 

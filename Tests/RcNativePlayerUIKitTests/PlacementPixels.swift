@@ -71,6 +71,24 @@ enum PlacementBitmap {
     }
   }
 
+  /// The bitmap's quarters along an axis, each one colour in any quarter of the other axis.
+  static let quarters = 0..<4
+
+  /// The colour where the quarter `column` of the width meets the quarter `row` of the height.
+  static func colour(column: Int, row: Int) -> PlacementColour {
+    let count = CGFloat(quarters.count)
+    return colour(x: (CGFloat(column) + 0.5) / count, y: (CGFloat(row) + 0.5) / count)
+  }
+
+  /// The bitmap's first pixel in each quarter of an axis of `length` pixels: a pixel has the colour
+  /// of its centre.
+  static func quarterStarts(length: Int) -> [Int] {
+    quarters.map { quarter in
+      let start = CGFloat(quarter * length) / CGFloat(quarters.count)
+      return max(0, Int((start - 0.5).rounded(.up)))
+    }
+  }
+
   static func image(
     _ seenSize: BitmapSize, stored orientation: StoredOrientation = .upright
   ) throws -> CGImage {
@@ -108,7 +126,7 @@ enum PlacementBitmap {
 
 // MARK: - The comparison
 
-/// What a player painted, on a white page, one point a pixel.
+/// What a player painted, on a white page.
 struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
@@ -136,84 +154,73 @@ struct PlacementPixels: Equatable {
     bytes = Array(UnsafeRawBufferPointer(start: painted, count: width * height * 4))
   }
 
-  /// How far a channel may be from a pure one after rounding and colour conversion: less than a
-  /// twentieth of the alpha changes it at half alpha.
-  private static let channelTolerance: CGFloat = 20
-
-  /// The colour that painted (`x`, `y`) over the page with `alpha`; nil when it is a mixture.
-  func colour(x: Int, y: Int, alpha: CGFloat = 1) -> PlacementColour? {
-    let pageChannel: CGFloat = 255
-    let offset = (y * width + x) * 4
-    var bits: UInt8 = 0
-    for channel in bytes[offset..<offset + 3] {
-      let painted = (CGFloat(channel) - (1 - alpha) * pageChannel) / alpha
-      let isOn = painted > pageChannel / 2
-      guard abs(painted - (isOn ? pageChannel : 0)) < Self.channelTolerance else { return nil }
-      bits = bits << 1 | (isOn ? 1 : 0)
+  /// The edges of what is painted on the page, in points; nil when nothing is. An edge within a pixel
+  /// is where the part of the pixel that is painted ends.
+  func paintedBounds(pixelsPerPoint: CGFloat) -> CGRect? {
+    var columns = [UInt8](repeating: 0, count: width)
+    var rows = [UInt8](repeating: 0, count: height)
+    bytes.withUnsafeBufferPointer { bytes in
+      for y in 0..<height {
+        for x in 0..<width {
+          let offset = (y * width + x) * 4
+          // Every colour of the bitmap lacks a channel, so the least one is the page's share.
+          let painted = 255 - min(bytes[offset], bytes[offset + 1], bytes[offset + 2])
+          columns[x] = max(columns[x], painted)
+          rows[y] = max(rows[y], painted)
+        }
+      }
     }
-    return PlacementColour(rawValue: bits)
+    guard let across = Self.paintedRange(columns), let down = Self.paintedRange(rows) else {
+      return nil
+    }
+    return CGRect(
+      x: across.lowerBound / pixelsPerPoint, y: down.lowerBound / pixelsPerPoint,
+      width: (across.upperBound - across.lowerBound) / pixelsPerPoint,
+      height: (down.upperBound - down.lowerBound) / pixelsPerPoint)
   }
 
-  /// The smallest rectangle of pixels that holds everything painted on the page; nil when nothing
-  /// is.
-  var paintedBounds: CGRect? {
-    let painted = (0..<width * height).filter { pixel in
-      bytes[pixel * 4..<pixel * 4 + 3].contains { $0 != .max }
-    }
-    let columns = painted.map { $0 % width }
-    let rows = painted.map { $0 / width }
-    guard let left = columns.min(), let right = columns.max(), let top = rows.min(),
-      let bottom = rows.max()
+  /// The painted part of a line of pixels, each painted to its share of 255.
+  private static func paintedRange(_ shares: [UInt8]) -> Range<CGFloat>? {
+    guard let first = shares.firstIndex(where: { $0 > 0 }),
+      let last = shares.lastIndex(where: { $0 > 0 })
     else { return nil }
-    return CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
+    let start = CGFloat(first + 1) - CGFloat(shares[first]) / 255
+    // A picture within one pixel is taken to start with it.
+    guard first < last else {
+      return CGFloat(first)..<CGFloat(first) + CGFloat(shares[first]) / 255
+    }
+    return start..<CGFloat(last) + CGFloat(shares[last]) / 255
   }
 
-  /// How the pixels differ from `places`; nil when every picture is where AndroidX draws it.
+  /// How the pixels, one a point, differ from `places`; nil when every picture is where AndroidX
+  /// draws it.
   func difference(from places: [ImagePlace], alpha: Float = 1) -> String? {
+    let expectations = places.map { place in
+      (place: place, picture: ExpectedPicture(place, width: width, height: height, alpha: alpha))
+    }
     var counts: [String: Int] = [:]
     for y in 0..<height {
       for x in 0..<width {
         let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
-        let place = places.first { $0.box.contains(centre) }
-        guard let expected = place == nil ? .page : place?.colour(around: centre) else { continue }
-        // The page itself is white at any alpha.
-        let painted = colour(x: x, y: y, alpha: CGFloat(alpha))
-        guard painted != expected else { continue }
+        let expected = expectations.first { $0.place.box.contains(centre) }?.picture
+        let offset = (y * width + x) * 4
+        let painted = ExpectedPicture.Channels(
+          Double(bytes[offset]), Double(bytes[offset + 1]), Double(bytes[offset + 2]))
         let kind =
-          switch (place, expected, painted) {
-          case (nil, _, _): "outside the box"
-          case (_, .page, _): "in the box beside the picture"
-          case (_, _, .page?): "not painted"
-          default: "wrong part of the picture"
+          switch expected?.pixel(x: x, y: y) {
+          case nil: ExpectedPicture.isPage(painted) ? nil : "outside the box"
+          case .notJudged: String?.none
+          case .page: ExpectedPicture.isPage(painted) ? nil : "in the box beside the picture"
+          case .edge(let range): range.accepts(painted) ? nil : "edge of the picture"
+          case .picture(let range):
+            range.accepts(painted)
+              ? nil : ExpectedPicture.isPage(painted) ? "not painted" : "wrong part of the picture"
           }
-        counts[kind, default: 0] += 1
+        if let kind { counts[kind, default: 0] += 1 }
       }
     }
     guard !counts.isEmpty else { return nil }
     return counts.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value) px" }
       .joined(separator: ", ")
-  }
-}
-
-extension ImagePlace {
-  /// The one colour within reach of `point`; nil next to an edge, where it depends on rounding.
-  ///
-  /// The reach is AndroidX's cut to whole pixels, less than 1, and half a scaled bitmap pixel of
-  /// smoothing (ImageScaling.java:163-221 divides in integers).
-  func colour(around point: CGPoint) -> PlacementColour? {
-    let scaledBitmapPixel = max(
-      1, picture.width / CGFloat(bitmap.width), picture.height / CGFloat(bitmap.height))
-    let cutToWholePixels: CGFloat = 0.99
-    let reach = cutToWholePixels + scaledBitmapPixel / 2
-    let offsets = [-reach, 0, reach]
-    let colours = Set(
-      offsets.flatMap { dy in
-        offsets.map { dx in
-          PlacementBitmap.colour(
-            x: (point.x + dx - picture.minX) / picture.width,
-            y: (point.y + dy - picture.minY) / picture.height)
-        }
-      })
-    return colours.count == 1 ? colours.first : nil
   }
 }

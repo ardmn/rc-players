@@ -29,18 +29,17 @@
       #expect(painted.difference(from: places) == nil)
     }
 
-    /// A picture is cut to whole points of what AndroidX's `float` sums leave of its image.
+    /// A length that is a fraction, or that `float` and `Double` sums leave a little apart, costs
+    /// the picture nothing.
     @Test(arguments: FractionalImage.all)
-    func aPictureIsCutToWholePointsAsInAndroidX(image: FractionalImage) async throws {
+    func aPictureOfAFractionalLengthIsNotCut(image: FractionalImage) async throws {
+      let pixelsPerPoint = 8
       let player = try await openedPlayer(ImagePlacementDocument.data(image))
 
-      let painted = try pixels(of: player)
+      let painted = try pixels(of: player, enlargedBy: pixelsPerPoint, scale: 1)
 
-      let start = CGFloat(ImagePlacementDocument.inset) + image.start
-      let side = CGFloat(image.pictureSide)
-      let picture = CGRect(x: start, y: start, width: side, height: side)
-      // A picture that starts within a pixel paints a part of it.
-      #expect(painted.paintedBounds == (picture.isEmpty ? nil : picture.integral))
+      let bounds = painted.paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPoint))
+      #expect(try image.difference(from: bounds, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
     }
 
     /// The part a photo is cut to is the part seen, not the same corner of its stored pixels.
@@ -61,21 +60,16 @@
       }
     }
 
-    /// AndroidX cuts the odd point off the end of the picture (ImageScaling.java:163-221), so the
-    /// edge between its colours, in the 16th column and row, does not move.
+    /// A picture one point too large for its box loses half a point at each end, as it is seen.
     @Test(arguments: StoredOrientation.allCases)
-    func theOddPointIsCutOffTheEndSeen(orientation: StoredOrientation) async throws {
+    func theOddPointIsCutOffHalfAtEachEnd(orientation: StoredOrientation) async throws {
+      let places = try ImagePlacementScene.oddPoint.places()
       let player = try await openedPlayer(
         ImagePlacementDocument.photo(orientation, of: .odd, content: .even, .none))
-      let start = Int(ImagePlacementDocument.inset)
-      let half = BitmapSize.odd.width / 2
 
       let painted = try pixels(of: player)
 
-      #expect(painted.colour(x: start + half - 1, y: start) == .topLeft)
-      #expect(painted.colour(x: start + half, y: start) == .topRight)
-      #expect(painted.colour(x: start, y: start + half - 1) == .topLeft)
-      #expect(painted.colour(x: start, y: start + half) == .bottomLeft)
+      #expect(painted.difference(from: places) == nil)
     }
 
     @Test(arguments: ImageScale.allCases)
@@ -193,14 +187,16 @@
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
     }
 
-    /// What `player` paints on a screen `factor` times the document's size, one pixel for each of
-    /// the document's points.
-    private func pixels(of player: UIView, enlargedBy factor: Int = 1) throws -> PlacementPixels {
+    /// What `player` paints on a screen `factor` times the document's size, `scale` pixels for each
+    /// of the screen's points; one for each of the document's by default.
+    private func pixels(
+      of player: UIView, enlargedBy factor: Int = 1, scale: CGFloat? = nil
+    ) throws -> PlacementPixels {
       let side = ImagePlacementDocument.side * factor
       player.frame = CGRect(x: 0, y: 0, width: side, height: side)
       player.layoutIfNeeded()
       let format = UIGraphicsImageRendererFormat()
-      format.scale = 1 / CGFloat(factor)
+      format.scale = scale ?? 1 / CGFloat(factor)
       let image = UIGraphicsImageRenderer(bounds: player.bounds, format: format).image {
         player.layer.render(in: $0.cgContext)
       }
