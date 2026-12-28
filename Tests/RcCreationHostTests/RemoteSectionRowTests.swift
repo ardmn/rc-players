@@ -1,5 +1,5 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  import CoreGraphics
+  import AppKit
   import RcCreation
   import RcCreationAppleUI
   import Testing
@@ -145,6 +145,54 @@
           }
         }
       }
+
+      #expect(receivers == 1)
+    }
+
+    /// Each way a row's button may be hidden and still keep its place.
+    enum Hiding: CaseIterable { case hidden, variable }
+
+    @Test(arguments: Hiding.allCases)
+    func aHiddenButtonRowIsNotTapped(hiding: Hiding) throws {
+      let button = RemoteButton(action: .host(id: 1)) {
+        RemoteHStack { child }.frame(width: 60)
+      }
+
+      let receivers = try tapReceivers(at: CGPoint(x: 100, y: 20)) {
+        RemoteSection {
+          switch hiding {
+          case .hidden: button.visibility(.invisible)
+          case .variable:
+            button.visibility(RemoteVariable<RemoteVisibility>("shown", default: .invisible))
+          }
+        }
+      }
+
+      #expect(receivers == 0)
+    }
+
+    @Test func aButtonRowKeepsItsDescriptionOverAGestureInItsLabel() throws {
+      let player = try LivePlayer {
+        RemoteSection {
+          RemoteButton(action: .host(id: 1)) {
+            RemoteText("Inbox").frame(width: 60, alignment: .leading).onTapGesture(.host(id: 2))
+          }
+          .accessibilityValue("3 unread")
+        }
+      }
+      defer { player.close() }
+
+      let row = try #require(player.pressedElements().first)
+
+      #expect(row.role == NSAccessibility.Role.button.rawValue)
+      #expect(row.stateValue == "3 unread")
+      #expect(row.events == [1])
+    }
+
+    @Test func aButtonInAFrameOfItsOwnIsTappedOverTheWholeRow() throws {
+      let button = RemoteButton(action: .host(id: 1)) { child }.frame(width: 100)
+
+      let receivers = try tapReceivers(at: CGPoint(x: 180, y: 20)) { RemoteSection { button } }
 
       #expect(receivers == 1)
     }

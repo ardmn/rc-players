@@ -52,25 +52,48 @@ extension RemoteWriter {
     else { return try body() }
 
     let saved = pendingModifiers
-    var outer = Array(saved[..<index])
-    var inner = Array(saved[(index + 1)...])
+    let inner = Array(saved[(index + 1)...])
     if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
     defer { pendingModifiers = saved }
 
-    // A button in a list's row acts on the whole row.
-    if placing != .center, let tap = inner.firstIndex(where: Self.isButton) {
-      outer.append(inner.remove(at: tap))
-    }
-    let split = Self.splittingAroundFrame(outer: outer, inner: inner)
+    let button = placing == .center ? (row: [], view: inner) : Self.splittingRowButton(inner)
+    let split = Self.splittingAroundFrame(
+      outer: Array(saved[..<index]) + button.row, inner: button.view)
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
-      + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
+      + button.view.compactMap(RemoteComponentVisibility.onEnclosingFrame)
     try writeComponent(
       .boxLayout(box(at: own ?? placing)), kind: .wrapper, framedModifiers: saved
     ) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
       try inAlignedFrames(isImage: isImage, body)
+    }
+  }
+
+  /// The modifiers waiting in a list's row, for the row and for the view in it. A button acts on the
+  /// whole row, so the row takes its action, its description and its visibility, and the view keeps
+  /// its look and all that its label has of its own.
+  private static func splittingRowButton(
+    _ modifiers: [RemoteModifierElement]
+  ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement]) {
+    guard let action = modifiers.firstIndex(where: isButton) else { return ([], modifiers) }
+
+    let label =
+      modifiers[(action + 1)...].firstIndex { !describesView($0) } ?? modifiers.endIndex
+    let button = modifiers[..<label]
+    let belongsToRow = { (modifier: RemoteModifierElement) in
+      isButton(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
+    }
+    return (
+      button.filter(belongsToRow), button.filter { !belongsToRow($0) } + modifiers[label...]
+    )
+  }
+
+  private static func describesView(_ modifier: RemoteModifierElement) -> Bool {
+    switch modifier {
+    case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren: true
+    default: false
     }
   }
 
@@ -90,13 +113,6 @@ extension RemoteWriter {
     }
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
-    }
-    let describesView = { (modifier: RemoteModifierElement) in
-      switch modifier {
-      case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren:
-        true
-      default: false
-      }
     }
     let outermostTap = outer.firstIndex(where: isTap) ?? outer.endIndex
     let tappedBackground = outer[outermostTap...].lastIndex(where: isBackground)
