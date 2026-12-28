@@ -40,8 +40,8 @@ private func fnv1aDigest(of bytes: some Sequence<UInt8>) -> String {
   return String(repeating: "0", count: hexDigits - hex.count) + hex
 }
 
-/// A light and a dark colour the author set, and main's bytes for them at twice their opacity in
-/// an author's canvas.
+/// A light and a dark colour the author set, and main's bytes for them above full opacity in an
+/// author's canvas.
 enum SetPair: CaseIterable {
   case blackAndWhite
   /// Brighter channels would show, as they cannot in black and white.
@@ -59,10 +59,33 @@ enum SetPair: CaseIterable {
 
   func doubledCanvasDigest() throws -> String {
     let doubled = color.opacity(AuthoredStyle.doubleOpacity)
-    let document = labelDocument {
-      RemoteCanvas { context, size in context.fill(.rect(size.bounds), with: doubled) }
+    return try fnv1aDigest(of: labelDocument { Self.canvas(filledWith: doubled) }.encode())
+  }
+
+  /// Every level at 2 and at 4, inside the pair.
+  func levelsInsideCanvasDigest() throws -> String {
+    let fourfoldOpacity = 4.0
+    let documents = try LabelLevel.allCases.flatMap { level in
+      try [AuthoredStyle.doubleOpacity, fourfoldOpacity].map { opacity in
+        try labelDocument {
+          RemoteHStack { Self.canvas(filledWith: level.color.opacity(opacity)) }
+            .foregroundStyle(color)
+        }
+        .encode()
+      }
     }
-    return try fnv1aDigest(of: document.encode())
+    return fnv1aDigest(of: documents.joined())
+  }
+
+  private static func canvas(filledWith color: RemoteColor) -> some RemoteView {
+    RemoteCanvas { context, size in context.fill(.rect(size.bounds), with: color) }
+  }
+
+  var mainLevelsInsideDigest: String {
+    switch self {
+    case .blackAndWhite: "517509f1d25bff65"
+    case .midtones: "8f6e86597cbd2c05"
+    }
   }
 
   var mainDigest: String {
@@ -179,6 +202,13 @@ private enum SecondaryInRed: CaseIterable {
     let digest = try pair.doubledCanvasDigest()
 
     #expect(digest == pair.mainDigest)
+  }
+
+  @Test(arguments: SetPair.allCases)
+  func aLevelAboveFullOpacityInsideASetPairInACanvasEncodesAsOnMain(pair: SetPair) throws {
+    let digest = try pair.levelsInsideCanvasDigest()
+
+    #expect(digest == pair.mainLevelsInsideDigest)
   }
 
   /// Printed by main's own encoder, the same for every setter.
