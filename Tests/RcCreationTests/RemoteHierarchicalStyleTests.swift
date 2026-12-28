@@ -5,8 +5,8 @@ import Testing
 
 @testable import RcCreation
 
-/// `.secondary` and the other hierarchical styles are the foreground they are drawn under, dimmed,
-/// as SwiftUI's are, read back through the native player.
+/// `.secondary` and the other hierarchical styles are the label colours where no colour is set and a
+/// share of the colour set around them, as SwiftUI's are, read back through the native player.
 @Suite struct RemoteHierarchicalStyleTests {
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
@@ -21,7 +21,7 @@ import Testing
     try flatten(session.snapshot().root).compactMap(\.text?.colorARGB)
   }
 
-  @Test func secondaryIsTheForegroundDimmed() throws {
+  @Test func aLevelIsTheLabelColorOrAShareOfTheColorSetAround() throws {
     let document = RemoteDocument(width: 200, height: 200) {
       RemoteVStack {
         RemoteText("primary")
@@ -32,15 +32,17 @@ import Testing
           RemoteText("red tertiary").foregroundStyle(.tertiary)
         }
         .foregroundStyle(.hex(0xFF0000))
-        // Nested: the secondary of the secondary.
+        // No colour is set, so `.secondary` inside `.secondary` stays secondary.
         RemoteText("nested").foregroundStyle(.secondary).foregroundStyle(.secondary)
       }
     }
-    // 60% of 255 is 153 (0x99), 30% is 77 (0x4D), 36% is 92 (0x5C). The default foreground is
-    // black in the light appearance the session opens in.
+    // 60% of 255 is 153 (0x99), 30% is 77 (0x4D). The session opens in the light appearance, where
+    // the default foreground is black and `UIColor.secondaryLabel` is 0x3C3C43 at 60%, which a
+    // second `.secondary` leaves as it is.
     #expect(
       try textColors(open(document)) == [
-        0xFF00_0000, 0x9900_0000, 0xFFFF_0000, 0x99FF_0000, 0x4DFF_0000, 0x5C00_0000,
+        0xFF00_0000, 0x993C_3C43, 0xFFFF_0000,  // lint-ok: named above
+        0x99FF_0000, 0x4DFF_0000, 0x993C_3C43,  // lint-ok: named above
       ])
   }
 

@@ -60,7 +60,7 @@ public struct RemoteProgressView: RemoteView {
         }
         switch (progress.style, progress.fraction) {
         case (.linear, let fraction?):
-          RemoteCanvas { context, size in
+          RemoteCanvas(.component) { context, size in
             let radius = Double(2)
             context.fill(.roundedRect(size.bounds, cornerRadius: radius), with: theme.fill)
             context.fill(
@@ -71,7 +71,7 @@ public struct RemoteProgressView: RemoteView {
           }
           .frame(maxWidth: .infinity, height: Self.barHeight)
         case (_, let fraction):
-          RemoteCanvas { context, size in
+          RemoteCanvas(.component) { context, size in
             let radius = size.width / 2 - RemoteFloat(Self.ringLineWidth / 2)
             if let fraction {
               context.stroke(
@@ -160,7 +160,7 @@ public struct RemoteGauge: RemoteView {
       case .accessoryCircular, .accessoryCircularCapacity:
         let isOpen = gauge.style == .accessoryCircular
         RemoteZStack {
-          RemoteCanvas { context, size in
+          RemoteCanvas(.gauge) { context, size in
             let radius = size.width / 2 - RemoteFloat(Self.ringLineWidth / 2)
             let start: RemoteFloat = isOpen ? Self.openStart : -90
             let sweep: RemoteFloat = isOpen ? Self.openSweep : 360
@@ -190,7 +190,7 @@ public struct RemoteGauge: RemoteView {
           if let label = gauge.label {
             RemoteText(label).font(.subheadline).foregroundStyle(theme.label)
           }
-          RemoteCanvas { context, size in
+          RemoteCanvas(.gauge) { context, size in
             let radius = Double(3)
             context.fill(.roundedRect(size.bounds, cornerRadius: radius), with: theme.fill)
             context.fill(

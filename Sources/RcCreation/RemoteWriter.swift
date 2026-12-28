@@ -22,6 +22,9 @@ package final class RemoteWriter {
   private var stringIDs: [RemoteString.Node: Int32] = [:]
   private var intIDs: [Int32: Int32] = [:]
   private var colorIDs: [RemoteColor.Storage: Int32] = [:]
+  /// The colour themes written, by the two colours they hold.
+  var colorThemeIDs: [ColorThemeKey: Int32] = [:]
+
   /// Each scroll position's ids, and the positions a scroll view has been written with.
   private var scrollPositions: [RemoteScrollPosition: ScrollIDs] = [:]
   private var scrolledPositions: Set<RemoteScrollPosition> = []
@@ -440,12 +443,16 @@ package final class RemoteWriter {
   }
 
   /// `value` as a literal ARGB word, or the id of the colour the player resolves.
-  func color(_ value: RemoteColor) throws(RemoteEncodingError) -> ResolvedColor {
+  /// `drawing` is what the colour is a part of.
+  func color(
+    _ value: RemoteColor, in drawing: RemoteCanvas.Drawing = .component
+  ) throws(RemoteEncodingError) -> ResolvedColor {
     switch value.storage {
-    case .hierarchical:
-      // A hierarchical style used other than as the foreground (a background, a stroke) is the
-      // foreground the view is drawn under.
-      return try color(value.resolved(against: environment.foregroundStyle))
+    case .hierarchical, .hierarchicalInSteps:
+      return try color(value.resolved(against: environment.foregroundStyle), in: drawing)
+    case .labelLevel(let level):
+      let paint = RemoteColor.paint(level, in: drawing)
+      return .id(colorThemeID(light: paint.light, dark: paint.dark))
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
@@ -483,17 +490,7 @@ package final class RemoteWriter {
       return .id(id)
     case .fixed(let literal): return .literal(literal.argb)
     case .adaptive(let light, let dark):
-      if let id = colorIDs[value.storage] { return .id(id) }
-      let id = newDataID()
-      // No colour group and no index into one: the player takes the fallback for its
-      // appearance, as `GenerateBaselineFixture` writes a themed colour.
-      declare(
-        .colorTheme(
-          ColorTheme(
-            id: id, groupId: 0, lightModeIndex: 0, darkModeIndex: 0,
-            lightModeFallback: light.argb, darkModeFallback: dark.argb)))
-      colorIDs[value.storage] = id
-      return .id(id)
+      return .id(colorThemeID(light: light, dark: dark))
     case .variable(let variable):
       let id = try variableID(
         variable.name, .color(variable.defaultValue), type: NamedVariable.color
@@ -1016,7 +1013,9 @@ package final class RemoteWriter {
 
   /// A canvas: `CanvasLayout`, its modifiers, `LayoutContent`, then `CanvasContent` with the
   /// drawing, in the form every player profile reads.
-  func writeCanvas(_ commands: [RemoteGraphicsContext.Command]) throws(RemoteEncodingError) {
+  func writeCanvas(
+    _ commands: [RemoteGraphicsContext.Command], of drawing: RemoteCanvas.Drawing
+  ) throws(RemoteEncodingError) {
     try withFillOnFreeAxes { () throws(RemoteEncodingError) in
       let canvasID = newComponentID()
       let saved = pendingModifiers
@@ -1040,7 +1039,7 @@ package final class RemoteWriter {
 
       var paint: [Int32]? = nil
       for command in commands {
-        let words = try paintWords(command)
+        let words = try paintWords(command.style, color: color(command.color, in: drawing))
         if words != paint {
           emit(.paintData(PaintData(words: words)))
           paint = words
@@ -1155,19 +1154,19 @@ package final class RemoteWriter {
     }
   }
 
-  /// The `PaintData` words for `command`: its colour, style and stroke width, anti-aliased.
-  private func paintWords(_ command: RemoteGraphicsContext.Command)
-    throws(RemoteEncodingError) -> [Int32]
-  {
+  /// The `PaintData` words for a colour and a style with its stroke width, anti-aliased.
+  private func paintWords(
+    _ style: RemoteGraphicsContext.Style, color: ResolvedColor
+  ) throws(RemoteEncodingError) -> [Int32] {
     func inline(_ tag: Int32, _ value: Int32) -> Int32 {
       tag | value << PaintCommandTags.inlineValueShift
     }
     var words: [Int32] = []
-    switch try color(command.color) {
+    switch color {
     case .literal(let argb): words += [PaintCommandTags.color, argb]
     case .id(let id): words += [PaintCommandTags.colorId, id]
     }
-    switch command.style {
+    switch style {
     case .fill:
       words.append(inline(PaintCommandTags.style, PaintConstants.styleFill))
     case .stroke(let lineWidth, let cap, let join):
@@ -1228,10 +1227,7 @@ package final class RemoteWriter {
     let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
-      let words = try paintWords(
-        RemoteGraphicsContext.Command(
-          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0)), color: drawBehind.color,
-          style: .fill))
+      let words = try paintWords(.fill, color: color(drawBehind.color))
       if words != paint {
         emit(.paintData(PaintData(words: words)))
         paint = words

@@ -21,10 +21,6 @@ private let byteRounding: Float = 0.5
 private let halfOpacity = 0.5
 private let lightSideOpacity = 0.8
 private let darkSideOpacity = 0.4
-/// `.secondary`, `.tertiary` and `.quaternary` as fractions of the foreground.
-private let secondaryOpacity = 0.6
-private let tertiaryOpacity = 0.3
-private let quaternaryOpacity = 0.18
 
 private let brandRGB: UInt32 = 0x3D5AFE
 private let lightRGB: UInt32 = 0x102030
@@ -87,10 +83,11 @@ private enum Foreground: CaseIterable, Sendable {
     }
   }
 
-  func paint(in appearance: Appearance) -> Paint {
+  /// `nil` where no colour is set.
+  func paint(in appearance: Appearance) -> Paint? {
     let isLight = appearance == .light
     return switch self {
-    case .inherited: Paint(rgb: isLight ? blackRGB : whiteRGB, opacity: 1)
+    case .inherited: nil
     case .hex: Paint(rgb: containerRGB, opacity: 1)
     case .halfOpaqueHex: Paint(rgb: containerRGB, opacity: halfOpacity)
     case .systemRed: Paint(rgb: isLight ? higRed.light : higRed.dark, opacity: 1)
@@ -100,15 +97,13 @@ private enum Foreground: CaseIterable, Sendable {
 
 private enum Kind: Sendable {
   case hex, halfOpaqueHex, white, clear, systemBlue, adaptive
-  case primary(Foreground)
-  case secondary(Foreground)
-  case tertiary(Foreground)
-  case quaternary(Foreground)
+  case level(LabelLevel, in: Foreground)
 
+  static let levelsWithNothingSet = LabelLevel.allCases.map { Kind.level($0, in: .inherited) }
   static let all: [Kind] =
     [.hex, .halfOpaqueHex, .white, .clear, .systemBlue, .adaptive]
-    + Foreground.allCases.flatMap {
-      [.primary($0), .secondary($0), .tertiary($0), .quaternary($0)]
+    + Foreground.allCases.flatMap { foreground in
+      LabelLevel.allCases.map { .level($0, in: foreground) }
     }
 
   var color: RemoteColor {
@@ -122,50 +117,42 @@ private enum Kind: Sendable {
       .adaptive(
         light: .hex(lightRGB, opacity: lightSideOpacity),
         dark: .hex(darkRGB, opacity: darkSideOpacity))
-    case .primary: .primary
-    case .secondary: .secondary
-    case .tertiary: .tertiary
-    case .quaternary: .quaternary
+    case .level(let level, _): level.color
     }
   }
 
   var container: RemoteColor? {
-    switch self {
-    case .primary(let foreground), .secondary(let foreground), .tertiary(let foreground),
-      .quaternary(let foreground):
-      foreground.color
-    default: nil
-    }
+    if case .level(_, let foreground) = self { foreground.color } else { nil }
   }
 
-  func drawnOpacity(in appearance: Appearance, fadedBy chain: [Double]) -> Double {
-    multipliedClampingAtTheEnd(paint(in: appearance).opacity, by: chain)
-  }
-
-  func paint(in appearance: Appearance) -> Paint {
+  func paint(in appearance: Appearance, fadedBy chain: [Double]) -> Paint {
     let isLight = appearance == .light
-    return switch self {
-    case .hex: Paint(rgb: brandRGB, opacity: 1)
-    case .halfOpaqueHex: Paint(rgb: brandRGB, opacity: halfOpacity)
-    case .white: Paint(rgb: whiteRGB, opacity: 1)
-    case .clear: Paint(rgb: blackRGB, opacity: 0)
-    case .systemBlue: Paint(rgb: isLight ? higBlue.light : higBlue.dark, opacity: 1)
+    let whole: Paint
+    switch self {
+    case .hex: whole = Paint(rgb: brandRGB, opacity: 1)
+    case .halfOpaqueHex: whole = Paint(rgb: brandRGB, opacity: halfOpacity)
+    case .white: whole = Paint(rgb: whiteRGB, opacity: 1)
+    case .clear: whole = Paint(rgb: blackRGB, opacity: 0)
+    case .systemBlue: whole = Paint(rgb: isLight ? higBlue.light : higBlue.dark, opacity: 1)
     case .adaptive:
-      Paint(
+      whole = Paint(
         rgb: isLight ? lightRGB : darkRGB,
         opacity: isLight ? lightSideOpacity : darkSideOpacity)
-    case .primary(let foreground): foreground.paint(in: appearance)
-    case .secondary(let foreground):
-      dimmed(foreground.paint(in: appearance), by: secondaryOpacity)
-    case .tertiary(let foreground):
-      dimmed(foreground.paint(in: appearance), by: tertiaryOpacity)
-    case .quaternary(let foreground):
-      dimmed(foreground.paint(in: appearance), by: quaternaryOpacity)
+    case .level(let level, let foreground):
+      guard let around = foreground.paint(in: appearance) else {
+        return labelPaint(level, in: appearance, fadedBy: chain)
+      }
+      whole = Paint(rgb: around.rgb, opacity: around.opacity * level.shareOfSetColor)
     }
+    return Paint(rgb: whole.rgb, opacity: multipliedClampingAtTheEnd(whole.opacity, by: chain))
   }
 
-  private func dimmed(_ paint: Paint, by level: Double) -> Paint {
-    Paint(rgb: paint.rgb, opacity: paint.opacity * level)
+  private func labelPaint(
+    _ level: LabelLevel, in appearance: Appearance, fadedBy chain: [Double]
+  ) -> Paint {
+    let colors = LabelLevelRules.drawnColors(of: [.level(level, opacities: chain)])
+    let color = appearance == .light ? colors.light : colors.dark
+    return Paint(rgb: color.rgb, opacity: clampedToUnit(color.opacity))
   }
 }
 
@@ -180,9 +167,15 @@ private struct Cell: Sendable, CustomTestStringConvertible {
 
   var testDescription: String { "\(kind) \(chain) \(usage)" }
 
-  static let all = Kind.all.flatMap { kind in
-    opacityChains.flatMap { chain in
-      Usage.allCases.map { Cell(kind: kind, chain: chain, usage: $0) }
+  static let all =
+    cells(of: Kind.all, fadedBy: opacityChains)
+    + cells(of: Kind.levelsWithNothingSet, fadedBy: OpacityChain.allCases.map(\.opacities))
+
+  private static func cells(of kinds: [Kind], fadedBy chains: [[Double]]) -> [Cell] {
+    kinds.flatMap { kind in
+      chains.flatMap { chain in
+        Usage.allCases.map { Cell(kind: kind, chain: chain, usage: $0) }
+      }
     }
   }
 }
@@ -287,10 +280,10 @@ private enum ValueKind: CaseIterable, Sendable {
     for appearance in Appearance.allCases {
       session.setRequestedTheme(appearance.theme)
 
-      let paint = cell.kind.paint(in: appearance)
+      let paint = cell.kind.paint(in: appearance, fadedBy: cell.chain)
       expectColor(
         try drawnColor(session, as: cell.usage), rgb: paint.rgb,
-        opacity: cell.kind.drawnOpacity(in: appearance, fadedBy: cell.chain), "\(appearance)")
+        opacity: paint.opacity, "\(appearance)")
     }
   }
 

@@ -196,8 +196,26 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
   public typealias Body = Never
 
   let commands: [RemoteGraphicsContext.Command]
+  let drawing: Drawing
+
+  /// What is drawn, which decides the colour of a hierarchical style where no colour is set.
+  package enum Drawing: Sendable {
+    /// What an author draws: as in SwiftUI's `Canvas`, an opacity above 1 brightens the label colour.
+    case canvas
+    /// An icon or a progress view: the label colour, as in a text.
+    case component
+    /// A gauge: a share of black or white, because its rings and tracks are not SwiftUI's yet, and
+    /// the label colour would take the whole farther from it.
+    case gauge
+  }
 
   public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {
+    self.init(.canvas, draw)
+  }
+
+  package init(
+    _ drawing: Drawing, _ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void
+  ) {
     var context = RemoteGraphicsContext()
     draw(
       &context,
@@ -205,9 +223,10 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
         width: RemoteFloat(node: .canvasSize(.width)),
         height: RemoteFloat(node: .canvasSize(.height))))
     commands = context.commands
+    self.drawing = drawing
   }
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    try writer.writeCanvas(commands)
+    try writer.writeCanvas(commands, of: drawing)
   }
 }

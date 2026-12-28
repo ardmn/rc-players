@@ -42,6 +42,12 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
     return product.isNaN ? 0 : product
   }
 
+  /// This colour with the part of its opacity above 1 moved into its channels.
+  fileprivate var strengthened: RemoteColorValue {
+    guard opacity > 1 else { return self }
+    return RemoteColorValue(red: red * opacity, green: green * opacity, blue: blue * opacity)
+  }
+
   /// The opacity as it is drawn, in 0...1.
   var clampedOpacity: Double { min(max(opacity, 0), 1) }
 
@@ -89,14 +95,128 @@ public struct RemoteColor: Hashable, Sendable {
     case variable(RemoteVariable<RemoteColorValue>)
     /// A variable's colour with its opacity multiplied by a factor, which the player applies.
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
-    /// The foreground style, its opacity multiplied by a factor: a hierarchical style, resolved
-    /// against the foreground the view is drawn under.
-    case hierarchical(Double)
+    case hierarchical(AuthoredLevel)
+    /// A level with more than two opacities, the later ones in order. A case of its own, so that
+    /// the usual level has no array to copy.
+    case hierarchicalInSteps(AuthoredLevel, laterOpacities: [Double])
+    case labelLevel(LabelLevel)
+  }
+
+  /// A level as an author writes it, not yet resolved against a foreground.
+  struct AuthoredLevel: Hashable, Sendable {
+    let level: Level
+    /// The first opacity applied, or nil: levels inside a faded level count from it even if its
+    /// opacities cancel out.
+    var opacity: Double?
+    /// The second one, 1 for none. Not multiplied into the first: rounded in another order, the
+    /// product can draw another alpha.
+    var secondOpacity = 1.0
+    /// The part of a set colour that the level and its opacities make.
+    var share: Double
+
+    func faded(by factor: Double) -> Storage {
+      var faded = sharing(factor)
+      if opacity == nil {
+        faded.opacity = factor
+      } else if secondOpacity == 1 {
+        faded.secondOpacity = factor
+      } else {
+        return .hierarchicalInSteps(faded, laterOpacities: [factor])
+      }
+      return .hierarchical(faded)
+    }
+
+    /// This level with only its part of a set colour faded.
+    func sharing(_ factor: Double) -> AuthoredLevel {
+      var level = self
+      level.share = RemoteColorValue.opacity(share, times: factor)
+      return level
+    }
+  }
+
+  /// A level resolved where no colour is set.
+  struct LabelLevel: Hashable, Sendable {
+    /// What the levels inside this one are counted from.
+    var base = 0
+    var level = Level.primary
+    var opacity = 1.0
+    /// The part of a set colour that the levels and opacities up to here make.
+    var share = 1.0
+
+    /// Which of the label colours this is, counted down from the label itself.
+    /// Nothing is fainter than the last.
+    var rank: Int { min(base + level.rawValue, RemoteColor.labelGreys.count - 1) }
+
+    /// A faded level is a colour of its own, so the levels inside it count from it.
+    func faded(by factor: Double) -> LabelLevel {
+      LabelLevel(
+        base: rank, opacity: RemoteColor.levelOpacity(opacity, times: factor),
+        share: RemoteColorValue.opacity(share, times: factor))
+    }
+  }
+
+  /// SwiftUI's hierarchical levels, in order from the foreground itself.
+  package enum Level: Int, Sendable {
+    case primary, secondary, tertiary, quaternary
+
+    /// The share of a set colour this level draws.
+    var share: Double {
+      switch self {
+      case .primary: 1
+      case .secondary: 0.6
+      case .tertiary: 0.3
+      case .quaternary: 0.18
+      }
+    }
+
+    /// The colour of this level where no colour is set around it.
+    package var labelColor: RemoteColor {
+      let grey = RemoteColor.labelGrey(at: rawValue, opacity: 1)
+      return .adaptive(light: grey.light, dark: grey.dark)
+    }
+  }
+
+  /// UIColor's four label colours, and the fainter one SwiftUI draws below them, measured on the
+  /// iPhone (iOS 27.2).
+  fileprivate static let labelGreys: [AppearancePair] = {
+    let opacities = [(0.6, 0.6), (0.3, 0.3), (0.18, 0.16), (0.086, 0.078)]
+    return [(light: .black, dark: .white)]
+      + opacities.map { light, dark in
+        (light: .hex(0x3C3C43, opacity: light), dark: .hex(0xEBEBF5, opacity: dark))
+      }
+  }()
+
+  typealias AppearancePair = (light: RemoteColorValue, dark: RemoteColorValue)
+
+  /// The label colour `rank` levels below the label itself, faded. Nothing is fainter than the last.
+  private static func labelGrey(at rank: Int, opacity: Double) -> AppearancePair {
+    let whole = labelGreys[rank]
+    return opacity == 1
+      ? whole : (light: whole.light.opacity(opacity), dark: whole.dark.opacity(opacity))
+  }
+
+  /// What `level` is painted in as a part of `drawing`.
+  static func paint(_ level: LabelLevel, in drawing: RemoteCanvas.Drawing) -> AppearancePair {
+    switch drawing {
+    case .component: return labelGrey(at: level.rank, opacity: level.opacity)
+    case .canvas:
+      let grey = labelGrey(at: level.rank, opacity: level.opacity)
+      return (light: grey.light.strengthened, dark: grey.dark.strengthened)
+    case .gauge:
+      return (
+        light: RemoteColorValue.black.opacity(level.share),
+        dark: RemoteColorValue.white.opacity(level.share)
+      )
+    }
   }
 
   let storage: Storage
 
   public init(_ value: RemoteColorValue) { storage = .fixed(value) }
+
+  private init(_ level: Level) {
+    storage = .hierarchical(AuthoredLevel(level: level, share: level.share))
+  }
 
   /// The variable's live value.
   public init(_ variable: RemoteVariable<RemoteColorValue>) { storage = .variable(variable) }
@@ -125,6 +245,8 @@ public struct RemoteColor: Hashable, Sendable {
   /// This colour with its opacity multiplied by `factor`, as SwiftUI's `opacity(_:)`: a
   /// variable's on the player, as its value is only known there.
   public func opacity(_ factor: Double) -> RemoteColor {
+    // A NaN draws nothing, and a colour that kept one would not equal itself.
+    let factor = factor.isNaN ? 0 : factor
     return switch storage {
     case .fixed(let literal): RemoteColor(literal.opacity(factor))
     case .adaptive(let light, let dark):
@@ -135,22 +257,54 @@ public struct RemoteColor: Hashable, Sendable {
     case .variableWithOpacity(let variable, let opacity):
       RemoteColor(
         storage: .variableWithOpacity(variable, RemoteColorValue.opacity(opacity, times: factor)))
-    case .hierarchical(let opacity):
-      RemoteColor(storage: .hierarchical(RemoteColorValue.opacity(opacity, times: factor)))
+    case .hierarchical where factor == 1, .hierarchicalInSteps where factor == 1,
+      .labelLevel where factor == 1:
+      self
+    case .hierarchical(let level): RemoteColor(storage: level.faded(by: factor))
+    case .hierarchicalInSteps(let level, let laterOpacities):
+      RemoteColor(
+        storage: .hierarchicalInSteps(
+          level.sharing(factor), laterOpacities: laterOpacities + [factor]))
+    case .labelLevel(let level): RemoteColor(storage: .labelLevel(level.faded(by: factor)))
     }
   }
 
-  /// This colour drawn under `foreground`: a hierarchical style becomes the foreground at its
-  /// opacity; any other colour is itself. A hierarchical foreground is taken from the label colour.
-  func resolved(against foreground: RemoteColor) -> RemoteColor {
-    guard case .hierarchical(let opacity) = storage else { return self }
-    let base: RemoteColor =
-      if case .hierarchical = foreground.storage {
-        foreground.resolved(against: .label)
-      } else {
-        foreground
+  /// Multiplied in Float, as SwiftUI does: a product too large for one is infinite, and that times
+  /// a factor too small for one is nothing.
+  private static func levelOpacity(_ opacity: Double, times factor: Double) -> Double {
+    let product = Float(opacity) * Float(factor)
+    return product.isNaN ? 0 : Double(product)
+  }
+
+  /// This colour drawn under `foreground`: a level becomes its share of a colour, or a level of
+  /// the label colours where no colour is set; any other colour is itself.
+  func resolved(against foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
+    let authored: AuthoredLevel
+    let laterOpacities: [Double]
+    switch storage {
+    case .hierarchical(let level): (authored, laterOpacities) = (level, [])
+    case .hierarchicalInSteps(let level, let opacities):
+      (authored, laterOpacities) = (level, opacities)
+    case .fixed, .adaptive, .variable, .variableWithOpacity, .labelLevel: return self
+    }
+    let foreground = foreground()
+    guard case .labelLevel(let outer) = foreground.storage else {
+      return foreground.opacity(authored.share)
+    }
+
+    var resolved = LabelLevel(
+      base: outer.base, level: authored.level, opacity: outer.opacity,
+      share: RemoteColorValue.opacity(outer.share, times: authored.share))
+    if let opacity = authored.opacity {
+      resolved.base = resolved.rank
+      resolved.level = .primary
+      resolved.opacity = Self.levelOpacity(
+        Self.levelOpacity(outer.opacity, times: opacity), times: authored.secondOpacity)
+      for later in laterOpacities {
+        resolved.opacity = Self.levelOpacity(resolved.opacity, times: later)
       }
-    return base.opacity(opacity)
+    }
+    return RemoteColor(storage: .labelLevel(resolved))
   }
 
   public static let black = RemoteColor(.black)
@@ -166,21 +320,18 @@ public struct RemoteColor: Hashable, Sendable {
   public static let blue = adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
   public static let purple = adaptive(light: .hex(0xAF52DE), dark: .hex(0xBF5AF2))
 
-  /// The foreground before any is set: black in a light appearance, white in a dark one.
-  static let label = adaptive(light: .black, dark: .white)
-
-  // The hierarchical styles, as SwiftUI's `HierarchicalShapeStyle`: the foreground the view is
-  // drawn under, dimmed by level at Apple's label opacities. `.foregroundStyle(.secondary)` inside
-  // `.foregroundStyle(.red)` is red at 60%; inside an accessory widget's white, white at 60%.
+  // The hierarchical styles, as SwiftUI's `HierarchicalShapeStyle`. Under a set colour they are
+  // that colour dimmed: `.secondary` inside `.foregroundStyle(.red)` is red at 60%. Where no
+  // colour is set they are the label colours.
 
   /// The foreground style itself.
-  public static let primary = RemoteColor(storage: .hierarchical(1))
-  /// The foreground at 60%: secondary text and symbols.
-  public static let secondary = RemoteColor(storage: .hierarchical(0.6))
-  /// The foreground at 30%.
-  public static let tertiary = RemoteColor(storage: .hierarchical(0.3))
-  /// The foreground at 18%.
-  public static let quaternary = RemoteColor(storage: .hierarchical(0.18))
+  public static let primary = RemoteColor(.primary)
+  /// Secondary text and symbols.
+  public static let secondary = RemoteColor(.secondary)
+  /// Fainter than `secondary`.
+  public static let tertiary = RemoteColor(.tertiary)
+  /// Fainter than `tertiary`.
+  public static let quaternary = RemoteColor(.quaternary)
 }
 
 extension RemoteColor: RemoteView, RemotePrimitive {

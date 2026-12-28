@@ -7,16 +7,13 @@ extension RemoteColor {
   // MARK: Labels
 
   /// Primary text: `UIColor.label`.
-  public static let label = adaptive(light: .black, dark: .white)
+  public static let label = Level.primary.labelColor
   /// Secondary text: `UIColor.secondaryLabel`.
-  public static let secondaryLabel = adaptive(
-    light: .hex(0x3C3C43, opacity: 0.6), dark: .hex(0xEBEBF5, opacity: 0.6))
+  public static let secondaryLabel = Level.secondary.labelColor
   /// Tertiary text: `UIColor.tertiaryLabel`.
-  public static let tertiaryLabel = adaptive(
-    light: .hex(0x3C3C43, opacity: 0.3), dark: .hex(0xEBEBF5, opacity: 0.3))
+  public static let tertiaryLabel = Level.tertiary.labelColor
   /// Disabled and placeholder text: `UIColor.quaternaryLabel`.
-  public static let quaternaryLabel = adaptive(
-    light: .hex(0x3C3C43, opacity: 0.18), dark: .hex(0xEBEBF5, opacity: 0.16))
+  public static let quaternaryLabel = Level.quaternary.labelColor
 
   // MARK: Separators and fills
 

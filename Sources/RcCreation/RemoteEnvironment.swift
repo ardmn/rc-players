@@ -36,16 +36,15 @@ private struct TintKey: RemoteEnvironmentKey {
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
-  static let defaultValue = RemoteColor.label
+  static let defaultValue = RemoteColor(storage: .labelLevel(RemoteColor.LabelLevel()))
 }
 
 extension RemoteEnvironmentValues {
   /// The colour text and icons take unless they set their own, as SwiftUI's `foregroundStyle`.
   ///
-  /// A hierarchical style set here is the foreground it replaces, dimmed: `.secondary` within
-  /// red is red at 60%, and within `.secondary`, the foreground at 36%. However it is set (the
-  /// `foregroundStyle` modifier, `environment(\.foregroundStyle, _)`, an environment reader), the
-  /// value read back is always a concrete colour.
+  /// A hierarchical style set here is resolved against the foreground it replaces: `.secondary`
+  /// within red is red at 60%, and where no colour is set, the secondary label colour. However it
+  /// is set, the value read back no longer depends on what is around it.
   public var foregroundStyle: RemoteColor {
     get { self[ForegroundStyleKey.self] }
     set {
