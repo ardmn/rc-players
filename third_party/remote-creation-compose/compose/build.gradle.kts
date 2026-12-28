@@ -46,7 +46,7 @@ kotlin {
                 withApple()
                 withLinux()
             }
-            // The JVM and Android learn of a collected image from a `java.lang.ref` queue.
+            // The JVM and Android share `java.util.WeakHashMap`, which forgets collected images.
             group("jvmAndAndroid") {
                 withJvm()
                 withCompilations {
