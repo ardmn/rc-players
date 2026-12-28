@@ -279,9 +279,9 @@ public struct RemoteColor: Hashable, Sendable {
   /// the label colours where no colour is set; any other colour is itself.
   func resolved(against foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
     let authored: AuthoredLevel
-    var laterOpacities: [Double] = []
+    let laterOpacities: [Double]
     switch storage {
-    case .hierarchical(let level): authored = level
+    case .hierarchical(let level): (authored, laterOpacities) = (level, [])
     case .hierarchicalInSteps(let level, let opacities):
       (authored, laterOpacities) = (level, opacities)
     case .fixed, .adaptive, .variable, .variableWithOpacity, .labelLevel: return self

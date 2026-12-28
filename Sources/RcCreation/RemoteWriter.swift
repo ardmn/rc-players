@@ -21,14 +21,9 @@ package final class RemoteWriter {
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
   private var stringIDs: [RemoteString.Node: Int32] = [:]
   private var intIDs: [Int32: Int32] = [:]
-  private var colorIDs: [RemoteColor.Storage: Int32] = [:]
-  private var labelColorIDs: [LabelColorKey: Int32] = [:]
+  var colorIDs: [RemoteColor.Storage: Int32] = [:]
+  var labelColorIDs: [LabelColorKey: Int32] = [:]
 
-  /// A label colour as it is written: how far below the label, and how faded.
-  private struct LabelColorKey: Hashable {
-    let rank: Int
-    let opacity: Double
-  }
   /// Each scroll position's ids, and the positions a scroll view has been written with.
   private var scrollPositions: [RemoteScrollPosition: ScrollIDs] = [:]
   private var scrolledPositions: Set<RemoteScrollPosition> = []
@@ -444,46 +439,6 @@ package final class RemoteWriter {
   enum ResolvedColor {
     case literal(Int32)
     case id(Int32)
-  }
-
-  private func labelColorID(
-    _ level: RemoteColor.LabelLevel, in drawing: RemoteCanvas.Drawing
-  ) -> Int32 {
-    let paint = { RemoteColor.paint(level, in: drawing) }
-    // A canvas above full opacity and a gauge have paints of their own.
-    guard drawing == .component || drawing == .canvas && level.opacity <= 1 else {
-      return adaptiveColorID(light: paint().light, dark: paint().dark)
-    }
-    let key = LabelColorKey(rank: level.rank, opacity: level.opacity)
-    if let writtenID = labelColorIDs[key] { return writtenID }
-    let grey = paint()
-    // A whole level may be written already, as the system colour of the same value.
-    let colorID =
-      level.opacity == 1
-      ? adaptiveColorID(light: grey.light, dark: grey.dark)
-      : declareColorTheme(light: grey.light, dark: grey.dark)
-    labelColorIDs[key] = colorID
-    return colorID
-  }
-
-  private func adaptiveColorID(light: RemoteColorValue, dark: RemoteColorValue) -> Int32 {
-    let storage = RemoteColor.Storage.adaptive(light: light, dark: dark)
-    if let writtenID = colorIDs[storage] { return writtenID }
-    let colorID = declareColorTheme(light: light, dark: dark)
-    colorIDs[storage] = colorID
-    return colorID
-  }
-
-  private func declareColorTheme(light: RemoteColorValue, dark: RemoteColorValue) -> Int32 {
-    let colorID = newDataID()
-    // No colour group and no index into one: the player takes the fallback for its
-    // appearance, as `GenerateBaselineFixture` writes a themed colour.
-    declare(
-      .colorTheme(
-        ColorTheme(
-          id: colorID, groupId: 0, lightModeIndex: 0, darkModeIndex: 0,
-          lightModeFallback: light.argb, darkModeFallback: dark.argb)))
-    return colorID
   }
 
   /// `value` as a literal ARGB word, or the id of the colour the player resolves.
