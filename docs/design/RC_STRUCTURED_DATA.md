@@ -110,6 +110,12 @@ source or change one's initial value. A value the host gave wins over an initial
 document wrote to an initial value lasts until a version changes that value.
 `card.update` also takes an `RcDataNode`, so a host whose data is not bytes can supply its own.
 
+### What a document reads
+
+`document.rcDataUse()` lists what a document may do with the data, whatever it is given: the parts it
+reads and as what types, the lists it repeats, what it writes, and the actions it calls and with what. A
+row is any row, so a part is `agenda.talks[].title`. A build checks a document against a schema with it.
+
 ## Data that changes over a stream
 
 `RcDataFeeds` is the creator's half, for `rcDocumentHost`:
@@ -130,6 +136,9 @@ or an element, `Move` or `Remove` an element. A player that reads the extension 
 and then each change alone. Any other gets the document flattened, by `RcDataFlattener`: the rows
 written out, and each value a constant. A text over 16,384 characters, the most a player puts together,
 is cut there.
+
+A source that only gives whole results finds the changes with `rcJsonChanges`, in `:rc-reactive-data`
+([RC_REACTIVE_DATA.md](RC_REACTIVE_DATA.md)).
 
 **The same update can come another way**, such as a push message: `change` returns it,
 `RcDataUpdate.encode()` is its bytes, and the app hands it to `RcDataSources.apply`. An update says
@@ -276,8 +285,6 @@ it would break a published API for no new ability: the OEM format needed one sma
 
 - The Swift, TypeScript and Rust players, which have no hooks for a vendor's operations yet. The
   generator makes the codecs.
-- Working out the changes from two whole values. A source that only gives whole results needs that
-  before it can feed `RcDataFeeds`.
 - Native Linux targets for the creator's half.
 - Adding, removing and moving list elements from the document. A host action does it today.
 - Filtering and sorting a list. The host sends the list it wants shown.

@@ -56,6 +56,19 @@ started again since is answered and not counted twice.
 A database that isn't in the same process can go away: `live` is how players hear of it, which
 `ReactiveTest` tries with a simulated one.
 
+### Whole values instead of rows
+
+A host that is only given whole values, such as a client's cache or a REST answer, finds what changed
+with `rcJsonChanges`:
+
+```kotlin
+val keys = mapOf(rcDataPath(".talks") to RcDataStep.Field("id"))
+feed = feed.changed(rcJsonChanges(before, after, keys))
+```
+
+Each field that differs changes alone. So does each row of a list that has its key in `keys`: one
+scalar of it, or the whole row for anything else. A list without one is put whole.
+
 ## Optimistic updates
 
 `optimisticUpdate` is an action for a click or any other handler. It changes the data, calls the
