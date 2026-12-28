@@ -209,7 +209,7 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(!runtime.isAnimating(at: pauseSeconds))
   }
 
-  /// 1000 sub-steps a frame would leave it farther away each time.
+  /// A frame's only sub-step is too long for this damping: it would leave it farther away each time.
   @Test func aSpringWithNextToNoStiffnessDoesNotRunAway() throws {
     let (frames, frameSeconds): (Int, Float) = (20_000, 0.016)
     let runtime = try SpringDescription(stiffness: 1e-10, damping: 125.5)
@@ -218,25 +218,106 @@ extension NativeSwiftAnimationResolutionTests {
     let positions = (1...frames).map { runtime.evaluate(target: 1, at: Float($0) * frameSeconds) }
 
     #expect(positions.allSatisfy { (0...1).contains($0) })
+    #expect(try #require(positions.last) > 0)
   }
 
-  /// A frame moves it by less than the distance between two `Float`s near 4096.
-  @Test func aSlowSpringFarFromZeroMovesInShortFrames() throws {
-    let (frames, frameSeconds): (Int, Float) = (600, 0.016)
+  /// A frame moves it by less than the distance between two `Float`s near 4096. A frame of 8 ms alone
+  /// has sub-steps short enough for this damping, one of 16 ms has not.
+  @Test(
+    arguments: [[0.016], [0.024], [0.016, 0.008], [0.008, 0.016], [1 / 60, 1 / 120]] as [[Float]])
+  func aSlowSpringFarFromZeroMovesAlikeWhateverItsFrames(frameSeconds: [Float]) throws {
+    let playedSeconds: Float = 9.6
     let (stiffness, damping, start, target): (Float, Float, Float, Float) = (1, 200, 4096, 4097)
     let runtime = try SpringDescription(stiffness: stiffness, damping: damping)
       .runtime(startingAt: start, target: target)
 
-    let positions = (1...frames).map {
-      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+    var (seconds, frame, position): (Float, Int, Float) = (0, 0, start)
+    while seconds < playedSeconds {
+      seconds += frameSeconds[frame % frameSeconds.count]
+      frame += 1
+      position = runtime.evaluate(target: target, at: seconds)
     }
 
     let frequency = Double(stiffness).squareRoot()
     let travelled = Self.exactPosition(
-      at: Double(Float(frames) * frameSeconds), frequency: frequency,
+      at: Double(seconds), frequency: frequency,
       dampingRatio: Double(damping) / (2 * frequency))
-    let last = try #require(positions.last)
-    #expect(abs(Double(last - start) - travelled) < Self.exactSolutionTolerance, "\(last)")
+    #expect(
+      abs(Double(position - start) - travelled) < Self.exactSolutionTolerance, "\(position)")
+  }
+
+  /// A spring that starts beyond a boundary, which stands before its start and not before its target.
+  struct ReturningSpring: Sendable, CustomTestStringConvertible {
+    let boundaryMode: NativeSwiftSpringBoundaryMode
+    let start: Float
+    let target: Float
+    /// The boundary it goes on from, and where it comes to rest.
+    let boundary: Double
+    let rest: Float
+
+    var testDescription: String { "\(boundaryMode): \(start) to \(target)" }
+  }
+
+  /// The first frame puts it on its boundary; from there its slow part is `exp(-k / c * t)`.
+  @Test(arguments: [
+    ReturningSpring(boundaryMode: .upper, start: 1.2, target: 0.75, boundary: 1, rest: 0.75),
+    ReturningSpring(boundaryMode: .lower, start: -0.2, target: 0.25, boundary: 0, rest: 0.25),
+    ReturningSpring(boundaryMode: .lowerAndUpper, start: 1.2, target: -0.2, boundary: 1, rest: 0),
+    ReturningSpring(boundaryMode: .lowerAndUpper, start: -0.2, target: 1.2, boundary: 0, rest: 1),
+    ReturningSpring(boundaryMode: .lowerAndUpper, start: 1.2, target: 1, boundary: 1, rest: 1),
+  ])
+  func aSlowSpringReturnsFromBeyondItsBoundary(spring: ReturningSpring) throws {
+    let (frameSeconds, shownFrames, allFrames): (Float, Int, Int) = (0.016, 600, 6000)
+    let (stiffness, damping): (Float, Float) = (100, 1000)
+    let runtime = try SpringDescription(
+      stiffness: stiffness, damping: damping, boundaryMode: spring.boundaryMode
+    ).runtime(startingAt: spring.start, target: spring.target)
+
+    let positions = (1...allFrames).map {
+      runtime.evaluate(target: spring.target, at: Float($0) * frameSeconds)
+    }
+
+    let seconds = Double(frameSeconds) * Double(shownFrames - 1)
+    let left = exp(-Double(stiffness / damping) * seconds)
+    let expected = Double(spring.target) + (spring.boundary - Double(spring.target)) * left
+    #expect(abs(Double(positions[shownFrames - 1]) - expected) < Self.exactSolutionTolerance)
+    #expect(positions.last == spring.rest)
+    #expect(!runtime.isAnimating(at: Float(allFrames) * frameSeconds))
+  }
+
+  /// A pause too long for its sub-steps, spent on its target or on the boundary before it, leaves
+  /// nothing behind: the next target moves it as it moves a spring that never paused.
+  @Test(arguments: [1, 1.5] as [Float])
+  func aSpringSwingsAgainAfterALongPause(pausedTarget: Float) throws {
+    // Powers of two, so that both springs get frames of exactly one length.
+    let (pauseSeconds, frameSeconds, frames): (Float, Float, Int) = (64, 1 / 64, 40)
+    let description = SpringDescription(stiffness: 1400, damping: 15, boundaryMode: .upper)
+    let paused = try description.runtime(startingAt: 0, target: pausedTarget)
+    let atRest = paused.evaluate(target: pausedTarget, at: pauseSeconds)
+    let fresh = try description.runtime(startingAt: 1, target: 0.5)
+
+    _ = paused.evaluate(target: 0.5, at: pauseSeconds)
+    let positions = (1...frames).map {
+      paused.evaluate(target: 0.5, at: pauseSeconds + Float($0) * frameSeconds)
+    }
+
+    let expected = (1...frames).map { fresh.evaluate(target: 0.5, at: Float($0) * frameSeconds) }
+    #expect(atRest == 1)
+    #expect(positions == expected)
+    #expect(try #require(positions.min()) < 0.5)
+  }
+
+  /// A long frame, then a copy: a short frame moves both alike.
+  @Test func aCopyOfASlowSpringGoesOnAsTheSpringDoes() throws {
+    let (longFrame, shortFrame): (Float, Float) = (0.016, 0.008)
+    let runtime = try SpringDescription(stiffness: 1, damping: 200)
+      .runtime(startingAt: 0, target: 1)
+    _ = runtime.evaluate(target: 1, at: longFrame)
+    let copy = runtime.detachedCopy()
+
+    let position = copy.evaluate(target: 1, at: longFrame + shortFrame)
+
+    #expect(position == runtime.evaluate(target: 1, at: longFrame + shortFrame))
   }
 
   /// Its boundary keeps it from its target for ever.

@@ -161,6 +161,8 @@ final class NativeSwiftFloatAnimationRuntime {
   private var springPosition: Double = 0
   private var springVelocity: Float = 0
   private var springLastTime: Float = 0
+  /// Whether the spring goes on by `creepSpring` until it stops, however long its frames are.
+  private var springIsCreeping = false
   /// Whether the last frame moved the spring.
   private var springHasMoved = false
 
@@ -293,6 +295,7 @@ final class NativeSwiftFloatAnimationRuntime {
     springPosition = other.springPosition
     springVelocity = other.springVelocity
     springLastTime = other.springLastTime
+    springIsCreeping = other.springIsCreeping
     springHasMoved = other.springHasMoved
   }
 
@@ -419,6 +422,7 @@ final class NativeSwiftFloatAnimationRuntime {
     springTarget = position
     springPosition = position
     springVelocity = 0
+    springIsCreeping = false
   }
 
   /// Takes the spring to `time`; one that has come to a stop there stands on its target.
@@ -429,12 +433,17 @@ final class NativeSwiftFloatAnimationRuntime {
 
     if delta > 0 { integrateSpring(over: delta, stiffness: stiffness) }
     // It keeps what is left of the velocity: a new target takes it along.
-    if springIsStopped(stiffness: stiffness) { springPosition = springTarget }
+    if springIsStopped(stiffness: stiffness) {
+      springPosition = springTarget
+      springIsCreeping = false
+    }
   }
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
   /// Each sub-step is rounded to `Float`: the frame in which a spring bounces depends on it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
+    if springIsCreeping { return creepSpring(over: delta, stiffness: stiffness) }
+
     let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), 1_000))
     let step = SpringStep(
       interval: delta / Double(count), stiffness: stiffness, damping: springDamping)
@@ -464,13 +473,17 @@ final class NativeSwiftFloatAnimationRuntime {
   /// For a huge damping, or a pause in which the spring has long come to rest. What is left of the
   /// motion then is its slow part, `exp(-k / c * t)`.
   private func creepSpring(over delta: Double, stiffness: Double) {
+    springIsCreeping = true
     let displacement = springPosition - springTarget
-    let position = springTarget + displacement * exp(-stiffness / springDamping * delta)
-    let allowed = springBoundaryMode.nearestAllowed(to: position)
-    // A boundary in its way ends the motion.
-    if allowed != position { return settleSpring(at: allowed) }
-    springPosition = position
+    springPosition = springBoundaryMode.nearestAllowed(
+      to: springTarget + displacement * exp(-stiffness / springDamping * delta))
     springVelocity = 0
+    // A boundary before its target ends the motion.
+    if springPosition != springTarget,
+      springPosition == springBoundaryMode.nearestAllowed(to: springTarget)
+    {
+      settleSpring(at: springPosition)
+    }
   }
 
   /// One sub-step, with the acceleration at the middle of its interval. It is linear, so
