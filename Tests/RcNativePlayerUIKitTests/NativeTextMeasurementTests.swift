@@ -19,16 +19,31 @@
     private static let bitsPerComponent = 8
     private static let alphaOffsetInPixel = 3
 
+    private static let opaqueBlack: UInt32 = 0xff00_0000
+    private static let halfTransparentBlack: UInt32 = 0x8000_0000
+    private static let opaqueRed: UInt32 = 0xffff_0000
+
+    private func makeCommand(
+      colorARGB: UInt32 = opaqueBlack, overflow: Int = NativeSwiftTextOverflow.ellipsis,
+      maximumLines: Int = 2, alignment: NativeSwiftTextAlignment = .center,
+      sizeIsDensityTyped: Bool = false
+    ) -> NativeDrawCommand {
+      NativeDrawCommand(
+        text: NativeSwiftTextSnapshot(
+          value: Self.words, colorARGB: colorARGB, size: 16, style: 0, weight: 400,
+          familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
+          sizeIsDensityTyped: sizeIsDensityTyped))
+    }
+
     private func makeLabel(
       overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
       alignment: NativeSwiftTextAlignment = .center, sizeIsDensityTyped: Bool = false
     ) -> NativeTextLabel {
-      let snapshot = NativeSwiftTextSnapshot(
-        value: Self.words, colorARGB: 0xff00_0000, size: 16, style: 0, weight: 400,
-        familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
-        sizeIsDensityTyped: sizeIsDensityTyped)
-      return NativeTextLabel(
-        componentID: 1, commandIndex: 0, command: NativeDrawCommand(text: snapshot),
+      NativeTextLabel(
+        componentID: 1, commandIndex: 0,
+        command: makeCommand(
+          overflow: overflow, maximumLines: maximumLines, alignment: alignment,
+          sizeIsDensityTyped: sizeIsDensityTyped),
         fontNames: [:])
     }
 
@@ -151,24 +166,15 @@
         Comment(rawValue: "tnum measured \(tabular) and pnum \(proportional)"))
     }
 
-    /// Opaque black turns half transparent, which needs no layout, or red, which sets the text again.
-    @Test(arguments: [(alpha: UInt32(0x80), red: UInt32(0)), (alpha: 0xFF, red: 0xFF)])
-    func onlyAChangeBesideTheAlphaLaysTheTextOutAgain(change: (alpha: UInt32, red: UInt32)) {
-      func command(alpha: UInt32, red: UInt32) -> NativeDrawCommand {
-        NativeDrawCommand(
-          text: NativeSwiftTextSnapshot(
-            value: Self.words, colorARGB: alpha << 24 | red << 16, size: 16, style: 0, weight: 400,
-            familyID: -1, alignment: .left, overflow: NativeSwiftTextOverflow.clip,
-            maximumLines: 1))
-      }
-      let label = NativeTextLabel(
-        componentID: 1, commandIndex: 0, command: command(alpha: 0xFF, red: 0), fontNames: [:])
+    @Test(arguments: [halfTransparentBlack, opaqueRed])
+    func onlyAChangeBesideTheAlphaLaysTheTextOutAgain(nextColorARGB: UInt32) {
+      let label = makeLabel()
       label.apply(documentScale: 1, layoutDensityScale: 1)
       label.layoutIfNeeded()
 
-      label.update(command: command(alpha: change.alpha, red: change.red), fontNames: [:])
+      label.update(command: makeCommand(colorARGB: nextColorARGB), fontNames: [:])
 
-      #expect(label.layer.needsLayout() == (change.red > 0))
+      #expect(label.layer.needsLayout() == (nextColorARGB == Self.opaqueRed))
     }
 
     @Test func measuringDoesNotConfigureTheLabel() {
