@@ -163,28 +163,26 @@ public class RcDataFeeds(
 
   private fun report(message: RcDataMessage) {
     try {
-      handOn(message)
+      event(message)?.let(onEvent)
     } catch (_: RcDataException) {
       // Another change took away the part it was about.
     }
   }
 
-  /** Hands [message] to the app, unless it is about data that is not there. */
-  private fun handOn(message: RcDataMessage) {
+  /** What a player did that says [message]; null when it is about data that is not there. */
+  public fun event(message: RcDataMessage): RcDataEvent? =
     when (message) {
-      is RcDataMessage.Held -> Unit
-      is RcDataMessage.Action -> {
-        val data = feeds.value[message.source]?.value ?: return
-        val part = data.get(message.path)
-        onEvent(RcDataEvent.Action(message.name, message.source, message.path, part))
-      }
-      is RcDataMessage.Write -> {
-        val data = feeds.value[message.source]?.value ?: return
-        val next = data.set(message.path, message.value) ?: return
-        onEvent(RcDataEvent.Write(message.source, message.path, message.value, next))
-      }
+      is RcDataMessage.Held -> null
+      is RcDataMessage.Action ->
+        feeds.value[message.source]?.value?.let { data ->
+          val part = data.get(message.path)
+          RcDataEvent.Action(message.name, message.source, message.path, part)
+        }
+      is RcDataMessage.Write ->
+        feeds.value[message.source]?.value?.set(message.path, message.value)?.let { next ->
+          RcDataEvent.Write(message.source, message.path, message.value, next)
+        }
     }
-  }
 }
 
 private val Formats = listOf(RcJson, RcProtobuf, RcXml)

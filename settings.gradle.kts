@@ -270,6 +270,25 @@ include(":rc-structured-data-sample")
 
 project(":rc-structured-data-sample").projectDir = file("rc-structured-data/sample")
 
+// A database's live queries in a document, over structured data: rows as keyed changes, mutations
+// that are pending, answered or refused, and whether it is all connected. It has no operations of its
+// own. None of it is published. See docs/design/RC_REACTIVE_DATA.md.
+include(":rc-reactive-data")
+
+project(":rc-reactive-data").projectDir = file("rc-reactive-data/core")
+
+include(":rc-reactive-data-creation")
+
+project(":rc-reactive-data-creation").projectDir = file("rc-reactive-data/creation")
+
+include(":rc-reactive-data-compose")
+
+project(":rc-reactive-data-compose").projectDir = file("rc-reactive-data/compose")
+
+include(":rc-reactive-data-sample")
+
+project(":rc-reactive-data-sample").projectDir = file("rc-reactive-data/sample")
+
 include(":rc-widget-core")
 
 project(":rc-widget-core").projectDir = file("rc-widget/core")

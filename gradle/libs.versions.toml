@@ -228,6 +228,11 @@ composeai-contracts = "3.52.0"
 # every module to the version it is actually published at for that release.
 composeai-preview-daemon = "3.30.8"
 
+# Room, and the bundled SQLite of the same train: only rc-reactive-data's sample uses them.
+ksp = "2.3.16"
+room3 = "3.0.3"
+sqlite = "2.7.1"
+
 [libraries]
 grpc-api = { module = "io.grpc:grpc-api", version.ref = "grpc" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
@@ -358,7 +363,12 @@ test-parameter-injector = { module = "com.google.testparameterinjector:test-para
 # files the test can't differentiate "stale" from "fresh".
 asm = { module = "org.ow2.asm:asm", version = "9.11.1" }
 
+room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
+room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+
 [plugins]
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "androidx-benchmark" }

@@ -1,6 +1,7 @@
 plugins {
   id("composeai.base-conventions")
   id("composeai.jvm-conventions")
+  id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   alias(libs.plugins.compose.multiplatform)
   id("org.jetbrains.kotlin.plugin.compose")
@@ -29,5 +30,6 @@ kotlin {
       api(project(":rc-player-compose"))
       @Suppress("DEPRECATION") api(compose.runtime)
     }
+    commonTest.dependencies { implementation(kotlin("test")) }
   }
 }

@@ -253,6 +253,14 @@ private constructor(
     )
 }
 
+/** What a player tells the creator of this. */
+@ExperimentalRcStructuredData
+public fun RcDataEvent.toMessage(): RcDataMessage =
+  when (this) {
+    is RcDataEvent.Write -> RcDataMessage.Write(source, path, value)
+    is RcDataEvent.Action -> RcDataMessage.Action(name, source, path)
+  }
+
 /** What a stream's player tells the creator of the data it shows. */
 @ExperimentalRcStructuredData
 public sealed interface RcDataMessage {
