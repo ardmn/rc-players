@@ -88,11 +88,7 @@ struct HIGButton: RemoteView {
     let button = self
     return RemoteEnvironmentReader { environment in
       let size = environment.controlSize
-      let colors = button.colors(
-        theme: environment.appleTheme,
-        accent: button.configuration.role == .destructive
-          ? environment.appleTheme.destructive : environment.tint,
-        explicitTint: environment.explicitTint)
+      let colors = button.colors(in: environment)
       // A borderless button draws no shape, so its label sits flush, as SwiftUI's does.
       let inset = button.kind != .borderless
       button.configuration.label
@@ -106,16 +102,20 @@ struct HIGButton: RemoteView {
   }
 
   private func colors(
-    theme: RemoteAppleTheme, accent: RemoteColor, explicitTint: RemoteColor?
+    in environment: RemoteEnvironmentValues
   ) -> (foreground: RemoteColor, background: RemoteColor) {
+    let theme = environment.appleTheme
     if !configuration.isEnabled {
       return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.secondaryFill)
     }
+    let isDestructive = configuration.role == .destructive
+    let accent = isDestructive ? theme.destructive : environment.tint
     switch kind {
     case .borderless: return (accent, .clear)
     case .bordered:
-      guard let tint = explicitTint else { return (accent, theme.secondaryFill) }
+      guard environment.hasTint else { return (accent, theme.secondaryFill) }
 
+      let tint = isDestructive ? environment.tint : accent
       // A level is stronger here than in SwiftUI, so it takes less.
       let opacity = tint.isHierarchical ? (light: 0.15, dark: 0.15) : theme.tintedFillOpacity
       return (tint, tint.opacity(light: opacity.light, dark: opacity.dark))
