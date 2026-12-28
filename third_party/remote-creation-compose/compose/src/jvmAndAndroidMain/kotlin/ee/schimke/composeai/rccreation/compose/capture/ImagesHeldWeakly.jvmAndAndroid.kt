@@ -11,5 +11,5 @@ internal actual fun isComparedByReference(image: Any): Boolean =
         false
     }
 
-internal actual fun <V> imagesHeldWeakly(firstCapacity: Int): MutableMap<Any, V> =
+internal actual fun <V> imagesHeldWeakly(firstCapacity: Int): MutableMap<Any, V>? =
     WeakHashMap(firstCapacity)
