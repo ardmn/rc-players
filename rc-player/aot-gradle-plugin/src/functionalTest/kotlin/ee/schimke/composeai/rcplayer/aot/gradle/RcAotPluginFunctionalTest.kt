@@ -404,16 +404,12 @@ private fun copyDocument(name: String, to: File) {
   corpus.resolve(name).copyTo(to.resolve(name))
 }
 
-private val gradleUserHome = File(System.getProperty("rcAot.gradleUserHome"))
-
 /**
- * A build in [dir], in the Gradle home of the build that runs this test. TestKit's own home starts
- * empty: every CI run would download Kotlin, Compose and AGP again, and without the init script
- * that CI installs to reach them through its Maven mirror, so Maven Central refuses some (429).
+ * A build in [dir]. On CI it shares the Gradle home of the build that runs this test, with its
+ * Maven mirrors and downloads: renovate-config's `gradle-central-mirror` action sets that up.
  */
 private fun gradle(dir: File, vararg arguments: String): GradleRunner =
   GradleRunner.create()
-    .withTestKitDir(gradleUserHome)
     .withProjectDir(dir)
     .withArguments(*arguments, "--stacktrace")
     .forwardOutput()
