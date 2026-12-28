@@ -83,7 +83,8 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
 /// .frame(maxWidth: .infinity, height: 8)
 /// ```
 public struct RemoteColor: Hashable, Sendable {
-  enum Storage: Hashable, Sendable {
+  /// Behind a reference, so that an environment with colours copies cheaply.
+  indirect enum Storage: Hashable, Sendable {
     case fixed(RemoteColorValue)
     case adaptive(light: RemoteColorValue, dark: RemoteColorValue)
     case variable(RemoteVariable<RemoteColorValue>)

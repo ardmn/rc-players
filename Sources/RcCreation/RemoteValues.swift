@@ -69,25 +69,26 @@ public struct RemoteVariable<Value: RemoteVariableValue>: Hashable, Sendable {
 public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
-  indirect enum Node: Hashable, Sendable {
+  /// A constant is held in place, as most lengths are one; every other node is behind a reference.
+  enum Node: Hashable, Sendable {
     case constant(BitExactFloat)
-    case variable(name: String, defaultValue: Float)
+    indirect case variable(name: String, defaultValue: Float)
     /// A value the player supplies, by its system id (`RemoteContextIds`).
-    case system(Int32)
+    indirect case system(Int32)
     /// A float the writer has already declared, by id.
-    case declared(Int32)
+    indirect case declared(Int32)
     /// One axis of the size of the canvas being drawn, in points.
-    case canvasSize(RemoteCanvasAxis)
+    indirect case canvasSize(RemoteCanvasAxis)
     /// The same, in pixels: what the writer scales a size to.
-    case canvasPixels(RemoteCanvasAxis)
+    indirect case canvasPixels(RemoteCanvasAxis)
     /// A scroll view's offset or how far it can scroll, in points.
-    case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
+    indirect case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
     /// An integer read through its float view: the players keep each integer as a float as well.
-    case integerView(RemoteInt.Node)
+    indirect case integerView(RemoteInt.Node)
     /// The value an installed ``RemoteState``'s storage holds.
-    case state(RemoteStateSlot)
-    case unary(Operator, Node)
-    case binary(Operator, Node, Node)
+    indirect case state(RemoteStateSlot)
+    indirect case unary(Operator, Node)
+    indirect case binary(Operator, Node, Node)
   }
 
   /// The `FloatExpression` operators this API writes.
