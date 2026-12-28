@@ -37,11 +37,11 @@
       let stack = StackPair(direction: direction)
 
       let ours = try remotePicture {
-        framed(stack.remote { remoteChildren }.background(Paint.blue.remote), direction)
+        direction.framed(stack.remote { remoteChildren }.background(Paint.blue.remote))
       }
 
       let expected = try swiftUIPicture {
-        framed(stack.swiftUI { swiftUIChildren }.background(Paint.blue.swiftUI), direction)
+        direction.framed(stack.swiftUI { swiftUIChildren }.background(Paint.blue.swiftUI))
       }
       #expect(placeDifferences(ours, expected, of: [.red, .green]) == [])
       withKnownIssue {
@@ -78,6 +78,35 @@
         }
       }
       #expect(placeDifferences(ours, expected) == [])
+    }
+
+    /// The gap alone is longer than what the frame leaves the second child.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aStackLongerThanItsAlignedFrameStartsAtTheAlignment(direction: StackDirection) throws {
+      let gap = FramedStackSize.redWidth / 2
+      let ours = try remotePicture {
+        switch direction {
+        case .horizontal:
+          RemoteHStack(spacing: gap) { remoteChildren }
+            .frame(width: RemoteFloat(FramedStackSize.redWidth), alignment: .leading)
+        case .vertical:
+          RemoteVStack(spacing: gap) { remoteChildren }
+            .frame(height: RemoteFloat(FramedStackSize.redHeight), alignment: .top)
+        }
+      }
+
+      let expected = try swiftUIPicture {
+        switch direction {
+        case .horizontal:
+          HStack(spacing: gap) { swiftUIChildren }
+            .frame(width: FramedStackSize.redWidth, alignment: .leading)
+        case .vertical:
+          VStack(spacing: gap) { swiftUIChildren }
+            .frame(height: FramedStackSize.redHeight, alignment: .top)
+        }
+      }
+      #expect(placeDifferences(ours, expected, of: [.red]) == [])
     }
 
     @available(macOS 13, *)
@@ -119,18 +148,18 @@
       let padding = RemoteFloat(FramedStackSize.padding)
       let background = Paint.blue.remote
       switch order {
-      case .paddingThenFrame: framed(stack.padding(padding), direction).background(background)
-      case .frameThenPadding: framed(stack, direction).padding(padding)
-      case .clipThenFrame: framed(stack.clipShape(shape), direction).background(background)
-      case .frameThenClip: framed(stack, direction).background(background).clipShape(shape)
-      case .frameThenWiderFrame: outerFramed(framed(stack, direction), direction)
-      case .widerFrameThenFrame: framed(outerFramed(stack, direction), direction)
+      case .paddingThenFrame: direction.framed(stack.padding(padding)).background(background)
+      case .frameThenPadding: direction.framed(stack).padding(padding)
+      case .clipThenFrame: direction.framed(stack.clipShape(shape)).background(background)
+      case .frameThenClip: direction.framed(stack).background(background).clipShape(shape)
+      case .frameThenWiderFrame: outerFramed(direction.framed(stack), direction)
+      case .widerFrameThenFrame: direction.framed(outerFramed(stack, direction))
       case .frameThenFrameAcross:
         switch direction {
         case .horizontal:
-          framed(stack, direction).frame(height: RemoteFloat(FramedStackSize.frameHeight))
+          direction.framed(stack).frame(height: RemoteFloat(FramedStackSize.frameHeight))
         case .vertical:
-          framed(stack, direction).frame(width: RemoteFloat(FramedStackSize.frameWidth))
+          direction.framed(stack).frame(width: RemoteFloat(FramedStackSize.frameWidth))
         }
       }
     }
@@ -142,24 +171,18 @@
       let background = Paint.blue.swiftUI
       switch order {
       case .paddingThenFrame:
-        framed(stack.padding(FramedStackSize.padding), direction).background(background)
-      case .frameThenPadding: framed(stack, direction).padding(FramedStackSize.padding)
-      case .clipThenFrame: framed(stack.clipShape(shape), direction).background(background)
-      case .frameThenClip: framed(stack, direction).background(background).clipShape(shape)
-      case .frameThenWiderFrame: outerFramed(framed(stack, direction), direction)
-      case .widerFrameThenFrame: framed(outerFramed(stack, direction), direction)
+        direction.framed(stack.padding(FramedStackSize.padding)).background(background)
+      case .frameThenPadding: direction.framed(stack).padding(FramedStackSize.padding)
+      case .clipThenFrame: direction.framed(stack.clipShape(shape)).background(background)
+      case .frameThenClip: direction.framed(stack).background(background).clipShape(shape)
+      case .frameThenWiderFrame: outerFramed(direction.framed(stack), direction)
+      case .widerFrameThenFrame: direction.framed(outerFramed(stack, direction))
       case .frameThenFrameAcross:
         switch direction {
-        case .horizontal: framed(stack, direction).frame(height: FramedStackSize.frameHeight)
-        case .vertical: framed(stack, direction).frame(width: FramedStackSize.frameWidth)
+        case .horizontal: direction.framed(stack).frame(height: FramedStackSize.frameHeight)
+        case .vertical: direction.framed(stack).frame(width: FramedStackSize.frameWidth)
         }
       }
-    }
-
-    private func framed(_ view: some RemoteView, _ direction: StackDirection) -> some RemoteView {
-      direction.remoteFrame(
-        view, width: RemoteFloat(FramedStackSize.frameWidth),
-        height: RemoteFloat(FramedStackSize.frameHeight))
     }
 
     private func outerFramed(
@@ -168,11 +191,6 @@
       direction.remoteFrame(
         view, width: RemoteFloat(FramedStackSize.outerWidth),
         height: RemoteFloat(FramedStackSize.outerHeight))
-    }
-
-    private func framed(_ view: some View, _ direction: StackDirection) -> some View {
-      direction.swiftUIFrame(
-        view, width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight)
     }
 
     private func outerFramed(_ view: some View, _ direction: StackDirection) -> some View {

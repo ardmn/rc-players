@@ -49,7 +49,7 @@ public struct RemoteAlignment: Hashable, Sendable {
 
 /// How a horizontal stack places its children along its width when they leave space over.
 public enum RemoteHorizontalDistribution: Hashable, Sendable {
-  /// Packed at the leading edge (the default).
+  /// Packed at the leading edge.
   case leading
   case center
   case trailing
@@ -74,7 +74,7 @@ public enum RemoteHorizontalDistribution: Hashable, Sendable {
 
 /// How a vertical stack places its children along its height when they leave space over.
 public enum RemoteVerticalDistribution: Hashable, Sendable {
-  /// Packed at the top (the default).
+  /// Packed at the top.
   case top
   case center
   case bottom
@@ -133,7 +133,8 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    let distribution = self.distribution ?? (writer.exactFrameAxes.width ? .center : .leading)
+    let distribution =
+      self.distribution ?? (writer.fillsExactFrame(alongWidth: true) ? .center : .leading)
     // An explicit spacing is `spacedBy`, or with flexible children each later child's leading
     // padding, as players measure weights without `spacedBy`. An automatic row writes gap boxes.
     let members = flexibleMembers(content, alongWidth: true)
@@ -180,7 +181,8 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    let distribution = self.distribution ?? (writer.exactFrameAxes.height ? .center : .top)
+    let distribution =
+      self.distribution ?? (writer.fillsExactFrame(alongWidth: false) ? .center : .top)
     let layout = ColumnLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,

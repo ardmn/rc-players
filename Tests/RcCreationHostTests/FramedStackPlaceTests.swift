@@ -21,7 +21,7 @@
 
     private struct ExactFrame: RemoteViewModifier {
       let direction: StackDirection
-      func body(content: Content) -> some RemoteView { framed(content, direction) }
+      func body(content: Content) -> some RemoteView { direction.framed(content) }
     }
 
     private struct LabelOnly: RemoteButtonStyle {
@@ -57,17 +57,17 @@
       let isFramed = true
       let stack = StackPair(direction: direction).remote { remoteChildren }
       switch place {
-      case .customView: framed(RemoteStack(direction: direction), direction)
-      case .erased: framed(AnyRemoteView(stack), direction)
+      case .customView: direction.framed(RemoteStack(direction: direction))
+      case .erased: direction.framed(AnyRemoteView(stack))
       case .authorsModifier: stack.modifier(ExactFrame(direction: direction))
-      case .swiftCondition: if isFramed { framed(stack, direction) } else { stack }
-      case .playTimeCondition: RemoteIf(isShown) { framed(stack, direction) }
-      case .shownWhilePlaying: framed(stack, direction).visible(if: isShown)
+      case .swiftCondition: if isFramed { direction.framed(stack) } else { stack }
+      case .playTimeCondition: RemoteIf(isShown) { direction.framed(stack) }
+      case .shownWhilePlaying: direction.framed(stack).visible(if: isShown)
       case .buttonLabel:
-        RemoteButton(action: .host(id: 1)) { framed(stack, direction) }.buttonStyle(LabelOnly())
+        RemoteButton(action: .host(id: 1)) { direction.framed(stack) }.buttonStyle(LabelOnly())
       case .besideAView:
         StackPair(direction: direction).remote {
-          framed(stack, direction)
+          direction.framed(stack)
           Paint.blue.remoteChild
         }
       }
@@ -132,6 +132,19 @@
       #expect(red.minX == Self.rowInset)
     }
 
+    /// The row is as wide as the section, so its own width gives the children no room to move.
+    @Test func aRowOfItsOwnWidthStartsAtTheSectionsInset() throws {
+      let row = RemoteHStack(spacing: FramedStackSize.spacing) { remoteChildren }
+        .frame(
+          width: RemoteFloat(
+            FramedStackSize.redWidth + FramedStackSize.spacing + FramedStackSize.greenWidth))
+
+      let picture = try remotePicture { RemoteSection { row } }
+
+      let red = try #require(picture.bounds(of: .red))
+      #expect(red.minX == Self.rowInset)
+    }
+
     @Test func aRowOfTheListsWidthStartsAtTheSectionsInset() throws {
       let row = RemoteHStack { remoteChildren }.listRowWidth()
 
@@ -140,14 +153,6 @@
       let red = try #require(picture.bounds(of: .red))
       #expect(red.minX == Self.rowInset)
     }
-  }
-
-  private func framed(
-    _ view: some RemoteView, _ direction: StackDirection
-  ) -> some RemoteView {
-    direction.remoteFrame(
-      view, width: RemoteFloat(FramedStackSize.frameWidth),
-      height: RemoteFloat(FramedStackSize.frameHeight))
   }
 
   /// SwiftUI's picture of `view` in a window that stays off screen: `ImageRenderer` draws no

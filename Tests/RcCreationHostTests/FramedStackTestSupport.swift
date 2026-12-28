@@ -47,11 +47,33 @@
       case .vertical: view.frame(height: height, alignment: alignment)
       }
     }
+
+    /// `view` in the usual frame, which leaves the children free room.
+    func framed(_ view: some RemoteView) -> some RemoteView {
+      remoteFrame(
+        view, width: RemoteFloat(FramedStackSize.frameWidth),
+        height: RemoteFloat(FramedStackSize.frameHeight))
+    }
+
+    @MainActor func framed(_ view: some View, alignment: Alignment = .center) -> some View {
+      swiftUIFrame(
+        view, width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight,
+        alignment: alignment)
+    }
   }
 
   /// The frame a stack is given.
   enum StackFrame: CaseIterable {
     case none, width, height, widthAndHeight, filledWidth, filledWidthAndHeight
+
+    /// Whether the frame sets the stack's length across the direction of its children.
+    func isSet(across direction: StackDirection) -> Bool {
+      switch (self, direction) {
+      case (.none, _), (.width, .horizontal), (.filledWidth, .horizontal), (.height, .vertical):
+        false
+      default: true
+      }
+    }
 
     /// Whether the frame gives the stack an exact length in the direction of its children.
     func isExact(along direction: StackDirection) -> Bool {
@@ -78,7 +100,7 @@
 
     /// `horizontal` is where the frame puts a stack narrower than itself.
     @ViewBuilder func swiftUI(
-      _ stack: some View, horizontal: HorizontalAlignment = .center
+      _ stack: some View, horizontal: HorizontalAlignment
     ) -> some View {
       let width = FramedStackSize.frameWidth
       let height = FramedStackSize.frameHeight
@@ -146,18 +168,21 @@
   struct StackPair {
     var direction: StackDirection
     var alignment = CrossAlignment.center
-    var spacing = FramedStackSize.spacing
 
     @RemoteViewBuilder func remote(
       @RemoteViewBuilder _ children: () -> some RemoteView
     ) -> some RemoteView {
       switch (direction, alignment) {
-      case (.horizontal, .start): RemoteHStack(alignment: .top, spacing: spacing) { children() }
-      case (.horizontal, .center): RemoteHStack(spacing: spacing) { children() }
-      case (.horizontal, .end): RemoteHStack(alignment: .bottom, spacing: spacing) { children() }
-      case (.vertical, .start): RemoteVStack(alignment: .leading, spacing: spacing) { children() }
-      case (.vertical, .center): RemoteVStack(spacing: spacing) { children() }
-      case (.vertical, .end): RemoteVStack(alignment: .trailing, spacing: spacing) { children() }
+      case (.horizontal, .start):
+        RemoteHStack(alignment: .top, spacing: FramedStackSize.spacing) { children() }
+      case (.horizontal, .center): RemoteHStack(spacing: FramedStackSize.spacing) { children() }
+      case (.horizontal, .end):
+        RemoteHStack(alignment: .bottom, spacing: FramedStackSize.spacing) { children() }
+      case (.vertical, .start):
+        RemoteVStack(alignment: .leading, spacing: FramedStackSize.spacing) { children() }
+      case (.vertical, .center): RemoteVStack(spacing: FramedStackSize.spacing) { children() }
+      case (.vertical, .end):
+        RemoteVStack(alignment: .trailing, spacing: FramedStackSize.spacing) { children() }
       }
     }
 
@@ -170,7 +195,7 @@
           case .center: .center
           case .end: .bottom
           }
-        HStack(alignment: vertical, spacing: spacing) { children() }
+        HStack(alignment: vertical, spacing: FramedStackSize.spacing) { children() }
       case .vertical:
         let horizontal: HorizontalAlignment =
           switch alignment {
@@ -178,7 +203,7 @@
           case .center: .center
           case .end: .trailing
           }
-        VStack(alignment: horizontal, spacing: spacing) { children() }
+        VStack(alignment: horizontal, spacing: FramedStackSize.spacing) { children() }
       }
     }
   }
@@ -187,9 +212,10 @@
   /// One pixel is allowed: the renderers round the half points of centring to different pixels.
   func placeDifferences(
     _ ours: ScenePicture, _ expected: ScenePicture, of paints: [Paint] = Paint.allCases,
-    along direction: StackDirection? = nil, within tolerance: Double = FrameCanvas.boxTolerance
+    along direction: StackDirection? = nil
   ) -> [String] {
-    paints.compactMap { paint in
+    let tolerance = FrameCanvas.boxTolerance
+    return paints.compactMap { paint in
       let box = ours.bounds(of: paint)
       let expectedBox = expected.bounds(of: paint)
       let isSamePlace =

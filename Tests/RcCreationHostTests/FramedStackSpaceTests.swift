@@ -18,8 +18,10 @@
         frame.isExact(along: direction) && !children.haveASpacer
       }
 
-      /// Both directions, except for an `alignment` to an edge: see the known issue below.
-      var comparedDirection: StackDirection? { alignment == .center ? nil : direction }
+      /// Both directions, except for an `alignment` to an edge of a frame: see the known issue below.
+      var comparedDirection: StackDirection? {
+        alignment != .center && frame.isSet(across: direction) ? direction : nil
+      }
 
       private var stack: StackPair { StackPair(direction: direction, alignment: alignment) }
 

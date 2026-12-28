@@ -8,6 +8,24 @@ extension RemoteWriter {
     return .center
   }
 
+  /// Whether the next view is itself as long as a waiting `frame(width:height:)` says, so that it
+  /// puts its content in the middle. An aligned frame is a box of its own, and a list's row, whatever
+  /// its own width, is as wide as the list and keeps its content at the leading edge.
+  func fillsExactFrame(alongWidth: Bool) -> Bool {
+    var isExact = false
+    for case .frame(let width, let height, let alignment, let placing)
+      in pendingModifiers.reversed()
+    {
+      if alignment != nil { break }
+      switch alongWidth ? width : height {
+      case .exact: isExact = true
+      case .fill: if placing != .center { return false }
+      case nil: break
+      }
+    }
+    return isExact
+  }
+
   /// Writes `body` in a box for each waiting aligned frame, outermost first, and for each frame
   /// outside one.
   ///

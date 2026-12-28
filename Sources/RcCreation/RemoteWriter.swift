@@ -781,11 +781,6 @@ package final class RemoteWriter {
     }
   }
 
-  /// The axes whose length a waiting `frame(width:height:)` fixes.
-  var exactFrameAxes: (width: Bool, height: Bool) {
-    pendingFrameAxes { length in if case .exact = length { true } else { false } }
-  }
-
   /// The axes a waiting `.frame` modifier sets with a length `counts` accepts.
   private func pendingFrameAxes(counting counts: (RemoteModifierElement.Length) -> Bool)
     -> (width: Bool, height: Bool)
@@ -958,9 +953,12 @@ package final class RemoteWriter {
       // In a box inside a stack the spacer shares nothing with the stack's other children.
       let flexibleMembersInStack =
         if nearestStackAxisIsWidth == nil { 1 } else { stackFlexibleMembers.last ?? 1 }
+      let exactFrame = pendingFrameAxes { length in
+        if case .exact = length { true } else { false }
+      }
       let minimum = Self.spacerMinimum(
         minLength: minLength, nearestStackAxisIsWidth: nearestStackAxisIsWidth,
-        flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrameAxes,
+        flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
         weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
       if minimum.width != nil || minimum.height != nil {
         modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))

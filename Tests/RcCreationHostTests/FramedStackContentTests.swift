@@ -12,14 +12,14 @@
 
       let ours = try remotePicture {
         empty.remote {
-          remoteFrame(empty.remote {}, direction)
+          direction.framed(empty.remote {})
           Paint.green.remoteChild
         }
       }
 
       let expected = try swiftUIPicture {
         empty.swiftUI {
-          swiftUIFrame(empty.swiftUI {}, direction)
+          direction.framed(empty.swiftUI {})
           Paint.green.swiftUIChild
         }
       }
@@ -56,11 +56,11 @@
     @available(macOS 13, *)
     @Test func aRowWithSwiftUIsOwnSpacingIsCentred() throws {
       let ours = try remotePicture {
-        remoteFrame(RemoteHStack { remoteChildren }, .horizontal)
+        StackDirection.horizontal.framed(RemoteHStack { remoteChildren })
       }
 
       let expected = try swiftUIPicture {
-        swiftUIFrame(HStack { swiftUIChildren }, .horizontal)
+        StackDirection.horizontal.framed(HStack { swiftUIChildren })
       }
       #expect(placeDifferences(ours, expected) == [])
     }
@@ -69,23 +69,23 @@
     @available(macOS 13, *)
     @Test func aRowWithDifferentGapsIsCentred() throws {
       let ours = try remotePicture {
-        remoteFrame(
+        StackDirection.horizontal.framed(
           RemoteHStack {
             Paint.red.remoteChild
             RemoteHStack {}
             Paint.green.remoteChild
             Paint.blue.remoteChild
-          }, .horizontal)
+          })
       }
 
       let expected = try swiftUIPicture {
-        swiftUIFrame(
+        StackDirection.horizontal.framed(
           HStack {
             Paint.red.swiftUIChild
             HStack {}
             Paint.green.swiftUIChild
             Paint.blue.swiftUIChild
-          }, .horizontal)
+          })
       }
       #expect(placeDifferences(ours, expected) == [])
     }
@@ -109,19 +109,6 @@
           .frame(width: FramedStackSize.outerWidth).background(Paint.blue.swiftUI)
       }
       #expect(placeDifferences(try player.picture(), expected) == [])
-    }
-
-    private func remoteFrame(
-      _ view: some RemoteView, _ direction: StackDirection
-    ) -> some RemoteView {
-      direction.remoteFrame(
-        view, width: RemoteFloat(FramedStackSize.frameWidth),
-        height: RemoteFloat(FramedStackSize.frameHeight))
-    }
-
-    private func swiftUIFrame(_ view: some View, _ direction: StackDirection) -> some View {
-      direction.swiftUIFrame(
-        view, width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight)
     }
   }
 #endif
