@@ -39,7 +39,8 @@
 
       let whole = NativeImageGeometry.destination(
         source: CGRect(origin: .zero, size: image.size), destination: content,
-        scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor)
+        scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor,
+        cutsToWholePixels: false)
       let shown = whole.intersection(content)
       // Padding larger than the component leaves a negative size, which `CGRect` would turn over.
       guard content.size.width > 0, content.size.height > 0, !shown.isEmpty else {

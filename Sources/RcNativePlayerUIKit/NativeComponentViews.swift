@@ -1492,9 +1492,9 @@
             layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
         }
       case .image:
-        if layoutEngine.usesCompositionalMeasure(node.layout) {
-          let box = layoutEngine.pictureBox(of: self, in: bounds)
-          imageViews.forEach { $0.place(in: box) }
+        // Only measure version 5 tells a component's box inside its padding.
+        if let content = layoutEngine.arrange(self, in: bounds).contentFrame {
+          imageViews.forEach { $0.place(in: content) }
         } else {
           imageViews.forEach { $0.stretch(over: bounds) }
         }

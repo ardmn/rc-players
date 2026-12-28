@@ -208,26 +208,21 @@ extension NativeLayoutEngine {
       scroll(NativeSwiftScrollDirection)
   }
 
-  /// `CompositionalMeasurePolicy.measure` and `evalChain`; `inSinglePrecision` keeps each step a
-  /// `float`, as they do.
+  /// `CompositionalMeasurePolicy.measure` and `evalChain`.
   private func evaluateChain<Item: NativeLayoutItem>(
-    _ item: Item, _ incoming: NativeLayoutConstraints, viewport: CGSize,
-    inSinglePrecision: Bool = false
+    _ item: Item, _ incoming: NativeLayoutConstraints, viewport: CGSize
   ) -> NativeCompositionalMeasurement {
-    func measured(_ length: CGFloat) -> CGFloat {
-      inSinglePrecision && !Self.isUnbounded(length) ? CGFloat(Float(length)) : length
-    }
     let node = item.layoutNode
-    var minW = measured(Self.sanitized(incoming.minWidth))
+    var minW = Self.sanitized(incoming.minWidth)
     var maxW =
       Self.isUnbounded(incoming.maxWidth)
-      ? Self.unbounded : max(minW, measured(Self.sanitized(incoming.maxWidth)))
-    var minH = measured(Self.sanitized(incoming.minHeight))
+      ? Self.unbounded : max(minW, Self.sanitized(incoming.maxWidth))
+    var minH = Self.sanitized(incoming.minHeight)
     var maxH =
       Self.isUnbounded(incoming.maxHeight)
-      ? Self.unbounded : max(minH, measured(Self.sanitized(incoming.maxHeight)))
-    var viewportW = measured(viewport.width)
-    var viewportH = measured(viewport.height)
+      ? Self.unbounded : max(minH, Self.sanitized(incoming.maxHeight))
+    var viewportW = viewport.width
+    var viewportH = viewport.height
     let modifiers = node.layoutModifiers
     var kinds: [ChainKind] = []
     var received: [NativeLayoutConstraints] = []
@@ -241,8 +236,8 @@ extension NativeLayoutEngine {
       switch modifier {
       case .padding(let left, let top, let right, let bottom):
         let pad = scaledPaddingValues(left, top, right, bottom)
-        (minW, maxW) = Self.shrinkAxis(minW, maxW, by: measured(pad.left + pad.right))
-        (minH, maxH) = Self.shrinkAxis(minH, maxH, by: measured(pad.top + pad.bottom))
+        (minW, maxW) = Self.shrinkAxis(minW, maxW, by: pad.left + pad.right)
+        (minH, maxH) = Self.shrinkAxis(minH, maxH, by: pad.top + pad.bottom)
         viewportW = viewportW >= 0 ? max(0, viewportW - (pad.left + pad.right)) : -1
         viewportH = viewportH >= 0 ? max(0, viewportH - (pad.top + pad.bottom)) : -1
         kinds.append(.padding(pad.left, pad.top, pad.right, pad.bottom))
@@ -301,11 +296,6 @@ extension NativeLayoutEngine {
           maxH = Self.unbounded
         }
         kinds.append(.scroll(direction))
-      }
-      if inSinglePrecision {
-        (minW, maxW) = (measured(minW), measured(maxW))
-        (minH, maxH) = (measured(minH), measured(maxH))
-        (viewportW, viewportH) = (measured(viewportW), measured(viewportH))
       }
     }
 
@@ -1362,42 +1352,20 @@ extension NativeLayoutEngine {
   func committedMeasurement<Item: NativeLayoutItem>(of item: Item, in bounds: CGRect)
     -> NativeCompositionalMeasurement
   {
-    if let committed = committedMeasurement(of: item, sized: bounds.size) {
-      return committed.measurement
+    if let committed = item.layoutCache.committed {
+      let measurement = compositionalMeasurement(
+        of: item, committed.constraints,
+        viewport: CGSize(width: committed.viewportWidth, height: committed.viewportHeight))
+      if abs(measurement.size.width - bounds.width) < 0.01
+        && abs(measurement.size.height - bounds.height) < 0.01
+      {
+        return measurement
+      }
     }
     if item.layoutNode.kind == .root {
       return compositionalMeasurement(of: item, .upTo(bounds.size), viewport: bounds.size)
     }
     return compositionalMeasurement(of: item, .exactly(bounds.size))
-  }
-
-  /// The measurement the parent of `item` sized it from, and what it measured it with; nil when
-  /// `item` has another size now.
-  private func committedMeasurement<Item: NativeLayoutItem>(of item: Item, sized size: CGSize)
-    -> (key: NativeCompositionalKey, measurement: NativeCompositionalMeasurement)?
-  {
-    guard let key = item.layoutCache.committed else { return nil }
-
-    let measurement = compositionalMeasurement(
-      of: item, key.constraints,
-      viewport: CGSize(width: key.viewportWidth, height: key.viewportHeight))
-    guard abs(measurement.size.width - size.width) < 0.01,
-      abs(measurement.size.height - size.height) < 0.01
-    else { return nil }
-    return (key, measurement)
-  }
-
-  /// The box the picture of `item` is scaled in: `bounds` less its padding.
-  ///
-  /// The picture is cut to whole points, so the chain is repeated in AndroidX's `float`s. The size
-  /// its parent and neighbours read stays as it is.
-  func pictureBox<Item: NativeLayoutItem>(of item: Item, in bounds: CGRect) -> CGRect {
-    let key = committedMeasurement(of: item, sized: bounds.size)?.key
-    let viewport = key.map { CGSize(width: $0.viewportWidth, height: $0.viewportHeight) }
-    let measurement = evaluateChain(
-      item, key?.constraints ?? .exactly(bounds.size),
-      viewport: viewport ?? CGSize(width: -1, height: -1), inSinglePrecision: true)
-    return measurement.contentFrame.offsetBy(dx: bounds.minX, dy: bounds.minY)
   }
 
   /// `arrange(_:in:)` under measure version 5.

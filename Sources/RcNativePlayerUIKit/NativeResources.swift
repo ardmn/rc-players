@@ -222,14 +222,19 @@ enum NativeImageGeometry {
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): sizes and offsets cast
   /// as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps; aspects compared
   /// on the unrounded destination, as its `float` math does. Non-finite input gives `.zero`.
+  ///
+  /// Without `cutsToWholePixels` nothing is cast: AndroidX's cast loses a pixel of the screen, here
+  /// it would lose a whole point of the document.
   static func destination(
     source: CGRect,
     destination: CGRect,
     scaleType: Int,
-    scaleFactor: CGFloat
+    scaleFactor: CGFloat,
+    cutsToWholePixels: Bool = true
   ) -> CGRect {
     // Java's `(int)` cast: toward zero, saturating at the `Int32` bounds, NaN to 0.
     func truncatedToInt32(_ value: CGFloat) -> CGFloat {
+      guard cutsToWholePixels else { return value }
       guard !value.isNaN else { return 0 }
 
       return min(max(value.rounded(.towardZero), CGFloat(Int32.min)), CGFloat(Int32.max))
