@@ -25,15 +25,19 @@ public struct RemoteEnvironmentValues: Sendable {
   public init() {}
 
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { values[ObjectIdentifier(key)] as? Key.Value ?? Key.defaultValue }
+    get { explicitValue(key) ?? Key.defaultValue }
     set { values[ObjectIdentifier(key)] = newValue }
+  }
+
+  /// The value set for `key`, or nil when none is.
+  fileprivate func explicitValue<Key: RemoteEnvironmentKey>(_ key: Key.Type) -> Key.Value? {
+    values[ObjectIdentifier(key)] as? Key.Value
   }
 }
 
 private struct TintKey: RemoteEnvironmentKey {
-  static let defaultValue: RemoteColor? = nil
-  /// Apple's system blue, light and dark, as SwiftUI's default accent.
-  static let accent = RemoteColor.adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
+  /// SwiftUI's default accent.
+  static let defaultValue = RemoteColor.blue
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
@@ -56,12 +60,12 @@ extension RemoteEnvironmentValues {
 
   /// The accent colour controls take, as SwiftUI's `tint`: blue unless one is set.
   public var tint: RemoteColor {
-    get { explicitTint ?? TintKey.accent }
+    get { self[TintKey.self] }
     set { self[TintKey.self] = newValue }
   }
 
   /// The tint that is set, or nil: a bordered button is grey without one.
-  package var explicitTint: RemoteColor? { self[TintKey.self] }
+  package var explicitTint: RemoteColor? { explicitValue(TintKey.self) }
 }
 
 /// A view and an environment change for it and everything inside it.
