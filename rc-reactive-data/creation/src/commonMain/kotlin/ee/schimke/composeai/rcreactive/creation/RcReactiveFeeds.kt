@@ -18,19 +18,22 @@ import ee.schimke.composeai.rcreactive.RcReactiveReply
 import ee.schimke.composeai.rcreactive.RcReactiveRequest
 import ee.schimke.composeai.rcreactive.RcRow
 import ee.schimke.composeai.rcreactive.rcRowChanges
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -110,10 +113,16 @@ public class RcReactiveFeeds(
       RcReactiveReply.Answer(number ?: 0, refused, data[event.source]?.revision)
     }
 
+  /** A mutation's answer; one that was not refused at once has [taken] too. */
+  private class Asked(
+    val answer: Deferred<RcReactiveReply.Answer>,
+    val taken: RcReactiveReply.Taken? = null,
+  )
+
   /** The answers one client has asked for and may not have. */
   private class Client(val id: Long) {
     val lock = Mutex()
-    val answers = LinkedHashMap<Long, Deferred<RcReactiveReply.Answer>>()
+    val answers = LinkedHashMap<Long, Asked>()
     var last = 0L
     var connections = 0
   }
@@ -130,22 +139,37 @@ public class RcReactiveFeeds(
 
     override fun connect(player: Flow<ByteArray>?): Flow<ByteArray> {
       if (player == null) return emptyFlow()
-      return channelFlow {
-        launch { combine(live, lists, RcReactiveReply::Status).collect { send(it.encode()) } }
-        var client: Client? = null
-        try {
-          player.collect { payload ->
-            when (val request = read(payload)) {
-              is RcReactiveRequest.Hello -> if (client == null) client = arrive(request.client)
-              is RcReactiveRequest.Mutate -> {
-                val answer = answer(client ?: return@collect, request)
-                launch { send(answer.await().encode()) }
+      return flow {
+        coroutineScope {
+          // Each is handed on by the time it is said to be, before what is sent after it.
+          val replies = Channel<Reply>()
+          suspend fun tell(reply: RcReactiveReply) {
+            val told = Reply(reply)
+            replies.send(told)
+            told.sent.await()
+          }
+          launch { combine(live, lists, RcReactiveReply::Status).collect { tell(it) } }
+          launch {
+            var client: Client? = null
+            try {
+              player.collect { payload ->
+                when (val request = read(payload)) {
+                  is RcReactiveRequest.Hello -> if (client == null) client = arrive(request.client)
+                  is RcReactiveRequest.Mutate -> {
+                    val asked = ask(client ?: return@collect, request, ::tell)
+                    launch { tell(asked.answer.await()) }
+                  }
+                  null -> Unit
+                }
               }
-              null -> Unit
+            } finally {
+              client?.let { withContext(NonCancellable) { lock.withLock { it.connections-- } } }
             }
           }
-        } finally {
-          client?.let { withContext(NonCancellable) { lock.withLock { it.connections-- } } }
+          for (reply in replies) {
+            emit(reply.reply.encode())
+            reply.sent.complete(Unit)
+          }
         }
       }
     }
@@ -162,15 +186,21 @@ public class RcReactiveFeeds(
       client
     }
 
-    private suspend fun answer(
+    /**
+     * Begins what [request] asks for, once [tell] has told the player: the data it changes goes to
+     * the player after that. A player that goes meanwhile has asked all the same.
+     */
+    private suspend fun ask(
       client: Client,
       request: RcReactiveRequest.Mutate,
-    ): Deferred<RcReactiveReply.Answer> =
+      tell: suspend (RcReactiveReply) -> Unit,
+    ): Asked =
       client.lock.withLock {
         val number = request.number
         client.answers.keys.filter { it < request.waiting }.forEach(client.answers::remove)
-        client.answers[number]?.let {
-          return it
+        client.answers[number]?.let { asked ->
+          asked.taken?.let { tell(it) }
+          return asked
         }
         val event =
           try {
@@ -178,25 +208,36 @@ public class RcReactiveFeeds(
           } catch (_: RcDataException) {
             null
           }
-        val answer =
+        val refused =
           when {
             // It was answered, or its place in line was given up.
             number <= client.last -> refuse(number, "")
             // Answers are kept too, for as long as an earlier one is waited for.
             client.answers.size >= MAX_ANSWERS ||
-              client.answers.values.count { it.isActive } >= RcReactiveData.MAX_PENDING ->
+              client.answers.values.count { it.answer.isActive } >= RcReactiveData.MAX_PENDING ->
               refuse(number, "Too many at once")
             event == null -> refuse(number, "It is not there any more")
-            else -> make(event, client.id, number)
+            else -> null
           }
-        client.last = maxOf(client.last, number)
-        // One that finds no room was refused, and is refused again by its number.
-        if (client.answers.size < MAX_ANSWERS) client.answers[number] = answer
-        answer
+        fun keep(asked: Asked): Asked {
+          client.last = maxOf(client.last, number)
+          // One that finds no room was refused, and is refused again by its number.
+          if (client.answers.size < MAX_ANSWERS) client.answers[number] = asked
+          return asked
+        }
+        if (refused != null || event == null) return keep(refused ?: refuse(number, ""))
+        val taken = RcReactiveReply.Taken(number, data[event.source]?.revision)
+        try {
+          tell(taken)
+        } catch (gone: CancellationException) {
+          keep(Asked(make(event, client.id, number), taken))
+          throw gone
+        }
+        keep(Asked(make(event, client.id, number), taken))
       }
 
     private fun refuse(number: Long, reason: String) =
-      CompletableDeferred(RcReactiveReply.Answer(number, reason, null))
+      Asked(CompletableDeferred(RcReactiveReply.Answer(number, reason, null)))
 
     private fun read(payload: ByteArray): RcReactiveRequest? =
       try {
@@ -205,6 +246,11 @@ public class RcReactiveFeeds(
         null
       }
   }
+}
+
+/** What a player is told, and whether it was handed on. */
+private class Reply(val reply: RcReactiveReply) {
+  val sent = CompletableDeferred<Unit>()
 }
 
 /** A query's rows in a source: [RcReactiveFeeds.list]. Not for two threads at once. */
