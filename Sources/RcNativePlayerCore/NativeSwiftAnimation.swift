@@ -161,8 +161,6 @@ final class NativeSwiftFloatAnimationRuntime {
   private var springPosition: Double = 0
   private var springVelocity: Float = 0
   private var springLastTime: Float = 0
-  /// Whether the spring goes on by `creepSpring` until it stops, however long its frames are.
-  private var springIsCreeping = false
   /// Whether the last frame moved the spring.
   private var springHasMoved = false
 
@@ -295,7 +293,6 @@ final class NativeSwiftFloatAnimationRuntime {
     springPosition = other.springPosition
     springVelocity = other.springVelocity
     springLastTime = other.springLastTime
-    springIsCreeping = other.springIsCreeping
     springHasMoved = other.springHasMoved
   }
 
@@ -321,7 +318,10 @@ final class NativeSwiftFloatAnimationRuntime {
       }
       advanceSpring(to: time, stiffness: springStiffness)
       let position = Float(springPosition)
-      if !isSameFrame { springHasMoved = position != lastPosition }
+      if !isSameFrame {
+        // Its first value is no move, unless it is beyond a boundary, which throws it back.
+        springHasMoved = lastPosition.isNaN ? !springIsAtRest : position != lastPosition
+      }
       return position
     }
 
@@ -351,12 +351,9 @@ final class NativeSwiftFloatAnimationRuntime {
 
   func isAnimating(at time: Float) -> Bool {
     if let springStiffness {
-      // A stopped spring stands on its target. From a target beyond a boundary the next frame may
-      // throw it back, so there it goes on while its value changes.
-      let isMoving =
-        !springIsStopped(stiffness: springStiffness)
-        || (springHasMoved
-          && springBoundaryMode.nearestAllowed(to: springPosition) != springPosition)
+      // The frame in which it stops leaves it a velocity, or a target beyond a boundary, for the
+      // next one to use up.
+      let isMoving = !springIsStopped(stiffness: springStiffness) || springHasMoved
       // Towards a NaN target no frame is needed (AndroidX `FloatExpression.apply`), nor once the
       // state is NaN or infinite: no frame can change that.
       return isMoving && springIsFinite && !springTarget.isNaN
@@ -422,7 +419,6 @@ final class NativeSwiftFloatAnimationRuntime {
     springTarget = position
     springPosition = position
     springVelocity = 0
-    springIsCreeping = false
   }
 
   /// Takes the spring to `time`; one that has come to a stop there stands on its target.
@@ -433,28 +429,27 @@ final class NativeSwiftFloatAnimationRuntime {
 
     if delta > 0 { integrateSpring(over: delta, stiffness: stiffness) }
     // It keeps what is left of the velocity: a new target takes it along.
-    if springIsStopped(stiffness: stiffness) {
-      springPosition = springTarget
-      springIsCreeping = false
-    }
+    if springIsStopped(stiffness: stiffness) { springPosition = springTarget }
   }
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
   /// Sub-steps are taken in one where the boundaries allow it. Else each is rounded to `Float`: the
   /// frame in which the spring bounces depends on it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
-    if springIsCreeping { return creepSpring(over: delta, stiffness: stiffness) }
-
-    let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), 1_000))
+    let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), Self.maximumSubSteps))
     let step = SpringStep(
       interval: delta / Double(count), stiffness: stiffness, damping: springDamping)
     guard step.isStable else {
       return creepSpring(over: delta, stiffness: stiffness)
     }
 
+    let isFine =
+      Double(count) < Self.maximumSubSteps && springDamping * springDamping <= 400 * stiffness
+    let largestOvershoot: Double = isFine ? 1 : 64
     for index in 0..<count {
       if index.isMultiple(of: Self.subStepsBetweenReachChecks),
-        springReachesOnlyItsTargetsBoundary(stiffness: stiffness)
+        springReachesOnlyItsTargetsBoundary(
+          stiffness: stiffness, largestOvershoot: largestOvershoot)
       {
         let moved = step.repeated(
           count - index, displacement: springPosition - springTarget,
@@ -471,15 +466,25 @@ final class NativeSwiftFloatAnimationRuntime {
     }
   }
 
+  /// AndroidX's own limit; a longer pause makes the sub-steps coarser.
+  private static let maximumSubSteps = 1_000.0
+
   /// Seldom enough to cost next to nothing in a loop of sub-steps.
   private static let subStepsBetweenReachChecks = 64
 
-  /// Whether the spring, which only loses energy, can pass no boundary but one its target is on.
-  /// That one turns the displacement and the velocity around alike, so all sub-steps can go first.
-  private func springReachesOnlyItsTargetsBoundary(stiffness: Double) -> Bool {
+  /// Whether the spring can pass no boundary but one its target is on. That one turns the
+  /// displacement and the velocity around alike, so all sub-steps can go first.
+  ///
+  /// - Parameter largestOvershoot: How many times farther than its energy allows the sub-steps can
+  ///   carry the spring. Fine ones carry it no farther; of all stable ones none exceeds 29.
+  private func springReachesOnlyItsTargetsBoundary(stiffness: Double, largestOvershoot: Double)
+    -> Bool
+  {
     let displacement = springPosition - springTarget
     let velocity = Double(springVelocity)
-    let reach = (displacement * displacement + velocity * velocity / stiffness).squareRoot()
+    let reach =
+      largestOvershoot
+      * (displacement * displacement + velocity * velocity / stiffness).squareRoot()
     return (!springBoundaryMode.includesLower || springTarget == 0 || springTarget - reach >= 0)
       && (!springBoundaryMode.includesUpper || springTarget == 1 || springTarget + reach <= 1)
   }
@@ -496,11 +501,12 @@ final class NativeSwiftFloatAnimationRuntime {
   /// For a huge damping, or a pause in which the spring has long come to rest. What is left of the
   /// motion then is its slow part, `exp(-k / c * t)`.
   private func creepSpring(over delta: Double, stiffness: Double) {
-    springIsCreeping = true
-    let displacement = springPosition - springTarget
+    let rate = stiffness / springDamping
     springPosition = springBoundaryMode.nearestAllowed(
-      to: springTarget + displacement * exp(-stiffness / springDamping * delta))
-    springVelocity = 0
+      to: springTarget + (springPosition - springTarget) * exp(-rate * delta))
+    // The velocity of that slow part, with which shorter frames go on.
+    let displacement = springPosition - springTarget
+    springVelocity = displacement == 0 ? 0 : Float(-rate * displacement)
     // A boundary before its target ends the motion.
     if springPosition != springTarget,
       springPosition == springBoundaryMode.nearestAllowed(to: springTarget)

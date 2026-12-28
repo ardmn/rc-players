@@ -252,7 +252,7 @@ extension NativeSwiftAnimationResolutionTests {
           moving: [
             0, 0.108049, 0.374014, 0.706157, 0.977333, 0.745985, 0.632221, 0.628956, 0.70918,
             0.83625,
-          ], restingFrames: 1, landsBeyondBoundary: true),
+          ], restingFrames: 1),
         SpringLeg(target: 0.5, every: 0.048, moving: [1.05, 0.970999, 0.894531]),
       ]),
     // Stops beyond it, where the next frame turns it back.

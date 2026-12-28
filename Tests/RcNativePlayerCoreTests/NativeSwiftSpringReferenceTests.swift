@@ -215,13 +215,14 @@ extension NativeSwiftAnimationResolutionTests {
 
   @Test(arguments: [Float(100), 380, 1400], [Float(0.3), 1, 1.5])
   func aSpringSettlesWithinOneFrameOfFiveSeconds(stiffness: Float, dampingRatio: Float) throws {
-    let longFrameSeconds: Float = 5
+    let (longFrameSeconds, frameSeconds): (Float, Float) = (5, 0.016)
     let damping = SpringDescription.damping(stiffness: stiffness, ratio: dampingRatio)
     let runtime = try SpringDescription(stiffness: stiffness, damping: damping)
       .runtime(startingAt: 0, target: 1)
 
     #expect(runtime.evaluate(target: 1, at: longFrameSeconds) == 1)
-    #expect(!runtime.isAnimating(at: longFrameSeconds))
+    #expect(runtime.evaluate(target: 1, at: longFrameSeconds + frameSeconds) == 1)
+    #expect(!runtime.isAnimating(at: longFrameSeconds + frameSeconds))
   }
 
   /// `SpringStopEngineTest.springStaysInRangeAcrossRefreshRatesAndStiffnesses`.
@@ -465,8 +466,10 @@ extension NativeSwiftAnimationResolutionTests {
 
     let afterPause = runtime.evaluate(target: target, at: movingSeconds + pauseSeconds)
 
+    let nextSeconds = 2 * movingSeconds + pauseSeconds
     #expect(afterPause == target)
-    #expect(!runtime.isAnimating(at: movingSeconds + pauseSeconds))
+    #expect(runtime.evaluate(target: target, at: nextSeconds) == target)
+    #expect(!runtime.isAnimating(at: nextSeconds))
   }
 
   /// However many swings the pause holds, the spring has come as near as its damping brings it.
@@ -482,7 +485,7 @@ extension NativeSwiftAnimationResolutionTests {
 
     let greatestDistance = exp(-dampingRatio * stiffness.squareRoot() * pauseSeconds)
     #expect(position <= 1)
-    // 3 % more: sub-steps of a ninth of a radian add to a swing.
+    // 3 % more: in so long a frame a sub-step is 0.15 radians, which adds to a swing.
     #expect(position >= 1 - greatestDistance * 1.03, "\(position)")
   }
 
@@ -492,7 +495,6 @@ extension NativeSwiftAnimationResolutionTests {
   func aSpringRestsAtAnyFirstTarget(target: Float) throws {
     let runtime = try SpringDescription().runtime(startingAt: target)
 
-    #expect(!runtime.isAnimating(at: 0))
     Self.expect(
       runtime,
       follows: [
@@ -610,6 +612,17 @@ extension NativeSwiftAnimationResolutionTests {
         SpringFrame(0.048, target: 1, 0.336257), SpringFrame(0.032, target: 1, 0.336257),
         SpringFrame(0.048, target: 1, 0.535823),
       ])
+  }
+
+  @Test func aCopyTakenInTheFrameOfTheStopNeedsTheNextFrameToo() throws {
+    let longFrameSeconds: Float = 5
+    let runtime = try SpringDescription().runtime(startingAt: 0, target: 1)
+    let landing = runtime.evaluate(target: 1, at: longFrameSeconds)
+
+    let copy = runtime.detachedCopy()
+
+    #expect(landing == 1)
+    #expect(copy.isAnimating(at: longFrameSeconds))
   }
 
   @Test func aCopyTakenMidMotionMovesOnItsOwn() throws {
