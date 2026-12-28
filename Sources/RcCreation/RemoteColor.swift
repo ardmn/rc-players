@@ -96,8 +96,8 @@ public struct RemoteColor: Hashable, Sendable {
     /// A variable's colour with its opacity multiplied by a factor, which the player applies.
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
     case hierarchical(AuthoredLevel)
-    /// A level with opacities that `AuthoredLevel` cannot merge, applied after its own in order. A
-    /// case of its own, so that the usual level has no array to copy.
+    /// A level with more than two opacities, the later ones in order. A case of its own, so that
+    /// the usual level has no array to copy.
     case hierarchicalInSteps(AuthoredLevel, laterOpacities: [Double])
     case labelLevel(LabelLevel)
   }
@@ -105,25 +105,24 @@ public struct RemoteColor: Hashable, Sendable {
   /// A level as an author writes it, not yet resolved against a foreground.
   struct AuthoredLevel: Hashable, Sendable {
     let level: Level
-    /// The opacities applied, or nil: levels inside a faded level count from it even if its
+    /// The first opacity applied, or nil: levels inside a faded level count from it even if its
     /// opacities cancel out.
     var opacity: Double?
+    /// The second one, 1 for none. Not multiplied into the first: rounded in another order, the
+    /// product can draw another alpha.
+    var secondOpacity = 1.0
     /// The part of a set colour that the level and its opacities make.
     var share: Double
 
-    /// Opacities whose product draws what one after the other does: none can overflow.
-    private static let mergedOpacities = 1e-3...1.0
-
     func faded(by factor: Double) -> Storage {
       var faded = sharing(factor)
-      guard let opacity else {
+      if opacity == nil {
         faded.opacity = factor
-        return .hierarchical(faded)
-      }
-      guard Self.mergedOpacities.contains(opacity), Self.mergedOpacities.contains(factor) else {
+      } else if secondOpacity == 1 {
+        faded.secondOpacity = factor
+      } else {
         return .hierarchicalInSteps(faded, laterOpacities: [factor])
       }
-      faded.opacity = opacity * factor
       return .hierarchical(faded)
     }
 
@@ -246,6 +245,8 @@ public struct RemoteColor: Hashable, Sendable {
   /// This colour with its opacity multiplied by `factor`, as SwiftUI's `opacity(_:)`: a
   /// variable's on the player, as its value is only known there.
   public func opacity(_ factor: Double) -> RemoteColor {
+    // A NaN draws nothing, and a colour that kept one would not equal itself.
+    let factor = factor.isNaN ? 0 : factor
     return switch storage {
     case .fixed(let literal): RemoteColor(literal.opacity(factor))
     case .adaptive(let light, let dark):
@@ -297,7 +298,8 @@ public struct RemoteColor: Hashable, Sendable {
     if let opacity = authored.opacity {
       resolved.base = resolved.rank
       resolved.level = .primary
-      resolved.opacity = Self.levelOpacity(outer.opacity, times: opacity)
+      resolved.opacity = Self.levelOpacity(
+        Self.levelOpacity(outer.opacity, times: opacity), times: authored.secondOpacity)
       for later in laterOpacities {
         resolved.opacity = Self.levelOpacity(resolved.opacity, times: later)
       }
