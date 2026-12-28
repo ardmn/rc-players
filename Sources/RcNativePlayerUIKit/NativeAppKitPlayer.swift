@@ -2889,28 +2889,35 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     needsLayout = true
   }
 
-  /// The nodes that get a view inside `node`'s: a wrapper that only holds children gets none,
-  /// except under a container marquee, which slides it, and in a FitBox measured before version 5,
-  /// which asks whether it is GONE.
-  private static func viewedChildren(
+  /// Whether `node`'s only child is a wrapper that gets no view, because it only holds children.
+  /// It keeps its view under a container marquee, which slides it, and in a FitBox measured before
+  /// version 5, which asks whether it is GONE.
+  private static func dropsWrapper(
     of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
-  ) -> [NativeMacNode] {
+  ) -> Bool {
     // The wrapper first: most components have none, and this runs for each of them at each frame.
-    guard node.holdsBareWrapper else { return node.children }
+    guard node.holdsBareWrapper else { return false }
     let slidesItsContent = node.marquee != nil && node.kind != .text
     let asksForGone =
       NativeLayoutEngine.isFitBox(layoutNode)
       && node.measureVersion < NativeSwiftMeasureVersion.compositional
-    if slidesItsContent || asksForGone { return node.children }
+    return !slidesItsContent && !asksForGone
+  }
+
+  /// The nodes that get a view inside `node`'s.
+  private static func viewedChildren(
+    of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
+  ) -> [NativeMacNode] {
+    guard dropsWrapper(of: node, laidOutAs: layoutNode) else { return node.children }
     var children = node.children[0].children
     while children.count == 1, children[0].onlyHoldsChildren { children = children[0].children }
     return children
   }
 
-  /// Whether a press at `local` can reach the children: a wrapper, with or without a view, stops
-  /// a press outside this view's bounds.
+  /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
+  /// this view's bounds, as its own view would.
   private func childrenArePressed(at local: CGPoint) -> Bool {
-    bounds.contains(local) || !node.holdsBareWrapper
+    bounds.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
   }
 
   /// Keeps every child whose component survives (matched by component ID, in document order) and
