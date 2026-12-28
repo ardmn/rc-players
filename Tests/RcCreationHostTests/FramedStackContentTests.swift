@@ -128,7 +128,7 @@
     }
 
     /// Each way a stack can hold one view.
-    enum OneChild: CaseIterable { case view, ownView, branch, loop, optional }
+    enum OneChild: CaseIterable { case view, ownView, branch, loop, optional, withEmptySwitch }
 
     struct WrappedView: RemoteView {
       let content: AnyRemoteView
@@ -144,6 +144,9 @@
       case .branch: if kind == .branch { child } else { RemoteText("other") }
       case .loop: RemoteForEach([kind]) { _ in child }
       case .optional: if kind == .optional { child }
+      case .withEmptySwitch:
+        child
+        RemoteSwitch(0, in: 0..<0) { _ in child }
       }
     }
 
@@ -155,6 +158,40 @@
         try expectCentredInManyFrames(
           StackPair(direction: direction, alignment: alignment), kind: kind)
       }
+    }
+
+    /// The outer frame is a box already, so the length it sets asks for no other one.
+    @available(macOS 13, *)
+    @Test func aSquareInManyRowsWithTwoFramesIsReadable() throws {
+      let depth = 50
+      let nested = (1...depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
+        AnyRemoteView(
+          RemoteHStack(alignment: .top, spacing: FramedStackSize.spacing) { inner }
+            .frame(width: RemoteFloat(FramedStackSize.frameWidth))
+            .frame(height: RemoteFloat(FramedStackSize.frameHeight), alignment: .bottom))
+      }
+
+      let picture = try remotePicture { nested }
+
+      #expect(picture.bounds(of: .red) != nil)
+    }
+
+    /// The rounded background draws a box of its own around nothing, with a gap before it.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aFillingChildBesideAnEmptyBackgroundStartsAtTheEdge(direction: StackDirection) throws {
+      let ours = try remotePicture {
+        direction.framed(
+          StackPair(direction: direction).remote {
+            Paint.red.remote.frame(maxWidth: .infinity, maxHeight: .infinity)
+            EmptyRemoteView().background(
+              Paint.blue.remote, in: .roundedRectangle(cornerRadius: FramedStackSize.spacing))
+          })
+      }
+
+      let bounds = try #require(ours.bounds(of: .red))
+      let start = direction == .horizontal ? bounds.minX : bounds.minY
+      #expect(abs(start) <= FrameCanvas.boxTolerance)
     }
 
     @available(macOS 13, *)

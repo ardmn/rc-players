@@ -357,6 +357,26 @@ import Testing
     #expect(try writtenMinimums(row) == .init(widths: [Self.swiftUISpacerMinLength], heights: []))
   }
 
+  /// What a weighted view holds does not change its share, so a stack does not ask.
+  @Test func theBodyOfAWeightedViewIsReadOnce() throws {
+    final class ReadCounter: @unchecked Sendable { var reads = 0 }
+    struct CountedView: RemoteView {
+      let counter: ReadCounter
+      var body: some RemoteView {
+        counter.reads += 1
+        return RemoteColor.green
+      }
+    }
+    let inRow = ReadCounter()
+    let inColumn = ReadCounter()
+
+    _ = try writtenMinimums(RemoteHStack { CountedView(counter: inRow).flexWeight(1) })
+    _ = try writtenMinimums(RemoteVStack { CountedView(counter: inColumn).flexWeight(1) })
+
+    #expect(inRow.reads == 1)
+    #expect(inColumn.reads == 1)
+  }
+
   /// 20-pt `HStack(spacing: 0) { red 5; Spacer(minLength: 8).padding(.horizontal, 2); blue 5 }`:
   /// SwiftUI starts blue at x=17; AndroidX View, measuring the padded box, needs a 12-pt minimum.
   @Test func aWeightedSpacerMinimumIncludesItsPaddingAlongTheRow() throws {

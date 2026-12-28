@@ -153,10 +153,9 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         spacesAutomatically: spacesAutomatically)
     }
     if let distribution { return try writeRow(distribution) }
-    // One child has no gap, but at an edge of a framed height only a box centres it as SwiftUI does.
-    let isAtEdge = alignment != .center && writer.isFramed(alongWidth: false)
     try writer.centringInExactFrame(
-      alongWidth: true, inBox: spacedBy != 0 && (members.mayBeSeveral || isAtEdge)
+      alongWidth: true, hasGap: spacedBy != 0, mayBeSeveral: members.mayBeSeveral,
+      isAtEdge: alignment != .center
     ) {
       centresItself throws(RemoteEncodingError) in
       try writeRow(centresItself ? .center : .leading)
@@ -202,9 +201,9 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         .columnLayout(layout), kind: .verticalStack, content: content, flexibleMembers: members)
     }
     if let distribution { return try writeColumn(distribution) }
-    let isAtEdge = alignment != .center && writer.isFramed(alongWidth: true)
     try writer.centringInExactFrame(
-      alongWidth: false, inBox: spacedBy != 0 && (members.mayBeSeveral || isAtEdge)
+      alongWidth: false, hasGap: spacedBy != 0, mayBeSeveral: members.mayBeSeveral,
+      isAtEdge: alignment != .center
     ) {
       centresItself throws(RemoteEncodingError) in
       try writeColumn(centresItself ? .center : .top)

@@ -10,40 +10,49 @@ extension RemoteWriter {
 
   /// The waiting frame in whose middle the next stack puts its children: the innermost one that sets
   /// this axis, when that or one around it is exact. An aligned frame is a box of its own.
-  private func centringFrame(alongWidth: Bool) -> Int? {
+  ///
+  /// - Returns: Its index, and whether a frame before the next aligned one sets the other axis.
+  private func centringFrame(alongWidth: Bool) -> (index: Int, isFramedAcross: Bool)? {
     var innermost: Int?
+    var isExact = false
+    var isFramedAcross = false
     for index in pendingModifiers.indices.reversed() {
       guard case .frame(let width, let height, let alignment, _) = pendingModifiers[index] else {
         continue
       }
-      if alignment != nil { return nil }
-      guard let length = alongWidth ? width : height else { continue }
+      if alignment != nil { break }
+      let (along, across) = alongWidth ? (width, height) : (height, width)
+      if across != nil { isFramedAcross = true }
+      guard let along, !isExact else { continue }
 
       innermost = innermost ?? index
-      if case .exact = length { return innermost }
+      if case .exact = along { isExact = true }
     }
-    return nil
-  }
+    guard isExact, let innermost else { return nil }
 
-  /// Whether a waiting frame sets the width, or the height.
-  func isFramed(alongWidth: Bool) -> Bool {
-    pendingModifiers.contains { modifier in
-      guard case .frame(let width, let height, _, _) = modifier else { return false }
-      return (alongWidth ? width : height) != nil
-    }
+    return (innermost, isFramedAcross)
   }
 
   /// Writes a stack whose children go to the middle of an exact frame, as SwiftUI's do.
   ///
+  /// A stack with gaps is centred by a box: the players count a gap after a child that fills the
+  /// stack too, which would move the middle. One child has no gap, but at an edge of a frame that
+  /// sets the other axis too only a box centres it as SwiftUI does.
+  ///
   /// - Parameters:
-  ///   - inBox: Whether a box centres the stack, as it does one with gaps: the players count a gap
-  ///     after a child that fills the stack too, which would move the middle.
+  ///   - hasGap: Whether the stack has a spacing.
+  ///   - mayBeSeveral: Whether it may hold more than one child.
+  ///   - isAtEdge: Whether its children are aligned to an edge across the stack.
   ///   - body: Writes the stack; it is told whether to centre its children itself.
   func centringInExactFrame(
-    alongWidth: Bool, inBox: Bool, _ body: (Bool) throws(RemoteEncodingError) -> Void
+    alongWidth: Bool, hasGap: Bool, mayBeSeveral: Bool, isAtEdge: Bool,
+    _ body: (Bool) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    guard let index = centringFrame(alongWidth: alongWidth) else { return try body(false) }
-    guard inBox, case .frame(let width, let height, _, let placing) = pendingModifiers[index]
+    guard let (index, isFramedAcross) = centringFrame(alongWidth: alongWidth) else {
+      return try body(false)
+    }
+    guard hasGap, mayBeSeveral || (isAtEdge && isFramedAcross),
+      case .frame(let width, let height, _, let placing) = pendingModifiers[index]
     else { return try body(true) }
 
     let saved = pendingModifiers
