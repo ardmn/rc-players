@@ -129,16 +129,16 @@
       }
     }
 
-    @Test func aStretchedPictureShowsAllOfItAfterACrop() throws {
-      let bitmap = try UIImage(cgImage: PlacementBitmap.image(.landscape))
+    @Test func aStretchedPictureShowsAllOfItAfterACrop() {
+      let wide = CGRect(x: 0, y: 0, width: 80, height: 40)
+      let bitmap = UIGraphicsImageRenderer(bounds: wide).image { _ in }
       let crop = NativeImageDraw(
-        imageID: 1, source: .zero, destination: .zero,
-        scaleType: NativeUIKitImageScaleType.crop, scaleFactor: 1,
-        contentDescription: nil)
+        imageID: 0, source: wide, destination: wide,
+        scaleType: ImageScale.crop.rawValue, scaleFactor: 1, contentDescription: nil)
       let picture = NativeImageView(image: bitmap, draw: crop, alpha: 1)
       let box = CGRect(x: 0, y: 0, width: 80, height: 80)
       picture.place(in: box)
-      #expect(picture.layer.contentsRect.width < 1)
+      #expect(picture.layer.contentsRect == CGRect(x: 0.25, y: 0, width: 0.5, height: 1))
 
       picture.stretch(over: box)
 
