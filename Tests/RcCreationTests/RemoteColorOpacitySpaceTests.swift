@@ -146,6 +146,25 @@ private enum Kind: Sendable {
     multipliedClampingAtTheEnd(paint(in: appearance).opacity, by: chain)
   }
 
+  private var isLabelGrey: Bool {
+    switch self {
+    case .secondary(.inherited), .tertiary(.inherited), .quaternary(.inherited): true
+    default: false
+    }
+  }
+
+  /// In a shape SwiftUI moves a label grey's opacity above 1 into its channels: `.secondary` at 4
+  /// is 144 144 161 in a light appearance, and at 10 white. In a text it keeps the grey.
+  func drawnRGB(in appearance: Appearance, fadedBy chain: [Double], as usage: Usage) -> UInt32 {
+    let paint = paint(in: appearance)
+    let opacity = chain.reduce(paint.opacity, *)
+    guard isLabelGrey, usage != .foregroundStyle, opacity > 1 else { return paint.rgb }
+    return [16, 8, 0].reduce(0) { rgb, shift in  // lint-ok: the channels' places in a word
+      let channel = Double(paint.rgb >> shift & UInt32(maxChannel))
+      return rgb | UInt32(min(channel * opacity, maxChannel).rounded()) << shift
+    }
+  }
+
   func paint(in appearance: Appearance) -> Paint {
     let isLight = appearance == .light
     return switch self {
@@ -306,9 +325,9 @@ private enum ValueKind: CaseIterable, Sendable {
     for appearance in Appearance.allCases {
       session.setRequestedTheme(appearance.theme)
 
-      let paint = cell.kind.paint(in: appearance)
       expectColor(
-        try drawnColor(session, as: cell.usage), rgb: paint.rgb,
+        try drawnColor(session, as: cell.usage),
+        rgb: cell.kind.drawnRGB(in: appearance, fadedBy: cell.chain, as: cell.usage),
         opacity: cell.kind.drawnOpacity(in: appearance, fadedBy: cell.chain), "\(appearance)")
     }
   }
