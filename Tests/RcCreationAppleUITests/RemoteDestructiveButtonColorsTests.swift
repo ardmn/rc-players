@@ -56,7 +56,7 @@ private let tintedFill: ColorByAppearance = (light: 0x2E12_3456, dark: 0x4012_34
     #expect([fixed, ofTheHost, invisible].map(\.labels) == [[red], [red], [red]])
   }
 
-  /// A level of a colour is 60 % of it here and 50 % in SwiftUI: the button keeps its red.
+  /// The colour around the button may itself be a level, which is stronger here than in SwiftUI.
   @Test(arguments: levels, DocumentAppearance.allCases)
   private func aLevelTintInAForegroundStyleLeavesTheButtonRed(
     level: RemoteColor, appearance: DocumentAppearance
@@ -116,5 +116,19 @@ private let tintedFill: ColorByAppearance = (light: 0x2E12_3456, dark: 0x4012_34
     let drawn = try buttonInTheSystemTheme(role: role, tint: .hex(fixedTintRGB), in: appearance)
 
     #expect(drawn.fills == [appearance.pick(tintedFill)])
+  }
+
+  /// The Lock Screen's own theme fills with 15 %: 38.25 of 255.
+  @Test(arguments: DocumentAppearance.allCases)
+  private func theLockScreensThemeTakesItsShareOfTheAuthorsTint(
+    appearance: DocumentAppearance
+  ) throws {
+    let widget = RemoteWidget(family: .accessoryRectangular) {
+      RemoteButton("Go", action: .host("go")).buttonStyle(.bordered).tint(.hex(fixedTintRGB))
+    }
+
+    let drawn = try DrawnButtonColors(of: widget.document, in: appearance)
+
+    #expect(drawn.fills == [0x2612_3456])
   }
 }

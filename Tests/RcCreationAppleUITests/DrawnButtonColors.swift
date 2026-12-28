@@ -48,3 +48,23 @@ enum ButtonPalette {
   /// The word of an opaque `rgb`.
   static func opaque(_ rgb: UInt32) -> UInt32 { opaqueAlpha << alphaShift | rgb }
 }
+
+/// The shifts of a colour word's red, green and blue.
+private let channelShifts: [UInt32] = [16, 8, 0]
+
+extension UInt32 {
+  private func channel(at shift: UInt32) -> Double { Double(self >> shift & 0xFF) }
+
+  /// This ARGB word drawn over the opaque colour `page`, without its alpha.
+  func drawn(over page: UInt32) -> UInt32 {
+    let opacity = channel(at: alphaShift) / 255
+    return channelShifts.reduce(0) { mixed, shift in
+      let shown = channel(at: shift) * opacity + page.channel(at: shift) * (1 - opacity)
+      return mixed | UInt32(shown.rounded()) << shift
+    }
+  }
+
+  func greatestDifference(from other: UInt32) -> Double {
+    channelShifts.map { abs(channel(at: $0) - other.channel(at: $0)) }.max() ?? 0
+  }
+}

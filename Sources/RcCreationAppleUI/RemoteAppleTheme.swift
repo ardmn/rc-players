@@ -40,6 +40,8 @@ public struct RemoteAppleTheme: Sendable {
   public var onAccent: RemoteColor
   /// How much of its tint a bordered button is filled with, as SwiftUI draws it on the iPhone.
   var tintedFillOpacity = (light: 0.18, dark: 0.25)
+  /// How much of `tertiaryLabel` a disabled button's label takes on its fill, as on the iPhone.
+  var disabledLabelOpacity = 0.75
 
   public init(
     label: RemoteColor = .label,
@@ -102,6 +104,7 @@ public struct RemoteAppleTheme: Sendable {
       toggleOn: .white, thumb: .black, selectedSegment: .fixed(.white.opacity(0.4)),
       destructive: .white, onAccent: .black)
     theme.tintedFillOpacity = (light: faintFill, dark: faintFill)
+    theme.disabledLabelOpacity = 1
     return theme
   }()
 }

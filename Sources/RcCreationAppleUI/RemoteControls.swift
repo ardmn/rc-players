@@ -106,7 +106,9 @@ struct HIGButton: RemoteView {
   ) -> (foreground: RemoteColor, background: RemoteColor) {
     let theme = environment.appleTheme
     if !configuration.isEnabled {
-      return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.secondaryFill)
+      return kind == .borderless
+        ? (theme.tertiaryLabel, .clear)
+        : (theme.tertiaryLabel.opacity(theme.disabledLabelOpacity), theme.secondaryFill)
     }
     let accent = environment.accent
     let isDestructive = configuration.role == .destructive
@@ -117,13 +119,14 @@ struct HIGButton: RemoteView {
       guard accent.isTint else { return (color, theme.secondaryFill) }
 
       let tint = accent.color
+      let isInAForegroundStyle = environment.hasForegroundStyle
       // SwiftUI draws the label in the style around the button, which one here ignores: until then
-      // a destructive label stays red.
-      let labelStaysRed = isDestructive && environment.hasForegroundStyle
-      let label = labelStaysRed ? theme.destructive : tint
-      // A level is stronger here than in SwiftUI, so its fill takes less.
+      // a destructive label keeps its color.
+      let label = isDestructive && isInAForegroundStyle ? theme.destructive : tint
+      // A level, and a style around the button that may be one, is stronger here than in SwiftUI,
+      // so the fill takes less of it.
       let shareOfALevel = 0.15
-      if tint.isWeakerLevel || labelStaysRed && tint.isLevel {
+      if tint.isWeakerLevel || tint.isLevel && isInAForegroundStyle {
         return (label, label.opacity(shareOfALevel))
       }
 

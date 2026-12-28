@@ -110,6 +110,29 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     #expect(drawn.fills == [appearance.pick(ButtonPalette.greyFill)])
   }
 
+  private static let whitePage: UInt32 = 0xFFFFFF
+  private static let blackPage: UInt32 = 0x000000
+  /// The label of a disabled button on its fill, read from an iPhone's window (iOS 27.2).
+  private static let disabledLabels: [(page: UInt32, shown: ColorByAppearance)] = [
+    (whitePage, (light: 0xC2C2C5, dark: 0xD9D9DD)), (blackPage, (light: 0x1C1C1E, dark: 0x525257)),
+  ]
+
+  @Test(arguments: [false, true], DocumentAppearance.allCases)
+  private func aDisabledLabelIsTheIPhonesOnItsFill(
+    isProminent: Bool, appearance: DocumentAppearance
+  ) throws {
+    let cell = DisabledCell(role: .none, tint: nil, isProminent: isProminent)
+
+    let drawn = try DrawnButtonColors(in: appearance) { disabledButton(cell) }
+
+    let fill = try #require(drawn.fills.first)
+    let label = try #require(drawn.labels.first)
+    for (page, shown) in Self.disabledLabels {
+      let drawnLabel = label.drawn(over: fill.drawn(over: page))
+      #expect(drawnLabel.greatestDifference(from: appearance.pick(shown)) <= 1)
+    }
+  }
+
   @Test(arguments: DocumentAppearance.allCases)
   private func aReaderStillSeesTheDefaultBlueTint(appearance: DocumentAppearance) throws {
     let document = RemoteDocument(width: 100, height: 100) {
