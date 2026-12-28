@@ -72,15 +72,16 @@ val ImagesHeldWeaklyTest by testSuite {
     }
 
     test("an identity hash handed to a copy does not make the original compared by reference") {
-        class CopiedImage(id: Int? = null) {
-            val id = id ?: System.identityHashCode(this)
+        class CopiedImage(copiedHash: Int? = null) {
+            val comparedHash = copiedHash ?: System.identityHashCode(this)
 
-            override fun equals(other: Any?): Boolean = other is CopiedImage && other.id == id
+            override fun equals(other: Any?): Boolean =
+                other is CopiedImage && other.comparedHash == comparedHash
 
-            override fun hashCode(): Int = id
+            override fun hashCode(): Int = comparedHash
         }
         val original = CopiedImage()
-        val copy = CopiedImage(id = original.id)
+        val copy = CopiedImage(copiedHash = original.comparedHash)
 
         assertNotSame(original, copy)
         assertEquals(System.identityHashCode(original), original.hashCode())
