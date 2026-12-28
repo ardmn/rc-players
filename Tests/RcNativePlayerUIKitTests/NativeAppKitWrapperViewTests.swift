@@ -188,6 +188,17 @@
       #expect(counts == [1])
     }
 
+    /// A text slides its own glyphs, not what it holds.
+    @Test func theWrapperInATextWithAMarqueeHasNoView() throws {
+      let items = [Scene.wrapped([Scene.box(Scene.first)])]
+      let document = WrapperDocument(
+        items: [Scene.parentNode(.text, [.marquee(velocity: 1)], items)])
+
+      let counts = try viewCounts(of: [Scene.wrapper], in: document)
+
+      #expect(counts == [0])
+    }
+
     @Test(arguments: [(Scene.wrapper, Scene.secondWrapper), (Scene.repeatedID, Scene.repeatedID)])
     func wrappersBesideEachOtherKeepTheirViews(first: Int, second: Int) throws {
       let items = [
@@ -201,9 +212,10 @@
       #expect(views == 2)
     }
 
-    @Test func aCanvasKeepsTheViewOfItsContent() throws {
+    @Test(arguments: [true, false])
+    func aCanvasKeepsTheViewOfItsContent(draws: Bool) throws {
       let canvas = WrapperItem.node(
-        .canvas(draws: true), componentID: Scene.first,
+        .canvas(draws: draws), componentID: Scene.first,
         [.size(width: Scene.childSide, height: Scene.childSide)])
 
       let counts = try viewCounts(

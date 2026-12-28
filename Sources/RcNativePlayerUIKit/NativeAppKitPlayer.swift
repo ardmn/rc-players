@@ -2891,17 +2891,17 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   /// Whether `node`'s only child is a wrapper that gets no view, because it only holds children.
   /// It keeps its view under a container marquee, which slides it, and in a FitBox measured before
-  /// version 5, which asks whether it is GONE.
+  /// version 5, which reads the visibility of its direct content only.
   private static func dropsWrapper(
     of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
   ) -> Bool {
     // The wrapper first: most components have none, and this runs for each of them at each frame.
     guard node.holdsBareWrapper else { return false }
     let slidesItsContent = node.marquee != nil && node.kind != .text
-    let asksForGone =
+    let readsDirectContent =
       NativeLayoutEngine.isFitBox(layoutNode)
       && node.measureVersion < NativeSwiftMeasureVersion.compositional
-    return !slidesItsContent && !asksForGone
+    return !slidesItsContent && !readsDirectContent
   }
 
   /// The nodes that get a view inside `node`'s.

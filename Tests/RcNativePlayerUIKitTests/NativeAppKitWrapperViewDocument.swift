@@ -345,7 +345,8 @@
           .u8(clickable ? 1 : 0)
       case .marquee(let velocity, let spacing, let delay):
         let (iterations, immediate) = (Int(Int32.max), 0)
-        u8(Op.modifierMarquee).int(iterations).int(immediate).float(delay).float(delay)
+        let repeatDelayMillis: Float = 0
+        u8(Op.modifierMarquee).int(iterations).int(immediate).float(repeatDelayMillis).float(delay)
           .float(spacing).float(velocity)
       case .draw(let side):
         u8(Op.canvasOperations)
