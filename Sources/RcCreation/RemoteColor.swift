@@ -95,10 +95,9 @@ public struct RemoteColor: Hashable, Sendable {
     case variable(RemoteVariable<RemoteColorValue>)
     /// A variable's colour with its opacity multiplied by a factor, which the player applies.
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
-    /// A level of the foreground style as an author writes it, resolved against the foreground
-    /// the view is drawn under. Its opacity is nil until one is applied: levels inside a faded
-    /// level count from it, also when its factors cancel out. `share` is the part of a set colour
-    /// it draws, faded.
+    /// A level as an author writes it. `opacity` is nil until one is applied, because levels inside
+    /// a faded level count from it even if its factors cancel out. `share` is its part of a set
+    /// colour, faded too.
     case hierarchical(Level, opacity: Double?, share: Double)
     /// A level resolved where no colour is set. It keeps its base, so that a level inside it is
     /// still counted from there.
