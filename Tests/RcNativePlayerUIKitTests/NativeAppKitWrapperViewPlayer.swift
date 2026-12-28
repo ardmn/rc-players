@@ -1,5 +1,6 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
   import AppKit
+  import RcNativePlayerCore
   import RcNativePlayerTestDocuments
   import Testing
 
@@ -26,7 +27,8 @@
       self.gridStep = gridStep
       let log = log
       view = try NativeAppKitWindowController.makeView(
-        data: document.wireData, onEvent: { log.events.append(String(describing: $0)) })
+        data: document.wireData, inputs: NativeSwiftInputConfiguration(editable: true),
+        onEvent: { log.events.append(String(describing: $0)) })
       try #require(WrapperWindow.containerOfRunningCase).addSubview(view)
       resize(WrapperDocument.side)
     }

@@ -23,6 +23,8 @@
     static let labelID = 40
     static let inputID = 41
     static let configID = 42
+    static let keyID = 43
+    static let key = "name"
     static let label = "Word"
     static let typed = "ab"
   }

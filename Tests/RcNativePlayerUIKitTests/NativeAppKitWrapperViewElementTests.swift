@@ -100,11 +100,12 @@
         Scene.document(
           [Scene.parentNode(.column, [], [Scene.wrapped([field, sibling])])], write: write,
           back: back))
-      func keyView(in view: NSView) -> NSView? {
-        if view.acceptsFirstResponder { return view }
-        return view.subviews.lazy.compactMap { keyView(in: $0) }.first
+      func visibleField(in view: NSView) -> NSTextField? {
+        if view.isHidden { return nil }
+        if let field = view as? NSTextField, field.isEditable { return field }
+        return view.subviews.lazy.compactMap { visibleField(in: $0) }.first
       }
-      let input = try #require(player.view.componentView(withID: Scene.first).flatMap(keyView))
+      let input = try #require(player.view.componentView(withID: Scene.first).flatMap(visibleField))
       #expect(player.window.makeFirstResponder(input))
       let editor = try #require(player.window.firstResponder as? NSTextView)
       editor.insertText(WrapperTexts.typed, replacementRange: editor.selectedRange())

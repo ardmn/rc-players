@@ -32,6 +32,7 @@
       wire.u8(Op.dataText).int(WrapperTexts.labelID).utf8(WrapperTexts.label)
       wire.u8(Op.dataText).int(WrapperTexts.inputID).utf8("")
       wire.u8(Op.dataText).int(WrapperTexts.configID).utf8(NativeSwiftInput.text)
+      wire.u8(Op.dataText).int(WrapperTexts.keyID).utf8(WrapperTexts.key)
       wire.inlinePNG(
         id: WrapperBitmap.imageID, WrapperBitmap.png, width: WrapperBitmap.side,
         height: WrapperBitmap.side)
@@ -119,12 +120,18 @@
         u8(Op.layoutImage).int(componentID).int(Self.noAnimationID).int(WrapperBitmap.imageID)
           .int(NativeSwiftImageScaleType.fillBounds).float(fullAlpha)
       case .textInput:
-        // The id, animation, config text, property count, then the value property.
-        u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.configID).int(
-          1
-        )
-        .u16(Int(NativeSwiftInput.value)).u16(Int(NativeSwiftCustomPropertyType.stringProperty))
-        .int(WrapperTexts.inputID)
+        // Without a key and a value to return, the player hides the field.
+        typealias PropertyType = NativeSwiftCustomPropertyType
+        let properties = [
+          (NativeSwiftInput.value, PropertyType.stringProperty, WrapperTexts.inputID),
+          (NativeSwiftInput.valueReturn, PropertyType.textReturn, WrapperTexts.inputID),
+          (NativeSwiftInput.key, PropertyType.stringProperty, WrapperTexts.keyID),
+        ]
+        u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.configID)
+          .int(properties.count)
+        for (property, type, textID) in properties {
+          u16(Int(property)).u16(Int(type)).int(textID)
+        }
       }
     }
 
