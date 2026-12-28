@@ -595,6 +595,7 @@ jobs:
             :rc-creation-bridge:jvmTest \
             :rc-creation-live-sample:jvmTest \
             :rc-creation-extension-sample:jvmTest \
+            :rc-feature-samples:test \
             :rc-tools:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
@@ -714,6 +715,7 @@ jobs:
             rc-structured-data/sample:test \
             rc-reactive-data/core:jvmTest \
             rc-reactive-data/sample:test \
+            samples/features:test \
             rc-player/wasm:jvmTest \
             rc-player/compat-tests:test \
             rc-player/metrics:test \

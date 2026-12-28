@@ -1,0 +1,23 @@
+# Samples of new features
+
+One file for each feature, to read from top to bottom: what the app has, the document that is made,
+and the player that shows it. Nothing is shared between them, so any one can be copied as it is.
+
+| Sample | What it shows |
+| --- | --- |
+| [`VendorDrawing`](src/main/kotlin/ee/schimke/composeai/rcsamples/VendorDrawing.kt) | A drawing operation of your own, a sparkline: how it is written, used in a document, and drawn |
+| [`HostList`](src/main/kotlin/ee/schimke/composeai/rcsamples/HostList.kt) | A document with one row in it, played once for each contact the app has, where each row keeps its own state |
+| [`StructuredData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt) | A document that reads the app's JSON and writes back into it |
+| [`StreamedData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt) | A server that sends its players each change of the data, and an ordinary document to a player that can't read it |
+| [`LiveQuery`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveQuery.kt) | A query's rows, kept up to date, and a tap that shows at once and is then taken or refused |
+
+![The five samples, after some taps](../../renders/feature-samples/samples.png)
+
+```sh
+./gradlew :rc-feature-samples:run -Psample=LiveQuery
+```
+
+The features are experimental and only the Compose player has them. Apart from `VendorDrawing`, each
+sample needs modules that are not published yet.
+
+`SamplesTest` taps through each one. `-Prc.samples.renders=<directory>` keeps its pictures.

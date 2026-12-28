@@ -500,6 +500,11 @@ include(":rc-creation-extension-sample")
 
 project(":rc-creation-extension-sample").projectDir = file("rc-creation/extension-sample")
 
+// Samples, never published: one file for each new feature, to read on its own and run in a window.
+include(":rc-feature-samples")
+
+project(":rc-feature-samples").projectDir = file("samples/features")
+
 // Unix-style command-line tools for documents and streams, as one native program. Not on Maven.
 include(":rc-tools")
 

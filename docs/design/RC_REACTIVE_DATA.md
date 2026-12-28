@@ -9,6 +9,9 @@ stacked on [structured data](RC_STRUCTURED_DATA.md) and the stream ([`RC_STREAM.
 No module here knows a database: `rc-reactive-data/sample` has the one for a
 [Room](https://developer.android.com/kotlin/multiplatform/room) database, `RoomSessions`.
 
+Start with [`LiveQuery.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/LiveQuery.kt),
+the whole of it in one file over a list in memory.
+
 ## Who does what
 
 | | Structured data | Reactive data |

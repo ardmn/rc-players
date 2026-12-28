@@ -11,6 +11,11 @@ any vendor's operations are.
 [`rc-creation/extension-sample`](../../rc-creation/extension-sample) is a whole one: an invented
 vendor's value, drawing, action and container.
 
+To start with less, [`VendorDrawing.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/VendorDrawing.kt)
+is one drawing in one file, and
+[`HostList.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/HostList.kt) a
+container repeated over a list the app holds.
+
 ![The sample's card; after a tap; in a player without the extension](../../renders/oem-extension/rating-card.png)
 
 *The sample's card as it opens, after one tap on the star, and in a player without the extension.*

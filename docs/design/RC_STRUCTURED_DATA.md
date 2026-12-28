@@ -10,6 +10,11 @@ and `rc-extensions/expansion`: nothing in the players or the creation library kn
 only what any vendor's extension can ([`RC_OEM_EXTENSIONS.md`](RC_OEM_EXTENSIONS.md)).
 `rc-structured-data/sample` plays one card over all three formats.
 
+Start with [`StructuredData.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt),
+a shopping list in one file, and
+[`StreamedData.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt)
+for data that a server changes.
+
 | A new order from the host | The host adds, renames and keeps items | Three taps in the document |
 | --- | --- | --- |
 | ![Two items](../../renders/structured-data/json-1-order.png) | ![Three items](../../renders/structured-data/json-2-update.png) | ![Quantity 4, and bread packed](../../renders/structured-data/json-3-write-back.png) |
