@@ -1,4 +1,5 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+import AppKit
 import Foundation
 #if canImport(RcNativePlayerCore)
   import RcNativePlayerCore
@@ -171,6 +172,88 @@ public enum NativeMacPolicy {
       pending.append(contentsOf: node.children.map { ($0, depth + 1) })
     }
     return budget
+  }
+}
+
+/// How the shared accessibility policy reads on AppKit: the role, subrole and identifier each
+/// element kind announces, and whether a node publishes an element at all. Kept apart from the
+/// views so it is testable without a window.
+enum NativeAppKitAccessibility {
+  static func role(for state: NativeAccessibilityState) -> NSAccessibility.Role {
+    switch state.elementKind {
+    case .button: return .button
+    case .checkbox, .toggle: return .checkBox
+    case .radioButton, .tab: return .radioButton
+    case .dropdownList, .picker: return .popUpButton
+    case .image: return state.isClickable ? .button : .image
+    case .carousel: return state.isClickable ? .button : .group
+    case .generic: return state.isClickable ? .button : .staticText
+    }
+  }
+
+  /// Whether `role(for:)` stays as it is, whatever else a merging element takes from its descendants.
+  static func hasSettledRole(_ state: NativeAccessibilityState) -> Bool {
+    switch state.mergeRole {
+    case nil: false
+    case .image, .carousel: state.isClickable
+    default: true
+    }
+  }
+
+  /// A toggle is a switch-styled checkbox and a tab a tab-styled radio button, as AppKit's own
+  /// `NSSwitch` and `NSTabView` report them.
+  static func subrole(for kind: NativeAccessibilityElementKind) -> NSAccessibility.Subrole? {
+    switch kind {
+    case .toggle: return NSAccessibility.Subrole(rawValue: "AXSwitch")
+    case .tab: return NSAccessibility.Subrole(rawValue: "AXTabButton")
+    case .button, .checkbox, .radioButton, .image, .dropdownList, .picker, .carousel, .generic:
+      return nil
+    }
+  }
+
+  // Each answer with the point where its read of a merging element's descendants may stop.
+  static func role<Node: NativeAccessibilityNode>(of node: Node) -> NSAccessibility.Role? {
+    node.semanticAnswer(role(for:), until: hasSettledRole)
+  }
+
+  static func subrole<Node: NativeAccessibilityNode>(of node: Node) -> NSAccessibility.Subrole? {
+    node.semanticAnswer({ subrole(for: $0.elementKind) }, until: { $0.mergeRole != nil }) ?? nil
+  }
+
+  static func value<Node: NativeAccessibilityNode>(of node: Node) -> String? {
+    node.semanticAnswer(\.stateDescription, until: { $0.stateDescription != nil }) ?? nil
+  }
+
+  static func isEnabled<Node: NativeAccessibilityNode>(_ node: Node) -> Bool {
+    node.semanticAnswer(\.isEnabled, until: { !$0.isEnabled }) == true
+  }
+
+  static func identifier<Node: NativeAccessibilityNode>(of node: Node) -> String? {
+    node.semanticAnswer(
+      { identifier(for: $0, componentID: node.semanticComponentID) },
+      until: { $0.mergeRole != nil })
+  }
+
+  /// The same identifier the UIKit host gives the node's element, e.g. `rc-native-button-12`.
+  static func identifier(
+    for state: NativeAccessibilityState, componentID: Int
+  ) -> String {
+    "rc-native-\(String(describing: state.elementKind))-\(componentID)"
+  }
+
+  /// Whether the node's element is worth announcing — the UIKit host's rule: it has a state,
+  /// an action, or a role beyond a plain container. A label, dearer to find, is asked apart.
+  static func publishes(_ state: NativeAccessibilityState) -> Bool {
+    if state.stateDescription != nil { return true }
+    if state.isClickable || !state.isEnabled { return true }
+    switch state.elementKind {
+    case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
+    case .picker, .carousel, .generic: return false
+    }
+  }
+
+  static func publishes<Node: NativeAccessibilityNode>(of node: Node) -> Bool {
+    node.semanticAnswer(publishes(_:), until: publishes(_:)) == true
   }
 }
 #endif
