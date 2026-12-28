@@ -301,10 +301,8 @@ final class NativeSwiftFloatAnimationRuntime {
         springTarget = Double(target)
         lastTarget = target
       }
-      if springIsAtRest {
-        springLastTime = time
-        return springPosition
-      }
+      guard !springIsAtRest else { return springPosition }
+
       integrateSpring(to: time, stiffness: springStiffness)
       if springIsStopped(stiffness: springStiffness) { settleSpring(at: Float(springTarget)) }
       return springPosition
@@ -415,15 +413,17 @@ final class NativeSwiftFloatAnimationRuntime {
     let steps = Int(min(requestedSteps, Self.maximumSteps))
     let start = SpringState(
       displacement: Double(springPosition) - springTarget, velocity: Double(springVelocity))
-    var end = subStep(of: delta / Double(steps), stiffness: stiffness).repeated(steps, from: start)
+    let subStep = self.subStep(of: delta / Double(steps), stiffness: stiffness)
+    var end = subStep.repeated(steps, from: start)
     // Within half a turn a spring that still moves the same way has not turned round, so it has not
     // been beyond its end.
     let hasTurned = turn >= .pi || start.velocity * end.velocity < 0
     if springBoundaryMode != .none, hasTurned || reflected(end) != end {
+      // A longer way is a pause of the player, not a frame: only its end is seen.
       let walkedSteps = min(steps, Self.maximumWalkedSteps)
-      let step = subStep(of: delta / Double(walkedSteps), stiffness: stiffness)
       end = start
-      for _ in 0..<walkedSteps { end = reflected(step(end)) }
+      for _ in 0..<walkedSteps { end = reflected(subStep(end)) }
+      end = reflected(subStep.repeated(steps - walkedSteps, from: end))
     }
     springPosition = Float(end.displacement + springTarget)
     springVelocity = Float(end.velocity)
@@ -462,7 +462,8 @@ final class NativeSwiftFloatAnimationRuntime {
       velocity: state.velocity + velocityChange)
   }
 
-  /// The reference's limit for sub-steps walked one by one.
+  /// Four swings of an undamped spring and more; the reference stops here and makes longer steps,
+  /// which diverge.
   private static let maximumWalkedSteps = 1_000
   /// Keeps their number an `Int`.
   private static let maximumSteps = 1e15

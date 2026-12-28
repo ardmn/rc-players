@@ -235,6 +235,53 @@ extension NativeSwiftAnimationResolutionTests {
     Self.expect(runtime, follows: frames)
   }
 
+  /// A spring that passes a boundary and is back inside it by the frame's end.
+  struct SpringBackInOneFrame: Sendable {
+    let mode: NativeSwiftSpringBoundaryMode
+    /// AndroidX's value at the end of each frame, by the frame's seconds.
+    let expected: KeyValuePairs<Float, Float>
+  }
+
+  private static let springsBackInOneFrame = [
+    // The spring turns round once within the second frame.
+    SpringBackInOneFrame(mode: .upper, expected: [0.28: 0.992367, 0.38: 0.829256, 0.5: 0.660368]),
+    SpringBackInOneFrame(mode: .lower, expected: [0.28: 0.007633, 0.38: 0.170744, 0.5: 0.339633]),
+    // Twice: it moves the same way at both ends of the second frame.
+    SpringBackInOneFrame(mode: .upper, expected: [0.1: 0.286003, 0.76: 0.753555, 0.9: 0.790076]),
+    SpringBackInOneFrame(mode: .lower, expected: [0.1: 0.713997, 0.76: 0.246445, 0.9: 0.209924]),
+  ]
+
+  @Test(arguments: springsBackInOneFrame)
+  func aSpringReflectsWithinAFrame(sample: SpringBackInOneFrame) throws {
+    let (stiffness, dampingRatio): (Float, Float) = (100, 0.3)
+    let (start, target): (Float, Float) = sample.mode == .upper ? (0, 0.75) : (1, 0.25)
+    let runtime = try SpringDescription(
+      stiffness: stiffness,
+      damping: SpringDescription.damping(stiffness: stiffness, ratio: dampingRatio),
+      boundaryMode: sample.mode
+    ).runtime(startingAt: start, target: target)
+
+    Self.expect(
+      runtime, follows: sample.expected.map { SpringFrame($0.key, target: target, $0.value) })
+  }
+
+  /// AndroidX fails this: it makes at most 1000 sub-steps, too long ones after a pause, and gives
+  /// NaN.
+  @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower, .upper, .lowerAndUpper])
+  func aMovingSpringIsOnItsTargetAfterALongPause(mode: NativeSwiftSpringBoundaryMode) throws {
+    let (movingSeconds, pauseSeconds, target): (Float, Float, Float) = (0.016, 60, 0.75)
+    let runtime = try SpringDescription(
+      damping: SpringDescription.damping(stiffness: 1400, ratio: 0.3), boundaryMode: mode
+    ).runtime(startingAt: 0, target: target)
+    let moving = runtime.evaluate(target: target, at: movingSeconds)
+    #expect(moving > 0 && moving < target)
+
+    let afterPause = runtime.evaluate(target: target, at: movingSeconds + pauseSeconds)
+
+    #expect(afterPause == target)
+    #expect(!runtime.isAnimating(at: movingSeconds + pauseSeconds))
+  }
+
   // MARK: First target
 
   @Test(arguments: [Float(0), 1, -3, 250])
