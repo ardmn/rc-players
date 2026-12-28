@@ -19,7 +19,8 @@ import Testing
       let casesInPlace = RemoteTypeLayout.casePayloads(of: RemoteFloat.Node.self)
         .filter { !$0.isIndirect }
 
-      #expect(casesInPlace.map { ObjectIdentifier($0.payload) } == [ObjectIdentifier(BitExactFloat.self)])
+      #expect(
+        casesInPlace.map { ObjectIdentifier($0.payload) } == [ObjectIdentifier(BitExactFloat.self)])
     }
   #endif
 }
