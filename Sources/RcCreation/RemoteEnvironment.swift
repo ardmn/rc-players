@@ -1,6 +1,6 @@
-/// A value views read from their surroundings, as SwiftUI's `EnvironmentKey`. Component libraries
-/// define keys for their themes; views below a ``RemoteView/environment(_:_:)`` modifier see the
-/// value it sets.
+/// A value views read from their surroundings, as SwiftUI's `EnvironmentKey`. Views
+/// below a ``RemoteView/environment(_:_:)`` modifier see the value it sets. A value that should
+/// change with the theme goes into ``RemoteBaseTheme`` under its key instead.
 ///
 /// ```swift
 /// struct AccentKey: RemoteEnvironmentKey {
@@ -21,22 +21,29 @@ public protocol RemoteEnvironmentKey {
 /// The values a view's surroundings set, by key.
 public struct RemoteEnvironmentValues: Sendable {
   private var values: [ObjectIdentifier: any Sendable] = [:]
+  /// The nearest theme's base values, or `nil` outside any theme.
+  var nearestBaseTheme: RemoteBaseTheme?
 
   public init() {}
 
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { values[ObjectIdentifier(key)] as? Key.Value ?? Key.defaultValue }
+    get { self[set: key] ?? Key.defaultValue }
+    set { values[ObjectIdentifier(key)] = newValue }
+  }
+
+  /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
+  subscript<Key: RemoteEnvironmentKey>(set key: Key.Type) -> Key.Value? {
+    get { values[ObjectIdentifier(key)] as? Key.Value }
     set { values[ObjectIdentifier(key)] = newValue }
   }
 }
 
 private struct TintKey: RemoteEnvironmentKey {
-  /// Apple's system blue, light and dark, as SwiftUI's default accent.
-  static let defaultValue = RemoteColor.adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
+  static let defaultValue = RemoteBaseTheme.iOS18.accent
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
-  static let defaultValue = RemoteColor.label
+  static let defaultValue = RemoteBaseTheme.iOS18.label
 }
 
 extension RemoteEnvironmentValues {
@@ -47,13 +54,13 @@ extension RemoteEnvironmentValues {
   /// `foregroundStyle` modifier, `environment(\.foregroundStyle, _)`, an environment reader), the
   /// value read back is always a concrete colour.
   public var foregroundStyle: RemoteColor {
-    get { self[ForegroundStyleKey.self] }
-    set {
-      self[ForegroundStyleKey.self] = newValue.resolved(against: self[ForegroundStyleKey.self])
+    get {
+      self[ForegroundStyleKey.self]
     }
+    set { self[ForegroundStyleKey.self] = newValue.resolved(against: foregroundStyle) }
   }
 
-  /// The accent colour controls take, as SwiftUI's `tint`.
+  /// The accent colour controls take, as SwiftUI's `tint`: the one set around them, or the theme's.
   public var tint: RemoteColor {
     get { self[TintKey.self] }
     set { self[TintKey.self] = newValue }
@@ -94,9 +101,9 @@ extension RemoteView {
     environment(\.foregroundStyle, color)
   }
 
-  /// The accent colour for controls inside this view.
-  public func tint(_ color: RemoteColor) -> RemoteEnvironmentContent<Self> {
-    environment(\.tint, color)
+  /// The accent colour for controls inside this view; `nil` returns to the theme's.
+  public func tint(_ color: RemoteColor?) -> RemoteEnvironmentContent<Self> {
+    RemoteEnvironmentContent(content: self) { if let color { $0.tint = color } }
   }
 }
 

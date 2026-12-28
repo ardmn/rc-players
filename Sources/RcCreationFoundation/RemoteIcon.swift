@@ -72,20 +72,26 @@ public struct RemoteDivider: RemoteView {
   }
 
   let axis: Axis
-  let color: RemoteColor
+  let color: RemoteColor?
+  let thickness: Double?
 
-  /// The line's thickness: one pixel at Apple's 2× and 3× scales rounds to this.
-  static let thickness: RemoteFloat = 0.5
-
-  public init(_ axis: Axis = .horizontal, color: RemoteColor = .separator) {
+  /// - Parameters:
+  ///   - axis: The direction the line runs.
+  ///   - color: The line's colour, or the theme's `dividerColor` unless given.
+  ///   - thickness: The line's width in points, or the theme's `dividerThickness` unless given.
+  public init(_ axis: Axis = .horizontal, color: RemoteColor? = nil, thickness: Double? = nil) {
     self.axis = axis
     self.color = color
+    self.thickness = thickness
   }
 
   public var body: some RemoteView {
-    switch axis {
-    case .horizontal: color.frame(maxWidth: .infinity, height: Self.thickness)
-    case .vertical: color.frame(width: Self.thickness, maxHeight: .infinity)
+    let color = color ?? .separator
+    return RemoteEnvironmentReader { _ in
+      switch axis {
+      case .horizontal: color.frame(maxWidth: .infinity, height: 0.5)
+      case .vertical: color.frame(width: 0.5, maxHeight: .infinity)
+      }
     }
   }
 }
