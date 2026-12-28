@@ -168,7 +168,6 @@ private enum FadedForegroundReader {
     try expectDrawn(player, as: usage, LabelLevel.secondary.labelColors)
   }
 
-  /// SwiftUI in an iPhone window draws the full grey wherever the chain is split.
   /// An opacity of 1 is no fading, on a level that was read as on an authored one.
   @Test(arguments: LabelLevel.allCases, LabelLevel.allCases)
   func aLevelInsideAReadLevelAtFullOpacityReplacesIt(level: LabelLevel, around: LabelLevel) throws {
@@ -183,6 +182,7 @@ private enum FadedForegroundReader {
     try expectDrawn(player, level.labelColors)
   }
 
+  /// SwiftUI in an iPhone window draws the full grey wherever the chain is split.
   @Test(arguments: SplitChain.all, textAndOneShape)
   private func aChainSplitBetweenTwoLevelsGoesOnInFloat(chain: SplitChain, usage: ColorUsage)
     throws
