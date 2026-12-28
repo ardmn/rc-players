@@ -294,19 +294,19 @@ final class NativeSwiftFloatAnimationRuntime {
   func evaluate(target: Float, at time: Float) -> Float {
     if let springStiffness {
       if target != lastTarget {
-        if !springIsFinite {
-          // A step towards a NaN or infinite target left the spring non-finite; it restarts at
-          // rest on the next target, as AndroidX CL 4474215 (b/591464230) does.
-          springPosition = target
-          springVelocity = 0
-        }
+        // The first target, or one after a step towards a NaN or infinite target left the spring
+        // non-finite (AndroidX CL 4474215, b/591464230): the spring is at rest there.
+        if lastTarget.isNaN || !springIsFinite { settleSpring(at: target) }
+        if springIsAtRest { springLastTime = time }
         springTarget = Double(target)
         lastTarget = target
-        lastChange = time
       }
-      if lastChange.isNaN { lastChange = time }
+      if springIsAtRest {
+        springLastTime = time
+        return springPosition
+      }
       integrateSpring(to: time, stiffness: springStiffness)
-      if springIsStopped(stiffness: springStiffness) { springPosition = Float(springTarget) }
+      if springIsStopped(stiffness: springStiffness) { settleSpring(at: Float(springTarget)) }
       return springPosition
     }
 
@@ -389,34 +389,115 @@ final class NativeSwiftFloatAnimationRuntime {
     return sqrt(energy / stiffness) <= springStopThreshold
   }
 
+  /// Whether nothing moves the spring until its target changes.
+  private var springIsAtRest: Bool {
+    springVelocity == 0 && Double(springPosition) == springTarget
+  }
+
+  /// Stops the spring on `value`. A stopped one keeps a velocity below its threshold, which a long
+  /// rest would add up.
+  private func settleSpring(at value: Float) {
+    springTarget = Double(value)
+    springPosition = value
+    springVelocity = 0
+  }
+
+  /// `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7): sub-steps in
+  /// proportion to the frame's length and the spring's frequency.
   private func integrateSpring(to time: Float, stiffness: Double) {
     let delta = Double(time - springLastTime)
     springLastTime = time
     guard delta > 0 else { return }
-    let requestedSteps = 1 + 9 / (sqrt(stiffness) * delta * 4)
-    let steps =
-      requestedSteps >= 1_000 || !requestedSteps.isFinite
-      ? 1_000 : max(Int(requestedSteps), 1)
-    let dt = delta / Double(steps)
-    for _ in 0..<steps {
-      let position = Double(springPosition)
-      let velocity = Double(springVelocity)
-      let displacement = position - springTarget
-      let acceleration = -stiffness * displacement - springDamping * velocity
-      let averageVelocity = velocity + acceleration * dt / 2
-      let averageDisplacement = position + dt * averageVelocity / 2 - springTarget
-      let adjustedAcceleration = -stiffness * averageDisplacement - springDamping * averageVelocity
-      let velocityDelta = adjustedAcceleration * dt
-      let adjustedAverageVelocity = velocity + velocityDelta / 2
-      springVelocity += Float(velocityDelta)
-      springPosition += Float(adjustedAverageVelocity * dt)
-      if springBoundaryMode.includesLower, springPosition < 0 {
-        springPosition = -springPosition
-        springVelocity = -springVelocity
-      }
-      if springBoundaryMode.includesUpper, springPosition > 1 {
-        springPosition = 2 - springPosition
-        springVelocity = -springVelocity
+
+    // The angle an undamped spring turns through in this time.
+    let turn = sqrt(stiffness) * delta
+    let requestedSteps = 1 + 9 * (turn * 4)
+    let steps = Int(min(requestedSteps, Self.maximumSteps))
+    let start = SpringState(
+      displacement: Double(springPosition) - springTarget, velocity: Double(springVelocity))
+    var end = subStep(of: delta / Double(steps), stiffness: stiffness).repeated(steps, from: start)
+    // Within half a turn a spring that still moves the same way has not turned round, so it has not
+    // been beyond its end.
+    let hasTurned = turn >= .pi || start.velocity * end.velocity < 0
+    if springBoundaryMode != .none, hasTurned || reflected(end) != end {
+      let walkedSteps = min(steps, Self.maximumWalkedSteps)
+      let step = subStep(of: delta / Double(walkedSteps), stiffness: stiffness)
+      end = start
+      for _ in 0..<walkedSteps { end = reflected(step(end)) }
+    }
+    springPosition = Float(end.displacement + springTarget)
+    springVelocity = Float(end.velocity)
+  }
+
+  /// `state` turned back at the boundary it has passed.
+  private func reflected(_ state: SpringState) -> SpringState {
+    let position = state.displacement + springTarget
+    if springBoundaryMode.includesLower, position < 0 {
+      return SpringState(displacement: -position - springTarget, velocity: -state.velocity)
+    }
+    if springBoundaryMode.includesUpper, position > 1 {
+      return SpringState(displacement: 2 - position - springTarget, velocity: -state.velocity)
+    }
+    return state
+  }
+
+  /// A sub-step is linear, so what it makes of any state follows from two.
+  private func subStep(of interval: Double, stiffness: Double) -> SpringMap {
+    SpringMap(
+      ofDisplacement: springStep(.init(displacement: 1, velocity: 0), interval, stiffness),
+      ofVelocity: springStep(.init(displacement: 0, velocity: 1), interval, stiffness))
+  }
+
+  /// One sub-step of the reference: the acceleration at the middle of `interval`.
+  private func springStep(
+    _ state: SpringState, _ interval: Double, _ stiffness: Double
+  ) -> SpringState {
+    let acceleration = -stiffness * state.displacement - springDamping * state.velocity
+    let averageVelocity = state.velocity + acceleration * interval / 2
+    let averageDisplacement = state.displacement + interval * averageVelocity / 2
+    let velocityChange =
+      (-stiffness * averageDisplacement - springDamping * averageVelocity) * interval
+    return SpringState(
+      displacement: state.displacement + (state.velocity + velocityChange / 2) * interval,
+      velocity: state.velocity + velocityChange)
+  }
+
+  /// The reference's limit for sub-steps walked one by one.
+  private static let maximumWalkedSteps = 1_000
+  /// Keeps their number an `Int`.
+  private static let maximumSteps = 1e15
+
+  /// Where a spring is, from its target, and how fast it moves.
+  private struct SpringState: Equatable {
+    var displacement: Double
+    var velocity: Double
+  }
+
+  /// A linear change of a spring's state, told by what it makes of a displacement of 1 and of a
+  /// velocity of 1.
+  private struct SpringMap {
+    let ofDisplacement: SpringState
+    let ofVelocity: SpringState
+
+    func callAsFunction(_ state: SpringState) -> SpringState {
+      SpringState(
+        displacement: ofDisplacement.displacement * state.displacement
+          + ofVelocity.displacement * state.velocity,
+        velocity: ofDisplacement.velocity * state.displacement
+          + ofVelocity.velocity * state.velocity)
+    }
+
+    /// What `count` of these, one after the other, make of `state`: some products for each doubling.
+    func repeated(_ count: Int, from state: SpringState) -> SpringState {
+      var result = state
+      var doubled = self
+      var remaining = count
+      while true {
+        if remaining & 1 == 1 { result = doubled(result) }
+        remaining >>= 1
+        if remaining == 0 { return result }
+        doubled = SpringMap(
+          ofDisplacement: doubled(doubled.ofDisplacement), ofVelocity: doubled(doubled.ofVelocity))
       }
     }
   }
