@@ -62,14 +62,32 @@ private struct ChainedSecondaryAlpha: Sendable, CustomTestStringConvertible {
   ]
 }
 
-/// A subject in the foreground an environment reader gets, at half its opacity.
+/// Opacities split between an outer view and an inner one: past the largest `Float` at the second
+/// factor, and `1e-30` in all in `Double`.
+private struct SplitChain: Sendable, CustomTestStringConvertible {
+  let outer: [Double]
+  let inner: [Double]
+
+  var testDescription: String { "\(outer), then \(inner)" }
+
+  private static let hugeOpacity = 1e30
+  private static let tinyOpacity = 1 / hugeOpacity
+  private static let opacities = [hugeOpacity, hugeOpacity, tinyOpacity, tinyOpacity, tinyOpacity]
+
+  static let all = opacities.indices.dropFirst().map { split in
+    SplitChain(outer: Array(opacities[..<split]), inner: Array(opacities[split...]))
+  }
+}
+
+/// A subject in the foreground an environment reader gets, with opacities on it.
 private enum FadedForegroundReader {
   static func document(
-    inside around: [AuthoredStyle], _ subject: @escaping @Sendable (RemoteColor) -> AnyRemoteView
+    inside around: [AuthoredStyle], opacities: [Double] = [AuthoredStyle.halfOpacity],
+    _ subject: @escaping @Sendable (RemoteColor) -> AnyRemoteView
   ) -> RemoteDocument {
     let reader = AnyRemoteView(
       RemoteEnvironmentReader { environment in
-        subject(environment.foregroundStyle.opacity(AuthoredStyle.halfOpacity))
+        subject(opacities.reduce(environment.foregroundStyle) { $0.opacity($1) })
       })
     return labelDocument {
       around.reversed().reduce(reader) { content, outer in content.styled(outer) }
@@ -121,6 +139,32 @@ private enum FadedForegroundReader {
       labelDocument(.level(.primary), as: usage, inside: [.doubleLevel(.secondary)]))
 
     try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+  }
+
+  @Test(arguments: SplitChain.all, textAndOneShape)
+  private func aChainSplitBetweenTwoLevelsGoesOnInFloat(chain: SplitChain, usage: ColorUsage)
+    throws
+  {
+    let outer = AuthoredStyle.level(.secondary, opacities: chain.outer)
+    let inner = AuthoredStyle.level(.primary, opacities: chain.inner)
+
+    let player = try LabelPlayer(labelDocument(inner, as: usage, inside: [outer]))
+
+    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+  }
+
+  @Test(arguments: SplitChain.all)
+  private func aChainSplitBetweenALevelThatWasReadAndItsOpacitiesGoesOnInFloat(
+    chain: SplitChain
+  ) throws {
+    let outer = AuthoredStyle.level(.secondary, opacities: chain.outer)
+    let document = FadedForegroundReader.document(inside: [outer], opacities: chain.inner) {
+      AnyRemoteView(RemoteText("Text").foregroundStyle($0))
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(player, DoubleSecondary.drawnColors(as: .text))
   }
 
   /// Checks the rules the other tests take their expected colours from, not a document.

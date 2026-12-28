@@ -25,12 +25,12 @@ private enum Appearance: CaseIterable {
   var doubleSecondaryInACanvasARGB: UInt32 { self == .light ? 0xFF48_4850 : 0xFFFF_FFFF }
 }
 
-/// What the library draws itself in a colour the author hands it. A spinner takes no tint.
+/// What the library draws itself in a colour the author hands it. A spinner takes no tint, and
+/// a gauge is in `RemoteGaugeLevelTintTests`.
 private enum LibraryDrawing: CaseIterable {
   case filledIcon, strokedIcon
   case filledIconInheriting, strokedIconInheriting
   case linearProgress, circularProgress
-  case circularGauge, circularCapacityGauge, linearCapacityGauge
   case plainBackground, roundedBackground, unevenlyRoundedBackground
 
   /// The drawings with no track beside the colour.
@@ -54,9 +54,6 @@ private enum LibraryDrawing: CaseIterable {
         RemoteHStack { RemoteIcon(Self.strokedSymbol) }.foregroundStyle(color)
       case .linearProgress: progress(.linear).tint(color)
       case .circularProgress: progress(.circular).tint(color)
-      case .circularGauge: gauge(.accessoryCircular).tint(color)
-      case .circularCapacityGauge: gauge(.accessoryCircularCapacity).tint(color)
-      case .linearCapacityGauge: gauge(.linearCapacity).tint(color)
       case .plainBackground: box().background(color)
       case .roundedBackground:
         box().background(color, in: .roundedRectangle(cornerRadius: 4))
@@ -70,10 +67,6 @@ private enum LibraryDrawing: CaseIterable {
 
   private func progress(_ style: RemoteProgressViewStyle) -> RemoteProgressView {
     RemoteProgressView(value: Self.halfway).progressViewStyle(style)
-  }
-
-  private func gauge(_ style: RemoteGaugeStyle) -> RemoteGauge {
-    RemoteGauge(value: Self.halfway).gaugeStyle(style)
   }
 
   private func box() -> some RemoteView {

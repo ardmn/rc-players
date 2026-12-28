@@ -9,8 +9,6 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
 
   var testDescription: String { "\(usage) inside \(around)" }
 
-  private static let hexDigits = 16
-
   static let all = SetColor.allCases.flatMap { around in
     ColorUsage.allCases.map { SetColorDocuments(around: around, usage: $0) }
   }
@@ -20,22 +18,58 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
     try digest(of: AuthoredStyle.levels + AuthoredStyle.halfLevels, setBy: setter)
   }
 
-  /// The bytes of a document for each of `styles`, as one FNV-1a digest in hex.
+  /// The bytes of a document for each of `styles`, as one digest.
   func digest(of styles: [AuthoredStyle], setBy setter: StyleSetter = .foregroundStyle) throws
     -> String
   {
     let documents = try styles.map { style in
       try labelDocument(style, as: usage, inside: [.set(around)], setBy: setter).encode()
     }
-    let hex = String(fnv1a(documents.joined()), radix: 16)
-    return String(repeating: "0", count: Self.hexDigits - hex.count) + hex
+    return fnv1aDigest(of: documents.joined())
+  }
+}
+
+/// The bytes as a digest of 16 hex digits: FNV-1a, 64 bits
+/// (http://www.isthe.com/chongo/tech/comp/fnv/#FNV-param).
+private func fnv1aDigest(of bytes: some Sequence<UInt8>) -> String {
+  let offsetBasis: UInt64 = 0xcbf2_9ce4_8422_2325
+  let prime: UInt64 = 0x100_0000_01b3
+  let hash = bytes.reduce(offsetBasis) { hash, byte in (hash ^ UInt64(byte)) &* prime }
+  let hexDigits = 16
+  let hex = String(hash, radix: hexDigits)
+  return String(repeating: "0", count: hexDigits - hex.count) + hex
+}
+
+/// A light and a dark colour the author set, and main's bytes for them at twice their opacity in
+/// an author's canvas.
+enum SetPair: CaseIterable {
+  case blackAndWhite
+  /// Brighter channels would show, as they cannot in black and white.
+  case midtones
+
+  private static let blue: UInt32 = 0x336699
+  private static let brown: UInt32 = 0x664433
+
+  private var color: RemoteColor {
+    switch self {
+    case .blackAndWhite: SetColor.blackWhitePair.color
+    case .midtones: .adaptive(light: .hex(Self.blue), dark: .hex(Self.brown))
+    }
   }
 
-  /// FNV-1a, 64 bits (http://www.isthe.com/chongo/tech/comp/fnv/#FNV-param).
-  private func fnv1a(_ bytes: some Sequence<UInt8>) -> UInt64 {
-    let offsetBasis: UInt64 = 0xcbf2_9ce4_8422_2325
-    let prime: UInt64 = 0x100_0000_01b3
-    return bytes.reduce(offsetBasis) { hash, byte in (hash ^ UInt64(byte)) &* prime }
+  func doubledCanvasDigest() throws -> String {
+    let doubled = color.opacity(AuthoredStyle.doubleOpacity)
+    let document = labelDocument {
+      RemoteCanvas { context, size in context.fill(.rect(size.bounds), with: doubled) }
+    }
+    return try fnv1aDigest(of: document.encode())
+  }
+
+  var mainDigest: String {
+    switch self {
+    case .blackAndWhite: "81c6762bb053726a"
+    case .midtones: "f91e6a61e3111a8a"
+    }
   }
 }
 
@@ -138,6 +172,13 @@ private enum SecondaryInRed: CaseIterable {
 
       #expect(drawn == secondary.mainARGB)
     }
+  }
+
+  @Test(arguments: SetPair.allCases)
+  func aSetPairAboveFullOpacityInACanvasEncodesAsOnMain(pair: SetPair) throws {
+    let digest = try pair.doubledCanvasDigest()
+
+    #expect(digest == pair.mainDigest)
   }
 
   /// Printed by main's own encoder, the same for every setter.
