@@ -290,6 +290,55 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(!runtime.isAnimating(at: Float(frames) * frameSeconds))
   }
 
+  /// Its threshold is nearly the whole way, so what it is rounded to in each frame decides when it
+  /// stops.
+  struct StoppingSpring: Sendable {
+    let stiffness: Float
+    let damping: Float
+    let start: Float
+    let target: Float
+    /// The frame that brings it to its target.
+    let lastFrame: Int
+  }
+
+  @Test(arguments: [
+    StoppingSpring(stiffness: 0.1, damping: 15, start: 300, target: 300.302, lastFrame: 94),
+    StoppingSpring(stiffness: 0.5, damping: 0.1, start: 100, target: 100.3, lastFrame: 3),
+  ])
+  func aSlowSpringStopsInAndroidXsFrame(spring: StoppingSpring) throws {
+    let (frameSeconds, stopThreshold): (Float, Float) = (0.008, 0.3)
+    let runtime = try SpringDescription(
+      stiffness: spring.stiffness, damping: spring.damping, stopThreshold: stopThreshold
+    ).runtime(startingAt: spring.start)
+
+    let positions = (1...spring.lastFrame).map {
+      runtime.evaluate(target: spring.target, at: Float($0) * frameSeconds)
+    }
+
+    #expect(positions.firstIndex(of: spring.target) == spring.lastFrame - 1)
+  }
+
+  /// A short frame has steps fine enough to follow; near 1000 `Float` loses them.
+  @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower])
+  func aBoundaryFarAwayDoesNotHoldASlowSpring(boundaryMode: NativeSwiftSpringBoundaryMode) throws {
+    let (frames, frameSeconds): (Int, Float) = (1024, 1 / 128)
+    let (stiffness, damping, start, target): (Float, Float, Float, Float) = (0.02, 200, 1048, 1024)
+    let runtime = try SpringDescription(
+      stiffness: stiffness, damping: damping, boundaryMode: boundaryMode
+    ).runtime(startingAt: start)
+
+    let positions = (1...frames).map {
+      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+    }
+
+    let frequency = Double(stiffness).squareRoot()
+    let travelled = Self.exactPosition(
+      at: Double(Float(frames) * frameSeconds), frequency: frequency,
+      dampingRatio: Double(damping) / (2 * frequency))
+    let expected = Double(start) + Double(target - start) * travelled
+    #expect(abs(Double(try #require(positions.last)) - expected) < Self.exactSolutionTolerance)
+  }
+
   /// A frame moves it by less than the distance between two `Float`s near 4096. A frame of 8 ms alone
   /// has sub-steps short enough for this damping, one of 16 ms has not.
   @Test(

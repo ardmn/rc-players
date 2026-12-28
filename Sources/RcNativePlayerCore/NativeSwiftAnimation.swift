@@ -434,7 +434,7 @@ final class NativeSwiftFloatAnimationRuntime {
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
   /// Sub-steps are taken in one where the boundaries allow it. Else each is rounded to `Float`: the
-  /// frame in which the spring bounces depends on it.
+  /// frame in which the spring bounces, or a slow one stops, depends on it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
     let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), Self.maximumSubSteps))
     let step = SpringStep(
@@ -443,13 +443,10 @@ final class NativeSwiftFloatAnimationRuntime {
       return creepSpring(over: delta, stiffness: stiffness)
     }
 
-    let isFine =
-      Double(count) < Self.maximumSubSteps && springDamping * springDamping <= 400 * stiffness
-    let largestOvershoot: Double = isFine ? 1 : 64
+    let joinsSteps = count > 1 || roundingHoldsSpring(within: step)
     for index in 0..<count {
-      if index.isMultiple(of: Self.subStepsBetweenReachChecks),
-        springReachesOnlyItsTargetsBoundary(
-          stiffness: stiffness, largestOvershoot: largestOvershoot)
+      if joinsSteps, index.isMultiple(of: Self.subStepsBetweenReachChecks),
+        springReachesOnlyItsTargetsBoundary(within: step)
       {
         let moved = step.repeated(
           count - index, displacement: springPosition - springTarget,
@@ -472,19 +469,23 @@ final class NativeSwiftFloatAnimationRuntime {
   /// Seldom enough to cost next to nothing in a loop of sub-steps.
   private static let subStepsBetweenReachChecks = 64
 
+  /// Whether a sub-step rounded to `Float` leaves the spring as it is, now or in a frame before: far
+  /// from zero a slow one would never arrive.
+  private func roundingHoldsSpring(within step: SpringStep) -> Bool {
+    let position = Float(springPosition)
+    guard Double(position) == springPosition else { return true }
+
+    let change = step.change(
+      displacement: springPosition - springTarget, velocity: Double(springVelocity))
+    return position + Float(change.position) == position
+      && springVelocity + Float(change.velocity) == springVelocity
+  }
+
   /// Whether the spring can pass no boundary but one its target is on. That one turns the
   /// displacement and the velocity around alike, so all sub-steps can go first.
-  ///
-  /// - Parameter largestOvershoot: How many times farther than its energy allows the sub-steps can
-  ///   carry the spring. Fine ones carry it no farther; of all stable ones none exceeds 29.
-  private func springReachesOnlyItsTargetsBoundary(stiffness: Double, largestOvershoot: Double)
-    -> Bool
-  {
-    let displacement = springPosition - springTarget
-    let velocity = Double(springVelocity)
-    let reach =
-      largestOvershoot
-      * (displacement * displacement + velocity * velocity / stiffness).squareRoot()
+  private func springReachesOnlyItsTargetsBoundary(within step: SpringStep) -> Bool {
+    let reach = step.reach(
+      displacement: springPosition - springTarget, velocity: Double(springVelocity))
     return (!springBoundaryMode.includesLower || springTarget == 0 || springTarget - reach >= 0)
       && (!springBoundaryMode.includesUpper || springTarget == 1 || springTarget + reach <= 1)
   }
@@ -557,6 +558,13 @@ final class NativeSwiftFloatAnimationRuntime {
         left >>= 1
       }
       return state
+    }
+
+    /// The farthest from its target that sub-steps can carry the spring: no stable one makes this
+    /// sum of squares larger. NaN when it cannot be told.
+    func reach(displacement: Double, velocity: Double) -> Double {
+      let velocityWeight = -positionPerVelocity / velocityPerDisplacement
+      return (displacement * displacement + velocityWeight * velocity * velocity).squareRoot()
     }
 
     /// Whether sub-steps one after another do not run away from the target.

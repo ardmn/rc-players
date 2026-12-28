@@ -590,6 +590,7 @@ extension NativeSwiftAnimationResolutionTests {
       _ = runtime.evaluate(target: 1, at: seconds)
       if !runtime.isAnimating(at: seconds) { settledSeconds = seconds }
     }
+    try #require(settledSeconds > 0)
     let now = settledSeconds + restSeconds
 
     Self.expect(
