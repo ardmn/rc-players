@@ -46,7 +46,7 @@ public struct RemoteIcon: RemoteView {
   private func canvas(color: RemoteColor) -> some RemoteView {
     let scale = size / symbol.gridSize
     let parts = symbol.parts
-    return RemoteCanvas(isComponent: true) { context, _ in
+    return RemoteCanvas(.component) { context, _ in
       for part in parts {
         let path = part.path.applying(scale: scale)
         switch part.style {

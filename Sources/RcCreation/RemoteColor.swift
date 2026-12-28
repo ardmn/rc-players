@@ -119,18 +119,30 @@ public struct RemoteColor: Hashable, Sendable {
     }
 
     /// The colour of this level where no colour is set around it.
-    package var labelColor: RemoteColor { RemoteColor.labelColors[rawValue] }
+    package var labelColor: RemoteColor {
+      let grey = RemoteColor.labelGrey(at: rawValue, opacity: 1)
+      return .adaptive(light: grey.light, dark: grey.dark)
+    }
   }
 
   /// UIColor's four label colours, and the fainter one SwiftUI draws below them, measured on the
   /// iPhone (iOS 27.2).
-  static let labelColors: [RemoteColor] = {
-    let greys = [(0.6, 0.6), (0.3, 0.3), (0.18, 0.16), (0.086, 0.078)]
-    return [adaptive(light: .black, dark: .white)]
-      + greys.map { light, dark in
-        adaptive(light: .hex(0x3C3C43, opacity: light), dark: .hex(0xEBEBF5, opacity: dark))
+  private static let labelGreys: [AppearancePair] = {
+    let opacities = [(0.6, 0.6), (0.3, 0.3), (0.18, 0.16), (0.086, 0.078)]
+    return [(light: .black, dark: .white)]
+      + opacities.map { light, dark in
+        (light: .hex(0x3C3C43, opacity: light), dark: .hex(0xEBEBF5, opacity: dark))
       }
   }()
+
+  typealias AppearancePair = (light: RemoteColorValue, dark: RemoteColorValue)
+
+  /// The label colour `rank` levels below the label itself, faded. Nothing is fainter than the last.
+  static func labelGrey(at rank: Int, opacity: Double) -> AppearancePair {
+    let whole = labelGreys[min(rank, labelGreys.count - 1)]
+    return opacity == 1
+      ? whole : (light: whole.light.opacity(opacity), dark: whole.dark.opacity(opacity))
+  }
 
   let storage: Storage
 
@@ -202,6 +214,14 @@ public struct RemoteColor: Hashable, Sendable {
     return product.isNaN ? 0 : Double(product)
   }
 
+  /// Whether this is a level, resolved or not.
+  var isLevel: Bool {
+    switch storage {
+    case .hierarchical, .labelLevel: true
+    case .fixed, .adaptive, .variable, .variableWithOpacity: false
+    }
+  }
+
   /// This colour drawn under `foreground`: a level becomes its share of a colour, or a level of
   /// the label colours where no colour is set; any other colour is itself.
   func resolved(against foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
@@ -223,17 +243,20 @@ public struct RemoteColor: Hashable, Sendable {
   /// opacity above 1 into its channels; everywhere else in a window it ends at 1.
   func canvasPaint(under foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
     let paint = resolved(against: foreground())
-    guard case .labelLevel = paint.storage,
-      case .adaptive(let light, let dark) = paint.labelGrey.storage
-    else { return paint }
-    return .adaptive(light: light.strengthened, dark: dark.strengthened)
+    guard case .labelLevel(let base, let level, let opacity) = paint.storage else { return paint }
+    let grey = Self.labelGrey(at: base + level.rawValue, opacity: opacity)
+    return .adaptive(light: grey.light.strengthened, dark: grey.dark.strengthened)
   }
 
-  /// The grey a resolved level stands for; nothing is fainter than the last label colour.
-  var labelGrey: RemoteColor {
-    guard case .labelLevel(let base, let level, let opacity) = storage else { return self }
-    let whole = Self.labelColors[min(base + level.rawValue, Self.labelColors.count - 1)]
-    return opacity == 1 ? whole : whole.opacity(opacity)
+  /// This level as a gauge under `foreground` paints with it: where no colour is set, its share of
+  /// black or white.
+  func gaugePaint(under foreground: RemoteColor) -> RemoteColor {
+    let blackOrWhite = RemoteColor.adaptive(light: .black, dark: .white)
+    guard case .labelLevel(let base, let level, let opacity) = storage else {
+      return resolved(against: foreground.isLevel ? blackOrWhite : foreground)
+    }
+    let ownLevel = Level(rawValue: base + level.rawValue) ?? .quaternary
+    return blackOrWhite.opacity(ownLevel.share * opacity)
   }
 
   public static let black = RemoteColor(.black)
