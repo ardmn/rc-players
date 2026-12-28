@@ -74,7 +74,7 @@ public class RemoteDocumentSession(
     // capture loop checks; anything written here would carry ids the next render reuses.
     private val compositionWriter = RemoteDocumentWriter(1, 1)
     private val compositionWriterSize = compositionWriter.encodeToByteArray().size
-    private val encodedImages = EncodedImages()
+    private val encodeOnce = EncodeOncePlatform(platform)
     private val creationState =
         RemoteComposeCaptureState(
             creationDisplayInfo = creationDisplayInfo,
@@ -82,7 +82,7 @@ public class RemoteDocumentSession(
             writer = compositionWriter,
             remoteDensity = remoteDensity,
             layoutDirection = layoutDirection,
-            platform = EncodeOncePlatform(platform, encodedImages),
+            platform = encodeOnce,
         )
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
@@ -243,7 +243,7 @@ public class RemoteDocumentSession(
             creationState.journal = null
             // They lead to the canvas, and so to the document and its parts.
             journal.releaseOwners()
-            encodedImages.forgetCollected()
+            encodeOnce.forgetCollected()
         }
         return writer
     }
@@ -427,15 +427,4 @@ public class RemoteDocumentSession(
         val writes: Set<Any>,
         val readers: Map<Any, Set<RemoteComposeNode>>,
     )
-}
-
-/**
- * [platform], asked once for each image: a live session re-renders on every edit, and a PNG encode
- * costs far more than the rest of a render.
- */
-private class EncodeOncePlatform(
-    private val platform: RemoteCapturePlatform,
-    private val encodedImages: EncodedImages,
-) : RemoteCapturePlatform by platform {
-    override fun encodePng(image: Any): RemotePngImage? = encodedImages.getOrEncode(image, platform)
 }

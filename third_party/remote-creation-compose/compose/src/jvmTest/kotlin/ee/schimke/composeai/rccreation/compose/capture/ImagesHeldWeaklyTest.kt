@@ -90,14 +90,14 @@ val ImagesHeldWeaklyTest by testSuite {
     }
 
     test("an image whose methods name a missing class is kept by value") {
-        val images = EncodedImages()
         val encoder = CountingEncoder()
+        val encodeOnce = EncodeOncePlatform(encoder)
         val image = imageWithoutItsMethodsType()
         assertFailsWith<NoClassDefFoundError> {
             image.javaClass.getMethod("equals", Any::class.java)
         }
 
-        repeat(2) { images.getOrEncode(image, encoder) }
+        repeat(2) { encodeOnce.encodePng(image) }
 
         assertEquals(1, encoder.calls)
         assertFalse(isComparedByReference(image))

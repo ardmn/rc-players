@@ -1,21 +1,24 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
-/** The PNG of each image of a session, encoded once. */
-internal class EncodedImages {
-    // Made for the first such image: an empty one takes memory too.
+/**
+ * [platform], asked once for each image: a live session re-renders on every edit, and a PNG encode
+ * costs far more than the rest of a render.
+ */
+internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
+    RemoteCapturePlatform by platform {
+    // Each map is made for its first image: an empty one takes memory too.
     private var byReference: MutableMap<Any, RemotePngImage>? = null
-    private val byValue = HashMap<Any, RemotePngImage>()
+    private var byValue: MutableMap<Any, RemotePngImage>? = null
 
-    /** What [encoder] answered for [image]; it is asked only for an image not held here. */
-    fun getOrEncode(image: Any, encoder: RemoteCapturePlatform): RemotePngImage? {
-        val known = byReference?.get(image) ?: byValue[image]
+    override fun encodePng(image: Any): RemotePngImage? {
+        val known = byReference?.get(image) ?: byValue?.get(image)
         if (known != null) return known.takeIf { it !== NOT_ENCODED }
         // Copied: the encoder may write its next image into the same array.
         val png =
-            encoder.encodePng(image)?.let {
+            platform.encodePng(image)?.let {
                 RemotePngImage(bytes = it.bytes.copyOf(), width = it.width, height = it.height)
             }
-        remember(image = image, png = png ?: NOT_ENCODED)
+        entriesFor(image)[image] = png ?: NOT_ENCODED
         return png
     }
 
@@ -25,15 +28,12 @@ internal class EncodedImages {
         byReference?.size
     }
 
-    private fun remember(image: Any, png: RemotePngImage) {
+    private fun entriesFor(image: Any): MutableMap<Any, RemotePngImage> =
         if (isComparedByReference(image)) {
-            val entries =
-                byReference ?: imagesHeldWeakly<RemotePngImage>().also { byReference = it }
-            entries[image] = png
+            byReference ?: imagesHeldWeakly<RemotePngImage>().also { byReference = it }
         } else {
-            byValue[image] = png
+            byValue ?: HashMap<Any, RemotePngImage>().also { byValue = it }
         }
-    }
 }
 
 /** Kept for an image without a PNG, so that the encoder is not asked for it again. */

@@ -21,6 +21,7 @@ import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.state.RemoteConstantCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
+import kotlin.concurrent.Volatile
 
 // LOCAL PATCH (rc-players): this module has no Compose UI, as AndroidX's common creation module has
 // none, so it builds for targets Compose UI is not published for (Linux). What a capture took from
@@ -67,7 +68,11 @@ public class RemotePngImage(
     public val height: Int,
 ) {
     /** [bytes], hashed once however often the picture is written. */
-    internal val file: PngBytes by lazy(LazyThreadSafetyMode.PUBLICATION) { PngBytes(bytes) }
+    internal val file: PngBytes
+        get() = hashedFile ?: PngBytes(bytes).also { hashedFile = it }
+
+    // Not `lazy`, which is one more object for every picture that a session keeps.
+    @Volatile private var hashedFile: PngBytes? = null
 
     override fun equals(other: Any?): Boolean =
         this === other ||
