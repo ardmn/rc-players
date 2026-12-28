@@ -142,7 +142,7 @@ public struct RemoteColor: Hashable, Sendable {
 
   /// This colour drawn under `foreground`: a hierarchical style becomes the foreground at its
   /// opacity; any other colour is itself. A hierarchical foreground is taken from the label colour.
-  func resolved(against foreground: RemoteColor) -> RemoteColor {
+  package func resolved(against foreground: RemoteColor) -> RemoteColor {
     guard case .hierarchical(let opacity) = storage else { return self }
     let base: RemoteColor =
       if case .hierarchical = foreground.storage {
@@ -167,9 +167,9 @@ public struct RemoteColor: Hashable, Sendable {
     }
   }
 
-  /// Whether this is a level of the colour it is drawn in, such as `.secondary`.
-  package var isHierarchical: Bool {
-    if case .hierarchical = storage { true } else { false }
+  /// Whether this is a level weaker than the colour it is drawn in: `.secondary`, not `.primary`.
+  package var isWeakerLevel: Bool {
+    if case .hierarchical(let opacity) = storage { opacity < 1 } else { false }
   }
 
   public static let black = RemoteColor(.black)

@@ -106,6 +106,24 @@ private enum Tint: CaseIterable, Sendable {
     #expect(drawn.fills == [fillAlpha << alphaShift | appearance.pick(tint.cell.rgb)])
   }
 
+  /// `.primary` is the whole colour, so its fill has the whole share.
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aPrimaryTintIsTheForegroundsColor(appearance: DocumentAppearance) throws {
+    let tinted = button.buttonStyle(.bordered).tint(.primary)
+
+    let inAColor = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { tinted }.foregroundStyle(.hex(fixedRGB))
+    }
+    let uncolored = try DrawnButtonColors(in: appearance) { tinted }
+
+    let alphas = BorderedAlphas.opaqueTint
+    let fillAlpha = appearance.pick(alphas.fill) << alphaShift
+    #expect(inAColor.fills == [fillAlpha | fixedRGB])
+    #expect(inAColor.labels == [alphas.label << alphaShift | fixedRGB])
+    let blackOrWhite: ColorByAppearance = (light: 0x000000, dark: 0xFFFFFF)
+    #expect(uncolored.fills == [fillAlpha | appearance.pick(blackOrWhite)])
+  }
+
   /// `.secondary` of a colour, on each page.
   @Test(arguments: [RemoteColor.white, .black], DocumentAppearance.allCases)
   private func aSecondaryTintIsHalfOfItsColor(

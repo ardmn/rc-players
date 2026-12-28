@@ -34,7 +34,7 @@ public struct RemoteAppleTheme: Sendable {
   public var thumb: RemoteColor
   /// The selected segment of a segmented control.
   public var selectedSegment: RemoteColor
-  /// Destructive buttons and badges.
+  /// Destructive buttons and badges. A bordered button inside a `tint` takes that instead.
   public var destructive: RemoteColor
   /// Text on an accent-coloured background.
   public var onAccent: RemoteColor

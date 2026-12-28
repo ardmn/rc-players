@@ -115,10 +115,12 @@ struct HIGButton: RemoteView {
     case .bordered:
       guard environment.hasTint else { return (accent, theme.secondaryFill) }
 
-      let tint = isDestructive ? environment.tint : accent
-      // A level is stronger here than in SwiftUI, so it takes less.
-      let opacity = tint.isHierarchical ? (light: 0.15, dark: 0.15) : theme.tintedFillOpacity
-      return (tint, tint.opacity(light: opacity.light, dark: opacity.dark))
+      let tint = environment.tint
+      // Such a level is stronger here than in SwiftUI, so it takes less.
+      if tint.isWeakerLevel { return (tint, tint.opacity(0.15)) }
+      let share = theme.tintedFillOpacity
+      let shown = tint.resolved(against: environment.foregroundStyle)
+      return (tint, shown.opacity(light: share.light, dark: share.dark))
     case .borderedProminent: return (theme.onAccent, accent)
     }
   }
