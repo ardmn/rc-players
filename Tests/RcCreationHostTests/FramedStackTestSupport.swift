@@ -183,11 +183,8 @@
     }
   }
 
-  /// Where `ours` puts `paints` differently from `expected`: in `direction` only, or in
-  /// both directions when that is `nil`.
-  ///
-  /// One pixel, half a point, is allowed: the two renderers round the half points that centring
-  /// makes to different pixels.
+  /// Where `ours` puts `paints` differently, in `direction` only when there is one.
+  /// One pixel is allowed: the renderers round the half points of centring to different pixels.
   func placeDifferences(
     _ ours: ScenePicture, _ expected: ScenePicture, of paints: [Paint] = Paint.allCases,
     along direction: StackDirection? = nil, within tolerance: Double = FrameCanvas.boxTolerance
