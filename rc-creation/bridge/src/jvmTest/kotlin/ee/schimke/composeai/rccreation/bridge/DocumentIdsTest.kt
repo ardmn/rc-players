@@ -21,6 +21,9 @@ import kotlin.test.assertFalse
 private const val ONE_ID = 100
 private const val OTHER_ID = 200
 
+/** Differs from both, or a changed action id would show as another reference. */
+private const val TEXT_ID = 300
+
 /** Two of the player's own variables, and two operators of an expression. */
 private const val SECONDS_VARIABLE = 2
 private const val MINUTES_VARIABLE = 3
@@ -50,8 +53,8 @@ val DocumentIdsTest by testSuite {
   test("an action id is the host's, so another one makes another document") {
     assertDiffer(listOf(RcHostAction(ONE_ID)), listOf(RcHostAction(OTHER_ID)))
     assertDiffer(
-      listOf(RcHostMetadataAction(actionId = ONE_ID, metadataTextId = ONE_ID)),
-      listOf(RcHostMetadataAction(actionId = OTHER_ID, metadataTextId = ONE_ID)),
+      listOf(RcHostMetadataAction(actionId = ONE_ID, metadataTextId = TEXT_ID)),
+      listOf(RcHostMetadataAction(actionId = OTHER_ID, metadataTextId = TEXT_ID)),
     )
     assertDiffer(listOf(clickArea(areaId = ONE_ID)), listOf(clickArea(areaId = OTHER_ID)))
   }
@@ -112,12 +115,12 @@ private fun clickArea(areaId: Int): RcClickArea {
   val edge = RcFloatWord.literal(0f)
   return RcClickArea(
     id = areaId,
-    contentDescriptionId = ONE_ID,
+    contentDescriptionId = TEXT_ID,
     left = edge,
     top = edge,
     right = edge,
     bottom = edge,
-    metadataId = ONE_ID,
+    metadataId = TEXT_ID,
   )
 }
 
