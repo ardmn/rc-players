@@ -2691,6 +2691,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var layoutNode: NativeLayoutNode
   /// What the accessibility policy reads of `node`, kept in step with it.
   private var semanticNode: NativeMacSemanticNode?
+
   /// Set by a `FitBox` on its alternatives. The reference ignores an alternative's own visibility
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
   /// rather than the modifier's, and the fit test sees the alternative's real size.
