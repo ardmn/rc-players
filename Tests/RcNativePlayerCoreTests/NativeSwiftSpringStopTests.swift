@@ -163,6 +163,30 @@ extension NativeSwiftAnimationResolutionTests {
     try Self.expectAndroidXsFrames(of: spring)
   }
 
+  /// Several readers ask for the value of one frame.
+  @Test func aFrameReadTwiceAsksForTheNextFrameAsReadOnce() throws {
+    let (frames, frameSeconds, target): (Int, Float, Float) = (40, 0.016, 1.2)
+    let description = SpringDescription(
+      stiffness: 100, damping: 6, stopThreshold: 0.3, boundaryMode: .upper)
+    let (once, twice) = (
+      try description.runtime(startingAt: 0, target: target),
+      try description.runtime(startingAt: 0, target: target)
+    )
+
+    var askedOnce: [Bool] = []
+    var askedTwice: [Bool] = []
+    for frame in 1...frames {
+      let seconds = Float(frame) * frameSeconds
+      _ = once.evaluate(target: target, at: seconds)
+      askedOnce.append(once.isAnimating(at: seconds))
+      _ = twice.evaluate(target: target, at: seconds)
+      _ = twice.evaluate(target: target, at: seconds)
+      askedTwice.append(twice.isAnimating(at: seconds))
+    }
+
+    #expect(askedTwice == askedOnce)
+  }
+
   // MARK: Too few sub-steps
 
   struct UnstableSpring: Sendable {
@@ -219,6 +243,22 @@ extension NativeSwiftAnimationResolutionTests {
 
     #expect(positions.allSatisfy { (0...1).contains($0) })
     #expect(try #require(positions.last) > 0)
+  }
+
+  /// Rounded positions would leave it short of its target, asking for frames for ever.
+  @Test(arguments: [20, 200, 1400] as [Float])
+  func aSpringWithAFarTargetComesToRestOnIt(stiffness: Float) throws {
+    let (frames, frameSeconds, target): (Int, Float, Float) = (375, 0.016, 4000)
+    let runtime = try SpringDescription(
+      stiffness: stiffness, damping: SpringDescription.damping(stiffness: stiffness, ratio: 1)
+    ).runtime(startingAt: 0, target: target)
+
+    let positions = (1...frames).map {
+      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+    }
+
+    #expect(positions.last == target)
+    #expect(!runtime.isAnimating(at: Float(frames) * frameSeconds))
   }
 
   /// A frame moves it by less than the distance between two `Float`s near 4096. A frame of 8 ms alone
@@ -305,6 +345,26 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(atRest == 1)
     #expect(positions == expected)
     #expect(try #require(positions.min()) < 0.5)
+  }
+
+  /// An infinite target after a long pause leaves the spring without a place; it starts anew.
+  @Test func aSpringSwingsAgainAfterAPauseToAnInfiniteTarget() throws {
+    // Powers of two, so that both springs get frames of exactly one length.
+    let (pauseSeconds, frameSeconds, frames): (Float, Float, Int) = (64, 1 / 64, 40)
+    let description = SpringDescription(stiffness: 1400, damping: 15)
+    let runtime = try description.runtime(startingAt: 0, target: 1)
+    _ = runtime.evaluate(target: .infinity, at: pauseSeconds)
+    let settled = runtime.evaluate(target: 1, at: pauseSeconds)
+    let fresh = try description.runtime(startingAt: 1, target: 0.5)
+
+    _ = runtime.evaluate(target: 0.5, at: pauseSeconds)
+    let positions = (1...frames).map {
+      runtime.evaluate(target: 0.5, at: pauseSeconds + Float($0) * frameSeconds)
+    }
+
+    #expect(settled == 1)
+    #expect(
+      positions == (1...frames).map { fresh.evaluate(target: 0.5, at: Float($0) * frameSeconds) })
   }
 
   /// A long frame, then a copy: a short frame moves both alike.

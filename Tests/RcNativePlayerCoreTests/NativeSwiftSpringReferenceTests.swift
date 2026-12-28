@@ -25,14 +25,19 @@ extension NativeSwiftAnimationResolutionTests {
     func runtime(startingAt start: Float, target: Float? = nil) throws
       -> NativeSwiftFloatAnimationRuntime
     {
-      let words = [
-        NativeSwiftFloatAnimationMetadata.springMarker, stiffness, damping, stopThreshold,
-      ].map(\.bitPattern)
-      let runtime = try NativeSwiftFloatAnimationRuntime(
-        animationWords: words + [UInt32(boundaryMode.rawValue)], offset: 0)
+      let runtime = try self.runtime()
       _ = runtime.evaluate(target: start, at: 0)
       if let target { _ = runtime.evaluate(target: target, at: 0) }
       return runtime
+    }
+
+    /// A runtime that has read no target yet.
+    func runtime() throws -> NativeSwiftFloatAnimationRuntime {
+      let words = [
+        NativeSwiftFloatAnimationMetadata.springMarker, stiffness, damping, stopThreshold,
+      ].map(\.bitPattern)
+      return try NativeSwiftFloatAnimationRuntime(
+        animationWords: words + [UInt32(boundaryMode.rawValue)], offset: 0)
     }
   }
 
@@ -430,6 +435,37 @@ extension NativeSwiftAnimationResolutionTests {
         SpringFrame(0.2, target: target, 0.898955),
       ])
     #expect(runtime.isAnimating(at: 0.2))
+  }
+
+  /// A spring's clock starts at 0 s, also when its first target is read later.
+  @Test func aFirstTargetBeyondTheBoundaryReadLateHasMovedSinceTheStart() throws {
+    let (target, firstRead): (Float, Float) = (1.2, 0.5)
+    let runtime = try SpringDescription(stiffness: 100, damping: 6, boundaryMode: .upper)
+      .runtime()
+
+    Self.expect(
+      runtime,
+      follows: [
+        SpringFrame(firstRead, target: target, 0.965032),
+        SpringFrame(0.516, target: target, 0.973278),
+        SpringFrame(0.532, target: target, 0.986292), SpringFrame(0.548, target: target, 0.996822),
+        SpringFrame(0.564, target: target, 0.983116),
+      ])
+  }
+
+  /// Its first sub-step moves it by less than the distance between two `Float`s near 4096, but gives
+  /// it a velocity.
+  @Test func aBoundedSpringFarFromZeroStartsToMove() throws {
+    let (frames, frameSeconds): (Int, Float) = (30, 0.008)
+    let (start, target): (Float, Float) = (4096, 4096.5)
+    let runtime = try SpringDescription(stiffness: 20, damping: 3, boundaryMode: .lower)
+      .runtime(startingAt: start, target: target)
+
+    let positions = (1...frames).map {
+      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+    }
+
+    #expect(abs(try #require(positions.last) - 4096.2085) <= start.ulp)
   }
 
   /// The pause is too long for 1000 stable sub-steps.

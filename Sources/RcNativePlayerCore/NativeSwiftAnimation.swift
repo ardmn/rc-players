@@ -440,7 +440,8 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
-  /// Each sub-step is rounded to `Float`: the frame in which a spring bounces depends on it.
+  /// A spring that no boundary turns takes all of them in one. Else each is rounded to `Float`: the
+  /// frame in which the spring bounces depends on it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
     if springIsCreeping { return creepSpring(over: delta, stiffness: stiffness) }
 
@@ -449,6 +450,13 @@ final class NativeSwiftFloatAnimationRuntime {
       interval: delta / Double(count), stiffness: stiffness, damping: springDamping)
     guard step.isStable else {
       return creepSpring(over: delta, stiffness: stiffness)
+    }
+    if springBoundaryMode == .none {
+      let moved = step.repeated(
+        count, displacement: springPosition - springTarget, velocity: Double(springVelocity))
+      springPosition = springTarget + moved.displacement
+      springVelocity = Float(moved.velocity)
+      return
     }
 
     var (position, velocity) = (Float(springPosition), springVelocity)
@@ -508,6 +516,26 @@ final class NativeSwiftFloatAnimationRuntime {
         (positionPerVelocity * velocity).addingProduct(positionPerDisplacement, displacement),
         (velocityPerVelocity * velocity).addingProduct(velocityPerDisplacement, displacement)
       )
+    }
+
+    /// The state after `count` sub-steps: the matrix of one, raised to that power by squaring.
+    func repeated(_ count: Int, displacement: Double, velocity: Double)
+      -> (displacement: Double, velocity: Double)
+    {
+      var state = (displacement: displacement, velocity: velocity)
+      var (a, b) = (1 + positionPerDisplacement, positionPerVelocity)
+      var (c, d) = (velocityPerDisplacement, 1 + velocityPerVelocity)
+      var left = count
+      while left > 0 {
+        if left & 1 == 1 {
+          state = (
+            a * state.displacement + b * state.velocity, c * state.displacement + d * state.velocity
+          )
+        }
+        (a, b, c, d) = (a * a + b * c, b * (a + d), c * (a + d), b * c + d * d)
+        left >>= 1
+      }
+      return state
     }
 
     /// Whether sub-steps one after another do not run away from the target.
