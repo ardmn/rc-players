@@ -41,14 +41,22 @@
       for test: Test, testCase: Test.Case?,
       performing function: @Sendable () async throws -> Void
     ) async throws {
-      do {
-        try await function()
-      } catch {
-        await SharedTestWindow.clear()
-        throw error
-      }
-      await SharedTestWindow.clear()
+      try await perform(function, thenCleanUp: SharedTestWindow.clear)
     }
+  }
+
+  /// Runs `function`, then `cleanUp`, also when `function` throws.
+  func perform(
+    _ function: @Sendable () async throws -> Void,
+    thenCleanUp cleanUp: @MainActor @Sendable () -> Void
+  ) async throws {
+    do {
+      try await function()
+    } catch {
+      await cleanUp()
+      throw error
+    }
+    await cleanUp()
   }
 
   /// One player view in the shared window, resized by its frame.

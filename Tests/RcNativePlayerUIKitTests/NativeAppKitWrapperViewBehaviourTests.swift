@@ -50,7 +50,7 @@
   /// A lone bare wrapper changes nothing a user can see or do.
   ///
   /// Every expected place and press is what AndroidX 81a15b38f0c7's own core gives for the document.
-  @MainActor @Suite struct NativeAppKitWrapperViewBehaviourTests {
+  @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitWrapperViewBehaviourTests {
     enum ChildShape: CaseIterable {
       case text, image, box, largerThanTheParent, movedOutOfTheParent, clickable, scrolling
 
@@ -210,6 +210,9 @@
       withKnownIssue("the player applies the operations of a wrapper") {
         #expect(updated == square(Scene.childSide))
       }
+      // Today the wrapper's offset moves the child, and its visibility hides it.
+      let playersPlace = isOffset ? square(Scene.childSide, x: Scene.inset) : nil
+      #expect(updated == playersPlace)
       #expect(player.view.componentView(withID: Scene.wrapper) === wrapper)
       #expect(player.view.componentView(withID: Scene.first) === child)
       #expect(player.frame(of: Scene.first) == square(Scene.childSide))

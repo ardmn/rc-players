@@ -32,6 +32,8 @@
         measureVersion: measureVersion)
       let hidesTheThird = WrapperReplay.pressStep(
         at: Scene.toggleMiddle, seconds: ScrolledRow.pressedAt)
+      let showsTheThird = WrapperReplay.pressStep(
+        at: Scene.restoreMiddle, seconds: ScrolledRow.restoredAt)
       let captured = 1.0
 
       let scrolled = try WrapperReplay(document, steps: ScrolledRow.drag, timeSeconds: captured)
@@ -40,6 +42,8 @@
       let kept = try WrapperReplay(
         document.withEveryWrapperKept, steps: ScrolledRow.drag + [hidesTheThird],
         timeSeconds: captured)
+      let restored = try WrapperReplay(
+        document, steps: ScrolledRow.drag + [hidesTheThird, showsTheThird], timeSeconds: captured)
 
       #expect(scrolled.integer(WrapperVariables.firstVisibility) == NativeSwiftVisibility.visible)
       #expect(scrolled.scrollPosition == ScrolledRow.dragged)
@@ -52,7 +56,11 @@
         #expect(
           shortened.picture.bounds(of: .red)?.width == CGFloat(row.side - row.shownOffset))
       }
-      #expect(shortened.integer(WrapperVariables.firstVisibility) == NativeSwiftVisibility.gone)
+      #expect(scrolled.components[Scene.third]?.isGone == false)
+      #expect(shortened.components[Scene.third]?.isGone == true)
+      #expect(restored.components[Scene.third]?.isGone == false)
+      #expect(restored.scrollPosition == ScrolledRow.dragged)
+      #expect(shortened.components == kept.components)
       #expect(shortened.scrollPosition == ScrolledRow.dragged)
       #expect(kept.scrollPosition == shortened.scrollPosition)
       #expect(kept.picture.bounds(of: .red) == shortened.picture.bounds(of: .red))
@@ -62,6 +70,7 @@
     struct ScrolledRow {
       static let dragged = 30.0
       static let pressedAt = 0.3  // lint-ok: R13 seconds, after the drag
+      static let restoredAt = 0.4  // lint-ok: R13 seconds, after the press that hides
       static var drag: [[String: Any]] {
         let (startX, y) = (60.0, 20.0)  // lint-ok: R13 a point inside the row
         let (movedAt, liftedAt) = (0.1, 0.2)  // lint-ok: R13 seconds, in order
@@ -162,11 +171,16 @@
       let halfway = try widthOfTheFirstChild(after: MarqueeRow.halfway)
       let farthest = try widthOfTheFirstChild(after: MarqueeRow.farthest)
 
+      let shouldSlide = row.widthFarthest < MarqueeRow.side
       withKnownIssue("a marquee container measures its wrapper, not what the wrapper holds") {
         #expect(halfway == CGFloat(row.widthHalfway))
         #expect(farthest == CGFloat(row.widthFarthest))
       } when: {
-        row.widthFarthest < MarqueeRow.side
+        shouldSlide
+      }
+      if shouldSlide {
+        let unmoved = CGFloat(MarqueeRow.side)
+        #expect([halfway, farthest] == [unmoved, unmoved], "the player does not slide it yet")
       }
     }
 

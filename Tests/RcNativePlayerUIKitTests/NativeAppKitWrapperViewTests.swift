@@ -9,7 +9,7 @@
   private typealias Scene = WrapperScene
 
   /// A content wrapper with nothing of its own, its parent's only child, has no view.
-  @MainActor @Suite struct NativeAppKitWrapperViewCountTests {
+  @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitWrapperViewCountTests {
     enum Parent: CaseIterable {
       case box, row, column, flow, collapsibleRow, collapsibleColumn, state
 
@@ -111,7 +111,7 @@
 
   /// How many views our player makes, not what AndroidX plays: it drops a wrapper's modifiers
   /// (see `WrapperItem`). `NativeAppKitWrapperViewBehaviourTests` compares what they show with it.
-  @MainActor @Suite struct NativeAppKitKeptWrapperViewTests {
+  @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitKeptWrapperViewTests {
     enum OnWrapper: CaseIterable {
       case background, padding, offset, size, visibility, click, zIndex, semantics, marquee
       case draw, layoutCompute, boundSize

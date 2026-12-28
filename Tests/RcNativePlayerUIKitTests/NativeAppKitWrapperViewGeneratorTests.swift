@@ -101,7 +101,7 @@
   ///
   /// This compares our player with itself, because AndroidX plays both documents alike (see
   /// `WrapperItem`). `NativeAppKitWrapperViewBehaviourTests` checks each part against AndroidX.
-  @MainActor @Suite struct NativeAppKitWrapperViewGeneratorTests {
+  @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitWrapperViewGeneratorTests {
     private static let documentsPerBatch: UInt64 = 25
     /// Batches run as separate cases, 200 documents in all.
     private nonisolated static let batchCount = 8

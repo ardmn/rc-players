@@ -67,8 +67,8 @@
     fileprivate var clickType: Int? {
       switch self {
       case .tap: nil
-      case .longPress: 1
-      case .doubleTap: 2
+      case .longPress: NativeSwiftMultiClickType.long
+      case .doubleTap: NativeSwiftMultiClickType.double
       }
     }
   }
@@ -337,8 +337,7 @@
         }
         end()
       case .zIndex(let drawingOrder):
-        let zIndexOpcode = 223  // lint-ok: R13 AndroidX `Operations.java:443`, MODIFIER_ZINDEX
-        u8(zIndexOpcode).float(drawingOrder)
+        u8(Op.modifierZindex).float(drawingOrder)
       case .semantics(let mode, let clickable):
         let none = 0
         u8(Op.accessibilitySemantics).int(WrapperTexts.labelID)

@@ -115,9 +115,17 @@
     }
   }
 
+  /// Where the replayed frame's tree puts a component, and whether it is gone there.
+  struct DrawnComponent: Equatable {
+    let frame: CGRect
+    let isGone: Bool
+  }
+
   /// One frame of the replay, which plays the input steps and then captures the document.
   struct WrapperReplay {
     let picture: WrapperPicture
+    /// The components of the drawn tree by id.
+    let components: [Int: DrawnComponent]
     private let values: [String: Any]
 
     /// Presses `kind` at `point`, or nothing, then captures `document`.
@@ -151,6 +159,15 @@
       picture = try WrapperPicture(
         try #require(bitmap.cgImage), pointsWide: CGFloat(WrapperDocument.side))
       values = try #require(frame.values)
+      let drawn = try frame.tree.map { entry in
+        let number = { (key: String) in try #require(entry[key] as? Double) }
+        let componentFrame = try CGRect(
+          x: number("x"), y: number("y"), width: number("width"), height: number("height"))
+        let component = DrawnComponent(
+          frame: componentFrame, isGone: try #require(entry["isGone"] as? Bool))
+        return (try #require(entry["id"] as? Int), component)
+      }
+      components = Dictionary(drawn, uniquingKeysWith: { first, _ in first })
     }
 
     var scrollPosition: Double? {
@@ -171,12 +188,6 @@
 
   /// The one window of these suites: deferred and never shown, so WindowServer holds none.
   @MainActor private enum WrapperWindow {
-    private struct Occupant {
-      weak var player: WrapperPlayer?
-      let container: NSView
-    }
-
-    private static var occupants: [Occupant] = []
     static let window: NSWindow = {
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: WrapperDocument.side, height: WrapperDocument.side),
@@ -184,18 +195,44 @@
       window.isReleasedWhenClosed = false
       return window
     }()
+  }
 
-    /// Gives `player` a container of its own and removes those of players that are gone.
-    static func addContainer(for player: WrapperPlayer) -> NSView {
-      for occupant in occupants where occupant.player == nil {
-        occupant.container.removeFromSuperview()
-      }
-      occupants.removeAll { $0.player == nil }
+  /// The containers the running case has put into the window, one for each of its players.
+  @MainActor private final class WrapperContainers {
+    @TaskLocal static var ofRunningCase: WrapperContainers?
+
+    private var containers: [NSView] = []
+
+    func addContainer() -> NSView {
       let side = WrapperDocument.side
       let container = FlippedContainer(frame: NSRect(x: 0, y: 0, width: side, height: side))
-      window.contentView?.addSubview(container)
-      occupants.append(Occupant(player: player, container: container))
+      WrapperWindow.window.contentView?.addSubview(container)
+      containers.append(container)
       return container
+    }
+
+    func removeAll() {
+      for container in containers { container.removeFromSuperview() }
+      containers = []
+    }
+  }
+
+  /// Removes each case's players from the window when the case ends; `WrapperPlayer` needs it.
+  struct RemovesWrapperPlayers: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func scopeProvider(for test: Test, testCase: Test.Case?) -> Self? {
+      testCase == nil ? nil : self
+    }
+
+    func provideScope(
+      for test: Test, testCase: Test.Case?,
+      performing function: @Sendable () async throws -> Void
+    ) async throws {
+      let containers = await WrapperContainers()
+      try await WrapperContainers.$ofRunningCase.withValue(containers) {
+        try await perform(function, thenCleanUp: containers.removeAll)
+      }
     }
   }
 
@@ -224,7 +261,7 @@
       let log = log
       view = try NativeAppKitWindowController.makeView(
         data: document.wireData, onEvent: { log.events.append(String(describing: $0)) })
-      WrapperWindow.addContainer(for: self).addSubview(view)
+      try #require(WrapperContainers.ofRunningCase).addContainer().addSubview(view)
       resize(WrapperDocument.side)
     }
 
