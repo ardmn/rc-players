@@ -53,6 +53,29 @@
       }
     }
 
+    /// A frame around two views is a frame of each, as in SwiftUI: what the stack does with it does
+    /// not reach the text after it.
+    @Test func aFrameOfAStackAndATextIsAFrameOfEach() throws {
+      @RemoteViewBuilder func both(_ stack: some RemoteView, _ text: some RemoteView)
+        -> some RemoteView
+      {
+        stack
+        text
+      }
+      let stack = StackPair(direction: .horizontal).remote { remoteChildren }
+      let text = RemoteText("Go")
+      let width = RemoteFloat(FramedStackSize.frameWidth)
+      func document(_ content: some RemoteView) throws -> [UInt8] {
+        try RemoteDocument(width: FrameCanvas.width, height: FrameCanvas.height) { content }
+          .encode()
+      }
+
+      let together = try document(both(stack, text).frame(width: width))
+
+      let apart = try document(both(stack.frame(width: width), text.frame(width: width)))
+      #expect(together == apart)
+    }
+
     enum FilledAndExactFrame: CaseIterable {
       case exactOutside, exactOutsideGaps, exactInside, exactInsideGaps
 

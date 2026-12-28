@@ -19,6 +19,13 @@
       try remotePicture { RemoteSection { row } }
     }
 
+    @Test func aRowKeepsTheWidthOfItsView() throws {
+      let box = try #require(try picture(of: child).bounds(of: .red))
+
+      #expect(box.minX == Self.rowInset)
+      #expect(box.width == Self.childWidth)
+    }
+
     @Test func anAlignedRowNarrowerThanTheSectionStartsAtTheRowsInset() throws {
       let row = child.frame(width: 100, alignment: .leading)
 
