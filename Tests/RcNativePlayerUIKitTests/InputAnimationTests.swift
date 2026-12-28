@@ -12,9 +12,9 @@
 
     /// What a player shows and how long it stood still before the input.
     struct Cell: CustomTestStringConvertible, Sendable {
-      var animation: Animation
+      let animation: Animation
       var input = AnimationInput.tap
-      var stillSeconds: TimeInterval = 5
+      var stillSeconds = longPauseSeconds
       var reducesMotion: Bool
       var neighbour = Neighbour.none
 
@@ -25,10 +25,14 @@
     }
 
     nonisolated private static let bothSettings = [false, true]
+    /// Shorter than either animation, so that a pause counted into it skips only a part.
+    nonisolated private static let shortPauseSeconds: TimeInterval = 0.3
+    /// Longer than either animation, so that a pause counted into it skips it all.
+    nonisolated private static let longPauseSeconds: TimeInterval = 5
 
     nonisolated static let inputCells: [Cell] = Animation.allCases.flatMap { animation in
       AnimationInput.allCases.flatMap { input in
-        [0, 0.3, 5].flatMap { stillSeconds in
+        [0, shortPauseSeconds, longPauseSeconds].flatMap { stillSeconds in
           bothSettings.map { reducesMotion in
             Cell(
               animation: animation, input: input, stillSeconds: stillSeconds,

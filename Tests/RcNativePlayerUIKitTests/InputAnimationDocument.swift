@@ -38,8 +38,10 @@
     private static let clockStringID = 60
     private static let buttonID = 10
     private static let boxHeight: Float = 50
-    /// `TEXT_FROM_FLOAT` holds the digits before the point in the high half of a word.
-    private static let digits = (4 << 16) | 3
+    /// A wire word with two counts holds the first in its high half.
+    private static let highHalfShift = 16
+    private static let clockDigitsBeforePoint = 4
+    private static let clockDigitsAfterPoint = 3
 
     let encoded: Data
 
@@ -94,7 +96,8 @@
           NativeSwiftSpringBoundaryMode.none.rawValue,
         ]
       }
-      wire.u8(Op.animatedFloat).int(animatedID).int((animationWords.count << 16) | valueWords)
+      wire.u8(Op.animatedFloat).int(animatedID)
+        .int((animationWords.count << highHalfShift) | valueWords)
         .int(NativeTestWire.reference(targetID))
       for animationWord in animationWords { wire.int(animationWord) }
     }
@@ -104,7 +107,8 @@
     private static func writeClockString(in wire: NativeTestWire) {
       let noFlags = 0
       wire.u8(Op.textFromFloat).int(clockStringID)
-        .int(NativeTestWire.reference(NativeSwiftSystemVariables.animationTime)).int(digits)
+        .int(NativeTestWire.reference(NativeSwiftSystemVariables.animationTime))
+        .int((clockDigitsBeforePoint << highHalfShift) | clockDigitsAfterPoint)
         .int(noFlags)
     }
 

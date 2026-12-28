@@ -44,7 +44,8 @@
 
   /// `InputAnimationDocument` in the player view of an app, on a clock and a display the test moves.
   @MainActor final class InputAnimationPlayer {
-    static let frameSeconds: TimeInterval = 1 / 60
+    private static let framesPerSecond: TimeInterval = 60
+    static let frameSeconds = 1 / framesPerSecond
 
     let view: RemoteComposeNativePlayerView
     let clock = InputAnimationClock()
