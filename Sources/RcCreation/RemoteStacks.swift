@@ -118,8 +118,8 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   ///     `visible(if:)` counts on its own: write two views that take turns as one ``RemoteIf``
   ///     with an `else`. A gap may also be missing beside a ``RemoteZStack`` of a view and a stack,
   ///     or plain button, that holds only a spacer or empty stacks.
-  ///   - distribution: Where the children sit when they leave width over. `nil` is SwiftUI's place:
-  ///     the middle of a `frame(width:height:)`, else the leading edge.
+  ///   - distribution: Where the children sit when they leave width over. `nil` is the middle of
+  ///     a `frame(width:height:)`, as in SwiftUI, else the leading edge.
   public init(
     alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
     distribution: RemoteHorizontalDistribution? = nil,
@@ -172,8 +172,8 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's width.
   ///   - spacing: Points between adjacent children.
-  ///   - distribution: Where the children sit when they leave height over. `nil` is SwiftUI's place:
-  ///     the middle of a `frame(width:height:)`, else the top.
+  ///   - distribution: Where the children sit when they leave height over. `nil` is the middle of
+  ///     a `frame(width:height:)`, as in SwiftUI, else the top.
   public init(
     alignment: RemoteHorizontalAlignment = .center, spacing: Double = 0,
     distribution: RemoteVerticalDistribution? = nil,

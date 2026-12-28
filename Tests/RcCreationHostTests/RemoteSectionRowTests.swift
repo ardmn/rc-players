@@ -196,6 +196,28 @@
       #expect(row.events == [1])
     }
 
+    /// Whatever the width of its label, a press runs the gesture around the button too.
+    @Test(arguments: [nil, 60])
+    func aButtonRowRunsTheGestureAroundItsButton(labelWidth: RemoteFloat?) throws {
+      let player = try LivePlayer {
+        RemoteSection {
+          RemoteButton(action: .host(id: 1)) {
+            if let labelWidth {
+              RemoteHStack { child }.frame(width: labelWidth)
+            } else {
+              RemoteHStack { child }
+            }
+          }
+          .onTapGesture(.host(id: 2))
+        }
+      }
+      defer { player.close() }
+
+      let row = try #require(player.pressedElements().first)
+
+      #expect(row.events == [2, 1])
+    }
+
     /// The label's frame is seen, so its value is read, whatever stands around the frame.
     @Test(arguments: [nil, RemoteFloat(0), 4])
     func aButtonRowReadsTheValueOfItsLabelsFrameAroundAHiddenView(padding: RemoteFloat?) throws {

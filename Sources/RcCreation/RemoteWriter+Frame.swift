@@ -101,8 +101,9 @@ extension RemoteWriter {
   }
 
   /// The modifiers waiting in a list's row, for the row and for the view in it. A button acts on the
-  /// whole row, so the row takes its action, its visibility and its description, to which the frame
-  /// of its label adds; the view keeps the look and all that is inside that frame.
+  /// whole row, so the row takes its action, the gestures around it, its visibility and its
+  /// description, to which the frame of its label adds; the view keeps the look and all that is
+  /// inside that frame.
   private static func splittingRowButton(
     _ modifiers: [RemoteModifierElement]
   ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement]) {
@@ -113,7 +114,7 @@ extension RemoteWriter {
       label.firstIndex(where: isFrame) ?? label.firstIndex { !describesView($0) } ?? label.endIndex
     let button = modifiers[...action]
     let belongsToRow = { (modifier: RemoteModifierElement) in
-      isButton(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
+      isTap(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
     }
     // What hides the label hides its description too.
     let shownEnd = label[..<labelsView].firstIndex(where: RemoteComponentVisibility.sets)
@@ -134,6 +135,10 @@ extension RemoteWriter {
     }
   }
 
+  private static func isTap(_ modifier: RemoteModifierElement) -> Bool {
+    if case .tap = modifier { true } else { false }
+  }
+
   private static func isButton(_ modifier: RemoteModifierElement) -> Bool {
     if case .tap(_, isButton: true) = modifier { true } else { false }
   }
@@ -145,9 +150,6 @@ extension RemoteWriter {
   private static func splittingAroundFrame(
     outer: [RemoteModifierElement], inner: [RemoteModifierElement], isRowButtonsLabel: Bool
   ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
-    let isTap = { (modifier: RemoteModifierElement) in
-      if case .tap = modifier { true } else { false }
-    }
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }
     }
