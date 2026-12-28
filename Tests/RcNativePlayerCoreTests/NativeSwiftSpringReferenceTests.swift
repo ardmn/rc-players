@@ -203,7 +203,8 @@ extension NativeSwiftAnimationResolutionTests {
       return 1 - exp(-dampingRatio * frequency * seconds)
         * (cos(phase) + dampingRatio / root * sin(phase))
     }
-    let (slow, fast) = (-frequency * (dampingRatio - root), -frequency * (dampingRatio + root))
+    // `dampingRatio - root` would lose a large damping's slow part.
+    let (slow, fast) = (-frequency / (dampingRatio + root), -frequency * (dampingRatio + root))
     return 1 - (slow * exp(fast * seconds) - fast * exp(slow * seconds)) / (slow - fast)
   }
 

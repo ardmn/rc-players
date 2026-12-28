@@ -14,10 +14,17 @@ extension NativeSwiftAnimationResolutionTests {
     let moving: [Float]
     /// The frames after those: the spring is on the target and needs no other frame.
     let restingFrames: Int
+    /// Whether the first of those needs one more: the target is beyond a boundary, which may throw
+    /// the spring back.
+    let landsBeyondBoundary: Bool
 
-    init(target: Float, every frameSeconds: Float, moving: [Float] = [], restingFrames: Int = 0) {
+    init(
+      target: Float, every frameSeconds: Float, moving: [Float] = [], restingFrames: Int = 0,
+      landsBeyondBoundary: Bool = false
+    ) {
       (self.target, self.frameSeconds) = (target, frameSeconds)
       (self.moving, self.restingFrames) = (moving, restingFrames)
+      self.landsBeyondBoundary = landsBeyondBoundary
     }
   }
 
@@ -39,7 +46,6 @@ extension NativeSwiftAnimationResolutionTests {
       boundaryMode: spring.boundaryMode
     ).runtime(startingAt: spring.start)
     var legStartSeconds: Float = 0
-    var lastExpected = spring.start
 
     for leg in spring.legs {
       let frames = leg.moving.count + leg.restingFrames
@@ -47,20 +53,15 @@ extension NativeSwiftAnimationResolutionTests {
         let seconds = legStartSeconds + Float(frame) * leg.frameSeconds
         let isMoving = frame <= leg.moving.count
         let expected = isMoving ? leg.moving[frame - 1] : leg.target
-        // The frame that reaches a target beyond a boundary needs one more: the boundary may throw
-        // the spring back.
-        let isTurnedBack =
-          expected == leg.target && expected != lastExpected
-          && spring.boundaryMode.nearestAllowed(to: leg.target) != leg.target
+        let isLanding = leg.landsBeyondBoundary && frame == leg.moving.count + 1
 
         expect(
           runtime, follows: [SpringFrame(seconds, target: leg.target, expected)],
           sourceLocation: sourceLocation)
         #expect(
-          runtime.isAnimating(at: seconds) == (isMoving || isTurnedBack),
+          runtime.isAnimating(at: seconds) == (isMoving || isLanding),
           "another frame after \(seconds) s, towards \(leg.target)",
           sourceLocation: sourceLocation)
-        lastExpected = expected
       }
       legStartSeconds += Float(frames) * leg.frameSeconds
     }
@@ -141,18 +142,18 @@ extension NativeSwiftAnimationResolutionTests {
     RetargetedSpring(
       stiffness: 1400, damping: 74.833145, stopThreshold: 0.001, boundaryMode: .upper, start: 1,
       legs: [
-        SpringLeg(target: 1.0001, every: 0.016, restingFrames: 120)
+        SpringLeg(target: 1.0001, every: 0.016, restingFrames: 120, landsBeyondBoundary: true)
       ]),
     RetargetedSpring(
       stiffness: 1400, damping: 74.833145, stopThreshold: 0.001, boundaryMode: .lowerAndUpper,
       start: 1,
       legs: [
-        SpringLeg(target: 1.0001, every: 0.016, restingFrames: 120)
+        SpringLeg(target: 1.0001, every: 0.016, restingFrames: 120, landsBeyondBoundary: true)
       ]),
     RetargetedSpring(
       stiffness: 1400, damping: 74.833145, stopThreshold: 0.001, boundaryMode: .lower, start: 0,
       legs: [
-        SpringLeg(target: -0.0001, every: 0.016, restingFrames: 120)
+        SpringLeg(target: -0.0001, every: 0.016, restingFrames: 120, landsBeyondBoundary: true)
       ]),
   ]
 
@@ -174,6 +175,7 @@ extension NativeSwiftAnimationResolutionTests {
   private static let springsAndroidXLoses = [
     UnstableSpring(stiffness: 100, damping: 1e18, frameSeconds: 0.016),
     UnstableSpring(stiffness: 1, damping: 200, frameSeconds: 1.44),
+    UnstableSpring(stiffness: 1e18, damping: 1e18, frameSeconds: 1),
   ]
 
   @Test(arguments: springsAndroidXLoses)
@@ -205,6 +207,62 @@ extension NativeSwiftAnimationResolutionTests {
 
     #expect(position == 1)
     #expect(!runtime.isAnimating(at: pauseSeconds))
+  }
+
+  /// 1000 sub-steps a frame would leave it farther away each time.
+  @Test func aSpringWithNextToNoStiffnessDoesNotRunAway() throws {
+    let (frames, frameSeconds): (Int, Float) = (20_000, 0.016)
+    let runtime = try SpringDescription(stiffness: 1e-10, damping: 125.5)
+      .runtime(startingAt: 0, target: 1)
+
+    let positions = (1...frames).map { runtime.evaluate(target: 1, at: Float($0) * frameSeconds) }
+
+    #expect(positions.allSatisfy { (0...1).contains($0) })
+  }
+
+  /// A frame moves it by less than the distance between two `Float`s near 4096.
+  @Test func aSlowSpringFarFromZeroMovesInShortFrames() throws {
+    let (frames, frameSeconds): (Int, Float) = (600, 0.016)
+    let (stiffness, damping, start, target): (Float, Float, Float, Float) = (1, 200, 4096, 4097)
+    let runtime = try SpringDescription(stiffness: stiffness, damping: damping)
+      .runtime(startingAt: start, target: target)
+
+    let positions = (1...frames).map {
+      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+    }
+
+    let frequency = Double(stiffness).squareRoot()
+    let travelled = Self.exactPosition(
+      at: Double(Float(frames) * frameSeconds), frequency: frequency,
+      dampingRatio: Double(damping) / (2 * frequency))
+    let last = try #require(positions.last)
+    #expect(abs(Double(last - start) - travelled) < Self.exactSolutionTolerance, "\(last)")
+  }
+
+  /// Its boundary keeps it from its target for ever.
+  @Test func aSlowSpringOnItsBoundaryNeedsNoFrame() throws {
+    let frameSeconds: Float = 0.016
+    let runtime = try SpringDescription(stiffness: 100, damping: 1000, boundaryMode: .upper)
+      .runtime(startingAt: 1, target: 1.5)
+
+    let position = runtime.evaluate(target: 1.5, at: frameSeconds)
+
+    #expect(position == 1)
+    #expect(!runtime.isAnimating(at: frameSeconds))
+  }
+
+  // MARK: A new target
+
+  /// The first target is reached with a velocity too small to see, which the next one adds up with.
+  @Test func aNewTargetTakesAlongTheVelocityLeftAtTheLastOne() throws {
+    let spring = RetargetedSpring(
+      stiffness: 100, damping: 6, stopThreshold: 0.125, boundaryMode: .none, start: 0,
+      legs: [
+        SpringLeg(target: 1, every: 5.5, moving: [0], restingFrames: 1),
+        SpringLeg(target: 1.125, every: 0.016, moving: [1], restingFrames: 1),
+      ])
+
+    try Self.expectAndroidXsFrames(of: spring)
   }
 
   // MARK: Any spring
@@ -273,7 +331,7 @@ extension NativeSwiftAnimationResolutionTests {
     RetargetedSpring(
       stiffness: 144, damping: 20.4, stopThreshold: 0.3, boundaryMode: .lower, start: 0.02,
       legs: [
-        SpringLeg(target: -0.12, every: 0.016, restingFrames: 3),
+        SpringLeg(target: -0.12, every: 0.016, restingFrames: 3, landsBeyondBoundary: true),
         SpringLeg(target: 0.24, every: 0.033, moving: [-0.12], restingFrames: 4),
         SpringLeg(target: 0.39, every: 0.008, restingFrames: 4),
       ]),
@@ -398,7 +456,7 @@ extension NativeSwiftAnimationResolutionTests {
     RetargetedSpring(
       stiffness: 125, damping: 11.1, stopThreshold: 0.5, boundaryMode: .lowerAndUpper, start: 0.36,
       legs: [
-        SpringLeg(target: -0.11, every: 0.008, restingFrames: 4),
+        SpringLeg(target: -0.11, every: 0.008, restingFrames: 4, landsBeyondBoundary: true),
         SpringLeg(target: 0.67, every: 0.008, moving: [-0.11, 0.110118, 0.114198, 0.122182]),
         SpringLeg(target: 0.25, every: 0.008, restingFrames: 3),
       ]),
@@ -432,14 +490,14 @@ extension NativeSwiftAnimationResolutionTests {
       stiffness: 49, damping: 13.7, stopThreshold: 0.5, boundaryMode: .lowerAndUpper, start: 0.82,
       legs: [
         SpringLeg(target: 0.37, every: 0.016, restingFrames: 5),
-        SpringLeg(target: -0.13, every: 0.008, restingFrames: 5),
+        SpringLeg(target: -0.13, every: 0.008, restingFrames: 5, landsBeyondBoundary: true),
         SpringLeg(target: 0.55, every: 0.1, moving: [-0.13], restingFrames: 3),
       ]),
     RetargetedSpring(
       stiffness: 210, damping: 10.9, stopThreshold: 0.2, boundaryMode: .lowerAndUpper, start: 0.7,
       legs: [
         SpringLeg(target: 0.97, every: 0.1, moving: [0.7], restingFrames: 3),
-        SpringLeg(target: 1.04, every: 0.033, restingFrames: 4),
+        SpringLeg(target: 1.04, every: 0.033, restingFrames: 4, landsBeyondBoundary: true),
         SpringLeg(target: 1.04, every: 0.008, restingFrames: 3),
       ]),
     RetargetedSpring(

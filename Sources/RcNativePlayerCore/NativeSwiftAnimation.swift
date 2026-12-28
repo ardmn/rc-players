@@ -35,7 +35,7 @@ enum NativeSwiftSpringBoundaryMode: Int {
   var includesUpper: Bool { self == .upper || self == .lowerAndUpper }
 
   /// `position`, or the boundary before it.
-  func nearestAllowed(to position: Float) -> Float {
+  func nearestAllowed(to position: Double) -> Double {
     if includesLower, position < 0 { return 0 }
     return includesUpper && position > 1 ? 1 : position
   }
@@ -158,7 +158,7 @@ final class NativeSwiftFloatAnimationRuntime {
   private let springStopThreshold: Double
   private let springBoundaryMode: NativeSwiftSpringBoundaryMode
   private var springTarget = 0.0
-  private var springPosition: Float = 0
+  private var springPosition: Double = 0
   private var springVelocity: Float = 0
   private var springLastTime: Float = 0
   /// Whether the last frame moved the spring.
@@ -303,12 +303,12 @@ final class NativeSwiftFloatAnimationRuntime {
   func evaluate(target: Float, at time: Float) -> Float {
     if let springStiffness {
       let isSameFrame = target == lastTarget && time == springLastTime
-      let lastPosition = lastTarget.isNaN ? .nan : springPosition
+      let lastPosition = lastTarget.isNaN ? .nan : Float(springPosition)
       if target != lastTarget {
         // The first target, or one after a step towards a NaN or infinite target left the spring
         // non-finite: the spring is at rest there.
         if lastTarget.isNaN || !springIsFinite {
-          settleSpring(at: target)
+          settleSpring(at: Double(target))
         } else if springIsStopped(stiffness: springStiffness) {
           // Its clock stands since the last frame it asked for.
           advanceSpring(to: time, stiffness: springStiffness)
@@ -317,8 +317,9 @@ final class NativeSwiftFloatAnimationRuntime {
         lastTarget = target
       }
       advanceSpring(to: time, stiffness: springStiffness)
-      if !isSameFrame { springHasMoved = springPosition != lastPosition }
-      return springPosition
+      let position = Float(springPosition)
+      if !isSameFrame { springHasMoved = position != lastPosition }
+      return position
     }
 
     if target != lastTarget {
@@ -399,28 +400,24 @@ final class NativeSwiftFloatAnimationRuntime {
   /// Whether the spring's position and velocity are finite (CL 4474215's `isFinite`).
   private var springIsFinite: Bool { springPosition.isFinite && springVelocity.isFinite }
 
+  /// Whether the spring has no energy to go farther than its threshold.
   private func springIsStopped(stiffness: Double) -> Bool {
-    springSwings(within: springStopThreshold, stiffness: stiffness)
-  }
-
-  /// Whether the spring has no energy to go farther than `distance` from its target.
-  private func springSwings(within distance: Double, stiffness: Double) -> Bool {
-    let displacement = Double(springPosition) - springTarget
+    let displacement = springPosition - springTarget
     let velocity = Double(springVelocity)
     return velocity * velocity + stiffness * displacement * displacement
-      <= stiffness * distance * distance
+      <= stiffness * springStopThreshold * springStopThreshold
   }
 
   /// Whether nothing moves the spring until its target changes.
   private var springIsAtRest: Bool {
-    springVelocity == 0 && Double(springPosition) == springTarget
+    springVelocity == 0 && springPosition == springTarget
       && springBoundaryMode.nearestAllowed(to: springPosition) == springPosition
   }
 
-  /// Puts the spring at rest on `value`.
-  private func settleSpring(at value: Float) {
-    springTarget = Double(value)
-    springPosition = value
+  /// Puts the spring at rest on `position`.
+  private func settleSpring(at position: Double) {
+    springTarget = position
+    springPosition = position
     springVelocity = 0
   }
 
@@ -431,10 +428,8 @@ final class NativeSwiftFloatAnimationRuntime {
     guard !springIsAtRest else { return }
 
     if delta > 0 { integrateSpring(over: delta, stiffness: stiffness) }
-    guard springIsStopped(stiffness: stiffness) else { return }
-    springPosition = Float(springTarget)
-    // A new target takes along what is left of the velocity, unless too little to move a `Float`.
-    if springSwings(within: Double(springPosition.ulp), stiffness: stiffness) { springVelocity = 0 }
+    // It keeps what is left of the velocity: a new target takes it along.
+    if springIsStopped(stiffness: stiffness) { springPosition = springTarget }
   }
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
@@ -443,11 +438,11 @@ final class NativeSwiftFloatAnimationRuntime {
     let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), 1_000))
     let step = SpringStep(
       interval: delta / Double(count), stiffness: stiffness, damping: springDamping)
-    guard step.isStable(repeated: count) else {
+    guard step.isStable else {
       return creepSpring(over: delta, stiffness: stiffness)
     }
 
-    var (position, velocity) = (springPosition, springVelocity)
+    var (position, velocity) = (Float(springPosition), springVelocity)
     for _ in 0..<count {
       let last = (position, velocity)
       let change = step.change(
@@ -463,15 +458,18 @@ final class NativeSwiftFloatAnimationRuntime {
       // Every further sub-step would leave it there too.
       if (position, velocity) == last { break }
     }
-    (springPosition, springVelocity) = (position, velocity)
+    (springPosition, springVelocity) = (Double(position), velocity)
   }
 
   /// For a huge damping, or a pause in which the spring has long come to rest. What is left of the
   /// motion then is its slow part, `exp(-k / c * t)`.
   private func creepSpring(over delta: Double, stiffness: Double) {
-    let displacement = Double(springPosition) - springTarget
-    let position = Float(springTarget + displacement * exp(-stiffness / springDamping * delta))
-    springPosition = springBoundaryMode.nearestAllowed(to: position)
+    let displacement = springPosition - springTarget
+    let position = springTarget + displacement * exp(-stiffness / springDamping * delta)
+    let allowed = springBoundaryMode.nearestAllowed(to: position)
+    // A boundary in its way ends the motion.
+    if allowed != position { return settleSpring(at: allowed) }
+    springPosition = position
     springVelocity = 0
   }
 
@@ -499,14 +497,8 @@ final class NativeSwiftFloatAnimationRuntime {
       )
     }
 
-    /// Whether `count` of them add no energy: the eigenvalues lie in the unit circle.
-    func isStable(repeated count: Int) -> Bool {
-      let trace = 2 + positionPerDisplacement + velocityPerVelocity
-      let determinant = 1 + velocityPerVelocity - positionPerDisplacement
-      // An undamped spring gains a little in every frame.
-      let greatestGain = 0.01
-      return Double(count) * (determinant - 1) <= greatestGain && abs(trace) <= 1 + determinant
-    }
+    /// Whether sub-steps one after another do not run away from the target.
+    var isStable: Bool { velocityPerDisplacement <= 0 }
   }
 }
 
