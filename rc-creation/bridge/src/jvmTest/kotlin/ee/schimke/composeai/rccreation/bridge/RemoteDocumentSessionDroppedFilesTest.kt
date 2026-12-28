@@ -1,14 +1,17 @@
 package ee.schimke.composeai.rccreation.bridge
 
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.PngBytes
-import ee.schimke.composeai.rccreation.common.RemoteTextData
-import ee.schimke.composeai.rccreation.common.RemoteWriter
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
 import java.lang.ref.Reference
@@ -29,14 +32,19 @@ val RemoteDocumentSessionDroppedFilesTest by
         test("${kind.title} drops the files of collected pictures in ${lastRender.title}") {
           val encoder = SizeEncoder()
           val shown = ShownImage()
+          val drawingFails = mutableStateOf(false)
 
           withSession(
             platform = encoder.platform,
             copies = kind.copies,
             content = {
               RemoteColumn {
-                RemoteText("caption".rs)
+                key("caption") { RemoteText("caption".rs) }
                 shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+                // It asks for no picture: asking for one could itself drop the files.
+                RemoteCanvas(modifier = RemoteModifier) {
+                  if (drawingFails.value) throw DrawingFailure()
+                }
               }
             },
           ) { live ->
@@ -60,10 +68,13 @@ val RemoteDocumentSessionDroppedFilesTest by
             val dropped = files.filterKeys { it != photoSize }.values
             when (lastRender) {
               LastRender.Succeeds -> renderUntilCollected(dropped) { live.render() }
-              LastRender.Fails ->
+              LastRender.Fails -> {
+                Snapshot.withMutableSnapshot { drawingFails.value = true }
                 renderUntilCollected(dropped) {
-                  assertFailsWith<TextFailure> { live.renderInto(::TextRefusingWriter) }
+                  assertFailsWith<DrawingFailure> { live.render() }
+                  assertEquals(kind.copies, live.reusedComponentCount > 0, "copied")
                 }
+              }
             }
 
             assertNotNull(files.getValue(photoSize).get(), "The living image's file is gone")
@@ -114,14 +125,7 @@ private fun BitmapSession.renderTwiceAndCheckCopies(kind: SessionKind) {
   assertEquals(kind.copies, reusedComponentCount > 0, "copied")
 }
 
-private class TextFailure : RuntimeException("no text")
-
-/** Fails a render that asks for no picture: asking for one could itself drop the files. */
-private class TextRefusingWriter(writer: RemoteWriter) : RemoteWriter by writer {
-  override fun addText(value: String): Int = throw TextFailure()
-
-  override fun startTextComponent(data: RemoteTextData) = throw TextFailure()
-}
+private class DrawingFailure : RuntimeException("no drawing")
 
 /** Shows a new image of this kind, which only the app's holder keeps. */
 private fun ShownImage.showNew(kind: ComparedByReference): WeakReference<ImageBitmap> {
