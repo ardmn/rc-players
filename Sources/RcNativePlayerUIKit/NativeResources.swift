@@ -223,8 +223,8 @@ enum NativeImageGeometry {
   /// as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps; aspects compared
   /// on the unrounded destination, as its `float` math does. Non-finite input gives `.zero`.
   ///
-  /// Without `cutsToWholePixels` nothing is cast: AndroidX's cast loses a pixel of the screen, here
-  /// it would lose a whole point of the document.
+  /// Without `cutsToWholePixels` nothing is cast: a caller that measures in points would lose a
+  /// whole point.
   static func destination(
     source: CGRect,
     destination: CGRect,

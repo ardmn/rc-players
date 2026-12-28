@@ -4,10 +4,9 @@ import Testing
 
 @testable import RcNativePlayerUIKit
 
-/// The rectangle a picture is scaled into without a cut to whole points, against the one AndroidX's
-/// own player gives each scene.
+/// The rectangle a picture is scaled into without a cut to whole points, in each scene.
 @Suite struct ImageGeometryPlacementTests {
-  /// An edge's distance from AndroidX's that arithmetic in `Double` may leave.
+  /// An edge's distance from its place that arithmetic in `Double` may leave.
   private static let tolerance: CGFloat = 0.001
 
   @Test(arguments: ImagePlacementScene.scaling + ImagePlacementScene.padding + [.oddPoint])

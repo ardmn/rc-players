@@ -6,8 +6,8 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// The UIKit player draws the picture of an image component where AndroidX's player draws it:
-  /// scaled by its scale type in the box inside its padding, and nothing outside that box.
+  /// The UIKit player draws the picture of an image component by its scale type in the box inside
+  /// its padding, and nothing outside that box.
   @MainActor @Suite(.serialized) struct NativeUIKitImagePlacementTests {
     @Test(arguments: ImagePlacementScene.scaling)
     func aPictureIsScaledByItsScaleType(scene: ImagePlacementScene) async throws {
@@ -73,6 +73,23 @@
       }
     }
 
+    /// Before measure version 5 the scale type is not read: a picture is stretched over its frame,
+    /// one stored turned too.
+    @Test(arguments: StoredOrientation.allCases)
+    func aPhotoInAnOldDocumentFillsItsFrame(orientation: StoredOrientation) async throws {
+      let places = try ImagePlacementScene(
+        surroundings: .exact(.wide), scale: .fillBounds, bitmaps: [.landscape]
+      ).places()
+      let player = try await openedPlayer(
+        ImagePlacementDocument.photo(
+          orientation, content: .wide, .crop,
+          measureVersion: NativeSwiftMeasureVersion.enforceConstraints))
+
+      let painted = try pixels(of: player)
+
+      #expect(painted.difference(from: places) == nil)
+    }
+
     /// A picture one point too large for its box loses half a point at each end, as it is seen.
     @Test(arguments: StoredOrientation.allCases)
     func theOddPointIsCutOffHalfAtEachEnd(orientation: StoredOrientation) async throws {
@@ -131,7 +148,7 @@
 
       #expect(inVersion4 == openedInVersion4)
       #expect(inVersion5.difference(from: places) == nil)
-      withKnownIssue("Measure version 4 stretches a picture; AndroidX scales it") {
+      withKnownIssue("Measure version 4 stretches a picture and does not scale it") {
         #expect(inVersion4.difference(from: places) == nil)
       }
     }
@@ -144,10 +161,10 @@
         scaleType: ImageScale.crop.rawValue, scaleFactor: 1, contentDescription: nil)
       let picture = NativeImageView(image: bitmap, draw: crop, alpha: 1)
       let box = CGRect(x: 0, y: 0, width: 80, height: 80)
-      picture.place(in: box)
+      picture.place(in: box, isScaled: true)
       #expect(picture.layer.contentsRect == CGRect(x: 0.25, y: 0, width: 0.5, height: 1))
 
-      picture.stretch(over: box)
+      picture.place(in: box, isScaled: false)
 
       #expect(picture.frame == box)
       #expect(picture.layer.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))

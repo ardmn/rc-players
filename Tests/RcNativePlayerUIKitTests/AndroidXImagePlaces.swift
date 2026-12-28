@@ -4,9 +4,6 @@ import RcNativePlayerTestDocuments
 import Testing
 
 /// The box a picture is clipped to and the rectangle the whole bitmap is scaled into, in points.
-///
-/// AndroidX: the content frame and its clip, ImageLayout.java:170-176; the rectangle inside it,
-/// ImageScaling.java:134-227 @81a15b38f0c7.
 struct ImagePlace {
   let bitmap: BitmapSize
   let box: CGRect
@@ -19,8 +16,8 @@ struct ImagePlace {
   }
 }
 
-/// A table printed by AndroidX's own player: each scene's rectangles, a box and a picture for each
-/// image.
+/// Each scene's rectangles, a box and a picture for each image. Printed by AndroidX 81a15b38f0c7,
+/// `ImageLayout` and `ImageScaling`.
 struct AndroidXImagePlaces {
   static let whole = Result { try AndroidXImagePlaces(fixture: "image-placement-androidx.txt") }
   static let fractions = Result {
@@ -39,9 +36,9 @@ struct AndroidXImagePlaces {
       })
   }
 
-  /// Where AndroidX draws each of `bitmaps` in the scene of the row `key`.
+  /// Where each of `bitmaps` belongs in the scene of the row `key`.
   func places(_ key: String, bitmaps: [BitmapSize]) throws -> [ImagePlace] {
-    let rectangles = try #require(rectangles[key], "no AndroidX place for \(key)")
+    let rectangles = try #require(rectangles[key], "no place for \(key)")
     try #require(rectangles.count == 2 * bitmaps.count)
     return bitmaps.enumerated().map { index, bitmap in
       ImagePlace(
@@ -52,7 +49,7 @@ struct AndroidXImagePlaces {
   private static func rectangle(_ edges: String) throws -> CGRect {
     let lengths = try edges.split(separator: " ").map(length)
     try #require(lengths.count == 4, "not `left top right bottom`: \(edges)")
-    // AndroidX draws nothing in a rectangle whose edges have crossed.
+    // A rectangle whose edges have crossed shows nothing.
     return CGRect(
       x: lengths[0], y: lengths[1], width: max(0, lengths[2] - lengths[0]),
       height: max(0, lengths[3] - lengths[1]))

@@ -5,8 +5,7 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// An `ImageLayout` scale type; the raw value is the wire value, AndroidX's `ImageScaling`
-/// constant (ImageScaling.java:29-36 @81a15b38f0c7).
+/// A scale type by its wire value (AndroidX ImageScaling.java:29-36 @81a15b38f0c7).
 enum ImageScale: Int, CaseIterable {
   case none, inside, fillWidth, fillHeight, fit, crop, fillBounds, fixedScale
 }
@@ -116,13 +115,13 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
   }
 }
 
-/// One document with one image component, or two in a row, and where AndroidX draws them.
+/// One document with one image component, or two in a row, and where their pictures belong.
 struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   var surroundings: ImageSurroundings
   var scale: ImageScale
   var bitmaps: [BitmapSize]
 
-  /// The scene's key in the table of AndroidX's places.
+  /// The scene's key in the table of places.
   var testDescription: String {
     let sizes = bitmaps.map(\.description).joined(separator: "+")
     return "\(surroundings) \(scale) \(sizes)"
@@ -175,7 +174,7 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
 }
 
 extension ImagePlacementScene {
-  /// Where AndroidX draws each picture of this scene.
+  /// Where each picture of this scene belongs.
   func places() throws -> [ImagePlace] {
     try AndroidXImagePlaces.whole.get().places(testDescription, bitmaps: bitmaps)
   }
@@ -204,7 +203,7 @@ enum ImagePlacementDocument {
   private static let heightID = 51
   private static let alphaID = 52
   private static let labelID = 53
-  /// The sizes and paddings `ImageSurroundings` describes, as AndroidX's table was made with.
+  /// The sizes and paddings `ImageSurroundings` describes, as the table was made with.
   private static let frameSide: Float = 80
   private static let smallFrameSide: Float = 40
   private static let framePadding: Float = 10
@@ -248,11 +247,11 @@ enum ImagePlacementDocument {
   /// the stored pixels.
   static func photo(
     _ orientation: StoredOrientation, of seenSize: BitmapSize = .landscape, content: ContentSize,
-    _ scale: ImageScale
+    _ scale: ImageScale, measureVersion: Int = NativeSwiftMeasureVersion.compositional
   ) throws -> Data {
     let stored = orientation.storedSize(of: seenSize)
     let png = try PlacementBitmap.png(seenSize, stored: orientation)
-    return try document([stored], pngs: [png]) { wire in
+    return try document([stored], pngs: [png], measureVersion: measureVersion) { wire in
       image(0, scale, in: wire) {
         size(Float(content.width), Float(content.height), in: wire)
       }

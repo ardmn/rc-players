@@ -1493,11 +1493,11 @@
         }
       case .image:
         // Only measure version 5 tells a component's box inside its padding.
-        if let content = layoutEngine.arrange(self, in: bounds).contentFrame {
-          imageViews.forEach { $0.place(in: content) }
-        } else {
-          imageViews.forEach { $0.stretch(over: bounds) }
-        }
+        let isScaled = layoutEngine.usesCompositionalMeasure(node.layout)
+        let box =
+          isScaled
+          ? layoutEngine.committedMeasurement(of: self, in: bounds).contentFrame : bounds
+        imageViews.forEach { $0.place(in: box, isScaled: isScaled) }
       case .custom: customView?.frame = bounds
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.

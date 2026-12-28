@@ -40,7 +40,7 @@ struct FractionalImage: CustomTestStringConvertible {
   let bitmap: BitmapSize
   let scale: ImageScale
 
-  /// The image's key in the table of AndroidX's places.
+  /// The image's key in the table of places.
   var testDescription: String {
     let frameNames = frames.map { $0.map(\.description).joined(separator: ", ") }
     return "\(frameNames.joined(separator: " > ")) \(scale) \(bitmap)"
@@ -51,7 +51,7 @@ struct FractionalImage: CustomTestStringConvertible {
       try AndroidXImagePlaces.fractions.get().places(testDescription, bitmaps: [bitmap]).first)
   }
 
-  /// How far an edge may be from AndroidX's: the 1/64 of a point its table is cut to moves the box,
+  /// How far an edge may be from its place: the 1/64 of a point its table is cut to moves the box,
   /// and the picture by that times its aspect ratio more.
   var tolerance: CGFloat {
     let tableStep: CGFloat = 1 / 64
@@ -63,21 +63,21 @@ struct FractionalImage: CustomTestStringConvertible {
   }
 
   /// How the edges and the parts of the picture on a page of `pixelsPerPoint` differ from
-  /// AndroidX's; nil when they do not.
+  /// the expected ones; nil when they do not.
   func difference(from page: PlacementPixels, pixelsPerPoint: CGFloat) throws -> String? {
     let place = try place()
     let painted = page.paintedBounds(pixelsPerPoint: pixelsPerPoint)
     guard let expected = place.visiblePicture, expected.width > tolerance else {
       let isNothing = painted.map { $0.width <= tolerance } ?? true
-      return isNothing ? nil : "\(painted as Any) is painted, AndroidX draws nothing"
+      return isNothing ? nil : "\(painted as Any) is painted, expected nothing"
     }
-    guard let painted else { return "nothing is painted, AndroidX draws \(expected)" }
+    guard let painted else { return "nothing is painted, expected \(expected)" }
     let outward = tolerance + Self.channelRounding / pixelsPerPoint
     let inward = outward + Self.coverageLostTwice / pixelsPerPoint
     let isInPlace =
       expected.insetBy(dx: -outward, dy: -outward).contains(painted)
       && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
-    guard isInPlace else { return "\(painted) is painted, AndroidX draws \(expected)" }
+    guard isInPlace else { return "\(painted) is painted, expected \(expected)" }
     let wrongPixels = page.wrongPartPixels(
       of: place, pixelsPerPoint: pixelsPerPoint, tolerance: tolerance)
     return wrongPixels == 0 ? nil : "wrong part of the picture: \(wrongPixels) px"

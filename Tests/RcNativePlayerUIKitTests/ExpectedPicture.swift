@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// What the pixels of a page show, one a point, when a picture is drawn where AndroidX draws it.
+/// What the pixels of a page show, one a point, when a picture is drawn in its place.
 ///
 /// Every pixel is judged but one kind: next to an edge between two colours of a bitmap that is made
 /// smaller, where the smoothing differs from one drawing quality to another.

@@ -236,8 +236,7 @@ import Testing
     #expect(tree.frame(ofComponent: 2)?.frame.width == 100)
   }
 
-  /// AndroidX measures every component by one policy (CompositionalMeasurePolicy.java:777
-  /// @81a15b38f0c7), so an image leaves its neighbour the room a box would.
+  /// An image leaves its neighbour the room a box would.
   @Test(arguments: [NativeLayoutNode.Kind.box, .image])
   func neighboursThatShareAWholeLineAreBothShown(first: NativeLayoutNode.Kind) {
     func sharing(_ kind: NativeLayoutNode.Kind, id: Int, _ share: Float) -> Item {

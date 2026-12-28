@@ -2,7 +2,7 @@ import CoreGraphics
 import Testing
 
 /// The comparison the image placement suites judge a player with: it accepts the picture drawn
-/// where AndroidX draws it, and nothing else.
+/// in its place, and nothing else.
 @Suite struct ImagePlacementComparisonTests {
   /// A wrong way to draw a picture of `place`.
   enum Fault: CaseIterable {
@@ -74,7 +74,7 @@ import Testing
     }
   }
 
-  /// The cut AndroidX's View player makes: whole sides, and whole distances from the box.
+  /// A cut to whole points: whole sides, and whole distances from the box.
   @Test func aPictureCutToWholePointsIsRefused() throws {
     var refusedCount = 0
     for scene in ImagePlacementScene.scaling + ImagePlacementScene.padding {

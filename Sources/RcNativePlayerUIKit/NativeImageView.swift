@@ -7,8 +7,16 @@
     /// photo back itself, but only to a size of whole points.
     private(set) var picture: UIImage
     private var drawCommand: NativeImageDraw
-    /// The box the picture was last scaled in; nil once something else it depends on has changed.
-    private var placedContent: CGRect?
+    /// The last placement; nil once something else it depends on has changed.
+    private var placement: Placement?
+
+    /// The part of the stored pixels that shows, 0...1: what the layer has.
+    private var storedPart = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    private struct Placement: Equatable {
+      let box: CGRect
+      let isScaled: Bool
+    }
 
     init(image: UIImage, draw: NativeImageDraw, alpha: CGFloat) {
       picture = image
@@ -33,28 +41,24 @@
         transform = turn
       }
       drawCommand = draw
-      placedContent = nil
+      placement = nil
       describe(draw, alpha: alpha)
     }
 
-    /// Draws the whole picture over `bounds`, whatever its scale type: how a document of measure
-    /// version 4 or earlier shows it.
-    func stretch(over bounds: CGRect) {
-      placedContent = nil
-      show(part: CGRect(x: 0, y: 0, width: 1, height: 1), in: bounds)
-    }
+    /// Puts the picture in `box` by its scale type, cut at its edges; stretched over all of it when
+    /// it is not `isScaled`.
+    func place(in box: CGRect, isScaled: Bool) {
+      let placement = Placement(box: box, isScaled: isScaled)
+      guard placement != self.placement else { return }
 
-    /// Scales the picture in `content`, the component's box inside its padding, and cuts it there,
-    /// as AndroidX's `ImageLayout` does (ImageLayout.java:170-214).
-    func place(in content: CGRect) {
-      guard content != placedContent else { return }
-
-      placedContent = content
-      let whole = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: picture.size), destination: content,
-        scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor,
-        cutsToWholePixels: false)
-      let shown = whole.intersection(content)
+      self.placement = placement
+      let whole =
+        isScaled
+        ? NativeImageGeometry.destination(
+          source: CGRect(origin: .zero, size: picture.size), destination: box,
+          scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor,
+          cutsToWholePixels: false) : box
+      let shown = whole.intersection(box)
       guard !shown.isEmpty else {
         bounds = .zero
         return
@@ -66,21 +70,30 @@
       show(part: part, in: shown)
     }
 
-    /// Draws `part` of the picture, 0...1 as it is seen, over `place`. The part is cut the same at
-    /// both ends, so a mirror or a half turn leaves it where it is.
+    /// Draws `part` of the picture over `place`. The part is cut the same at both ends, so a mirror
+    /// or a half turn leaves it where it is.
     private func show(part: CGRect, in place: CGRect) {
-      let isOnItsSide = transform.a == 0
-      bounds = CGRect(origin: .zero, size: isOnItsSide ? place.size.onItsSide : place.size)
-      center = CGPoint(x: place.midX, y: place.midY)
-      layer.contentsRect =
+      let isOnItsSide = picture.imageOrientation.isOnItsSide
+      let size = isOnItsSide ? place.size.onItsSide : place.size
+      if bounds.isEmpty {
+        // An empty `UIImageView` drops its picture, and takes one only when its own size is set.
+        bounds.size = size
+      } else {
+        // That costs much more than setting the layer's.
+        layer.bounds.size = size
+      }
+      layer.position = CGPoint(x: place.midX, y: place.midY)
+      let stored =
         isOnItsSide
         ? CGRect(x: part.minY, y: part.minX, width: part.height, height: part.width) : part
+      guard stored != storedPart else { return }
+
+      storedPart = stored
+      layer.contentsRect = stored
     }
 
-    /// Turns the stored pixels to the picture seen; none where UIKit still has to do it.
-    private var turn: CGAffineTransform {
-      image === picture ? .identity : picture.imageOrientation.seenFromStored
-    }
+    /// Turns the stored pixels to the picture seen.
+    private var turn: CGAffineTransform { picture.imageOrientation.seenFromStored }
 
     private func describe(_ draw: NativeImageDraw, alpha: CGFloat) {
       self.alpha = alpha
@@ -91,7 +104,7 @@
   }
 
   extension UIImage {
-    /// The same pixels without their turn; the picture itself when it has none or no bitmap.
+    /// The same pixels without their turn.
     fileprivate var asStored: UIImage {
       guard imageOrientation != .up, let cgImage else { return self }
       return UIImage(cgImage: cgImage, scale: scale, orientation: .up)
@@ -99,6 +112,14 @@
   }
 
   extension UIImage.Orientation {
+    fileprivate var isOnItsSide: Bool {
+      switch self {
+      case .left, .leftMirrored, .right, .rightMirrored: true
+      case .up, .upMirrored, .down, .downMirrored: false
+      @unknown default: false
+      }
+    }
+
     fileprivate var seenFromStored: CGAffineTransform {
       switch self {
       case .up: .identity

@@ -256,8 +256,8 @@ struct PlacementPixels: Equatable {
     }
   }
 
-  /// How the pixels, one a point, differ from `places`; nil when every picture is where AndroidX
-  /// draws it.
+  /// How the pixels, one a point, differ from `places`; nil when every picture is in its
+  /// place.
   func difference(from places: [ImagePlace], alpha: Float = 1) -> String? {
     let expectations = places.map { place in
       (
