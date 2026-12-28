@@ -90,9 +90,8 @@ public struct RemoteColor: Hashable, Sendable {
     /// A variable's colour with its opacity multiplied by a factor, which the player applies.
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
     /// The foreground style, its opacity multiplied by a factor: a hierarchical style, resolved
-    /// against the foreground the view is drawn under. `isWeaker` for a level below `.primary`,
-    /// whatever the factor.
-    case hierarchical(Double, isWeaker: Bool)
+    /// against the foreground the view is drawn under.
+    case hierarchical(Double)
   }
 
   let storage: Storage
@@ -136,23 +135,15 @@ public struct RemoteColor: Hashable, Sendable {
     case .variableWithOpacity(let variable, let opacity):
       RemoteColor(
         storage: .variableWithOpacity(variable, RemoteColorValue.opacity(opacity, times: factor)))
-    case .hierarchical(let opacity, let isWeaker):
-      RemoteColor(
-        storage: .hierarchical(
-          RemoteColorValue.opacity(opacity, times: factor), isWeaker: isWeaker))
+    case .hierarchical(let opacity):
+      RemoteColor(storage: .hierarchical(RemoteColorValue.opacity(opacity, times: factor)))
     }
-  }
-
-  /// Whether this is the foreground style or a level of it.
-  package var isLevel: Bool {
-    guard case .hierarchical = storage else { return false }
-    return true
   }
 
   /// This colour drawn under `foreground`: a hierarchical style becomes the foreground at its
   /// opacity; any other colour is itself. A hierarchical foreground is taken from the label colour.
-  package func resolved(against foreground: RemoteColor) -> RemoteColor {
-    guard case .hierarchical(let opacity, _) = storage else { return self }
+  func resolved(against foreground: RemoteColor) -> RemoteColor {
+    guard case .hierarchical(let opacity) = storage else { return self }
     let base: RemoteColor =
       if case .hierarchical = foreground.storage {
         foreground.resolved(against: .label)
@@ -160,25 +151,6 @@ public struct RemoteColor: Hashable, Sendable {
         foreground
       }
     return base.opacity(opacity)
-  }
-
-  /// This colour with an opacity of its own for each appearance. A variable's value is only known
-  /// on the player, so it takes the light one in both.
-  package func opacity(light: Double, dark: Double) -> RemoteColor {
-    guard light != dark else { return opacity(light) }
-
-    return switch storage {
-    case .fixed(let color):
-      .adaptive(light: color.opacity(light), dark: color.opacity(dark))
-    case .adaptive(let lightColor, let darkColor):
-      .adaptive(light: lightColor.opacity(light), dark: darkColor.opacity(dark))
-    case .variable, .variableWithOpacity, .hierarchical: opacity(light)
-    }
-  }
-
-  /// Whether this is a level weaker than the colour it is drawn in: `.secondary`, not `.primary`.
-  package var isWeakerLevel: Bool {
-    if case .hierarchical(_, let isWeaker) = storage { isWeaker } else { false }
   }
 
   public static let black = RemoteColor(.black)
@@ -202,13 +174,13 @@ public struct RemoteColor: Hashable, Sendable {
   // `.foregroundStyle(.red)` is red at 60%; inside an accessory widget's white, white at 60%.
 
   /// The foreground style itself.
-  public static let primary = RemoteColor(storage: .hierarchical(1, isWeaker: false))
+  public static let primary = RemoteColor(storage: .hierarchical(1))
   /// The foreground at 60%: secondary text and symbols.
-  public static let secondary = RemoteColor(storage: .hierarchical(0.6, isWeaker: true))
+  public static let secondary = RemoteColor(storage: .hierarchical(0.6))
   /// The foreground at 30%.
-  public static let tertiary = RemoteColor(storage: .hierarchical(0.3, isWeaker: true))
+  public static let tertiary = RemoteColor(storage: .hierarchical(0.3))
   /// The foreground at 18%.
-  public static let quaternary = RemoteColor(storage: .hierarchical(0.18, isWeaker: true))
+  public static let quaternary = RemoteColor(storage: .hierarchical(0.18))
 }
 
 extension RemoteColor: RemoteView, RemotePrimitive {

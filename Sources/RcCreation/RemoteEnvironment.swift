@@ -74,10 +74,6 @@ extension RemoteEnvironmentValues {
     get { self[AccentKey.self] }
     set { self[AccentKey.self] = newValue }
   }
-
-  package var hasForegroundStyle: Bool {
-    values[ObjectIdentifier(ForegroundStyleKey.self)] != nil
-  }
 }
 
 /// A view and an environment change for it and everything inside it.

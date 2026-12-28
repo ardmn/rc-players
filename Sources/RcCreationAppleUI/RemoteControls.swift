@@ -88,7 +88,11 @@ struct HIGButton: RemoteView {
     let button = self
     return RemoteEnvironmentReader { environment in
       let size = environment.controlSize
-      let colors = button.colors(in: environment)
+      let colors = button.colors(
+        theme: environment.appleTheme,
+        accent: button.configuration.role == .destructive
+          ? environment.appleTheme.destructive : environment.tint,
+        isTinted: environment.accent.isTint)
       // A borderless button draws no shape, so its label sits flush, as SwiftUI's does.
       let inset = button.kind != .borderless
       button.configuration.label
@@ -101,38 +105,17 @@ struct HIGButton: RemoteView {
     }
   }
 
-  private func colors(
-    in environment: RemoteEnvironmentValues
-  ) -> (foreground: RemoteColor, background: RemoteColor) {
-    let theme = environment.appleTheme
+  private func colors(theme: RemoteAppleTheme, accent: RemoteColor, isTinted: Bool) -> (
+    foreground: RemoteColor, background: RemoteColor
+  ) {
     if !configuration.isEnabled {
       return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.tertiaryFill)
     }
-
-    let accent = environment.accent
-    let isDestructive = configuration.role == .destructive
-    let color = isDestructive ? theme.destructive : accent.color
     switch kind {
-    case .borderless: return (color, .clear)
-    case .bordered:
-      guard accent.isTint else { return (color, theme.secondaryFill) }
-
-      let tint = accent.color
-      let isInAForegroundStyle = environment.hasForegroundStyle
-      // SwiftUI draws the label in the style around the button, which one here ignores: until then
-      // a destructive label keeps its color.
-      let label = isDestructive && isInAForegroundStyle ? theme.destructive : tint
-      // A level, and a style around the button that may be one, is stronger here than in SwiftUI,
-      // so the fill takes less of it.
-      let shareOfALevel = 0.15
-      if tint.isWeakerLevel || tint.isLevel && isInAForegroundStyle {
-        return (label, label.opacity(shareOfALevel))
-      }
-
-      let share = theme.tintedFillOpacity
-      let shown = tint.resolved(against: environment.foregroundStyle)
-      return (label, shown.opacity(light: share.light, dark: share.dark))
-    case .borderedProminent: return (theme.onAccent, color)
+    case .borderless: return (accent, .clear)
+    // A tinted fill: the accent at 15%.
+    case .bordered: return (accent, isTinted ? accent.opacity(0.15) : theme.secondaryFill)
+    case .borderedProminent: return (theme.onAccent, accent)
     }
   }
 }

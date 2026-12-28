@@ -7,8 +7,8 @@ import Testing
 @Suite struct RemoteThemeSecondaryFillTests {
   private static let themeFillRGB: UInt32 = 0x654321
   private static let tintRGB: UInt32 = 0x123456
-  /// 18 % and 25 % of the opaque tint: 45.9 and 63.75 of 255.
-  private static let tintedFill: ColorByAppearance = (light: 0x2E12_3456, dark: 0x4012_3456)
+  /// 15 % of the opaque tint: 38.25 of 255.
+  private static let tintedFill: UInt32 = 0x2612_3456
 
   private let button = RemoteButton("Go", action: .host("go"))
 
@@ -33,7 +33,7 @@ import Testing
       button.buttonStyle(.bordered).tint(.hex(Self.tintRGB)).appleTheme(theme)
     }
 
-    #expect(drawn.fills == [appearance.pick(Self.tintedFill)])
+    #expect(drawn.fills == [Self.tintedFill])
   }
 
   /// The system theme's own secondary fill is the grey of an iPhone window.

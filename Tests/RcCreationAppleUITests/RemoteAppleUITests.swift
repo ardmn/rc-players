@@ -287,12 +287,12 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
 
   /// An opaque tint.
   private static let tintRGB: UInt32 = 0x123456
-  /// ``tintRGB`` under a bordered button's 18% fill: 0.18 of 255 is 0x2E.
-  private static let tintedFill: UInt32 = 0x2E12_3456
+  /// ``tintRGB`` under a bordered button's 15% fill: 0.15 of 255 is 0x26.
+  private static let tintedFill: UInt32 = 0x2612_3456
   /// ``tintRGB`` as the host writes it, 128/255 opaque.
   private static let writtenTint: UInt32 = 0x8012_3456
-  /// ``writtenTint`` under the 18% fill: 0.18 of 128 is 0x17.
-  private static let writtenTintFill: UInt32 = 0x1712_3456
+  /// ``writtenTint`` under the 15% fill: 0.15 of 128 is 0x13.
+  private static let writtenTintFill: UInt32 = 0x1312_3456
 
   @Test func aBorderedButtonIsFilledWithItsHostVariableTint() throws {
     let accent = RemoteVariable("accent", default: RemoteColorValue.hex(Self.tintRGB))

@@ -34,13 +34,10 @@ public struct RemoteAppleTheme: Sendable {
   public var thumb: RemoteColor
   /// The selected segment of a segmented control.
   public var selectedSegment: RemoteColor
-  /// Destructive buttons and badges. A bordered button inside a `tint` takes that instead, but
-  /// its label keeps this inside a `foregroundStyle`.
+  /// Destructive buttons and badges.
   public var destructive: RemoteColor
   /// Text on an accent-coloured background.
   public var onAccent: RemoteColor
-  /// How much of its tint a bordered button is filled with, as SwiftUI draws it on the iPhone.
-  var tintedFillOpacity = (light: 0.18, dark: 0.25)
 
   public init(
     label: RemoteColor = .label,
@@ -92,19 +89,14 @@ public struct RemoteAppleTheme: Sendable {
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget
   /// (its vibrant rendering mode) on the Lock Screen and in complications.
-  public static let vibrant: RemoteAppleTheme = {
-    let faintFill = 0.15
-    var theme = RemoteAppleTheme(
-      label: .white, secondaryLabel: .fixed(.white.opacity(0.7)),
-      tertiaryLabel: .fixed(.white.opacity(0.45)), separator: .fixed(.white.opacity(0.3)),
-      fill: .fixed(.white.opacity(0.25)), secondaryFill: .fixed(.white.opacity(faintFill)),
-      tertiaryFill: .fixed(.white.opacity(faintFill)), groupedBackground: .clear,
-      groupedRowBackground: .fixed(.white.opacity(faintFill)), widgetBackground: .clear,
-      toggleOn: .white, thumb: .black, selectedSegment: .fixed(.white.opacity(0.4)),
-      destructive: .white, onAccent: .black)
-    theme.tintedFillOpacity = (light: faintFill, dark: faintFill)
-    return theme
-  }()
+  public static let vibrant = RemoteAppleTheme(
+    label: .white, secondaryLabel: .fixed(.white.opacity(0.7)),
+    tertiaryLabel: .fixed(.white.opacity(0.45)), separator: .fixed(.white.opacity(0.3)),
+    fill: .fixed(.white.opacity(0.25)), secondaryFill: .fixed(.white.opacity(0.15)),
+    tertiaryFill: .fixed(.white.opacity(0.15)),
+    groupedBackground: .clear, groupedRowBackground: .fixed(.white.opacity(0.15)),
+    widgetBackground: .clear, toggleOn: .white, thumb: .black,
+    selectedSegment: .fixed(.white.opacity(0.4)), destructive: .white, onAccent: .black)
 }
 
 private struct AppleThemeKey: RemoteEnvironmentKey {
