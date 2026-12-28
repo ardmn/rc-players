@@ -567,7 +567,7 @@ enum NativeSwiftDocumentDecoder {
         implicitCanvasRoot = canvas
         return canvas
       }
-      return try currentNode(stack, input: input)
+      return try nodeTakingOperation(stack, input: input)
     }
 
     /// The innermost container an action operation belongs to: a click, multi-click or touch
@@ -1608,7 +1608,7 @@ enum NativeSwiftDocumentDecoder {
         // No payload. The reference clips to the component's laid-out width and height at paint
         // time, taking them from layout rather than the wire, so all this has to record is that the
         // component clips at all.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.clipsToBounds = true
         node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
       case NativeSwiftWireOpcode.modifierGraphicsLayer:  // Graphics layer
@@ -1624,22 +1624,22 @@ enum NativeSwiftDocumentDecoder {
             isFloat
             ? NativeSwiftFloatExpression.resolve(word, values: [:])
             : Float(Int32(bitPattern: word))
-          try currentNode(stack, input: input).graphicsLayer[attribute] = value
+          try nodeTakingOperation(stack, input: input).graphicsLayer[attribute] = value
         }
       case NativeSwiftWireOpcode.modifierRoundedClipRect:  // Rounded clip rectangle
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.cornerRadiusWords = try (0..<4).map { _ in
           try input.word(
             NativeSwiftWireField.cornerRadius)
         }
         node.pressSteps.append(.clip(chainPosition: node.layoutModifiers.count))
       case NativeSwiftWireOpcode.modifierClick:  // Click modifier encloses its action operations.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.isClickable = true
         node.pressSteps.append(.handler(.tap, chainPosition: node.layoutModifiers.count))
         modifierContainers.append(ParsedModifierContainer(node: node, gesture: .tap))
       case NativeSwiftWireOpcode.modifierMultiClick:  // Multi-click modifier.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let raw = try input.int("multi-click type")
         let gesture: NativeSwiftGestureKind
         switch raw {
@@ -1654,7 +1654,7 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.modifierTouchDown, NativeSwiftWireOpcode.modifierTouchUp,
         NativeSwiftWireOpcode.modifierTouchCancel:
         // Pointer lifecycle action containers.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let gesture: NativeSwiftGestureKind =
           opcode == NativeSwiftWireOpcode.modifierTouchDown
           ? .touchDown
@@ -1709,7 +1709,7 @@ enum NativeSwiftDocumentDecoder {
         target?.commands.append(
           ParsedDrawCommand(kind: NativeSwiftDrawKind.drawContent, words: [], paint: paint))
       case NativeSwiftWireOpcode.modifierWidth:  // Width
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let widthType = try input.dimensionType("width type")
         let widthWord = try input.word(NativeSwiftWireField.width)
         // First one wins, because these are a Compose modifier *chain*, not a property. AndroidX
@@ -1726,7 +1726,7 @@ enum NativeSwiftDocumentDecoder {
         node.layoutModifiers.append(
           .dimension(horizontal: true, type: widthType, word: widthWord))
       case NativeSwiftWireOpcode.modifierBackground:  // Background
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let flags = try input.int("background flags")
         let colorID = try input.int("background color id")
         _ = try input.int("background reserved1")
@@ -1749,7 +1749,7 @@ enum NativeSwiftDocumentDecoder {
           !usesColorID ? argb(red: red, green: green, blue: blue, alpha: alpha) : nil
         node.backgroundColorID = usesColorID ? colorID : nil
       case NativeSwiftWireOpcode.modifierPadding:  // Padding
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.paddingWords = ParsedInsetWords(
           left: try input.word(NativeSwiftWireField.paddingLeft),
           top: try input.word(NativeSwiftWireField.paddingTop),
@@ -1758,7 +1758,7 @@ enum NativeSwiftDocumentDecoder {
         node.layoutModifiers.append(.padding(node.paddingWords))
         node.pressSteps.append(.padding(node.paddingWords))
       case NativeSwiftWireOpcode.modifierHeight:  // Height
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let heightType = try input.dimensionType("height type")
         let heightWord = try input.word(NativeSwiftWireField.height)
         // See `modifierWidth`: the outer modifier of a chain decides, and `WRAP` is not a modifier.
@@ -2635,7 +2635,7 @@ enum NativeSwiftDocumentDecoder {
         // FLOAT line, INT flags. It aligns a Row child by a text baseline; a child with no text has
         // no baseline, and the reference then leaves it at the row's own vertical positioning. That
         // is all this player does with it: baseline alignment of text children is not modelled yet.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.alignByWord = try input.word("align by line")
         _ = try input.int("align by flags")
       case NativeSwiftWireOpcode.clickArea:  // Legacy click area
@@ -2651,9 +2651,9 @@ enum NativeSwiftDocumentDecoder {
             id: id, contentDescriptionID: descriptionID, left: left, top: top,
             right: right, bottom: bottom, metadataID: metadataID))
       case NativeSwiftWireOpcode.modifierZindex:  // Z-index modifier
-        try currentNode(stack, input: input).zIndexWord = try input.word("z-index")
+        try nodeTakingOperation(stack, input: input).zIndexWord = try input.word("z-index")
       case NativeSwiftWireOpcode.modifierOffset:  // Offset modifier
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let x = try input.word("offset x")
         let y = try input.word("offset y")
         node.offsetWords.append((x: x, y: y))
@@ -2661,7 +2661,7 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.modifierVisibility:  // Visibility modifier
         // An id, not a value: the modifier names an integer the document updates, so visibility
         // follows that integer rather than being fixed when the document is written.
-        try currentNode(stack, input: input).visibilityID = try input.int("visibility id")
+        try nodeTakingOperation(stack, input: input).visibilityID = try input.int("visibility id")
       case NativeSwiftWireOpcode.modifierScroll:  // Scroll modifier
         // INT direction, then position, max and notch max as float words.
         //
@@ -2670,7 +2670,7 @@ enum NativeSwiftDocumentDecoder {
         // the component's own content was then attached to its *parent* — a scrolled row's children
         // arrived as siblings of the row, laid out by nobody. `row_scroll_basic` is the gold that
         // caught it.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let rawDirection = try input.int("scroll direction")
         guard let direction = NativeSwiftScrollDirection(rawValue: rawDirection) else {
           throw NativeSwiftCoreError.malformed(
@@ -2691,7 +2691,7 @@ enum NativeSwiftDocumentDecoder {
         // as float words (`MarqueeModifierOperation`). A plain modifier, not a container: it lets
         // the component's content measure unbounded along x and scrolls it, on the clock, by the
         // distance it overflows the component.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.marqueeIterations = try input.int("marquee iterations")
         node.marqueeAnimationMode = try input.int("marquee animation mode")
         node.marqueeRepeatDelayWord = try input.word(NativeSwiftWireField.marqueeRepeatDelay)
@@ -2702,7 +2702,7 @@ enum NativeSwiftDocumentDecoder {
       case NativeSwiftWireOpcode.modifierBorder:  // Border modifier
         // INT flags, INT color id, two reserved ints, then width, corner radius and r/g/b/a as
         // float words, then INT shape type.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let flags = try input.int("border flags")
         let colorID = try input.int("border color id")
         _ = try input.int("border reserved 1")
@@ -2740,7 +2740,7 @@ enum NativeSwiftDocumentDecoder {
         // instruction — but it is not inert: it decides the order the container hides children in.
         let orientation = try input.int("collapsible priority orientation")
         let priority = try input.word(NativeSwiftWireField.collapsiblePriority)
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.collapsiblePriorityOrientation = orientation
         node.collapsiblePriorityWord = priority
       case NativeSwiftWireOpcode.layoutCollapsibleColumn:  // Collapsible column
@@ -2919,7 +2919,7 @@ enum NativeSwiftDocumentDecoder {
           stack.removeLast()
         }
       case NativeSwiftWireOpcode.modifierWidthIn:  // Minimum/maximum width
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.minimumWidthWord = try input.word(NativeSwiftWireField.minimumWidth)
         node.maximumWidthWord = try input.word(NativeSwiftWireField.maximumWidth)
         node.layoutModifiers.append(
@@ -2927,7 +2927,7 @@ enum NativeSwiftDocumentDecoder {
             horizontal: true, required: false, minimumWord: node.minimumWidthWord,
             maximumWord: node.maximumWidthWord))
       case NativeSwiftWireOpcode.modifierHeightIn:  // Minimum/maximum height
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         node.minimumHeightWord = try input.word(NativeSwiftWireField.minimumHeight)
         node.maximumHeightWord = try input.word(NativeSwiftWireField.maximumHeight)
         node.layoutModifiers.append(
@@ -2939,7 +2939,7 @@ enum NativeSwiftDocumentDecoder {
         // types constrain a component outside the compositional measure: AndroidX's
         // `applyWidthConstraint` and `applyHeightConstraint` clamp for those alone, and the plain
         // horizontal and vertical ones only take part in measure version 5's modifier chain.
-        let node = try currentNode(stack, input: input)
+        let node = try nodeTakingOperation(stack, input: input)
         let type = try input.u8("dimension constraints type")
         typealias ConstraintType = NativeSwiftDimensionConstraintType
         guard (ConstraintType.horizontal...ConstraintType.requiredVertical).contains(type) else {
@@ -3736,8 +3736,12 @@ enum NativeSwiftDocumentDecoder {
     }
   }
 
-  private static func currentNode(_ stack: [ParsedNode], input: WireReader) throws -> ParsedNode {
+  /// The open component, marked as having an operation of its own.
+  private static func nodeTakingOperation(
+    _ stack: [ParsedNode], input: WireReader
+  ) throws -> ParsedNode {
     guard let node = stack.last else { throw input.malformed("Modifier has no component") }
+    node.hasOwnOperations = true
     return node
   }
 
@@ -3876,6 +3880,13 @@ final class ParsedNode {
   fileprivate(set) var layoutComputes: [ParsedLayoutCompute] = []
   /// Paddings, offsets, clips and press handlers in wire order, for `NativeSwiftPressRegion`.
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
+  /// Whether a modifier or an action was written on the component itself.
+  fileprivate(set) var hasOwnOperations = false
+  /// A `LayoutContent` with no operation of its own.
+  var onlyHoldsChildren: Bool {
+    kind == .content && !isCanvasContent && !hasOwnOperations && accessibility == nil
+      && layoutComputes.isEmpty
+  }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {
     self.kind = kind
