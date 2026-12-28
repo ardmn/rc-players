@@ -62,6 +62,13 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcChangesetSummary {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/editstream/RcDocumentIndexer {
+	public fun <init> ()V
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun index (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/editstream/RcWireIndex;
+}
+
 public final class ee/schimke/composeai/rcplayer/editstream/RcIdRemap {
 	public static final field Companion Lee/schimke/composeai/rcplayer/editstream/RcIdRemap$Companion;
 	public static final field FIRST_ID I

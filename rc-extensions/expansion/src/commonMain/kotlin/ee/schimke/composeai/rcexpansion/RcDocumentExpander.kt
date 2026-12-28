@@ -123,6 +123,9 @@ private constructor(
     var declarations: List<RcOperation> = emptyList()
     var declared: Set<Int> = emptySet()
 
+    /** [declarations] in the copy's ids; null until they are written, and when either changed. */
+    var written: List<RcOperation>? = null
+
     /** The copy's id for each one its body and declarations declare, or did. */
     val allocated = HashMap<Int, Int>()
 
@@ -143,6 +146,7 @@ private constructor(
     /** Has the copy, and those in it, written again from the body of what it is in. */
     fun forgetOperations() {
       operations = emptyList()
+      written = null
       containers.values.forEach { copies -> copies.values.forEach { it.forgetOperations() } }
     }
 
@@ -272,8 +276,12 @@ private constructor(
             val next = held[name] ?: Copy(emptyList(), before[name])
             kept[name] = next
             val declared =
-              if (declarations == next.declarations) next.declared else declaredBy(declarations)
-            next.declarations = declarations
+              if (declarations == next.declarations) next.declared
+              else {
+                next.declarations = declarations.toList()
+                next.written = null
+                declaredBy(declarations)
+              }
             if (next.remapper == null || next.mappings != ids || next.declared != declared) {
               next.mapWith(ids, declared)
             }
@@ -282,8 +290,11 @@ private constructor(
               else emptyList()
             // Once to declare the copy's ids, then again: an operation may name one ahead of its
             // declaration, as an action does the state it sets.
-            next.remapped(declarations + body)
-            for (declaration in next.remapped(declarations)) {
+            // One that keeps its body has declared them all.
+            if (next.operations.isEmpty()) next.remapped(next.declarations + body)
+            val written =
+              next.written ?: next.remapped(next.declarations).also { next.written = it }
+            for (declaration in written) {
               if (declaration is RcExtensionOperation) {
                 expansions[declaration.extensionId]?.visit(declaration)
               }

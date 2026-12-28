@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 private const val EXTENSION = "com.example.rows"
@@ -138,6 +139,45 @@ private fun expanding(expand: (RcExpansionBody) -> Unit): List<RcOperation> =
     )
     .operations
 
+/** Shows [names], each also declaring a [Bare], and has [visited] hold the operations visited. */
+private fun RcDocumentExpander.showBare(
+  visited: MutableList<RcExtensionOperation>,
+  vararg names: String,
+): List<RcOperation> {
+  visited.clear()
+  val declaring =
+    object : RcExtensionExpansion {
+      override fun expand(operation: RcExtensionOperation, body: RcExpansionBody) {
+        val item = (operation as Rows).itemId
+        for (name in names) {
+          body.repeat(declarations = listOf(RcTextData(item, name), Bare(item)), key = name[0])
+        }
+      }
+    }
+  val visiting =
+    object : RcExtensionExpansion {
+      override fun visit(operation: RcExtensionOperation) {
+        visited += operation
+      }
+
+      override fun expand(operation: RcExtensionOperation, body: RcExpansionBody) = body.play()
+    }
+  return expand(mapOf(EXTENSION to declaring, BareExtension.id to visiting)).operations
+}
+
+/** Repeats the container once, with [declarations]. */
+private fun RcDocumentExpander.declaring(declarations: List<RcOperation>): List<RcOperation> =
+  expand(
+      mapOf(
+        EXTENSION to
+          object : RcExtensionExpansion {
+            override fun expand(operation: RcExtensionOperation, body: RcExpansionBody) =
+              body.repeat(declarations = declarations)
+          },
+      ),
+    )
+    .operations
+
 val RcDocumentExpanderTest by testSuite {
   test("copies take the container's place, each with its own ids and what it declares") {
     val made = RcDocumentExpander(rows).show("a", "b")
@@ -154,6 +194,27 @@ val RcDocumentExpanderTest by testSuite {
     val after = expander.show("c", "b", "a")
     assertEquals(listOf("- c", "- b", "- a"), after.merged())
     assertEquals(before, listOf(after.merges()[2], after.merges()[1]))
+  }
+
+  test("a copy that didn't change is the same operations, and what it declares is visited again") {
+    val visited = ArrayList<RcExtensionOperation>()
+    val expander = RcDocumentExpander(rows, extensions = RcWireExtensions(BareExtension))
+    val before = expander.showBare(visited, "a", "b")
+    val first = visited.toList()
+    val after = expander.showBare(visited, "a", "b2")
+    assertEquals(first, visited)
+    assertEquals(listOf("- a", "- b2"), after.merged())
+    assertEquals(before.merges(), after.merges())
+    // The first copy: its text, its `Bare` and its body, after the document's own text.
+    for (i in 1..3) assertSame(before[i], after[i])
+  }
+
+  test("a list of declarations that is changed and given again is read again") {
+    val declarations = mutableListOf<RcOperation>(RcTextData(43, "a"))
+    val expander = RcDocumentExpander(rows)
+    assertEquals(listOf("- a"), expander.declaring(declarations).merged())
+    declarations[0] = RcTextData(43, "b")
+    assertEquals(listOf("- b"), expander.declaring(declarations).merged())
   }
 
   test("ids of a copy that went are given out again, but not in the same pass") {

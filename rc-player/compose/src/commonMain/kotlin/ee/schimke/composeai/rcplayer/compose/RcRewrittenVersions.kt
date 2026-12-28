@@ -3,12 +3,10 @@ package ee.schimke.composeai.rcplayer.compose
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import ee.schimke.composeai.rcplayer.editstream.RcDocumentIndexer
 import ee.schimke.composeai.rcplayer.editstream.RcIdRemap
-import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
-import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
-import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcplayer.runtime.RcDocumentRewriter
 
 /**
@@ -34,6 +32,8 @@ private class RcRewrittenVersions(private val extensions: RcPlayerExtensions) {
     extensions.extensions.mapNotNull { extension ->
       extension.createRewriter(extensions.wire)?.let { Step(extension.wire.id, it) }
     }
+  /** Keeps what a version shares with the one before it, whose operations a rewriter reuses. */
+  private val indexer = RcDocumentIndexer(extensions.wire)
   private var source: RcPreparedDocument? = null
   /** What the extensions made last. */
   private var made: RcDocument? = null
@@ -118,9 +118,7 @@ private class RcRewrittenVersions(private val extensions: RcPlayerExtensions) {
     val shown = version
     // The same document is the same version, unless it starts again or its ids change places.
     if (shown == null || !sameSource || !next.stays || made?.saysSameAs(next.document) != true) {
-      // The document may use an extension that is not installed here.
-      val wire = RcWireExtensions.of(next.document.operations, extensions.wire)
-      val index = RcWireIndex.of(RcDocumentCodec.encode(next.document, wire), wire)
+      val index = indexer.index(next.document)
       version = shown?.next(index, next.ids?.let(::remapOf)) ?: RcDocumentVersion(index)
     }
     made = next.document

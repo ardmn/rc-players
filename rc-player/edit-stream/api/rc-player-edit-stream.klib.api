@@ -170,6 +170,12 @@ final class ee.schimke.composeai.rcplayer.editstream/RcChangesetSummary { // ee.
     final fun toString(): kotlin/String // ee.schimke.composeai.rcplayer.editstream/RcChangesetSummary.toString|toString(){}[0]
 }
 
+final class ee.schimke.composeai.rcplayer.editstream/RcDocumentIndexer { // ee.schimke.composeai.rcplayer.editstream/RcDocumentIndexer|null[0]
+    constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions = ..., ee.schimke.composeai.rcplayer.protocol/RcWireLimits = ...) // ee.schimke.composeai.rcplayer.editstream/RcDocumentIndexer.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
+
+    final fun index(ee.schimke.composeai.rcplayer.protocol/RcDocument): ee.schimke.composeai.rcplayer.editstream/RcWireIndex // ee.schimke.composeai.rcplayer.editstream/RcDocumentIndexer.index|index(ee.schimke.composeai.rcplayer.protocol.RcDocument){}[0]
+}
+
 final class ee.schimke.composeai.rcplayer.editstream/RcIdRemap { // ee.schimke.composeai.rcplayer.editstream/RcIdRemap|null[0]
     final val isIdentity // ee.schimke.composeai.rcplayer.editstream/RcIdRemap.isIdentity|{}isIdentity[0]
         final fun <get-isIdentity>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.editstream/RcIdRemap.isIdentity.<get-isIdentity>|<get-isIdentity>(){}[0]
