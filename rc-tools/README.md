@@ -15,8 +15,9 @@ not published to Maven.
 
 From the release after 4.22.0, each [release](https://github.com/yschimke/rc-players/releases) has
 the tools as `rc-tools-linux-x64.zip`, `rc-tools-linux-arm64.zip` and `rc-tools-macos-arm64.zip`.
-Unpack one anywhere and put its `bin` on the `PATH`. The four JVM programs need Java 17 or later;
-the others need nothing.
+Unpack one anywhere and put its `bin` on the `PATH`. The four JVM programs need Java 17 or later, and
+on Linux `rcrender` needs the graphics libraries that a desktop has and a server may not:
+`apt install libgl1 libegl1 libx11-6 libfontconfig1`. The others need nothing.
 
 ```sh
 curl -fLO https://github.com/yschimke/rc-players/releases/latest/download/rc-tools-linux-x64.zip

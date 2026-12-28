@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
 
 // Unix-style command-line tools for Remote Compose documents and streams, in one native program
 // (`rctools`) that runs as whichever tool it is called as. Never published to Maven. See README.md.
@@ -317,6 +318,8 @@ kotlin {
     binaries.executable {
       baseName = "rctools"
       entryPoint = "ee.schimke.composeai.rctools.main"
+      // Kotlin/Native links libcrypt.so.1 without using it, and Fedora and Arch do not have it.
+      if (target.konanTarget.family == Family.LINUX) linkerOpts("--as-needed")
     }
   }
 

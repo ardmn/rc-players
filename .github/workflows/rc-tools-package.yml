@@ -96,6 +96,12 @@ jobs:
         with:
           name: rc-tools-${{ matrix.platform }}
           path: ${{ runner.temp }}/rc-tools
+      # What Skia needs to draw for `rcrender`, as rc-tools/README.md says. A server lacks some.
+      - name: Install rcrender's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libx11-6 libfontconfig1
       - name: Unpack them and use each
         env:
           ARCHIVE: ${{ runner.temp }}/rc-tools/rc-tools-${{ matrix.platform }}.zip
