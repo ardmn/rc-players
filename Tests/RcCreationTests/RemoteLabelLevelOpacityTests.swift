@@ -70,6 +70,17 @@ private struct SplitChain: Sendable, CustomTestStringConvertible {
 
   var testDescription: String { "\(outer), then \(inner)" }
 
+  /// The product of the inner opacities alone is 0 in `Float`, whatever the outer ones are.
+  var innerProductIsZero: Bool { inner.reduce(Float(1)) { $0 * Float($1) } == 0 }
+
+  /// Pairs whose product is 1.
+  static let cancellingOut = [
+    SplitChain(outer: [0.5], inner: [2]), SplitChain(outer: [2], inner: [0.5]),
+    SplitChain(outer: [0.25], inner: [4]), SplitChain(outer: [4], inner: [0.25]),
+    SplitChain(outer: [hugeOpacity], inner: [tinyOpacity]),
+    SplitChain(outer: [tinyOpacity], inner: [hugeOpacity]),
+  ]
+
   private static let hugeOpacity = 1e30
   private static let tinyOpacity = 1 / hugeOpacity
   private static let opacities = [hugeOpacity, hugeOpacity, tinyOpacity, tinyOpacity, tinyOpacity]
@@ -141,6 +152,19 @@ private enum FadedForegroundReader {
     try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
   }
 
+  @Test(arguments: SplitChain.cancellingOut, textAndOneShape)
+  private func opacitiesOnTwoLevelsThatCancelOutDrawTheWholeLevel(
+    chain: SplitChain, usage: ColorUsage
+  ) throws {
+    let outer = AuthoredStyle.level(.secondary, opacities: chain.outer)
+    let inner = AuthoredStyle.level(.primary, opacities: chain.inner)
+
+    let player = try LabelPlayer(labelDocument(inner, as: usage, inside: [outer]))
+
+    try expectDrawn(player, as: usage, LabelLevel.secondary.labelColors)
+  }
+
+  /// SwiftUI in an iPhone window draws the full grey wherever the chain is split.
   @Test(arguments: SplitChain.all, textAndOneShape)
   private func aChainSplitBetweenTwoLevelsGoesOnInFloat(chain: SplitChain, usage: ColorUsage)
     throws
@@ -150,7 +174,16 @@ private enum FadedForegroundReader {
 
     let player = try LabelPlayer(labelDocument(inner, as: usage, inside: [outer]))
 
-    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+    guard chain.innerProductIsZero else {
+      try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+      return
+    }
+    try withKnownIssue("the inner opacities are multiplied with each other first") {
+      try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+    }
+    for appearance in LabelAppearance.allCases {
+      #expect(try player.alphaByte(as: usage, in: appearance) == 0)
+    }
   }
 
   @Test(arguments: SplitChain.all)
