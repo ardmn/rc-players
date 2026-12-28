@@ -1170,10 +1170,10 @@ package final class RemoteWriter {
     switch command.style {
     case .fill:
       words.append(inline(PaintCommandTags.style, PaintConstants.styleFill))
-    case .stroke(let lineWidth, let cap, let join):
+    case .stroke(let cap, let join):
       words.append(inline(PaintCommandTags.style, PaintConstants.styleStroke))
       words += [
-        PaintCommandTags.strokeWidth, Int32(bitPattern: try pixels(lineWidth).bitPattern),
+        PaintCommandTags.strokeWidth, Int32(bitPattern: try pixels(command.lineWidth).bitPattern),
       ]
       // Always written: a paint's state carries over from the previous draw, so a default stroke
       // after a round one would otherwise keep its round caps.
@@ -1230,8 +1230,8 @@ package final class RemoteWriter {
     for drawBehind in drawBehinds {
       let words = try paintWords(
         RemoteGraphicsContext.Command(
-          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0)), color: drawBehind.color,
-          style: .fill))
+          color: drawBehind.color, style: .fill, lineWidth: 0,
+          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0))))
       if words != paint {
         emit(.paintData(PaintData(words: words)))
         paint = words
