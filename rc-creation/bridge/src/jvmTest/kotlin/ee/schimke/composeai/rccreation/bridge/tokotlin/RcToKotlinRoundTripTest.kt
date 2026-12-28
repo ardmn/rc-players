@@ -46,13 +46,13 @@ import org.jetbrains.skia.Image
  */
 val RcToKotlinRoundTripTest by testSuite {
   testSuite("generated source captures to the document it came from") {
-    for (case in roundTripCases) {
-      test(case.name) {
-        val original = capture(case.behavior, SAMPLE_DPI, case.source)
-        val source = original.toRemoteComposeKotlin(options(case.name, SAMPLE_DPI / 160f))
+    for (roundTrip in roundTripCases) {
+      test(roundTrip.name) {
+        val original = capture(roundTrip.behavior, SAMPLE_DPI, roundTrip.source)
+        val source = original.toRemoteComposeKotlin(options(roundTrip.name, SAMPLE_DPI / BASE_DPI))
         assertTrue(source.isComplete, "${source.unsupported}")
-        if (updated(case.name, source.code)) return@test
-        val recaptured = capture(case.behavior, SAMPLE_DPI, case.generated)
+        if (updated(roundTrip.name, source.code)) return@test
+        val recaptured = capture(roundTrip.behavior, SAMPLE_DPI, roundTrip.generated)
         assertEquals(pixels(original), pixels(recaptured), diff(original, recaptured))
       }
     }
@@ -77,6 +77,9 @@ val RcToKotlinRoundTripTest by testSuite {
     )
   }
 }
+
+/** The dpi at which the density is 1. */
+private const val BASE_DPI = 160f
 
 private val update = System.getProperty("rc.toKotlin.update") == "true"
 
