@@ -269,6 +269,7 @@ public fun RcComposePlayer(
     typefaces,
     systemColors,
     customComponents,
+    RcPlayerExtensions.None,
   )
 }
 
@@ -282,6 +283,7 @@ internal fun RcComposePlayerResolved(
   typefaces: RcTypefaceLoader,
   systemColors: (name: String) -> Color?,
   customComponents: RcCustomComponentRegistry,
+  extensions: RcPlayerExtensions,
   onStateChanged: ((RcPlayerState) -> Unit)? = null,
   observeNamedValues: Boolean = true,
   drawOperationLimit: IntState? = null,
@@ -684,16 +686,15 @@ internal fun RcComposePlayerResolved(
       )
     }
   DisposableEffect(offscreenTargets) { onDispose { offscreenTargets.dispose() } }
-  val playerExtensions = LocalRcPlayerExtensions.current
   val extensionSessions =
     // Extensions may read anything in the document, so a version taken in place keeps its
     // sessions only when there are none.
     remember(
-      if (playerExtensions.extensions.isEmpty()) base else prepared,
+      if (extensions.extensions.isEmpty()) base else prepared,
       state,
-      playerExtensions,
+      extensions,
     ) {
-      RcExtensionSessions.create(playerExtensions, document, base.linked, state).also {
+      RcExtensionSessions.create(extensions, document, base.linked, state).also {
         state.extensionHandler = it
       }
     }
@@ -870,6 +871,7 @@ internal fun RcComposePlayerResolved(
           LocalRcFonts provides fonts,
           LocalRcTypefaces provides typefaces,
           LocalRcCustomComponents provides customComponents,
+          LocalRcPlayerExtensions provides extensions,
           LocalRcInvalidate provides invalidate,
           LocalRcReadScrollVariables provides prepared.readScrollVariables,
           LocalRcOffscreenTargets provides offscreenTargets,

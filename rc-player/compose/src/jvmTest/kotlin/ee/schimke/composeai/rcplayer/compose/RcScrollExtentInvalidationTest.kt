@@ -317,6 +317,7 @@ private fun resize(
         typefaces = RcTypefaceLoader.Default,
         systemColors = { null },
         customComponents = RcCustomComponentRegistry.Empty,
+        extensions = RcPlayerExtensions.None,
         onStateChanged = {
           topLevelPasses += 1
           playerState = it

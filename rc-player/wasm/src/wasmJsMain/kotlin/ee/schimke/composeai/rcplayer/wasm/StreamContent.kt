@@ -132,6 +132,7 @@ internal fun StreamContent(url: String, theme: RcPlayerTheme) {
         if (message is RcStreamMessage.Ack) countDrawn()
         send(socket, message.encode().toUint8Array())
       },
+      extensions = playerExtensions,
       modifier = Modifier.fillMaxSize(),
       theme = theme,
       onEvent = ::postPlayerEvent,

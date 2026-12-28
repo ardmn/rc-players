@@ -40,7 +40,6 @@ import ee.schimke.composeai.rcplayer.compose.LocalRcAnimationClock
 import ee.schimke.composeai.rcplayer.compose.LocalRcDrawObserver
 import ee.schimke.composeai.rcplayer.compose.LocalRcInspection
 import ee.schimke.composeai.rcplayer.compose.LocalRcLayoutAnimations
-import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcAccessibilityOnlyClickKey
 import ee.schimke.composeai.rcplayer.compose.RcBranch
@@ -362,7 +361,6 @@ private class CmpSession(
     test.setContent {
       CompositionLocalProvider(
         LocalRcInspection provides true,
-        LocalRcPlayerExtensions provides extensions,
         // Per gold: the closed-form model and a real text stack agree on a single-line run and
         // disagree on line breaking (§2.3), so a gold measured with the real stack must not be
         // replayed through the model.
@@ -381,6 +379,7 @@ private class CmpSession(
           // like a partial render rather than a misconfigured harness.
           RcComposePlayer(
             document,
+            extensions,
             Modifier.fillMaxSize(),
             theme = theme,
             typefaces = typefaces,

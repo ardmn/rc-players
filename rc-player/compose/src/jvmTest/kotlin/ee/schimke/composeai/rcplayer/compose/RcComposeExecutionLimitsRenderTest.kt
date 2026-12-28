@@ -2,7 +2,6 @@
 
 package ee.schimke.composeai.rcplayer.compose
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
@@ -132,13 +131,12 @@ val RcComposeExecutionLimitsRenderTest by testSuite {
     val failures = mutableListOf<String>()
     val scene =
       ImageComposeScene(SIZE, SIZE, Density(1f)) {
-        CompositionLocalProvider(LocalRcPlayerExtensions provides extensions) {
-          RcComposePlayer(
-            prepared = prepared,
-            executionLimits = selected.value,
-            onEvent = failures.failureRecorder(),
-          )
-        }
+        RcComposePlayer(
+          prepared = prepared,
+          extensions = extensions,
+          executionLimits = selected.value,
+          onEvent = failures.failureRecorder(),
+        )
       }
     try {
       assertEquals(BLUE, scene.centerPixel(0L))

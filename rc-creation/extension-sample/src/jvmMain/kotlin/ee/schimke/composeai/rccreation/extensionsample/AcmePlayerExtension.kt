@@ -18,7 +18,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-/** The player's half: what each operation does. A host installs it in `LocalRcPlayerExtensions`. */
+/** The player's half: what each operation does. A host passes it to the player. */
 @OptIn(ExperimentalRcPlayerApi::class)
 object AcmePlayerExtension : RcPlayerExtension {
   override val wire = AcmeExtension

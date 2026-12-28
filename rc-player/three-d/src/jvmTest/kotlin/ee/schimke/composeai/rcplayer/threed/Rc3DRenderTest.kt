@@ -8,7 +8,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
-import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
@@ -505,11 +504,11 @@ internal fun renderFrames(
   val scene =
     ImageComposeScene(width = size, height = size, density = Density(1f)) {
       CompositionLocalProvider(
-        LocalRcPlayerExtensions provides extensions,
         LocalRcTimeSource provides clock,
       ) {
         RcComposePlayer(
           bytes,
+          extensions,
           if (fill) Modifier.fillMaxSize() else Modifier,
           namedValues = values,
         )

@@ -21,7 +21,7 @@ vendor's value, drawing, action and container.
 | --- | --- | --- |
 | The wire | An `RcExtensionOperation` and its `RcOperationCodec` for each operation, listed by an `RcWireExtension` | Everywhere below: creation, `rc-player-edit`, both ends of a stream, players |
 | Creation | Functions over the document's values, on the hooks below | Content, on every target creation has, Linux native included |
-| The player | An `RcPlayerExtension`, whose `RcExtensionSession` draws, evaluates and performs the operations | `LocalRcPlayerExtensions`, in the Compose player |
+| The player | An `RcPlayerExtension`, whose `RcExtensionSession` draws, evaluates and performs the operations | The `extensions` of `RcComposePlayer` and the other Compose players |
 
 An operation carries its own codec, so a document that holds one can be encoded, rewritten and
 optimised with no list of extensions. Only decoding needs the list: `RcDocumentCodec.decode(bytes,
@@ -73,8 +73,8 @@ as AndroidX's format gives no length to pass over an unknown one.
 ## Streams
 
 Both ends need the wire half: `RcStreamOptions(extensions = …)` where the document is made, and
-`RcStreamReceiver(extensions)` where it is played. `RcStreamPlayer` makes its receiver from
-`LocalRcPlayerExtensions`, and `RcEmbeddedPlayer` uses them for content composed in place.
+`RcStreamReceiver(extensions)` where it is played. `RcStreamPlayer` makes its receiver from the
+`extensions` it is given, and `RcEmbeddedPlayer` uses its own for content composed in place.
 A changeset treats the operations as any others: a value keeps its state while its operation stays.
 
 ## What it doesn't do

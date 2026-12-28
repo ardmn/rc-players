@@ -28,12 +28,22 @@ import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.bridge.rcDocumentHost
 import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
-import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
+import ee.schimke.composeai.rcplayer.compose.LocalRcEmbeddedDocuments
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
+import ee.schimke.composeai.rcplayer.compose.RcEmbeddedDocuments
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcStreamPlayer
 import ee.schimke.composeai.rcplayer.editstream.RcStreamOptions
 import ee.schimke.composeai.rcplayer.embedded.RcEmbeddedPlayer
+import ee.schimke.composeai.rcplayer.protocol.RcBinaryData
+import ee.schimke.composeai.rcplayer.protocol.RcDocLayout
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcLayoutContent
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcRootLayout
+import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.assertEquals
@@ -74,6 +84,32 @@ val AcmePlayerTest by testSuite {
     }
   }
 
+  test("a document embedded in another plays with the extensions the player was given") {
+    val card = runBlocking { ratingCard(SPEAKERS) }
+    val end = RcNoArg(RcOpcodes.CONTAINER_END)
+    val outer =
+      RcDocument(
+        RcHeader(RcVersion(1, 1, 0), legacyWidth = 280, legacyHeight = 220),
+        listOf(
+          RcBinaryData(id = 50, type = RcBinaryData.TYPE_RC_DOC, flags = 0, data = card),
+          RcRootLayout(componentId = 1),
+          RcLayoutContent(componentId = 2),
+          RcDocLayout(componentId = 3, animationId = -1, urlId = 50),
+          end,
+          end,
+          end,
+        ),
+      )
+    playing({
+      CompositionLocalProvider(LocalRcEmbeddedDocuments provides RcEmbeddedDocuments()) {
+        RcComposePlayer(outer, ACME, Modifier.fillMaxSize())
+      }
+    }) {
+      assertEquals(1, count("AL"))
+      assertStar(filled = 0.25f)
+    }
+  }
+
   test("a streamed list gains a row, and keeps the rating the user gave") {
     var speakers by mutableStateOf(SPEAKERS)
     val scope = CoroutineScope(Dispatchers.Default)
@@ -87,7 +123,7 @@ val AcmePlayerTest by testSuite {
       }
     val downstream = host.connect(oneWay = true)
     playing({
-      RcStreamPlayer(downstream, {}, Modifier.fillMaxSize())
+      RcStreamPlayer(downstream, {}, ACME, Modifier.fillMaxSize())
     }) {
       waitUntil(timeoutMillis = 10_000) { count("GH") == 1 }
       tapStar()
@@ -105,6 +141,7 @@ val AcmePlayerTest by testSuite {
     playing({
       RcEmbeddedPlayer(
         DISPLAY,
+        ACME,
         Modifier.fillMaxSize(),
         onFailure = { failure = it },
         key = speakers,
@@ -130,16 +167,12 @@ private val ACME = RcPlayerExtensions(AcmePlayerExtension)
 @Composable
 private fun Card(extensions: RcPlayerExtensions = ACME) {
   val bytes = remember { runBlocking { ratingCard(SPEAKERS) } }
-  CompositionLocalProvider(LocalRcPlayerExtensions provides extensions) {
-    RcComposePlayer(bytes, Modifier.fillMaxSize())
-  }
+  RcComposePlayer(bytes, extensions, Modifier.fillMaxSize())
 }
 
 private fun playing(content: @Composable () -> Unit, block: SkikoComposeUiTest.() -> Unit) =
   runSkikoComposeUiTest(Size(280f, 220f), Density(1f)) {
-    setContent {
-      CompositionLocalProvider(LocalRcPlayerExtensions provides ACME, content = content)
-    }
+    setContent(content)
     waitForIdle()
     block()
   }

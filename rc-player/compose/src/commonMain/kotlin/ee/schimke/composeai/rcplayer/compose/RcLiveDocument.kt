@@ -49,7 +49,7 @@ public class RcLiveDocument internal constructor(index: RcWireIndex) {
 
   /**
    * A document that may use the operations of [extensions], as may every version after it: the
-   * [RcPlayerExtensions.wire] of what [LocalRcPlayerExtensions] installs where it is played.
+   * [RcPlayerExtensions.wire] of the extensions given to the player that plays it.
    */
   @ExperimentalRcWireExtension
   public constructor(
@@ -224,6 +224,40 @@ public fun RcComposePlayer(
   systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
   customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
 ) {
+  RcComposePlayer(
+    document,
+    RcPlayerExtensions.None,
+    modifier,
+    theme,
+    namedValues,
+    onEvent,
+    typefaces,
+    systemColors,
+    customComponents,
+    transition,
+  )
+}
+
+/**
+ * Plays a [document] that changes by changesets and may use the operations of [extensions], moving
+ * between versions by [transition]. Make the document with the extensions'
+ * [RcPlayerExtensions.wire].
+ */
+@Composable
+@ExperimentalRcPlayerApi
+@ExperimentalRcWireExtension
+public fun RcComposePlayer(
+  document: RcLiveDocument,
+  extensions: RcPlayerExtensions,
+  modifier: Modifier = Modifier,
+  theme: RcPlayerTheme = RcPlayerTheme.System,
+  namedValues: SnapshotStateMap<String, RcNamedValue> = rememberRcNamedValues(),
+  onEvent: (RcPlayerEvent) -> Unit = {},
+  typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+  systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
+  customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
+  transition: RcVersionTransition = RcVersionTransition.None,
+) {
   val shown = document.shown
   RcVersionTransitionHost(shown, transition, modifier) { version, versionModifier ->
     RcComposePlayerResolved(
@@ -235,6 +269,7 @@ public fun RcComposePlayer(
       typefaces,
       systemColors,
       customComponents,
+      extensions,
       // Values changed since [shown] belong to it; a version leaving has none still to take.
       valueChanges = if (version === shown) document.values else null,
     )

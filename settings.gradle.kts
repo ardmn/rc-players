@@ -183,7 +183,7 @@ include(":rc-player-compose")
 project(":rc-player-compose").projectDir = file("rc-player/compose")
 
 // The draft 3D operations (AndroidX ag/4108133, opcodes 110-120) as an opt-in player extension. Not
-// part of the default stack: a host adds `Rc3DExtension` to `LocalRcPlayerExtensions`.
+// part of the default stack: a host passes `Rc3DExtension` to the player.
 include(":rc-player-3d")
 
 project(":rc-player-3d").projectDir = file("rc-player/three-d")

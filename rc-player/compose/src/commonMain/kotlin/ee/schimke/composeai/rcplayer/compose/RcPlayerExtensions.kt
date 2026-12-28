@@ -20,9 +20,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
  * A player extension: operations the player does not ship, decoded by [wire], and drawn, evaluated
  * and run as actions by a [RcExtensionSession] the extension creates for each document.
  *
- * Extensions are opt-in. A host installs them with [LocalRcPlayerExtensions]; with none installed
- * the player refuses an unknown opcode exactly as it always has, which is also what AndroidX's own
- * players do.
+ * Extensions are opt-in. A host passes them to the player it calls; with none passed the player
+ * refuses an unknown opcode exactly as it always has, which is also what AndroidX's own players do.
  */
 @ExperimentalRcPlayerApi
 @ExperimentalRcWireExtension
@@ -103,7 +102,14 @@ public interface RcExtensionDrawScope {
   public fun bitmap(id: Int): ImageBitmap?
 }
 
-/** The extensions a player decodes and draws with. */
+/**
+ * The extensions a player decodes and draws with: pass them to [RcComposePlayer] or
+ * [RcStreamPlayer]. The documents embedded in the one it plays get them too. A host that decodes a
+ * document itself passes [wire] to `RcDocumentCodec.decode`, and the extensions to the player.
+ *
+ * Keep one instance (`remember` it, or hold it in a `val`): a player given another starts what it
+ * plays afresh.
+ */
 @ExperimentalRcPlayerApi
 @ExperimentalRcWireExtension
 public class RcPlayerExtensions(extensions: List<RcPlayerExtension>) {
@@ -126,14 +132,8 @@ public class RcPlayerExtensions(extensions: List<RcPlayerExtension>) {
   }
 }
 
-/**
- * The extensions a player below this point decodes and draws with. [RcComposePlayer] overloads that
- * take bytes decode with them; a host that decodes a document itself passes
- * [RcPlayerExtensions.wire] to `RcDocumentCodec.decode`.
- */
-@ExperimentalRcPlayerApi
-@ExperimentalRcWireExtension
-public val LocalRcPlayerExtensions: ProvidableCompositionLocal<RcPlayerExtensions> =
+/** The extensions of the player this is in, for the documents embedded in the one it plays. */
+internal val LocalRcPlayerExtensions: ProvidableCompositionLocal<RcPlayerExtensions> =
   staticCompositionLocalOf {
     RcPlayerExtensions.None
   }

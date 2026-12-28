@@ -271,6 +271,12 @@ public final class ee/schimke/composeai/rcplayer/compose/RcEmbeddedDocumentsKt {
 	public static final fun getLocalRcEmbeddedDocuments ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 }
 
+public final class ee/schimke/composeai/rcplayer/compose/RcExtendedPlayerKt {
+	public static final fun RcComposePlayer (Lee/schimke/composeai/rcplayer/compose/RcPreparedDocument;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Lee/schimke/composeai/rcplayer/compose/RcComposeExecutionLimits;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RcComposePlayer (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Lee/schimke/composeai/rcplayer/compose/RcComposeExecutionLimits;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RcComposePlayer ([BLee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Lee/schimke/composeai/rcplayer/compose/RcComposeExecutionLimits;Landroidx/compose/runtime/Composer;II)V
+}
+
 public abstract interface class ee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope {
 	public abstract fun bitmap (I)Landroidx/compose/ui/graphics/ImageBitmap;
 	public abstract fun getComponentId ()I
@@ -403,6 +409,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcLiveDocument {
 
 public final class ee/schimke/composeai/rcplayer/compose/RcLiveDocumentKt {
 	public static final fun RcComposePlayer (Lee/schimke/composeai/rcplayer/compose/RcLiveDocument;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Landroidx/compose/runtime/Composer;II)V
+	public static final fun RcComposePlayer (Lee/schimke/composeai/rcplayer/compose/RcLiveDocument;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Lee/schimke/composeai/rcplayer/compose/RcVersionTransition;Landroidx/compose/runtime/Composer;II)V
 	public static final fun RcComposePlayer (Lee/schimke/composeai/rcplayer/compose/RcLiveDocument;Lee/schimke/composeai/rcplayer/compose/RcVersionTransition;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;Landroidx/compose/runtime/Composer;II)V
 }
 
@@ -987,10 +994,6 @@ public final class ee/schimke/composeai/rcplayer/compose/RcPlayerExtensions$Comp
 	public final fun getNone ()Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;
 }
 
-public final class ee/schimke/composeai/rcplayer/compose/RcPlayerExtensionsKt {
-	public static final fun getLocalRcPlayerExtensions ()Landroidx/compose/runtime/ProvidableCompositionLocal;
-}
-
 public final class ee/schimke/composeai/rcplayer/compose/RcPlayerInspectionKt {
 	public static final fun getLocalRcAhemTextMetrics ()Landroidx/compose/runtime/ProvidableCompositionLocal;
 	public static final fun getLocalRcComponentCoordinates ()Landroidx/compose/runtime/ProvidableCompositionLocal;
@@ -1052,6 +1055,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcPreparation$InComposi
 
 public final class ee/schimke/composeai/rcplayer/compose/RcPreparationKt {
 	public static final fun getLocalRcPreparation ()Landroidx/compose/runtime/ProvidableCompositionLocal;
+	public static final fun rememberRcPreparedDocument ([BLee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;Lee/schimke/composeai/rcplayer/compose/RcPreparation;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rcplayer/compose/RcPreparedDocument;
 	public static final fun rememberRcPreparedDocument ([BLee/schimke/composeai/rcplayer/compose/RcPreparation;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rcplayer/compose/RcPreparedDocument;
 }
 
@@ -1135,6 +1139,7 @@ public final class ee/schimke/composeai/rcplayer/compose/RcSpannableString {
 
 public final class ee/schimke/composeai/rcplayer/compose/RcStreamPlayerKt {
 	public static final fun RcStreamPlayer (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function1;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;ILee/schimke/composeai/rcplayer/editstream/RcStreamReceiver;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;III)V
+	public static final fun RcStreamPlayer (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcPlayerExtensions;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;ILee/schimke/composeai/rcplayer/editstream/RcStreamReceiver;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcVersionTransition;Landroidx/compose/runtime/Composer;III)V
 	public static final fun RcStreamPlayer (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcVersionTransition;Landroidx/compose/ui/Modifier;Lee/schimke/composeai/rcplayer/compose/RcPlayerTheme;Landroidx/compose/runtime/snapshots/SnapshotStateMap;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcTypefaceLoader;Lkotlin/jvm/functions/Function1;Lee/schimke/composeai/rcplayer/compose/RcCustomComponentRegistry;ILee/schimke/composeai/rcplayer/editstream/RcStreamReceiver;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;III)V
 }
 
