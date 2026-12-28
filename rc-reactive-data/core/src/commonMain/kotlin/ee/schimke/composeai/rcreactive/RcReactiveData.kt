@@ -14,12 +14,17 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
 /**
  * What a player of a live database's data and its creator say to each other beside the data itself
- * (`RcStructuredData`). A document has nothing of this extension in it, so any player shows it.
+ * (`RcStructuredData`), and the one operation of a document's that needs them,
+ * [RcOptimisticUpdate].
  */
 public object RcReactiveData : RcWireExtension {
   override val id: String = "ee.schimke.composeai.rcreactive"
 
-  override val codecs: List<RcOperationCodec<out RcExtensionOperation>> = emptyList()
+  /** The vendor of `RcStructuredData`, whose own operations are numbered below 16. */
+  internal const val VENDOR_ID: Int = 0x5953
+
+  override val codecs: List<RcOperationCodec<out RcExtensionOperation>> =
+    listOf(OptimisticUpdateCodec)
 
   /** How many mutations one player may have waiting for their answers. */
   public const val MAX_PENDING: Int = 256

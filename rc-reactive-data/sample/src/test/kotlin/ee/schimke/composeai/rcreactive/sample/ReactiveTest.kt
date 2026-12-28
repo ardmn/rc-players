@@ -284,7 +284,7 @@ val ReactiveTest by testSuite {
       val asking = Channel<ByteArray>(Channel.UNLIMITED)
       val answers = Channel<RcReactiveReply.Answer>(Channel.UNLIMITED)
       scope.launch {
-        feeds.extensions[1].connect(asking.receiveAsFlow()).collect { payload ->
+        feeds.extensions[0].connect(asking.receiveAsFlow()).collect { payload ->
           (RcReactiveReply.decode(payload) as? RcReactiveReply.Answer)?.let { answers.send(it) }
         }
       }
@@ -315,7 +315,7 @@ val ReactiveTest by testSuite {
       asking.send(RcReactiveRequest.Mutate(1, 1, vote).encode())
       asking.send(RcReactiveRequest.Mutate(2, 1, vote).encode())
       val answers =
-        feeds.extensions[1]
+        feeds.extensions[0]
           .connect(asking.receiveAsFlow())
           .mapNotNull { RcReactiveReply.decode(it) as? RcReactiveReply.Answer }
           .take(2)

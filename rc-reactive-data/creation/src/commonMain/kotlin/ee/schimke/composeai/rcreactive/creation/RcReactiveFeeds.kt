@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcreactive.creation
 
 import ee.schimke.composeai.rccreation.bridge.RcStreamExtension
+import ee.schimke.composeai.rccreation.bridge.RcStreamFlattener
 import ee.schimke.composeai.rcdata.RcDataEvent
 import ee.schimke.composeai.rcdata.RcDataException
 import ee.schimke.composeai.rcdata.RcDataFeed
@@ -10,6 +11,7 @@ import ee.schimke.composeai.rcdata.RcDataType
 import ee.schimke.composeai.rcdata.creation.RcDataFeeds
 import ee.schimke.composeai.rcdata.get
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import ee.schimke.composeai.rcreactive.RcReactiveData
 import ee.schimke.composeai.rcreactive.RcReactiveList
 import ee.schimke.composeai.rcreactive.RcReactiveReply
@@ -74,7 +76,8 @@ public class RcReactiveFeeds(
   /** The lists there are, told to players. */
   private val lists = MutableStateFlow(emptyList<RcReactiveList>())
 
-  public val extensions: List<RcStreamExtension> = listOf(data, Mutations())
+  /** The mutations first: what they make of an operation for a player is one of the data's. */
+  public val extensions: List<RcStreamExtension> = listOf(Mutations(), data)
 
   /**
    * The list at [list] of [source], whose elements have their keys at [by], for a query to say what
@@ -121,6 +124,9 @@ public class RcReactiveFeeds(
 
     override val wire: RcWireExtension
       get() = RcReactiveData
+
+    override fun createFlattener(extensions: RcWireExtensions): RcStreamFlattener =
+      OptimisticUpdateFlattener()
 
     override fun connect(player: Flow<ByteArray>?): Flow<ByteArray> {
       if (player == null) return emptyFlow()

@@ -56,12 +56,48 @@ public fun RcDataNode.with(changes: List<RcDataChange>, format: RcDataFormat): R
     node.with(change, format) ?: throw RcDataException("No place for $change")
   }
 
-private fun RcDataNode.with(change: RcDataChange, format: RcDataFormat): RcDataNode? =
+/**
+ * This value with [change] made to a part it has, as [with] makes one; null when the row it is in
+ * has gone, or the place can't hold it. A [RcDataChange.Put] adds no element here.
+ */
+@ExperimentalRcStructuredData
+public fun RcDataNode.withPart(change: RcDataChange): RcDataNode? =
+  when {
+    change is RcDataChange.Set -> set(change.path, change.value)
+    change.path.isEmpty() -> null
+    change.path.last().let { it is RcDataStep.Key || it is RcDataStep.Index } &&
+      get(change.path) == null -> null
+    else ->
+      try {
+        with(change, format = null)
+      } catch (_: RcDataException) {
+        null
+      }
+  }
+
+/**
+ * This value with what [other] has at [path] there, or with nothing there when [other] has nothing.
+ * This one as it is when it has no place for that, or the row that [path] goes through isn't in
+ * [other].
+ */
+@ExperimentalRcStructuredData
+public fun RcDataNode.withPartOf(other: RcDataNode, path: List<RcDataStep>): RcDataNode {
+  val part = other.get(path)
+  if (part != null) return at(path) { part } ?: this
+  val missing = path.indices.first { other.get(path.take(it + 1)) == null }
+  if (path[missing].let { it is RcDataStep.Key || it is RcDataStep.Index }) return this
+  return at(path.dropLast(1)) { parent ->
+    val step = path.last()
+    parent.absent(step)?.let { parent.withChild(step, it) }
+  } ?: this
+}
+
+private fun RcDataNode.with(change: RcDataChange, format: RcDataFormat?): RcDataNode? =
   when (change) {
     is RcDataChange.Set -> set(change.path, change.value)
     is RcDataChange.Put ->
       when (val step = change.path.lastOrNull()) {
-        null -> format.parse(change.bytes)
+        null -> format?.parse(change.bytes)
         is RcDataStep.Key ->
           inList(change.path) { list, elements, at ->
             val value = list.decodeElement(change.bytes) ?: return@inList null

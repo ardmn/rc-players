@@ -39,8 +39,8 @@ RcStreamPlayer(downstream, onUpstream, extensions)
 if (!player.status.connected) Text("Offline")
 ```
 
-A write in the document is shown at once by itself. An action is only a name to the player, so
-`expect` says what it should look like meanwhile.
+A write in the document is shown at once by itself. An action is only a name to the player: either
+the document says what it should look like meanwhile (below), or the app does, with `expect`.
 
 A mutation returns once the rows it changed have been shown. A query that returns a `Flow` doesn't say
 which of its results is the first to have a write, so `RoomSessions` takes only the news that the
@@ -48,9 +48,115 @@ table changed from Room, and reads it in one place, after each vote too. A datab
 same process can go away: `live` is how players hear of it, which `ReactiveTest` tries with a
 simulated one.
 
+## Optimistic updates
+
+`optimisticUpdate` is an action for a click or any other handler. It changes the data, calls the
+host's action, and undoes the changes if the host refuses it or fails:
+
+```kotlin
+var RemoteData<Talk>.votes by Talk::votes
+var RemoteData<Talk>.voted by Talk::voted
+
+RemoteModifier.clickable(
+  optimisticUpdate("vote", talk) {
+    talk.votes = talk.votes + 1.ri
+    talk.voted = true.rb
+  }
+)
+```
+
+It goes as deep as the data does: a field of an object in the row, or an element of a list in it with
+the row around it.
+
+```kotlin
+val RemoteData<Talk>.poll by Talk::poll
+val RemoteData<Talk>.options by Talk::options
+var RemoteData<Poll>.votes by Poll::votes
+var RemoteData<Option>.count by Option::count
+
+RemoteForEach(talk.options, key = Option::id) { option ->
+  RemoteText(
+    option.count.toRemoteString(),
+    RemoteModifier.clickable(
+      optimisticUpdate("choose", option) {
+        option.count = option.count + 1.ri
+        talk.poll.votes = talk.poll.votes + 1.ri
+      }
+    ),
+  )
+}
+```
+
+The host is asked for `choose` at `.talks[id=b].options[id=n]`.
+
+- Kotlin can't let only a property's setter ask for a scope, so an assignment anywhere else compiles,
+  and fails when the document is recorded.
+- In the block a part that was assigned reads as what it was assigned, as a variable does.
+
+An object or a list is assigned from another part of the data. It is all that is in that part when the
+update runs, known to the document or not:
+
+```kotlin
+var RemoteData<Talk>.poll by Talk::poll
+
+optimisticUpdate("copy", talk) {
+  talk.poll = other.poll
+  talk.poll.mine = true.rb
+}
+```
+
+- What is assigned in the object afterwards goes over it, and what was assigned in it before is gone.
+- The other part can be in another source of the same format, such as one the document brings with its
+  first value. There is no way to put a new object together from its fields: assign the fields.
+- In JSON it can be any object or list, in protobuf a message but not a repeated field, and in XML an
+  element of the same name. Where a place can't hold it, or the other part has nothing, that change is
+  passed over and the host is still asked.
+
+An optional `unwind` says what a refusal or a failure leaves behind, once the changes are undone:
+
+```kotlin
+optimisticUpdate(
+  "vote",
+  talk,
+  unwind = {
+    talk.failed = true.rb
+    talk.problem = reason
+  },
+) {
+  talk.votes = talk.votes + 1.ri
+  talk.failed = false.rb
+  talk.problem = "".rs
+}
+```
+
+- `reason` is what the host refused with (`RcMutationRefused`), and blank for any other failure. It can
+  only be assigned as it is, so words around it go where the part is shown. Other values are worked
+  out when the action runs.
+- A conflict is a refusal: the player can't tell one, so the host does, and says so as its reason.
+- What it assigns stays with its row until the host changes the same part, or the next update that
+  assigns it, as here, is made. It is on this player only.
+- A field that only the player writes, such as `problem`, need not be in what the host sends.
+
+The app then needs no `expect`, and a design can change what shows meanwhile without a new app. The
+host gets the same mutation as from `hostAction("vote", talk)`, and is not told what was shown.
+
+- What it sets is a part of the data, in the same source as the part it is about. A state of the
+  document's own, such as `remember { MutableRemoteBoolean(false) }`, is not undone, so it can't be
+  set here.
+- All the values are worked out when it runs, before the first is shown.
+- When it succeeds, the changes give way to the data's own values in one step. The host decides what
+  those are: a change that it does not make itself is gone then.
+- A refusal undoes this update's changes only. Another that is still waiting goes on showing its own.
+
+It is one operation of `RcReactiveData`, `OptimisticUpdate(name, ref, changes, unwind)` with the local id 16
+of structured data's vendor
+([`reactive-data.json`](../../rc-reactive-data/core/reactive-data.json)). Name the extension in the
+host's `RcStreamOptions` too. For a player without it, `RcReactiveFeeds` makes the operation a
+`DataHostAction`, or the plain host action that becomes: such a player shows the outcome only, and never unwinds.
+
 ## On the wire
 
-`RcReactiveData` is a wire extension with no operations, so a document never needs it. Its messages
+`RcReactiveData` is a wire extension whose one operation is the optimistic update. Its messages
 travel in the stream's extension messages, once both sides have said they have it.
 
 | | Message | |

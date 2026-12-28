@@ -129,4 +129,100 @@ val RcDataSourcesTest by testSuite {
     hold.release()
     assertEquals(rows(row("a", 8), row("b", 2)), sources.shown())
   }
+
+  test("a held row goes over what is written in it, and what is held in it later goes over it") {
+    val sources = RcDataSources()
+    sources.apply(feed.snapshot())
+    val n = rcDataPath(".rows[id=a].n")
+    val whole = RcDataChange.Put(at("a"), row("a", 7).encodeToByteArray())
+    val earlier = sources.hold("rows", n, RcDataScalar.Integer(3))!!
+    val row = sources.hold("rows", whole)!!
+    assertEquals(rows(row("a", 7), row("b", 2)), sources.shown())
+    val later = sources.hold("rows", n, RcDataScalar.Integer(4))!!
+    val next = feed.changed(RcDataChange.Move(at("a")))
+    sources.apply(next.since(feed.revision)!!)
+    assertEquals(rows(row("b", 2), row("a", 4)), sources.shown())
+    later.release()
+    assertEquals(rows(row("b", 2), row("a", 7)), sources.shown())
+    row.release()
+    assertEquals(rows(row("b", 2), row("a", 3)), sources.shown())
+    earlier.release()
+    assertEquals(rows(row("b", 2), row("a", 1)), sources.shown())
+  }
+
+  test("an earlier write in a held row does not show again once the row is answered") {
+    val sources = RcDataSources()
+    sources.apply(feed.snapshot())
+    sources.hold("rows", rcDataPath(".rows[id=a].n"), RcDataScalar.Integer(3))
+    val change = RcDataChange.Put(at("a"), row("a", 7).encodeToByteArray())
+    val row = sources.hold("rows", change)!!
+    val next = feed.changed(change)
+    sources.apply(next.since(feed.revision)!!)
+    row.release(next.revision)
+    assertEquals(rows(row("a", 7), row("b", 2)), sources.shown())
+  }
+
+  for ((name, first) in listOf("before the data" to true, "after it" to false)) {
+    test("a field answered in a row that is still held shows its answer, $name") {
+      val feed = RcDataFeed("rows", RcJson, RcJson.parse("""{"rows":[{"id":"a","n":1,"m":1}]}"""))
+      val sources = RcDataSources()
+      sources.apply(feed.snapshot())
+      val n = rcDataPath(".rows[id=a].n")
+      val whole = """{"id":"a","n":2,"m":2}""".encodeToByteArray()
+      val row = sources.hold("rows", RcDataChange.Put(at("a"), whole))!!
+      val field = sources.hold("rows", n, RcDataScalar.Integer(3))!!
+      assertEquals("""{"rows":[{"id":"a","n":3,"m":2}]}""", sources.shown())
+      val nine = feed.changed(RcDataChange.Set(n, RcDataScalar.Integer(9)))
+      if (first) field.release(nine.revision)
+      sources.apply(nine.since(feed.revision)!!)
+      if (!first) field.release(nine.revision)
+      assertEquals("""{"rows":[{"id":"a","n":9,"m":2}]}""", sources.shown())
+      // What comes later is shown there too, until the row's own answer.
+      val ten = nine.changed(RcDataChange.Set(n, RcDataScalar.Integer(10)))
+      sources.apply(ten.since(nine.revision)!!)
+      assertEquals("""{"rows":[{"id":"a","n":10,"m":2}]}""", sources.shown())
+      row.release()
+      assertEquals("""{"rows":[{"id":"a","n":10,"m":1}]}""", sources.shown())
+    }
+  }
+
+  test(
+    "a field answered in a row that is still held shows, though the held row has no such field",
+  ) {
+    val sources = RcDataSources()
+    sources.apply(feed.snapshot())
+    val n = rcDataPath(".rows[id=a].n")
+    sources.hold("rows", RcDataChange.Put(at("a"), """{"id":"a"}""".encodeToByteArray()))
+    val field = sources.hold("rows", n, RcDataScalar.Integer(3))!!
+    val nine = feed.changed(RcDataChange.Set(n, RcDataScalar.Integer(9)))
+    sources.apply(nine.since(feed.revision)!!)
+    field.release(nine.revision)
+    assertEquals(rows(row("a", 9), row("b", 2)), sources.shown())
+  }
+
+  test("a field answered in a row that a held list has not got shows nowhere") {
+    val sources = RcDataSources()
+    sources.apply(feed.snapshot())
+    val n = rcDataPath(".rows[id=a].n")
+    val list = "[${row("b", 7)}]".encodeToByteArray()
+    val field = sources.hold("rows", n, RcDataScalar.Integer(3))!!
+    sources.hold("rows", RcDataChange.Put(rcDataPath(".rows"), list))
+    val again = sources.hold("rows", n, RcDataScalar.Integer(3))
+    assertEquals(null, again)
+    field.release()
+    assertEquals(rows(row("b", 7)), sources.shown())
+  }
+
+  test("a field answered with nothing in a row that is still held shows nothing") {
+    val sources = RcDataSources()
+    sources.apply(feed.snapshot())
+    val n = rcDataPath(".rows[id=a].n")
+    sources.hold("rows", RcDataChange.Put(at("a"), row("a", 2).encodeToByteArray()))
+    val field = sources.hold("rows", n, RcDataScalar.Integer(3))!!
+    val none = """{"id":"a","n":null}"""
+    val next = feed.changed(RcDataChange.Put(at("a"), none.encodeToByteArray()))
+    sources.apply(next.since(feed.revision)!!)
+    field.release(next.revision)
+    assertEquals(rows(none, row("b", 2)), sources.shown())
+  }
 }
