@@ -110,14 +110,14 @@ private const val FIRST_DOCUMENT_ID = 42
 /** The whole document as text, where an id, also in a reference, is its place among the ids. */
 private fun textWithIdsByOrder(document: ByteArray): String {
   val text = RcDocumentCodec.decode(document).toStructuralText()
-  val ids =
+  val placeById =
     ID_FIELD.findAll(text)
       .map { it.groupValues[1] }
       .filter { it.toInt() !in -1 until FIRST_DOCUMENT_ID }
       .distinct()
       .withIndex()
       .associate { (place, id) -> id to "#$place" }
-  return INTEGER.replace(text) { ids[it.value] ?: it.value }
+  return INTEGER.replace(text) { placeById[it.value] ?: it.value }
 }
 
 private suspend fun oneShot(
