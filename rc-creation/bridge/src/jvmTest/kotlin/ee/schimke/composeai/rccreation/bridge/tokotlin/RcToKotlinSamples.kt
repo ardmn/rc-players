@@ -197,7 +197,7 @@ fun InteractionSample() {
 }
 
 /** An 8 x 8 bitmap, red over its top half. */
-private val sampleBitmap: ImageBitmap by lazy {
+internal val sampleBitmap: ImageBitmap by lazy {
   ImageBitmap(8, 8).also { bitmap ->
     Canvas(bitmap).drawRect(Rect(0f, 0f, 8f, 4f), Paint().apply { color = Color.Red })
   }
