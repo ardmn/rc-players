@@ -144,7 +144,7 @@ private class NumberedImage(private val pixels: ImageBitmap, copied: Int? = null
   override fun hashCode() = number
 }
 
-/** What upstream main 28f8c48ac calls: a copied component is not asked at all. */
+/** One lookup and its answer in a plain `HashMap`; a copied component is not asked at all. */
 private val SessionKind.hashCallsOfAnUnchangedRender
   get() = if (copies) 0 else 2
 
