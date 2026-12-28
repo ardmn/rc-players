@@ -58,19 +58,16 @@ val RcCaptureDeterminismTest by testSuite {
   }
 }
 
-private val SAMPLES: Map<String, @Composable @RemoteComposable () -> Unit> =
-  linkedMapOf(
-    "LayoutSample" to { LayoutSample() },
-    "TextSample" to { TextSample() },
-    "NamedValuesSample" to { NamedValuesSample() },
-    "InteractionSample" to { InteractionSample() },
-    "ImageSample" to { ImageSample() },
-    "VariableLengthsSample" to { VariableLengthsSample() },
-  )
+private val SAMPLES = handWrittenScenarios.associate { it.name to it.content }
 
 private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArray = runBlocking {
   captureCommonRemoteDocument(
-    RemoteCreationDisplayInfo(360, 480, 320, densityBehavior = RemoteDensityBehavior.Dp),
+    RemoteCreationDisplayInfo(
+      SAMPLE_WIDTH,
+      SAMPLE_HEIGHT,
+      SAMPLE_DPI,
+      densityBehavior = RemoteDensityBehavior.Dp,
+    ),
     profile = ExperimentalProfile,
     encodePng = ::encodePng,
     content = content,

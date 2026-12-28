@@ -1,130 +1,125 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.State
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshots.Snapshot
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.bridge.tokotlin.SampleScenario
 import ee.schimke.composeai.rccreation.bridge.tokotlin.assertSameCapture
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.ImageSampleDp
+import ee.schimke.composeai.rccreation.bridge.tokotlin.encodePng
+import ee.schimke.composeai.rccreation.bridge.tokotlin.handWrittenScenarios
+import ee.schimke.composeai.rccreation.bridge.tokotlin.sampleBitmap
+import ee.schimke.composeai.rccreation.bridge.tokotlin.samplePicturePlatform
+import ee.schimke.composeai.rccreation.bridge.tokotlin.sampleScenarios
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
-import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
-import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
-import ee.schimke.composeai.rccreation.compose.state.rs
-import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
-private enum class Moment(val title: String, val text: String) {
-  FirstRender("first render", "Header"),
-  AfterTextChange("render after the text changed", "Changed"),
+private enum class Moment(val title: String, val way: CaptureWay, val label: String) {
+  FirstRender("first render", CaptureWay.FirstRender, FIRST_LABEL),
+  AfterTextChange("render after the text changed", CaptureWay.SecondRender, CHANGED_LABEL),
 }
 
 /**
  * A live [ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession] writes, for each
- * corpus sample, what a one-shot capture of the same content writes, pictures included.
+ * sample, what a one-shot capture of the same content writes, pictures included.
  */
 val RemoteDocumentSessionSamplesTest by
   testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
-    for ((name, sample) in corpusSamples) {
+    for (scenario in sampleScenarios) {
       for (moment in Moment.entries) {
-        test("$name: a session's ${moment.title} is a one-shot capture") {
-          val expected = oneShot(moment.text, sample, keyedIds = false)
+        test("${scenario.name}: a session's ${moment.title} is a one-shot capture") {
+          val expected = oneShot(scenario, moment.label, keyedIds = false)
 
-          val document = sessionDocument(SessionKind.RendersAll, moment, sample, keyedIds = false)
+          val document = sessionRender(scenario, moment.way, keyedIds = false)
 
           assertSameCapture(expected, document, moment.title)
         }
+      }
 
-        for (kind in SessionKind.entries) {
-          test("$name: with keyed ids, ${kind.title}'s ${moment.title} matches a capture") {
-            val expected = oneShot(moment.text, sample, keyedIds = true)
+      for (way in listOf(CaptureWay.SecondRender, CaptureWay.CopyingSecondRender)) {
+        test("${scenario.name}: with keyed ids, ${way.title} is a new session's first") {
+          val expected = sessionRender(scenario, CaptureWay.FirstRender, firstLabel = CHANGED_LABEL)
 
-            val document = sessionDocument(kind, moment, sample, keyedIds = true)
+          // A copying session also fails here if it copied nothing.
+          val document = sessionRender(scenario, way)
 
-            // Ids are not compared: a keyed id comes from where the content is called from.
-            assertEquals(operationTypes(expected), operationTypes(document))
-            assertEquals(inlinePictures(expected), inlinePictures(document))
-          }
+          assertSameCapture(expected, document, way.title)
         }
+      }
+
+      test("${scenario.name}: with keyed ids, a session's first render holds what a capture does") {
+        val expected = oneShot(scenario, FIRST_LABEL, keyedIds = true)
+
+        val document = sessionRender(scenario, CaptureWay.FirstRender)
+
+        // Ids are not compared: a keyed id comes from where the content is called from.
+        assertEquals(contents(expected), contents(document))
       }
     }
 
-    test("the image sample's one-shot capture holds its inline picture") {
-      val document = oneShot(Moment.FirstRender.text, { ImageSampleDp() }, keyedIds = false)
+    test("the image sample's capture holds its picture") {
+      val scenario = handWrittenScenarios.single { it.name == "ImageSample" }
+      val picture =
+        EmbeddedPicture(
+          sampleBitmap.width,
+          sampleBitmap.height,
+          requireNotNull(encodePng(sampleBitmap)).toList(),
+        )
 
-      val picture = inlinePictures(document).single()
-      assertTrue(picture.bytes.isNotEmpty(), "an empty picture")
+      val document = oneShot(scenario, FIRST_LABEL, keyedIds = false)
+
+      assertEquals(listOf(picture), contents(document).pictures)
     }
   }
 
-private fun operationTypes(document: ByteArray): List<String> =
-  RcDocumentCodec.decode(document).operations.map { it.javaClass.name }
+/** What a document holds, apart from its ids. */
+private data class Contents(
+  val operationTypes: List<String>,
+  val pictures: List<EmbeddedPicture>,
+  val texts: List<String>,
+)
 
-private data class InlinePicture(val width: Int, val height: Int, val bytes: List<Byte>)
-
-private fun inlinePictures(document: ByteArray): List<InlinePicture> =
-  RcDocumentCodec.decode(document)
-    .operations
-    .filterIsInstance<RcBitmapData>()
-    .filter { it.encoding == RcBitmapData.ENCODING_INLINE }
-    .map { InlinePicture(it.width, it.height, it.data.toList()) }
-
-@Composable
-private fun BesideText(
-  text: State<String>,
-  sample: @Composable () -> Unit,
-) {
-  RemoteColumn {
-    key(0) { RemoteText(text.value.rs) }
-    key(1) { RemoteColumn { sample() } }
-  }
+private fun contents(document: ByteArray): Contents {
+  val operations = RcDocumentCodec.decode(document).operations
+  return Contents(
+    operationTypes = operations.map { it.javaClass.name },
+    pictures = embeddedPictures(operations),
+    texts = operations.filterIsInstance<RcTextData>().map { it.text },
+  )
 }
 
 private suspend fun oneShot(
-  text: String,
-  sample: @Composable () -> Unit,
+  scenario: SampleScenario,
+  label: String,
   keyedIds: Boolean,
 ): ByteArray =
   captureCommonRemoteDocument(
-    creationDisplayInfo = sessionDisplay,
-    platform = corpusPicturePlatform,
+    creationDisplayInfo = scenario.display,
+    platform = samplePicturePlatform,
     profile = ExperimentalProfile,
     content = {
       CompositionLocalProvider(LocalKeyedComponentIds provides keyedIds) {
-        BesideText(mutableStateOf(text), sample)
+        BesideText(mutableStateOf(label), scenario.content)
       }
     },
   )
 
-/** What a session of [kind] writes at [moment], after rendering the moments before it. */
-private fun sessionDocument(
-  kind: SessionKind,
-  moment: Moment,
-  sample: @Composable () -> Unit,
-  keyedIds: Boolean,
-): ByteArray {
-  val text = mutableStateOf(Moment.FirstRender.text)
-  var document = ByteArray(0)
-  withSession(
-    platform = corpusPicturePlatform,
-    copies = kind.copies,
-    content = { BesideText(text, sample) },
-    newWriter = { newDocumentWriter(ExperimentalProfile) },
+private fun sessionRender(
+  scenario: SampleScenario,
+  way: CaptureWay,
+  firstLabel: String = FIRST_LABEL,
+  keyedIds: Boolean = true,
+): ByteArray =
+  captureInSession(
+    way = way,
+    platform = samplePicturePlatform,
+    picture = scenario.content,
+    firstLabel = firstLabel,
+    display = scenario.display,
+    profile = ExperimentalProfile,
     keyedIds = keyedIds,
-  ) { live ->
-    document = live.render()
-    if (moment == Moment.AfterTextChange) {
-      Snapshot.withMutableSnapshot { text.value = moment.text }
-      document = live.render()
-      if (kind.copies) assertTrue(live.reusedComponentCount > 0, "nothing copied")
-    }
-  }
-  return document
-}
+  )

@@ -3,18 +3,6 @@ package ee.schimke.composeai.rccreation.bridge.tokotlin
 import androidx.compose.runtime.Composable
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.bridge.ExperimentalProfile
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusButtonFilled
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusTextBody
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusTitleCard
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.ImageSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.InteractionSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.InteractionSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.LayoutSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.LayoutSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.NamedValuesSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.TextSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.TextSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.VariableLengthsSampleDp
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
@@ -58,13 +46,13 @@ import org.jetbrains.skia.Image
  */
 val RcToKotlinRoundTripTest by testSuite {
   testSuite("generated source captures to the document it came from") {
-    for (case in cases) {
+    for (case in roundTripCases) {
       test(case.name) {
-        val original = capture(case.behavior, DENSITY_DPI, case.source)
-        val source = original.toRemoteComposeKotlin(options(case.name, DENSITY_DPI / 160f))
+        val original = capture(case.behavior, SAMPLE_DPI, case.source)
+        val source = original.toRemoteComposeKotlin(options(case.name, SAMPLE_DPI / 160f))
         assertTrue(source.isComplete, "${source.unsupported}")
         if (updated(case.name, source.code)) return@test
-        val recaptured = capture(case.behavior, DENSITY_DPI, case.generated)
+        val recaptured = capture(case.behavior, SAMPLE_DPI, case.generated)
         assertEquals(pixels(original), pixels(recaptured), diff(original, recaptured))
       }
     }
@@ -84,72 +72,11 @@ val RcToKotlinRoundTripTest by testSuite {
 
   test("every case has a committed source") {
     assertEquals(
-      (cases.map { it.name } + corpusCases.map { it.name }).map { "$it.kt" }.toSet(),
+      (roundTripCases.map { it.name } + corpusCases.map { it.name }).map { "$it.kt" }.toSet(),
       generatedDir.listFiles()!!.map { it.name }.toSet(),
     )
   }
 }
-
-private class Case(
-  val name: String,
-  val behavior: RemoteDensityBehavior,
-  val source: @Composable @RemoteComposable () -> Unit,
-  val generated: @Composable @RemoteComposable () -> Unit,
-)
-
-private class CorpusCase(
-  val name: String,
-  val file: String,
-  val generated: @Composable @RemoteComposable () -> Unit,
-)
-
-private const val DENSITY_DPI = 320
-
-private val Dp = RemoteDensityBehavior.Dp
-
-private val Legacy = RemoteDensityBehavior.Legacy
-
-private val cases =
-  listOf(
-    Case("LayoutSampleDp", Dp, { LayoutSample() }, { LayoutSampleDp() }),
-    Case("LayoutSampleLegacy", Legacy, { LayoutSample() }, { LayoutSampleLegacy() }),
-    Case("TextSampleDp", Dp, { TextSample() }, { TextSampleDp() }),
-    Case("TextSampleLegacy", Legacy, { TextSample() }, { TextSampleLegacy() }),
-    Case("NamedValuesSampleDp", Dp, { NamedValuesSample() }, { NamedValuesSampleDp() }),
-    Case("InteractionSampleDp", Dp, { InteractionSample() }, { InteractionSampleDp() }),
-    Case(
-      "InteractionSampleLegacy",
-      Legacy,
-      { InteractionSample() },
-      { InteractionSampleLegacy() },
-    ),
-    Case("ImageSampleDp", Dp, { ImageSample() }, { ImageSampleDp() }),
-    Case(
-      "VariableLengthsSampleDp",
-      Dp,
-      { VariableLengthsSample() },
-      { VariableLengthsSampleDp() },
-    ),
-  )
-
-private val corpusCases =
-  listOf(
-    CorpusCase(
-      "CorpusTextBody",
-      "text-body__ideal__default__compact.rc",
-      { CorpusTextBody() },
-    ),
-    CorpusCase(
-      "CorpusButtonFilled",
-      "button-filled__ideal__default__compact.rc",
-      { CorpusButtonFilled() },
-    ),
-    CorpusCase(
-      "CorpusTitleCard",
-      "titlecard__ideal__content-image__compact.rc",
-      { CorpusTitleCard() },
-    ),
-  )
 
 private val update = System.getProperty("rc.toKotlin.update") == "true"
 
@@ -165,7 +92,7 @@ private fun capture(
 ): RcDocument = runBlocking {
   RcDocumentCodec.decode(
     captureCommonRemoteDocument(
-      RemoteCreationDisplayInfo(360, 480, dpi, densityBehavior = behavior),
+      RemoteCreationDisplayInfo(SAMPLE_WIDTH, SAMPLE_HEIGHT, dpi, densityBehavior = behavior),
       // The samples use a flow row, which is one of AndroidX's experimental operations.
       profile = ExperimentalProfile,
       encodePng = ::encodePng,

@@ -20,6 +20,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmap
 import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapScaled
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcNamedVariable
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import kotlin.test.assertEquals
 
 internal const val PICTURE_NAME = "photo"
@@ -104,6 +105,11 @@ internal fun ShowPicture(bitmap: RemoteImageBitmap, use: PictureUse) {
   }
 }
 
+internal fun embeddedPictures(operations: List<RcOperation>): List<EmbeddedPicture> =
+  operations.filterIsInstance<RcBitmapData>().map {
+    EmbeddedPicture(it.width, it.height, it.data.toList())
+  }
+
 /**
  * The document holds exactly [pictures] and an image variable for each of [names]. It draws them
  * [drawings] times, and [dropped] times a picture that is not there.
@@ -117,7 +123,7 @@ internal fun assertPictures(
 ) {
   val operations = RcDocumentCodec.decode(document).operations
   val bitmaps = operations.filterIsInstance<RcBitmapData>()
-  val embedded = bitmaps.map { EmbeddedPicture(it.width, it.height, it.data.toList()) }
+  val embedded = embeddedPictures(operations)
   assertEquals(pictures.sortedBy { it.width }, embedded.sortedBy { it.width })
 
   val drawnIds = operations.mapNotNull {
