@@ -47,6 +47,29 @@ public interface RcPlayerExtension {
    * codec of its own ([RcExtensionOperation.codec]) can only be encoded with its extension's.
    */
   public fun createRewriter(extensions: RcWireExtensions): RcDocumentRewriter? = null
+
+  /**
+   * Called when a stream's player starts to follow a creator, each time it connects: the extension
+   * may [send] its own half there what it likes, now or later, and hears it through what this
+   * returns. The payloads are the extension's own; the player only carries them. A creator without
+   * the extension ignores them, and a one-way stream drops them.
+   *
+   * Called, as [send] has to be, on the main thread.
+   */
+  public fun connect(send: (payload: ByteArray) -> Unit): RcExtensionConnection? = null
+}
+
+/** The player's end of what an extension's two halves say to each other over one stream. */
+@ExperimentalRcPlayerApi
+@ExperimentalRcWireExtension
+public interface RcExtensionConnection {
+  /**
+   * Takes what the creator's half sent, on the main thread. It is from outside: do not trust it.
+   */
+  public fun receive(payload: ByteArray)
+
+  /** The stream is over, or it starts again with another connection. */
+  public fun close() {}
 }
 
 /** The per-document half of an [RcPlayerExtension]. */

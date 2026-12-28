@@ -130,6 +130,22 @@ Both ends need the wire half: `RcStreamOptions(extensions = …)` where the docu
 `extensions` it is given, and `RcEmbeddedPlayer` uses its own for content composed in place.
 A changeset treats the operations as any others: a value keeps its state while its operation stays.
 
+A live document can also have the creator's half of an extension, an `RcStreamExtension` given to
+`rcDocumentHost(extensions = …)`. It does two things, each optional:
+
+- **Flatten.** `createFlattener(extensions)` makes the document without the operations, for a player
+  that doesn't read them; `extensions` are the host's, for other vendors' operations in it. `RcStreamPlayer` tells the creator which extensions are installed and the
+  `RcWireExtension.version` of each. With `extensionForm = RcExtensionForm.Negotiated` (the default) a
+  player that reads the version the creator has, or a later one, gets the operations and any other the
+  flattened document. With `Flattened`, every player gets the flattened one.
+- **Talk.** `RcStreamExtension.connect` and `RcPlayerExtension.connect` are the two ends of a channel
+  for the extension's own messages, beside the document. The stream carries the bytes and doesn't
+  read them.
+
+A flattener keeps the ids of what it wrote by what they are of, as a rewriter does, so a player's state
+stays with a row that moves. That memory isn't saved with `RcDocumentHost.save()`: after a creator
+restarts, its players get the flattened document whole, and a row may lose or swap what it held.
+
 ## What it doesn't do
 
 - **Other players.** The Swift, Rust and TypeScript players have no support for a vendor's

@@ -4299,6 +4299,11 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcWireException : java
 public abstract interface class ee/schimke/composeai/rcplayer/protocol/RcWireExtension {
 	public abstract fun getCodecs ()Ljava/util/List;
 	public abstract fun getId ()Ljava/lang/String;
+	public fun getVersion ()I
+}
+
+public final class ee/schimke/composeai/rcplayer/protocol/RcWireExtension$DefaultImpls {
+	public static fun getVersion (Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;)I
 }
 
 public final class ee/schimke/composeai/rcplayer/protocol/RcWireExtensions {

@@ -20,6 +20,8 @@ public object RcStructuredData : RcWireExtension {
 
   override val id: String = "ee.schimke.composeai.rcdata"
 
+  override val version: Int = 1
+
   override val codecs: List<RcOperationCodec<out RcDataOperation>> =
     listOf(
       DataSourceCodec,
@@ -177,8 +179,13 @@ private object DataSourceCodec : RcOperationCodec<RcDataSource> {
 private object DataRefCodec : RcOperationCodec<RcDataRef> {
   override val spec = RcOperationSpec(dataOpcode(2), "DataRef")
 
+  // A row's key is the data's own, of any length, and a loop that is written out is read back.
   override fun decode(input: RcWireReader) =
-    RcDataRef(input.readDeclaredId("id"), input.readId("parentId"), input.readSteps("steps"))
+    RcDataRef(
+      input.readDeclaredId("id"),
+      input.readId("parentId"),
+      input.readSteps("steps", MaxDataBytes),
+    )
 
   override fun encode(output: RcWireWriter, value: RcDataRef) {
     output.writeInt(value.id)
@@ -260,8 +267,8 @@ private object DataHostActionCodec : RcOperationCodec<RcDataHostAction> {
   }
 }
 
-private const val MaxDataTextBytes = 4_000
-private const val MaxDataBytes = 4 * 1024 * 1024
+internal const val MaxDataTextBytes = 4_000
+internal const val MaxDataBytes = 4 * 1024 * 1024
 private const val MaxSteps = 64
 
 // `DataStep.kind`.
@@ -272,26 +279,30 @@ private const val STEP_KEY = 3
 private const val STEP_ATTRIBUTE = 4
 private const val STEP_ATTRIBUTE_KEY = 5
 
-private fun RcWireReader.readType(field: String): RcDataType {
+internal fun RcWireReader.readType(field: String): RcDataType {
   val wire = readU8(field)
   return RcDataType.entries.firstOrNull { it.wire == wire } ?: fail(field, "Unknown type $wire")
 }
 
-private fun RcWireReader.readSteps(field: String): List<RcDataStep> {
+/** A path, whose names and keys have up to [maxText] bytes: a loop's own is short. */
+internal fun RcWireReader.readSteps(
+  field: String,
+  maxText: Int = MaxDataTextBytes,
+): List<RcDataStep> {
   val count = readU16(field)
   if (count > MaxSteps) fail(field, "A path has 0 to $MaxSteps steps, not $count")
-  return List(count) { readStep(field) }
+  return List(count) { readStep(field, maxText) }
 }
 
-private fun RcWireReader.readStep(field: String): RcDataStep {
+private fun RcWireReader.readStep(field: String, maxText: Int): RcDataStep {
   val kind = readU8(field)
   val encodingWire = readU8(field)
   val encoding =
     RcDataNumberEncoding.entries.firstOrNull { it.wire == encodingWire }
       ?: fail(field, "Unknown number encoding $encodingWire")
   val number = readInt(field)
-  val name = readUtf8(field, MaxDataTextBytes)
-  val value = readUtf8(field, MaxDataTextBytes)
+  val name = readUtf8(field, maxText)
+  val value = readUtf8(field, maxText)
   return when (kind) {
     STEP_NAME -> RcDataStep.Field(name)
     STEP_NUMBER -> RcDataStep.Number(number, encoding)
@@ -307,7 +318,7 @@ private fun RcWireReader.readStep(field: String): RcDataStep {
   }
 }
 
-private fun RcWireWriter.writeSteps(steps: List<RcDataStep>) {
+internal fun RcWireWriter.writeSteps(steps: List<RcDataStep>) {
   require(steps.size <= MaxSteps) { "A path has at most $MaxSteps steps, not ${steps.size}" }
   writeU16(steps.size)
   steps.forEach { step ->

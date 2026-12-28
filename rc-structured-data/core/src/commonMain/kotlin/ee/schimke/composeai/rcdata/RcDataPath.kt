@@ -72,7 +72,8 @@ public sealed interface RcDataScalar {
 /**
  * Parses a jq-like path: `.order.items[0].title`, `.items[id=42]`, `.["odd name"]`, `.#3` (protobuf
  * field 3), `.#3z` (zigzag; `f` fixed32, `F` fixed64, `d` double), `.item.@id` (an XML attribute).
- * `.` alone is the whole value.
+ * `.` alone is the whole value. A name in quotes is a field whatever it starts with, also as a key
+ * (`["@id"=42]`), and `@"odd.name"` an attribute; in quotes, `\"` is a quote and `\\` a backslash.
  *
  * A path only navigates. jq's filters and CEL's operators have no form here: a document computes
  * with the expressions Remote Compose already has.
@@ -92,10 +93,24 @@ public fun rcDataPath(path: String): List<RcDataStep> {
     return path.substring(start, at)
   }
   fun quoted(): String {
-    val end = path.indexOf('"', at + 1)
-    if (end < 0) fail("Unclosed quote")
-    return path.substring(at + 1, end).also { at = end + 1 }
+    at++
+    return buildString {
+      while (path.getOrNull(at) != '"') {
+        if (path.getOrNull(at) == '\\') at++
+        append(path.getOrNull(at++) ?: fail("Unclosed quote"))
+      }
+      at++
+    }
   }
+  fun field(stop: String): RcDataStep =
+    when {
+      path.startsWith("\"", at) -> RcDataStep.Field(quoted())
+      path.startsWith("@\"", at) -> {
+        at++
+        RcDataStep.Attribute(quoted())
+      }
+      else -> named(word(stop)) ?: fail("Not a field")
+    }
   fun closeBracket() {
     if (path.getOrNull(at) != ']') fail("Expected ]")
     at++
@@ -104,23 +119,22 @@ public fun rcDataPath(path: String): List<RcDataStep> {
     when (path[at]) {
       '.' -> {
         at++
-        if (path.getOrNull(at) != '[') steps += named(word(".[]=\"")) ?: fail("Not a field")
+        if (path.getOrNull(at) != '[') steps += field(".[]=\"")
       }
       '[' -> {
         at++
-        if (path.getOrNull(at) == '"') {
-          steps += RcDataStep.Field(quoted())
-        } else {
-          val name = word("]=")
+        val quotes = path.startsWith("\"", at)
+        val name = field("]=")
+        steps +=
           if (path.getOrNull(at) == '=') {
             at++
-            val value = if (path.getOrNull(at) == '"') quoted() else word("]")
-            steps += RcDataStep.Key(named(name) ?: fail("Not a field"), value)
+            RcDataStep.Key(name, if (path.getOrNull(at) == '"') quoted() else word("]"))
+          } else if (quotes) {
+            name
           } else {
-            val index = name.toIntOrNull()?.takeIf { it >= 0 } ?: fail("Expected a position")
-            steps += RcDataStep.Index(index)
+            val index = (name as? RcDataStep.Field)?.name?.toIntOrNull()?.takeIf { it >= 0 }
+            RcDataStep.Index(index ?: fail("Expected a position"))
           }
-        }
         closeBracket()
       }
       else -> fail("Expected . or [")
@@ -128,6 +142,46 @@ public fun rcDataPath(path: String): List<RcDataStep> {
   }
   return steps
 }
+
+/** This path as [rcDataPath] reads it. */
+@ExperimentalRcStructuredData
+public fun List<RcDataStep>.asText(): String = if (isEmpty()) "." else textOf(this)
+
+/** [steps] after the source's name: nothing for the whole value. */
+internal fun textOf(steps: List<RcDataStep>): String =
+  steps.joinToString("") { step ->
+    when (step) {
+      is RcDataStep.Index -> "[${step.index}]"
+      is RcDataStep.Key -> {
+        val plain = step.value.isNotEmpty() && step.value[0] != '"' && ']' !in step.value
+        "[${nameOf(step.by)}=${if (plain) step.value else step.value.quoted()}]"
+      }
+      is RcDataStep.Field -> nameOf(step).let { if (it.startsWith('"')) "[$it]" else ".$it" }
+      else -> ".${nameOf(step)}"
+    }
+  }
+
+private fun String.isPlain() = isNotEmpty() && none { it in ".[]=\"" }
+
+private fun String.quoted() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+private fun nameOf(step: RcDataStep): String =
+  when (step) {
+    is RcDataStep.Field ->
+      if (step.name.isPlain() && step.name[0] !in "@#") step.name else step.name.quoted()
+    is RcDataStep.Attribute -> "@" + if (step.name.isPlain()) step.name else step.name.quoted()
+    is RcDataStep.Number ->
+      "#${step.number}" +
+        when (step.encoding) {
+          RcDataNumberEncoding.AsFound -> ""
+          RcDataNumberEncoding.ZigZag -> "z"
+          RcDataNumberEncoding.Fixed32 -> "f"
+          RcDataNumberEncoding.Fixed64 -> "F"
+          RcDataNumberEncoding.Double -> "d"
+        }
+    is RcDataStep.Index,
+    is RcDataStep.Key -> error("An element's key is a field")
+  }
 
 private fun named(word: String): RcDataStep? =
   when (word[0]) {

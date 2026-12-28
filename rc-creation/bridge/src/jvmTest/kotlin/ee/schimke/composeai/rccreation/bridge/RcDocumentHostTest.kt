@@ -3,23 +3,38 @@
 package ee.schimke.composeai.rccreation.bridge
 
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
+import ee.schimke.composeai.rccreation.compose.modifier.contentDescription
+import ee.schimke.composeai.rccreation.compose.modifier.semantics
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcplayer.editstream.RcStreamMessage
 import ee.schimke.composeai.rcplayer.editstream.RcStreamOptions
 import ee.schimke.composeai.rcplayer.editstream.RcStreamReceiver
 import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
+import ee.schimke.composeai.rcplayer.protocol.RcDocument
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -245,6 +260,181 @@ val RcDocumentHostTest by testSuite {
         assertEquals(listOf(1, 1), after.map { it.second.keptVersions })
         host.close()
       }
+    }
+  }
+
+  test("a flattener is given the host's extensions, for other vendors' operations") {
+    runBlocking {
+      withTimeout(60_000) {
+        val extension = FlattenedExtension()
+        val known = RcWireExtensions(extension.wire, FlattenedExtension("com.example.other").wire)
+        val host =
+          CoroutineScope(coroutineContext).rcDocumentHost(
+            RemoteCreationDisplayInfo(400, 300, 160),
+            options = RcStreamOptions(extensions = known),
+            extensions = listOf(extension),
+          ) {
+            RemoteText("Hello".rs)
+          }
+        HostPlayer(host, this).awaitText("Hello")
+        assertEquals(setOf(known), extension.known.toSet())
+        host.close()
+      }
+    }
+  }
+
+  test("an extension that a player stops reading is told and sent nothing more") {
+    runBlocking {
+      withTimeout(60_000) {
+        val extension = FlattenedExtension()
+        val host =
+          CoroutineScope(coroutineContext).rcDocumentHost(
+            RemoteCreationDisplayInfo(400, 300, 160),
+            extensions = listOf(extension),
+          ) {
+            RemoteText("Hello".rs)
+          }
+        val reader = HostPlayer(host, this)
+        reader.upstream.send(RcStreamMessage.Extensions(mapOf(extension.wire.id to 1)))
+        reader.awaitText("Hello")
+        reader.upstream.send(RcStreamMessage.FromExtension(extension.wire.id, byteArrayOf(1)))
+        while (extension.talking.value != 1) delay(5)
+        reader.upstream.send(RcStreamMessage.Extensions(emptyMap()))
+        while (extension.talking.value != 0) delay(5)
+        host.close()
+      }
+    }
+  }
+
+  test("an extension sees the end of what its player says") {
+    runBlocking {
+      withTimeout(60_000) {
+        val extension = FlattenedExtension()
+        val host =
+          CoroutineScope(coroutineContext).rcDocumentHost(
+            RemoteCreationDisplayInfo(400, 300, 160),
+            extensions = listOf(extension),
+          ) {
+            RemoteText("Hello".rs)
+          }
+        val said =
+          flowOf(
+            RcStreamMessage.Extensions(mapOf(extension.wire.id to 1)),
+            RcStreamMessage.Hello(0, 0),
+            RcStreamMessage.FromExtension(extension.wire.id, byteArrayOf(1)),
+          )
+        val job = launch { host.connect(said).collect {} }
+        extension.heardAll.await()
+        job.cancel()
+        host.close()
+      }
+    }
+  }
+
+  test("a flattener after another is told where that one's ids went, not the content's") {
+    runBlocking {
+      withTimeout(60_000) {
+        val first = FlattenedExtension("com.example.first")
+        val second = FlattenedExtension("com.example.second")
+        val described = mutableStateOf(false)
+        val host =
+          CoroutineScope(coroutineContext).rcDocumentHost(
+            RemoteCreationDisplayInfo(400, 300, 160),
+            keyedComponentIds = false,
+            extensions = listOf(first, second),
+          ) {
+            // Its text comes ahead of the next one, whose id it moves.
+            val named =
+              if (described.value) RemoteModifier.semantics { contentDescription = "All".rs }
+              else RemoteModifier
+            RemoteColumn(named) { RemoteText("Last".rs) }
+          }
+        val player = HostPlayer(host, this)
+        player.awaitText("Last")
+        described.value = true
+        player.awaitText("All")
+        assertTrue(first.moves.any { it.isNotEmpty() }, "the content's ids did not move")
+        assertTrue(second.moves.all { it.isEmpty() }, "${second.moves}")
+        player.job.cancel()
+        host.close()
+      }
+    }
+  }
+
+  test("a document is flattened only while a player is sent it") {
+    runBlocking {
+      withTimeout(60_000) {
+        val extension = FlattenedExtension()
+        val host =
+          CoroutineScope(coroutineContext).rcDocumentHost(
+            RemoteCreationDisplayInfo(400, 300, 160),
+            extensions = listOf(extension),
+          ) {
+            RemoteText("Hello".rs)
+          }
+        val reader = HostPlayer(host, this)
+        reader.awaitText("Hello")
+        extension.awaitFlattening(1)
+        reader.upstream.send(RcStreamMessage.Extensions(mapOf(extension.wire.id to 1)))
+        extension.awaitFlattening(0)
+
+        val other = HostPlayer(host, this)
+        other.awaitText("Hello")
+        extension.awaitFlattening(1)
+        other.job.cancel()
+        extension.awaitFlattening(0)
+        host.close()
+      }
+    }
+  }
+}
+
+/** Flattens to the document as it is, saying no id moved; [changes] knows how many do. */
+private class FlattenedExtension(private val name: String = "com.example.test") :
+  RcStreamExtension {
+  /** The ids that each version after the first was said to have moved. */
+  val moves = java.util.concurrent.CopyOnWriteArrayList<Map<Int, Int>>()
+  /** How many players it is talking to. */
+  val talking = MutableStateFlow(0)
+  val heardAll = CompletableDeferred<Unit>()
+
+  val changes = MutableStateFlow(0)
+
+  suspend fun awaitFlattening(count: Int) {
+    while (changes.subscriptionCount.value != count) delay(5)
+  }
+
+  override val wire =
+    object : RcWireExtension {
+      override val id = name
+      override val codecs = emptyList<RcOperationCodec<out RcExtensionOperation>>()
+    }
+
+  /** What its flatteners were told the host has. */
+  val known = java.util.concurrent.CopyOnWriteArraySet<RcWireExtensions>()
+
+  override fun createFlattener(extensions: RcWireExtensions): RcStreamFlattener {
+    known += extensions
+    return object : RcStreamFlattener {
+      override val changes = this@FlattenedExtension.changes
+
+      override fun flatten(document: RcDocument, moved: ((Int) -> Int)?): RcFlattenedDocument {
+        if (moved != null) {
+          moves += (1..500).associateWith(moved).filter { (from, to) -> from != to }
+        }
+        return RcFlattenedDocument(document, emptyMap())
+      }
+    }
+  }
+
+  override fun connect(player: Flow<ByteArray>?): Flow<ByteArray> = flow {
+    talking.value++
+    try {
+      player?.collect {}
+      heardAll.complete(Unit)
+      awaitCancellation()
+    } finally {
+      talking.value--
     }
   }
 }

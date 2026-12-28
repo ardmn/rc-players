@@ -91,6 +91,46 @@ source or change one's initial value. A value the host gave wins over an initial
 document wrote to an initial value lasts until a version changes that value.
 `card.update` also takes an `RcDataNode`, so a host whose data is not bytes can supply its own.
 
+## Data that changes over a stream
+
+`RcDataFeeds` is the creator's half, for `rcDocumentHost`:
+
+```kotlin
+val feeds = RcDataFeeds(listOf(RcDataFeed("talks", RcJson, RcJson.parse(json)))) { event ->
+  if (event is RcDataEvent.Write && mayWrite(event)) {
+    feeds.change(event.source, RcDataChange.Set(event.path, event.value))
+  }
+}
+val host = rcDocumentHost(display, options, profile, extensions = listOf(feeds)) { Talks() }
+
+val update = feeds.change("talks", RcDataChange.Put(rcDataPath(".rows[id=c]"), row, before = "a"))
+```
+
+A change names what it changes by path, and a list's element by its key: `Set` a scalar, `Put` a part
+or an element, `Move` or `Remove` an element. A player that reads the extension gets the document once
+and then each change alone. Any other gets the document flattened, by `RcDataFlattener`: the rows
+written out, and each value a constant. A text over 16,384 characters, the most a player puts together,
+is cut there.
+
+**The same update can come another way**, such as a push message: `change` returns it,
+`RcDataUpdate.encode()` is its bytes, and the app hands it to `RcDataSources.apply`. An update says
+which revision it makes and which it is made from, in a feed whose id is random. A player that has that
+revision already passes over it, so what comes both ways is applied once. One that is missing the
+updates before it changes nothing and says so. Over the stream the player then tells the creator what
+it holds, and gets the changes since, or the whole value when the creator no longer keeps them. An app
+that applies one itself asks its own source (`RcDataFeed.since`), or waits for the stream to bring it.
+The document's own version and the data's revision are independent.
+
+**What a player's document did** reaches `onEvent` from either form. In a flattened document a
+`DataHostAction` is the named host action `do ` and its name, whose value is the place,
+`talks.rows[id=c]`, and a `DataWrite` is the action `set talks.rows[id=c].n` with the value, or `setb …`
+with 1 or 0 for a boolean. The feeds read them back, and leave any other host action to the app. A
+player with the extension shows its own write at once; one with the flattened document shows it when
+the creator has made the change. A path from a player is a request, not a permission: check it.
+
+The document may be drawn a frame or more before the first data arrives, with the source's initial
+value or none.
+
 ## The operations
 
 They are an extension of vendor `0x5953` in AndroidX's OEM format (`RcExtendedOpcode`): the byte
@@ -217,8 +257,9 @@ it would break a published API for no new ability: the OEM format needed one sma
 
 - The Swift, TypeScript and Rust players, which have no hooks for a vendor's operations yet. The
   generator makes the codecs.
-- Telling the creator of a streamed document. A write or a host action reaches the `onEvent` of the
-  host that plays it, which can send it on.
+- Working out the changes from two whole values. A source that only gives whole results needs that
+  before it can feed `RcDataFeeds`.
+- Native Linux targets for the creator's half.
 - Adding, removing and moving list elements from the document. A host action does it today.
 - Filtering and sorting a list. The host sends the list it wants shown.
 - A vendor id of our own, if AndroidX starts assigning them.

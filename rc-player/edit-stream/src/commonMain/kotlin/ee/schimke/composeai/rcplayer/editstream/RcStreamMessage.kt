@@ -101,6 +101,26 @@ public sealed class RcStreamMessage {
   }
 
   /**
+   * Something for the player's half of the extension [id], which alone knows what [payload] says:
+   * new data for its operations, say. It makes no version and has no sequence number, and a player
+   * without the extension passes over it.
+   */
+  public class ToExtension(public val id: String, public val payload: ByteArray) : Downstream() {
+    override fun write(out: RcStreamWriter) {
+      out.u8(TO_EXTENSION)
+      out.string(id)
+      out.bytes(payload)
+    }
+
+    override fun equals(other: Any?): Boolean =
+      other is ToExtension && id == other.id && payload.contentEquals(other.payload)
+
+    override fun hashCode(): Int = id.hashCode() * 31 + payload.contentHashCode()
+
+    override fun toString(): String = "ToExtension(id=$id, ${payload.size} bytes)"
+  }
+
+  /**
    * A player's first message on a stream, and its answer to every [Start]: what it can apply
    * ([features]: [FEATURE_REMAP]) and the version [held] from [stream] it still has, or 0.
    */
@@ -117,6 +137,38 @@ public sealed class RcStreamMessage {
       out.u64(stream)
       out.u64(held)
     }
+  }
+
+  /**
+   * The extensions whose operations the player reads: the newest version it knows of each, by id.
+   * It is sent ahead of [Hello], so the first version sent is already one the player can read. A
+   * player that says nothing reads none.
+   */
+  public data class Extensions(val versions: Map<String, Int>) : Upstream() {
+    override fun write(out: RcStreamWriter) {
+      out.u8(EXTENSIONS)
+      out.varint(versions.size.toLong())
+      for ((id, version) in versions) {
+        out.string(id)
+        out.varint(version.toLong())
+      }
+    }
+  }
+
+  /** What the player's half of the extension [id] tells the creator's; see [ToExtension]. */
+  public class FromExtension(public val id: String, public val payload: ByteArray) : Upstream() {
+    override fun write(out: RcStreamWriter) {
+      out.u8(FROM_EXTENSION)
+      out.string(id)
+      out.bytes(payload)
+    }
+
+    override fun equals(other: Any?): Boolean =
+      other is FromExtension && id == other.id && payload.contentEquals(other.payload)
+
+    override fun hashCode(): Int = id.hashCode() * 31 + payload.contentHashCode()
+
+    override fun toString(): String = "FromExtension(id=$id, ${payload.size} bytes)"
   }
 
   /** What the creator should render for; sent after [Hello] and whenever it changes. */
@@ -202,11 +254,14 @@ public sealed class RcStreamMessage {
     internal const val DOCUMENT = 0x02
     internal const val CHANGESET = 0x03
     internal const val END = 0x04
+    internal const val TO_EXTENSION = 0x05
     internal const val HELLO = 0x41
     internal const val DISPLAY = 0x42
     internal const val ACK = 0x43
     internal const val RESYNC = 0x44
     internal const val EVENT = 0x45
+    internal const val EXTENSIONS = 0x46
+    internal const val FROM_EXTENSION = 0x47
 
     /**
      * The message in [frame], or null for a type this version does not know (which a peer ignores).
@@ -241,6 +296,9 @@ public sealed class RcStreamMessage {
         ACK -> Ack(r.varint(), r.u64())
         RESYNC -> Resync(r.u64(), r.varint().toInt())
         EVENT -> RcStreamEvent.read(r)?.let(::Event)
+        TO_EXTENSION -> ToExtension(r.string(), r.bytes())
+        EXTENSIONS -> Extensions(List(r.count(2)) { r.string() to r.varint().toInt() }.toMap())
+        FROM_EXTENSION -> FromExtension(r.string(), r.bytes())
         else -> null
       }
     }

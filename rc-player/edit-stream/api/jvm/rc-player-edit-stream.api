@@ -410,6 +410,26 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Even
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Extensions : ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Upstream {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Extensions;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Extensions;Ljava/util/Map;ILjava/lang/Object;)Lee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Extensions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getVersions ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$FromExtension : ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Upstream {
+	public fun <init> (Ljava/lang/String;[B)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPayload ()[B
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Hello : ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Upstream {
 	public fun <init> (JJII)V
 	public synthetic fun <init> (JJIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -453,6 +473,15 @@ public final class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Star
 	public final fun getOneWay ()Z
 	public final fun getStream ()J
 	public final fun getVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$ToExtension : ee/schimke/composeai/rcplayer/editstream/RcStreamMessage$Downstream {
+	public fun <init> (Ljava/lang/String;[B)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPayload ()[B
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

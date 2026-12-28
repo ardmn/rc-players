@@ -76,6 +76,11 @@ abstract fun interface ee.schimke.composeai.rcplayer.compose/RcTextInputHost { /
     abstract fun onTextChanged(kotlin/String, kotlin/String, kotlin/Boolean) // ee.schimke.composeai.rcplayer.compose/RcTextInputHost.onTextChanged|onTextChanged(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
 }
 
+abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionConnection { // ee.schimke.composeai.rcplayer.compose/RcExtensionConnection|null[0]
+    abstract fun receive(kotlin/ByteArray) // ee.schimke.composeai.rcplayer.compose/RcExtensionConnection.receive|receive(kotlin.ByteArray){}[0]
+    open fun close() // ee.schimke.composeai.rcplayer.compose/RcExtensionConnection.close|close(){}[0]
+}
+
 abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope { // ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope|null[0]
     abstract val componentId // ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope.componentId|{}componentId[0]
         abstract fun <get-componentId>(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope.componentId.<get-componentId>|<get-componentId>(){}[0]
@@ -104,6 +109,7 @@ abstract interface ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // 
         abstract fun <get-wire>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtension // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.wire.<get-wire>|<get-wire>(){}[0]
 
     abstract fun createSession(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.runtime/RcPlayerState): ee.schimke.composeai.rcplayer.compose/RcExtensionSession // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.createSession|createSession(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.runtime.RcPlayerState){}[0]
+    open fun connect(kotlin/Function1<kotlin/ByteArray, kotlin/Unit>): ee.schimke.composeai.rcplayer.compose/RcExtensionConnection? // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.connect|connect(kotlin.Function1<kotlin.ByteArray,kotlin.Unit>){}[0]
     open fun createRewriter(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter? // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.createRewriter|createRewriter(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
 }
 

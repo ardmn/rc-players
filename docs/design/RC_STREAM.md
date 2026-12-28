@@ -115,6 +115,7 @@ Creator to player (**downstream**):
 | `0x02` | `Document` | `seq`, `u64 to`, `bytes document` | A whole version. Always valid whatever the player holds. |
 | `0x03` | `Changeset` | `seq`, `u64 from`, `u64 to`, `bytes changeset` | The version `to`, as a changeset ([RC_CHANGESETS.md](RC_CHANGESETS.md)) against `from`. |
 | `0x04` | `End` | `reason` | The stream is over for good and cannot be resumed. 0: done (the last version is the document's final state), 1: error, 2: replaced, 3: gone (the document no longer exists). |
+| `0x05` | `ToExtension` | `id`, `bytes payload` | For the player's half of a vendor's extension ([Extensions](#extensions)). |
 
 Player to creator (**upstream**):
 
@@ -125,6 +126,8 @@ Player to creator (**upstream**):
 | `0x43` | `Ack` | `seq`, `u64 version` | The player now shows `version`. |
 | `0x44` | `Resync` | `u64 held`, `reason` | The player cannot continue from what it was sent. `held` is what it has now, or 0. Reasons: 1 unknown `from`, 2 changeset failed, 3 gap in `seq`, 4 document rejected, 5 lost state. |
 | `0x45` | `Event` | `kind`, fields | A player event for the creator: `HostAction(id)`, `HostActionMetadata(id, text)`, `HostNamedAction(name, value)` (the CMP runtime's `RcPlayerEvent`s). |
+| `0x46` | `Extensions` | count, then `id`, `version` each | The vendors' extensions the player reads. Sent ahead of `Hello`; a player that has none need not send it. |
+| `0x47` | `FromExtension` | `id`, `bytes payload` | From the player's half of an extension to the creator's. |
 
 `features` is a bit set of what the player can apply:
 
@@ -132,8 +135,32 @@ Player to creator (**upstream**):
   operations rewritten instead. This is how the Swift player starts, before its id table exists
   (see [Swift](#swift)).
 
-That is all the negotiation there is. The creator never offers a choice of starting version and the player
+Apart from that and the list of extensions, there is no negotiation. The creator never offers a choice of starting version and the player
 never keeps a history: a player holds one version, so there is one candidate.
+
+### Extensions
+
+A document may use a vendor's operations ([RC_OEM_EXTENSIONS.md](RC_OEM_EXTENSIONS.md)), which a
+player without the extension can't read. The player lists what it reads, ahead of its `Hello`, so the
+creator knows before it sends a version. Each entry has the extension's `version`. A version reads all
+that an earlier one wrote, so the creator sends the operations when the player's version is its own or
+a later one. A change that breaks that rule needs another id. A creator that hears no list takes the
+player to read none.
+
+What a player is sent instead is the creator's choice. `rcDocumentHost(extensions = …)` flattens the
+document: each version of the content is made into one without the operations, and those are
+versions of the same stream, with changesets between them as usual. With
+`RcExtensionForm.Flattened` every player gets that, whatever it reads. A request that can't be
+answered with a list, a long-poll or a one-way player, says what it reads in the call, or is flattened.
+A player that connects to a finished document gets it flattened too, whatever it reads: `End` follows
+at once, so an extension could send it nothing. Finishing doesn't wait for what an extension has yet
+to send the players that are connected.
+
+`ToExtension` and `FromExtension` carry what an extension's two halves say to each other, such as new
+data for its operations. The stream doesn't read the payloads, and gives them no `seq` and no
+version: they are in order with everything else, and an extension that has to recover from a lost one
+numbers them itself. That also lets the same payload reach the player outside the stream. A peer
+without the extension ignores them.
 
 ### The creator's end
 

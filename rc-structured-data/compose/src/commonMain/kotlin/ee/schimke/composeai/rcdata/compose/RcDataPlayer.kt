@@ -8,16 +8,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import ee.schimke.composeai.rcdata.ExperimentalRcStructuredData
+import ee.schimke.composeai.rcdata.RcDataChange
 import ee.schimke.composeai.rcdata.RcDataEvent
 import ee.schimke.composeai.rcdata.RcDataException
 import ee.schimke.composeai.rcdata.RcDataExpansion
 import ee.schimke.composeai.rcdata.RcDataFormat
 import ee.schimke.composeai.rcdata.RcDataHostAction
+import ee.schimke.composeai.rcdata.RcDataMessage
 import ee.schimke.composeai.rcdata.RcDataNode
 import ee.schimke.composeai.rcdata.RcDataParts
+import ee.schimke.composeai.rcdata.RcDataRevision
 import ee.schimke.composeai.rcdata.RcDataScalar
 import ee.schimke.composeai.rcdata.RcDataSource
 import ee.schimke.composeai.rcdata.RcDataType
+import ee.schimke.composeai.rcdata.RcDataUpdate
+import ee.schimke.composeai.rcdata.RcDataUpdateResult
 import ee.schimke.composeai.rcdata.RcDataValue
 import ee.schimke.composeai.rcdata.RcDataWrite
 import ee.schimke.composeai.rcdata.RcJson
@@ -26,8 +31,10 @@ import ee.schimke.composeai.rcdata.RcStructuredData
 import ee.schimke.composeai.rcdata.RcXml
 import ee.schimke.composeai.rcdata.readOr
 import ee.schimke.composeai.rcdata.set
+import ee.schimke.composeai.rcdata.with
 import ee.schimke.composeai.rcexpansion.RcExpansionRewriter
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
+import ee.schimke.composeai.rcplayer.compose.RcExtensionConnection
 import ee.schimke.composeai.rcplayer.compose.RcExtensionSession
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtension
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
@@ -63,6 +70,8 @@ public class RcDataSources(
     val bytes: ByteArray? = null,
     /** The document's initial value that a document's write made this from; null if a host's. */
     val writtenOver: ByteArray? = null,
+    /** What the last [RcDataUpdate] made it; null when a host's whole value replaced that. */
+    val revision: RcDataRevision? = null,
   )
 
   private class Parsed(val format: String, val bytes: ByteArray, val node: RcDataNode?)
@@ -115,11 +124,50 @@ public class RcDataSources(
     held[source] = Held(data)
   }
 
+  /**
+   * Takes [update], whichever way it came: over a stream, in a push message, from the app's own
+   * connection. One that came another way already, or that changes before it are missing for,
+   * changes nothing.
+   *
+   * What the document wrote itself stays until an update changes the same part. Throws
+   * [RcDataException] for an update its source's value has no place for, and one in a format that
+   * is not among these.
+   */
+  public fun apply(update: RcDataUpdate): RcDataUpdateResult {
+    val name = update.source
+    val result = update.against(held[name]?.revision)
+    if (result != RcDataUpdateResult.Applied) return result
+    val format =
+      formats.firstOrNull { it.id == update.format }
+        ?: throw RcDataException("No format \"${update.format}\" for \"$name\"")
+    val whole = update.changes.firstOrNull() as? RcDataChange.Put
+    val value =
+      if (update.from == null) {
+        if (whole == null || whole.path.isNotEmpty()) {
+          throw RcDataException("An update for any revision puts the whole value first")
+        }
+        format.parse(whole.bytes).with(update.changes.drop(1), format)
+      } else {
+        checkNotNull(held.getValue(name).node).with(update.changes, format)
+      }
+    held[name] = Held(value, revision = update.to)
+    return result
+  }
+
+  /** The revision held of each source that updates made. */
+  public val revisions: Map<String, RcDataRevision>
+    get() = buildMap { held.forEach { (name, value) -> value.revision?.let { put(name, it) } } }
+
   /** Takes [data], what a document's write made of [source]. */
   internal fun write(source: RcDataSource, data: RcDataNode) {
     val current = held[source.name]
     val fromInitial = current == null || current.writtenOver != null
-    held[source.name] = Held(data, writtenOver = source.initial.takeIf { fromInitial })
+    held[source.name] =
+      Held(
+        data,
+        writtenOver = source.initial.takeIf { fromInitial },
+        revision = current?.revision,
+      )
   }
 
   /** Notes the sources [document] declares, and drops the writes made to values it changed. */
@@ -215,6 +263,10 @@ public class RcDataDocument(
  * The player's half of structured data, over the host's [data]: any player given it in its
  * [RcPlayerExtensions], a stream's included, makes the document follow the data as [RcDataPlayer]
  * does. [onEvent] hears what the document did with the data.
+ *
+ * Over a stream it takes the creator's [RcDataUpdate]s, tells it which revisions [data] holds, and
+ * what the document did with the data. The same updates may come another way too
+ * ([RcDataSources.apply]). Players that share one tell the creator of the last that connected.
  */
 @ExperimentalRcStructuredData
 public class RcDataExtension(
@@ -232,7 +284,46 @@ public class RcDataExtension(
   }
 
   override fun createSession(document: RcDocument, state: RcPlayerState): RcExtensionSession =
-    RcDataSession(document, data, onEvent)
+    RcDataSession(document, data) { event ->
+      creator?.invoke(
+        when (event) {
+          is RcDataEvent.Write -> RcDataMessage.Write(event.source, event.path, event.value)
+          is RcDataEvent.Action -> RcDataMessage.Action(event.name, event.source, event.path)
+        },
+      )
+      onEvent(event)
+    }
+
+  /** Tells the creator of the stream this last connected to. */
+  private var creator: ((RcDataMessage) -> Unit)? = null
+
+  override fun connect(send: (payload: ByteArray) -> Unit): RcExtensionConnection {
+    val tell = { message: RcDataMessage -> send(message.encode()) }
+    creator = tell
+    tell(RcDataMessage.Held(data.revisions))
+    return object : RcExtensionConnection {
+      override fun receive(payload: ByteArray) {
+        val update =
+          try {
+            RcDataUpdate.decode(payload)
+          } catch (_: IllegalArgumentException) {
+            return
+          }
+        val lacking =
+          try {
+            if (data.apply(update) == RcDataUpdateResult.Missing) data.revisions else null
+          } catch (_: RcDataException) {
+            // The value held is not the one it changes: the whole one is, unless this was it.
+            if (update.from == null) null else data.revisions - update.source
+          }
+        lacking?.let { tell(RcDataMessage.Held(it)) }
+      }
+
+      override fun close() {
+        if (creator === tell) creator = null
+      }
+    }
+  }
 }
 
 private class RcDataSession(
