@@ -199,4 +199,17 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
 
     #expect(drawn.fills == [mainFill])
   }
+
+  /// Every fill of a widget on the Lock Screen is of white: ``RemoteAppleTheme/vibrant``.
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aDisabledButtonOfALockScreenWidgetIsWhite(appearance: DocumentAppearance) throws {
+    let whiteAt15Percent: UInt32 = 0x26FF_FFFF
+    let widget = RemoteWidget(family: .accessoryRectangular) {
+      RemoteButton("Go", action: .host("go")).buttonStyle(.bordered).disabled()
+    }
+
+    let drawn = try DrawnButtonColors(of: widget.document, in: appearance)
+
+    #expect(drawn.fills == [whiteAt15Percent])
+  }
 }
