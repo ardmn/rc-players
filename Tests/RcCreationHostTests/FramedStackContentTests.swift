@@ -189,7 +189,9 @@
         let weighted = inner.flexWeight(1)
         return switch direction {
         case .horizontal: AnyRemoteView(direction.framed(RemoteHStack { weighted }))
-        case .vertical: AnyRemoteView(direction.framed(RemoteVStack { weighted }))
+        case .vertical:
+          AnyRemoteView(
+            direction.framed(RemoteVStack(spacing: FramedStackSize.spacing) { weighted }))
         }
       }
 

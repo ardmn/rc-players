@@ -44,27 +44,26 @@ extension RemoteWriter {
   ///   - isAtEdge: Whether the children are aligned to an edge across the stack.
   ///   - body: Writes the stack around its content; it is told whether to centre that itself.
   func centringInExactFrame(
-    _ frame: (index: Int, isFramedAcross: Bool), alongWidth: Bool, isAtEdge: Bool, sharing: Int,
-    content: some RemoteStackContent,
+    _ frame: (index: Int, isFramedAcross: Bool), isAtEdge: Bool, content: some RemoteStackContent,
     _ body: (Bool, any RemoteStackContent) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     guard case .frame(let width, let height, _, let placing) = pendingModifiers[frame.index] else {
       return try body(true, content)
     }
 
-    var children: any RemoteStackContent = content
-    if !(isAtEdge && frame.isFramedAcross) {
-      // Only writing the children tells how many there are.
-      let written = try writeAhead(
-        content, of: alongWidth ? .horizontalStack : .verticalStack, sharing: sharing)
-      if written.count < 2 { return try body(true, written) }
-      children = written
+    func write(
+      inBox: Bool, _ content: any RemoteStackContent
+    ) throws(RemoteEncodingError) {
+      if !inBox { return try body(true, content) }
+
+      let saved = pendingModifiers
+      defer { pendingModifiers = saved }
+      pendingModifiers[frame.index] = .frame(
+        width: width, height: height, alignment: .center, placing: placing)
+      try body(false, content)
     }
-    let saved = pendingModifiers
-    defer { pendingModifiers = saved }
-    pendingModifiers[frame.index] = .frame(
-      width: width, height: height, alignment: .center, placing: placing)
-    try body(false, children)
+    if isAtEdge && frame.isFramedAcross { return try write(inBox: true, content) }
+    try writeStack(content, write)
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with

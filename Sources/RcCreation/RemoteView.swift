@@ -52,6 +52,9 @@ package protocol RemotePrimitive: RemoteStackContent {
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
 }
 
+/// Content that usually is several children: a guess, which only saves time when it is right.
+protocol RemoteSeveralChildren {}
+
 /// Content that can count its children that share a stack's leftover space, through the builder's
 /// own types: `flexWeight` is stack content, so it is only ever a stack's direct child.
 package protocol RemoteFlexWeightReporting {
@@ -146,7 +149,7 @@ public struct EmptyRemoteView: RemoteView, RemotePrimitive {
 
 /// Two pieces of content, one after the other: what the builder makes of consecutive statements.
 public struct RemoteTupleView<First: RemoteStackContent, Second: RemoteStackContent>:
-  RemoteStackContent, RemotePrimitive
+  RemoteStackContent, RemotePrimitive, RemoteSeveralChildren
 {
   let first: First
   let second: Second
@@ -209,7 +212,9 @@ extension Optional: RemoteView where Wrapped: RemoteView {
 ///
 /// The collection is read when the view is built, and each element's content is written in
 /// order. Content can be stack content, so a stack's repeated children can take a flex weight.
-public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, RemotePrimitive {
+public struct RemoteForEach<Content: RemoteStackContent>:
+  RemoteStackContent, RemotePrimitive, RemoteSeveralChildren
+{
   let contents: [Content]
 
   public init<Data: Sequence>(

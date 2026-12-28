@@ -159,8 +159,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     }
     if spacedBy == 0 { return try writeRow(.center, content) }
     try writer.centringInExactFrame(
-      frame, alongWidth: true, isAtEdge: alignment != .center,
-      sharing: members.sharing, content: content
+      frame, isAtEdge: alignment != .center, content: content
     ) { centresItself, content throws(RemoteEncodingError) in
       try writeRow(centresItself ? .center : .leading, content)
     }
@@ -211,8 +210,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     }
     if spacedBy == 0 { return try writeColumn(.center, content) }
     try writer.centringInExactFrame(
-      frame, alongWidth: false, isAtEdge: alignment != .center,
-      sharing: members.sharing, content: content
+      frame, isAtEdge: alignment != .center, content: content
     ) { centresItself, content throws(RemoteEncodingError) in
       try writeColumn(centresItself ? .center : .top, content)
     }
