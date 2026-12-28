@@ -1,0 +1,183 @@
+#if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import RcCreation
+  import SwiftUI
+  import Testing
+
+  /// The exact frame among other modifiers: the children stand where SwiftUI puts them.
+  @MainActor @Suite struct FramedStackModifierTests {
+    /// Modifiers in the order they are written, `frame` being the stack's exact frame.
+    enum Order: CaseIterable {
+      case paddingThenFrame, frameThenPadding
+      case clipThenFrame, frameThenClip
+      case frameThenWiderFrame, widerFrameThenFrame, frameThenFrameAcross
+    }
+
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, Order.allCases)
+    func aFramedStackIsCentredAmongOtherModifiers(
+      direction: StackDirection, order: Order
+    ) throws {
+      let stack = StackPair(direction: direction)
+
+      let ours = try remotePicture {
+        remote(order, direction, stack.remote { remoteChildren })
+      }
+
+      let expected = try swiftUIPicture {
+        swiftUI(order, direction, stack.swiftUI { swiftUIChildren })
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
+    /// A plain frame is the stack's own size here, so a background inside it covers the frame;
+    /// SwiftUI's covers the children only.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aFramedStackIsCentredWithABackgroundInsideTheFrame(direction: StackDirection) throws {
+      let stack = StackPair(direction: direction)
+
+      let ours = try remotePicture {
+        framed(stack.remote { remoteChildren }.background(Paint.blue.remote), direction)
+      }
+
+      let expected = try swiftUIPicture {
+        framed(stack.swiftUI { swiftUIChildren }.background(Paint.blue.swiftUI), direction)
+      }
+      #expect(placeDifferences(ours, expected, of: [.red, .green]) == [])
+      withKnownIssue {
+        #expect(placeDifferences(ours, expected, of: [.blue]) == [])
+      }
+    }
+
+    @available(macOS 13, *)
+    @Test(arguments: [false, true], [FrameAlignmentCase.topLeading, .bottomTrailing])
+    func anExplicitAlignmentPlacesTheStackInItsFrame(
+      isInAPlainFrame: Bool, alignment: FrameAlignmentCase
+    ) throws {
+      let ours = try remotePicture {
+        let row = remoteRow.frame(
+          width: RemoteFloat(FramedStackSize.frameWidth),
+          height: RemoteFloat(FramedStackSize.frameHeight), alignment: alignment.remote)
+        if isInAPlainFrame {
+          row.frame(
+            width: RemoteFloat(FramedStackSize.outerWidth),
+            height: RemoteFloat(FramedStackSize.outerHeight))
+        } else {
+          row
+        }
+      }
+
+      let expected = try swiftUIPicture {
+        let row = swiftUIRow.frame(
+          width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight,
+          alignment: alignment.swiftUI)
+        if isInAPlainFrame {
+          row.frame(width: FramedStackSize.outerWidth, height: FramedStackSize.outerHeight)
+        } else {
+          row
+        }
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
+    @available(macOS 13, *)
+    @Test(arguments: [FrameAlignmentCase.topLeading, .bottomTrailing])
+    func aPlainFrameInAnAlignedFrameCentresItsStack(alignment: FrameAlignmentCase) throws {
+      let ours = try remotePicture {
+        remoteRow
+          .frame(
+            width: RemoteFloat(FramedStackSize.frameWidth),
+            height: RemoteFloat(FramedStackSize.frameHeight)
+          )
+          .frame(
+            width: RemoteFloat(FramedStackSize.outerWidth),
+            height: RemoteFloat(FramedStackSize.outerHeight), alignment: alignment.remote)
+      }
+
+      let expected = try swiftUIPicture {
+        swiftUIRow
+          .frame(width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight)
+          .frame(
+            width: FramedStackSize.outerWidth, height: FramedStackSize.outerHeight,
+            alignment: alignment.swiftUI)
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
+    private var remoteRow: some RemoteView {
+      StackPair(direction: .horizontal).remote { remoteChildren }
+    }
+
+    private var swiftUIRow: some View {
+      StackPair(direction: .horizontal).swiftUI { swiftUIChildren }
+    }
+
+    @RemoteViewBuilder private func remote(
+      _ order: Order, _ direction: StackDirection, _ stack: some RemoteView
+    ) -> some RemoteView {
+      let shape = RemoteShape.roundedRectangle(cornerRadius: FramedStackSize.cornerRadius)
+      let padding = RemoteFloat(FramedStackSize.padding)
+      let background = Paint.blue.remote
+      switch order {
+      case .paddingThenFrame: framed(stack.padding(padding), direction).background(background)
+      case .frameThenPadding: framed(stack, direction).padding(padding)
+      case .clipThenFrame: framed(stack.clipShape(shape), direction).background(background)
+      case .frameThenClip: framed(stack, direction).background(background).clipShape(shape)
+      case .frameThenWiderFrame: outerFramed(framed(stack, direction), direction)
+      case .widerFrameThenFrame: framed(outerFramed(stack, direction), direction)
+      case .frameThenFrameAcross:
+        switch direction {
+        case .horizontal:
+          framed(stack, direction).frame(height: RemoteFloat(FramedStackSize.frameHeight))
+        case .vertical:
+          framed(stack, direction).frame(width: RemoteFloat(FramedStackSize.frameWidth))
+        }
+      }
+    }
+
+    @ViewBuilder private func swiftUI(
+      _ order: Order, _ direction: StackDirection, _ stack: some View
+    ) -> some View {
+      let shape = RoundedRectangle(cornerRadius: FramedStackSize.cornerRadius)
+      let background = Paint.blue.swiftUI
+      switch order {
+      case .paddingThenFrame:
+        framed(stack.padding(FramedStackSize.padding), direction).background(background)
+      case .frameThenPadding: framed(stack, direction).padding(FramedStackSize.padding)
+      case .clipThenFrame: framed(stack.clipShape(shape), direction).background(background)
+      case .frameThenClip: framed(stack, direction).background(background).clipShape(shape)
+      case .frameThenWiderFrame: outerFramed(framed(stack, direction), direction)
+      case .widerFrameThenFrame: framed(outerFramed(stack, direction), direction)
+      case .frameThenFrameAcross:
+        switch direction {
+        case .horizontal: framed(stack, direction).frame(height: FramedStackSize.frameHeight)
+        case .vertical: framed(stack, direction).frame(width: FramedStackSize.frameWidth)
+        }
+      }
+    }
+
+    private func framed(_ view: some RemoteView, _ direction: StackDirection) -> some RemoteView {
+      direction.remoteFrame(
+        view, width: RemoteFloat(FramedStackSize.frameWidth),
+        height: RemoteFloat(FramedStackSize.frameHeight))
+    }
+
+    private func outerFramed(
+      _ view: some RemoteView, _ direction: StackDirection
+    ) -> some RemoteView {
+      direction.remoteFrame(
+        view, width: RemoteFloat(FramedStackSize.outerWidth),
+        height: RemoteFloat(FramedStackSize.outerHeight))
+    }
+
+    private func framed(_ view: some View, _ direction: StackDirection) -> some View {
+      direction.swiftUIFrame(
+        view, width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight)
+    }
+
+    private func outerFramed(_ view: some View, _ direction: StackDirection) -> some View {
+      direction.swiftUIFrame(
+        view, width: FramedStackSize.outerWidth, height: FramedStackSize.outerHeight)
+    }
+  }
+#endif
