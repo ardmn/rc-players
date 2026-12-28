@@ -3,16 +3,16 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// When and where a spring stops, and what a new target does to it then, against AndroidX
-/// (81a15b38f0c7): numbers printed by the real `FloatExpression` and `SpringStopEngine` on the JVM.
+/// When and where a spring stops, and what a new target does to it then. Expected values: printed by
+/// AndroidX 81a15b38f0c7, `FloatExpression` and `SpringStopEngine`.
 extension NativeSwiftAnimationResolutionTests {
   /// Frames at one interval towards one target, which the first of them reads.
   struct SpringLeg: Sendable {
     let target: Float
     let frameSeconds: Float
-    /// AndroidX's values in the frames after which it needs another one.
+    /// The values in the frames after which the spring needs another one.
     let moving: [Float]
-    /// The frames after those: AndroidX is on the target and needs no other frame.
+    /// The frames after those: the spring is on the target and needs no other frame.
     let restingFrames: Int
 
     init(target: Float, every frameSeconds: Float, moving: [Float] = [], restingFrames: Int = 0) {
@@ -39,6 +39,7 @@ extension NativeSwiftAnimationResolutionTests {
       boundaryMode: spring.boundaryMode
     ).runtime(startingAt: spring.start)
     var legStartSeconds: Float = 0
+    var lastExpected = spring.start
 
     for leg in spring.legs {
       let frames = leg.moving.count + leg.restingFrames
@@ -46,14 +47,20 @@ extension NativeSwiftAnimationResolutionTests {
         let seconds = legStartSeconds + Float(frame) * leg.frameSeconds
         let isMoving = frame <= leg.moving.count
         let expected = isMoving ? leg.moving[frame - 1] : leg.target
+        // The frame that reaches a target beyond a boundary needs one more: the boundary may throw
+        // the spring back.
+        let isTurnedBack =
+          expected == leg.target && expected != lastExpected
+          && spring.boundaryMode.nearestAllowed(to: leg.target) != leg.target
 
         expect(
           runtime, follows: [SpringFrame(seconds, target: leg.target, expected)],
           sourceLocation: sourceLocation)
         #expect(
-          runtime.isAnimating(at: seconds) == isMoving,
+          runtime.isAnimating(at: seconds) == (isMoving || isTurnedBack),
           "another frame after \(seconds) s, towards \(leg.target)",
           sourceLocation: sourceLocation)
+        lastExpected = expected
       }
       legStartSeconds += Float(frames) * leg.frameSeconds
     }
@@ -66,13 +73,12 @@ extension NativeSwiftAnimationResolutionTests {
     let damping: Float
     let target: Float
     let pauseSeconds: Float
-    /// AndroidX's value in the frame that ends the pause, and in the one after it.
+    /// The value in the frame that ends the pause, and in the one after it.
     let afterPause: Float
     let nextFrame: Float
   }
 
-  /// AndroidX makes 1000 sub-steps of each pause, so a spring thrown back by its boundary keeps
-  /// bouncing, and may swing below 0.
+  /// A spring thrown back by its boundary bounces all through the pause, and may swing below 0.
   private static let pausedSprings = [
     PausedSpring(
       damping: 0.2, target: 1.2, pauseSeconds: 3, afterPause: 0.366372, nextFrame: -0.465292),
@@ -150,25 +156,24 @@ extension NativeSwiftAnimationResolutionTests {
       ]),
   ]
 
-  /// The boundary throws it back by less than the threshold, so AndroidX's engine stays stopped.
+  /// The boundary throws it back by less than the threshold.
   @Test(arguments: springsWithATargetSlightlyBeyondTheirBoundary)
   func aSpringRestsOnATargetSlightlyBeyondItsBoundary(spring: RetargetedSpring) throws {
     try Self.expectAndroidXsFrames(of: spring)
   }
 
-  // MARK: Where AndroidX gives NaN
+  // MARK: Too few sub-steps
 
   struct UnstableSpring: Sendable {
     let stiffness: Float
     let damping: Float
-    /// A frame so long, or a damping so large, that AndroidX's sub-steps diverge.
+    /// A frame so long, or a damping so large, that 1000 sub-steps diverge.
     let frameSeconds: Float
   }
 
   private static let springsAndroidXLoses = [
     UnstableSpring(stiffness: 100, damping: 1e18, frameSeconds: 0.016),
     UnstableSpring(stiffness: 1, damping: 200, frameSeconds: 1.44),
-    UnstableSpring(stiffness: 1400, damping: 0, frameSeconds: 60),
   ]
 
   @Test(arguments: springsAndroidXLoses)
@@ -191,10 +196,21 @@ extension NativeSwiftAnimationResolutionTests {
     }
   }
 
+  /// It would swing for ever; nothing tells where it is after a minute without a frame.
+  @Test func anUndampedSpringIsOnItsTargetAfterAMinutesPause() throws {
+    let pauseSeconds: Float = 60
+    let runtime = try SpringDescription(damping: 0).runtime(startingAt: 0, target: 1)
+
+    let position = runtime.evaluate(target: 1, at: pauseSeconds)
+
+    #expect(position == 1)
+    #expect(!runtime.isAnimating(at: pauseSeconds))
+  }
+
   // MARK: Any spring
 
-  /// Stiffness, damping, threshold, targets and frames drawn at random; kept when AndroidX's own
-  /// values move by no more than 0.002 with every frame cut in two.
+  /// Stiffness, damping, threshold, targets and frames drawn at random; kept when the path does not
+  /// depend on the frame interval.
   private static let pseudoRandomSprings = [
     RetargetedSpring(
       stiffness: 873, damping: 24.5, stopThreshold: 0.2, boundaryMode: .none, start: 0.47,

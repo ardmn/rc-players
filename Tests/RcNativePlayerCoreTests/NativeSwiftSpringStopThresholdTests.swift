@@ -2,8 +2,8 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// Springs that stop far from their target, or at speed, against AndroidX (81a15b38f0c7): numbers
-/// printed by the real `FloatExpression` and `SpringStopEngine` on the JVM.
+/// Springs that stop far from their target, or at speed. Expected values: printed by AndroidX
+/// 81a15b38f0c7, `FloatExpression` and `SpringStopEngine`.
 extension NativeSwiftAnimationResolutionTests {
   private static let springsWithATargetNearerThanTheThreshold = [
     RetargetedSpring(

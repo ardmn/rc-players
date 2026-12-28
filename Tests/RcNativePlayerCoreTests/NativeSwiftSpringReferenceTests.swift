@@ -3,27 +3,25 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// The spring against AndroidX (81a15b38f0c7): the cases of `SpringStopEngineTest`, and numbers
-/// printed by the real `SpringStopEngine` and `FloatExpression` on the JVM.
+/// Where a spring is in each frame. Expected values: AndroidX 81a15b38f0c7, `SpringStopEngineTest`
+/// and numbers printed by `SpringStopEngine` and `FloatExpression`.
 extension NativeSwiftAnimationResolutionTests {
-  /// The reference is printed with six decimals. It also rounds each of up to 1000 sub-steps to
-  /// `Float`, which takes it as far as 0.000 007 from itself at another frame interval.
+  /// The expected values have six decimals.
   static let printedTolerance: Float = 0.000_01
 
-  /// AndroidX's spring description, and a runtime evaluated with it.
+  /// A spring's description, and a runtime evaluated with it.
   struct SpringDescription {
     var stiffness: Float = 1400
     var damping: Float = 74.833_145
     var stopThreshold: Float = 0.001
     var boundaryMode = NativeSwiftSpringBoundaryMode.none
 
-    /// Damping for `ratio` of critical at mass 1, as the reference's tests derive it.
+    /// Damping for `ratio` of critical at mass 1.
     static func damping(stiffness: Float, ratio: Float) -> Float {
       ratio * 2 * stiffness.squareRoot()
     }
 
-    /// A runtime at rest at `start` at 0 s and, given `target`, retargeted there at 0 s, as the
-    /// reference's engine tests call `setInitialValue` and `setTargetValue`.
+    /// A runtime at rest at `start` at 0 s and, given `target`, retargeted there at 0 s.
     func runtime(startingAt start: Float, target: Float? = nil) throws
       -> NativeSwiftFloatAnimationRuntime
     {
@@ -38,7 +36,7 @@ extension NativeSwiftAnimationResolutionTests {
     }
   }
 
-  /// One evaluation: the target a frame at `seconds` reads, and AndroidX's value there.
+  /// One evaluation: the target a frame at `seconds` reads, and the value there.
   struct SpringFrame {
     let seconds: Float
     let target: Float
@@ -57,7 +55,7 @@ extension NativeSwiftAnimationResolutionTests {
       let position = runtime.evaluate(target: frame.target, at: frame.seconds)
       #expect(
         abs(position - frame.expected) <= tolerance,
-        "at \(frame.seconds) s: \(position), AndroidX \(frame.expected)",
+        "at \(frame.seconds) s: \(position), expected \(frame.expected)",
         sourceLocation: sourceLocation)
     }
   }
@@ -67,9 +65,9 @@ extension NativeSwiftAnimationResolutionTests {
   struct SampledSpring: Sendable {
     let stiffness: Float
     let damping: Float
-    /// AndroidX's value 0.4 s after 0 -> 1.
+    /// The value 0.4 s after 0 -> 1.
     let at400ms: Float
-    /// AndroidX's value on the first frame, by the frame's seconds.
+    /// The value on the first frame, by the frame's seconds.
     let firstFrames: [Float: Float]
   }
 
@@ -158,12 +156,11 @@ extension NativeSwiftAnimationResolutionTests {
   }
 
   private static let exactSprings = [
-    // The springs of the reference's test.
     ExactSpring(stiffness: 1400, dampingRatio: 1), ExactSpring(stiffness: 50, dampingRatio: 1),
     ExactSpring(stiffness: 30, dampingRatio: 0.91), ExactSpring(stiffness: 3, dampingRatio: 0.87),
     ExactSpring(stiffness: 3, dampingRatio: 0.29), ExactSpring(stiffness: 1, dampingRatio: 0.5),
     ExactSpring(stiffness: 400, dampingRatio: 1.5),
-    // AndroidX diverges here: it does not shorten its sub-steps for a large damping.
+    // So damped that a sub-step is longer than the spring's fast part lasts.
     ExactSpring(stiffness: 1, dampingRatio: 100), ExactSpring(stiffness: 400, dampingRatio: 40),
   ]
 
@@ -189,10 +186,10 @@ extension NativeSwiftAnimationResolutionTests {
     }
   }
 
-  /// The reference's own tolerance to the exact solution.
+  /// How far the sub-steps may leave the exact solution.
   static let exactSolutionTolerance = 0.002
 
-  /// The reference's tests of the path stop a spring only this near its target.
+  /// So near its target that the path is seen to its end.
   private static let fineStopThreshold: Float = 1e-5
 
   /// Where a spring of mass 1 that goes from 0 to 1 is, by the solution of its equation.
@@ -254,7 +251,7 @@ extension NativeSwiftAnimationResolutionTests {
   struct BoundedSpring: Sendable {
     let mode: NativeSwiftSpringBoundaryMode
     let start: Float
-    /// AndroidX's first eight 20 ms frames towards the other end of 0...1.
+    /// The first eight 20 ms frames towards the other end of 0...1.
     let expected: [Float]
   }
 
@@ -331,7 +328,7 @@ extension NativeSwiftAnimationResolutionTests {
     let damping: Float
     let start: Float
     let target: Float
-    /// AndroidX's value at the end of each frame, by the frame's seconds.
+    /// The value at the end of each frame, by the frame's seconds.
     let expected: KeyValuePairs<Float, Float>
 
     /// The same motion upside down, which the other boundary turns.
@@ -342,7 +339,7 @@ extension NativeSwiftAnimationResolutionTests {
     }
   }
 
-  /// Against the upper boundary; `SpringStopEngine` gives the mirror image against the lower one.
+  /// Against the upper boundary.
   private static let longFrameSprings = [
     // Turns round once within the second frame.
     LongFrameSpring(
@@ -352,7 +349,7 @@ extension NativeSwiftAnimationResolutionTests {
     LongFrameSpring(
       stiffness: 100, damping: 6, start: 0, target: 0.75,
       expected: [0.1: 0.286003, 0.76: 0.753555, 0.9: 0.790076]),
-    // Many turns, in as many sub-steps as the reference takes at most.
+    // Many turns, in the greatest number of sub-steps.
     LongFrameSpring(
       stiffness: 1400, damping: 1.496663, start: 0, target: 0.75,
       expected: [1: 0.979868, 1.016: 0.866375]),
@@ -404,7 +401,7 @@ extension NativeSwiftAnimationResolutionTests {
       ])
   }
 
-  /// The boundary at 1 holds it: after AndroidX's own pauses of 1 to 10 s it is at 0.97 or nearer.
+  /// The boundary at 1 keeps it from its target, and it comes to rest there.
   @Test(arguments: [Float(1), 5, 10, 60])
   func aSpringWithItsTargetBeyondTheBoundaryStaysAtItAfterAPause(pauseSeconds: Float) throws {
     let (target, atTheBoundary): (Float, ClosedRange<Float>) = (1.5, 0.97...1)
@@ -417,7 +414,7 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(atTheBoundary.contains(position), "\(position)")
   }
 
-  /// AndroidX asks for frames as long as the boundary keeps the spring from its target.
+  /// The boundary throws the spring back from its target, so it goes on.
   @Test func aFirstTargetBeyondTheBoundaryIsNotARest() throws {
     let target: Float = 1.2
     let runtime = try SpringDescription(stiffness: 100, damping: 6, boundaryMode: .upper)
@@ -434,8 +431,7 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(runtime.isAnimating(at: 0.2))
   }
 
-  /// AndroidX fails this: it makes at most 1000 sub-steps, too long ones after a pause, and gives
-  /// NaN.
+  /// The pause is too long for 1000 stable sub-steps.
   @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower, .upper, .lowerAndUpper])
   func aMovingSpringIsOnItsTargetAfterALongPause(mode: NativeSwiftSpringBoundaryMode) throws {
     let (movingSeconds, pauseSeconds, target): (Float, Float, Float) = (0.016, 60, 0.75)
@@ -557,8 +553,7 @@ extension NativeSwiftAnimationResolutionTests {
 
   // MARK: Rest, time and copies
 
-  /// A value at rest stays there, however long. AndroidX itself fails this: it keeps the velocity
-  /// left under the stop threshold and integrates it over the rest, which gives NaN after 30 s.
+  /// The velocity left under the stop threshold must not add up over the rest.
   @Test(arguments: [Float(5), 30, 60])
   func aSpringThatHasMovedRestsHoweverLong(restSeconds: Float) throws {
     // The clock's `Float` spacing at a minute, over a 16 ms frame.

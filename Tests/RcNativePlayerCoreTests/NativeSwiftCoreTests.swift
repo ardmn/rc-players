@@ -1489,8 +1489,7 @@ import Testing
       #expect(abs(endpoint - 10) < 0.01, "easing \(easing.type) did not reach its target")
     }
 
-    // AndroidX `FloatExpression` starts a spring settled at its first target
-    // (`updateVariables`: `setInitialValue(v)`, `setTargetValue(v)`).
+    // A spring starts at rest on its first target.
     let springSession = try NativeSwiftDocumentSession.open(data: springFloatDocument())
     let springTarget: Float = 1
     let (firstFrame, nextFrame, afterTenSeconds) = (0.0, 0.016, 10.0)

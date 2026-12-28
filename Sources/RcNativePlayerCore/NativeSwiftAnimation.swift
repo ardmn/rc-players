@@ -33,6 +33,12 @@ enum NativeSwiftSpringBoundaryMode: Int {
 
   var includesLower: Bool { self == .lower || self == .lowerAndUpper }
   var includesUpper: Bool { self == .upper || self == .lowerAndUpper }
+
+  /// `position`, or the boundary before it.
+  func nearestAllowed(to position: Float) -> Float {
+    if includesLower, position < 0 { return 0 }
+    return includesUpper && position > 1 ? 1 : position
+  }
 }
 
 enum NativeSwiftFloatAnimationMetadata {
@@ -155,6 +161,8 @@ final class NativeSwiftFloatAnimationRuntime {
   private var springPosition: Float = 0
   private var springVelocity: Float = 0
   private var springLastTime: Float = 0
+  /// Whether the last frame moved the spring.
+  private var springHasMoved = false
 
   /// - Parameter offset: the declaring `ANIMATED_FLOAT`'s byte offset, reported by any error.
   init(animationWords words: [UInt32], offset: Int) throws {
@@ -285,6 +293,7 @@ final class NativeSwiftFloatAnimationRuntime {
     springPosition = other.springPosition
     springVelocity = other.springVelocity
     springLastTime = other.springLastTime
+    springHasMoved = other.springHasMoved
   }
 
   func detachedCopy() -> NativeSwiftFloatAnimationRuntime {
@@ -293,19 +302,22 @@ final class NativeSwiftFloatAnimationRuntime {
 
   func evaluate(target: Float, at time: Float) -> Float {
     if let springStiffness {
+      let isSameFrame = target == lastTarget && time == springLastTime
+      let lastPosition = lastTarget.isNaN ? .nan : springPosition
       if target != lastTarget {
         // The first target, or one after a step towards a NaN or infinite target left the spring
-        // non-finite (AndroidX CL 4474215, b/591464230): the spring is at rest there.
+        // non-finite: the spring is at rest there.
         if lastTarget.isNaN || !springIsFinite {
           settleSpring(at: target)
-        } else if stops(springState, stiffness: springStiffness) {
-          // Its clock stands since the last frame it asked for (FloatExpression.java:150-158).
+        } else if springIsStopped(stiffness: springStiffness) {
+          // Its clock stands since the last frame it asked for.
           advanceSpring(to: time, stiffness: springStiffness)
         }
         springTarget = Double(target)
         lastTarget = target
       }
       advanceSpring(to: time, stiffness: springStiffness)
+      if !isSameFrame { springHasMoved = springPosition != lastPosition }
       return springPosition
     }
 
@@ -335,13 +347,15 @@ final class NativeSwiftFloatAnimationRuntime {
 
   func isAnimating(at time: Float) -> Bool {
     if let springStiffness {
+      // A stopped spring stands on its target. From a target beyond a boundary the next frame may
+      // throw it back, so there it goes on while its value changes.
+      let isMoving =
+        !springIsStopped(stiffness: springStiffness)
+        || (springHasMoved
+          && springBoundaryMode.nearestAllowed(to: springPosition) != springPosition)
       // Towards a NaN target no frame is needed (AndroidX `FloatExpression.apply`), nor once the
       // state is NaN or infinite: no frame can change that.
-      // A boundary before the target throws a spring that stands there back in the next frame.
-      let isStopped =
-        stops(springState, stiffness: springStiffness)
-        && stops(reflected(springState), stiffness: springStiffness)
-      return !isStopped && springIsFinite && !springTarget.isNaN
+      return isMoving && springIsFinite && !springTarget.isNaN
     }
     return !initialValue.isNaN && !targetValue.isNaN && initialValue != targetValue
       && time - lastChange < duration
@@ -385,30 +399,22 @@ final class NativeSwiftFloatAnimationRuntime {
   /// Whether the spring's position and velocity are finite (CL 4474215's `isFinite`).
   private var springIsFinite: Bool { springPosition.isFinite && springVelocity.isFinite }
 
-  /// Whether a spring in `state` has too little energy to go farther than its threshold.
-  private func stops(_ state: SpringState, stiffness: Double) -> Bool {
-    state.energy(stiffness: stiffness) <= stiffness * springStopThreshold * springStopThreshold
+  private func springIsStopped(stiffness: Double) -> Bool {
+    springSwings(within: springStopThreshold, stiffness: stiffness)
   }
 
   /// Whether the spring has no energy to go farther than `distance` from its target.
   private func springSwings(within distance: Double, stiffness: Double) -> Bool {
-    springState.energy(stiffness: stiffness) <= stiffness * distance * distance
-  }
-
-  private var springState: SpringState {
-    SpringState(
-      displacement: Double(springPosition) - springTarget, velocity: Double(springVelocity))
+    let displacement = Double(springPosition) - springTarget
+    let velocity = Double(springVelocity)
+    return velocity * velocity + stiffness * displacement * displacement
+      <= stiffness * distance * distance
   }
 
   /// Whether nothing moves the spring until its target changes.
   private var springIsAtRest: Bool {
-    springVelocity == 0 && Double(springPosition) == springTarget && allows(springTarget)
-  }
-
-  /// Whether `position` is not beyond a boundary of the spring.
-  private func allows(_ position: Double) -> Bool {
-    !(springBoundaryMode.includesLower && position < 0)
-      && !(springBoundaryMode.includesUpper && position > 1)
+    springVelocity == 0 && Double(springPosition) == springTarget
+      && springBoundaryMode.nearestAllowed(to: springPosition) == springPosition
   }
 
   /// Puts the spring at rest on `value`.
@@ -418,196 +424,88 @@ final class NativeSwiftFloatAnimationRuntime {
     springVelocity = 0
   }
 
-  /// `SpringStopEngine.get`: a spring that has come to a stop stands on its target.
+  /// Takes the spring to `time`; one that has come to a stop there stands on its target.
   private func advanceSpring(to time: Float, stiffness: Double) {
     let delta = Double(time - springLastTime)
     springLastTime = time
     guard !springIsAtRest else { return }
 
-    if delta > 0 {
-      let end = springState(after: delta, stiffness: stiffness)
-      springPosition = Float(end.displacement + springTarget)
-      springVelocity = Float(end.velocity)
-    }
-    guard stops(springState, stiffness: stiffness) else { return }
+    if delta > 0 { integrateSpring(over: delta, stiffness: stiffness) }
+    guard springIsStopped(stiffness: stiffness) else { return }
     springPosition = Float(springTarget)
-    // A new target takes along what is left of its velocity.
-    if springSwings(within: leastSwing, stiffness: stiffness) { springVelocity = 0 }
+    // A new target takes along what is left of the velocity, unless too little to move a `Float`.
+    if springSwings(within: Double(springPosition.ulp), stiffness: stiffness) { springVelocity = 0 }
   }
 
-  /// `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7), its sub-steps taken
-  /// together where no boundary turns the spring.
-  private func springState(after delta: Double, stiffness: Double) -> SpringState {
-    let turn = sqrt(stiffness) * delta
-    let count = Int(min(1 + Self.subStepsInARadian * turn, Self.maximumSubSteps))
-    let subStep = self.subStep(of: delta / Double(count), stiffness: stiffness)
-    let start = springState
-    let end = subStep.repeated(count, from: start)
-    guard springBoundaryMode != .none else { return end }
-
-    let calmEnergy = self.calmEnergy(stiffness: stiffness)
-    // Within half a turn a spring that still moves the same way has only been between its ends.
-    let hasTurned = turn >= .pi || start.velocity * end.velocity < 0
-    guard start.energy(stiffness: stiffness) > calmEnergy,
-      hasTurned || !allows(start.displacement + springTarget)
-        || !allows(end.displacement + springTarget)
-    else { return end }
-
-    var state = start
-    var remaining = count
-    let halfTurn = Int(min(.pi * Double(count) / turn, Self.maximumSubSteps))
-    while remaining > 0, state.energy(stiffness: stiffness) > calmEnergy {
-      remaining -= glide(&state, by: subStep, atMost: min(remaining, halfTurn))
-      guard remaining > 0 else { break }
-
-      state = reflected(subStep(state))
-      remaining -= 1
-    }
-    return subStep.repeated(remaining, from: state)
-  }
-
-  /// Takes `state` on by as many sub-steps as it surely makes without being turned, at most `limit`,
-  /// and returns their number. In less than half a turn a spring that moves the same way at both
-  /// ends, inside its boundaries, has only been between them.
-  private func glide(
-    _ state: inout SpringState, by map: SpringMap, of count: Int = 1, atMost limit: Int
-  ) -> Int {
-    guard count <= limit else { return 0 }
-
-    let taken = glide(&state, by: map.doubled, of: count * 2, atMost: limit)
-    guard taken + count <= limit else { return taken }
-
-    let next = map(state)
-    guard state.velocity * next.velocity >= 0, allows(state.displacement + springTarget),
-      allows(next.displacement + springTarget)
-    else { return taken }
-
-    state = next
-    return taken + count
-  }
-
-  /// A swing around the target too small to change its `Float`.
-  private var leastSwing: Double { Double(Float(springTarget).ulp) }
-
-  /// A spring with less energy does not reach a boundary, or passes it unseen.
-  private func calmEnergy(stiffness: Double) -> Double {
-    guard allows(springTarget) else { return -1 }
-    let room = min(
-      springBoundaryMode.includesLower ? springTarget : .infinity,
-      springBoundaryMode.includesUpper ? 1 - springTarget : .infinity)
-    let distance = max(room, leastSwing)
-    return stiffness * distance * distance
-  }
-
-  /// `state` turned back at the boundary it has passed: at both, in the reference's order, when the
-  /// first throws it beyond the other.
-  private func reflected(_ state: SpringState) -> SpringState {
-    var (position, velocity) = (state.displacement + springTarget, state.velocity)
-    guard !allows(position) else { return state }
-
-    if springBoundaryMode.includesLower, position < 0 {
-      (position, velocity) = (-position, -velocity)
-    }
-    if springBoundaryMode.includesUpper, position > 1 {
-      (position, velocity) = (2 - position, -velocity)
-    }
-    return SpringState(displacement: position - springTarget, velocity: velocity)
-  }
-
-  /// The reference's sub-step, or where the reference's grows without end, with a large damping and
-  /// after a long pause, one made of shorter ones. Each is linear, so two states tell what it makes
-  /// of any.
-  private func subStep(of interval: Double, stiffness: Double) -> SpringMap {
-    let referenceStep = springMap(of: interval, stiffness: stiffness)
-    guard !referenceStep.isStable, interval.isFinite else { return referenceStep }
-
-    // A boundary that keeps the spring from its target holds it, however long the pause.
-    let frequency = sqrt(stiffness)
-    let length =
-      allows(springTarget) ? interval : min(interval, 1 / (Self.subStepsInARadian * frequency))
-    let radians = length * max(frequency, springDamping)
-    let doublings = Int(log2(radians * Self.fineStepsInARadian).rounded(.up))
-    var step = springMap(of: scalbn(length, -doublings), stiffness: stiffness)
-    for _ in 0..<doublings { step = step.doubled }
-    return step
-  }
-
-  private func springMap(of interval: Double, stiffness: Double) -> SpringMap {
-    SpringMap(
-      ofDisplacement: springStep(.init(displacement: 1, velocity: 0), interval, stiffness),
-      ofVelocity: springStep(.init(displacement: 0, velocity: 1), interval, stiffness))
-  }
-
-  /// One sub-step of the reference: the acceleration at the middle of `interval`.
-  private func springStep(
-    _ state: SpringState, _ interval: Double, _ stiffness: Double
-  ) -> SpringState {
-    let acceleration = -stiffness * state.displacement - springDamping * state.velocity
-    let averageVelocity = state.velocity + acceleration * interval / 2
-    let averageDisplacement = state.displacement + interval * averageVelocity / 2
-    let velocityChange =
-      (-stiffness * averageDisplacement - springDamping * averageVelocity) * interval
-    return SpringState(
-      displacement: state.displacement + (state.velocity + velocityChange / 2) * interval,
-      velocity: state.velocity + velocityChange)
-  }
-
-  /// The reference's (SpringStopEngine.java:232).
-  private static let maximumSubSteps = 1_000.0
-  /// The reference's `9 * 4` (SpringStopEngine.java:231).
-  private static let subStepsInARadian = 36.0
-  /// Keeps an undamped spring in phase over a pause of a minute.
-  private static let fineStepsInARadian = 1_000.0
-
-  /// Where a spring is, from its target, and how fast it moves.
-  private struct SpringState {
-    let displacement: Double
-    let velocity: Double
-
-    func energy(stiffness: Double) -> Double {
-      velocity * velocity + stiffness * displacement * displacement
-    }
-  }
-
-  /// A linear change of a spring's state, told by what it makes of a displacement of 1 and of a
-  /// velocity of 1.
-  private struct SpringMap {
-    let ofDisplacement: SpringState
-    let ofVelocity: SpringState
-
-    func callAsFunction(_ state: SpringState) -> SpringState {
-      SpringState(
-        displacement: ofDisplacement.displacement * state.displacement
-          + ofVelocity.displacement * state.velocity,
-        velocity: ofDisplacement.velocity * state.displacement
-          + ofVelocity.velocity * state.velocity)
+  /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
+  /// Each sub-step is rounded to `Float`: the frame in which a spring bounces depends on it.
+  private func integrateSpring(over delta: Double, stiffness: Double) {
+    let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), 1_000))
+    let step = SpringStep(
+      interval: delta / Double(count), stiffness: stiffness, damping: springDamping)
+    guard step.isStable(repeated: count) else {
+      return creepSpring(over: delta, stiffness: stiffness)
     }
 
-    /// Whether repeating it does not blow a state up: both eigenvalues lie in the unit circle.
-    var isStable: Bool {
-      let tolerance = 1e-12
-      let trace = ofDisplacement.displacement + ofVelocity.velocity
-      let determinant =
-        ofDisplacement.displacement * ofVelocity.velocity
-        - ofDisplacement.velocity * ofVelocity.displacement
-      return determinant <= 1 + tolerance && abs(trace) <= 1 + determinant + tolerance
-    }
-
-    var doubled: SpringMap {
-      SpringMap(ofDisplacement: self(ofDisplacement), ofVelocity: self(ofVelocity))
-    }
-
-    /// What `count` of these, one after the other, make of `state`: some products for each doubling.
-    func repeated(_ count: Int, from state: SpringState) -> SpringState {
-      var result = state
-      var map = self
-      var remaining = count
-      while true {
-        if remaining & 1 == 1 { result = map(result) }
-        remaining >>= 1
-        if remaining == 0 { return result }
-        map = map.doubled
+    var (position, velocity) = (springPosition, springVelocity)
+    for _ in 0..<count {
+      let last = (position, velocity)
+      let change = step.change(
+        displacement: Double(position) - springTarget, velocity: Double(velocity))
+      position += Float(change.position)
+      velocity += Float(change.velocity)
+      if springBoundaryMode.includesLower, position < 0 {
+        (position, velocity) = (-position, -velocity)
       }
+      if springBoundaryMode.includesUpper, position > 1 {
+        (position, velocity) = (2 - position, -velocity)
+      }
+      // Every further sub-step would leave it there too.
+      if (position, velocity) == last { break }
+    }
+    (springPosition, springVelocity) = (position, velocity)
+  }
+
+  /// For a huge damping, or a pause in which the spring has long come to rest. What is left of the
+  /// motion then is its slow part, `exp(-k / c * t)`.
+  private func creepSpring(over delta: Double, stiffness: Double) {
+    let displacement = Double(springPosition) - springTarget
+    let position = Float(springTarget + displacement * exp(-stiffness / springDamping * delta))
+    springPosition = springBoundaryMode.nearestAllowed(to: position)
+    springVelocity = 0
+  }
+
+  /// One sub-step, with the acceleration at the middle of its interval. It is linear, so
+  /// four numbers tell the change of any state.
+  private struct SpringStep {
+    private let positionPerDisplacement: Double
+    private let positionPerVelocity: Double
+    private let velocityPerDisplacement: Double
+    private let velocityPerVelocity: Double
+
+    init(interval: Double, stiffness: Double, damping: Double) {
+      let half = interval / 2
+      let slowing = 1 - damping * half
+      velocityPerDisplacement = -interval * stiffness * (slowing - stiffness * half * half)
+      velocityPerVelocity = -interval * slowing * (stiffness * half + damping)
+      positionPerDisplacement = velocityPerDisplacement * half
+      positionPerVelocity = interval + velocityPerVelocity * half
+    }
+
+    func change(displacement: Double, velocity: Double) -> (position: Double, velocity: Double) {
+      (
+        (positionPerVelocity * velocity).addingProduct(positionPerDisplacement, displacement),
+        (velocityPerVelocity * velocity).addingProduct(velocityPerDisplacement, displacement)
+      )
+    }
+
+    /// Whether `count` of them add no energy: the eigenvalues lie in the unit circle.
+    func isStable(repeated count: Int) -> Bool {
+      let trace = 2 + positionPerDisplacement + velocityPerVelocity
+      let determinant = 1 + velocityPerVelocity - positionPerDisplacement
+      // An undamped spring gains a little in every frame.
+      let greatestGain = 0.01
+      return Double(count) * (determinant - 1) <= greatestGain && abs(trace) <= 1 + determinant
     }
   }
 }
