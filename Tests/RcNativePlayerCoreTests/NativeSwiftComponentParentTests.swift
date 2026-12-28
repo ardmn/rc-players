@@ -25,18 +25,54 @@ import Testing
     let document = try NativeSwiftDocumentDecoder.decode(
       NativeTestFixtures.data(name), toleratingRootlessData: true)
 
+    expectEveryComponentHeldByItsParent(in: document)
+  }
+
+  /// A component after the end of the root layout moves that root under one the decoder makes.
+  @Test func aRootMovedUnderAnotherIsHeldByIt() throws {
+    let rootID = 1
+    let laterBoxID = 3
+    let data = ResolutionTestDocument.data { document in
+      document.root(componentID: rootID) { $0.box(componentID: 2) }
+      document.box(componentID: laterBoxID)
+    }
+
+    let document = try NativeSwiftDocumentDecoder.decode(data, toleratingRootlessData: true)
+
+    #expect(document.root.children.map(\.componentID) == [rootID, laterBoxID])
+    expectEveryComponentHeldByItsParent(in: document)
+  }
+
+  @Test func theComponentsGoWithTheirDocument() throws {
+    var document: ParsedDocument? = try NativeSwiftDocumentDecoder.decode(
+      NativeTestFixtures.data("demo-tile.rc"))
+    weak let root = document?.root
+    weak let child = document?.root.children.first
+    #expect(child != nil)
+
+    document = nil
+
+    #expect(root == nil)
+    #expect(child == nil)
+  }
+
+  private func expectEveryComponentHeldByItsParent(
+    in document: ParsedDocument, sourceLocation: SourceLocation = #_sourceLocation
+  ) {
     var held: Set<ObjectIdentifier> = [ObjectIdentifier(document.root)]
     var unvisited = [document.root]
     while let component = unvisited.popLast() {
       for child in component.children {
-        #expect(child.parent === component, "component \(child.componentID)")
+        #expect(
+          child.parent === component, "component \(child.componentID)",
+          sourceLocation: sourceLocation)
         held.insert(ObjectIdentifier(child))
         unvisited.append(child)
       }
     }
 
-    #expect(document.root.parent == nil)
+    #expect(document.root.parent == nil, sourceLocation: sourceLocation)
     let loose = document.nodes.values.filter { !held.contains(ObjectIdentifier($0)) }
-    #expect(loose.map(\.componentID).isEmpty)
+    #expect(loose.map(\.componentID).isEmpty, sourceLocation: sourceLocation)
   }
 }
