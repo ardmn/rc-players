@@ -404,6 +404,10 @@ private fun copyDocument(name: String, to: File) {
   corpus.resolve(name).copyTo(to.resolve(name))
 }
 
+/**
+ * A build in [dir]. On CI it shares the Gradle home of the build that runs this test, with its
+ * Maven mirrors and downloads: renovate-config's `gradle-central-mirror` action sets that up.
+ */
 private fun gradle(dir: File, vararg arguments: String): GradleRunner =
   GradleRunner.create()
     .withProjectDir(dir)

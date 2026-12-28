@@ -17,10 +17,10 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
 import androidx.compose.runtime.ProvidedValue
+import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.state.RemoteConstantCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
-import ee.schimke.composeai.rccreation.document.RemoteBitmapId
 
 // LOCAL PATCH (rc-players): this module has no Compose UI, as AndroidX's common creation module has
 // none, so it builds for targets Compose UI is not published for (Linux). What a capture took from
@@ -32,7 +32,11 @@ import ee.schimke.composeai.rccreation.document.RemoteBitmapId
  * server that authors without a UI toolkit needs [None].
  */
 public interface RemoteCapturePlatform {
-    /** [image], a toolkit's own, as PNG bytes; null when it cannot be encoded, which drops it. */
+    /**
+     * [image], a toolkit's own, as PNG bytes; null when it cannot be encoded, which drops it. A
+     * [RemoteDocumentSession] asks once for each image and keeps the answer; if this throws, its
+     * render fails and the next one asks again.
+     */
     public fun encodePng(image: Any): RemotePngImage?
 
     /** The composition locals the toolkit's own code reads, for content captured for a display. */
@@ -52,12 +56,18 @@ public interface RemoteCapturePlatform {
     }
 }
 
-/** A PNG file's [bytes] and the size of the picture in it, in pixels. */
+/**
+ * A PNG file's [bytes] and the size of the picture in it, in pixels. The bytes are not copied, and
+ * must not change afterwards: use a new array for another picture.
+ */
 public class RemotePngImage(
     public val bytes: ByteArray,
     public val width: Int,
     public val height: Int,
 ) {
+    /** [bytes], hashed once however often the picture is written. */
+    internal val file: PngBytes by lazy(LazyThreadSafetyMode.PUBLICATION) { PngBytes(bytes) }
+
     override fun equals(other: Any?): Boolean =
         this === other ||
             other is RemotePngImage &&
@@ -65,7 +75,7 @@ public class RemotePngImage(
                 height == other.height &&
                 bytes.contentEquals(other.bytes)
 
-    override fun hashCode(): Int = (bytes.contentHashCode() * 31 + width) * 31 + height
+    override fun hashCode(): Int = (file.hashCode() * 31 + width) * 31 + height
 }
 
 /** A [RemoteImageBitmap] of a picture that is already encoded, carried inline in the document. */
@@ -75,7 +85,7 @@ public fun RemoteImageBitmap(png: RemotePngImage): RemoteImageBitmap =
         cacheKey = RemoteConstantCacheKey(png),
         declaredWidth = png.width,
         declaredHeight = png.height,
-        idProvider = { creationState -> RemoteBitmapId(creationState.addBitmap(png)) },
+        idProvider = { creationState -> creationState.document.addBitmap(png) },
     )
 
 /** [image] as it is written: as given when already encoded, or by the platform's encoder. */

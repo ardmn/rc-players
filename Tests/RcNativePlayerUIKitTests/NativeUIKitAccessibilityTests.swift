@@ -31,6 +31,7 @@
       let snapshot = try titleCard()
       func compare(_ node: NativeNode, _ snapshot: NativeSwiftNodeSnapshot) {
         #expect(node.semanticBehavior == snapshot.semanticBehavior)
+        #expect(node.semanticDescriptor == snapshot.semanticDescriptor)
         #expect(node.resolvedSemanticLabel == snapshot.resolvedSemanticLabel)
         #expect(node.effectiveSemanticLabels == snapshot.effectiveSemanticLabels)
         #expect(node.children.count == snapshot.children.count)
@@ -48,6 +49,7 @@
       let node = NativeNode(swiftSnapshot: snapshot, densityBehavior: 0)
       func compare(_ view: NativeComponentView, _ node: NativeNode) {
         #expect(view.semanticBehavior == node.semanticBehavior)
+        #expect(view.semanticDescriptor == node.semanticDescriptor)
         #expect(view.resolvedSemanticLabel == node.resolvedSemanticLabel)
         let children = componentChildren(of: view)
         #expect(children.count == node.children.count)

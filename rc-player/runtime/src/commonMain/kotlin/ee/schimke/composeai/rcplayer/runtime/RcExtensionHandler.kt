@@ -11,7 +11,10 @@ public interface RcExtensionHandler {
   /** Works out the values [operation] declares, and hands them to [values]. */
   public fun evaluate(operation: RcExtensionOperation, values: RcExtensionValues)
 
-  /** Runs [operation], which is in an action the user started; [values] are kept from then on. */
+  /**
+   * Runs [operation], which is in an action the user started; [values] are kept from then on. It
+   * runs between frames, so a text it reads is [RcPlayerState.currentText].
+   */
   public fun perform(operation: RcExtensionOperation, values: RcExtensionValues)
 }
 

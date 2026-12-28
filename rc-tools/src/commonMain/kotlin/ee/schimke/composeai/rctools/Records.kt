@@ -6,7 +6,7 @@ import kotlin.math.round
 
 // The bytes the stream tools pipe to each other are a recording's (`.rcrec`): each message with its
 // time, one after another, whole as soon as it is written. So a pipe, a TCP connection and a file
-// are the same thing, and `rcwatch … > session.rcrec` needs no tool to save it.
+// are the same thing, and `rcsocat … > session.rcrec` needs no tool to save it.
 
 /** One record of a recording: a stream message, or something of the recording's own. */
 internal class Record(val micros: Long, val track: Int, val payload: ByteArray) {
@@ -22,7 +22,10 @@ internal class Record(val micros: Long, val track: Int, val payload: ByteArray) 
 internal class RecordReader {
   private var bytes = ByteArray(0)
   private var at = 0
-  private var micros = 0L
+  /** The time of the last record, which ends the recording. */
+  var micros = 0L
+    private set
+
   private var opened = false
 
   /** Whether the recording said it was finished: what follows is its index. */

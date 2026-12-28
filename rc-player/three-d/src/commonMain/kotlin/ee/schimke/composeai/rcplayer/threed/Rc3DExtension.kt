@@ -13,11 +13,10 @@ import ee.schimke.composeai.rcplayer.threed.engine.Rc3DMeshData
 /**
  * The draft 3D operations as a player extension.
  *
- * Install it for the players below a point in the tree:
+ * Pass it to the player:
  * ```
- * CompositionLocalProvider(LocalRcPlayerExtensions provides RcPlayerExtensions(Rc3DExtension())) {
- *   RcComposePlayer(bytes)
- * }
+ * val extensions = remember { RcPlayerExtensions(Rc3DExtension()) }
+ * RcComposePlayer(bytes, extensions)
  * ```
  *
  * Without it a document that uses these opcodes fails to decode, as it does on AndroidX's players.

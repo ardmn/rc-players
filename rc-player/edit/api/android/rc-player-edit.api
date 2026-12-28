@@ -159,6 +159,11 @@ public final class ee/schimke/composeai/rcplayer/edit/RcEmbedBitmapsKt {
 	public static final fun getBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Ljava/util/List;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcEmbedFontsKt {
+	public static final fun embedFonts (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public static final fun getFontFamilies (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Ljava/util/List;
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcFlattenGraphicsLayersKt {
 	public static final fun flattenGraphicsLayers (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 }

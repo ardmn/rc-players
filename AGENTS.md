@@ -53,6 +53,16 @@ prefix to use — it is always `agent/`. If a session hands you a `claude/…` b
 **PR title only** — release-please reads that. The [`PR Title`](.github/workflows/pr-title.yml)
 workflow checks it.
 
+**Never mark a change as breaking without asking first.** A `!` before the colon (`feat!:`,
+`fix(creation)!:`) or a `BREAKING CHANGE:` footer makes release-please start a new major version. Use
+one only after the maintainer (`yschimke`) has said yes to it for that change. A changed ABI dump is
+not a yes.
+
+- First look for a compatible way: keep the old signature as an overload, or deprecate it.
+- If the break can't be avoided, ask before opening the PR. Say what breaks, for whom, and why.
+- Until there is a yes, use the plain type (`feat:`, `fix:`) and describe the break in the PR body
+  in ordinary words, without the `BREAKING CHANGE` marker.
+
 ### Run the formatter before committing
 
 CI's `format` job runs `./gradlew ktfmtCheckAll` and it is a hard gate — `ktfmtCheck` aborts on the

@@ -1,10 +1,6 @@
 package ee.schimke.composeai.rcplayer.compose
 
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,10 +41,9 @@ public fun RcComposePlayer(
   systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
   customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
 ) {
-  val prepared = rememberRcPreparedDocument(bytes) ?: return Spacer(modifier)
   RcComposePlayer(
-    prepared = prepared,
-    executionLimits = executionLimits,
+    bytes = bytes,
+    extensions = RcPlayerExtensions.None,
     modifier = modifier,
     theme = theme,
     namedValues = namedValues,
@@ -56,6 +51,7 @@ public fun RcComposePlayer(
     typefaces = typefaces,
     systemColors = systemColors,
     customComponents = customComponents,
+    executionLimits = executionLimits,
   )
 }
 
@@ -75,17 +71,16 @@ public fun RcComposePlayer(
   systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
   customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
 ) {
-  val drawOperationLimit = remember { mutableIntStateOf(executionLimits.maximumDrawOperations) }
-  SideEffect { drawOperationLimit.intValue = executionLimits.maximumDrawOperations }
-  RcComposePlayerResolved(
+  RcComposePlayer(
     prepared = prepared,
+    extensions = RcPlayerExtensions.None,
     modifier = modifier,
-    theme = theme.resolve(),
+    theme = theme,
     namedValues = namedValues,
     onEvent = onEvent,
     typefaces = typefaces,
     systemColors = systemColors,
     customComponents = customComponents,
-    drawOperationLimit = drawOperationLimit,
+    executionLimits = executionLimits,
   )
 }

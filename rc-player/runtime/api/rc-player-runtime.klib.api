@@ -73,6 +73,11 @@ final enum class ee.schimke.composeai.rcplayer.runtime/RcTouchActionType : kotli
     final fun values(): kotlin/Array<ee.schimke.composeai.rcplayer.runtime/RcTouchActionType> // ee.schimke.composeai.rcplayer.runtime/RcTouchActionType.values|values#static(){}[0]
 }
 
+abstract fun interface ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter { // ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter|null[0]
+    abstract fun rewrite(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin/Function1<kotlin/Int, kotlin/Int>?): ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument? // ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter.rewrite|rewrite(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.Function1<kotlin.Int,kotlin.Int>?){}[0]
+    open fun played(ee.schimke.composeai.rcplayer.protocol/RcDocument) // ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter.played|played(ee.schimke.composeai.rcplayer.protocol.RcDocument){}[0]
+}
+
 abstract fun interface ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer { // ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer|null[0]
     abstract fun rasterize(ee.schimke.composeai.rcplayer.runtime/RcStyledText): ee.schimke.composeai.rcplayer.runtime/RcRasterizedText? // ee.schimke.composeai.rcplayer.runtime/RcTextRasterizer.rasterize|rasterize(ee.schimke.composeai.rcplayer.runtime.RcStyledText){}[0]
 }
@@ -1311,6 +1316,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcPlayerState { // ee.schimke.
     final fun color(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.color|color(kotlin.Int){}[0]
     final fun compareParticles(ee.schimke.composeai.rcplayer.protocol/RcParticleCompare, kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.compareParticles|compareParticles(ee.schimke.composeai.rcplayer.protocol.RcParticleCompare;kotlin.Function0<kotlin.Unit>){}[0]
     final fun componentProperty(kotlin/Int, kotlin/Int, kotlin/Int = ...): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.componentProperty|componentProperty(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun currentText(kotlin/Int): kotlin/String? // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.currentText|currentText(kotlin.Int){}[0]
     final fun docVariableMappings(kotlin/Int): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcMapRcDocVariables> // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.docVariableMappings|docVariableMappings(kotlin.Int){}[0]
     final fun drawId(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.drawId|drawId(kotlin.Int){}[0]
     final fun emitDebugMessage(ee.schimke.composeai.rcplayer.protocol/RcDebugMessage) // ee.schimke.composeai.rcplayer.runtime/RcPlayerState.emitDebugMessage|emitDebugMessage(ee.schimke.composeai.rcplayer.protocol.RcDebugMessage){}[0]
@@ -1393,6 +1399,15 @@ final class ee.schimke.composeai.rcplayer.runtime/RcRasterizedText { // ee.schim
         final fun <get-png>(): kotlin/ByteArray // ee.schimke.composeai.rcplayer.runtime/RcRasterizedText.png.<get-png>|<get-png>(){}[0]
     final val width // ee.schimke.composeai.rcplayer.runtime/RcRasterizedText.width|{}width[0]
         final fun <get-width>(): kotlin/Int // ee.schimke.composeai.rcplayer.runtime/RcRasterizedText.width.<get-width>|<get-width>(){}[0]
+}
+
+final class ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument { // ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument|null[0]
+    constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcDocument, kotlin.collections/Map<kotlin/Int, kotlin/Int>?) // ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcDocument;kotlin.collections.Map<kotlin.Int,kotlin.Int>?){}[0]
+
+    final val document // ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument.document|{}document[0]
+        final fun <get-document>(): ee.schimke.composeai.rcplayer.protocol/RcDocument // ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument.document.<get-document>|<get-document>(){}[0]
+    final val moved // ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument.moved|{}moved[0]
+        final fun <get-moved>(): kotlin.collections/Map<kotlin/Int, kotlin/Int>? // ee.schimke.composeai.rcplayer.runtime/RcRewrittenDocument.moved.<get-moved>|<get-moved>(){}[0]
 }
 
 final class ee.schimke.composeai.rcplayer.runtime/RcScrollBlock { // ee.schimke.composeai.rcplayer.runtime/RcScrollBlock|null[0]
@@ -1591,6 +1606,7 @@ final class ee.schimke.composeai.rcplayer.runtime/RcVisibilityTransform { // ee.
 }
 
 final object ee.schimke.composeai.rcplayer.runtime/RcDocumentLinker { // ee.schimke.composeai.rcplayer.runtime/RcDocumentLinker|null[0]
+    final fun dropMacroBodyTerminators(kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation>): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperation> // ee.schimke.composeai.rcplayer.runtime/RcDocumentLinker.dropMacroBodyTerminators|dropMacroBodyTerminators(kotlin.collections.List<ee.schimke.composeai.rcplayer.protocol.RcOperation>){}[0]
     final fun link(ee.schimke.composeai.rcplayer.protocol/RcDocument): ee.schimke.composeai.rcplayer.runtime/RcLinkedDocument // ee.schimke.composeai.rcplayer.runtime/RcDocumentLinker.link|link(ee.schimke.composeai.rcplayer.protocol.RcDocument){}[0]
     final fun link(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.protocol/RcWireLimits): ee.schimke.composeai.rcplayer.runtime/RcLinkedDocument // ee.schimke.composeai.rcplayer.runtime/RcDocumentLinker.link|link(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.protocol.RcWireLimits){}[0]
 }

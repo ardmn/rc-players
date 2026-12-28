@@ -373,6 +373,9 @@
     var semanticComponentID: Int { componentID }
     var isSemanticallyVisible: Bool { visibility == NativeSwiftVisibility.visible }
     var semanticChildren: [NativeNode] { children }
+    var semanticZIndex: Float {
+      layout.measureVersion >= NativeSwiftMeasureVersion.compositional ? Float(zIndex) : 0
+    }
   }
 
   /// The accessibility policy reads each component as it is displayed rather than as the document
@@ -388,6 +391,7 @@
       !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
     }
     var semanticChildren: [NativeComponentView] { componentChildren }
+    var semanticZIndex: Float { node.semanticZIndex }
   }
 
   struct NativeCustomComponent: Equatable {
@@ -410,7 +414,7 @@
     let kind: Int
     let values: [CGFloat]
     let color: UIColor
-    let alpha: CGFloat
+    var alpha: CGFloat
     let strokeWidth: CGFloat
     let isStroke: Bool
     let strokeCap: NativeSwiftStrokeCap
@@ -492,8 +496,9 @@
     init(text snapshot: NativeSwiftTextSnapshot) {
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
-      color = UIColor(remoteComposeARGB: snapshot.colorARGB)
-      alpha = 1
+      // UIKit does not fade emoji by the colour of the text, so the label draws at this alpha.
+      color = UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
+      alpha = CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt
@@ -1299,16 +1304,14 @@
       // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
       // than filtered out by the modifier the box deliberately ignored.
       guard !isHidden, alpha > 0.01 else { return [] }
+      let owner: [Any] = semanticElement.map { $0.isAccessibilityElement ? [$0] : [] } ?? []
+      if semanticElement != nil, semanticDescriptor?.hidesDescendants == true { return owner }
       let descendants = componentChildren.flatMap(\.accessibilityOrder)
       let local: [Any] =
         textLabels.filter(\.isAccessibilityElement).map { $0 as Any }
         + imageViews.filter(\.isAccessibilityElement).map { $0 as Any }
         + (customView.map { [$0 as Any] } ?? [])
-      guard let semanticElement, let descriptor = semanticBehavior?.descriptor else {
-        return local + descendants
-      }
-      let owner = semanticElement.isAccessibilityElement ? [semanticElement] : []
-      return descriptor.hidesDescendants ? owner : owner + local + descendants
+      return owner + local + descendants
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -1866,7 +1869,7 @@
     private func makeSemanticElement() -> NativeSemanticElement? {
       guard let behavior = semanticBehavior else { return nil }
       let element = NativeSemanticElement(
-        owner: self, kind: behavior.descriptor.elementKind, componentID: behavior.componentID)
+        owner: self, kind: behavior.state.elementKind, componentID: behavior.componentID)
       configure(element, behavior: behavior)
       return element
     }
@@ -1882,38 +1885,38 @@
     private func configure(
       _ element: NativeSemanticElement, behavior: NativeAccessibilityBehavior
     ) {
-      let descriptor = behavior.descriptor
+      let state = behavior.state
       let onGesture = onGesture
       let action: ((Int) -> Void)? =
         behavior.activatesTap ? { componentID in onGesture(componentID, .tap, nil) } : nil
-      element.kind = descriptor.elementKind
+      element.kind = state.elementKind
       element.componentID = behavior.componentID
       element.action = action
       // An image never gated activation on enablement; every control-backed kind did.
-      element.requiresEnabledToActivate = descriptor.elementKind != .image
-      element.isEnabled = descriptor.isEnabled
+      element.requiresEnabledToActivate = state.elementKind != .image
+      element.isEnabled = state.isEnabled
       let label = resolvedSemanticLabel
-      let traits = Self.accessibilityTraits(for: descriptor)
+      let traits = Self.accessibilityTraits(for: state)
       element.isAccessibilityElement =
-        label != nil || descriptor.stateDescription != nil || !traits.isEmpty || action != nil
+        label != nil || state.stateDescription != nil || !traits.isEmpty || action != nil
       element.accessibilityLabel = label
-      element.accessibilityValue = descriptor.stateDescription
+      element.accessibilityValue = state.stateDescription
       element.accessibilityTraits = traits
       element.accessibilityIdentifier =
-        "rc-native-\(String(describing: descriptor.elementKind))-\(node.componentID)"
+        "rc-native-\(String(describing: state.elementKind))-\(node.componentID)"
     }
 
     private static func accessibilityTraits(
-      for descriptor: NativeAccessibilityDescriptor
+      for state: NativeAccessibilityState
     ) -> UIAccessibilityTraits {
       var traits: UIAccessibilityTraits
-      switch descriptor.elementKind {
+      switch state.elementKind {
       case .button, .checkbox, .toggle, .radioButton, .tab, .dropdownList: traits = .button
       case .image: traits = .image
       case .picker, .carousel, .generic: traits = []
       }
-      if descriptor.isClickable { traits.insert(.button) }
-      if !descriptor.isEnabled { traits.insert(.notEnabled) }
+      if state.isClickable { traits.insert(.button) }
+      if !state.isEnabled { traits.insert(.notEnabled) }
       return traits
     }
   }
@@ -2184,8 +2187,7 @@
       for command: NativeDrawCommand,
       font: UIFont,
       scale: CGFloat,
-      layoutDirection: UIUserInterfaceLayoutDirection,
-      keepingColorAlpha: Bool = false
+      layoutDirection: UIUserInterfaceLayoutDirection
     ) -> NSAttributedString {
       let paragraph = NSMutableParagraphStyle()
       paragraph.alignment = alignment(
@@ -2199,12 +2201,9 @@
       paragraph.lineBreakMode =
         command.textStyle.maxLines > 1
         ? .byWordWrapping : lineBreakMode(command.textStyle.overflow)
-      // The paint alpha replaces the colour's unless the context already carries it.
-      let color =
-        keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: color,
+        .foregroundColor: command.color,
         .paragraphStyle: paragraph,
         .kern: command.textStyle.letterSpacing * font.pointSize,
       ]
@@ -2215,7 +2214,7 @@
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
       if command.isStroke {
-        attributes[.strokeColor] = color
+        attributes[.strokeColor] = command.color
         attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
           strokeWidth: command.strokeWidth, pointSize: font.pointSize)
       }

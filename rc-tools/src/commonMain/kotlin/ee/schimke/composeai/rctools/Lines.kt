@@ -42,7 +42,7 @@ private fun describe(value: JsonElement): String =
 
 private val BARE = Regex("""@\d+|:[a-z0-9_]+|#[0-9a-f]{8}""")
 
-private val ADDRESS = Regex("""[a-z]+://\S+""")
+internal val ADDRESS = Regex("""[a-z]+://\S+""")
 
 private fun describeBytes(base64: String, whole: Boolean): String {
   val bytes = Base64.decode(base64)

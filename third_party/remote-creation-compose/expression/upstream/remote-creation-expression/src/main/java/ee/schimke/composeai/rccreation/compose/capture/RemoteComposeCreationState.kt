@@ -35,6 +35,8 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteNamedCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteOperationCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteStateIdKey
+import ee.schimke.composeai.rccreation.compose.state.RemoteStateInstanceKey
+import ee.schimke.composeai.rccreation.compose.state.RemoteStatePlacement
 import ee.schimke.composeai.rccreation.compose.state.RemoteValue
 import ee.schimke.composeai.rccreation.compose.state.nanIdContentEquals
 import ee.schimke.composeai.rccreation.compose.state.nanIdContentHashCode
@@ -846,6 +848,31 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
         currentRenderingNode = null
     }
 
+    /** LOCAL PATCH (rc-players): says where mutable states are declared; null for as they come. */
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+    public var statePlacement: RemoteStatePlacement? = null
+
+    /**
+     * LOCAL PATCH (rc-players): [initial], declaring what it reads as if no state were declared.
+     */
+    internal fun initialValue(initial: () -> FloatArray): FloatArray {
+        val placement = statePlacement ?: return initial()
+        lateinit var value: FloatArray
+        placement.outside { value = initial() }
+        return value
+    }
+
+    @PublishedApi
+    internal inline fun declareState(
+        variable: RemoteStateCacheKey,
+        crossinline declare: () -> Int,
+    ): Int {
+        val placement = statePlacement ?: return declare()
+        val state = variable as? RemoteStateInstanceKey
+        if (state == null || state.madeAt == 0L) return declare()
+        return placement.declare(state, state.madeAt) { declare() }
+    }
+
     /**
      * Returns the variable ID cached for [key], or allocates and caches one using [compute].
      *
@@ -874,7 +901,7 @@ public open class RemoteComposeCreationState : RemoteDocumentScope {
                         setDataIdScope(outer)
                     }
                 } else {
-                    compute()
+                    declareState(variable) { compute() }
                 }
             if (variable !in floatArrayCache && variable !in longArrayCache) {
                 recordNamedVariable(variable)

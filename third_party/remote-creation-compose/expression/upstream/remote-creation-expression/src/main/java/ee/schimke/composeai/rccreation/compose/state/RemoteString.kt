@@ -1232,7 +1232,7 @@ public fun RemoteString(value: String): RemoteString =
 public fun MutableRemoteString(initialValue: String): MutableRemoteString =
     MutableRemoteStringImpl(
         constantValueOrNull = null,
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         lazyRemoteString =
             object : LazyRemoteString {
                 override fun reserveTextId(creationState: RemoteComposeCreationState) =

@@ -22,6 +22,7 @@ val RcPlayerStateCarryTest by testSuite {
     val after = stateOf(*first, RcIntegerConstant(90, 3)).apply { carryFrom(before) { it } }
     assertEquals(4, after.integer(50))
     assertEquals(9f, after.float(60))
+    assertEquals(9, after.integer(60), "the view of the float an integer expression reads")
     assertEquals("on", after.text(70))
     assertEquals(3, after.integer(90))
   }

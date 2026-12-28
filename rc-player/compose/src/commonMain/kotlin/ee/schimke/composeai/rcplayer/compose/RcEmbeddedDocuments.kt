@@ -555,6 +555,7 @@ internal fun RenderEmbeddedDoc(
       typefaces = typefaces,
       systemColors = host?.systemColors ?: NoOpEmbeddedSystemColors,
       customComponents = customComponents,
+      extensions = extensions,
       onStateChanged = onChildStateChanged,
       observeNamedValues = false,
       drawOperationLimit = host?.drawOperationLimit,

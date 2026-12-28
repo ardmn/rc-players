@@ -29,6 +29,7 @@ import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.RemoteModifierData
 import ee.schimke.composeai.rccreation.compose.capture.Profile
+import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteComposeWriterAdapter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocumentInto
@@ -221,7 +222,7 @@ val CarriedCreationApiTest by testSuite {
     val vector = fadingTriangle
     assertEquals(100, vector.totalDuration)
     val writer = RemoteDocumentWriter(48, 48)
-    writer.root { vector.draw(RemoteComposeWriterAdapter(this), 0.5f) }
+    writer.root { vector.draw(RemoteComposeWriterAdapter(this, RemoteCapturePlatform.None), 0.5f) }
     val operations = androidxOperations(writer.encodeToByteArray())
     val scale = operations.only<MatrixScale>()
     assertEquals(listOf(2f, 2f), listOf(scale.field<Float>("mX1Value"), scale.field("mY1Value")))

@@ -17,6 +17,7 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteComposeNode
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteRootNode
 import ee.schimke.composeai.rccreation.compose.layout.RenderedPart
+import ee.schimke.composeai.rccreation.compose.layout.WrittenParts
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.text.platformUses24HourTime
 import kotlin.concurrent.Volatile
@@ -80,8 +81,13 @@ public class RemoteDocumentSession(
             writer = compositionWriter,
             remoteDensity = remoteDensity,
             layoutDirection = layoutDirection,
-            platformImageProvider = SessionPngImageProvider(),
+            platform = EncodeOncePlatform(platform),
         )
+
+    init {
+        composition.observeContainers(creationState)
+    }
+
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
 
@@ -202,11 +208,12 @@ public class RemoteDocumentSession(
     /** LOCAL PATCH (rc-players): the [RemoteDocumentWriter.partFormat] parts were recorded in. */
     private var partFormat: Any? = null
 
+    /** LOCAL PATCH (rc-players): what the parts of a [render] read and write. */
+    private val journal = RcRenderJournal()
+
     /** LOCAL PATCH (rc-players): how many components the last [render] copied. */
     public var reusedComponentCount: Int = 0
         private set
-
-    private val journal = RcRenderJournal()
 
     /** Applier change count, so a host can skip [render] when nothing was applied. */
     public val changeCount: Long
@@ -231,9 +238,23 @@ public class RemoteDocumentSession(
         check(compositionWriter.encodeToByteArray().size == compositionWriterSize) {
             "The document was written to during composition"
         }
+        try {
+            renderInto(writer)
+        } finally {
+            changedWhileRendering.store(null)
+            creationState.document = compositionDocument
+            (writer as? RemoteDocumentWriter)?.journal = null
+            creationState.journal = null
+            // They lead to the canvas, and so to the document and its parts.
+            journal.releaseOwners()
+        }
+        return writer
+    }
+
+    private fun renderInto(writer: RemoteWriter) {
         val state = creationState
         // KMP (rc-players): the document interface over the fork's writer.
-        state.document = RemoteComposeWriterAdapter(writer) { state.lastComponentId }
+        state.document = state.adapt(writer)
         state.clearDocumentCaches()
         state.resetComponentIds()
         // Changes applied from here on are seen by this render or held for it.
@@ -283,6 +304,7 @@ public class RemoteDocumentSession(
         if (reuse) {
             fun atBoundary() =
                 document.atPartBoundary && state.atPartBoundary && remoteCanvas.flushed
+            val writtenParts = WrittenParts(document)
             remoteCanvas.parts = RenderedPart.Renderer { node, render ->
                 val part = node.part
                 if (node.compositeKey == 0L) {
@@ -293,7 +315,7 @@ public class RemoteDocumentSession(
                         atBoundary() &&
                         journal.replay(part.recorded)
                 ) {
-                    document.writePart(part.body, part.global)
+                    writtenParts.copy(part)
                     val read = part.reads
                     for (i in read.indices step 2) {
                         val value = read[i]!!
@@ -310,7 +332,8 @@ public class RemoteDocumentSession(
                     render()
                 } else {
                     node.part = null
-                    val mark = document.partMark
+                    val start = document.partMark
+                    val partsBefore = writtenParts.count
                     val logStart = readLog.size
                     journal.open()
                     var recorded: RcRenderJournal.Recorded? = null
@@ -320,12 +343,11 @@ public class RemoteDocumentSession(
                         recorded = journal.close()
                     }
                     if (recorded != null && atBoundary()) {
-                        val (body, global) = document.bytesSince(mark)
                         node.part =
-                            RenderedPart(
+                            writtenParts.keep(
                                 recorded,
-                                body,
-                                global,
+                                start,
+                                partsBefore,
                                 readLog.subList(logStart, readLog.size).toTypedArray(),
                             )
                     }
@@ -354,13 +376,8 @@ public class RemoteDocumentSession(
             if (snapshot.hasPendingChanges()) snapshot.apply().check()
             renderInputs = RenderInputs(reads, emptySet(), readers)
         } finally {
-            changedWhileRendering.store(null)
             snapshot.dispose()
-            creationState.document = compositionDocument
-            document?.journal = null
-            state.journal = null
         }
-        return writer
     }
 
     /** Marks each node whose subtree holds a changed node, itself included. */
@@ -413,26 +430,24 @@ public class RemoteDocumentSession(
         val writes: Set<Any>,
         val readers: Map<Any, Set<RemoteComposeNode>>,
     )
+}
 
-    /**
-     * Bitmaps written inline as PNG into whichever writer the current render uses, as
-     * [captureCommonRemoteDocument] does. Bitmap ids are resolved during render, never during
-     * composition. The encoding is kept per image across renders, because a live session re-renders
-     * on every edit and a PNG encode costs far more than the rest of a render.
-     */
-    private inner class SessionPngImageProvider : PlatformImageProvider {
-        private val encoded = HashMap<Any, RemotePngImage?>()
+/**
+ * [platform], asked once for each image: a live session re-renders on every edit, and a PNG encode
+ * costs far more than the rest of a render.
+ */
+private class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
+    RemoteCapturePlatform by platform {
+    private val encoded = HashMap<Any, RemotePngImage?>()
 
-        private fun png(image: Any): RemotePngImage? =
-            encoded.getOrPut(image) { platform.pngOf(image) }
-
-        private val writer: RemoteDocumentWriter?
-            get() = creationState.document as? RemoteDocumentWriter
-
-        override fun addBitmap(image: Any): Int =
-            png(image)?.let { writer?.addBitmapPng(it.bytes, it.width, it.height) } ?: -1
-
-        override fun addNamedBitmap(name: String, image: Any): Int =
-            png(image)?.let { writer?.addNamedBitmapPng(name, it.bytes, it.width, it.height) } ?: -1
+    override fun encodePng(image: Any): RemotePngImage? {
+        if (image !in encoded) {
+            // Copied: the encoder may write its next image into the same array.
+            encoded[image] =
+                platform.encodePng(image)?.let {
+                    RemotePngImage(it.bytes.copyOf(), it.width, it.height)
+                }
+        }
+        return encoded[image]
     }
 }

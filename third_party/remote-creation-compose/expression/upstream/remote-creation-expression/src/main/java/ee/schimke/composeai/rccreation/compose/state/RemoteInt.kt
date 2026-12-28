@@ -936,7 +936,7 @@ public fun DeclaredRemoteInt(value: Int): RemoteInt =
 public fun MutableRemoteInt(initialValue: Int): MutableRemoteInt =
     MutableRemoteIntImpl(
         constantValueOrNull = null,
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         idProvider = { creationState ->
             creationState.document.addMutableInt(initialValue).toLongEncodedId()
         },

@@ -24,14 +24,15 @@ import ee.schimke.composeai.rccreation.compose.capture.Profile
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
 import ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi
-import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcLiveDocument
+import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcPlayerTheme
 import ee.schimke.composeai.rcplayer.compose.RcTypefaceLoader
 import ee.schimke.composeai.rcplayer.compose.rememberRcNamedValues
 import ee.schimke.composeai.rcplayer.editstream.RcChangeset
 import ee.schimke.composeai.rcplayer.editstream.RcWireIndex
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerEvent
@@ -94,6 +95,43 @@ public fun RcEmbeddedPlayer(
   key: Any? = null,
   content: @Composable @RemoteComposable () -> Unit,
 ) {
+  RcEmbeddedPlayer(
+    display,
+    RcPlayerExtensions.None,
+    modifier,
+    theme,
+    typefaces,
+    encodePng,
+    onEvent,
+    onDocument,
+    onRendered,
+    onFailure,
+    key,
+    content,
+  )
+}
+
+/**
+ * As above, for [content] that may write the operations of [extensions], and plays them with these.
+ */
+@ExperimentalRcCreationApi
+@ExperimentalRcPlayerApi
+@ExperimentalRcWireExtension
+@Composable
+public fun RcEmbeddedPlayer(
+  display: RemoteCreationDisplayInfo,
+  extensions: RcPlayerExtensions,
+  modifier: Modifier = Modifier,
+  theme: RcPlayerTheme = RcPlayerTheme.System,
+  typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+  encodePng: ((ImageBitmap) -> ByteArray?)? = null,
+  onEvent: (RcPlayerEvent) -> Unit = {},
+  onDocument: (RcDocument) -> Unit = {},
+  onRendered: () -> Unit = {},
+  onFailure: (Throwable) -> Unit = {},
+  key: Any? = null,
+  content: @Composable @RemoteComposable () -> Unit,
+) {
   // Key and content in one state, so the remote composition always sees a matching pair. As two
   // states it could compose one edit's content against the previous edit's key, and pin a failure
   // to the wrong key.
@@ -101,8 +139,8 @@ public fun RcEmbeddedPlayer(
   val currentOnDocument by rememberUpdatedState(onDocument)
   val currentOnRendered by rememberUpdatedState(onRendered)
   val currentOnFailure by rememberUpdatedState(onFailure)
-  val extensions = LocalRcPlayerExtensions.current.wire
-  var document by remember(display, extensions) { mutableStateOf<RcLiveDocument?>(null) }
+  val wire = extensions.wire
+  var document by remember(display, wire) { mutableStateOf<RcLiveDocument?>(null) }
   // A healthy session follows content changes through recomposition. A failed one is dead, and is
   // replaced (a new generation) once the key moves on from the one it failed at.
   var generation by remember { mutableIntStateOf(0) }
@@ -110,7 +148,7 @@ public fun RcEmbeddedPlayer(
   // session whose document is up, so a replacement session (after a failure, or for a new display)
   // takes over only once it has rendered; until then the last good document keeps its values,
   // handlers and host content.
-  val bridge = remember(display, encodePng, generation, extensions) { RcLiveBridge() }
+  val bridge = remember(display, encodePng, generation, wire) { RcLiveBridge() }
   var shownBridge by remember { mutableStateOf<RcLiveBridge?>(null) }
   var failedAt by remember { mutableStateOf<FailedAt?>(null) }
   failedAt?.let { failure ->
@@ -122,7 +160,7 @@ public fun RcEmbeddedPlayer(
     }
   }
 
-  LaunchedEffect(display, encodePng, generation, extensions) {
+  LaunchedEffect(display, encodePng, generation, wire) {
     // What the session reports is applied back here, on the host's dispatcher.
     val host = this
     // A session that replaces a failed one continues the last good document, still on screen.
@@ -143,14 +181,14 @@ public fun RcEmbeddedPlayer(
           this,
           display,
           // A vendor's operations too, once the host installs an extension that reads some.
-          if (extensions.opcodes.any(RcExtendedOpcode::isExtended))
+          if (wire.opcodes.any(RcExtendedOpcode::isExtended))
             RcEmbeddedPlayerProfile.withVendorExtensions()
           else RcEmbeddedPlayerProfile,
           ComposeUiCapturePlatform(encodePng),
         )
       // The version the player holds once every report so far has run: they run in order, and
       // those of a session this one replaced were cancelled with it.
-      var last = playing?.let { RcWireIndex.of(it, extensions) }
+      var last = playing?.let { RcWireIndex.of(it, wire) }
       var renderedOnce = false
       // The key the session last composed, on the session's own thread. A failure belongs to it,
       // not to whatever key the host holds by the time the report reaches it: if the host has
@@ -168,7 +206,7 @@ public fun RcEmbeddedPlayer(
       }
       fun renderNow() {
         try {
-          val next = RcWireIndex.of(driver.render().bytes, extensions)
+          val next = RcWireIndex.of(driver.render().bytes, wire)
           val nextDocument = next.document()
           val previous = last
           // Structural equality: a recomposition that changed nothing the document records (a
@@ -184,8 +222,7 @@ public fun RcEmbeddedPlayer(
           if (changed) {
             report {
               val live = document
-              if (live == null || changeset == null)
-                document = RcLiveDocument(next.bytes, extensions)
+              if (live == null || changeset == null) document = RcLiveDocument(next.bytes, wire)
               else live.advance(changeset, next)
               shownBridge = bridge
               currentOnDocument(nextDocument)
@@ -285,6 +322,7 @@ public fun RcEmbeddedPlayer(
   val current = document ?: return
   RcComposePlayer(
     current,
+    extensions,
     modifier = modifier,
     theme = theme,
     namedValues = namedValues,

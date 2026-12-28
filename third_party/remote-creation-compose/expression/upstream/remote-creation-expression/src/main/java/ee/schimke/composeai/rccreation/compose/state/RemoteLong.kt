@@ -342,7 +342,7 @@ public fun RemoteLong(value: Long): RemoteLong =
 public fun MutableRemoteLong(initialValue: Long): MutableRemoteLong =
     MutableRemoteLongImpl(
         constantValueOrNull = initialValue,
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         idProvider = { creationState -> creationState.document.addMutableLong(initialValue).id },
     )
 

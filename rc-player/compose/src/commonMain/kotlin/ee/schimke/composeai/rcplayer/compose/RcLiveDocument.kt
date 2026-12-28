@@ -49,7 +49,7 @@ public class RcLiveDocument internal constructor(index: RcWireIndex) {
 
   /**
    * A document that may use the operations of [extensions], as may every version after it: the
-   * [RcPlayerExtensions.wire] of what [LocalRcPlayerExtensions] installs where it is played.
+   * [RcPlayerExtensions.wire] of the extensions given to the player that plays it.
    */
   @ExperimentalRcWireExtension
   public constructor(
@@ -57,19 +57,11 @@ public class RcLiveDocument internal constructor(index: RcWireIndex) {
     extensions: RcWireExtensions,
   ) : this(RcWireIndex.of(bytes, extensions))
 
-  // Publish the bytes, structure and value overlay in one snapshot write. A reader can never
-  // observe the new structure with the old overlay. Cache preparation only within its version.
-  private class Version(
-    val index: RcWireIndex,
-    val shown: RcPreparedDocument,
-    val values: RcValueChanges? = null,
-  ) {
-    val prepared by lazy {
-      if (values == null) shown else RcPreparedDocument(index.document(), previous = shown)
-    }
-  }
+  // The bytes, structure and value overlay are published in one snapshot write: a reader can never
+  // observe the new structure with the old overlay.
+  internal var version by mutableStateOf(RcDocumentVersion(index))
+    private set
 
-  private var version by mutableStateOf(Version(index, RcPreparedDocument(index.document())))
   private val index: RcWireIndex
     get() = version.index
 
@@ -135,42 +127,7 @@ public class RcLiveDocument internal constructor(index: RcWireIndex) {
    */
   private fun update(next: RcWireIndex, continues: RcIdRemap?) {
     table = null
-    val document = next.document()
-    val changed =
-      if (continues?.isIdentity == true) {
-        valueOnlyChanges(index, next) { id ->
-          id in RcIdRemap.FIRST_ID until RcIdRemap.FIRST_OPERATOR &&
-            id !in RcSystemVariables.ALL &&
-            id !in shown.nonRedeclarableIds
-        }
-      } else null
-    if (changed != null) {
-      // Only values: the player keeps its structure and state and takes the new values.
-      val overlay =
-        if (changed.isEmpty()) values else (values ?: RcValueChanges(emptyMap())).plus(changed)
-      version = Version(next, shown, overlay)
-      return
-    }
-    val previous = shown
-    val structure =
-      RcPreparedDocument(document, previous = previous).also {
-        it.continues = continues
-        if (continues != null) {
-          it.lineage = previous.lineage
-          it.continueState(previous, continues)
-          it.inheritKeys(previous, continues)
-          // A version that gains or loses its layout tree changes how the player observes
-          // values (per value for a tree, whole for a canvas), so it takes a state of its own.
-          if (
-            continues.isIdentity &&
-              (previous.layout != null) == (it.layout != null) &&
-              previous.stateSeed.continuesInPlace(it.stateSeed)
-          ) {
-            it.stateBase = previous.stateBase
-          }
-        }
-      }
-    version = Version(next, structure)
+    version = version.next(next, continues)
   }
 }
 
@@ -224,7 +181,43 @@ public fun RcComposePlayer(
   systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
   customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
 ) {
-  val shown = document.shown
+  RcComposePlayer(
+    document,
+    RcPlayerExtensions.None,
+    modifier,
+    theme,
+    namedValues,
+    onEvent,
+    typefaces,
+    systemColors,
+    customComponents,
+    transition,
+  )
+}
+
+/**
+ * Plays a [document] that changes by changesets and may use the operations of [extensions], moving
+ * between versions by [transition]. Make the document with the extensions'
+ * [RcPlayerExtensions.wire].
+ */
+@Composable
+@ExperimentalRcPlayerApi
+@ExperimentalRcWireExtension
+public fun RcComposePlayer(
+  document: RcLiveDocument,
+  extensions: RcPlayerExtensions,
+  modifier: Modifier = Modifier,
+  theme: RcPlayerTheme = RcPlayerTheme.System,
+  namedValues: SnapshotStateMap<String, RcNamedValue> = rememberRcNamedValues(),
+  onEvent: (RcPlayerEvent) -> Unit = {},
+  typefaces: RcTypefaceLoader = RcTypefaceLoader.Default,
+  systemColors: (name: String) -> Color? = rememberRcPlatformSystemColors(),
+  customComponents: RcCustomComponentRegistry = RcCustomComponentRegistry.Empty,
+  transition: RcVersionTransition = RcVersionTransition.None,
+) {
+  val source = document.version
+  val current = rememberRcRewritten(source.index::document, source.shown, extensions) ?: source
+  val shown = current.shown
   RcVersionTransitionHost(shown, transition, modifier) { version, versionModifier ->
     RcComposePlayerResolved(
       version,
@@ -235,9 +228,67 @@ public fun RcComposePlayer(
       typefaces,
       systemColors,
       customComponents,
+      extensions,
       // Values changed since [shown] belong to it; a version leaving has none still to take.
-      valueChanges = if (version === shown) document.values else null,
+      valueChanges = if (version === shown) current.values else null,
     )
+  }
+}
+
+/**
+ * One version of a document that changes: its bytes, and how a player plays it, which is the
+ * structure of an earlier version ([shown]) with [values] over it when only values changed since.
+ */
+internal class RcDocumentVersion(
+  val index: RcWireIndex,
+  val shown: RcPreparedDocument = RcPreparedDocument(index.document()),
+  val values: RcValueChanges? = null,
+) {
+  /** This version whole, prepared on demand. */
+  val prepared by lazy {
+    if (values == null) shown else RcPreparedDocument(index.document(), previous = shown)
+  }
+
+  /**
+   * [next] as the version after this one, which renumbered this one's ids as [continues] says; null
+   * when it starts afresh and only takes over images and fonts.
+   */
+  fun next(next: RcWireIndex, continues: RcIdRemap?): RcDocumentVersion {
+    val document = next.document()
+    val changed =
+      if (continues?.isIdentity == true) {
+        valueOnlyChanges(index, next) { id ->
+          id in RcIdRemap.FIRST_ID until RcIdRemap.FIRST_OPERATOR &&
+            id !in RcSystemVariables.ALL &&
+            id !in shown.nonRedeclarableIds
+        }
+      } else null
+    if (changed != null) {
+      // Only values: the player keeps its structure and state and takes the new values.
+      val overlay =
+        if (changed.isEmpty()) values else (values ?: RcValueChanges(emptyMap())).plus(changed)
+      return RcDocumentVersion(next, shown, overlay)
+    }
+    val previous = shown
+    val structure =
+      RcPreparedDocument(document, previous = previous).also {
+        it.continues = continues
+        if (continues != null) {
+          it.lineage = previous.lineage
+          it.continueState(previous, continues)
+          it.inheritKeys(previous, continues)
+          // A version that gains or loses its layout tree changes how the player observes
+          // values (per value for a tree, whole for a canvas), so it takes a state of its own.
+          if (
+            continues.isIdentity &&
+              (previous.layout != null) == (it.layout != null) &&
+              previous.stateSeed.continuesInPlace(it.stateSeed)
+          ) {
+            it.stateBase = previous.stateBase
+          }
+        }
+      }
+    return RcDocumentVersion(next, structure)
   }
 }
 

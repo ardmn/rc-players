@@ -108,8 +108,18 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcDocumentCapabilities$
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcDocumentLinker {
 	public static final field INSTANCE Lee/schimke/composeai/rcplayer/runtime/RcDocumentLinker;
+	public final fun dropMacroBodyTerminators (Ljava/util/List;)Ljava/util/List;
 	public final fun link (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Lee/schimke/composeai/rcplayer/runtime/RcLinkedDocument;
 	public final fun link (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/protocol/RcWireLimits;)Lee/schimke/composeai/rcplayer/runtime/RcLinkedDocument;
+}
+
+public abstract interface class ee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter {
+	public fun played (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)V
+	public abstract fun rewrite (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/runtime/RcRewrittenDocument;
+}
+
+public final class ee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter$DefaultImpls {
+	public static fun played (Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;Lee/schimke/composeai/rcplayer/protocol/RcDocument;)V
 }
 
 public abstract interface class ee/schimke/composeai/rcplayer/runtime/RcExtensionHandler {
@@ -1015,6 +1025,7 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcPlayerState {
 	public final fun compareParticles (Lee/schimke/composeai/rcplayer/protocol/RcParticleCompare;Lkotlin/jvm/functions/Function0;)V
 	public final fun componentProperty (III)I
 	public static synthetic fun componentProperty$default (Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;IIIILjava/lang/Object;)I
+	public final fun currentText (I)Ljava/lang/String;
 	public final fun docVariableMappings (I)Ljava/util/List;
 	public final fun drawId (I)I
 	public final fun emitDebugMessage (Lee/schimke/composeai/rcplayer/protocol/RcDebugMessage;)V
@@ -1121,6 +1132,12 @@ public final class ee/schimke/composeai/rcplayer/runtime/RcRasterizedText {
 	public final fun getHeight ()I
 	public final fun getPng ()[B
 	public final fun getWidth ()I
+}
+
+public final class ee/schimke/composeai/rcplayer/runtime/RcRewrittenDocument {
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;)V
+	public final fun getDocument ()Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public final fun getMoved ()Ljava/util/Map;
 }
 
 public final class ee/schimke/composeai/rcplayer/runtime/RcRoundingKt {

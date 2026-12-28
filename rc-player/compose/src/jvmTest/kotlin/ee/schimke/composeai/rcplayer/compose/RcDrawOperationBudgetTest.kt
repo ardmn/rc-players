@@ -239,6 +239,7 @@ private fun assertBitmapDrawRecovers(before: RcOperation, after: RcOperation) {
         typefaces = RcTypefaceLoader.Default,
         systemColors = { null },
         customComponents = RcCustomComponentRegistry.Empty,
+        extensions = RcPlayerExtensions.None,
         modifier = Modifier,
         namedValues = namedValues,
         onStateChanged = { playerState = it },

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -33,7 +32,6 @@ import androidx.xr.runtime.SessionCreateSuccess
 import androidx.xr.scenecore.Entity
 import androidx.xr.scenecore.SpatialCapability
 import androidx.xr.scenecore.scene
-import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtensions
 import ee.schimke.composeai.rcplayer.threed.Rc3DExtension
@@ -175,14 +173,13 @@ private fun XrSampleScreen(
       RcPlayerExtensions(Rc3DExtension(options))
     }
   Column(Modifier.fillMaxSize().background(Color(0xFF101418)).padding(16.dp)) {
-    CompositionLocalProvider(LocalRcPlayerExtensions provides extensions) {
-      RcComposePlayer(
-        bytes,
-        Modifier.fillMaxWidth().aspectRatio(1f).onGloballyPositioned {
-          onPlayerBounds(it.boundsInWindow())
-        },
-      )
-    }
+    RcComposePlayer(
+      bytes,
+      extensions,
+      Modifier.fillMaxWidth().aspectRatio(1f).onGloballyPositioned {
+        onPlayerBounds(it.boundsInWindow())
+      },
+    )
     BasicText(
       if (host != null) {
         "Rigid meshes are handed to SceneCore and float in the room around this panel. " +

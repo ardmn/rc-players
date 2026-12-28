@@ -466,7 +466,8 @@ private object ComponentValueCodec : RcOperationCodec<RcComponentValue> {
     RcComponentValue(
       type = input.readInt("type"),
       componentId = input.readId("componentId"),
-      valueId = input.readId("valueId"),
+      // Declared here, so each copy of a repeated body reads its own component.
+      valueId = input.readDeclaredId("valueId"),
     )
 
   override fun encode(output: RcWireWriter, value: RcComponentValue) {

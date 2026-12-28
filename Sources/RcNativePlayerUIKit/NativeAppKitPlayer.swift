@@ -399,6 +399,15 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
   public static let shared = NativeAppKitWindowController()
   private var windows: [NSWindow] = []
 
+  /// A window for a render that never reaches the screen. A deferred window that is never shown takes
+  /// no WindowServer window; others outlive `close()` until the run loop turns, and a worker has none.
+  private static func offscreenWindow(contentRect: NSRect) -> NSWindow {
+    let window = NSWindow(
+      contentRect: contentRect, styleMask: .borderless, backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    return window
+  }
+
   /// - Parameter viewport: the size to lay the document out in, when that differs from the size the
   ///   document declares. The conformance corpus needs it: `resize` is its most common step kind,
   ///   more common than `paint`, and a capture that always uses the document's own size answers a
@@ -505,10 +514,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let points = NSSize(
       width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
     let frame = NSRect(origin: .zero, size: points)
-    let window = NSWindow(
-      contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-    // A long-lived worker renders thousands of these; close the window so AppKit lets it go.
-    window.isReleasedWhenClosed = false
+    let window = offscreenWindow(contentRect: frame)
     defer {
       window.contentView = nil
       window.close()
@@ -658,8 +664,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
     let captureSize = viewport ?? CGSize(width: snapshot.width, height: snapshot.height)
     let initialSize = steps.first?.viewport ?? captureSize
     let frame = NSRect(origin: .zero, size: initialSize)
-    let window = NSWindow(
-      contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+    let window = offscreenWindow(contentRect: frame)
     window.contentView = player
     player.frame = frame
     player.layoutSubtreeIfNeeded()
@@ -1261,8 +1266,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
         compatibility: .compatible, executionLimits: executionLimits, report: report,
         fonts: fonts, onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
       let bounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
-      let window = NSWindow(
-        contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+      let window = offscreenWindow(contentRect: bounds)
       window.contentView = player
       player.frame = bounds
       player.layoutSubtreeIfNeeded()
@@ -1282,7 +1286,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       // Activatable semantic nodes are accessibility elements rather than NSControls now; count
       // them as the controls they replace.
       controls += (player.accessibilityChildren() ?? []).filter {
-        ($0 as? NativeMacSemanticElement)?.action != nil
+        ($0 as? NativeMacSemanticElement)?.activates == true
       }.count
       viewCount = max(viewCount, views)
       labelCount = max(labelCount, labels)
@@ -1302,8 +1306,7 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       fonts: try NativeMacFontRegistry.register(snapshot: snapshot, downloadedFonts: [:]),
       onEvent: { _ in }, onDiagnostics: { _ in }, onError: { _ in })
     let steadyBounds = NSRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
-    let steadyWindow = NSWindow(
-      contentRect: steadyBounds, styleMask: .borderless, backing: .buffered, defer: false)
+    let steadyWindow = offscreenWindow(contentRect: steadyBounds)
     steadyWindow.contentView = steadyPlayer
     steadyPlayer.frame = steadyBounds
     steadyPlayer.layoutSubtreeIfNeeded()
@@ -1329,9 +1332,8 @@ public final class NativeAppKitWindowController: NSObject, NSWindowDelegate {
       let cardWidth = max(CGFloat(snapshot.width), 1)
       let feedBounds = NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight * CGFloat(feedCardCount))
       let container = NSView(frame: feedBounds)
-      let feedWindow = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight),
-        styleMask: .borderless, backing: .buffered, defer: false)
+      let feedWindow = offscreenWindow(
+        contentRect: NSRect(x: 0, y: 0, width: cardWidth, height: cardHeight))
       feedWindow.contentView = container
       for index in 0..<feedCardCount {
         let cardSession = try NativeSwiftDocumentSession.open(data: data)
@@ -2121,7 +2123,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       outgoing?.component(withID: transition.stateLayoutID)?.layer?.presentation()?.opacity
     }
     component = NativeMacComponentView(
-      node: snapshot.root, images: images, fontNames: fonts.namesByID,
+      replacing: outgoing, node: snapshot.root, images: images, fontNames: fonts.namesByID,
       conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets
     ) {
       [weak self] componentID, gesture, sample in
@@ -2159,6 +2161,12 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       }
     }
     finishInstall()
+  }
+
+  /// Lays out what an installed frame or a new size has left to do. `layoutSubtreeIfNeeded` alone
+  /// visits the whole tree even when nothing is pending.
+  func finishPendingLayout() {
+    if needsLayout { layoutSubtreeIfNeeded() }
   }
 
   private func finishInstall() {
@@ -2199,17 +2207,20 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
     }
   }
 
+  /// False while the host hides the player, so that no element answers for what nobody sees.
+  var isShownByTheHost: Bool { !isHiddenOrHasHiddenAncestor }
+
   /// The active component tree's elements in document order. An outgoing StateLayout branch is a
   /// transient presentation and is not listed, as it is not in the tree dump.
   override func accessibilityChildren() -> [Any]? {
-    var children = component?.accessibilityOrder ?? []
-    for case let element as NativeMacSemanticElement in children {
-      element.setAccessibilityParent(self)
-    }
+    guard isShownByTheHost else { return [] }
+    finishPendingLayout()
+    var children: [Any] = []
+    component?.appendAccessibilityOrder(to: &children, of: self)
     for area in snapshot.clickAreas where area.right > area.left && area.bottom > area.top {
-      let element = NativeMacClickAreaElement(owner: self, area: area) { [weak self] in
-        self?.activateClickArea(area)
-      }
+      let element = NativeMacClickAreaElement(
+        area: area, shownOwner: { [weak self] in self?.isShownByTheHost == true ? self : nil },
+        activate: { [weak self] in self?.activateClickArea(area) })
       element.setAccessibilityParent(self)
       children.append(element)
     }
@@ -2225,12 +2236,16 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   override func accessibilityHitTest(_ point: NSPoint) -> Any? {
     nonisolated(unsafe) var hit: Any?
     MainActor.assumeIsolated { hit = semanticElement(at: point) }
-    return hit ?? super.accessibilityHitTest(point)
+    // What AppKit answers for a miss, without asking every listed element for its frame again.
+    return hit ?? NSAccessibility.unignoredAncestor(of: self)
   }
 
   private func semanticElement(at point: NSPoint) -> Any? {
     for child in (accessibilityChildren() ?? []).reversed() {
-      if let element = child as? NSAccessibilityElement,
+      if let element = child as? NativeMacSemanticElement {
+        // Listed, so displayed: its frame needs no second look at its ancestors.
+        if element.listedFrame.contains(point) { return element }
+      } else if let element = child as? NSAccessibilityElement,
         element.accessibilityFrame().contains(point)
       {
         return element
@@ -2533,13 +2548,18 @@ private typealias NativeMacNode = NativeSwiftNodeSnapshot
 /// ancestor has to take that alternative's label and action. Everything else is the node's.
 extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
   var semanticComponentID: Int { node.semanticComponentID }
-  var semanticDescriptor: NativeAccessibilityDescriptor? { node.semanticDescriptor }
-  var semanticLocalLabels: [String] { node.semanticLocalLabels }
-  var semanticClickActionTypes: [NativeSwiftGestureKind] { node.semanticClickActionTypes }
+  var semanticDescriptor: NativeAccessibilityDescriptor? { semanticNode?.descriptor }
+  var semanticLocalLabels: [String] {
+    semanticNode?.localLabels(of: node) ?? node.semanticLocalLabels
+  }
+  var semanticClickActionTypes: [NativeSwiftGestureKind] {
+    semanticNode?.clickActionTypes ?? []
+  }
   var isSemanticallyVisible: Bool {
     !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
+  var semanticZIndex: Float { node.semanticZIndex }
 }
 
 private extension NativeSwiftNodeSnapshot {
@@ -2562,121 +2582,98 @@ private extension NativeSwiftNodeSnapshot {
   var backgroundColor: Int32 { Int32(bitPattern: backgroundARGB ?? 0) }
 }
 
-/// How the shared accessibility policy reads on AppKit: the role, subrole and identifier each
-/// element kind announces, and whether a node publishes an element at all. Kept apart from the
-/// views so it is testable without a window.
-@MainActor
-enum NativeAppKitAccessibility {
-  static func role(for descriptor: NativeAccessibilityDescriptor) -> NSAccessibility.Role {
-    switch descriptor.elementKind {
-    case .button: return .button
-    case .checkbox, .toggle: return .checkBox
-    case .radioButton, .tab: return .radioButton
-    case .dropdownList, .picker: return .popUpButton
-    case .image: return descriptor.isClickable ? .button : .image
-    case .carousel: return descriptor.isClickable ? .button : .group
-    case .generic: return descriptor.isClickable ? .button : .staticText
-    }
-  }
-
-  /// A toggle is a switch-styled checkbox and a tab a tab-styled radio button, as AppKit's own
-  /// `NSSwitch` and `NSTabView` report them.
-  static func subrole(for kind: NativeAccessibilityElementKind) -> NSAccessibility.Subrole? {
-    switch kind {
-    case .toggle: return NSAccessibility.Subrole(rawValue: "AXSwitch")
-    case .tab: return NSAccessibility.Subrole(rawValue: "AXTabButton")
-    case .button, .checkbox, .radioButton, .image, .dropdownList, .picker, .carousel, .generic:
-      return nil
-    }
-  }
-
-  /// The same identifier the UIKit host gives the node's element, e.g. `rc-native-button-12`.
-  static func identifier(
-    for descriptor: NativeAccessibilityDescriptor, componentID: Int
-  ) -> String {
-    "rc-native-\(String(describing: descriptor.elementKind))-\(componentID)"
-  }
-
-  /// Whether the node's element is worth announcing — the UIKit host's rule: it has something to
-  /// say, a state, an action, or a role beyond a plain container.
-  static func publishes(
-    _ descriptor: NativeAccessibilityDescriptor, label: String?, activates: Bool
-  ) -> Bool {
-    if label != nil || descriptor.stateDescription != nil || activates { return true }
-    if descriptor.isClickable || !descriptor.isEnabled { return true }
-    switch descriptor.elementKind {
-    case .button, .checkbox, .toggle, .radioButton, .tab, .image, .dropdownList: return true
-    case .picker, .carousel, .generic: return false
-    }
-  }
-}
-
 /// A component's VoiceOver identity: role, label, value and activation, without a view.
-///
-/// The document owns every pixel and every pointer gesture, so the semantic node is a plain
-/// accessibility element rather than a control overlaid on the component. It announces the owning
-/// component view's area (the structural union for a flattened component), and activation
-/// dispatches the same tap event the pointer path does.
-private final class NativeMacClickAreaElement: NSAccessibilityElement {
-  private weak var owner: NSView?
-  private let area: NativeSwiftClickAreaSnapshot
-  private let activate: () -> Void
+/// Not a control over the component, as the document draws and takes every gesture itself.
+private final class NativeMacSemanticElement: NSAccessibilityElement {
+  /// The view of the component this element stands for, which changes when that view is rebuilt.
+  weak var owner: NativeMacComponentView?
+  /// The document that listed this element.
+  weak var document: NativeMacDocumentView?
 
-  init(owner: NSView, area: NativeSwiftClickAreaSnapshot, activate: @escaping () -> Void) {
-    self.owner = owner
-    self.area = area
-    self.activate = activate
-    super.init()
-    setAccessibilityRole(.button)
-    setAccessibilityLabel(area.contentDescription ?? area.metadata ?? "Action")
-  }
-
-  override func accessibilityFrame() -> NSRect {
+  /// What `value` reads of the owner now; nil once the owner is gone or not displayed, or the host
+  /// hides the document. No answer is stored, so a layout between two reads needs no refresh.
+  private func read<Value: Sendable>(
+    _ value: @MainActor (NativeMacComponentView) -> Value?
+  ) -> Value? {
+    // AppKit asks on the main thread. Capture the views, not `self`, which is not Sendable.
+    let document = self.document
+    MainActor.assumeIsolated { document?.finishPendingLayout() }
+    // Read after the layout, which may have replaced the owner's view.
     let owner = self.owner
-    let area = self.area
     return MainActor.assumeIsolated {
-      guard let owner, let window = owner.window else { return .zero }
-      let frame = NSRect(
-        x: CGFloat(area.left), y: CGFloat(area.top),
-        width: CGFloat(area.right - area.left), height: CGFloat(area.bottom - area.top))
-      return window.convertToScreen(owner.convert(frame, to: nil))
+      guard let owner, owner.isDisplayed, document?.isShownByTheHost != false else {
+        return nil
+      }
+      return value(owner)
     }
   }
 
-  override func accessibilityPerformPress() -> Bool {
-    activate()
-    return true
+  /// Whether pressing the element now runs an action.
+  var activates: Bool { read { $0.semanticBehavior?.activatesTap } == true }
+
+  override func isAccessibilityElement() -> Bool {
+    read { $0.publishesSemanticElement } == true
   }
+
+  override func accessibilityLabel() -> String? { read { $0.resolvedSemanticLabel } }
+
+  override func accessibilityRole() -> NSAccessibility.Role? {
+    read { NativeAppKitAccessibility.role(of: $0) }
+  }
+
+  override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+    read { NativeAppKitAccessibility.subrole(of: $0) }
+  }
+
+  override func accessibilityValue() -> Any? {
+    let stateDescription: String? = read { NativeAppKitAccessibility.value(of: $0) }
+    return stateDescription
+  }
+
+  override func isAccessibilityEnabled() -> Bool {
+    read { NativeAppKitAccessibility.isEnabled($0) } == true
+  }
+
+  override func accessibilityIdentifier() -> String {
+    read { NativeAppKitAccessibility.identifier(of: $0) } ?? ""
+  }
+
+  /// The frame of an element the document has just listed.
+  @MainActor var listedFrame: NSRect { owner?.semanticScreenFrame ?? .zero }
+
+  /// In screen coordinates, so a scrolled ancestor or a moved window is never stale.
+  override func accessibilityFrame() -> NSRect { read { $0.semanticScreenFrame } ?? .zero }
+
+  override func accessibilityPerformPress() -> Bool { read { $0.activateSemanticElement() } == true }
 }
 
-private final class NativeMacSemanticElement: NSAccessibilityElement {
-  let kind: NativeAccessibilityElementKind
-  /// Dispatches the node's tap; nil when it has none or is disabled.
-  var action: (() -> Void)?
-  /// Whether the document lists this element; mirrors `isAccessibilityElement()`.
-  var isPublished = false
-  private weak var owner: NativeMacComponentView?
+/// What the accessibility policy reads of one component, without the rest of its snapshot: a merging
+/// element reads this of every descendant for each answer.
+private final class NativeMacSemanticNode {
+  let descriptor: NativeAccessibilityDescriptor
+  let clickActionTypes: [NativeSwiftGestureKind]
+  /// Nil until something reads them: a drawing of many commands is updated without VoiceOver too.
+  private var localLabels: [String]?
 
-  init(owner: NativeMacComponentView, kind: NativeAccessibilityElementKind) {
-    self.owner = owner
-    self.kind = kind
-    super.init()
+  private init(descriptor: NativeAccessibilityDescriptor, clickActionTypes: [NativeSwiftGestureKind])
+  {
+    self.descriptor = descriptor
+    self.clickActionTypes = clickActionTypes
   }
 
-  /// Resolved on every read, in screen coordinates, so a scrolled ancestor or a moved window is
-  /// never stale.
-  override func accessibilityFrame() -> NSRect {
-    // Nonisolated in the SDK; the owning view's geometry is main-actor state, read on AppKit's
-    // main-thread accessibility query. Capture the view, not `self`, so nothing non-Sendable
-    // crosses into the main-actor closure.
-    let owner = self.owner
-    return MainActor.assumeIsolated { owner?.semanticScreenFrame ?? .zero }
+  /// Nil for a component without semantics, as most are. Not an initializer: it would copy `node`.
+  static func reading(_ node: NativeMacNode) -> NativeMacSemanticNode? {
+    node.semanticDescriptor.map {
+      NativeMacSemanticNode(descriptor: $0, clickActionTypes: node.semanticClickActionTypes)
+    }
   }
 
-  override func accessibilityPerformPress() -> Bool {
-    guard let action else { return false }
-    action()
-    return true
+  /// `node` is the snapshot this was made from.
+  func localLabels(of node: NativeMacNode) -> [String] {
+    if let localLabels { return localLabels }
+    let labels = node.semanticLocalLabels
+    localLabels = labels
+    return labels
   }
 }
 
@@ -2694,6 +2691,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var node: NativeMacNode
   /// What the shared layout engine reads of `node`, kept in step with it.
   private(set) var layoutNode: NativeLayoutNode
+  /// What the accessibility policy reads of `node`, kept in step with it.
+  private var semanticNode: NativeMacSemanticNode?
 
   /// Set by a `FitBox` on its alternatives. The reference ignores an alternative's own visibility
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
@@ -2743,7 +2742,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private let labels: [NSTextField]
   private let imageViews: [NSImageView]
   /// This component's VoiceOver identity, when the node has semantics of its own. It is not a
-  /// view: the document view publishes it, and this view only supplies its frame and activation.
+  /// view: the document view publishes it, and it reads everything it answers from this view.
   private var semanticElement: NativeMacSemanticElement?
   private let onGesture: (Int, NativeSwiftGestureKind, NativeSwiftPointerSample?) -> Void
   /// The document view's `DrawToBitmap` targets, handed to this view's canvas and to every child,
@@ -2760,7 +2759,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
 
   override var isFlipped: Bool { true }
 
+  /// Takes over the semantic elements of the view it replaces, if there is one, so an element
+  /// VoiceOver kept answers for what is displayed.
   init(
+    replacing replaced: NativeMacComponentView?,
     node: NativeMacNode,
     images: [Int: NSImage],
     fontNames: [Int: String],
@@ -2770,11 +2772,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     self.node = node
     layoutNode = NativeLayoutNode(snapshot: node)
+    semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
-    componentChildren = node.children.map {
+    componentChildren = node.children.enumerated().map { place, child in
+      // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
-        node: $0, images: images, fontNames: fontNames, conformanceFontName: conformanceFontName,
+        replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
+        fontNames: fontNames, conformanceFontName: conformanceFontName,
         offscreenTargets: offscreenTargets, onGesture: onGesture)
     }
     let drawCommands = Self.canvasCommands(for: node)
@@ -2791,10 +2796,11 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       Self.makeImageView($0.image, draw: $0.draw, alpha: $0.alpha)
     }
     super.init(frame: .zero)
-    semanticElement = node.semanticBehavior.map {
-      NativeMacSemanticElement(owner: self, kind: $0.descriptor.elementKind)
+    if semanticNode != nil {
+      semanticElement = replaced?.semanticElement ?? NativeMacSemanticElement()
+      semanticElement?.owner = self
+      replaced?.semanticElement = nil
     }
-    configureSemanticElement()
     wantsLayer = true
     applyLayerStyle()
     applyVisibility()
@@ -2815,7 +2821,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ///
   /// Only this view's own identity is compared: the same component ID, the same kind and class,
   /// the same gestures (so the installed recognizers stay right), and the same helper subviews —
-  /// canvas, promoted text label, promoted images, semantic element kind. Children are reconciled
+  /// canvas, promoted text label, promoted images, semantic element. Children are reconciled
   /// one by one in `update(node:…)`, so a child whose identity changed is rebuilt on its own
   /// without discarding this view or its siblings.
   func canUpdate(with next: NativeMacNode, images: [Int: NSImage]) -> Bool {
@@ -2825,7 +2831,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       node.componentKind == next.componentKind,
       node.custom?.config == next.custom?.config,
       node.supportedGestures == next.supportedGestures,
-      semanticElement?.kind == next.semanticBehavior?.descriptor.elementKind,
+      (semanticElement != nil) == (next.semanticDescriptor != nil),
       (canvas != nil) == !Self.canvasCommands(for: next).isEmpty,
       labels.count == Self.labelTexts(for: next).count
     else { return false }
@@ -2856,6 +2862,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
+    // `canUpdate` lets no component gain or lose its semantics.
+    if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
     layoutCache.removeAll()
@@ -2875,9 +2883,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       conformanceFontName: conformanceFontName)
     applyLayerStyle()
     applyVisibility()
-    // After the children: a merging or unlabeled node resolves its label, role and action from
-    // its descendants' views, which now hold the new snapshot.
-    configureSemanticElement()
     needsLayout = true
   }
 
@@ -2894,6 +2899,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     var next: [NativeMacComponentView] = []
     next.reserveCapacity(nextNodes.count)
     for childNode in nextNodes {
+      var replaced: NativeMacComponentView?
       if var matches = candidates[childNode.componentID], !matches.isEmpty {
         let candidate = matches.removeFirst()
         candidates[childNode.componentID] = matches
@@ -2904,9 +2910,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           next.append(candidate)
           continue
         }
+        replaced = candidate
       }
       let child = NativeMacComponentView(
-        node: childNode, images: images, fontNames: fontNames,
+        replacing: replaced, node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
       child.layoutContext = layoutContext
@@ -3113,6 +3120,25 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
+  /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
+  /// moves too.
+  private var isInvisible: Bool {
+    !ignoresOwnVisibility && node.visibility == NativeSwiftVisibility.invisible
+  }
+
+  /// Whether this component and every component around it are shown, in a tree that is installed.
+  /// Found when VoiceOver asks: kept up to date, it would make every hiding dearer.
+  var isDisplayed: Bool {
+    var component = self
+    while !component.isHidden, !component.isInvisible {
+      guard let container = component.superview else { return false }
+      // The view around the top component is the document.
+      guard let parent = container as? NativeMacComponentView else { return true }
+      component = parent
+    }
+    return false
+  }
+
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
   /// layout. Written only when it changes, so an in-flight fade on this view is not reset.
   private func applyVisibility() {
@@ -3192,23 +3218,25 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     }
   }
 
-  /// The elements VoiceOver reaches in this subtree, in document order, the same list the UIKit
-  /// host publishes: promoted text and described images, and each semantic element. A node that
-  /// merges, clears or derives its label from its descendants hides them behind its own element.
-  var accessibilityOrder: [Any] {
+  /// The elements VoiceOver reaches in this subtree, in document order: promoted text and
+  /// described images, and each semantic element. A node that merges, clears or derives its label
+  /// from its descendants hides them behind its own element.
+  func appendAccessibilityOrder(to elements: inout [Any], of document: NativeMacDocumentView) {
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
-    guard !isHidden, alphaValue > 0.01 else { return [] }
-    let descendants = componentChildren.flatMap { $0.accessibilityOrder }
-    let local: [Any] =
-      labels.filter { $0.isAccessibilityElement() }.map { $0 as Any }
-      + imageViews.filter { $0.isAccessibilityElement() }.map { $0 as Any }
-    guard let semanticElement, let behavior = semanticBehavior else {
-      return local + descendants
+    guard !isHidden, !isInvisible, alphaValue > 0.01 else { return }
+    if let semanticElement, publishesSemanticElement {
+      if semanticElement.document !== document {
+        semanticElement.setAccessibilityParent(document)
+        semanticElement.document = document
+      }
+      elements.append(semanticElement)
     }
-    let owner: [Any] = semanticElement.isPublished ? [semanticElement] : []
-    return behavior.descriptor.hidesDescendants ? owner : owner + local + descendants
+    if semanticDescriptor?.hidesDescendants == true { return }
+    for label in labels where label.isAccessibilityElement() { elements.append(label) }
+    for image in imageViews where image.isAccessibilityElement() { elements.append(image) }
+    for child in componentChildren { child.appendAccessibilityOrder(to: &elements, of: document) }
   }
 
   /// The area this component's semantic element announces, in screen coordinates: its bounds, or
@@ -3232,30 +3260,20 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     return clipped.isNull ? .zero : clipped
   }
 
-  /// Writes the node's resolved semantics onto its element. Activation dispatches the same tap the
-  /// pointer path does: this component's own, or, for a merging node whose action belongs to a
-  /// descendant, that descendant's.
-  private func configureSemanticElement() {
-    guard let semanticElement, let behavior = semanticBehavior else { return }
-    let descriptor = behavior.descriptor
-    let label = resolvedSemanticLabel
-    if behavior.activatesTap {
-      let target = behavior.componentID
-      semanticElement.action = { [weak self] in self?.onGesture(target, .tap, nil) }
-    } else {
-      semanticElement.action = nil
-    }
-    semanticElement.isPublished = NativeAppKitAccessibility.publishes(
-      descriptor, label: label, activates: behavior.activatesTap)
-    semanticElement.setAccessibilityElement(semanticElement.isPublished)
-    semanticElement.setAccessibilityRole(NativeAppKitAccessibility.role(for: descriptor))
-    semanticElement.setAccessibilitySubrole(
-      NativeAppKitAccessibility.subrole(for: descriptor.elementKind))
-    semanticElement.setAccessibilityLabel(label)
-    semanticElement.setAccessibilityValue(descriptor.stateDescription)
-    semanticElement.setAccessibilityEnabled(descriptor.isEnabled)
-    semanticElement.setAccessibilityIdentifier(
-      NativeAppKitAccessibility.identifier(for: descriptor, componentID: node.componentID))
+  /// Whether the document lists this component's semantic element.
+  var publishesSemanticElement: Bool {
+    guard let own = semanticDescriptor else { return false }
+    // Merging only adds to what the component announces itself, so the subtree is read last.
+    return NativeAppKitAccessibility.publishes(own.state) || hasSemanticLabel
+      || NativeAppKitAccessibility.publishes(of: self)
+  }
+
+  /// Dispatches the same tap the pointer path does: this component's own, or, for a merging node
+  /// whose action belongs to a descendant, that descendant's. False when there is none.
+  func activateSemanticElement() -> Bool {
+    guard let behavior = semanticBehavior, behavior.activatesTap else { return false }
+    onGesture(behavior.componentID, .tap, nil)
+    return true
   }
 
   private func installGestureRecognizers() {
@@ -3395,7 +3413,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
+    for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
       if let hit = child.hitTest(local) { return hit }
     }
     return answersPress(nil, at: local) ? self : nil
@@ -3409,21 +3427,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInHitOrder.reversed() {
+    for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
       if let target = child.pressTarget(at: local, for: kind) { return target }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
-  }
-
-  /// Children in the order they are pressed through, last first: by `zIndex`, declaration order
-  /// breaking ties (`LayoutComponent.stableSortByZIndex`).
-  private var childrenInHitOrder: [NativeMacComponentView] {
-    guard componentChildren.contains(where: { $0.node.zIndex != 0 }) else {
-      return componentChildren
-    }
-    return componentChildren.enumerated().sorted {
-      ($0.element.node.zIndex, $0.offset) < ($1.element.node.zIndex, $1.offset)
-    }.map(\.element)
   }
 
   /// Whether a handler of `kind` this component has, or any of its handlers when `kind` is nil,
@@ -3659,26 +3666,12 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           isOverriddenGone: change.isOverriddenGone, spec: node.animationSpec,
           specID: node.animationSpecID)
       }
-      change.item.isHidden = change.isHidden
+      if change.item.isHidden != change.isHidden { change.item.isHidden = change.isHidden }
       if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
     for placement in arrangement.placements { placement.item.frame = placement.frame }
-    if arrangement.visibilityChanges.contains(where: \.isFitBoxAlternative) {
-      refreshSemanticElements()
-    }
-  }
-
-  /// A FitBox decides at layout which alternative it displays, and a merging ancestor's label and
-  /// action come from that alternative, so every semantic element from here up is re-resolved
-  /// once the decision is made.
-  private func refreshSemanticElements() {
-    var view: NSView? = self
-    while let current = view {
-      (current as? NativeMacComponentView)?.configureSemanticElement()
-      view = current.superview
-    }
   }
 
   private var isStructural: Bool {

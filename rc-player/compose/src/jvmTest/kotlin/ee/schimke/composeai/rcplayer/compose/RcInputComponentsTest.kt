@@ -1,8 +1,11 @@
 package ee.schimke.composeai.rcplayer.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
@@ -140,6 +143,30 @@ val RcInputComponentsTest by testSuite {
       onAllNodes(hasSetTextAction()).assertCountEquals(0)
       onNodeWithText("Open in app to edit").assertExists()
       onNodeWithText("Send").assertDoesNotExist()
+    }
+  }
+
+  for (editable in listOf(false, true)) {
+    test("a control draws in the document's colours: editable=$editable") {
+      runSkikoComposeUiTest(size = Size(360f, 240f), density = Density(1f)) {
+        setContent {
+          androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.background(androidx.compose.ui.graphics.Color(CARD)),
+          ) {
+            RcComposePlayer(
+              themedChoice(),
+              customComponents = rcInputComponents(RcInputDrafts(), editable = editable),
+            )
+          }
+        }
+        assertTrue(darkerThanCard() == 0, "text darker than the card")
+        assertTrue(lighterThanCard() > 50, "text in the light content colour")
+        if (editable) {
+          onNodeWithText("Kitchen").performClick()
+          onNodeWithText("Living room").assertExists()
+          assertTrue(darkerThanCard() == 0, "a menu on the card's colour")
+        }
+      }
     }
   }
 
@@ -307,3 +334,51 @@ private fun messageFormTest(
     }
     block()
   }
+
+private const val CARD = 0xff252a36.toInt()
+
+/** A choice whose text is light and whose menu is the card's colour, as on a dark themed card. */
+private fun themedChoice(): RcDocument {
+  val document =
+    rcInputDocument(
+      listOf(RcInputField("room", "Room", "Kitchen", listOf("Kitchen", "Living room"))),
+    )
+  return document.copy(
+    operations =
+      document.operations.map { operation ->
+        if (operation !is RcCustomLayout) operation
+        else
+          operation.copy(
+            properties =
+              operation.properties +
+                RcCustomProperty(
+                  RcInput.CONTENT_COLOR,
+                  RcCustomProperty.COLOR_PROP,
+                  0xfff3f5fa.toInt(),
+                ) +
+                RcCustomProperty(RcInput.CONTAINER_COLOR, RcCustomProperty.COLOR_PROP, CARD),
+          )
+      },
+  )
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.pixels(count: (Float) -> Boolean): Int {
+  var total = 0
+  for (root in onAllNodes(isRoot()).fetchSemanticsNodes().indices) {
+    val image = onAllNodes(isRoot())[root].captureToImage().toPixelMap()
+    for (x in 0 until image.width) for (y in 0 until image.height) {
+      val pixel = image[x, y]
+      if (pixel.alpha == 1f && count(pixel.luminance())) total++
+    }
+  }
+  return total
+}
+
+private val cardLuminance = androidx.compose.ui.graphics.Color(CARD).luminance()
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.darkerThanCard() = pixels { it < cardLuminance * 0.8f }
+
+@OptIn(ExperimentalTestApi::class)
+private fun ComposeUiTest.lighterThanCard() = pixels { it > 0.6f }

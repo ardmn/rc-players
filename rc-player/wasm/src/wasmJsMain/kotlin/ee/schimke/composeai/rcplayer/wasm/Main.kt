@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.ComposeViewport
-import ee.schimke.composeai.rcplayer.compose.LocalRcPlayerExtensions
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
 import ee.schimke.composeai.rcplayer.compose.RcManifestTypefaceLoader
 import ee.schimke.composeai.rcplayer.compose.RcOnDemandTypefaceLoader
@@ -110,7 +109,7 @@ private sealed interface DocumentSource {
  * every document with their wire halves and the player draws with them. Empty unless asked for, so
  * the default bundle decodes exactly what AndroidX's players do. See [parseExtensionsParameter].
  */
-private val playerExtensions: RcPlayerExtensions by lazy {
+internal val playerExtensions: RcPlayerExtensions by lazy {
   val enabled = parseExtensionsParameter(queryParameter("extensions"))
   val extensions = mutableListOf<RcPlayerExtension>()
   if (RcHostExtension.ThreeD in enabled) {
@@ -191,11 +190,9 @@ public fun main() {
   // Absent or malformed, the player runs at the browser's own density, as it always has.
   val requestedDensity = parseDensityParameter(queryParameter("density"))
   ComposeViewport(viewportContainerId = "rcPlayer") {
-    CompositionLocalProvider(LocalRcPlayerExtensions provides playerExtensions) {
-      WithRequestedDensity(requestedDensity) {
-        val stream = queryParameter("stream")
-        if (stream != null) StreamContent(stream, theme) else PlayerContent(theme)
-      }
+    WithRequestedDensity(requestedDensity) {
+      val stream = queryParameter("stream")
+      if (stream != null) StreamContent(stream, theme) else PlayerContent(theme)
     }
   }
 }
@@ -310,6 +307,7 @@ private fun PlayerContent(theme: RcPlayerTheme) {
         }
       RcComposePlayer(
         state.document,
+        playerExtensions,
         Modifier.fillMaxSize().drawWithContent {
           drawRect(Color.Transparent, blendMode = BlendMode.Clear)
           drawContent()

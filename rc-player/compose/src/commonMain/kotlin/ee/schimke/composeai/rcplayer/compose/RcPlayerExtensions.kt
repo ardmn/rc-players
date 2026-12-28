@@ -10,6 +10,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
+import ee.schimke.composeai.rcplayer.runtime.RcDocumentRewriter
 import ee.schimke.composeai.rcplayer.runtime.RcExtensionHandler
 import ee.schimke.composeai.rcplayer.runtime.RcExtensionValues
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedDocument
@@ -20,9 +21,8 @@ import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
  * A player extension: operations the player does not ship, decoded by [wire], and drawn, evaluated
  * and run as actions by a [RcExtensionSession] the extension creates for each document.
  *
- * Extensions are opt-in. A host installs them with [LocalRcPlayerExtensions]; with none installed
- * the player refuses an unknown opcode exactly as it always has, which is also what AndroidX's own
- * players do.
+ * Extensions are opt-in. A host passes them to the player it calls; with none passed the player
+ * refuses an unknown opcode exactly as it always has, which is also what AndroidX's own players do.
  */
 @ExperimentalRcPlayerApi
 @ExperimentalRcWireExtension
@@ -31,6 +31,22 @@ public interface RcPlayerExtension {
 
   /** Called once per played document that contains at least one of this extension's operations. */
   public fun createSession(document: RcDocument, state: RcPlayerState): RcExtensionSession
+
+  /**
+   * What makes another document of one that has this extension's operations, for the player to play
+   * in its place; null when they are played as they are. It is how an operation becomes others by
+   * something of the host's, such as a list the host changes while the document plays.
+   *
+   * It is made once for the documents played in one place, and rewrites in composition: what it
+   * reads of Compose's state is observed, and when that changes it is asked again. What it returns
+   * is played as the next version of what it returned before, so whatever keeps its ids keeps its
+   * state and its place in the composition. The session is then made anew, over the new version.
+   *
+   * With several extensions, each rewrites what those installed before it made. [extensions] are
+   * the wire halves of them all, for a rewriter that encodes a document's operations: one without a
+   * codec of its own ([RcExtensionOperation.codec]) can only be encoded with its extension's.
+   */
+  public fun createRewriter(extensions: RcWireExtensions): RcDocumentRewriter? = null
 }
 
 /** The per-document half of an [RcPlayerExtension]. */
@@ -103,7 +119,14 @@ public interface RcExtensionDrawScope {
   public fun bitmap(id: Int): ImageBitmap?
 }
 
-/** The extensions a player decodes and draws with. */
+/**
+ * The extensions a player decodes and draws with: pass them to [RcComposePlayer] or
+ * [RcStreamPlayer]. The documents embedded in the one it plays get them too. A host that decodes a
+ * document itself passes [wire] to `RcDocumentCodec.decode`, and the extensions to the player.
+ *
+ * Keep one instance (`remember` it, or hold it in a `val`): a player given another starts what it
+ * plays afresh.
+ */
 @ExperimentalRcPlayerApi
 @ExperimentalRcWireExtension
 public class RcPlayerExtensions(extensions: List<RcPlayerExtension>) {
@@ -126,14 +149,8 @@ public class RcPlayerExtensions(extensions: List<RcPlayerExtension>) {
   }
 }
 
-/**
- * The extensions a player below this point decodes and draws with. [RcComposePlayer] overloads that
- * take bytes decode with them; a host that decodes a document itself passes
- * [RcPlayerExtensions.wire] to `RcDocumentCodec.decode`.
- */
-@ExperimentalRcPlayerApi
-@ExperimentalRcWireExtension
-public val LocalRcPlayerExtensions: ProvidableCompositionLocal<RcPlayerExtensions> =
+/** The extensions of the player this is in, for the documents embedded in the one it plays. */
+internal val LocalRcPlayerExtensions: ProvidableCompositionLocal<RcPlayerExtensions> =
   staticCompositionLocalOf {
     RcPlayerExtensions.None
   }

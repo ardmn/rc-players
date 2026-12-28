@@ -260,7 +260,7 @@ private constructor(
   private val bitmapUrlIds =
     RcJournaledMap<String, Int>(RcRenderJournal.WRITER_BITMAP_URL_IDS, ::recording)
   private val inlineBitmapIds =
-    RcJournaledMap<List<Byte>, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
+    RcJournaledMap<PngBytes, Int>(RcRenderJournal.WRITER_INLINE_BITMAP_IDS, ::recording)
   private val componentValueIds =
     RcJournaledMap<Long, Int>(RcRenderJournal.WRITER_COMPONENT_VALUE_IDS, ::recording)
   private val patternDefinitions = mutableListOf<Pair<RemoteWireBuffer, Int>>()
@@ -1028,13 +1028,14 @@ private constructor(
     }
 
   /** One entry per open [startExtension]. */
-  private val openExtensions = mutableListOf<OpenExtension>()
+  private val extensions = mutableListOf<OpenExtension>()
 
   /** [skipAll]: where the length of the `Skip` over all of it goes, in [buffer]; or null. */
   private class OpenExtension(
     val declaresIds: Boolean,
     val buffer: RemoteWireBuffer,
     val skipAll: Int?,
+    val ids: MutableSet<Int>,
   )
 
   override fun extensionOperation(operation: RcExtensionOperation, reads: Set<Int>) {
@@ -1054,17 +1055,18 @@ private constructor(
     placeExtension(emptySet(), readsBody = false)
     val declaresIds = operation.declaredIds.isNotEmpty()
     val length = guardExtension(bytes.size)
-    openExtensions += OpenExtension(declaresIds, wire, length.takeIf { declaresIds })
+    val ids = operation.declaredIds.toMutableSet()
+    extensions += OpenExtension(declaresIds, wire, length.takeIf { declaresIds }, ids)
     wire.writeBytes(bytes)
-    openBody(operation.declaredIds.toMutableSet())
+    openBody(ids)
     // Drawn with whatever paint the player has when it plays the body, or not at all: see
     // [definePattern].
     paintResetPending = true
   }
 
   override fun endExtension() {
-    check(openExtensions.isNotEmpty()) { "endExtension without startExtension" }
-    val open = openExtensions.removeAt(openExtensions.lastIndex)
+    check(extensions.isNotEmpty()) { "endExtension without startExtension" }
+    val open = extensions.removeAt(extensions.lastIndex)
     endBodyScope()
     if (!open.declaresIds) {
       // The body stays when the container is skipped, so its end is skipped by itself.
@@ -1075,6 +1077,26 @@ private constructor(
     open.skipAll?.let { open.buffer.overwriteInt(it, open.buffer.size - it - 4) }
     endTemplate()
     paintResetPending = true
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): the container whose body has what is declared now
+   * ([declareInExtension]).
+   */
+  private var declaringIn: OpenExtension? = null
+
+  override val openExtensions: Int
+    get() = extensions.size
+
+  override fun declareInExtension(extension: Int, content: () -> Unit) {
+    require(extension in 0..extensions.size) { "Container $extension of ${extensions.size}" }
+    val outer = declaringIn
+    declaringIn = extensions.getOrNull(extension - 1)
+    try {
+      content()
+    } finally {
+      declaringIn = outer
+    }
   }
 
   private fun encoded(operation: RcExtensionOperation): ByteArray {
@@ -1460,8 +1482,12 @@ private constructor(
     get() = (bodyBuffer.size.toLong() shl 32) or globalBuffer.size.toLong()
 
   /** LOCAL PATCH (rc-players): what was written to the body and the global section since [mark]. */
-  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> =
-    bodyBuffer.copyRange((mark ushr 32).toInt()) to globalBuffer.copyRange(mark.toInt())
+  public fun bytesSince(mark: Long): Pair<ByteArray, ByteArray> = bytesBetween(mark, partMark)
+
+  /** LOCAL PATCH (rc-players): what was written to both from the mark [start] to the mark [end]. */
+  public fun bytesBetween(start: Long, end: Long): Pair<ByteArray, ByteArray> =
+    bodyBuffer.copyRange((start ushr 32).toInt(), (end ushr 32).toInt()) to
+      globalBuffer.copyRange(start.toInt(), end.toInt())
 
   /**
    * LOCAL PATCH (rc-players): writes a part's bytes again ([bytesSince]), after its effects were
@@ -1471,6 +1497,15 @@ private constructor(
     check(atPartBoundary) { "A part is written only where one can start" }
     bodyBuffer.writeBytes(body)
     globalBuffer.writeBytes(global)
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): makes room for a part that several [writePart] calls write. [size] is
+   * the [partMark] after the part less the one before it.
+   */
+  public fun reservePart(size: Long) {
+    bodyBuffer.reserve((size ushr 32).toInt())
+    globalBuffer.reserve(size.toInt())
   }
 
   /** Where an operation written now goes. */
@@ -1962,8 +1997,8 @@ private constructor(
    * it already encoded (see `captureCommonRemoteDocument`'s `encodePng`). Identical bytes share one
    * id.
    */
-  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
-    inlineBitmapIds.getOrPut(png.asList()) {
+  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int =
+    inlineBitmapIds.getOrPut(png) {
       val id = newId()
       writeBitmapData(
         id = id,
@@ -1974,14 +2009,22 @@ private constructor(
         width = width,
         encoding = BitmapEncodingInline,
         height = height,
-        data = png,
+        data = png.bytes,
       )
       id
     }
 
   /** [addBitmapPng], bound to [name] the way [addNamedBitmapUrl] binds a URL bitmap. */
-  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+  override fun addNamedBitmapPng(name: String, png: PngBytes, width: Int, height: Int): Int =
     nameBitmap(name, addBitmapPng(png, width, height))
+
+  /** [addBitmapPng] of a file whose [PngBytes] the caller does not keep: it is hashed each time. */
+  public fun addBitmapPng(png: ByteArray, width: Int, height: Int): Int =
+    addBitmapPng(PngBytes(png), width, height)
+
+  /** [addNamedBitmapPng] of a file whose [PngBytes] the caller does not keep. */
+  public fun addNamedBitmapPng(name: String, png: ByteArray, width: Int, height: Int): Int =
+    addNamedBitmapPng(name, PngBytes(png), width, height)
 
   override fun addNamedBitmapUrl(name: String, url: String): Int =
     nameBitmap(name, addBitmapUrl(url))
@@ -2812,10 +2855,12 @@ private constructor(
     val owned =
       innermost?.buffer !== globalBuffer &&
         bodyScopes.isNotEmpty() &&
-        (readsBody || functionScopes.isNotEmpty())
-    if (owned) bodyScopes.last() += ids
+        (readsBody || declaringIn != null || functionScopes.isNotEmpty())
+    val owner = declaringIn?.takeIf { owned }
+    if (owned) (owner?.ids ?: bodyScopes.last()) += ids
     val wire =
       when {
+        owner != null -> bufferIn(owner)
         innermost?.template == true && !owned ->
           targets.lastOrNull { !it.template }?.buffer ?: bodyBuffer
         // Not one a player keeps among a layout's operations: ahead of the root, unless it reads
@@ -2828,6 +2873,13 @@ private constructor(
     if (wire !== globalBuffer) impulsePasses.forEach { it += ids }
     readsComponentId = false
     return wire
+  }
+
+  /** Where [extension]'s body is written now: ahead of the template open in it, if there is one. */
+  private fun bufferIn(extension: OpenExtension): RemoteWireBuffer {
+    val body = targets.indexOfFirst { it.buffer === extension.buffer }
+    val inner = (body + 1..targets.lastIndex).firstOrNull { targets[it].template }
+    return if (inner == null) target() else targets[inner - 1].buffer
   }
 
   /**

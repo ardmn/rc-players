@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
 
 // Unix-style command-line tools for Remote Compose documents and streams, in one native program
 // (`rctools`) that runs as whichever tool it is called as. Never published to Maven. See README.md.
@@ -301,7 +302,15 @@ val generateRcOperationJson =
   }
 
 kotlin {
-  jvm()
+  // `rcrender`: `installJvmDist` writes it with its libraries to build/install.
+  jvm {
+    binaries {
+      executable {
+        applicationName.set("rcrender")
+        mainClass.set("ee.schimke.composeai.rctools.RcRender")
+      }
+    }
+  }
   linuxX64()
   linuxArm64()
   macosArm64()
@@ -309,6 +318,8 @@ kotlin {
     binaries.executable {
       baseName = "rctools"
       entryPoint = "ee.schimke.composeai.rctools.main"
+      // Kotlin/Native links libcrypt.so.1 without using it, and Fedora and Arch do not have it.
+      if (target.konanTarget.family == Family.LINUX) linkerOpts("--as-needed")
     }
   }
 
@@ -319,14 +330,51 @@ kotlin {
         implementation(project(":rc-player-protocol"))
         implementation(project(":rc-player-edit"))
         implementation(project(":rc-player-edit-stream"))
+        implementation(libs.kotlinx.coroutines.core)
         implementation(libs.kotlinx.serialization.json)
+        implementation(libs.ktor.client.cio)
+        implementation(libs.ktor.server.cio)
+        implementation(libs.ktor.server.websockets)
       }
     }
-    commonTest.dependencies {
-      implementation(kotlin("test"))
-      implementation(libs.kotlinx.coroutines.core)
+    jvmMain.dependencies {
+      implementation(project(":rc-player-desktop"))
+      // AndroidX's own readers and writers of its JSON, at the `org.json` it builds them with.
+      implementation(libs.compose.remote.core)
+      implementation(libs.compose.remote.creation.core)
+      implementation(libs.remote.generator.json)
+      implementation(libs.jackson.jq)
+    }
+    commonTest.dependencies { implementation(kotlin("test")) }
+  }
+}
+
+// The JVM programs draw with Skia, which is native, and `:rc-player-desktop` brings this machine's.
+// To
+// pack them for another, `-Prc.tools.platform=linux-arm64` takes that one's instead.
+providers.gradleProperty("rc.tools.platform").orNull?.let { platform ->
+  val desktop = "org.jetbrains.compose.desktop:desktop-jvm"
+  configurations.named("jvmRuntimeClasspath") {
+    resolutionStrategy.eachDependency {
+      if ("${requested.group}:${requested.name}".startsWith("$desktop-")) {
+        useTarget("$desktop-$platform:${requested.version}")
+      }
     }
   }
+}
+
+// The JSON tools are for a JVM too, so they are more programs in `rcrender`'s directory.
+val rcrenderScripts = tasks.named<CreateStartScripts>("startScriptsForJvm")
+
+for ((tool, program) in listOf("json2rc" to "Json2Rc", "rc2json" to "Rc2Json", "rcq" to "RcQ")) {
+  val scripts =
+    tasks.register<CreateStartScripts>("startScriptsFor$program") {
+      applicationName = tool
+      mainClass.set("ee.schimke.composeai.rctools.$program")
+      classpath = rcrenderScripts.get().classpath
+      outputDir = layout.buildDirectory.dir("scripts/$tool").get().asFile
+    }
+  tasks.named<Sync>("installJvmDist") { from(scripts) { into("bin") } }
 }
 
 // The catalog's documents, which `CorpusTest` takes through the tools.

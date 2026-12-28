@@ -40,7 +40,8 @@ internal class Options(
           operands += args.drop(i)
           break
         }
-        if (!arg.startsWith("-") || arg == "-") {
+        // `-,speed=4` is standard input with an option of its own, as an address may have.
+        if (!arg.startsWith("-") || arg == "-" || arg.startsWith("-,")) {
           operands += arg
           if (!inOrder) continue
           operands += args.drop(i)
