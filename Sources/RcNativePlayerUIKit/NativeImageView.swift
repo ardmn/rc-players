@@ -20,7 +20,8 @@
       drawCommand = draw
       super.init(image: image.asStored)
       transform = turn
-      describe(draw, alpha: alpha)
+      self.alpha = alpha
+      describe(draw)
     }
 
     @available(*, unavailable)
@@ -30,7 +31,8 @@
 
     /// Shows another picture or command; the component's next layout puts it in its place.
     func update(image: UIImage, draw: NativeImageDraw, alpha: CGFloat) {
-      guard picture !== image || drawCommand != draw || self.alpha != alpha else { return }
+      if self.alpha != alpha { self.alpha = alpha }
+      guard picture !== image || drawCommand != draw else { return }
 
       if picture !== image {
         picture = image
@@ -39,7 +41,7 @@
       }
       drawCommand = draw
       placement = nil
-      describe(draw, alpha: alpha)
+      describe(draw)
     }
 
     /// Puts the picture in `box` by its scale type, cut at its edges; stretched over all of it when
@@ -82,8 +84,7 @@
     /// Turns the stored pixels to the picture seen.
     private var turn: CGAffineTransform { picture.imageOrientation.seenFromStored }
 
-    private func describe(_ draw: NativeImageDraw, alpha: CGFloat) {
-      self.alpha = alpha
+    private func describe(_ draw: NativeImageDraw) {
       isAccessibilityElement = draw.contentDescription != nil
       accessibilityLabel = draw.contentDescription
       accessibilityIdentifier = "rc-native-image-\(draw.imageID)"
