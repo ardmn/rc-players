@@ -23,7 +23,9 @@ public struct RemoteBaseTheme: Sendable {
   package init(
     label: RemoteColor = .label, accent: RemoteColor, dividerColor: RemoteColor = .separator
   ) {
-    shared = SharedThemeValues(Values(label: label, accent: accent, dividerColor: dividerColor))
+    shared = SharedThemeValues(
+      Values(
+        label: label.resolved(against: .label), accent: accent, dividerColor: dividerColor))
   }
 
   /// Text and icons outside any `foregroundStyle`. A hierarchical style set here is the label it
