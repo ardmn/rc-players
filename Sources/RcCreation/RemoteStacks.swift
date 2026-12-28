@@ -153,7 +153,11 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         spacesAutomatically: spacesAutomatically)
     }
     if let distribution { return try writeRow(distribution) }
-    try writer.centringInExactFrame(alongWidth: true, hasGaps: spacedBy != 0) {
+    // One child has no gap; aligned to an edge it still needs the box, which centres it across too.
+    try writer.centringInExactFrame(
+      alongWidth: true,
+      inBox: spacedBy != 0 && (alignment != .center || !isNoMoreThanOneChild(content))
+    ) {
       centresItself throws(RemoteEncodingError) in
       try writeRow(centresItself ? .center : .leading)
     }
@@ -196,7 +200,11 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
       try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
     }
     if let distribution { return try writeColumn(distribution) }
-    try writer.centringInExactFrame(alongWidth: false, hasGaps: spacedBy != 0) {
+    // One child has no gap; aligned to an edge it still needs the box, which centres it across too.
+    try writer.centringInExactFrame(
+      alongWidth: false,
+      inBox: spacedBy != 0 && (alignment != .center || !isNoMoreThanOneChild(content))
+    ) {
       centresItself throws(RemoteEncodingError) in
       try writeColumn(centresItself ? .center : .top)
     }

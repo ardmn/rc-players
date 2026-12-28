@@ -28,14 +28,15 @@ extension RemoteWriter {
   /// Writes a stack whose children go to the middle of an exact frame, as SwiftUI's do.
   ///
   /// - Parameters:
-  ///   - hasGaps: Whether the players put gaps between the children. They count a gap after a child
-  ///     that fills the stack too, which would move the middle, so a box centres such a stack.
+  ///   - inBox: Whether a box centres the stack, as it does one with gaps: the players count a gap
+  ///     after a child that fills the stack too, which would move the middle.
   ///   - body: Writes the stack; it is told whether to centre its children itself.
   func centringInExactFrame(
-    alongWidth: Bool, hasGaps: Bool, _ body: (Bool) throws(RemoteEncodingError) -> Void
+    alongWidth: Bool, inBox: @autoclosure () -> Bool,
+    _ body: (Bool) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     guard let index = centringFrame(alongWidth: alongWidth) else { return try body(false) }
-    guard hasGaps, case .frame(let width, let height, _, let placing) = pendingModifiers[index]
+    guard inBox(), case .frame(let width, let height, _, let placing) = pendingModifiers[index]
     else { return try body(true) }
 
     let saved = pendingModifiers

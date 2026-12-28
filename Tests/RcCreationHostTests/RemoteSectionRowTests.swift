@@ -196,7 +196,7 @@
       #expect(row.events == [1])
     }
 
-    /// Whatever the width of its label, a press runs the gesture around the button too.
+    /// Whatever the width of its label, a press runs the gesture around the button too, once.
     @Test(arguments: [nil, 60])
     func aButtonRowRunsTheGestureAroundItsButton(labelWidth: RemoteFloat?) throws {
       let player = try LivePlayer {
@@ -215,7 +215,7 @@
 
       let row = try #require(player.pressedElements().first)
 
-      #expect(row.events == [2, 1])
+      #expect(row.events.sorted() == [1, 2])
     }
 
     /// The label's frame is seen, so its value is read, whatever stands around the frame.

@@ -103,6 +103,49 @@ func isSpacer(_ content: some RemoteStackContent) -> Bool {
   return false
 }
 
+/// Content that can say it is no more than one child of its stack.
+package protocol RemoteSingleChildReporting: RemoteStackContent {
+  var isSingleChild: Bool { get }
+}
+
+extension RemoteSingleChildReporting {
+  package var isSingleChild: Bool { true }
+}
+
+extension RemoteHStack: RemoteSingleChildReporting {}
+extension RemoteVStack: RemoteSingleChildReporting {}
+extension RemoteZStack: RemoteSingleChildReporting {}
+extension RemoteScrollView: RemoteSingleChildReporting {}
+extension RemoteText: RemoteSingleChildReporting {}
+extension RemoteImage: RemoteSingleChildReporting {}
+extension RemoteCanvas: RemoteSingleChildReporting {}
+extension RemoteColor: RemoteSingleChildReporting {}
+
+extension RemoteConditionalContent: RemoteSingleChildReporting {
+  package var isSingleChild: Bool {
+    switch storage {
+    case .first(let content): isNoMoreThanOneChild(content)
+    case .second(let content): isNoMoreThanOneChild(content)
+    }
+  }
+}
+
+extension Optional: RemoteSingleChildReporting where Wrapped: RemoteStackContent {
+  package var isSingleChild: Bool { map { content in isNoMoreThanOneChild(content) } ?? true }
+}
+
+/// Whether `content` is surely no more than one child of its stack, however modified. Content that
+/// cannot say so counts as several.
+func isNoMoreThanOneChild(_ content: some RemoteStackContent) -> Bool {
+  if let wrapper = content as? any RemoteContentWrapping {
+    return isNoMoreThanOneChild(wrapper.wrappedContent)
+  }
+  if !(content is any RemotePrimitive), let view = content as? any RemoteView {
+    return isNoMoreThanOneChild(body(of: view))
+  }
+  return (content as? any RemoteSingleChildReporting)?.isSingleChild ?? false
+}
+
 extension RemoteTupleView: RemoteFlexWeightReporting {
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
     RcCreation.flexibleMembers(first, alongWidth: alongWidth)

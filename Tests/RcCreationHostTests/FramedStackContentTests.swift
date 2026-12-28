@@ -127,6 +127,24 @@
       #expect(abs(childLength - length / 2) <= FrameCanvas.boxTolerance)
     }
 
+    /// A box for each stack would pass the players' limit of 256 components inside one another.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aSquareInManyFramedStacksIsCentred(direction: StackDirection) throws {
+      let depth = 80
+      let stack = StackPair(direction: direction)
+      let nested = (1...depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
+        AnyRemoteView(direction.framed(stack.remote { inner }))
+      }
+
+      let ours = try remotePicture { nested }
+
+      let expected = try swiftUIPicture {
+        direction.framed(stack.swiftUI { Paint.red.swiftUIChild })
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
     /// A child that is gone leaves no gap and takes no room.
     @available(macOS 13, *)
     @Test(arguments: StackDirection.allCases)
