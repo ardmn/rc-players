@@ -9,6 +9,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcTextStyleProperty
 import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireScanSink
+import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
 /** Lower ids are the player's own variables, the same in every document; -1 is no id. */
 private const val FIRST_DOCUMENT_ID = 42
@@ -17,7 +18,7 @@ private const val FIRST_DOCUMENT_ID = 42
 private const val FIRST_OPERATOR = 0x300000
 
 /** The style property that lists the text ids of a font's axes (AndroidX `CoreText`). */
-private const val FONT_AXES = 20
+internal const val FONT_AXES = 20
 
 /**
  * [document] with each id it allocated replaced by its place among them, so that two documents are
@@ -37,6 +38,9 @@ internal fun withIdsByOrder(document: ByteArray): ByteArray {
       }
 
       override fun operation(start: Int, end: Int, operation: RcOperation) {
+        if (operation is RcCoreText && operation.properties.any { it.id == FONT_AXES }) {
+          encode(operation.withFontAxes(::placeOf)).copyInto(renumbered, start)
+        }
         val allocated =
           if (operation.startsWithHostId()) offsetsAndKinds.drop(1) else offsetsAndKinds
         for ((offset, kind) in allocated) {
@@ -49,10 +53,7 @@ internal fun withIdsByOrder(document: ByteArray): ByteArray {
       }
     },
   )
-  val decoded = RcDocumentCodec.decode(renumbered)
-  return RcDocumentCodec.encode(
-    decoded.copy(operations = decoded.operations.map { it.withFontAxes(::placeOf) }),
-  )
+  return renumbered
 }
 
 /** The player hands this id to the host, so another number is another behaviour. */
@@ -60,18 +61,20 @@ private fun RcOperation.startsWithHostId(): Boolean =
   this is RcHostAction || this is RcHostMetadataAction || this is RcClickArea
 
 /** The wire scan does not report a font's axes as ids. */
-private fun RcOperation.withFontAxes(placeOf: (Int) -> Int): RcOperation =
-  if (this is RcCoreText) {
-    copy(
-      properties =
-        properties.map { property ->
-          if (property is RcTextStyleProperty.IntArrayValue && property.id == FONT_AXES) {
-            property.copy(values = property.values.map(placeOf))
-          } else {
-            property
-          }
-        },
-    )
-  } else {
-    this
-  }
+private fun RcCoreText.withFontAxes(placeOf: (Int) -> Int): RcCoreText =
+  copy(
+    properties =
+      properties.map { property ->
+        if (property is RcTextStyleProperty.IntArrayValue && property.id == FONT_AXES) {
+          property.copy(values = property.values.map(placeOf))
+        } else {
+          property
+        }
+      },
+  )
+
+private fun encode(operation: RcOperation): ByteArray {
+  val writer = RcWireWriter()
+  RcDocumentCodec.encodeOperation(writer, operation)
+  return writer.toByteArray()
+}
