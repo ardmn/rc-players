@@ -20,6 +20,9 @@ kotlin {
   iosArm64()
   iosSimulatorArm64()
   macosArm64()
+  // For rc-tools, whose native program flattens a document with structured data.
+  linuxX64()
+  linuxArm64()
 
   @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class) wasmJs { browser() }
 

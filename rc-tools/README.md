@@ -107,6 +107,12 @@ set of them: `rcedit appwidget36 card.rc > widget.rc` makes what an Android 16 w
 what will look different, and checks the result as `rclint -p appwidget36` does. Of the 826
 documents in this repository it makes 706 pass, where none did, and says of the rest what is left.
 
+**A document that reads its own data can be made plain.** `rcedit -s order=order.json data card.rc`
+writes the data into a document that has the
+[structured data operations](../docs/design/RC_STRUCTURED_DATA.md): loops are written out, values
+are constants, and what a tap did to the data becomes a named host action, such as `set order.items[id=a].qty`. The same step comes
+first before any other edit, such as `appwidget36`: see [`demos/flatten.sh`](demos/flatten.sh).
+
 **JSON is AndroidX's, both ways,** so `jq` is the tool for it. `json2rc` runs AndroidX's parser of
 the JSON that a person or a script writes. `rc2json` prints what AndroidX's own operations say of
 themselves:

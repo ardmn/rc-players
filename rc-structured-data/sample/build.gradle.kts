@@ -40,4 +40,9 @@ tasks.withType<Test>().configureEach {
   providers.gradleProperty("rc.structured.data.renders").orNull?.let {
     systemProperty("rc.structured.data.renders", rootProject.file(it).path)
   }
+  // Has `OrderCardFileTest` write `order-card.rc`: `-Prc.structured.data.update=true`.
+  providers.gradleProperty("rc.structured.data.update").orNull?.let {
+    systemProperty("rc.structured.data.update", it)
+  }
+  inputs.files("order-card.rc").withPropertyName("orderCard")
 }

@@ -330,6 +330,7 @@ kotlin {
         implementation(project(":rc-player-protocol"))
         implementation(project(":rc-player-edit"))
         implementation(project(":rc-player-edit-stream"))
+        implementation(project(":rc-structured-data"))
         implementation(libs.kotlinx.coroutines.core)
         implementation(libs.kotlinx.serialization.json)
         implementation(libs.ktor.client.cio)
