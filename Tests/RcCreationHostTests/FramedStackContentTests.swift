@@ -119,10 +119,12 @@
       }
 
       let bounds = try #require(ours.bounds(of: .red))
-      let (centre, length) =
+      let (centre, childLength, length) =
         isRow
-        ? (bounds.midX, FramedStackSize.frameWidth) : (bounds.midY, FramedStackSize.frameHeight)
+        ? (bounds.midX, bounds.width, FramedStackSize.frameWidth)
+        : (bounds.midY, bounds.height, FramedStackSize.frameHeight)
       #expect(abs(centre - length / 2) <= FrameCanvas.boxTolerance)
+      #expect(abs(childLength - length / 2) <= FrameCanvas.boxTolerance)
     }
 
     /// A child that is gone leaves no gap and takes no room.

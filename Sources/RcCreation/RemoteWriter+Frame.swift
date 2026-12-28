@@ -157,15 +157,15 @@ extension RemoteWriter {
       [outer.lastIndex(where: isButton), tappedBackground].compactMap { $0 }.max().map { $0 + 1 }
       ?? 0
 
+    let mayViewHide = inner.contains(where: RemoteComponentVisibility.mayHide)
+    // The row acts for the frame of its label, which is seen while the view in it hides.
+    let isDescribed = boxEnd > 0 || (isRowButtonsLabel && mayViewHide)
+
     let bare = outer[boxEnd...]
-    if boxEnd == 0 || (bare + inner).contains(where: isTap) {
-      // The view takes its tap, and what describes the frame unless the box acts too, or the view
-      // may hide in the frame of a row's label.
-      let describesFrame =
-        boxEnd > 0
-        || (isRowButtonsLabel && inner.contains(where: RemoteComponentVisibility.mayHide))
+    if !isDescribed || (bare + inner).contains(where: isTap) {
+      // The view takes its tap, and what describes the frame unless the box acts too.
       let belongsToView = { (modifier: RemoteModifierElement) in
-        isTap(modifier) || (!describesFrame && describesView(modifier))
+        isTap(modifier) || (!isDescribed && describesView(modifier))
       }
       let box = outer[..<boxEnd] + bare.filter { !belongsToView($0) }
       return (Array(box), bare.filter(belongsToView) + inner)
@@ -173,7 +173,7 @@ extension RemoteWriter {
 
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
     // that one keeps what the box does not say itself.
-    if inner.contains(where: RemoteComponentVisibility.mayHide) {
+    if mayViewHide {
       let view = inner.filter { modifier in
         !outer.contains { Self.describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
       }

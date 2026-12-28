@@ -234,6 +234,27 @@
       #expect(rows.map(\.events) == [[1]])
     }
 
+    /// A frame's description stands for that of the view in it, whether the view is shown or not.
+    @Test(arguments: [RemoteVisibility.visible, .invisible])
+    func aButtonRowReadsTheOuterLabelOfAFrameAndItsView(shown: RemoteVisibility) throws {
+      let player = try LivePlayer {
+        RemoteSection {
+          RemoteButton(action: .host(id: 1)) {
+            child.accessibilityLabel("Inner")
+              .visibility(RemoteVariable("shown", default: shown))
+              .frame(width: 100, height: 60, alignment: .trailing)
+              .accessibilityLabel("Outer").visibility(.visible)
+          }
+        }
+      }
+      defer { player.close() }
+
+      let rows = player.pressedElements()
+
+      #expect(rows.map(\.label) == ["Outer"])
+      #expect(rows.map(\.events) == [[1]])
+    }
+
     /// The label hides with what describes it; the button and its row stay.
     @Test func aButtonRowDoesNotReadTheValueOfAHiddenLabel() throws {
       let player = try LivePlayer {
