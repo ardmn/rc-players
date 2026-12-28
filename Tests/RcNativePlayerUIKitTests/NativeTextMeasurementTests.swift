@@ -151,6 +151,26 @@
         Comment(rawValue: "tnum measured \(tabular) and pnum \(proportional)"))
     }
 
+    /// Opaque black turns half transparent, which needs no layout, or red, which sets the text again.
+    @Test(arguments: [(alpha: UInt32(0x80), red: UInt32(0)), (alpha: 0xFF, red: 0xFF)])
+    func onlyAChangeBesideTheAlphaLaysTheTextOutAgain(change: (alpha: UInt32, red: UInt32)) {
+      func command(alpha: UInt32, red: UInt32) -> NativeDrawCommand {
+        NativeDrawCommand(
+          text: NativeSwiftTextSnapshot(
+            value: Self.words, colorARGB: alpha << 24 | red << 16, size: 16, style: 0, weight: 400,
+            familyID: -1, alignment: .left, overflow: NativeSwiftTextOverflow.clip,
+            maximumLines: 1))
+      }
+      let label = NativeTextLabel(
+        componentID: 1, commandIndex: 0, command: command(alpha: 0xFF, red: 0), fontNames: [:])
+      label.apply(documentScale: 1, layoutDensityScale: 1)
+      label.layoutIfNeeded()
+
+      label.update(command: command(alpha: change.alpha, red: change.red), fontNames: [:])
+
+      #expect(label.layer.needsLayout() == (change.red > 0))
+    }
+
     @Test func measuringDoesNotConfigureTheLabel() {
       let label = makeLabel()
       let font = label.font

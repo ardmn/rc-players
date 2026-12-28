@@ -179,7 +179,7 @@
     }
 
     /// The canvas blends each glyph with the paint (AndroidPaintContext.java:863), so where one
-    /// stroke lies on the other the ink is blended twice.
+    /// glyph lies on another the ink is blended once for each.
     @Test(arguments: AlphaTextOperation.allCases, [WireColor.thirtyPercent, WireColor.half])
     func overlappingGlyphsAreBlendedOneAfterTheOther(
       operation: AlphaTextOperation, alpha: UInt8
@@ -190,10 +190,12 @@
       let ink = try TextAlphaPlayer(document).picture().strongestInk
 
       let transparency = 1 - Double(alpha) / Double(UInt8.max)
-      let inkOfTwoGlyphs = Double(UInt8.max) * (1 - transparency * transparency)
+      let inkOfTwoOrThreeGlyphs = [2, 3].map { glyphCount in
+        Double(UInt8.max) * (1 - pow(transparency, glyphCount))
+      }
       #expect(
-        abs(Double(ink) - inkOfTwoGlyphs) <= Double(Self.inkTolerance),
-        "ink \(ink), expected \(inkOfTwoGlyphs)")
+        inkOfTwoOrThreeGlyphs.contains { abs(Double(ink) - $0) <= Double(Self.inkTolerance) },
+        "ink \(ink), expected one of \(inkOfTwoOrThreeGlyphs)")
     }
 
     /// Without colour in the opaque picture, the emoji cells above would test letters.

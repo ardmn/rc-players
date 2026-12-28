@@ -91,7 +91,8 @@
   /// What a text shows.
   enum TextContent: CaseIterable, CustomTestStringConvertible {
     case letters, emoji, lettersAndEmoji
-    /// A letter with two strokes (U+0336) at one place, each a glyph of its own.
+    /// A letter with two strokes (U+0336), each a glyph of its own. The system's font decides how
+    /// many of the three lie on one pixel: two on iOS 26.4, three on iOS 27.2.
     case twiceStruckLetter
     /// U+2588, all ink, so that its middle is far from any edge.
     case filledBlock
