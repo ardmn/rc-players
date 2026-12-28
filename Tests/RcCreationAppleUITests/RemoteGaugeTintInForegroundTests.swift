@@ -85,8 +85,8 @@ private struct GaugeInForegrounds: Hashable, Sendable, CustomTestStringConvertib
   }
 }
 
-/// A gauge alone in its document, with no labels, tinted with a level: the bytes are main's
-/// whatever foreground is set around it.
+/// A gauge alone in its document, with no labels, tinted with a level: the bytes are main's inside
+/// each of ``ForegroundsAround``. A foreground of the track's own colour would share its declaration.
 @Suite struct RemoteGaugeTintInForegroundTests {
   @Test(arguments: GaugeInForegrounds.all)
   private func aGaugeAloneInsideForegroundsEncodesAsOnMain(gauge: GaugeInForegrounds) throws {

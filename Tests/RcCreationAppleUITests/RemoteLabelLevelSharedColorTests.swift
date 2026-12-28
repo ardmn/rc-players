@@ -79,6 +79,46 @@ private enum PairsApart: CaseIterable {
   func colors(isReversed: Bool) -> [RemoteColor] { isReversed ? pairs.reversed() : pairs }
 }
 
+extension GaugeStyle {
+  /// A gauge with the one text its style draws.
+  fileprivate func gaugeWithAText(_ text: RemoteString) -> RemoteGauge {
+    let halfway: RemoteFloat = 0.5
+    let gauge =
+      switch self {
+      case .linearCapacity: RemoteGauge(value: halfway, label: text)
+      case .accessoryCircular, .accessoryCircularCapacity:
+        RemoteGauge(value: halfway, currentValueLabel: text)
+      }
+    return gauge.gaugeStyle(remote)
+  }
+}
+
+extension WireOperation {
+  /// The id of the colour a text is drawn in.
+  fileprivate var textColorID: Int32? {
+    if case .textLayout(let text) = self, text.isDynamicColor != 0 { text.color } else { nil }
+  }
+
+  /// The id of a theme of opaque black and white.
+  fileprivate var blackAndWhiteThemeID: Int32? {
+    guard case .colorTheme(let theme) = self else { return nil }
+
+    let isBlackAndWhite =
+      theme.lightModeFallback == RemoteColorValue.black.argb
+      && theme.darkModeFallback == RemoteColorValue.white.argb
+    return isBlackAndWhite ? theme.id : nil
+  }
+
+  /// The ids of the colours a paint sets, each the word after its tag.
+  fileprivate var paintColorIDs: [Int32] {
+    guard case .paintData(let paint) = self else { return [] }
+
+    return zip(paint.words, paint.words.dropFirst()).compactMap { tag, id in
+      tag == PaintCommandTags.colorId ? id : nil
+    }
+  }
+}
+
 /// Equal colours are written once, however the author came to them.
 @Suite struct RemoteLabelLevelSharedColorTests {
   @Test(arguments: EqualColors.allCases, [false, true])
@@ -138,20 +178,18 @@ private enum PairsApart: CaseIterable {
   @Test(arguments: GaugeStyle.allCases)
   func aGaugeTintedAboveFullOpacitySharesTheColorThemeOfItsLabel(style: GaugeStyle) throws {
     let document = RemoteDocument(width: documentSide, height: documentSide) {
-      RemoteGauge(value: 0.5, currentValueLabel: "50")
-        .gaugeStyle(style.remote)
-        .tint(.secondary.opacity(doubleOpacity))
+      style.gaugeWithAText("50").tint(.secondary.opacity(doubleOpacity))
     }
 
-    let blackAndWhite = [RemoteColorValue.black.argb, RemoteColorValue.white.argb]
-    let themes = try WireDocument.load(from: document.encode()).operations.compactMap {
-      if case .colorTheme(let theme) = $0 {
-        [theme.lightModeFallback, theme.darkModeFallback]
-      } else {
-        nil
-      }
-    }
-    #expect(themes.count { $0 == blackAndWhite } == 1, "\(themes)")
+    let operations = try WireDocument.load(from: document.encode()).operations
+    let textColorIDs = operations.compactMap { $0.textColorID }
+    let blackAndWhiteIDs = operations.compactMap { $0.blackAndWhiteThemeID }
+
+    // The track has a theme of its own, so the fill is the paint in black and white.
+    let fillColorIDs = operations.flatMap(\.paintColorIDs).filter(blackAndWhiteIDs.contains)
+    try #require(textColorIDs.count == 1)
+    try #require(!fillColorIDs.isEmpty)
+    #expect(Set(fillColorIDs) == Set(textColorIDs))
   }
 
   private func count(of opCode: OpCode, in document: RemoteDocument) throws -> Int {
