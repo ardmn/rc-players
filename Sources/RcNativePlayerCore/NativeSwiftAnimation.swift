@@ -435,6 +435,12 @@ final class NativeSwiftFloatAnimationRuntime {
   /// Without its rounding of each sub-step to `Float`, which holds a slow spring in place far from
   /// zero. Sub-steps are taken in one where the boundaries allow it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
+    // There is no way to go; the next finite target settles the spring.
+    guard springTarget.isFinite else {
+      springPosition = .nan
+      return
+    }
+
     let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), Self.maximumSubSteps))
     let step = SpringStep(
       interval: delta / Double(count), stiffness: stiffness, damping: springDamping)

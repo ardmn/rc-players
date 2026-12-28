@@ -356,12 +356,43 @@ extension NativeSwiftAnimationResolutionTests {
     let runtime = try SpringDescription(stiffness: spring.stiffness, damping: spring.damping)
       .runtime(startingAt: spring.start, target: spring.target)
 
-    let positions = (1...spring.playedFrames).map {
-      runtime.evaluate(target: spring.target, at: Float($0) * spring.frameSeconds)
+    var shown = spring.start
+    for frame in 1...spring.playedFrames {
+      shown = runtime.evaluate(target: spring.target, at: Float(frame) * spring.frameSeconds)
     }
 
-    let shown = Double(try #require(positions.last))
-    #expect(abs(shown / spring.position - 1) < 0.001, "\(shown)")
+    #expect(abs(Double(shown) / spring.position - 1) < 0.001, "\(shown)")
+  }
+
+  /// A frame of it is a single step: by the equation when the damping is huge, else a sub-step.
+  struct SingleStepSpring: Sendable {
+    let damping: Float
+    let boundaryMode: NativeSwiftSpringBoundaryMode
+  }
+
+  @Test(
+    arguments: [
+      SingleStepSpring(damping: 200, boundaryMode: .upper),
+      SingleStepSpring(damping: 200, boundaryMode: .lower),
+      SingleStepSpring(damping: 200, boundaryMode: .none),
+      SingleStepSpring(damping: 1, boundaryMode: .none),
+    ], [Float.infinity, -.infinity])
+  func aSpringTowardsInfinitySettlesOnTheNextFiniteTarget(
+    spring: SingleStepSpring, infinity: Float
+  ) throws {
+    let runtime = try SpringDescription(
+      stiffness: 1, damping: spring.damping, boundaryMode: spring.boundaryMode
+    ).runtime(startingAt: 0.25)
+
+    _ = runtime.evaluate(target: infinity, at: 1 / 64)
+    let towardsInfinity = runtime.evaluate(target: infinity, at: 2 / 64)
+    let asksForFrames = runtime.isAnimating(at: 2 / 64)
+    let next = runtime.evaluate(target: 0.5, at: 3 / 64)
+
+    #expect(towardsInfinity.isNaN, "\(towardsInfinity)")
+    #expect(!asksForFrames)
+    #expect(next == 0.5, "\(next)")
+    #expect(!runtime.isAnimating(at: 3 / 64))
   }
 
   /// A slow spring that meets no boundary while it is played.
