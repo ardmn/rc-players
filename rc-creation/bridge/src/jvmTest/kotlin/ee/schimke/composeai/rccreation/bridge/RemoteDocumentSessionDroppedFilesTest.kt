@@ -5,6 +5,8 @@ import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.PngBytes
+import ee.schimke.composeai.rccreation.common.RemoteTextData
+import ee.schimke.composeai.rccreation.common.RemoteWriter
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
@@ -58,11 +60,10 @@ val RemoteDocumentSessionDroppedFilesTest by
             val dropped = files.filterKeys { it != photoSize }.values
             when (lastRender) {
               LastRender.Succeeds -> renderUntilCollected(dropped) { live.render() }
-              LastRender.Fails -> {
-                encoder.broken = true
-                shown.showNew(ImageSize(COLLECTED_PICTURES + 1, photo.height))
-                renderUntilCollected(dropped) { assertFailsWith<EncoderFailure> { live.render() } }
-              }
+              LastRender.Fails ->
+                renderUntilCollected(dropped) {
+                  assertFailsWith<TextFailure> { live.renderInto(::TextRefusingWriter) }
+                }
             }
 
             assertNotNull(files.getValue(photoSize).get(), "The living image's file is gone")
@@ -111,6 +112,15 @@ private fun BitmapSession.renderTwiceAndCheckCopies(kind: SessionKind) {
   render()
   render()
   assertEquals(kind.copies, reusedComponentCount > 0, "copied")
+}
+
+private class TextFailure : RuntimeException("no text")
+
+/** Fails a render that asks for no picture: asking for one could itself drop the files. */
+private class TextRefusingWriter(writer: RemoteWriter) : RemoteWriter by writer {
+  override fun addText(value: String): Int = throw TextFailure()
+
+  override fun startTextComponent(data: RemoteTextData) = throw TextFailure()
 }
 
 /** Shows a new image of this kind, which only the app's holder keeps. */
