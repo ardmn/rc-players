@@ -592,6 +592,8 @@ jobs:
             :rc-structured-data:jvmTest \
             :rc-structured-data-compose:jvmTest \
             :rc-structured-data-sample:test \
+            :rc-time-series:jvmTest \
+            :rc-time-series-sample:test \
             :rc-reactive-data:jvmTest \
             :rc-reactive-data-sample:test \
             :rc-creation-bridge:jvmTest \
@@ -717,6 +719,8 @@ jobs:
             rc-structured-data/core:jvmTest \
             rc-structured-data/compose:jvmTest \
             rc-structured-data/sample:test \
+            rc-extensions/time-series/core:jvmTest \
+            rc-extensions/time-series/sample:test \
             rc-reactive-data/core:jvmTest \
             rc-reactive-data/sample:test \
             samples/features:test \
@@ -850,6 +854,8 @@ jobs:
             :rc-live-media-compose:compileKotlinWasmJs \
             :rc-structured-data-creation:compileKotlinWasmJs \
             :rc-structured-data-compose:compileKotlinWasmJs \
+            :rc-time-series-creation:compileKotlinWasmJs \
+            :rc-time-series-compose:compileKotlinWasmJs \
             :rc-reactive-data-creation:compileKotlinWasmJs \
             :rc-reactive-data-compose:compileKotlinWasmJs \
             :rc-widget-core:checkKotlinAbi \
