@@ -155,6 +155,8 @@ val functionalTestTask =
     // ANDROID_HOME as on CI, else the root `local.properties` a developer checkout carries. Empty
     // when there is neither, and the Android case is skipped.
     systemProperty("rcAot.androidSdk", androidSdk.orElse("").get())
+    // The Gradle home the test builds share with this one, for its downloads and its init scripts.
+    systemProperty("rcAot.gradleUserHome", gradle.gradleUserHomeDir.absolutePath)
     // The test builds resolve Kotlin, Compose and the Gradle plugins they apply from the network
     // and run a Gradle build each; neither belongs in the up-to-date check.
     outputs.upToDateWhen { false }

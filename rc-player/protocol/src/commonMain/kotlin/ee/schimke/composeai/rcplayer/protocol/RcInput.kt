@@ -28,5 +28,11 @@ public object RcInput {
   public const val SUBMIT_LABEL: Int = 12
   /** INT_PROP: DEFAULT (0, also absent/unknown) or NONE (1), preserving accessible labels. */
   public const val CHROME: Int = 13
+  /**
+   * Optional COLOR_PROP / COLOR_ID_PROP: the control's text and marks; absent = the player's own.
+   */
+  public const val CONTENT_COLOR: Int = 14
+  /** Optional COLOR_PROP / COLOR_ID_PROP: the surface of an open choice menu. */
+  public const val CONTAINER_COLOR: Int = 15
   public val configs: Set<String> = setOf(TEXT, CHOICE, TOGGLE, NUMBER, RANGE)
 }
