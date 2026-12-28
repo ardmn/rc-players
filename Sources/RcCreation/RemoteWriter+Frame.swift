@@ -1,5 +1,24 @@
 import RcWireOperations
 
+/// The axes on which a component's children take all the room they are offered.
+struct ChildFilling {
+  var width = false
+  var height = false
+  /// Whether a child of a row or a column takes what the others leave.
+  var hasWeight = false
+
+  /// Whether a child leaves the others no room along a stack of `kind`.
+  func fills(alongStack kind: RemoteWriter.ParentKind) -> Bool {
+    RemoteWriter.stackAxisIsWidth(kind) == false ? height : width
+  }
+}
+
+extension RemoteModifierElement.Length {
+  fileprivate var isFill: Bool {
+    if case .fill = self { true } else { false }
+  }
+}
+
 extension RemoteWriter {
   /// Where a box that takes the waiting frames places its view: as the innermost width says, which
   /// is the view's own.
@@ -16,6 +35,35 @@ extension RemoteWriter {
       if case .exact = alongWidth ? width : height { return true }
     }
     return false
+  }
+
+  /// Tells the open component how its next child, of `kind`, fills it: as the child's own frame
+  /// says, else as what is in the child does.
+  func recordFilling(
+    of kind: ParentKind, modifiers: [RemoteModifierElement], children: ChildFilling = .init()
+  ) {
+    guard let parent = parents.indices.last else { return }
+
+    let stackAxisIsWidth = Self.stackAxisIsWidth(parents[parent].kind)
+    var (width, height): (Bool?, Bool?) = (nil, nil)
+    for modifier in modifiers {
+      switch modifier {
+      case .frame(let frameWidth, let frameHeight, _, _):
+        width = width ?? frameWidth.map(\.isFill)
+        height = height ?? frameHeight.map(\.isFill)
+      case .flexWeight:
+        // It takes only what the other children leave.
+        if stackAxisIsWidth != nil { parents[parent].filling.hasWeight = true }
+        if stackAxisIsWidth != false { width = width ?? (stackAxisIsWidth == nil) }
+        if stackAxisIsWidth != true { height = height ?? (stackAxisIsWidth == nil) }
+      default: break
+      }
+    }
+    let ownAxisIsWidth = children.hasWeight ? Self.stackAxisIsWidth(kind) : nil
+    if width ?? (children.width || ownAxisIsWidth == true) { parents[parent].filling.width = true }
+    if height ?? (children.height || ownAxisIsWidth == false) {
+      parents[parent].filling.height = true
+    }
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
@@ -43,17 +91,16 @@ extension RemoteWriter {
   func inAlignedFrames(isImage: Bool, _ body: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
-    let isFrame = { (modifier: RemoteModifierElement) in
-      if case .frame = modifier { true } else { false }
-    }
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
-    guard needsFrameBox, let index = pendingModifiers.firstIndex(where: isFrame),
+    guard needsFrameBox, let index = pendingModifiers.firstIndex(where: Self.isFrame),
       case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
     else { return try body() }
 
     let saved = pendingModifiers
     let inner = Array(saved[(index + 1)...])
-    if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
+    if isImage, width != nil, height != nil, !inner.contains(where: Self.isFrame) {
+      return try body()
+    }
     defer { pendingModifiers = saved }
 
     let button = placing == .center ? (row: [], view: inner) : Self.splittingRowButton(inner)
@@ -72,22 +119,30 @@ extension RemoteWriter {
   }
 
   /// The modifiers waiting in a list's row, for the row and for the view in it. A button acts on the
-  /// whole row, so the row takes its action, its description and its visibility, and the view keeps
-  /// its look and all that its label has of its own.
+  /// whole row, so the row takes its action, its visibility and its description, to which the frame
+  /// of its label adds; the view keeps the look and all that is inside that frame.
   private static func splittingRowButton(
     _ modifiers: [RemoteModifierElement]
   ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement]) {
     guard let action = modifiers.firstIndex(where: isButton) else { return ([], modifiers) }
 
-    let label =
-      modifiers[(action + 1)...].firstIndex { !describesView($0) } ?? modifiers.endIndex
-    let button = modifiers[..<label]
+    let label = modifiers[(action + 1)...]
+    let labelsView =
+      label.firstIndex(where: isFrame) ?? label.firstIndex { !describesView($0) } ?? label.endIndex
+    let button = modifiers[...action]
     let belongsToRow = { (modifier: RemoteModifierElement) in
       isButton(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
     }
+    let labelsFrame = label[..<labelsView]
     return (
-      button.filter(belongsToRow), button.filter { !belongsToRow($0) } + modifiers[label...]
+      button.filter(belongsToRow) + labelsFrame.filter(describesView),
+      button.filter { !belongsToRow($0) } + labelsFrame.filter { !describesView($0) }
+        + label[labelsView...]
     )
+  }
+
+  private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {
+    if case .frame = modifier { true } else { false }
   }
 
   private static func describesView(_ modifier: RemoteModifierElement) -> Bool {

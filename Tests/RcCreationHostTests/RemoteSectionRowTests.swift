@@ -189,6 +189,28 @@
       #expect(row.events == [1])
     }
 
+    /// The label's frame is seen, so its value is read, whatever stands around the frame.
+    @Test(arguments: [nil, RemoteFloat(0), 4])
+    func aButtonRowReadsTheValueOfItsLabelsFrameAroundAHiddenView(padding: RemoteFloat?) throws {
+      let label = RemoteText("Detail").visibility(.invisible)
+        .frame(width: 100, height: 60, alignment: .trailing).accessibilityValue("on")
+      let player = try LivePlayer {
+        RemoteSection {
+          RemoteButton(action: .host(id: 1)) {
+            if let padding { label.padding(padding) } else { label }
+          }
+          .accessibilityLabel("Row")
+        }
+      }
+      defer { player.close() }
+
+      let rows = player.pressedElements()
+
+      #expect(rows.map(\.label) == ["Row"])
+      #expect(rows.map(\.stateValue) == ["on"])
+      #expect(rows.map(\.events) == [[1]])
+    }
+
     @Test func aButtonInAFrameOfItsOwnIsTappedOverTheWholeRow() throws {
       let button = RemoteButton(action: .host(id: 1)) { child }.frame(width: 100)
 

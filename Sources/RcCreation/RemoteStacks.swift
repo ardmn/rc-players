@@ -143,12 +143,17 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let spacesAutomatically =
       spacing == nil && [.leading, .center, .trailing].contains(distribution)
     let writtenSpacing = spacing ?? 0
-    let layout = RowLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-      spacedBy: weighted ? 0 : try writer.pixels(writtenSpacing))
+    let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
+    let layout = { (distribution: RemoteHorizontalDistribution) in
+      WireOperation.rowLayout(
+        RowLayout(
+          componentId: componentID, animationId: IdEncoding.noId,
+          horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
+          spacedBy: spacedBy))
+    }
     try writer.writeLayout(
-      .rowLayout(layout), kind: .horizontalStack, content: content,
+      layout(distribution), filledLayout: self.distribution == nil ? layout(.leading) : nil,
+      kind: .horizontalStack, content: content,
       rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
       spacesAutomatically: spacesAutomatically)
   }
@@ -183,11 +188,17 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let componentID = writer.newComponentID()
     let distribution =
       self.distribution ?? (writer.fillsExactFrame(alongWidth: false) ? .center : .top)
-    let layout = ColumnLayout(
-      componentId: componentID, animationId: IdEncoding.noId,
-      horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-      spacedBy: try writer.pixels(spacing))
-    try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+    let spacedBy = try writer.pixels(spacing)
+    let layout = { (distribution: RemoteVerticalDistribution) in
+      WireOperation.columnLayout(
+        ColumnLayout(
+          componentId: componentID, animationId: IdEncoding.noId,
+          horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
+          spacedBy: spacedBy))
+    }
+    try writer.writeLayout(
+      layout(distribution), filledLayout: self.distribution == nil ? layout(.top) : nil,
+      kind: .verticalStack, content: content)
   }
 }
 

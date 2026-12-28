@@ -53,6 +53,52 @@
       }
     }
 
+    /// Each way a first child takes all the room of its stack.
+    enum Filling: CaseIterable { case frame, colour, scrollView, spacerInside, button }
+
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, Filling.allCases)
+    func aFirstChildThatFillsTheStackStartsAtTheFramesEdge(
+      direction: StackDirection, filling: Filling
+    ) throws {
+      let stack = StackPair(direction: direction)
+      let isRow = direction == .horizontal
+      let inner = StackPair(direction: direction)
+
+      let ours = try remotePicture {
+        direction.framed(
+          stack.remote {
+            let filled = Paint.red.remote.frame(
+              maxWidth: isRow ? .infinity : nil, maxHeight: isRow ? nil : .infinity)
+            switch filling {
+            case .frame: filled
+            case .colour: Paint.red.remote
+            case .scrollView:
+              RemoteScrollView(isRow ? .horizontal : .vertical) { Paint.red.remoteChild }
+            case .spacerInside:
+              inner.remote {
+                Paint.red.remoteChild
+                RemoteSpacer(minLength: 0)
+              }
+            case .button: RemoteButton(action: .host(id: 1)) { filled }
+            }
+            Paint.green.remoteChild
+          })
+      }
+
+      let expected = try swiftUIPicture {
+        direction.framed(
+          stack.swiftUI {
+            Paint.red.swiftUI
+            Paint.green.swiftUIChild
+          })
+      }
+      let edge = isRow ? \CGRect.minX : \CGRect.minY
+      let start = try #require(ours.bounds(of: .red))[keyPath: edge]
+      let expectedStart = try #require(expected.bounds(of: .red))[keyPath: edge]
+      #expect(abs(start - expectedStart) <= FrameCanvas.boxTolerance)
+    }
+
     @available(macOS 13, *)
     @Test func aRowWithSwiftUIsOwnSpacingIsCentred() throws {
       let ours = try remotePicture {
