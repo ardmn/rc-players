@@ -222,4 +222,29 @@
       #expect(counts == [1])
     }
   }
+
+  extension NativeAppKitWrapperViewCountTests.OnParent {
+    /// Where AndroidX draws the wrapper's children, on both axes.
+    var childOrigin: Float {
+      switch self {
+      case .padding, .offset, .clickThenOffset: WrapperScene.inset
+      case .background, .clip, .scroll, .click, .visibility, .semanticsSet, .semanticsMerge,
+        .semanticsClear:
+        0
+      }
+    }
+  }
+
+  extension NativeAppKitWrapperViewCountTests.Parent {
+    /// Where AndroidX draws a red and a blue child, the blue one last.
+    var placesOfTwoChildren: (red: CGRect?, blue: CGRect?) {
+      let side = WrapperScene.childSide
+      return switch self {
+      case .box: (nil, square(side))
+      case .row, .flow, .collapsibleRow: (square(side), square(side, x: side))
+      case .column, .collapsibleColumn: (square(side), square(side, y: side))
+      case .state: (square(side), nil)
+      }
+    }
+  }
 #endif

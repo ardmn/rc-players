@@ -56,6 +56,9 @@
         #expect(
           shortened.picture.bounds(of: .red)?.width == CGFloat(row.side - row.shownOffset))
       }
+      // Today both pictures show the whole first child.
+      #expect(scrolled.picture.bounds(of: .red)?.width == CGFloat(row.side))
+      #expect(shortened.picture.bounds(of: .red)?.width == CGFloat(row.side))
       #expect(scrolled.components[Scene.third]?.isGone == false)
       #expect(shortened.components[Scene.third]?.isGone == true)
       #expect(restored.components[Scene.third]?.isGone == false)

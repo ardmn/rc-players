@@ -142,6 +142,7 @@
       } when: {
         !isCompositional
       }
+      #expect(shown == .second)
     }
 
     /// AndroidX drops the inner wrapper's visibility, so the child stays.
@@ -162,6 +163,7 @@
       withKnownIssue("the player applies the operations of a wrapper") {
         #expect(hidden == .first)
       }
+      #expect(hidden == .nothing)
       try player.press(component: Scene.restore)
 
       #expect(try fitBoxPicture(player) == .first)

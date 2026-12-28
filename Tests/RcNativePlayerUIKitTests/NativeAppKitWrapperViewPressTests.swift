@@ -119,6 +119,44 @@
       }
     }
 
+    /// A clickable row moved right of its click, its marquee sliding the wrapper left of the row.
+    private var rowWithASlidWrapper: WrapperDocument {
+      let (velocity, spacing, shift) = (Float(10), Float(20), Float(10))  // lint-ok: R13 see below
+      // Started a second before the first paint, the marquee opens at `spacing` to the left
+      // (`MarqueeModifierOperation.java`, `paint`).
+      let marquee = WrapperModifier.marquee(
+        velocity: velocity, spacing: spacing, initialDelayMillis: -1_000)
+      func click(_ componentID: Int) -> WrapperModifier {
+        .click(
+          action: componentID,
+          write: .integer(variable: WrapperVariables.pressed(componentID), newValue: 1))
+      }
+      let child = WrapperItem.node(
+        .box, componentID: Scene.first,
+        [.size(width: Scene.parentSide, height: Scene.parentSide), click(Scene.first)])
+      let row = Scene.parentNode(
+        .row, [click(Scene.parent), .offset(x: shift, y: 0), marquee], [Scene.wrapped([child])])
+      var document = WrapperDocument(
+        items: [row], measureVersion: NativeSwiftMeasureVersion.enforceConstraints)
+      for componentID in [Scene.parent, Scene.first] {
+        document.integers[WrapperVariables.pressed(componentID)] = 0
+      }
+      return document
+    }
+
+    /// Left of the row's view, but on the click it left behind and in the slid wrapper; AndroidX
+    /// adds the marquee's scroll on the way to a child (`LayoutComponent.java:696-699`).
+    @Test func aPressOutsideARowReachesTheChildItsMarqueeSlidThere() throws {
+      let besideTheRow = CGPoint(x: 5, y: 10)
+      let player = try WrapperPlayer(rowWithASlidWrapper)
+
+      let pressed = try player.press(at: besideTheRow)
+      let replay = try WrapperReplay.pressing(.tap, at: besideTheRow, in: rowWithASlidWrapper)
+
+      #expect(pressed == [action(Scene.first)])
+      #expect([Scene.first, Scene.parent].filter(replay.hasPressed) == [Scene.first])
+    }
+
     enum ContentOfClickedBox: CaseIterable {
       case bareWrapper, wrapperWithOffset, childBesideWrapper
 
@@ -173,6 +211,7 @@
       } when: {
         !isCompositional
       }
+      #expect(pressed == [[action(Scene.parent)], [action(Scene.first)], []])
       try twins.expectSame("opened")
     }
 

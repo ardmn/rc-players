@@ -188,6 +188,9 @@
 
   /// The one window of these suites: deferred and never shown, so WindowServer holds none.
   @MainActor private enum WrapperWindow {
+    /// Holds the players of the running case.
+    @TaskLocal static var containerOfRunningCase: NSView?
+
     static let window: NSWindow = {
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: WrapperDocument.side, height: WrapperDocument.side),
@@ -195,25 +198,12 @@
       window.isReleasedWhenClosed = false
       return window
     }()
-  }
 
-  /// The containers the running case has put into the window, one for each of its players.
-  @MainActor private final class WrapperContainers {
-    @TaskLocal static var ofRunningCase: WrapperContainers?
-
-    private var containers: [NSView] = []
-
-    func addContainer() -> NSView {
+    static func addContainer() -> NSView {
       let side = WrapperDocument.side
       let container = FlippedContainer(frame: NSRect(x: 0, y: 0, width: side, height: side))
-      WrapperWindow.window.contentView?.addSubview(container)
-      containers.append(container)
+      window.contentView?.addSubview(container)
       return container
-    }
-
-    func removeAll() {
-      for container in containers { container.removeFromSuperview() }
-      containers = []
     }
   }
 
@@ -229,9 +219,9 @@
       for test: Test, testCase: Test.Case?,
       performing function: @Sendable () async throws -> Void
     ) async throws {
-      let containers = await WrapperContainers()
-      try await WrapperContainers.$ofRunningCase.withValue(containers) {
-        try await perform(function, thenCleanUp: containers.removeAll)
+      let container = await WrapperWindow.addContainer()
+      try await WrapperWindow.$containerOfRunningCase.withValue(container) {
+        try await perform(function, thenCleanUp: { container.removeFromSuperview() })
       }
     }
   }
@@ -261,7 +251,7 @@
       let log = log
       view = try NativeAppKitWindowController.makeView(
         data: document.wireData, onEvent: { log.events.append(String(describing: $0)) })
-      try #require(WrapperContainers.ofRunningCase).addContainer().addSubview(view)
+      try #require(WrapperWindow.containerOfRunningCase).addSubview(view)
       resize(WrapperDocument.side)
     }
 

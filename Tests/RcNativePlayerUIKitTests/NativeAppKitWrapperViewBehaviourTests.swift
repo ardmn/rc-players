@@ -19,31 +19,6 @@
     CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(side), height: CGFloat(side))
   }
 
-  extension NativeAppKitWrapperViewCountTests.OnParent {
-    /// Where AndroidX draws the wrapper's children, on both axes.
-    fileprivate var childOrigin: Float {
-      switch self {
-      case .padding, .offset, .clickThenOffset: WrapperScene.inset
-      case .background, .clip, .scroll, .click, .visibility, .semanticsSet, .semanticsMerge,
-        .semanticsClear:
-        0
-      }
-    }
-  }
-
-  extension NativeAppKitWrapperViewCountTests.Parent {
-    /// Where AndroidX draws a red and a blue child, the blue one last.
-    fileprivate var placesOfTwoChildren: (red: CGRect?, blue: CGRect?) {
-      let side = WrapperScene.childSide
-      return switch self {
-      case .box: (nil, square(side))
-      case .row, .flow, .collapsibleRow: (square(side), square(side, x: side))
-      case .column, .collapsibleColumn: (square(side), square(side, y: side))
-      case .state: (square(side), nil)
-      }
-    }
-  }
-
   private let smallerThanTheDocumentSide = 60
   private let largerThanTheDocumentSide = 200
 
@@ -143,6 +118,15 @@
       } when: {
         child == .movedOutOfTheParent
       }
+      if child == .movedOutOfTheParent {
+        // Today the background goes with the box, and the document's edge cuts it.
+        let movedTo = Scene.parentSide + Scene.childSide
+        let shownWidth = CGFloat(Float(WrapperDocument.side) - movedTo)
+        #expect(
+          picture.bounds(of: .red)
+            == CGRect(
+              x: CGFloat(movedTo), y: 0, width: shownWidth, height: CGFloat(Scene.childSide)))
+      }
       try twins.expectSame("opened")
     }
 
@@ -182,6 +166,7 @@
       } when: {
         depth > 1
       }
+      #expect(pressed == [action(Scene.first)])
     }
 
     /// The wrapper's own operation changes its value; no view is replaced. AndroidX drops the
@@ -292,6 +277,11 @@
       } when: {
         isDrawing
       }
+      // Today the wrapper's padding and offset move the child, and its drawing is not drawn.
+      let isMoved = [.padding, .offset].contains(onWrapper)
+      let inset = isMoved ? Scene.inset : 0
+      #expect(picture.bounds(of: .red) == square(Scene.childSide, x: inset, y: inset))
+      #expect(picture.bounds(of: .gray) == nil)
       #expect(try player.press(at: Scene.childMiddle) == [action(Scene.first)])
       #expect(try player.press(at: besideTheChild) == [])
     }

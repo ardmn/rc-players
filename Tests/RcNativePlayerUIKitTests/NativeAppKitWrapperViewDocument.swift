@@ -84,7 +84,7 @@
     case click(action: Int, write: ClickWrite? = nil, kind: PressKind = .tap)
     case zIndex(Float)
     case semantics(mode: Int, clickable: Bool = false)
-    case marquee(velocity: Float)
+    case marquee(velocity: Float, spacing: Float = 0, initialDelayMillis: Float = 0)
     case draw(side: Float)
     case layoutCompute
     case clipRect
@@ -343,8 +343,8 @@
         u8(Op.accessibilitySemantics).int(WrapperTexts.labelID)
           .u8(NativeSwiftAccessibilityRole.button).int(none).int(none).u8(mode).u8(1)
           .u8(clickable ? 1 : 0)
-      case .marquee(let velocity):
-        let (iterations, immediate, delay, spacing) = (Int(Int32.max), 0, Float(0), Float(0))
+      case .marquee(let velocity, let spacing, let delay):
+        let (iterations, immediate) = (Int(Int32.max), 0)
         u8(Op.modifierMarquee).int(iterations).int(immediate).float(delay).float(delay)
           .float(spacing).float(velocity)
       case .draw(let side):
