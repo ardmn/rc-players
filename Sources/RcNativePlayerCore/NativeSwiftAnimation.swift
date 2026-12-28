@@ -381,10 +381,13 @@ final class NativeSwiftFloatAnimationRuntime {
   private var springIsFinite: Bool { springPosition.isFinite && springVelocity.isFinite }
 
   private func springIsStopped(stiffness: Double) -> Bool {
-    let displacement = Double(springPosition) - springTarget
-    let velocity = Double(springVelocity)
-    let energy = velocity * velocity + stiffness * displacement * displacement
-    return sqrt(energy / stiffness) <= springStopThreshold && allows(Double(springPosition))
+    let distance = sqrt(springState.energy(stiffness: stiffness) / stiffness)
+    return distance <= springStopThreshold && allows(Double(springPosition))
+  }
+
+  private var springState: SpringState {
+    SpringState(
+      displacement: Double(springPosition) - springTarget, velocity: Double(springVelocity))
   }
 
   /// Whether nothing moves the spring until its target changes.
@@ -415,8 +418,7 @@ final class NativeSwiftFloatAnimationRuntime {
 
     let steps = subStepCount(in: delta, stiffness: stiffness)
     let subStep = self.subStep(of: delta / Double(steps), stiffness: stiffness)
-    let start = SpringState(
-      displacement: Double(springPosition) - springTarget, velocity: Double(springVelocity))
+    let start = springState
     var end = subStep.repeated(steps, from: start)
     if springBoundaryMode != .none {
       // Within half a turn a spring that still moves the same way has only been between its ends.
@@ -424,23 +426,35 @@ final class NativeSwiftFloatAnimationRuntime {
       if hasTurned || !allows(start.displacement + springTarget)
         || !allows(end.displacement + springTarget)
       {
-        end = walk(steps, of: subStep, from: start)
+        end = walk(steps, of: subStep, from: start, stiffness: stiffness)
       }
     }
     springPosition = Float(end.displacement + springTarget)
     springVelocity = Float(end.velocity)
   }
 
-  /// `count` sub-steps, each turned back at the boundary it passes. More than the reference takes
-  /// are a pause of the player: of the rest only the end is seen, and a spring that a boundary
-  /// keeps from its target goes on being thrown back.
-  private func walk(_ count: Int, of subStep: SpringMap, from start: SpringState) -> SpringState {
+  /// `count` sub-steps, each turned back at the boundary it passes, until the spring swings too
+  /// little to reach one. More than the reference takes are a pause of the player: of the rest only
+  /// the end is seen, and a spring that a boundary keeps from its target goes on being thrown back.
+  private func walk(
+    _ count: Int, of subStep: SpringMap, from start: SpringState, stiffness: Double
+  ) -> SpringState {
+    let room = min(
+      springBoundaryMode.includesLower ? springTarget : .infinity,
+      springBoundaryMode.includesUpper ? 1 - springTarget : .infinity)
+    let calmDistance = max(room, springStopThreshold)
+    let calmEnergy = allows(springTarget) ? stiffness * calmDistance * calmDistance : -1
     let walkedCount = min(count, Self.referenceMaximumSteps)
     var state = start
-    for _ in 0..<walkedCount { state = reflected(subStep(state)) }
-    guard count > walkedCount, allows(springTarget) else { return state }
+    var walked = 0
+    while walked < walkedCount, state.energy(stiffness: stiffness) > calmEnergy {
+      let end = min(walked + Self.stepsBetweenEnergyChecks, walkedCount)
+      for _ in walked..<end { state = reflected(subStep(state)) }
+      walked = end
+    }
+    guard count > walked, allows(springTarget) else { return state }
 
-    return reflected(subStep.repeated(count - walkedCount, from: state))
+    return reflected(subStep.repeated(count - walked, from: state))
   }
 
   /// `state` turned back at the boundary it has passed: at both, in the reference's order, when the
@@ -491,6 +505,8 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   private static let referenceMaximumSteps = 1_000
+  /// More than an ordinary frame takes, which then pays for one check.
+  private static let stepsBetweenEnergyChecks = 32
   /// The reference's usual step is a 36th of a radian; one four times as long adds under 3 % to an
   /// undamped swing in 1000 steps.
   private static let longestStepsInARadian = 9.0
@@ -501,6 +517,10 @@ final class NativeSwiftFloatAnimationRuntime {
   private struct SpringState {
     let displacement: Double
     let velocity: Double
+
+    func energy(stiffness: Double) -> Double {
+      velocity * velocity + stiffness * displacement * displacement
+    }
   }
 
   /// A linear change of a spring's state, told by what it makes of a displacement of 1 and of a
