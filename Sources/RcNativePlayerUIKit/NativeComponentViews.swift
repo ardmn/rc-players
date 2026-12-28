@@ -306,9 +306,7 @@
     }
 
     init(swiftSnapshot snapshot: NativeSwiftNodeSnapshot, densityBehavior: Int) {
-      var layout = NativeLayoutNode(snapshot: snapshot)
-      if snapshot.kind == .image { layout.takeSizeAndPaddingOfChain() }
-      self.layout = layout
+      layout = NativeLayoutNode(snapshot: snapshot)
       visibilityTransition = snapshot.visibilityTransition
       switch snapshot.kind {
       case .root: kind = .root
@@ -1494,8 +1492,12 @@
             layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
         }
       case .image:
-        let content = layoutEngine.contentFrame(of: self, in: bounds)
-        imageViews.forEach { $0.place(in: content) }
+        if layoutEngine.usesCompositionalMeasure(node.layout) {
+          let box = layoutEngine.pictureBox(of: self, in: bounds)
+          imageViews.forEach { $0.place(in: box) }
+        } else {
+          imageViews.forEach { $0.stretch(over: bounds) }
+        }
       case .custom: customView?.frame = bounds
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.

@@ -217,44 +217,6 @@ private enum NativeUIKitImageScaleType {
   static let fixed = 7
 }
 
-extension NativeLayoutNode {
-  /// Reads the whole chain as AndroidX does for measure version 4: the first size of an axis
-  /// decides, a wrap too, and every padding counts, summed as its `float`s
-  /// (LayoutComponent.java:546-560, 920-983 @81a15b38f0c7).
-  mutating func takeSizeAndPaddingOfChain() {
-    var left: Float = 0
-    var top: Float = 0
-    var right: Float = 0
-    var bottom: Float = 0
-    var hasWidth = false
-    var hasHeight = false
-    for modifier in layoutModifiers {
-      switch modifier {
-      case .padding(let nextLeft, let nextTop, let nextRight, let nextBottom):
-        left += nextLeft
-        top += nextTop
-        right += nextRight
-        bottom += nextBottom
-      case .dimension(true, let type, _) where !hasWidth:
-        hasWidth = true
-        if type == NativeSwiftDimensionType.wrap { widthType = type }
-        if NativeSwiftDimensionType.isExact(type) {
-          paddingBeforeSize.width = CGFloat(left + right)
-        }
-      case .dimension(false, let type, _) where !hasHeight:
-        hasHeight = true
-        if type == NativeSwiftDimensionType.wrap { heightType = type }
-        if NativeSwiftDimensionType.isExact(type) {
-          paddingBeforeSize.height = CGFloat(top + bottom)
-        }
-      case .dimension, .constraint, .scroll: break
-      }
-    }
-    padding = NativeLayoutInsets(
-      top: CGFloat(top), left: CGFloat(left), bottom: CGFloat(bottom), right: CGFloat(right))
-  }
-}
-
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): sizes and offsets cast

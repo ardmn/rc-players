@@ -12,8 +12,6 @@ struct NativeLayoutDimension: Equatable {
   let value: CGFloat
   let minimum: CGFloat
   let maximum: CGFloat?
-  /// The padding around an exact size, which its minimum raises first.
-  var paddingBefore: CGFloat = 0
 
   var weight: CGFloat? {
     type == NativeSwiftDimensionType.weight ? max(value, .leastNonzeroMagnitude) : nil
@@ -23,7 +21,7 @@ struct NativeLayoutDimension: Equatable {
     let proposed: CGFloat
     switch type {
     case NativeSwiftDimensionType.exact, NativeSwiftDimensionType.exactDp:
-      proposed = max(value, minimum, 0) + paddingBefore
+      proposed = max(value, 0)
     case NativeSwiftDimensionType.fill, NativeSwiftDimensionType.fillParentMaxWidth,
       NativeSwiftDimensionType.fillParentMaxHeight:
       // The core hands a bare `fillMaxWidth()` over as 1; an explicit zero fraction stays zero.

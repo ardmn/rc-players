@@ -8,7 +8,6 @@
     init(image: UIImage, draw: NativeImageDraw, alpha: CGFloat) {
       drawCommand = draw
       super.init(image: image)
-      clipsToBounds = true
       describe(draw, alpha: alpha)
     }
 
@@ -24,6 +23,13 @@
       self.image = image
       drawCommand = draw
       describe(draw, alpha: alpha)
+    }
+
+    /// Draws the whole picture over `bounds`, whatever its scale type: how a document of measure
+    /// version 4 or earlier shows it.
+    func stretch(over bounds: CGRect) {
+      frame = bounds
+      layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     }
 
     /// Scales the picture in `content`, the component's box inside its padding, and cuts it there,

@@ -49,8 +49,6 @@ struct NativeLayoutNode: Equatable {
   var minimumHeight: CGFloat = 0
   var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
-  /// The padding a chain puts before its exact size, which measure version 4 adds to that size.
-  var paddingBeforeSize: CGSize = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
@@ -367,8 +365,7 @@ struct NativeLayoutEngine {
         * (node.widthType == NativeSwiftDimensionType.exactDp
           ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumWidth * context.dimensionConstraintScale,
-      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale },
-      paddingBefore: node.paddingBeforeSize.width * context.layoutUnitScale)
+      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale })
   }
 
   private func heightDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
@@ -378,8 +375,7 @@ struct NativeLayoutEngine {
         * (node.heightType == NativeSwiftDimensionType.exactDp
           ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumHeight * context.dimensionConstraintScale,
-      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale },
-      paddingBefore: node.paddingBeforeSize.height * context.layoutUnitScale)
+      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale })
   }
 
   func applyDimensions(_ node: NativeLayoutNode, to intrinsic: CGSize, available: CGSize) -> CGSize
