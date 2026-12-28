@@ -102,3 +102,17 @@ internal class ShownImage {
     imageChanged.value = Unit
   }
 }
+
+/** An image of a host's own platform, which compares images by what they show. */
+internal class EqualBySizeImage(pixels: ImageBitmap) : ImageBitmap by pixels {
+  override fun equals(other: Any?) =
+    other is EqualBySizeImage && other.width == width && other.height == height
+
+  override fun hashCode() = (width to height).hashCode()
+}
+
+internal fun newEqualBySize(size: ImageSize = photoSize) =
+  EqualBySizeImage(ImageBitmap(size.width, size.height))
+
+/** Shows a new [EqualBySizeImage], which only the app's holder keeps. */
+internal fun ShownImage.showNewEqualBySize(size: ImageSize = photoSize) = show(newEqualBySize(size))

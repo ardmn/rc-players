@@ -263,19 +263,6 @@ private enum class EncoderAfterHiding(val title: String) {
   Throws("with an encoder that now throws"),
 }
 
-/** Shows a new [EqualBySizeImage], which only the app's holder keeps. */
-private fun ShownImage.showNewEqualBySize() = show(newEqualBySize())
-
-private fun newEqualBySize() = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
-
-/** An image of a host's own platform, which compares images by what they show. */
-private class EqualBySizeImage(private val pixels: ImageBitmap) : ImageBitmap by pixels {
-  override fun equals(other: Any?) =
-    other is EqualBySizeImage && other.width == width && other.height == height
-
-  override fun hashCode() = (width to height).hashCode()
-}
-
 /** Takes its number from its identity and hands it to its copies, which are equal to it. */
 private class NumberedImage(private val pixels: ImageBitmap, copied: Int? = null) :
   ImageBitmap by pixels {

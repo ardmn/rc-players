@@ -125,7 +125,7 @@ val RemoteDocumentSessionDroppedFilesTest by
           },
         ) { live ->
           val files = mutableMapOf<ImageSize, WeakReference<PngBytes>>()
-          shown.showNewComparedByValue(narrowSize)
+          shown.showNewEqualBySize(narrowSize)
           live.renderRecording(files)
           val hidden = shown.showNew()
           live.renderRecording(files)
@@ -174,18 +174,6 @@ private class HashOnlyImage(pixels: ImageBitmap) : ImageBitmap by pixels {
 }
 
 private val narrowSize = ImageSize(width = 1, height = photo.height)
-
-/** Equal to every image of the same size. */
-private class EqualBySize(private val size: ImageSize, pixels: ImageBitmap) :
-  ImageBitmap by pixels {
-  override fun equals(other: Any?) = other is EqualBySize && other.size == size
-
-  override fun hashCode() = size.hashCode()
-}
-
-/** Shows a new image of [size] that others can be equal to, which only the app's holder keeps. */
-private fun ShownImage.showNewComparedByValue(size: ImageSize) =
-  show(EqualBySize(size, ImageBitmap(size.width, size.height)))
 
 private enum class ComparedByReference(val title: String, val wrap: (ImageBitmap) -> ImageBitmap) {
   Delegating("delegates to another", ::DelegatingImage),
