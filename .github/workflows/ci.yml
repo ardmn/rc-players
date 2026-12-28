@@ -593,6 +593,7 @@ jobs:
             :rc-creation-extension-sample:jvmTest \
             :rc-tools:jvmTest \
             :rc-creation-compose:compileAndroidMain \
+            :rc-creation-compose:jvmTest \
             :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
             :rc-creation-wear-material3:compileAndroidMain \
@@ -703,6 +704,7 @@ jobs:
             rc-tools:jvmTest,linuxX64Test \
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
+            third_party/remote-creation-compose/compose:jvmTest \
             rc-player/embedded:jvmTest \
             rc-structured-data/core:jvmTest \
             rc-structured-data/sample:test \
