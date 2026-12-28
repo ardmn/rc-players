@@ -2162,6 +2162,8 @@ public final class ee/schimke/composeai/rcplayer/protocol/RcIncludeReferencedOpe
 public final class ee/schimke/composeai/rcplayer/protocol/RcInput {
 	public static final field CHOICE Ljava/lang/String;
 	public static final field CHROME I
+	public static final field CONTAINER_COLOR I
+	public static final field CONTENT_COLOR I
 	public static final field ENABLED I
 	public static final field INSTANCE Lee/schimke/composeai/rcplayer/protocol/RcInput;
 	public static final field KEY I

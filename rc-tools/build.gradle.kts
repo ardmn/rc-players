@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
 
 // Unix-style command-line tools for Remote Compose documents and streams, in one native program
 // (`rctools`) that runs as whichever tool it is called as. Never published to Maven. See README.md.
@@ -317,6 +318,8 @@ kotlin {
     binaries.executable {
       baseName = "rctools"
       entryPoint = "ee.schimke.composeai.rctools.main"
+      // Kotlin/Native links libcrypt.so.1 without using it, and Fedora and Arch do not have it.
+      if (target.konanTarget.family == Family.LINUX) linkerOpts("--as-needed")
     }
   }
 
@@ -343,6 +346,20 @@ kotlin {
       implementation(libs.jackson.jq)
     }
     commonTest.dependencies { implementation(kotlin("test")) }
+  }
+}
+
+// The JVM programs draw with Skia, which is native, and `:rc-player-desktop` brings this machine's.
+// To
+// pack them for another, `-Prc.tools.platform=linux-arm64` takes that one's instead.
+providers.gradleProperty("rc.tools.platform").orNull?.let { platform ->
+  val desktop = "org.jetbrains.compose.desktop:desktop-jvm"
+  configurations.named("jvmRuntimeClasspath") {
+    resolutionStrategy.eachDependency {
+      if ("${requested.group}:${requested.name}".startsWith("$desktop-")) {
+        useTarget("$desktop-$platform:${requested.version}")
+      }
+    }
   }
 }
 

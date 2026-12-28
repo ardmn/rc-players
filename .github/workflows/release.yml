@@ -3,8 +3,8 @@ name: Release
 # Publishes the players for a given tag: the five Maven artifacts to Maven Central, the Wasm bundle
 # to npm and onto the GitHub Release (`rc-player-wasm-<version>.zip`, which is how a Gradle build
 # gets it), and the Apple XCFramework plus native UIKit package onto the GitHub Release, with
-# `Package.swift` rewritten to describe the shared binary framework, and the macOS and Linux desktop
-# viewers.
+# `Package.swift` rewritten to describe the shared binary framework, the macOS and Linux desktop
+# viewers, and the command line tools.
 #
 # Entry points:
 #   - workflow_call: called from release-please.yml after release-please merges the release PR and
@@ -701,3 +701,38 @@ jobs:
             "build/distributions/${{ matrix.asset }}.zip" \
             "build/distributions/${{ matrix.asset }}.zip.sha256" \
             --clobber
+
+  # The command line tools (`rc-tools`), native but for the four that need a JVM, one zip for each
+  # platform. Each was unpacked and used on its own platform before it is attached.
+  package-rc-tools:
+    name: Package rc-tools
+    permissions:
+      contents: read
+    uses: ./.github/workflows/rc-tools-package.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+    secrets: inherit
+
+  attach-rc-tools:
+    name: Attach rc-tools to the Release
+    needs: package-rc-tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # `gh release upload` mutates the Release
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rc-tools-*
+          merge-multiple: true
+          path: rc-tools
+      - name: Attest the tools
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: rc-tools/*.zip
+      - name: Attach the tools to the Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG_NAME" rc-tools/*.zip rc-tools/*.sha256 --clobber --repo "$GITHUB_REPOSITORY"
