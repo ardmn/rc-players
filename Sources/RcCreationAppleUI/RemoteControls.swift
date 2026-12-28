@@ -108,14 +108,14 @@ struct HIGButton: RemoteView {
     if !configuration.isEnabled {
       return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.secondaryFill)
     }
-    let isDestructive = configuration.role == .destructive
-    let accent = isDestructive ? theme.destructive : environment.tint
+    var accent: RemoteColor {
+      configuration.role == .destructive ? theme.destructive : environment.tint
+    }
     switch kind {
     case .borderless: return (accent, .clear)
     case .bordered:
-      guard environment.hasTint else { return (accent, theme.secondaryFill) }
+      guard let tint = environment.explicitTint else { return (accent, theme.secondaryFill) }
 
-      let tint = environment.tint
       // Such a level is stronger here than in SwiftUI, so it takes less.
       if tint.isWeakerLevel { return (tint, tint.opacity(0.15)) }
       let share = theme.tintedFillOpacity

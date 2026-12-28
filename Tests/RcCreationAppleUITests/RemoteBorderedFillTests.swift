@@ -83,7 +83,7 @@ private enum Tint: CaseIterable, Sendable {
     expectBordered(drawn, tint: tint, in: appearance)
   }
 
-  @Test(arguments: [RemoteControlSize.mini, .small, .regular, .large], DocumentAppearance.allCases)
+  @Test(arguments: RemoteControlSize.allCases, DocumentAppearance.allCases)
   private func everyControlSizeHasTheShare(
     size: RemoteControlSize, appearance: DocumentAppearance
   ) throws {
@@ -122,6 +122,47 @@ private enum Tint: CaseIterable, Sendable {
     #expect(inAColor.labels == [alphas.label << alphaShift | fixedRGB])
     let blackOrWhite: ColorByAppearance = (light: 0x000000, dark: 0xFFFFFF)
     #expect(uncolored.fills == [fillAlpha | appearance.pick(blackOrWhite)])
+  }
+
+  /// SwiftUI's opacity of a style is a factor of its own: half of `.primary` has the whole share.
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aFadedPrimaryTintHasTheWholeShareOfWhatIsLeft(
+    appearance: DocumentAppearance
+  ) throws {
+    let drawn = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { button.buttonStyle(.bordered).tint(.primary.opacity(halfOpacity)) }
+        .foregroundStyle(.hex(fixedRGB))
+    }
+
+    let alphas = BorderedAlphas.halfOpaqueTint
+    #expect(drawn.fills == [appearance.pick(alphas.fill) << alphaShift | fixedRGB])
+    #expect(drawn.labels == [alphas.label << alphaShift | fixedRGB])
+  }
+
+  private struct WeakerLevel: Sendable {
+    let tint: RemoteColor
+    let fillAlpha: UInt32
+
+    static let all = [
+      // 15 % of the 60, 30 and 18 % these levels are here: 22.95, 11.475 and 6.885 of 255.
+      Self(tint: .secondary, fillAlpha: 0x17), Self(tint: .tertiary, fillAlpha: 0x0B),
+      Self(tint: .quaternary, fillAlpha: 0x07),
+      // A factor does not make another level of it: 15 % of 120 %, 45.9.
+      Self(tint: .secondary.opacity(2), fillAlpha: 0x2E),
+    ]
+  }
+
+  /// Not SwiftUI's fill, which has another strength for a level: it stays until the levels change.
+  @Test(arguments: WeakerLevel.all, DocumentAppearance.allCases)
+  private func aWeakerLevelKeepsItsFill(
+    level: WeakerLevel, appearance: DocumentAppearance
+  ) throws {
+    let drawn = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { button.buttonStyle(.bordered).tint(level.tint) }
+        .foregroundStyle(.hex(fixedRGB))
+    }
+
+    #expect(drawn.fills == [level.fillAlpha << alphaShift | fixedRGB])
   }
 
   /// `.secondary` of a colour, on each page.

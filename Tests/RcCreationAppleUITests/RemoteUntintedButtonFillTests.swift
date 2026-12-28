@@ -31,7 +31,7 @@ private struct UntintedCell: Sendable, CustomTestStringConvertible {
   var testDescription: String { "\(role) \(size)" }
 
   static let all = Role.allCases.flatMap { role in
-    [RemoteControlSize.mini, .small, .regular, .large].map { Self(role: role, size: $0) }
+    RemoteControlSize.allCases.map { Self(role: role, size: $0) }
   }
 }
 
@@ -183,6 +183,9 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     RemoteButton("Go", action: .host("go")).buttonStyle(.bordered)
   }
 
+  /// White at 15 %, printed by main a4d7ce6d1.
+  private static let lockScreenFill: UInt32 = 0x26FF_FFFF
+
   @Test func aLockScreenWidgetsButtonIsWrittenAsOnMain() throws {
     let expected = try #require(
       Data(base64Encoded: Self.mainLockScreenWidgetBase64, options: .ignoreUnknownCharacters))
@@ -192,24 +195,20 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
 
   @Test(arguments: DocumentAppearance.allCases)
   private func aLockScreenWidgetsButtonIsFilledAsOnMain(appearance: DocumentAppearance) throws {
-    /// White at 15 %, printed by main a4d7ce6d1.
-    let mainFill: UInt32 = 0x26FF_FFFF
-
     let drawn = try DrawnButtonColors(of: Self.lockScreenWidget.document, in: appearance)
 
-    #expect(drawn.fills == [mainFill])
+    #expect(drawn.fills == [Self.lockScreenFill])
   }
 
   /// Every fill of a widget on the Lock Screen is of white: ``RemoteAppleTheme/vibrant``.
   @Test(arguments: DocumentAppearance.allCases)
   private func aDisabledButtonOfALockScreenWidgetIsWhite(appearance: DocumentAppearance) throws {
-    let whiteAt15Percent: UInt32 = 0x26FF_FFFF
     let widget = RemoteWidget(family: .accessoryRectangular) {
       RemoteButton("Go", action: .host("go")).buttonStyle(.bordered).disabled()
     }
 
     let drawn = try DrawnButtonColors(of: widget.document, in: appearance)
 
-    #expect(drawn.fills == [whiteAt15Percent])
+    #expect(drawn.fills == [Self.lockScreenFill])
   }
 }

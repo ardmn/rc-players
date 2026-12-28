@@ -16,7 +16,7 @@ enum DocumentAppearance: CaseIterable, Sendable {
 }
 
 /// The colours a document's buttons are drawn in, in document order.
-struct DrawnButtonColors: Equatable {
+struct DrawnButtonColors {
   /// The fills that can be seen: a transparent one is left out.
   let fills: [UInt32]
   let labels: [UInt32]
@@ -25,7 +25,8 @@ struct DrawnButtonColors: Equatable {
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
     session.setRequestedTheme(appearance.theme)
     let nodes = try session.snapshot().root.shownNodes
-    fills = nodes.flatMap(\.commands).map(\.colorARGB).filter { $0 >> alphaShift > 0 }
+    fills = nodes.flatMap(\.commands).filter { $0.kind == NativeSwiftDrawKind.roundRect }
+      .map(\.colorARGB).filter { $0 >> alphaShift > 0 }
     labels = nodes.compactMap(\.text?.colorARGB)
   }
 
