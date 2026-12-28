@@ -31,13 +31,8 @@ func documentAddingProfileForColorTheme(to main: Data) throws -> Data {
     try WireDocument.load(from: document.encode()).operations
   }
 
-  /// Every node under `node`, depth first.
-  private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
-    [node] + node.children.flatMap(flatten)
-  }
-
   private func nodes(_ session: NativeSwiftDocumentSession) throws -> [NativeSwiftNodeSnapshot] {
-    flatten(try session.snapshot().root)
+    try session.snapshot().root.allNodes
   }
 
   /// Whether each node painted `argb` is shown: neither it nor an ancestor is gone.
