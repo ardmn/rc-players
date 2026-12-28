@@ -19,7 +19,7 @@ internal class EncodedImages {
             }
         if (found != null) {
             // Of two equal images, the one just asked for is the one known to be in use.
-            if (found.key.image !== image) found.key.reference = WeakReference(image)
+            if (found.image !== image) found.reference = WeakReference(image)
             return found.png
         }
         // Copied: the encoder may write its next image into the same array.
@@ -27,8 +27,8 @@ internal class EncodedImages {
             encoder.encodePng(image)?.let {
                 RemotePngImage(it.bytes.copyOf(), it.width, it.height)
             }
-        val key = StoredKey(image)
-        entries[key] = EncodedImage(key, png)
+        val encoded = EncodedImage(image, png)
+        entries[encoded] = encoded
         return png
     }
 
@@ -40,8 +40,6 @@ internal class EncodedImages {
         entries.keys.removeAll { it.image == null }
     }
 }
-
-private class EncodedImage(val key: StoredKey, val png: RemotePngImage?)
 
 /** An image as a map key: equal to a key of an equal image, while both images exist. */
 private sealed class ImageKey {
@@ -58,8 +56,8 @@ private sealed class ImageKey {
     }
 }
 
-/** The key in the map, which does not keep its image alive. */
-private class StoredKey(image: Any) : ImageKey() {
+/** The [png] of an image, and its own key in the map. It does not keep the image alive. */
+private class EncodedImage(image: Any, val png: RemotePngImage?) : ImageKey() {
     var reference = WeakReference(image)
     override val image: Any?
         get() = reference.get()
