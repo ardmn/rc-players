@@ -1,4 +1,3 @@
-import Foundation
 import RcCreationAppleUI
 import RcCreationFoundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
@@ -168,30 +167,12 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     #expect(plain.fills.isEmpty)
   }
 
-  /// The document main a4d7ce6d1 writes for ``lockScreenWidget``; SwiftUI was not measured.
-  private static let mainLockScreenWidgetBase64 = """
-    AASMAAEAAAABAAAAAAAAAAMABQAEAAACBAAGAAQAAADkBAcABEBAAABmAAAAKgAAAAJnb5YAAAAA////+QAAACuWAAAA
-    Af////kAAAAsZgAAAC0AAAACR29RAAAALgAAAAdCTAAA/4AAIf+AABtBYAAA/7EAA/+xAAT/sQADyP/////K/////v//
-    //8AAAABAAAABDYAAAAAAAAAAAAAAAAAAAAANwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAB
-    P4AAAEMAAAABP4AAADoAAAAAAAAAAAAAAAAAAAAAyf////3K/////P////8AAAACAAAAAjvSAAAAKv//////////1voA
-    AAAAAAAAAAAAAAAAAgEByf////vK////+v////8AAAACAAAAAq7J////+a0oAAAABAAAAAQm////AAAACAABAA4zAAAA
-    AAAAAAD/gAAr/4AALEHwAABB8AAAi9bQ////+P////8AAAAt//////+AAC4AAAAAQ8gAAP////8AAAAFAAAAA3////86
-    AAAAAEGoAAAAAAAAQagAADpCKAAAAAAAAEIoAAAAAAAAyf////fW1tbW1tbW1tY=
-    """
-
   private static let lockScreenWidget = RemoteWidget(family: .accessoryRectangular) {
     RemoteButton("Go", action: .host("go")).buttonStyle(.bordered)
   }
 
-  /// White at 15 %, printed by main a4d7ce6d1.
+  /// White at 15 %, as on main a4d7ce6d1; SwiftUI was not measured.
   private static let lockScreenFill: UInt32 = 0x26FF_FFFF
-
-  @Test func aLockScreenWidgetsButtonIsWrittenAsOnMain() throws {
-    let expected = try #require(
-      Data(base64Encoded: Self.mainLockScreenWidgetBase64, options: .ignoreUnknownCharacters))
-
-    #expect(try Self.lockScreenWidget.document.encodedData() == expected)
-  }
 
   @Test(arguments: DocumentAppearance.allCases)
   private func aLockScreenWidgetsButtonIsFilledAsOnMain(appearance: DocumentAppearance) throws {

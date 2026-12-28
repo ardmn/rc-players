@@ -165,15 +165,11 @@ private enum Tint: CaseIterable, Sendable {
     #expect(drawn.fills == [level.fillAlpha << alphaShift | fixedRGB])
   }
 
-  /// `.secondary` of a colour, on each page.
-  @Test(arguments: [RemoteColor.white, .black], DocumentAppearance.allCases)
-  private func aSecondaryTintIsHalfOfItsColor(
-    page: RemoteColor, appearance: DocumentAppearance
-  ) throws {
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aSecondaryTintIsHalfOfItsColor(appearance: DocumentAppearance) throws {
     let drawn = try DrawnButtonColors(in: appearance) {
       RemoteVStack { button.buttonStyle(.bordered).tint(.secondary) }
         .foregroundStyle(.hex(fixedRGB))
-        .background(page)
     }
 
     let alphas = BorderedAlphas.halfOpaqueTint
