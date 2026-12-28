@@ -3,12 +3,14 @@ package ee.schimke.composeai.rccreation.compose.capture
 import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 
 private val PNG = RemotePngImage(byteArrayOf(1, 2), width = 1, height = 2)
 
 /** An image compared by its name, so that two instances can be equal. */
 internal data class NamedImage(val name: String)
+
+/** An image that only itself is equal to. */
+private class UniqueImage
 
 internal class CountingEncoder(private val answer: RemotePngImage? = PNG) :
     RemoteCapturePlatform by RemoteCapturePlatform.None {
@@ -22,61 +24,85 @@ internal class CountingEncoder(private val answer: RemotePngImage? = PNG) :
     }
 }
 
+/** Answers each image with a file of its own, numbered by the call. */
+private class NumberingEncoder : RemoteCapturePlatform by RemoteCapturePlatform.None {
+    var calls = 0
+
+    override fun encodePng(image: Any): RemotePngImage {
+        calls++
+        return RemotePngImage(byteArrayOf(calls.toByte()), width = calls, height = 1)
+    }
+}
+
+private enum class EncoderAnswer(val title: String, val png: RemotePngImage?) {
+    File("a file", PNG),
+    NoFile("no file", png = null),
+}
+
+private enum class ImageKind(val title: String, val newImage: () -> Any) {
+    ByValue("compared by value", { NamedImage("photo") }),
+    ByReference("compared by reference", { UniqueImage() }),
+}
+
+/** More than the first table of either map holds, so that both have grown. */
+private const val IMAGES_OF_EACH_KIND = 20
+
 val EncodeOncePlatformTest by testSuite {
-    test("a held image is encoded once") {
-        val encoder = CountingEncoder()
-        val encodeOnce = EncodeOncePlatform(encoder)
-        val image = NamedImage("photo")
+    for (kind in ImageKind.entries) {
+        for (answer in EncoderAnswer.entries) {
+            test("a held image ${kind.title} is encoded once when it has ${answer.title}") {
+                val encoder = CountingEncoder(answer.png)
+                val encodeOnce = EncodeOncePlatform(encoder)
+                val image = kind.newImage()
 
-        val answers = List(2) { encodeOnce.encodePng(image) }
+                val answers = List(2) { encodeOnce.encodePng(image) }
 
-        assertEquals(listOf<RemotePngImage?>(PNG, PNG), answers)
-        assertEquals(1, encoder.calls)
+                assertEquals(List(2) { answer.png }, answers)
+                assertEquals(1, encoder.calls)
+            }
+        }
+
+        test("an encoder that throws is asked again for an image ${kind.title}") {
+            val encoder = CountingEncoder()
+            val encodeOnce = EncodeOncePlatform(encoder)
+            val image = kind.newImage()
+            encoder.broken = true
+            assertFailsWith<IllegalStateException> { encodeOnce.encodePng(image) }
+            encoder.broken = false
+
+            assertEquals(PNG, encodeOnce.encodePng(image))
+            assertEquals(2, encoder.calls)
+        }
     }
 
-    test("an equal image finds the entry") {
-        val encoder = CountingEncoder()
-        val encodeOnce = EncodeOncePlatform(encoder)
-        encodeOnce.encodePng(NamedImage("photo"))
+    for (answer in EncoderAnswer.entries) {
+        test("both of two equal images find ${answer.title} after the first was encoded") {
+            val encoder = CountingEncoder(answer.png)
+            val encodeOnce = EncodeOncePlatform(encoder)
+            val first = NamedImage("photo")
+            val second = NamedImage("photo")
+            encodeOnce.encodePng(first)
+            encodeOnce.encodePng(second)
 
-        assertEquals(PNG, encodeOnce.encodePng(NamedImage("photo")))
-        assertEquals(1, encoder.calls)
+            encodeOnce.forgetCollected()
+
+            assertEquals(answer.png, encodeOnce.encodePng(first))
+            assertEquals(answer.png, encodeOnce.encodePng(second))
+            assertEquals(1, encoder.calls)
+        }
     }
 
-    test("both equal images are found after the second is asked for") {
-        val encoder = CountingEncoder()
+    test("many images of both kinds each keep their own file") {
+        val encoder = NumberingEncoder()
         val encodeOnce = EncodeOncePlatform(encoder)
-        val first = NamedImage("photo")
-        val second = NamedImage("photo")
-        encodeOnce.encodePng(first)
-        encodeOnce.encodePng(second)
+        val images =
+            List(IMAGES_OF_EACH_KIND) { listOf(NamedImage("photo $it"), UniqueImage()) }.flatten()
 
+        val files = images.map { encodeOnce.encodePng(it) }
         encodeOnce.forgetCollected()
 
-        assertEquals(PNG, encodeOnce.encodePng(first))
-        assertEquals(PNG, encodeOnce.encodePng(second))
-        assertEquals(1, encoder.calls)
-    }
-
-    test("a null answer is kept") {
-        val encoder = CountingEncoder(answer = null)
-        val encodeOnce = EncodeOncePlatform(encoder)
-        val image = NamedImage("photo")
-
-        repeat(2) { assertNull(encodeOnce.encodePng(image)) }
-
-        assertEquals(1, encoder.calls)
-    }
-
-    test("an encoder that throws is asked again") {
-        val encoder = CountingEncoder()
-        val encodeOnce = EncodeOncePlatform(encoder)
-        val image = NamedImage("photo")
-        encoder.broken = true
-        assertFailsWith<IllegalStateException> { encodeOnce.encodePng(image) }
-        encoder.broken = false
-
-        assertEquals(PNG, encodeOnce.encodePng(image))
-        assertEquals(2, encoder.calls)
+        assertEquals(images.size, files.toSet().size, "different files")
+        assertEquals(files, images.map { encodeOnce.encodePng(it) })
+        assertEquals(images.size, encoder.calls)
     }
 }

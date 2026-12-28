@@ -219,45 +219,46 @@ val RemoteDocumentSessionEqualPicturesTest by
         assertShowsAsOneShot(content, document)
       }
 
-      for (encoderAfterHiding in EncoderAfterHiding.entries) {
-        val title = "${kind.title} keeps the file for an equal picture met only by the id cache"
-        test("$title, ${encoderAfterHiding.title}") {
-          val encoder = SizeEncoder()
-          val firstShown = ShownImage()
-          val secondShown = ShownImage()
-          val second = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
-          val content: @Composable () -> Unit = {
-            // Of equal images in one canvas, the one drawn last is the one encoded.
-            val images = listOfNotNull(secondShown.onScreen, firstShown.onScreen)
-            RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
-              images.forEach { drawImage(RemoteImageBitmap(it)) }
+      for (pair in EqualPair.entries) {
+        for (encoderAfterHiding in EncoderAfterHiding.entries) {
+          val title = "${kind.title} asks once for ${pair.title}, one met only by the id cache"
+          test("$title, ${encoderAfterHiding.title}") {
+            val encoder = SizeEncoder()
+            val firstShown = ShownImage()
+            val secondShown = ShownImage()
+            val second = firstShown.showNewAndReturnEqual(pair)
+            val content: @Composable () -> Unit = {
+              // Of equal images in one canvas, the one drawn last is the one encoded.
+              val images = listOfNotNull(secondShown.onScreen, firstShown.onScreen)
+              RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
+                images.forEach { drawImage(RemoteImageBitmap(it)) }
+              }
             }
-          }
-          var document = ByteArray(0)
+            var document = ByteArray(0)
 
-          withSession(encoder.platform, kind.copies, content) { live ->
-            firstShown.showNewEqualBySize()
-            secondShown.show(second)
-            val both = live.render()
-            assertPictures(both, listOf(encoder.pictureOf(photoSize)), drawings = 2)
-            firstShown.hide()
-            secondShown.hide()
-            encoder.broken = encoderAfterHiding == EncoderAfterHiding.Throws
-            live.render()
-            collectGarbage()
-            live.render()
-            secondShown.show(second)
-            document = live.render()
-          }
+            withSession(encoder.platform, kind.copies, content) { live ->
+              secondShown.show(second)
+              val both = live.render()
+              assertPictures(both, listOf(encoder.pictureOf(photoSize)), drawings = 2)
+              firstShown.hide()
+              secondShown.hide()
+              encoder.broken = encoderAfterHiding == EncoderAfterHiding.Throws
+              live.render()
+              collectGarbage()
+              live.render()
+              secondShown.show(second)
+              document = live.render()
+            }
 
-          assertEquals(mapOf(photoSize to 1), encoder.calls)
-          assertShowsAsOneShot(content, document)
+            assertEquals(mapOf(photoSize to 1), encoder.calls)
+            assertShowsAsOneShot(content, document)
+          }
         }
       }
     }
   }
 
-internal enum class EncoderAfterHiding(val title: String) {
+private enum class EncoderAfterHiding(val title: String) {
   Works("with a working encoder"),
   Throws("with an encoder that now throws"),
 }
@@ -272,4 +273,41 @@ private class EqualBySizeImage(private val pixels: ImageBitmap) : ImageBitmap by
     other is EqualBySizeImage && other.width == width && other.height == height
 
   override fun hashCode() = (width to height).hashCode()
+}
+
+/** Takes its number from its identity and hands it to its copies, which are equal to it. */
+private class NumberedImage(private val pixels: ImageBitmap, copied: Int? = null) :
+  ImageBitmap by pixels {
+  private val number: Int = copied ?: System.identityHashCode(this)
+
+  fun copy() = NumberedImage(pixels, number)
+
+  override fun equals(other: Any?) = other is NumberedImage && other.number == number
+
+  override fun hashCode() = number
+}
+
+/** Two images that are equal, though each is an object of its own. */
+private enum class EqualPair(
+  val title: String,
+  val newImage: (ImageBitmap) -> ImageBitmap,
+  val equalOf: (ImageBitmap) -> ImageBitmap,
+) {
+  BySize(
+    "two images equal by size",
+    newImage = ::EqualBySizeImage,
+    equalOf = { EqualBySizeImage(ImageBitmap(it.width, it.height)) },
+  ),
+  ByIdentityHash(
+    "an image and its copy equal by identity hash",
+    newImage = { NumberedImage(it) },
+    equalOf = { (it as NumberedImage).copy() },
+  ),
+}
+
+/** Shows a new image, which only the app's holder keeps, and returns one equal to it. */
+private fun ShownImage.showNewAndReturnEqual(pair: EqualPair): ImageBitmap {
+  val image = pair.newImage(ImageBitmap(photo.width, photo.height))
+  show(image)
+  return pair.equalOf(image)
 }

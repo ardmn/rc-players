@@ -6,7 +6,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
-import kotlin.test.assertTrue
 
 internal class MissingAtRunTime
 
@@ -30,45 +29,52 @@ private fun imageWithoutItsMethodsType(): Any {
     return loader.loadClass(type.name).getDeclaredConstructor().newInstance()
 }
 
-val ImagesHeldWeaklyTest by testSuite {
-    test("an image that inherits equals is compared by reference") {
-        class PlainImage
+private class PlainImage
 
-        assertTrue(isComparedByReference(PlainImage()))
-    }
+private class DelegatingImage(pixels: CharSequence) : CharSequence by pixels
 
-    test("delegating an interface passes on no equals") {
-        class DelegatingImage(pixels: CharSequence) : CharSequence by pixels
+private class HashedImage(private val hash: Int) {
+    override fun hashCode(): Int = hash
+}
 
-        assertTrue(isComparedByReference(DelegatingImage(pixels = "photo")))
-    }
-
-    test("a hashCode of its own leaves an image compared by reference") {
-        class HashedImage(private val hash: Int) {
-            override fun hashCode(): Int = hash
-        }
-
-        assertTrue(isComparedByReference(HashedImage(hash = 1)))
-    }
-
-    test("a data class is compared by value") {
-        assertFalse(isComparedByReference(NamedImage("photo")))
-    }
-
-    test("an enum constant is compared by the equals of Enum") {
-        assertFalse(isComparedByReference(AnnotationTarget.CLASS))
-    }
-
-    test("a proxy is compared by what its handler answers") {
-        val image =
+private enum class ImageClass(
+    val title: String,
+    val isComparedByReference: Boolean,
+    val newImage: () -> Any,
+) {
+    Plain("inherits equals", isComparedByReference = true, { PlainImage() }),
+    Delegating(
+        "delegates an interface, which passes on no equals",
+        isComparedByReference = true,
+        { DelegatingImage(pixels = "photo") },
+    ),
+    Hashed("overrides only hashCode", isComparedByReference = true, { HashedImage(hash = 1) }),
+    Data("is a data class", isComparedByReference = false, { NamedImage("photo") }),
+    EnumConstant(
+        "is an enum, which has the equals of Enum",
+        isComparedByReference = false,
+        { AnnotationTarget.CLASS },
+    ),
+    ProxyClass(
+        "is a proxy, whose handler answers equals",
+        isComparedByReference = false,
+        {
             Proxy.newProxyInstance(
                 Runnable::class.java.classLoader,
                 arrayOf(Runnable::class.java),
             ) { _, _, _ ->
                 true
             }
+        },
+    ),
+}
 
-        assertFalse(isComparedByReference(image))
+val ImagesHeldWeaklyTest by testSuite {
+    for (type in ImageClass.entries) {
+        val comparison = if (type.isComparedByReference) "by reference" else "by value"
+        test("an image is compared $comparison when its class ${type.title}") {
+            assertEquals(type.isComparedByReference, isComparedByReference(type.newImage()))
+        }
     }
 
     test("an identity hash handed to a copy does not make the original compared by reference") {

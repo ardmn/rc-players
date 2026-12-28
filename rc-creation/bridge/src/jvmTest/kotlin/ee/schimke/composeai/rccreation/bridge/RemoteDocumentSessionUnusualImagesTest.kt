@@ -1,15 +1,11 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
-import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
-import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
-import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
 import java.lang.ref.WeakReference
@@ -21,41 +17,6 @@ import kotlin.test.assertTrue
 val RemoteDocumentSessionUnusualImagesTest by
   testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
     for (kind in SessionKind.entries) {
-      for (encoderAfterHiding in EncoderAfterHiding.entries) {
-        val title = "${kind.title} asks once for an image and its copy equal by identity hash"
-        test("$title, ${encoderAfterHiding.title}") {
-          val encoder = SizeEncoder()
-          val originalShown = ShownImage()
-          val copyShown = ShownImage()
-          val copy = originalShown.showNewNumbered()
-          val content: @Composable () -> Unit = {
-            // Of equal images in one canvas, the one drawn last is the one encoded.
-            val images = listOfNotNull(copyShown.onScreen, originalShown.onScreen)
-            RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
-              images.forEach { drawImage(RemoteImageBitmap(it)) }
-            }
-          }
-          var document = ByteArray(0)
-
-          withSession(encoder.platform, kind.copies, content) { live ->
-            copyShown.show(copy)
-            val both = live.render()
-            assertPictures(both, listOf(encoder.pictureOf(photoSize)), drawings = 2)
-            originalShown.hide()
-            copyShown.hide()
-            encoder.broken = encoderAfterHiding == EncoderAfterHiding.Throws
-            live.render()
-            collectGarbage()
-            live.render()
-            copyShown.show(copy)
-            document = live.render()
-          }
-
-          assertEquals(mapOf(photoSize to 1), encoder.calls)
-          assertShowsAsOneShot(content, document)
-        }
-      }
-
       // The first render asks several times, before and after the session has the image.
       for (failingCall in 1..2) {
         test(
@@ -84,13 +45,14 @@ val RemoteDocumentSessionUnusualImagesTest by
         }
       }
 
-      for (hasFile in listOf(true, false)) {
-        val file = if (hasFile) "a file" else "no file"
-        test("${kind.title} hashes an unchanged equal image with $file no more than before") {
+      for (answer in EncoderAnswer.entries) {
+        test(
+          "${kind.title} hashes an unchanged equal image with ${answer.title} no more than before",
+        ) {
           val image = HashCountingImage(ImageBitmap(photo.width, photo.height))
 
           withSession(
-            platform = SizeEncoder(returnsNull = !hasFile).platform,
+            platform = SizeEncoder(returnsNull = answer == EncoderAnswer.NoFile).platform,
             copies = kind.copies,
             content = { ShowPicture(RemoteImageBitmap(image), PictureUse.Image) },
           ) { live ->
@@ -125,23 +87,9 @@ val RemoteDocumentSessionUnusualImagesTest by
     }
   }
 
-/** Shows a new [NumberedImage], which only the app's holder keeps, and returns an equal copy. */
-private fun ShownImage.showNewNumbered(): ImageBitmap {
-  val original = NumberedImage(ImageBitmap(photo.width, photo.height))
-  show(original)
-  return original.copy()
-}
-
-/** Takes its number from its identity and hands it to its copies, which are equal to it. */
-private class NumberedImage(private val pixels: ImageBitmap, copied: Int? = null) :
-  ImageBitmap by pixels {
-  private val number: Int = copied ?: System.identityHashCode(this)
-
-  fun copy() = NumberedImage(pixels, number)
-
-  override fun equals(other: Any?) = other is NumberedImage && other.number == number
-
-  override fun hashCode() = number
+private enum class EncoderAnswer(val title: String) {
+  File("a file"),
+  NoFile("no file"),
 }
 
 /** One lookup and its answer in a plain `HashMap`; a copied component is not asked at all. */

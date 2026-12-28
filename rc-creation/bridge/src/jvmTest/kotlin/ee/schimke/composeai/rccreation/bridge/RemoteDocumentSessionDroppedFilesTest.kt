@@ -109,6 +109,36 @@ val RemoteDocumentSessionDroppedFilesTest by
           }
         }
       }
+
+      test("${kind.title} drops a collected picture's file and keeps one compared by value") {
+        val encoder = SizeEncoder()
+        val shown = ShownImage()
+        val comparedByValue = PixelsImage(ImageBitmap(1, photo.height))
+
+        withSession(
+          platform = encoder.platform,
+          copies = kind.copies,
+          content = {
+            RemoteColumn {
+              RemoteText("caption".rs)
+              shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+            }
+          },
+        ) { live ->
+          val files = mutableMapOf<ImageSize, WeakReference<PngBytes>>()
+          shown.show(comparedByValue)
+          live.renderRecording(files)
+          val hidden = shown.showNew()
+          live.renderRecording(files)
+          shown.hide()
+          live.renderTwiceAndCheckCopies(kind)
+
+          assertTrue(hidden.isCollected(), "The image is still held")
+          renderUntilCollected(listOf(files.getValue(photoSize))) { live.render() }
+          val keptFile = files.getValue(ImageSize(comparedByValue.width, comparedByValue.height))
+          assertNotNull(keptFile.get(), "The file of the image compared by value is gone")
+        }
+      }
     }
   }
 
@@ -141,6 +171,9 @@ private class DelegatingImage(pixels: ImageBitmap) : ImageBitmap by pixels
 private class HashOnlyImage(pixels: ImageBitmap) : ImageBitmap by pixels {
   override fun hashCode() = width
 }
+
+/** Equal to every image of the same pixels. */
+private data class PixelsImage(private val pixels: ImageBitmap) : ImageBitmap by pixels
 
 private enum class ComparedByReference(val title: String, val wrap: (ImageBitmap) -> ImageBitmap) {
   Delegating("delegates to another", ::DelegatingImage),
