@@ -30,6 +30,12 @@ renderer, and the host must separately opt into editing. Registration does not g
 | 11 ENABLED | INT_PROP | Absent/1 = available subject to host policy; other values disable |
 | 12 SUBMIT_LABEL | STRING_PROP | Optional action button caption; absent/empty = Send |
 | 13 CHROME | INT_PROP | 0 default; 1 none; absent/unknown = default |
+| 14 CONTENT_COLOR | COLOR_PROP or COLOR_ID_PROP | Text and marks; absent = the player's own (black in CMP) |
+| 15 CONTAINER_COLOR | COLOR_PROP or COLOR_ID_PROP | Open choice menu's surface; absent = white, or near-black under light text |
+
+An author who puts a control on a themed card supplies both colours, so that its text reads on the
+card. The CMP players draw them. The TS and Swift players name them but keep their own colours: the
+page's `--primary-text-color` and `--card-background-color`, and the system's.
 
 Dates/times, secrets/passwords, rich text, multi-select and arbitrary entity autocomplete
 are outside this version. Exact money/large-integer arithmetic is also outside the numeric contract;

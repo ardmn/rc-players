@@ -8660,7 +8660,9 @@ void main() {
     STEP: 10,
     ENABLED: 11,
     SUBMIT_LABEL: 12,
-    CHROME: 13
+    CHROME: 13,
+    CONTENT_COLOR: 14,
+    CONTAINER_COLOR: 15
   });
   var InputChrome = Object.freeze({ DEFAULT: 0, NONE: 1 });
   var inputConfigs = [Input.TEXT, Input.CHOICE, Input.TOGGLE, Input.NUMBER, Input.RANGE];
