@@ -264,8 +264,9 @@ private enum class EncoderAfterHiding(val title: String) {
 }
 
 /** Shows a new [EqualBySizeImage], which only the app's holder keeps. */
-private fun ShownImage.showNewEqualBySize() =
-  show(EqualBySizeImage(ImageBitmap(photo.width, photo.height)))
+private fun ShownImage.showNewEqualBySize() = show(newEqualBySize())
+
+private fun newEqualBySize() = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
 
 /** An image of a host's own platform, which compares images by what they show. */
 private class EqualBySizeImage(private val pixels: ImageBitmap) : ImageBitmap by pixels {
@@ -288,26 +289,25 @@ private class NumberedImage(private val pixels: ImageBitmap, copied: Int? = null
 }
 
 /** Two images that are equal, though each is an object of its own. */
-private enum class EqualPair(
-  val title: String,
-  val newImage: (ImageBitmap) -> ImageBitmap,
-  val equalOf: (ImageBitmap) -> ImageBitmap,
-) {
+private class TwoEqualImages(val first: ImageBitmap, val second: ImageBitmap)
+
+private enum class EqualPair(val title: String, val newImages: () -> TwoEqualImages) {
   BySize(
     "two images equal by size",
-    newImage = ::EqualBySizeImage,
-    equalOf = { EqualBySizeImage(ImageBitmap(it.width, it.height)) },
+    { TwoEqualImages(first = newEqualBySize(), second = newEqualBySize()) },
   ),
   ByIdentityHash(
     "an image and its copy equal by identity hash",
-    newImage = { NumberedImage(it) },
-    equalOf = { (it as NumberedImage).copy() },
+    {
+      val original = NumberedImage(ImageBitmap(photo.width, photo.height))
+      TwoEqualImages(first = original, second = original.copy())
+    },
   ),
 }
 
-/** Shows a new image, which only the app's holder keeps, and returns one equal to it. */
+/** Shows the first of two new images, which only the app's holder keeps, and returns the second. */
 private fun ShownImage.showNewAndReturnEqual(pair: EqualPair): ImageBitmap {
-  val image = pair.newImage(ImageBitmap(photo.width, photo.height))
-  show(image)
-  return pair.equalOf(image)
+  val images = pair.newImages()
+  show(images.first)
+  return images.second
 }

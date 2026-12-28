@@ -76,6 +76,15 @@ val EncodeOncePlatformTest by testSuite {
     }
 
     for (answer in EncoderAnswer.entries) {
+        test("an equal image is given ${answer.title} of the first at once") {
+            val encoder = CountingEncoder(answer.png)
+            val encodeOnce = EncodeOncePlatform(encoder)
+            encodeOnce.encodePng(NamedImage("photo"))
+
+            assertEquals(answer.png, encodeOnce.encodePng(NamedImage("photo")))
+            assertEquals(1, encoder.calls)
+        }
+
         test("both of two equal images find ${answer.title} after the first was encoded") {
             val encoder = CountingEncoder(answer.png)
             val encodeOnce = EncodeOncePlatform(encoder)
