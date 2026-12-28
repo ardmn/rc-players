@@ -22,14 +22,17 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.composeai.rcplayer.edit.toStructuralText
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import kotlin.test.assertEquals
 
 private enum class Moment(val title: String, val way: CaptureWay, val label: String) {
   FirstRender("first render", CaptureWay.FirstRender, FIRST_LABEL),
   AfterTextChange("render after the text changed", CaptureWay.SecondRender, CHANGED_LABEL),
 }
+
+private val SESSION_RENDERS =
+  listOf(CaptureWay.FirstRender, CaptureWay.SecondRender, CaptureWay.CopyingSecondRender)
 
 /** Not the default, so a session or a capture that loses it differs. */
 private val DIRECTION = RemoteLayoutDirection.Rtl
@@ -51,24 +54,17 @@ val RemoteDocumentSessionSamplesTest by
         }
       }
 
-      for (way in listOf(CaptureWay.SecondRender, CaptureWay.CopyingSecondRender)) {
-        test("${scenario.name}: with keyed ids, ${way.title} is a new session's first") {
-          val expected = sessionRender(scenario, CaptureWay.FirstRender, firstLabel = CHANGED_LABEL)
+      // A keyed id comes from where the content is called from, so ids are compared by order.
+      for (way in SESSION_RENDERS) {
+        test("${scenario.name}: with keyed ids, ${way.title} is a one-shot capture but for ids") {
+          val label = if (way == CaptureWay.FirstRender) FIRST_LABEL else CHANGED_LABEL
+          val expected = textWithIdsByOrder(oneShot(scenario, label, keyedIds = true))
 
           // A copying session also fails here if it copied nothing.
-          val document = sessionRender(scenario, way)
+          val document = textWithIdsByOrder(sessionRender(scenario, way))
 
-          assertSameCapture(expected, document, way.title)
+          assertEquals(expected, document)
         }
-      }
-
-      test("${scenario.name}: with keyed ids, a session's first render holds what a capture does") {
-        val expected = oneShot(scenario, FIRST_LABEL, keyedIds = true)
-
-        val document = sessionRender(scenario, CaptureWay.FirstRender)
-
-        // Ids are not compared: a keyed id comes from where the content is called from.
-        assertEquals(contents(expected), contents(document))
       }
     }
 
@@ -95,7 +91,7 @@ val RemoteDocumentSessionSamplesTest by
 
       val document = oneShot(scenario, FIRST_LABEL, keyedIds = false)
 
-      assertEquals(listOf(picture), contents(document).pictures)
+      assertEquals(listOf(picture), embeddedPictures(RcDocumentCodec.decode(document).operations))
     }
   }
 
@@ -104,20 +100,24 @@ private fun ThemedColorSupport() {
   RemoteText((if (currentProfileSupportsThemedColors()) "themed" else "plain").rs)
 }
 
-/** What a document holds, apart from its ids. */
-private data class Contents(
-  val operationTypes: List<String>,
-  val pictures: List<EmbeddedPicture>,
-  val texts: List<String>,
-)
+/** An id field, or the style property of a text that names its component. */
+private val ID_FIELD = Regex("""(?:\b\w*[iI]d=|\bIntValue\(id=1, value=)(-?\d+)\b""")
+private val INTEGER = Regex("""(?<![\d.-])-?\d+(?![\d.])""")
 
-private fun contents(document: ByteArray): Contents {
-  val operations = RcDocumentCodec.decode(document).operations
-  return Contents(
-    operationTypes = operations.map { it.javaClass.name },
-    pictures = embeddedPictures(operations),
-    texts = operations.filterIsInstance<RcTextData>().map { it.text },
-  )
+/** Below it are the player's system variables and the ids of style properties. */
+private const val FIRST_DOCUMENT_ID = 42
+
+/** The whole document as text, where an id, also in a reference, is its place among the ids. */
+private fun textWithIdsByOrder(document: ByteArray): String {
+  val text = RcDocumentCodec.decode(document).toStructuralText()
+  val ids =
+    ID_FIELD.findAll(text)
+      .map { it.groupValues[1] }
+      .filter { it.toInt() !in -1 until FIRST_DOCUMENT_ID }
+      .distinct()
+      .withIndex()
+      .associate { (place, id) -> id to "#$place" }
+  return INTEGER.replace(text) { ids[it.value] ?: it.value }
 }
 
 private suspend fun oneShot(
