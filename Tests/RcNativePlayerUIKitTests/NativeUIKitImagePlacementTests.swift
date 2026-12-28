@@ -41,12 +41,26 @@
       #expect(try image.difference(from: painted, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
     }
 
+    /// UIKit itself draws a turned picture in whole points only.
+    @Test(arguments: StoredOrientation.allCases, FractionalImage.photos)
+    func aPhotoOfAFractionalLengthKeepsToItsBox(
+      orientation: StoredOrientation, image: FractionalImage
+    ) async throws {
+      let pixelsPerPoint = 8
+      let photo = try ImagePlacementDocument.data(image, stored: orientation)
+      let player = try await openedPlayer(photo)
+
+      let painted = try pixels(of: player, enlargedBy: pixelsPerPoint, scale: 1)
+
+      #expect(try image.difference(from: painted, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
+    }
+
     /// The part a photo is cut to is the part seen, not the same corner of its stored pixels.
     @Test(arguments: StoredOrientation.allCases, ImageScale.allCases)
     func aPhotoStoredTurnedIsCutAsItIsSeen(
       orientation: StoredOrientation, scale: ImageScale
     ) async throws {
-      for content in [ContentSize.wide, .tall] {
+      for content in [ContentSize.square, .wide, .tall] {
         let scene = ImagePlacementScene(
           surroundings: .exact(content), scale: scale, bitmaps: [.landscape])
         let places = try scene.places()
@@ -55,14 +69,7 @@
 
         let painted = try pixels(of: player)
 
-        let place = try #require(places.first)
-        if try #require(place.visiblePicture).hasWholeSize {
-          #expect(painted.difference(from: places) == nil, "\(content)")
-        } else {
-          // UIKit draws a turned picture of a fractional size a little larger, so it is the measure.
-          #expect(place.box.contains(place.picture), "\(content)")
-          #expect(try painted == pixels(ofPhoto: orientation, in: place.picture), "\(content)")
-        }
+        #expect(painted.difference(from: places) == nil, "\(content)")
       }
     }
 
@@ -226,29 +233,11 @@
       return try PlacementPixels(renderedLayer: #require(image.cgImage))
     }
 
-    /// What a plain image view paints of the landscape photo, stretched over `frame`.
-    private func pixels(
-      ofPhoto orientation: StoredOrientation, in frame: CGRect
-    ) throws -> PlacementPixels {
-      let png = try PlacementBitmap.png(.landscape, stored: orientation)
-      let picture = try UIImageView(image: #require(UIImage(data: png)))
-      picture.frame = frame
-      let page = UIView()
-      page.addSubview(picture)
-      return try pixels(of: page)
-    }
-
     /// Every element VoiceOver visits in `container`, in order.
     private func accessibilityElements(in container: NSObject) -> [NSObject] {
       if container.isAccessibilityElement { return [container] }
       let listed = container.accessibilityElements?.compactMap { $0 as? NSObject }
       return (listed ?? (container as? UIView)?.subviews ?? []).flatMap(accessibilityElements)
-    }
-  }
-
-  extension CGRect {
-    fileprivate var hasWholeSize: Bool {
-      width == width.rounded() && height == height.rounded()
     }
   }
 #endif

@@ -1701,7 +1701,7 @@
         label.apply(documentScale: documentScale, layoutDensityScale: layoutDensityScale)
         return label.preferredSize(maximumWidth: available.width)
       case .image:
-        return imageViews.first?.image?.size ?? .zero
+        return imageViews.first?.picture.size ?? .zero
       case .custom:
         // A registered custom view can change its fitting size independently of the decoded node
         // (asynchronous content and internal state are both normal), which is why the engine never

@@ -95,6 +95,8 @@ struct FractionalImage: CustomTestStringConvertible {
       + images(of: .line, in: intrinsicWidths(less: 0.1, 0.2), scales: [.fillBounds])
       + images(of: .tall, in: intrinsicWidths(less: 0.2, 0.4)))
 
+  static let photos = images(of: .landscape, in: [[square(80) + [.padding(0.8, 0.2)]]] + shares)
+
   /// A line is stretched only: scaled in proportion, 1/64 of its width is more than a point of its
   /// height.
   private static func images(
@@ -183,10 +185,13 @@ extension ImagePlacementDocument {
   /// The first of the boxes around the image; each has an id for itself and one for its content.
   private static let firstFrameID = 20
 
-  static func data(_ image: FractionalImage) throws -> Data {
+  static func data(
+    _ image: FractionalImage, stored orientation: StoredOrientation = .upright
+  ) throws -> Data {
     let boxes = image.frames.dropLast()
     let imageModifiers = image.frames.last ?? []
-    return try document([image.bitmap]) { wire in
+    let photo = try PlacementBitmap.png(image.bitmap, stored: orientation)
+    return try document([orientation.storedSize(of: image.bitmap)], pngs: [photo]) { wire in
       for (index, modifiers) in boxes.enumerated() {
         box(firstFrameID + 2 * index, in: wire) { write(modifiers, in: wire) }
       }
