@@ -18,6 +18,8 @@ public struct RemoteAppleTheme: Sendable {
   public var separator: RemoteColor
   /// A switch's off track and a slider's track.
   public var fill: RemoteColor
+  /// The background of a bordered button that has no tint or is disabled.
+  public var secondaryFill: RemoteColor
   /// A segmented control's and a stepper's background.
   public var tertiaryFill: RemoteColor
   /// Behind a list's sections.
@@ -36,6 +38,8 @@ public struct RemoteAppleTheme: Sendable {
   public var destructive: RemoteColor
   /// Text on an accent-coloured background.
   public var onAccent: RemoteColor
+  /// How much of its tint a bordered button is filled with, as SwiftUI draws it on the iPhone.
+  var tintedFillOpacity = (light: 0.18, dark: 0.25)
 
   public init(
     label: RemoteColor = .label,
@@ -43,6 +47,7 @@ public struct RemoteAppleTheme: Sendable {
     tertiaryLabel: RemoteColor = .tertiaryLabel,
     separator: RemoteColor = .separator,
     fill: RemoteColor = .systemFill,
+    secondaryFill: RemoteColor = .secondarySystemFill,
     tertiaryFill: RemoteColor = .tertiarySystemFill,
     groupedBackground: RemoteColor = .systemGroupedBackground,
     groupedRowBackground: RemoteColor = .secondarySystemGroupedBackground,
@@ -58,6 +63,7 @@ public struct RemoteAppleTheme: Sendable {
     self.tertiaryLabel = tertiaryLabel
     self.separator = separator
     self.fill = fill
+    self.secondaryFill = secondaryFill
     self.tertiaryFill = tertiaryFill
     self.groupedBackground = groupedBackground
     self.groupedRowBackground = groupedRowBackground
@@ -85,13 +91,19 @@ public struct RemoteAppleTheme: Sendable {
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget
   /// (its vibrant rendering mode) on the Lock Screen and in complications.
-  public static let vibrant = RemoteAppleTheme(
-    label: .white, secondaryLabel: .fixed(.white.opacity(0.7)),
-    tertiaryLabel: .fixed(.white.opacity(0.45)), separator: .fixed(.white.opacity(0.3)),
-    fill: .fixed(.white.opacity(0.25)), tertiaryFill: .fixed(.white.opacity(0.15)),
-    groupedBackground: .clear, groupedRowBackground: .fixed(.white.opacity(0.15)),
-    widgetBackground: .clear, toggleOn: .white, thumb: .black,
-    selectedSegment: .fixed(.white.opacity(0.4)), destructive: .white, onAccent: .black)
+  public static let vibrant: RemoteAppleTheme = {
+    let faintFill = 0.15
+    var theme = RemoteAppleTheme(
+      label: .white, secondaryLabel: .fixed(.white.opacity(0.7)),
+      tertiaryLabel: .fixed(.white.opacity(0.45)), separator: .fixed(.white.opacity(0.3)),
+      fill: .fixed(.white.opacity(0.25)), secondaryFill: .fixed(.white.opacity(faintFill)),
+      tertiaryFill: .fixed(.white.opacity(faintFill)), groupedBackground: .clear,
+      groupedRowBackground: .fixed(.white.opacity(faintFill)), widgetBackground: .clear,
+      toggleOn: .white, thumb: .black, selectedSegment: .fixed(.white.opacity(0.4)),
+      destructive: .white, onAccent: .black)
+    theme.tintedFillOpacity = (light: faintFill, dark: faintFill)
+    return theme
+  }()
 }
 
 private struct AppleThemeKey: RemoteEnvironmentKey {

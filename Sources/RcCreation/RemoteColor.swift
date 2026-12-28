@@ -153,6 +153,25 @@ public struct RemoteColor: Hashable, Sendable {
     return base.opacity(opacity)
   }
 
+  /// This colour with an opacity of its own for each appearance. A variable's value is only known
+  /// on the player, so it takes the light one in both.
+  package func opacity(light: Double, dark: Double) -> RemoteColor {
+    guard light != dark else { return opacity(light) }
+
+    return switch storage {
+    case .fixed(let color):
+      .adaptive(light: color.opacity(light), dark: color.opacity(dark))
+    case .adaptive(let lightColor, let darkColor):
+      .adaptive(light: lightColor.opacity(light), dark: darkColor.opacity(dark))
+    case .variable, .variableWithOpacity, .hierarchical: opacity(light)
+    }
+  }
+
+  /// Whether this is a level of the colour it is drawn in, such as `.secondary`.
+  package var isHierarchical: Bool {
+    if case .hierarchical = storage { true } else { false }
+  }
+
   public static let black = RemoteColor(.black)
   public static let white = RemoteColor(.white)
   public static let clear = RemoteColor(.clear)
