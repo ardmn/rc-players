@@ -42,6 +42,12 @@ public struct RemoteColorValue: Hashable, Sendable, RemoteVariableValue {
     return product.isNaN ? 0 : product
   }
 
+  /// This colour with the part of its opacity above 1 moved into its channels.
+  fileprivate var strengthened: RemoteColorValue {
+    guard opacity > 1 else { return self }
+    return RemoteColorValue(red: red * opacity, green: green * opacity, blue: blue * opacity)
+  }
+
   /// The opacity as it is drawn, in 0...1.
   var clampedOpacity: Double { min(max(opacity, 0), 1) }
 
@@ -90,8 +96,9 @@ public struct RemoteColor: Hashable, Sendable {
     /// A variable's colour with its opacity multiplied by a factor, which the player applies.
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
     /// A level of the foreground style as an author writes it, resolved against the foreground
-    /// the view is drawn under.
-    case hierarchical(Level, opacity: Double)
+    /// the view is drawn under. Its opacity is nil until one is applied: levels inside a faded
+    /// level count from it, also when its factors cancel out.
+    case hierarchical(Level, opacity: Double?)
     /// A level resolved where no colour is set. It keeps its base, so that a level inside it is
     /// still counted from there.
     case labelLevel(base: Int, level: Level, opacity: Double)
@@ -167,8 +174,11 @@ public struct RemoteColor: Hashable, Sendable {
       RemoteColor(
         storage: .variableWithOpacity(variable, RemoteColorValue.opacity(opacity, times: factor)))
     case .hierarchical(let level, let opacity):
-      RemoteColor(
-        storage: .hierarchical(level, opacity: RemoteColorValue.opacity(opacity, times: factor)))
+      factor == 1
+        ? self
+        : RemoteColor(
+          storage: .hierarchical(
+            level, opacity: RemoteColorValue.opacity(opacity ?? 1, times: factor)))
     case .labelLevel(let base, let level, let opacity):
       // A faded level is a colour of its own, so the levels inside it count from it.
       factor == 1
@@ -185,10 +195,32 @@ public struct RemoteColor: Hashable, Sendable {
   func resolved(against foreground: RemoteColor) -> RemoteColor {
     guard case .hierarchical(let level, let opacity) = storage else { return self }
     guard case .labelLevel(let base, _, let baseOpacity) = foreground.storage else {
-      return foreground.opacity(RemoteColorValue.opacity(level.share, times: opacity))
+      return foreground.opacity(RemoteColorValue.opacity(level.share, times: opacity ?? 1))
     }
-    let whole = RemoteColor(storage: .labelLevel(base: base, level: level, opacity: baseOpacity))
-    return whole.opacity(opacity)
+    guard let opacity else {
+      return RemoteColor(storage: .labelLevel(base: base, level: level, opacity: baseOpacity))
+    }
+    return RemoteColor(
+      storage: .labelLevel(
+        base: base + level.rawValue, level: .primary,
+        opacity: RemoteColorValue.opacity(baseOpacity, times: opacity)))
+  }
+
+  /// This colour as a shape under `foreground` is filled with it. SwiftUI draws a level's opacity
+  /// above 1 as stronger channels in a shape; in a text it ends at 1.
+  func filling(under foreground: RemoteColor) -> RemoteColor {
+    let fill = resolved(against: foreground)
+    guard case .labelLevel(_, _, let opacity) = fill.storage, opacity > 1,
+      case .adaptive(let light, let dark) = fill.labelGrey.storage
+    else { return fill }
+    return .adaptive(light: light.strengthened, dark: dark.strengthened)
+  }
+
+  /// The grey a resolved level stands for; nothing is fainter than the last label colour.
+  var labelGrey: RemoteColor {
+    guard case .labelLevel(let base, let level, let opacity) = storage else { return self }
+    let whole = Self.labelColors[min(base + level.rawValue, Self.labelColors.count - 1)]
+    return opacity == 1 ? whole : whole.opacity(opacity)
   }
 
   public static let black = RemoteColor(.black)
@@ -209,13 +241,13 @@ public struct RemoteColor: Hashable, Sendable {
   // colour is set they are the label colours.
 
   /// The foreground style itself.
-  public static let primary = RemoteColor(storage: .hierarchical(.primary, opacity: 1))
+  public static let primary = RemoteColor(storage: .hierarchical(.primary, opacity: nil))
   /// Secondary text and symbols.
-  public static let secondary = RemoteColor(storage: .hierarchical(.secondary, opacity: 1))
+  public static let secondary = RemoteColor(storage: .hierarchical(.secondary, opacity: nil))
   /// Fainter than `secondary`.
-  public static let tertiary = RemoteColor(storage: .hierarchical(.tertiary, opacity: 1))
+  public static let tertiary = RemoteColor(storage: .hierarchical(.tertiary, opacity: nil))
   /// Fainter than `tertiary`.
-  public static let quaternary = RemoteColor(storage: .hierarchical(.quaternary, opacity: 1))
+  public static let quaternary = RemoteColor(storage: .hierarchical(.quaternary, opacity: nil))
 }
 
 extension RemoteColor: RemoteView, RemotePrimitive {

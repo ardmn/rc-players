@@ -442,15 +442,8 @@ package final class RemoteWriter {
   /// `value` as a literal ARGB word, or the id of the colour the player resolves.
   func color(_ value: RemoteColor) throws(RemoteEncodingError) -> ResolvedColor {
     switch value.storage {
-    case .hierarchical:
-      // A hierarchical style used other than as the foreground (a background, a stroke) is the
-      // foreground the view is drawn under.
-      return try color(value.resolved(against: environment.foregroundStyle))
-    case .labelLevel(let base, let level, let opacity):
-      // Nothing is fainter than the last label colour.
-      let rank = min(base + level.rawValue, RemoteColor.labelColors.count - 1)
-      let whole = RemoteColor.labelColors[rank]
-      return try color(opacity == 1 ? whole : whole.opacity(opacity))
+    case .hierarchical, .labelLevel:
+      return try color(value.resolved(against: environment.foregroundStyle).labelGrey)
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
@@ -1168,7 +1161,7 @@ package final class RemoteWriter {
       tag | value << PaintCommandTags.inlineValueShift
     }
     var words: [Int32] = []
-    switch try color(command.color) {
+    switch try color(command.color.filling(under: environment.foregroundStyle)) {
     case .literal(let argb): words += [PaintCommandTags.color, argb]
     case .id(let id): words += [PaintCommandTags.colorId, id]
     }
@@ -1382,7 +1375,7 @@ package final class RemoteWriter {
   {
     // A hierarchical style is the foreground it is drawn under: resolved first, so a literal
     // keeps its exact components.
-    let color = color.resolved(against: environment.foregroundStyle)
+    let color = color.filling(under: environment.foregroundStyle)
     switch try self.color(color) {
     case .literal:
       guard case .fixed(let value) = color.storage else { preconditionFailure() }
