@@ -19,6 +19,14 @@ enum ColorUsage: CaseIterable, Sendable {
   /// A vector path in the foreground it reads, as a symbol is drawn.
   case icon
   case background, border, canvasFill, view
+
+  /// Whether it draws in the foreground set around it, not in a colour handed to it.
+  var drawsInTheForeground: Bool {
+    switch self {
+    case .text, .icon: true
+    case .background, .border, .canvasFill, .view: false
+    }
+  }
 }
 
 /// How the style under test reaches the view.
@@ -61,7 +69,8 @@ private func colorlessBox() -> some RemoteView {
   RemoteVStack {}.frame(width: subjectSide, height: subjectSide)
 }
 
-/// The one view of the document, painted in `style`.
+/// The one view of the document, painted in `style`; `setter` counts only where `usage` draws in
+/// the foreground.
 @RemoteViewBuilder func labelSubject(
   _ style: AuthoredStyle, as usage: ColorUsage, setBy setter: StyleSetter
 ) -> some RemoteView {

@@ -5,8 +5,8 @@ import Testing
 
 @testable import RcCreation
 
-/// `.secondary` and the other hierarchical styles are the foreground they are drawn under, dimmed,
-/// as SwiftUI's are, read back through the native player.
+/// `.secondary` and the other hierarchical styles are the label colours where no colour is set and a
+/// share of the colour set around them, as SwiftUI's are, read back through the native player.
 @Suite struct RemoteHierarchicalStyleTests {
   private func open(_ document: RemoteDocument) throws -> NativeSwiftDocumentSession {
     try NativeSwiftDocumentSession.open(data: document.encodedData())
@@ -21,7 +21,7 @@ import Testing
     try flatten(session.snapshot().root).compactMap(\.text?.colorARGB)
   }
 
-  @Test func secondaryIsTheForegroundDimmed() throws {
+  @Test func aLevelIsTheLabelColorOrAShareOfTheColorSetAround() throws {
     let document = RemoteDocument(width: 200, height: 200) {
       RemoteVStack {
         RemoteText("primary")
@@ -32,7 +32,7 @@ import Testing
           RemoteText("red tertiary").foregroundStyle(.tertiary)
         }
         .foregroundStyle(.hex(0xFF0000))
-        // Nested: the secondary of the secondary.
+        // No colour is set, so `.secondary` inside `.secondary` stays secondary.
         RemoteText("nested").foregroundStyle(.secondary).foregroundStyle(.secondary)
       }
     }

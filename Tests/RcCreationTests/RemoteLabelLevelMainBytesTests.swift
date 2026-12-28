@@ -42,7 +42,7 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
   }
 
   @Test(
-    arguments: SetColorDocuments.all.filter { [.text, .icon].contains($0.usage) },
+    arguments: SetColorDocuments.all.filter(\.usage.drawsInTheForeground),
     [StyleSetter.environmentValue, .readerSettingWhatItRead])
   func everySetterInsideASetColorEncodesAsOnMain(
     documents: SetColorDocuments, setter: StyleSetter

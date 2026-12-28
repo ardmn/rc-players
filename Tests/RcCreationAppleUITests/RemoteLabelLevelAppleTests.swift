@@ -2,6 +2,7 @@ import Foundation
 import RcCreationAppleUI
 import RcCreationFoundation
 @_spi(RemoteComposeController) import RcNativePlayerCore
+import RcWireOperations
 import Testing
 
 @testable import RcCreation
@@ -12,8 +13,30 @@ private struct AppearanceARGB: Equatable {
   let dark: UInt32
 }
 
-/// UIKit's `tertiaryLabel`: `3C3C43` and `EBEBF5` at 0.3, as a byte.
-private let tertiaryLabel = AppearanceARGB(light: 0x4D3C_3C43, dark: 0x4DEB_EBF5)
+/// The public system greys, with UIKit's numbers for the colour of the same name.
+private enum SystemLabel: CaseIterable {
+  case label, secondaryLabel, tertiaryLabel, quaternaryLabel
+
+  var color: RemoteColor {
+    switch self {
+    case .label: .label
+    case .secondaryLabel: .secondaryLabel
+    case .tertiaryLabel: .tertiaryLabel
+    case .quaternaryLabel: .quaternaryLabel
+    }
+  }
+
+  /// `3C3C43` and `EBEBF5` at 0.6, 0.3 and 0.18, the last 0.16 in the dark.
+  var uiKitColor: AppearanceARGB {
+    switch self {
+    case .label: AppearanceARGB(light: 0xFF00_0000, dark: 0xFFFF_FFFF)
+    case .secondaryLabel: AppearanceARGB(light: 0x993C_3C43, dark: 0x99EB_EBF5)
+    case .tertiaryLabel: AppearanceARGB(light: 0x4D3C_3C43, dark: 0x4DEB_EBF5)
+    case .quaternaryLabel: AppearanceARGB(light: 0x2E3C_3C43, dark: 0x29EB_EBF5)
+    }
+  }
+}
+
 /// White at main's share for a tertiary inside a set colour, 0.3.
 private let tertiaryOfWhite = AppearanceARGB(light: 0x4DFF_FFFF, dark: 0x4DFF_FFFF)
 /// Not a system colour, so it can only come from the tint set in the test.
@@ -83,7 +106,33 @@ private func tertiaryTextWidget() -> RemoteDocument {
 
     let drawn = try drawnColor(document) { $0.commands.map(\.colorARGB) }
 
-    #expect(drawn == tertiaryLabel)
+    #expect(drawn == SystemLabel.tertiaryLabel.uiKitColor)
+  }
+
+  @Test(arguments: SystemLabel.allCases)
+  private func aSystemLabelColorIsUIKitsOfTheSameName(label: SystemLabel) throws {
+    let document = RemoteDocument(width: documentSide, height: documentSide) {
+      RemoteText("Text").foregroundStyle(label.color)
+    }
+
+    let drawn = try drawnColor(document, textColors)
+
+    #expect(drawn == label.uiKitColor)
+  }
+
+  @Test func aLevelAndTheSystemLabelOfItsColorShareOneColorTheme() throws {
+    let document = RemoteDocument(width: documentSide, height: documentSide) {
+      RemoteVStack {
+        RemoteText("Level").foregroundStyle(.secondary)
+        RemoteText("System label").foregroundStyle(.secondaryLabel)
+      }
+    }
+
+    let colorThemes = try WireDocument.load(from: document.encode()).operations.filter {
+      $0.opCode == .colorTheme
+    }
+
+    #expect(colorThemes.count == 1)
   }
 
   @Test func aLevelInAnAccessoryWidgetIsAShareOfItsWhite() throws {

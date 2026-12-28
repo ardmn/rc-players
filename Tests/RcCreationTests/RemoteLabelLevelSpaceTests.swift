@@ -88,7 +88,7 @@ private struct MeasuredNest: Sendable, CustomTestStringConvertible {
 
   @Test(arguments: AuthoredStyle.levels + AuthoredStyle.halfLevels, StyleSetter.allCases)
   func everySetterOfALevelDrawsTheSameColor(style: AuthoredStyle, setter: StyleSetter) throws {
-    for usage in [ColorUsage.text, .icon] {
+    for usage in ColorUsage.allCases where usage.drawsInTheForeground {
       let player = try LabelPlayer(labelDocument(style, as: usage, setBy: setter))
 
       try expectDrawn(player, as: usage, LabelLevelRules.drawnColors(of: [style]))
