@@ -74,12 +74,12 @@ private struct SplitChain: Sendable, CustomTestStringConvertible {
   var innerProductIsZero: Bool { inner.reduce(Float(1)) { $0 * Float($1) } == 0 }
 
   /// Pairs whose product is 1.
-  static let cancellingOut = [
-    SplitChain(outer: [0.5], inner: [2]), SplitChain(outer: [2], inner: [0.5]),
-    SplitChain(outer: [0.25], inner: [4]), SplitChain(outer: [4], inner: [0.25]),
-    SplitChain(outer: [hugeOpacity], inner: [tinyOpacity]),
-    SplitChain(outer: [tinyOpacity], inner: [hugeOpacity]),
-  ]
+  static let cancellingOut = [2, 4, hugeOpacity].flatMap { opacity in
+    [
+      SplitChain(outer: [opacity], inner: [1 / opacity]),
+      SplitChain(outer: [1 / opacity], inner: [opacity]),
+    ]
+  }
 
   private static let hugeOpacity = 1e30
   private static let tinyOpacity = 1 / hugeOpacity
@@ -182,7 +182,8 @@ private enum FadedForegroundReader {
       try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
     }
     for appearance in LabelAppearance.allCases {
-      #expect(try player.alphaByte(as: usage, in: appearance) == 0)
+      let alphaShift: UInt32 = 24
+      #expect(try player.argb(as: usage, in: appearance) >> alphaShift == 0)
     }
   }
 
