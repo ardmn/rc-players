@@ -8,10 +8,10 @@ import Testing
 extension NativeSwiftAnimationResolutionTests {
   /// The reference is printed with six decimals. It also rounds each of up to 1000 sub-steps to
   /// `Float`, which takes it as far as 0.000 007 from itself at another frame interval.
-  private static let printedTolerance: Float = 0.000_01
+  static let printedTolerance: Float = 0.000_01
 
   /// AndroidX's spring description, and a runtime evaluated with it.
-  private struct SpringDescription {
+  struct SpringDescription {
     var stiffness: Float = 1400
     var damping: Float = 74.833_145
     var stopThreshold: Float = 0.001
@@ -39,7 +39,7 @@ extension NativeSwiftAnimationResolutionTests {
   }
 
   /// One evaluation: the target a frame at `seconds` reads, and AndroidX's value there.
-  private struct SpringFrame {
+  struct SpringFrame {
     let seconds: Float
     let target: Float
     let expected: Float
@@ -49,7 +49,7 @@ extension NativeSwiftAnimationResolutionTests {
     }
   }
 
-  private static func expect(
+  static func expect(
     _ runtime: NativeSwiftFloatAnimationRuntime, follows frames: [SpringFrame],
     tolerance: Float = printedTolerance, sourceLocation: SourceLocation = #_sourceLocation
   ) {
@@ -170,7 +170,7 @@ extension NativeSwiftAnimationResolutionTests {
   /// `SpringStopEngineTest.springMatchesClosedFormSolution`.
   @Test(arguments: exactSprings, [Float(0.016), 0.033, 0.1])
   func aSpringFollowsTheExactSolution(spring: ExactSpring, frameSeconds: Float) throws {
-    let (endSeconds, exactSolutionTolerance): (Float, Double) = (3, 0.002)
+    let endSeconds: Float = 3
     let damping = SpringDescription.damping(
       stiffness: spring.stiffness, ratio: spring.dampingRatio)
     let runtime = try SpringDescription(
@@ -184,16 +184,19 @@ extension NativeSwiftAnimationResolutionTests {
         at: Double(seconds), frequency: Double(spring.stiffness).squareRoot(),
         dampingRatio: Double(spring.dampingRatio))
       #expect(
-        abs(Double(position) - exact) < exactSolutionTolerance,
+        abs(Double(position) - exact) < Self.exactSolutionTolerance,
         "at \(seconds) s: \(position), exactly \(exact)")
     }
   }
+
+  /// The reference's own tolerance to the exact solution.
+  static let exactSolutionTolerance = 0.002
 
   /// The reference's tests of the path stop a spring only this near its target.
   private static let fineStopThreshold: Float = 1e-5
 
   /// Where a spring of mass 1 that goes from 0 to 1 is, by the solution of its equation.
-  private static func exactPosition(
+  static func exactPosition(
     at seconds: Double, frequency: Double, dampingRatio: Double
   ) -> Double {
     if dampingRatio == 1 { return 1 - exp(-frequency * seconds) * (1 + frequency * seconds) }
