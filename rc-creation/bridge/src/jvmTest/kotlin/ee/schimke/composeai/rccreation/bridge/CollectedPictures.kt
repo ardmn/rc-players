@@ -65,7 +65,7 @@ internal class ShownImage {
   private val imageChanged = mutableStateOf(Unit, neverEqualPolicy())
   private var image: ImageBitmap? = null
 
-  val value: ImageBitmap?
+  val onScreen: ImageBitmap?
     get() {
       imageChanged.value
       return image

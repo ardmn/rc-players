@@ -63,7 +63,7 @@ val RemoteDocumentSessionEqualPicturesTest by
                 RemoteImage(RemoteImageBitmap(second), contentDescription = description.value.rs)
               }
             } else {
-              firstShown.value?.let {
+              firstShown.onScreen?.let {
                 key(1) { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
               }
             }
@@ -101,7 +101,7 @@ val RemoteDocumentSessionEqualPicturesTest by
             }
             key(2) {
               RemoteColumn {
-                secondShown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+                secondShown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
               }
             }
           }
@@ -131,7 +131,7 @@ val RemoteDocumentSessionEqualPicturesTest by
         val content: @Composable () -> Unit = {
           RemoteColumn {
             RemoteText("caption".rs)
-            shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+            shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
           }
         }
         var document = ByteArray(0)
@@ -163,12 +163,12 @@ val RemoteDocumentSessionEqualPicturesTest by
           RemoteColumn {
             key(1) {
               RemoteColumn {
-                firstShown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+                firstShown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
               }
             }
             key(2) {
               RemoteColumn {
-                secondShown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+                secondShown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
               }
             }
           }
@@ -199,7 +199,7 @@ val RemoteDocumentSessionEqualPicturesTest by
         val content: @Composable () -> Unit = {
           RemoteColumn {
             RemoteText("caption".rs)
-            shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+            shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
           }
         }
         var document = ByteArray(0)
@@ -228,7 +228,7 @@ val RemoteDocumentSessionEqualPicturesTest by
           val second = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
           val content: @Composable () -> Unit = {
             // Of equal images in one canvas, the one drawn last is the one encoded.
-            val images = listOfNotNull(secondShown.value, firstShown.value)
+            val images = listOfNotNull(secondShown.onScreen, firstShown.onScreen)
             RemoteCanvas(modifier = RemoteModifier.fillMaxSize()) {
               images.forEach { drawImage(RemoteImageBitmap(it)) }
             }

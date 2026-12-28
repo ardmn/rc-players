@@ -27,7 +27,7 @@ val RemoteDocumentSessionEncodesOnceTest by
         val content: @Composable () -> Unit = {
           RemoteColumn {
             RemoteText("caption".rs)
-            shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+            shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
           }
         }
         var document = ByteArray(0)

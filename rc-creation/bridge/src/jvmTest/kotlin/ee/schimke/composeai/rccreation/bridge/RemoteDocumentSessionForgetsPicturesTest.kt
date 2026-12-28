@@ -41,7 +41,7 @@ val RemoteDocumentSessionForgetsPicturesTest by
             content = {
               RemoteColumn {
                 RemoteText("caption".rs)
-                shown.value?.let { source.Show(it) }
+                shown.onScreen?.let { source.Show(it) }
               }
             },
           ) { live ->
@@ -66,7 +66,7 @@ val RemoteDocumentSessionForgetsPicturesTest by
             content = {
               RemoteColumn {
                 RemoteText("caption".rs)
-                shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+                shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
               }
             },
           ) { live ->
@@ -116,7 +116,7 @@ val RemoteDocumentSessionForgetsPicturesTest by
           content = {
             RemoteColumn {
               RemoteText("caption".rs)
-              shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+              shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
             }
           },
         ) { live ->
@@ -144,7 +144,7 @@ val RemoteDocumentSessionForgetsPicturesTest by
           content = {
             RemoteColumn {
               RemoteText(label.value.rs)
-              shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+              shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
             }
           },
         ) { live ->
@@ -169,7 +169,7 @@ val RemoteDocumentSessionForgetsPicturesTest by
           platform = encoder.platform,
           copies = kind.copies,
           content = {
-            shown.value?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
+            shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
           },
         ) { live ->
           encoder.broken = true
