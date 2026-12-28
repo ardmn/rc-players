@@ -9,7 +9,9 @@ internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
     // An image's class decides its map, so no image is in both. Each map is made for its first
     // image: an empty one takes memory, and time at every lookup.
     private val byReference =
-        lazy(LazyThreadSafetyMode.NONE) { imagesHeldWeakly<RemotePngImage>(FIRST_CAPACITY) }
+        lazy(LazyThreadSafetyMode.NONE) {
+            requireNotNull(imagesHeldWeakly).newMap<RemotePngImage>(FIRST_CAPACITY)
+        }
     private val byValue =
         lazy(LazyThreadSafetyMode.NONE) { HashMap<Any, RemotePngImage>(FIRST_CAPACITY) }
 
@@ -32,7 +34,7 @@ internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
     }
 
     private fun entriesFor(image: Any): MutableMap<Any, RemotePngImage> =
-        if (isComparedByReference(image)) byReference.value else byValue.value
+        if (imagesHeldWeakly?.canHold(image) == true) byReference.value else byValue.value
 }
 
 private val <T> Lazy<T>.ifMade: T?

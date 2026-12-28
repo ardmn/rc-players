@@ -3,7 +3,7 @@ package ee.schimke.composeai.rccreation.compose.capture
 import java.util.WeakHashMap
 
 // `Object` requires a symmetric `equals`, so a class that inherits it is equal to nothing else.
-internal actual fun isComparedByReference(image: Any): Boolean =
+internal fun isComparedByReference(image: Any): Boolean =
     try {
         image.javaClass.getMethod("equals", Any::class.java).declaringClass == Any::class.java
     } catch (_: LinkageError) {
@@ -11,5 +11,9 @@ internal actual fun isComparedByReference(image: Any): Boolean =
         false
     }
 
-internal actual fun <V> imagesHeldWeakly(firstCapacity: Int): MutableMap<Any, V> =
-    WeakHashMap(firstCapacity)
+internal actual val imagesHeldWeakly: ImagesHeldWeakly? =
+    object : ImagesHeldWeakly {
+        override fun canHold(image: Any): Boolean = isComparedByReference(image)
+
+        override fun <V> newMap(firstCapacity: Int): MutableMap<Any, V> = WeakHashMap(firstCapacity)
+    }
