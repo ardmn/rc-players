@@ -553,6 +553,22 @@ sealed interface ee.schimke.composeai.rccreation.common/RemoteModifierOperation 
         final fun toString(): kotlin/String // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.CollapsiblePriority.toString|toString(){}[0]
     }
 
+    final class Extension : ee.schimke.composeai.rccreation.common/RemoteModifierOperation { // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension|null[0]
+        constructor <init>(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, kotlin.collections/Set<kotlin/Int> = ...) // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.<init>|<init>(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+
+        final val operation // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.operation|{}operation[0]
+            final fun <get-operation>(): ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.operation.<get-operation>|<get-operation>(){}[0]
+        final val reads // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.reads|{}reads[0]
+            final fun <get-reads>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.reads.<get-reads>|<get-reads>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.component2|component2(){}[0]
+        final fun copy(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation = ..., kotlin.collections/Set<kotlin/Int> = ...): ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.copy|copy(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;kotlin.collections.Set<kotlin.Int>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.Extension.toString|toString(){}[0]
+    }
+
     final class GraphicsLayer : ee.schimke.composeai.rccreation.common/RemoteModifierOperation { // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.GraphicsLayer|null[0]
         constructor <init>(kotlin.collections/List<ee.schimke.composeai.rccreation.common/RemoteLayerAttribute>) // ee.schimke.composeai.rccreation.common/RemoteModifierOperation.GraphicsLayer.<init>|<init>(kotlin.collections.List<ee.schimke.composeai.rccreation.common.RemoteLayerAttribute>){}[0]
 

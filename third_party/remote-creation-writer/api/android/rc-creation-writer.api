@@ -1425,6 +1425,20 @@ public final class ee/schimke/composeai/rccreation/common/RemoteModifierOperatio
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension : ee/schimke/composeai/rccreation/common/RemoteModifierOperation {
+	public fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun copy (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/common/RemoteModifierOperation$Extension;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOperation ()Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;
+	public final fun getReads ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class ee/schimke/composeai/rccreation/common/RemoteModifierOperation$GraphicsLayer : ee/schimke/composeai/rccreation/common/RemoteModifierOperation {
 	public fun <init> (Ljava/util/List;)V
 	public final fun component1 ()Ljava/util/List;

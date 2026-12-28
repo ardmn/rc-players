@@ -2,6 +2,7 @@ package ee.schimke.composeai.rcplayer.compose
 
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -108,8 +109,58 @@ public interface RcExtensionSession {
    */
   public fun endPass(componentId: Int) {}
 
+  /**
+   * Whether the player tells this session where the components that hold its operations are
+   * ([placed], [removed]). It is asked once, as the session starts; following them costs a layout
+   * callback for each such component, and nothing when no session asks.
+   */
+  public val tracksPlacement: Boolean
+    get() = false
+
+  /**
+   * Called after layout when a component that holds the extension's operations is first placed, and
+   * each time it moves, changes size, is clipped otherwise or becomes invisible, whether or not
+   * anything is drawn. That includes the frames of a scroll, so do little here. [placement] is the
+   * same object until [removed]. Never called for a component that is only measured.
+   */
+  public fun placed(placement: RcExtensionPlacement) {}
+
+  /**
+   * Called when the component of [placement] is no longer there: it is gone, its layout dropped it,
+   * or it left the composition. A version that takes this one's place has a session of its own, so
+   * this session's components are all removed, and the next one's placed in the same frame.
+   */
+  public fun removed(placement: RcExtensionPlacement) {}
+
   /** Called when the document leaves composition. */
   public fun dispose() {}
+}
+
+/** Where a component that holds an extension's operations is, for [RcExtensionSession.placed]. */
+@ExperimentalRcPlayerApi
+@ExperimentalRcWireExtension
+public interface RcExtensionPlacement {
+  /** The component, as [RcExtensionDrawScope.componentId] reports it. */
+  public val componentId: Int
+
+  /** The extension's operations in the component, in document order: its modifiers or drawing. */
+  public val operations: List<RcExtensionOperation>
+
+  /**
+   * The component's box in the window, in pixels, whether or not it can be seen: outside its
+   * padding, and before any offset or transform of its own.
+   */
+  public val bounds: Rect
+
+  /**
+   * The part of [bounds] that is in the window and that no component or container clips away; empty
+   * when there is none, and when the component or one around it is invisible. What is drawn over it
+   * is not known here, nor that the app is in the background.
+   */
+  public val visible: Rect
+
+  /** The size of the window, in pixels. */
+  public val window: Size
 }
 
 /** What the player hands an extension while drawing one of its operations. */
@@ -184,6 +235,9 @@ internal class RcExtensionSessions
 private constructor(private val sessions: Map<String, RcExtensionSession>) : RcExtensionHandler {
   /** Sessions that drew since the last [endPass]; a pass that drew nothing reports nothing. */
   private val drewThisPass = LinkedHashSet<RcExtensionSession>()
+
+  /** The sessions that follow where their components are, by extension. */
+  val tracking: Map<String, RcExtensionSession> = sessions.filterValues { it.tracksPlacement }
 
   fun draw(operation: RcExtensionOperation, scope: RcExtensionDrawScope) {
     val session = sessions[operation.extensionId] ?: return

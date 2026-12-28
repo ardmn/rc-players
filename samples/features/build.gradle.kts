@@ -26,6 +26,8 @@ dependencies {
   implementation(project(":rc-creation-bridge"))
   implementation(project(":rc-creation-compose-ui"))
   implementation(project(":rc-extension-expansion"))
+  implementation(project(":rc-part-visibility-creation"))
+  implementation(project(":rc-part-visibility-compose"))
   implementation(project(":rc-live-media-creation"))
   implementation(project(":rc-live-media-compose"))
   implementation(project(":rc-reactive-data-creation"))

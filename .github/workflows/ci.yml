@@ -587,6 +587,8 @@ jobs:
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
             :rc-extension-expansion:jvmTest \
+            :rc-part-visibility:jvmTest \
+            :rc-part-visibility-compose:jvmTest \
             :rc-live-media:jvmTest \
             :rc-live-media-compose:jvmTest \
             :rc-structured-data:jvmTest \
@@ -714,6 +716,8 @@ jobs:
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
             rc-extensions/expansion:jvmTest \
+            rc-extensions/part-visibility/core:jvmTest \
+            rc-extensions/part-visibility/compose:jvmTest \
             rc-extensions/live-media/core:jvmTest \
             rc-extensions/live-media/compose:jvmTest \
             rc-structured-data/core:jvmTest \
@@ -854,6 +858,8 @@ jobs:
             :rc-live-media-compose:compileKotlinWasmJs \
             :rc-structured-data-creation:compileKotlinWasmJs \
             :rc-structured-data-compose:compileKotlinWasmJs \
+            :rc-part-visibility-creation:compileKotlinWasmJs \
+            :rc-part-visibility-compose:compileKotlinWasmJs \
             :rc-time-series-creation:compileKotlinWasmJs \
             :rc-time-series-compose:compileKotlinWasmJs \
             :rc-reactive-data-creation:compileKotlinWasmJs \

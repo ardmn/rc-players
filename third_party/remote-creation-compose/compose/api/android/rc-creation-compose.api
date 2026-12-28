@@ -1315,6 +1315,10 @@ public final class ee/schimke/composeai/rccreation/compose/modifier/DrawWithCont
 	public static final fun drawWithContent (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
 }
 
+public final class ee/schimke/composeai/rccreation/compose/modifier/ExtensionModifierKt {
+	public static final fun extension (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;
+}
+
 public final class ee/schimke/composeai/rccreation/compose/modifier/GraphicsLayerModifierKt {
 	public static final field DefaultCameraDistance F
 	public static final fun graphicsLayer (Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rccreation/compose/modifier/RemoteModifier;

@@ -7,6 +7,7 @@ and the player that shows it. Nothing is shared between them, so any one can be 
 | --- | --- |
 | [`VendorDrawing`](src/main/kotlin/ee/schimke/composeai/rcsamples/VendorDrawing.kt) | A drawing operation of your own, a sparkline: how it is written, used in a document, and drawn |
 | [`HostList`](src/main/kotlin/ee/schimke/composeai/rcsamples/HostList.kt) | A document with one row in it, played once for each contact the app has, where each row keeps its own state |
+| [`PartVisibility`](src/main/kotlin/ee/schimke/composeai/rcsamples/PartVisibility.kt) | A schedule in one document, which tells the app which of its talks were on the screen |
 | [`StructuredData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt) | A document that reads the app's JSON and writes back into it |
 | [`StreamedData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt) | A server that sends its players each change of the data, and an ordinary document to a player that can't read it |
 | [`LiveQuery`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveQuery.kt) | A query's rows, kept up to date, and a tap that shows at once and is then taken or refused |

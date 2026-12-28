@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
@@ -83,6 +85,16 @@ val SamplesTest by testSuite {
       shows("Compose everywhere: 2", "Tiny documents: 2", "Keynote: 0", "Up to date")
       tap("Someone else votes")
       shows("Tiny documents: 3", "Compose everywhere: 2", "Keynote: 0", "Up to date")
+    }
+  }
+
+  test("PartVisibility tells the app which talks were on the screen") {
+    sample("PartVisibility", { PartVisibility() }) {
+      shows("Read: keynote, compose, tiny, wear")
+      onNode(hasText("Compose everywhere")).performTouchInput {
+        swipe(center, center - Offset(0f, 600f), durationMillis = 500)
+      }
+      shows("Read: keynote, compose, tiny, wear, agents, party")
     }
   }
 

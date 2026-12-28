@@ -32,13 +32,14 @@ An operation carries its own codec, so a document that holds one can be encoded,
 optimised with no list of extensions. Only decoding needs the list: `RcDocumentCodec.decode(bytes,
 extensions)`, `RcWireIndex.of(bytes, extensions)`.
 
-## Four kinds of operation
+## Five kinds of operation
 
 | | In creation | In the operation | In the player's session |
 | --- | --- | --- | --- |
 | A drawing | `RemoteDrawScope.drawExtension(paint) { … }` | | `draw(operation, scope)` |
 | A value | `remoteExtensionFloat`, `Int`, `Boolean`, `String`, `Color` | `declaredIds` | `evaluate(operation, values)` |
 | An action | `remoteExtensionAction { … }`, wherever a `RemoteAction` goes | | `perform(operation, values)` |
+| A modifier | `RemoteModifier.extension { … }` | | `placed(placement)`, `removed(placement)` |
 | A container | `RemoteExtensionContainer({ … }) { content }`; `RemoteDrawScope.extensionContainer` in a canvas | `opensContainer`, `expand(body)` | nothing more: it is expanded as the document is linked |
 
 The lambdas build the operation from the document's values as it is written: `id(value)` for a field
@@ -56,6 +57,8 @@ fun rememberInitials(text: RemoteString): RemoteString = remember(text) {
   the host sets by name wins over what is evaluated.
 - **An action** runs where the player's own do, in order with them, and what it sets stays. A tap on
   an action nobody handles is an error, reported as any other failed action.
+- **A modifier** says something of a component to the extension, and does nothing by itself. It
+  declares no values and has no content.
 - **A container** says what becomes of its content: `body.play()` once, `body.repeat(ids)` for a copy
   that reads other ids in place of the container's own, or neither. Each copy gets ids of its own for
   what it declares, as `MacroForEach`'s copies do; it is the same code.
@@ -65,6 +68,24 @@ or through other values. Anything else is written ahead of the container, and is
 copies. A state is the exception, since nothing about it says what it is for: one that the content
 makes, `remember { MutableRemoteBoolean(false) }`, is each copy's own, and one made outside the
 content is one that all of them share, as in a loop of Compose's.
+
+## Where a component is
+
+A session with `tracksPlacement` is told where each component is that holds an operation of its
+extension, as a modifier or in what it draws: `placed` when it is first laid out and whenever it
+moves, changes size, is clipped otherwise or becomes invisible, and `removed` when it is gone or a
+collapsible layout drops it. The `RcExtensionPlacement` has the component's `bounds` in the window,
+the `visible` part of them, and which `operations` it holds. This is not about drawing: a player
+draws rows that are outside the window, and a scroll can move one with nothing drawn again.
+
+It costs a layout callback for each such component while a session asks, and nothing otherwise.
+
+- `bounds` are outside the component's padding, and before an offset or a graphics layer of its own.
+- What covers a component isn't known, nor whether the app is in the background.
+- When a new version of the document plays, its session is a new one: the last one's components are
+  removed, and the new one's placed in the same frame.
+
+[Part visibility](RC_PART_VISIBILITY.md) is an extension that uses it.
 
 ## Documents that follow the host
 

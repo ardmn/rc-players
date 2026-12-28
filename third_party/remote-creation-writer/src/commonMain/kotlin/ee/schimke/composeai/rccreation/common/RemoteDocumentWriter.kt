@@ -598,6 +598,8 @@ private constructor(
       is RemoteModifierOperation.HeightIn -> floats(ModifierHeightIn, modifier.min, modifier.max)
       is RemoteModifierOperation.Offset -> floats(ModifierOffset, modifier.x, modifier.y)
       is RemoteModifierOperation.ZIndex -> floats(ModifierZIndex, modifier.value)
+      // LOCAL PATCH (rc-players): a vendor's operation as a modifier.
+      is RemoteModifierOperation.Extension -> extensionOperation(modifier.operation, modifier.reads)
       RemoteModifierOperation.Ripple -> operation(ModifierRipple)
       RemoteModifierOperation.DrawContent -> operation(ModifierDrawContent)
       is RemoteModifierOperation.MacroCall -> {
