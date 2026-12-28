@@ -16,15 +16,23 @@ enum LabelAppearance: CaseIterable, Sendable {
 /// What the colour under test paints.
 enum ColorUsage: CaseIterable, Sendable {
   case text
-  /// A vector path in the foreground it reads, as a symbol is drawn.
-  case icon
+  /// A path an author draws in a canvas, in the foreground a reader gets.
+  case foregroundCanvas
   case background, border, canvasFill, view
 
   /// Whether it draws in the foreground set around it, not in a colour handed to it.
   var drawsInTheForeground: Bool {
     switch self {
-    case .text, .icon: true
+    case .text, .foregroundCanvas: true
     case .background, .border, .canvasFill, .view: false
+    }
+  }
+
+  /// Whether the author draws it in a `RemoteCanvas`.
+  var isDrawnInACanvas: Bool {
+    switch self {
+    case .foregroundCanvas, .canvasFill: true
+    case .text, .background, .border, .view: false
     }
   }
 }
@@ -47,7 +55,7 @@ private let triangle = RemotePath { path in
 }
 
 /// A view that paints with the foreground around it.
-struct ForegroundIcon: RemoteView {
+struct ForegroundCanvas: RemoteView {
   var body: some RemoteView {
     RemoteEnvironmentReader { environment in
       canvas(filledWith: environment.foregroundStyle, in: .path(triangle))
@@ -76,7 +84,7 @@ func colorlessBox() -> some RemoteView {
 ) -> some RemoteView {
   switch usage {
   case .text: RemoteText("Text").styled(style, setBy: setter)
-  case .icon: ForegroundIcon().styled(style, setBy: setter)
+  case .foregroundCanvas: ForegroundCanvas().styled(style, setBy: setter)
   case .background: colorlessBox().background(style.color)
   case .border: colorlessBox().border(style.color)
   case .canvasFill: canvas(filledWith: style.color)
@@ -135,12 +143,16 @@ struct LabelPlayer {
     let colors =
       switch usage {
       case .text: nodes.compactMap(\.text?.colorARGB)
-      case .icon, .canvasFill: nodes.flatMap(\.commands).map(\.colorARGB)
+      case .foregroundCanvas, .canvasFill: nodes.flatMap(\.commands).map(\.colorARGB)
       case .background, .view: nodes.compactMap(\.backgroundARGB)
       case .border: nodes.compactMap(\.borderARGB)
       }
     try #require(colors.count == 1)
     return try #require(colors.first)
+  }
+
+  func alphaByte(as usage: ColorUsage, in appearance: LabelAppearance) throws -> UInt32 {
+    try argb(as: usage, in: appearance) >> alphaShift
   }
 
   private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
@@ -170,15 +182,8 @@ func expectDrawn(
     let argb = try player.argb(as: usage, in: appearance)
 
     let color = appearance.color(of: expected).painted(as: usage)
-    let canvasColor = appearance.color(of: expected).painted(as: .canvasFill)
-    withKnownIssue("An icon is drawn through a canvas, whose channels go on above full opacity") {
-      #expect(
-        isDrawn(argb, as: color), "\(appearance): \(String(argb, radix: 16)), expected \(color)",
-        sourceLocation: sourceLocation)
-    } when: {
-      usage == .icon && color != canvasColor
-    } matching: { _ in
-      isDrawn(argb, as: canvasColor)
-    }
+    #expect(
+      isDrawn(argb, as: color), "\(appearance): \(String(argb, radix: 16)), expected \(color)",
+      sourceLocation: sourceLocation)
   }
 }

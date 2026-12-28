@@ -36,11 +36,11 @@ struct DrawnColor: Equatable, Sendable {
   }
 
   /// The colour seen where `usage` paints it. No alpha is above 1: what is left over makes the
-  /// channels stronger inside a canvas, and is dropped everywhere else.
+  /// channels stronger in an author's canvas, and is dropped everywhere else.
   func painted(as usage: ColorUsage) -> DrawnColor {
     guard opacity > 1 else { return self }
 
-    let strength = usage == .canvasFill ? opacity : 1
+    let strength = usage.isDrawnInACanvas ? opacity : 1
     return DrawnColor(rgb: Self.multiplyChannels(of: rgb, by: strength), opacity: 1)
   }
 

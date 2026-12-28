@@ -30,15 +30,12 @@ private struct LevelInsideRestoredSecondary: Sendable, CustomTestStringConvertib
 
 /// What SwiftUI draws in an iPhone window for `.secondary.opacity(2)`.
 private enum DoubleSecondary {
-  /// An icon is checked with the real `RemoteIcon`, in `RemoteLabelLevelAppleTests`.
-  static let usages = ColorUsage.allCases.filter { $0 != .icon }
-
   /// 72, 72 and 80 of 255.
   private static let strongerLightGrey: UInt32 = 0x484850
   private static let white: UInt32 = 0xFFFFFF
 
   static func drawnColors(as usage: ColorUsage) -> AppearanceColors {
-    usage == .canvasFill
+    usage.isDrawnInACanvas
       ? opaque(light: strongerLightGrey, dark: white) : opaque(light: lightGrey, dark: darkGrey)
   }
 
@@ -46,6 +43,22 @@ private enum DoubleSecondary {
     AppearanceColors(
       light: DrawnColor(rgb: light, opacity: 1), dark: DrawnColor(rgb: dark, opacity: 1))
   }
+}
+
+/// Opacities whose product leaves the range of `Float`, in which SwiftUI multiplies them.
+private enum OpacitiesPastFloat {
+  /// `1e-300` is 0 in `Float`, whatever comes before it.
+  static let endingInZero = [1e308, 2, 1e-300, 1e-9]
+  static let endingInInfinity = [
+    [1e308], [hugeOpacity, hugeOpacity, tinyOpacity, tinyOpacity],
+  ]
+
+  /// Its square is past the largest `Float`.
+  private static let hugeOpacity = 1e30
+  private static let tinyOpacity = 1 / hugeOpacity
+
+  /// The window was read at these; a canvas was not.
+  static let usages = ColorUsage.allCases.filter { !$0.isDrawnInACanvas }
 }
 
 /// A subject in the foreground an environment reader gets, at half its opacity.
@@ -94,17 +107,41 @@ private enum FadedForegroundReader {
     try expectDrawn(player, as: usage, level.labelColors)
   }
 
-  @Test(arguments: DoubleSecondary.usages)
+  @Test(arguments: ColorUsage.allCases)
   func onlyACanvasDrawsStrongerChannelsAboveFullOpacity(usage: ColorUsage) throws {
     let player = try LabelPlayer(labelDocument(.doubleLevel(.secondary), as: usage))
 
     try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
   }
 
-  @Test(arguments: DoubleSecondary.usages)
+  @Test(arguments: ColorUsage.allCases)
   func aPrimaryInAForegroundAboveFullOpacityIsThatForeground(usage: ColorUsage) throws {
     let player = try LabelPlayer(
       labelDocument(.level(.primary), as: usage, inside: [.doubleLevel(.secondary)]))
+
+    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+  }
+
+  @Test(arguments: OpacitiesPastFloat.usages)
+  func opacitiesThatEndInZeroInFloatMakeALevelInvisible(usage: ColorUsage) throws {
+    let style = AuthoredStyle.level(.secondary, opacities: OpacitiesPastFloat.endingInZero)
+
+    let player = try LabelPlayer(labelDocument(style, as: usage))
+
+    for appearance in LabelAppearance.allCases {
+      let alphaByte = try player.alphaByte(as: usage, in: appearance)
+
+      #expect(alphaByte == 0, "\(appearance)")
+    }
+  }
+
+  @Test(arguments: OpacitiesPastFloat.endingInInfinity, OpacitiesPastFloat.usages)
+  func opacitiesThatEndInInfinityInFloatDrawTheFullGrey(
+    opacities: [Double], usage: ColorUsage
+  ) throws {
+    let style = AuthoredStyle.level(.secondary, opacities: opacities)
+
+    let player = try LabelPlayer(labelDocument(style, as: usage))
 
     try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
   }

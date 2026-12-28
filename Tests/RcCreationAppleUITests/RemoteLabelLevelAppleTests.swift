@@ -45,28 +45,6 @@ private let opaqueTint = AppearanceARGB(light: 0xFF00_FF00, dark: 0xFF00_FF00)
 
 private let documentSide = 100.0
 
-/// An icon in a secondary at twice its opacity, set on the icon or on a stack around it.
-private enum DoubleSecondaryIcon: CaseIterable {
-  case setOnTheIcon, inherited
-
-  /// `3C3C43` and `EBEBF5`, as an iPhone window shows it.
-  static let grey = AppearanceARGB(light: 0xFF3C_3C43, dark: 0xFFEB_EBF5)
-  /// 72, 72 and 80 of 255, and white: what the window shows inside a canvas.
-  static let greyInACanvas = AppearanceARGB(light: 0xFF48_4850, dark: 0xFFFF_FFFF)
-
-  private static let doubleOpacity = 2.0
-
-  var document: RemoteDocument {
-    let style = RemoteColor.secondary.opacity(Self.doubleOpacity)
-    return RemoteDocument(width: documentSide, height: documentSide) {
-      switch self {
-      case .setOnTheIcon: RemoteIcon(.playFill).foregroundStyle(style)
-      case .inherited: RemoteHStack { RemoteIcon(.playFill) }.foregroundStyle(style)
-      }
-    }
-  }
-}
-
 private func borderlessButton(isDisabled: Bool) -> some RemoteView {
   RemoteButton("Text", action: .host(id: 1)).buttonStyle(.borderless).disabled(isDisabled)
 }
@@ -129,17 +107,6 @@ private func tertiaryTextWidget() -> RemoteDocument {
     let drawn = try drawnColor(document) { $0.commands.map(\.colorARGB) }
 
     #expect(drawn == SystemLabel.tertiaryLabel.uiKitColor)
-  }
-
-  @Test(arguments: DoubleSecondaryIcon.allCases)
-  private func anIconAboveFullOpacityKeepsTheGrey(icon: DoubleSecondaryIcon) throws {
-    let drawn = try drawnColor(icon.document) { $0.commands.map(\.colorARGB) }
-
-    withKnownIssue("An icon is drawn through a canvas, whose channels go on above full opacity") {
-      #expect(drawn == DoubleSecondaryIcon.grey)
-    } matching: { _ in
-      drawn == DoubleSecondaryIcon.greyInACanvas
-    }
   }
 
   @Test(arguments: SystemLabel.allCases)

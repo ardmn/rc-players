@@ -72,7 +72,7 @@ private enum SecondaryInRed: CaseIterable {
     case .opacitiesThatCancelOut:
       [
         .text: "9e240a6b566b2b9e",
-        .icon: "0454820b1f7696d5",
+        .foregroundCanvas: "0454820b1f7696d5",
         .background: "783376291310c7af",
         .border: "5e688e17ec057cd3",
         .canvasFill: "c9d8615e97cf5613",
@@ -81,7 +81,7 @@ private enum SecondaryInRed: CaseIterable {
     case .productJustBelowHalfAByte:
       [
         .text: "2f1e0305029ab32b",
-        .icon: "3579c9cb3e29a602",
+        .foregroundCanvas: "3579c9cb3e29a602",
         .background: "1feea6561c2f9f1b",
         .border: "31bef57a2cd548af",
         .canvasFill: "502fe60f10feb530",
@@ -90,7 +90,7 @@ private enum SecondaryInRed: CaseIterable {
     case .hugeThenTinyOpacities:
       [
         .text: "7dff734ca21c2430",
-        .icon: "8bfa9eecceaf6e43",
+        .foregroundCanvas: "8bfa9eecceaf6e43",
         .background: "d0ba6aa9985f3735",
         .border: "d7a79a98e74a8969",
         .canvasFill: "1155a669fe0926ad",
@@ -145,25 +145,25 @@ private enum SecondaryInRed: CaseIterable {
   /// Printed by main's own encoder, the same for every setter.
   private static let mainDigests: [SetColorDocuments: String] = [
     SetColorDocuments(around: .red, usage: .text): "82597e3b10bbc71c",
-    SetColorDocuments(around: .red, usage: .icon): "6b2388ec3b3b0782",
+    SetColorDocuments(around: .red, usage: .foregroundCanvas): "6b2388ec3b3b0782",
     SetColorDocuments(around: .red, usage: .background): "1f7600a30ef0c68f",
     SetColorDocuments(around: .red, usage: .border): "a7487a855059928f",
     SetColorDocuments(around: .red, usage: .canvasFill): "12bb19205e70182a",
     SetColorDocuments(around: .red, usage: .view): "9aa476e90fdeda87",
     SetColorDocuments(around: .white, usage: .text): "3349e53522819db4",
-    SetColorDocuments(around: .white, usage: .icon): "8e4be510bc89734a",
+    SetColorDocuments(around: .white, usage: .foregroundCanvas): "8e4be510bc89734a",
     SetColorDocuments(around: .white, usage: .background): "52b4b22b21b4ff8f",
     SetColorDocuments(around: .white, usage: .border): "a1b983a5abc7a48f",
     SetColorDocuments(around: .white, usage: .canvasFill): "5f38ae2ed4ebec02",
     SetColorDocuments(around: .white, usage: .view): "2c278a4a66a79147",
     SetColorDocuments(around: .blackWhitePair, usage: .text): "dcfdfa0ec1d9e875",
-    SetColorDocuments(around: .blackWhitePair, usage: .icon): "7d563ef037bd413d",
+    SetColorDocuments(around: .blackWhitePair, usage: .foregroundCanvas): "7d563ef037bd413d",
     SetColorDocuments(around: .blackWhitePair, usage: .background): "9381d09f5a20cf75",
     SetColorDocuments(around: .blackWhitePair, usage: .border): "53b7d7a034be05e5",
     SetColorDocuments(around: .blackWhitePair, usage: .canvasFill): "5a2281f8094dcbc5",
     SetColorDocuments(around: .blackWhitePair, usage: .view): "e1838a771651994d",
     SetColorDocuments(around: .variable, usage: .text): "0b3fa4d6758253a7",
-    SetColorDocuments(around: .variable, usage: .icon): "7c12da2bce3af2b7",
+    SetColorDocuments(around: .variable, usage: .foregroundCanvas): "7c12da2bce3af2b7",
     SetColorDocuments(around: .variable, usage: .background): "4fac37e820741367",
     SetColorDocuments(around: .variable, usage: .border): "af2b17dd0e35da6b",
     SetColorDocuments(around: .variable, usage: .canvasFill): "41f92052be105f07",
