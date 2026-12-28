@@ -9,8 +9,7 @@ import Testing
   }
 
   #if RemoteState
-    /// A constant behind a reference would be allocated for each literal; any other node in place
-    /// would make every number larger.
+    /// A constant behind a reference would be allocated for each literal.
     @Test func onlyAConstantNumberIsHeldInPlace() {
       let casesInPlace = RemoteTypeLayout.casePayloads(of: RemoteFloat.Node.self)
         .filter { !$0.isIndirect }
