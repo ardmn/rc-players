@@ -433,8 +433,8 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
-  /// Sub-steps are taken in one where the boundaries allow it. Else each is rounded to `Float`: the
-  /// frame in which the spring bounces, or a slow one stops, depends on it.
+  /// Without its rounding of each sub-step to `Float`, which holds a slow spring in place far from
+  /// zero. Sub-steps are taken in one where the boundaries allow it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
     let count = Int(min(1 + 9 * (sqrt(stiffness) * delta * 4), Self.maximumSubSteps))
     let step = SpringStep(
@@ -443,9 +443,8 @@ final class NativeSwiftFloatAnimationRuntime {
       return creepSpring(over: delta, stiffness: stiffness)
     }
 
-    let joinsSteps = count > 1 || roundingHoldsSpring(within: step)
     for index in 0..<count {
-      if joinsSteps, index.isMultiple(of: Self.subStepsBetweenReachChecks),
+      if index.isMultiple(of: Self.subStepsBetweenReachChecks),
         springReachesOnlyItsTargetsBoundary(within: step)
       {
         let moved = step.repeated(
@@ -457,7 +456,7 @@ final class NativeSwiftFloatAnimationRuntime {
       }
       let change = step.change(
         displacement: springPosition - springTarget, velocity: Double(springVelocity))
-      springPosition = Double(Float(springPosition) + Float(change.position))
+      springPosition += change.position
       springVelocity += Float(change.velocity)
       turnSpringAtBoundary()
     }
@@ -468,18 +467,6 @@ final class NativeSwiftFloatAnimationRuntime {
 
   /// Seldom enough to cost next to nothing in a loop of sub-steps.
   private static let subStepsBetweenReachChecks = 64
-
-  /// Whether a sub-step rounded to `Float` leaves the spring as it is, now or in a frame before: far
-  /// from zero a slow one would never arrive.
-  private func roundingHoldsSpring(within step: SpringStep) -> Bool {
-    let position = Float(springPosition)
-    guard Double(position) == springPosition else { return true }
-
-    let change = step.change(
-      displacement: springPosition - springTarget, velocity: Double(springVelocity))
-    return position + Float(change.position) == position
-      && springVelocity + Float(change.velocity) == springVelocity
-  }
 
   /// Whether the spring can pass no boundary but one its target is on. That one turns the
   /// displacement and the velocity around alike, so all sub-steps can go first.

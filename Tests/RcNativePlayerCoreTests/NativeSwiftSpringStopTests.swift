@@ -135,21 +135,6 @@ extension NativeSwiftAnimationResolutionTests {
       ])
   }
 
-  /// Whether a sub-step still reaches the boundary depends on its rounding to `Float`.
-  @Test func aSpringPushedAgainstItsBoundaryBouncesInTheSameSubSteps() throws {
-    let runtime = try SpringDescription(
-      stiffness: 10_837, damping: 102.4, stopThreshold: 0.01, boundaryMode: .upper
-    ).runtime(startingAt: -0.55, target: 0.81)
-
-    Self.expect(
-      runtime,
-      follows: [
-        SpringFrame(0.016, target: 1.61, 0.961279), SpringFrame(0.049, target: 1.61, 0.943107),
-        SpringFrame(0.082, target: 1.61, 0.991474), SpringFrame(0.182, target: 1.61, 0.996924),
-        SpringFrame(0.282, target: 1.61, 0.992792), SpringFrame(0.315, target: 1.61, 0.999628),
-      ])
-  }
-
   // MARK: Targets beyond the boundary
 
   /// The boundary turns the spring in the time before the new target, which finds it moving.
@@ -290,53 +275,98 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(!runtime.isAnimating(at: Float(frames) * frameSeconds))
   }
 
-  /// Its threshold is nearly the whole way, so what it is rounded to in each frame decides when it
-  /// stops.
+  /// A spring that stops soon after its start, far from zero, where a frame moves it by little more
+  /// than the distance between two `Float`s.
   struct StoppingSpring: Sendable {
     let stiffness: Float
     let damping: Float
     let start: Float
     let target: Float
-    /// The frame that brings it to its target.
-    let lastFrame: Int
+    let frameSeconds: Float
+    /// The first frame in which the spring's equation leaves it less energy than its threshold.
+    let stopFrame: Int
   }
 
   @Test(arguments: [
-    StoppingSpring(stiffness: 0.1, damping: 15, start: 300, target: 300.302, lastFrame: 94),
-    StoppingSpring(stiffness: 0.5, damping: 0.1, start: 100, target: 100.3, lastFrame: 3),
+    StoppingSpring(
+      stiffness: 4, damping: 150, start: 2000, target: 2000.35, frameSeconds: 0.016, stopFrame: 362),
+    StoppingSpring(
+      stiffness: 1, damping: 80, start: 2000, target: 2000.35, frameSeconds: 0.033, stopFrame: 375),
+    StoppingSpring(
+      stiffness: 0.1, damping: 15, start: 300, target: 300.302, frameSeconds: 0.008, stopFrame: 138),
+    StoppingSpring(
+      stiffness: 100, damping: 0.1, start: 3000, target: 3000.32, frameSeconds: 0.016,
+      stopFrame: 85),
+    StoppingSpring(
+      stiffness: 0.5, damping: 0.1, start: 100, target: 100.3, frameSeconds: 0.008, stopFrame: 11),
   ])
-  func aSlowSpringStopsInAndroidXsFrame(spring: StoppingSpring) throws {
-    let (frameSeconds, stopThreshold): (Float, Float) = (0.008, 0.3)
+  func aSpringFarFromZeroStopsWhenItsEquationSays(spring: StoppingSpring) throws {
+    let (stopThreshold, toleratedFrames, playedFrames): (Float, Int, Int) = (0.3, 2, 400)
     let runtime = try SpringDescription(
       stiffness: spring.stiffness, damping: spring.damping, stopThreshold: stopThreshold
     ).runtime(startingAt: spring.start)
 
-    let positions = (1...spring.lastFrame).map {
-      runtime.evaluate(target: spring.target, at: Float($0) * frameSeconds)
-    }
+    let firstFrameAtRest = try #require(
+      (1...playedFrames).first { frame in
+        let seconds = Float(frame) * spring.frameSeconds
+        let position = runtime.evaluate(target: spring.target, at: seconds)
+        return position == spring.target && !runtime.isAnimating(at: seconds)
+      })
 
-    #expect(positions.firstIndex(of: spring.target) == spring.lastFrame - 1)
+    // The frame that brings it to its target asks for one more.
+    let stopFrame = firstFrameAtRest - 1
+    #expect(abs(stopFrame - spring.stopFrame) <= toleratedFrames, "frame \(stopFrame)")
   }
 
-  /// A short frame has steps fine enough to follow; near 1000 `Float` loses them.
-  @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower])
-  func aBoundaryFarAwayDoesNotHoldASlowSpring(boundaryMode: NativeSwiftSpringBoundaryMode) throws {
-    let (frames, frameSeconds): (Int, Float) = (1024, 1 / 128)
-    let (stiffness, damping, start, target): (Float, Float, Float, Float) = (0.02, 200, 1048, 1024)
-    let runtime = try SpringDescription(
-      stiffness: stiffness, damping: damping, boundaryMode: boundaryMode
-    ).runtime(startingAt: start)
+  /// A slow spring that meets no boundary while it is played.
+  struct SlowSpring: Sendable {
+    let boundaryMode: NativeSwiftSpringBoundaryMode
+    let start: Float
+    let target: Float
+    let frameSeconds: [Float]
+    let playedSeconds: Float
+  }
 
-    let positions = (1...frames).map {
-      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
+  @Test(arguments: [
+    SlowSpring(
+      boundaryMode: .none, start: 1048, target: 1024, frameSeconds: [1 / 128], playedSeconds: 8),
+    SlowSpring(
+      boundaryMode: .lower, start: 1048, target: 1024, frameSeconds: [1 / 128], playedSeconds: 8),
+    SlowSpring(
+      boundaryMode: .none, start: 1048, target: 1024, frameSeconds: [1 / 256, 1 / 128],
+      playedSeconds: 8),
+    SlowSpring(
+      boundaryMode: .none, start: 1048, target: 1024, frameSeconds: [0.007, 0.009],
+      playedSeconds: 8),
+    SlowSpring(
+      boundaryMode: .upper, start: 1, target: 0.98, frameSeconds: [1 / 128], playedSeconds: 128),
+    SlowSpring(
+      boundaryMode: .lower, start: 0, target: 0.02, frameSeconds: [1 / 128], playedSeconds: 128),
+    // Its target lies beyond the boundary, which it is too slow to reach.
+    SlowSpring(
+      boundaryMode: .upper, start: 0.99, target: 1.01, frameSeconds: [1 / 128], playedSeconds: 128),
+  ])
+  func aSlowSpringMovesAsItsEquationSaysInShortFrames(spring: SlowSpring) throws {
+    let (stiffness, damping): (Float, Float) = (0.02, 200)
+    let distance = Double(spring.target - spring.start)
+    let runtime = try SpringDescription(
+      stiffness: stiffness, damping: damping, boundaryMode: spring.boundaryMode
+    ).runtime(startingAt: spring.start)
+
+    var (seconds, frame, position): (Float, Int, Float) = (0, 0, spring.start)
+    while seconds < spring.playedSeconds {
+      seconds += spring.frameSeconds[frame % spring.frameSeconds.count]
+      frame += 1
+      position = runtime.evaluate(target: spring.target, at: seconds)
     }
 
     let frequency = Double(stiffness).squareRoot()
     let travelled = Self.exactPosition(
-      at: Double(Float(frames) * frameSeconds), frequency: frequency,
+      at: Double(seconds), frequency: frequency,
       dampingRatio: Double(damping) / (2 * frequency))
-    let expected = Double(start) + Double(target - start) * travelled
-    #expect(abs(Double(try #require(positions.last)) - expected) < Self.exactSolutionTolerance)
+    let farthestError = max(Double(spring.start.ulp), abs(distance) * 1e-5)
+    #expect(
+      abs(Double(position - spring.start) - distance * travelled) <= farthestError, "\(position)")
   }
 
   /// A frame moves it by less than the distance between two `Float`s near 4096. A frame of 8 ms alone
