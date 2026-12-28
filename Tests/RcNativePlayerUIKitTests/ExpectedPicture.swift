@@ -35,8 +35,13 @@ struct ExpectedPicture {
   private let columns: [Line]
   private let rows: [Line]
   private let alpha: Double
+  private let isSmoothedTwice: Bool
 
-  init(_ place: ImagePlace, width: Int, height: Int, alpha: Float) {
+  init(
+    _ place: ImagePlace, width: Int, height: Int, alpha: Float,
+    smoothsWholePicturesTwice: Bool = false
+  ) {
+    isSmoothedTwice = smoothsWholePicturesTwice && place.box.contains(place.picture)
     columns = Line.all(
       count: width, bitmapLength: place.bitmap.width,
       picture: (place.picture.minX, place.picture.maxX), box: (place.box.minX, place.box.maxX))
@@ -57,7 +62,8 @@ struct ExpectedPicture {
     guard coverage > 0 else { return .page }
     guard column.isJudged, row.isJudged else { return .notJudged }
 
-    let range = range(column, row, share: Double(coverage) * alpha)
+    let paintedShare = isSmoothedTwice ? coverage * coverage : coverage
+    let range = range(column, row, share: Double(paintedShare) * alpha)
     return coverage < 1 ? .edge(range) : .picture(range)
   }
 

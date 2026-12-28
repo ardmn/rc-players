@@ -131,6 +131,15 @@ struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
   private let bytes: [UInt8]
+  /// Whether an edge pixel of a picture that is not cut shows the square of its painted share.
+  private var smoothsWholePicturesTwice = false
+
+  /// What `CALayer.render(in:)` painted: it smooths the edge of a layer and of its contents, but a
+  /// layer that shows a part of its contents only once.
+  init(renderedLayer image: CGImage) throws {
+    try self.init(image)
+    smoothsWholePicturesTwice = true
+  }
 
   init(_ image: CGImage) throws {
     try self.init(width: image.width, height: image.height) { context in
@@ -196,7 +205,12 @@ struct PlacementPixels: Equatable {
   /// draws it.
   func difference(from places: [ImagePlace], alpha: Float = 1) -> String? {
     let expectations = places.map { place in
-      (place: place, picture: ExpectedPicture(place, width: width, height: height, alpha: alpha))
+      (
+        place: place,
+        picture: ExpectedPicture(
+          place, width: width, height: height, alpha: alpha,
+          smoothsWholePicturesTwice: smoothsWholePicturesTwice)
+      )
     }
     var counts: [String: Int] = [:]
     for y in 0..<height {
