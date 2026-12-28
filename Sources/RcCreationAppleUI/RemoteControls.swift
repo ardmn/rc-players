@@ -77,23 +77,6 @@ extension RemoteControlSize {
   }
 }
 
-extension RemoteEnvironmentValues {
-  /// The foreground style as SwiftUI draws it: a level is one of the label greys where no colour is
-  /// set.
-  fileprivate var systemForegroundStyle: RemoteColor {
-    guard let labelLevel = foregroundLabelLevel else { return foregroundStyle }
-
-    let grey: RemoteColor =
-      switch labelLevel.level {
-      case .primary: .label
-      case .secondary: .secondaryLabel
-      case .tertiary: .tertiaryLabel
-      case .quaternary: .quaternaryLabel
-      }
-    return grey.opacity(labelLevel.factor)
-  }
-}
-
 /// A button's label drawn as the HIG draws one of its styles.
 struct HIGButton: RemoteView {
   enum Kind { case borderless, bordered, borderedProminent }
@@ -118,26 +101,14 @@ struct HIGButton: RemoteView {
     }
   }
 
-  private func disabledColors(
-    in environment: RemoteEnvironmentValues
-  ) -> (foreground: RemoteColor, background: RemoteColor) {
-    let theme = environment.appleTheme
-    if kind == .borderless { return (theme.tertiaryLabel, .clear) }
-    guard let opacity = theme.disabledLabelOpacity else {
-      return (theme.tertiaryLabel, theme.secondaryFill)
-    }
-
-    let label =
-      environment.hasForegroundStyle ? environment.systemForegroundStyle : theme.tertiaryLabel
-    return (label.opacity(opacity), theme.secondaryFill)
-  }
-
   private func colors(
     in environment: RemoteEnvironmentValues
   ) -> (foreground: RemoteColor, background: RemoteColor) {
-    if !configuration.isEnabled { return disabledColors(in: environment) }
-
     let theme = environment.appleTheme
+    if !configuration.isEnabled {
+      return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.tertiaryFill)
+    }
+
     let accent = environment.accent
     let isDestructive = configuration.role == .destructive
     let color = isDestructive ? theme.destructive : accent.color

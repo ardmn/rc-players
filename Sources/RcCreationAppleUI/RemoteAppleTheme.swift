@@ -18,9 +18,9 @@ public struct RemoteAppleTheme: Sendable {
   public var separator: RemoteColor
   /// A switch's off track and a slider's track.
   public var fill: RemoteColor
-  /// The background of a bordered button that has no tint or is disabled.
+  /// The background of a bordered button that has no tint.
   public var secondaryFill: RemoteColor
-  /// A segmented control's and a stepper's background.
+  /// A segmented control's, a stepper's and a disabled button's background.
   public var tertiaryFill: RemoteColor
   /// Behind a list's sections.
   public var groupedBackground: RemoteColor
@@ -41,9 +41,6 @@ public struct RemoteAppleTheme: Sendable {
   public var onAccent: RemoteColor
   /// How much of its tint a bordered button is filled with, as SwiftUI draws it on the iPhone.
   var tintedFillOpacity = (light: 0.18, dark: 0.25)
-  /// How much of the style around it a disabled button's label takes on its fill, as on the iPhone;
-  /// nil for a palette whose disabled labels are always `tertiaryLabel`.
-  var disabledLabelOpacity: Double? = 0.75
 
   public init(
     label: RemoteColor = .label,
@@ -106,7 +103,6 @@ public struct RemoteAppleTheme: Sendable {
       toggleOn: .white, thumb: .black, selectedSegment: .fixed(.white.opacity(0.4)),
       destructive: .white, onAccent: .black)
     theme.tintedFillOpacity = (light: faintFill, dark: faintFill)
-    theme.disabledLabelOpacity = nil
     return theme
   }()
 }

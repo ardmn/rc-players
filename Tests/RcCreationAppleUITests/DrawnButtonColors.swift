@@ -41,7 +41,7 @@ struct DrawnButtonColors {
 enum ButtonPalette {
   static let red: ColorByAppearance = (light: 0xFF3B30, dark: 0xFF453A)
   static let blue: ColorByAppearance = (light: 0x007AFF, dark: 0x0A84FF)
-  /// The untinted and the disabled fill: 787880 at 16 % and at 32 %.
+  /// The untinted fill: 787880 at 16 % and at 32 %.
   static let greyFill: ColorByAppearance = (light: 0x2978_7880, dark: 0x5278_7880)
   static let opaqueAlpha: UInt32 = 0xFF
 

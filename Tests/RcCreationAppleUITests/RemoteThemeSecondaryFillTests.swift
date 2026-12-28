@@ -3,8 +3,7 @@ import Testing
 
 @testable import RcCreation
 
-/// ``RemoteAppleTheme/secondaryFill`` is the fill of a bordered button that has no tint or is
-/// disabled.
+/// ``RemoteAppleTheme/secondaryFill`` is the fill of a bordered button that has no tint.
 @Suite struct RemoteThemeSecondaryFillTests {
   private static let themeFillRGB: UInt32 = 0x654321
   private static let tintRGB: UInt32 = 0x123456
@@ -26,19 +25,6 @@ import Testing
     }
 
     #expect(drawn.fills == [ButtonPalette.opaque(Self.themeFillRGB)])
-  }
-
-  @Test(arguments: DocumentAppearance.allCases)
-  func theThemesSecondaryFillIsADisabledButtonsFill(appearance: DocumentAppearance) throws {
-    let bordered = try DrawnButtonColors(in: appearance) {
-      button.buttonStyle(.bordered).tint(.hex(Self.tintRGB)).disabled().appleTheme(theme)
-    }
-    let prominent = try DrawnButtonColors(in: appearance) {
-      button.buttonStyle(.borderedProminent).disabled().appleTheme(theme)
-    }
-
-    #expect(bordered.fills == [ButtonPalette.opaque(Self.themeFillRGB)])
-    #expect(prominent.fills == [ButtonPalette.opaque(Self.themeFillRGB)])
   }
 
   @Test(arguments: DocumentAppearance.allCases)
