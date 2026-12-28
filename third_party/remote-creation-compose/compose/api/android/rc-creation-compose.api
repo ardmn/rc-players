@@ -930,6 +930,7 @@ public final class ee/schimke/composeai/rccreation/compose/layout/RemoteExtensio
 	public static final fun remoteExtensionColor (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteColor;
 	public static final fun remoteExtensionFloat (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
 	public static final fun remoteExtensionInt (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public static final fun remoteExtensionString (Lee/schimke/composeai/rccreation/compose/state/RemoteString;Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
 	public static final fun remoteExtensionString (Lkotlin/jvm/functions/Function2;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
 	public static final fun remoteItemBoolean ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
 	public static final fun remoteItemColor ()Lee/schimke/composeai/rccreation/compose/state/RemoteColor;

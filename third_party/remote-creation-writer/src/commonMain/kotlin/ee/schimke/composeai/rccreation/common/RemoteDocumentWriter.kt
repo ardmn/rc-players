@@ -4,6 +4,7 @@ import ee.schimke.composeai.rccreation.common.Header as HeaderTags
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
+import ee.schimke.composeai.rcplayer.protocol.RcOperation
 import ee.schimke.composeai.rcplayer.protocol.RcSkip
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
@@ -1040,13 +1041,26 @@ private constructor(
     val ids: MutableSet<Int>,
   )
 
-  override fun extensionOperation(operation: RcExtensionOperation, reads: Set<Int>) {
+  override fun extensionOperation(operation: RcExtensionOperation, reads: Set<Int>): Unit =
+    extensionOperation(operation, reads, fallback = emptyList())
+
+  override fun extensionOperation(
+    operation: RcExtensionOperation,
+    reads: Set<Int>,
+    fallback: List<RcOperation>,
+  ) {
     require(!operation.opensContainer) { "$operation opens a container: write startExtension" }
     val bytes = encoded(operation)
     val ids = operation.declaredIds
     placeExtension(ids, readsBody = reads.count(::inBody) + ids.count(::isBodys) > 0)
-    guardExtension(bytes.size)
+    val guarded = guardExtension(bytes.size) != null
     wire.writeBytes(bytes)
+    if (!guarded || fallback.isEmpty()) return
+    fallback.forEach { checkSupported(it.opcode) }
+    val instead = RcWireWriter()
+    fallback.forEach { RcDocumentCodec.encodeOperation(instead, it) }
+    skip(RcSkip.IF_PROFILE_INCLUDES, instead.size)
+    wire.writeBytes(instead.toByteArray())
   }
 
   override fun startExtension(operation: RcExtensionOperation, reads: Set<Int>) {
@@ -1135,11 +1149,16 @@ private constructor(
    */
   private fun guardExtension(length: Int): Int? {
     if (apiLevel < 7 || validOperations != null && !validOperations[RcOpcodes.SKIP]) return null
+    skip(RcSkip.IF_PROFILE_EXCLUDES, length)
+    return wire.size - 4
+  }
+
+  /** Skips [length] bytes in a player whose profile meets [condition] on vendors' operations. */
+  private fun skip(condition: Int, length: Int) {
     wire.writeByte(RcOpcodes.SKIP)
-    wire.writeInt(RcSkip.IF_PROFILE_EXCLUDES)
+    wire.writeInt(condition)
     wire.writeInt(RcProfiles.PROFILE_OEM)
     wire.writeInt(length)
-    return wire.size - 4
   }
 
   override fun conditionalOperations(type: Int, first: Float, second: Float) {

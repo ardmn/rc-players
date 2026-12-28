@@ -6,12 +6,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rcplayer.compose.LocalRcInfiniteAnimationPolicy
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -119,6 +122,67 @@ val SamplesTest by testSuite {
       shows("Living room", "16.0 °C at 14:05")
     }
   }
+
+  for ((language, expected) in localised) {
+    test("LocalisedText is in $language, and counts down") {
+      sample("LocalisedText-$language", { Ticking { LocalisedText() } }) {
+        shows("in 10 minutes")
+        tap(language)
+        shows(*expected.dropLast(1).toTypedArray())
+        tap("Later")
+        shows(expected.last())
+      }
+    }
+  }
+}
+
+/** What each reader sees ten minutes before the talk, and at the end how far it is after five. */
+private val localised =
+  mapOf(
+    "en-GB" to
+      listOf(
+        "in 10 minutes",
+        "Monday 20 April",
+        "16:05–16:50",
+        "Mon 20 Apr, 16:05",
+        "1,250.50",
+        "85%",
+        "21.5°C",
+        "in 5 minutes",
+      ),
+    "ar-EG" to listOf("خلال ١٠ دقائق", "الاثنين، ٢٠ أبريل", "١٬٢٥٠٫٥٠", "خلال ٥ دقائق"),
+    "de" to
+      listOf(
+        "in 10 Minuten",
+        "Montag, 20. April",
+        "16:05–16:50 Uhr",
+        "Mo. 20 Apr., 16:05",
+        "1.250,50",
+        "85 %",
+        "21,5 °C",
+        "in 5 Minuten",
+      ),
+    "ja" to
+      listOf(
+        "10 分後",
+        "4月20日月曜日",
+        "16時05分～16時50分",
+        "月 20 4月, 16:05",
+        "1,250.50",
+        "85%",
+        "21.5°C",
+        "5 分後",
+      ),
+  )
+
+/** Lets the player's clock tick, which a UI test holds as it does whatever never ends. */
+@Composable
+private fun Ticking(content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalRcInfiniteAnimationPolicy provides NeverHeld, content = content)
+}
+
+private object NeverHeld : InfiniteAnimationPolicy {
+  override suspend fun <R> onInfiniteOperation(block: suspend () -> R): R = block()
 }
 
 private fun sample(
@@ -153,3 +217,5 @@ private fun SkikoComposeUiTest.texts(): List<String> =
   onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
     .fetchSemanticsNodes()
     .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
+    // Languages put spaces of many widths between their words, which look alike here.
+    .map { it.replace(Regex("[\\u00A0\\u2009\\u202F]"), " ") }

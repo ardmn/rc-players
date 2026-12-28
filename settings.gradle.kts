@@ -297,6 +297,20 @@ include(":rc-live-media-compose")
 
 project(":rc-live-media-compose").projectDir = file("rc-extensions/live-media/compose")
 
+// Text in the reader's language, made on the player: times, durations, numbers with units, plurals.
+// Not published. See docs/design/RC_LOCALISED_TEXT.md.
+include(":rc-localised-text")
+
+project(":rc-localised-text").projectDir = file("rc-extensions/localised-text/core")
+
+include(":rc-localised-text-creation")
+
+project(":rc-localised-text-creation").projectDir = file("rc-extensions/localised-text/creation")
+
+include(":rc-localised-text-compose")
+
+project(":rc-localised-text-compose").projectDir = file("rc-extensions/localised-text/compose")
+
 // Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
 // extension: the operations and the binder, a recorder over the creation library, a player, and a
 // sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.

@@ -189,6 +189,8 @@ kotlinx-coroutines = "1.11.0"
 # `rc-widget/wear-live` content collects with it on Android.
 androidx-lifecycle = "2.11.1"
 kotlinx-datetime = "0.8.0"
+# Formats localised text on a desktop JVM, which has no ICU of its own (`:rc-localised-text-compose`).
+icu4j = "78.3"
 kotlinx-serialization = "1.13.0"
 okio = "3.18.2"
 # The typed JSON binding of the structured data sample (`rc-structured-data/sample`).
@@ -326,6 +328,7 @@ androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
 wear-compose-remote-material3 = { module = "androidx.wear.compose.remote:remote-material3", version.ref = "wear-compose-remote" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-serialization-protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "kotlinx-serialization" }

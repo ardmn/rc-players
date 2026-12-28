@@ -13,6 +13,7 @@ Choose a task below. For published artifacts, dependencies and supported hosts, 
 | Update an already displayed document | [Changesets and ID remapping](RC_CHANGESETS.md) | [Transitions between versions](RC_VERSION_TRANSITIONS.md) |
 | Deliver updates over a connection | [Stream protocol and recovery](RC_STREAM.md) | [Chat example](RC_STREAM_CHAT.md), [recording and seeking](RC_STREAM_RECORDING.md) |
 | Play a host's JSON, protobuf or XML (experiment) | [Structured data operations](RC_STRUCTURED_DATA.md) | [Creation bridge](RC_CREATION_BRIDGE.md) |
+| Write times and numbers in the reader's language (experiment) | [Localised text](RC_LOCALISED_TEXT.md) | [Vendor operations](RC_OEM_EXTENSIONS.md) |
 | Graph a host's readings as they come (experiment) | [Time series](RC_TIME_SERIES.md) | [A vendor's operations](RC_OEM_EXTENSIONS.md), [streams](RC_STREAM.md) |
 | Host a widget | [Widgets](RC_WIDGETS.md) | [Launcher creation APIs](LAUNCHER_EITHER_API.md), [Wear sessions](RC_WEAR_WIDGET_SESSIONS.md) |
 

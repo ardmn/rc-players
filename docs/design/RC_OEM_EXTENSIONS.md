@@ -62,6 +62,9 @@ fun rememberInitials(text: RemoteString): RemoteString = remember(text) {
 - **A container** says what becomes of its content: `body.play()` once, `body.repeat(ids)` for a copy
   that reads other ids in place of the container's own, or neither. Each copy gets ids of its own for
   what it declares, as `MacroForEach`'s copies do; it is the same code.
+- **A value that follows the clock** has to ask for it. Resolving the float `TIME_IN_SEC` has the
+  document drawn each second, and `TIME_IN_MIN` each minute; reading the integer `EPOCH_SECOND` alone
+  does not.
 
 What a container's content declares is each copy's own when it reads something of the copy's, directly
 or through other values. Anything else is written ahead of the container, and is one for all the
@@ -143,8 +146,13 @@ operation.
 From document API 7, each operation is written after a `Skip` that a player without `PROFILE_OEM`
 follows past it, so the rest of the document plays. A container that declares something for its
 content is skipped with its content, which would read ids nobody declared. One that declares nothing
-is skipped alone, and its content plays as if it weren't there. Content for such a player to show
-instead can't be written yet.
+is skipped alone, and its content plays as if it weren't there.
+
+A text can have another for such a player to show: `remoteExtensionString(fallback) { … }`. The
+fallback is behind the opposite `Skip`, so a player reads either the operation or the fallback, and a
+document that is read and written again has only the half that was read. `RemoteWriter`'s
+`extensionOperation(operation, reads, fallback)` takes any operations as the fallback, but there are no
+functions yet to give one to a drawing or a container.
 
 A player that does set `PROFILE_OEM` and doesn't know this vendor's operations refuses the document,
 as AndroidX's format gives no length to pass over an unknown one.

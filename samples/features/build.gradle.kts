@@ -15,6 +15,7 @@ kotlin {
       "ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi",
       "ee.schimke.composeai.rcdata.ExperimentalRcStructuredData",
       "ee.schimke.composeai.rcmedia.ExperimentalRcLiveMedia",
+      "ee.schimke.composeai.rclocalised.ExperimentalRcLocalisedText",
       "ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi",
       "ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension",
       "ee.schimke.composeai.rctimeseries.ExperimentalRcTimeSeries",
@@ -30,6 +31,8 @@ dependencies {
   implementation(project(":rc-part-visibility-compose"))
   implementation(project(":rc-live-media-creation"))
   implementation(project(":rc-live-media-compose"))
+  implementation(project(":rc-localised-text-creation"))
+  implementation(project(":rc-localised-text-compose"))
   implementation(project(":rc-reactive-data-creation"))
   implementation(project(":rc-reactive-data-compose"))
   implementation(project(":rc-time-series-creation"))

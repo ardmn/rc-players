@@ -1149,6 +1149,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun endStateLayout ()V
 	public fun endTextComponent ()V
 	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;Ljava/util/List;)V
 	public fun floatExpression ([F)F
 	public fun floatExpression ([F[F)F
 	public final fun getAtPartBoundary ()Z
@@ -1861,6 +1862,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun endStateLayout ()V
 	public abstract fun endTextComponent ()V
 	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public fun extensionOperation (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;Ljava/util/List;)V
 	public static synthetic fun extensionOperation$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public abstract fun floatExpression ([F)F
 	public abstract fun floatExpression ([F[F)F
@@ -1959,6 +1961,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteWriter$DefaultIm
 	public static fun endExtension (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public static fun endGlobal (Lee/schimke/composeai/rccreation/common/RemoteWriter;)V
 	public static fun extensionOperation (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;)V
+	public static fun extensionOperation (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;Ljava/util/List;)V
 	public static synthetic fun extensionOperation$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Ljava/util/Set;ILjava/lang/Object;)V
 	public static fun getBuffer (Lee/schimke/composeai/rccreation/common/RemoteWriter;)Lee/schimke/composeai/rccreation/common/RemoteWriter;
 	public static fun getOpenExtensions (Lee/schimke/composeai/rccreation/common/RemoteWriter;)I
