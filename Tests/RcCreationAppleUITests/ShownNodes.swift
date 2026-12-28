@@ -10,6 +10,12 @@ extension NativeSwiftNodeSnapshot {
     visibility == NativeSwiftVisibility.gone ? [] : [self] + children.flatMap(\.shownNodes)
   }
 
+  /// The views that stand side by side: the shown children of the first node with several.
+  var viewsSideBySide: [NativeSwiftNodeSnapshot] {
+    let shownChildren = children.filter { $0.visibility != NativeSwiftVisibility.gone }
+    return shownChildren.count == 1 ? shownChildren[0].viewsSideBySide : shownChildren
+  }
+
   /// The text runs among ``shownNodes``, in the same order.
   var shownTexts: [String] { shownNodes.compactMap(\.text?.value) }
 

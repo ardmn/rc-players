@@ -37,9 +37,24 @@ struct ThemePainting: Equatable, CustomStringConvertible {
       lines: Set([line].compactMap { $0 }.filter { isVisible($0.argb) }))
   }
 
-  func union(_ other: ThemePainting) -> ThemePainting {
-    ThemePainting(colors: colors.union(other.colors), lines: lines.union(other.lines))
+  /// What `node` draws: its colours, and each line of `reader` painted in one of `lineColors`.
+  static func drawn(
+    by node: NativeSwiftNodeSnapshot, of reader: ThemeReader, lineColors: Set<UInt32>
+  ) -> ThemePainting {
+    let nodes = node.shownNodes
+    let lines = nodes.compactMap { node -> Line? in
+      guard let argb = node.backgroundARGB, lineColors.contains(argb) else { return nil }
+      return Line(
+        argb: argb, thickness: reader.hasVerticalLine ? node.widthValue : node.heightValue)
+    }
+    return ThemePainting(colors: nodes.visibleColors, lines: Set(lines))
   }
+}
+
+extension [NativeSwiftNodeSnapshot] {
+  var visibleColors: Set<UInt32> { Set(flatMap(\.paintedColors).filter(ThemePainting.isVisible)) }
+
+  var textColors: [UInt32] { compactMap(\.text?.colorARGB) }
 }
 
 /// A document on the native player, read as a user sees it.
@@ -60,33 +75,20 @@ struct ThemeSession {
         width: Self.documentWidth, height: Self.documentHeight, content: content))
   }
 
-  func shownNodes(in appearance: ThemeAppearance) throws -> [NativeSwiftNodeSnapshot] {
+  func root(in appearance: ThemeAppearance) throws -> NativeSwiftNodeSnapshot {
     player.setRequestedTheme(appearance.playerTheme)
-    return try player.snapshot().root.shownNodes
+    return try player.snapshot().root
+  }
+
+  func shownNodes(in appearance: ThemeAppearance) throws -> [NativeSwiftNodeSnapshot] {
+    try root(in: appearance).shownNodes
   }
 
   func colors(in appearance: ThemeAppearance) throws -> Set<UInt32> {
-    Self.colors(of: try shownNodes(in: appearance))
-  }
-
-  private static func colors(of nodes: [NativeSwiftNodeSnapshot]) -> Set<UInt32> {
-    Set(nodes.flatMap(\.paintedColors).filter(ThemePainting.isVisible))
+    try shownNodes(in: appearance).visibleColors
   }
 
   func textColors(in appearance: ThemeAppearance) throws -> [UInt32] {
-    try shownNodes(in: appearance).compactMap(\.text?.colorARGB)
-  }
-
-  /// The colours, and each line of `reader` painted in one of `lineColors`.
-  func painting(
-    of reader: ThemeReader, lineColors: Set<UInt32>, in appearance: ThemeAppearance
-  ) throws -> ThemePainting {
-    let nodes = try shownNodes(in: appearance)
-    let lines = nodes.compactMap { node -> ThemePainting.Line? in
-      guard let argb = node.backgroundARGB, lineColors.contains(argb) else { return nil }
-      return ThemePainting.Line(
-        argb: argb, thickness: reader.hasVerticalLine ? node.widthValue : node.heightValue)
-    }
-    return ThemePainting(colors: Self.colors(of: nodes), lines: Set(lines))
+    try shownNodes(in: appearance).textColors
   }
 }

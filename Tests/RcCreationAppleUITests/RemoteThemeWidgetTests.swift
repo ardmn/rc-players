@@ -21,37 +21,29 @@ import Testing
     try ThemeSession(RemoteWidget(family: .accessoryRectangular, content: content).document)
   }
 
-  private func backgrounds(
-    _ session: ThemeSession, in appearance: ThemeAppearance
-  ) throws -> [UInt32] {
-    try session.shownNodes(in: appearance).compactMap(\.backgroundARGB)
-      .filter(ThemePainting.isVisible)
-  }
-
   @Test(arguments: ThemeAppearance.allCases)
   func anAccessoryWidgetDrawsInWhiteOnClear(appearance: ThemeAppearance) throws {
-    let session = try accessory { RemoteVStack { content } }
+    let shownNodes = try accessory { RemoteVStack { content } }.shownNodes(in: appearance)
 
-    #expect(try session.textColors(in: appearance) == [Self.white, Self.white])
-    #expect(
-      try session.colors(in: appearance) == [Self.white, Self.whiteLine.argb(in: appearance)])
+    #expect(shownNodes.textColors == [Self.white, Self.white])
+    #expect(shownNodes.visibleColors == [Self.white, Self.whiteLine.argb(in: appearance)])
   }
 
   @Test(arguments: ThemeAppearance.allCases)
   func aThemeInsideAnAccessoryWidgetReplacesItsWhite(appearance: ThemeAppearance) throws {
     let iOS18 = ExpectedTheme.iOS18
-    let session = try accessory {
+    let shownNodes = try accessory {
       RemoteVStack {
         RemoteVStack { content }.appleTheme(.iOS18)
         content
       }
-    }
+    }.shownNodes(in: appearance)
 
     #expect(
-      try session.textColors(in: appearance)
+      shownNodes.textColors
         == [iOS18.label, iOS18.accent, .white(), .white()].map { $0.argb(in: appearance) })
     #expect(
-      try backgrounds(session, in: appearance)
+      shownNodes.compactMap(\.backgroundARGB).filter(ThemePainting.isVisible)
         == [iOS18.dividerColor, Self.whiteLine].map { $0.argb(in: appearance) })
   }
 

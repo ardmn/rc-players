@@ -6,9 +6,9 @@
 /// ```
 public struct RemoteBaseTheme: Sendable {
   private struct Values: Sendable {
-    var label = RemoteColor.label
+    var label: RemoteColor
     var accent: RemoteColor
-    var dividerColor = RemoteColor.separator
+    var dividerColor: RemoteColor
     var dividerThickness = 0.5
     var own = RemoteEnvironmentValues()
   }
@@ -20,7 +20,11 @@ public struct RemoteBaseTheme: Sendable {
     set { shared = SharedThemeValues(newValue) }
   }
 
-  private init(accent: RemoteColor) { shared = SharedThemeValues(Values(accent: accent)) }
+  package init(
+    label: RemoteColor = .label, accent: RemoteColor, dividerColor: RemoteColor = .separator
+  ) {
+    shared = SharedThemeValues(Values(label: label, accent: accent, dividerColor: dividerColor))
+  }
 
   /// Text and icons outside any `foregroundStyle`. A hierarchical style set here is the label it
   /// replaces, dimmed.

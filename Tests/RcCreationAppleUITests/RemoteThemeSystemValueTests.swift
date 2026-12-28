@@ -132,9 +132,10 @@ extension ThemeSession {
 
   /// A stepper's line as the screen shows it: over the stepper's fill, over a plain screen.
   func stepperLinePixel(in appearance: ThemeAppearance) throws -> ScreenColor {
-    let screen = try #require(try shownNodes(in: appearance).first)
     let layers = try #require(
-      screen.paintedLayers { $0.backgroundARGB != nil && $0.widthValue == Self.hairline }
+      try root(in: appearance).paintedLayers {
+        $0.backgroundARGB != nil && $0.widthValue == Self.hairline
+      }
     ).filter(ThemePainting.isVisible)
     try #require(layers.count == 2, "the fill and the line")
     return ScreenColor(layers[1], overRGB: ScreenColor(layers[0], over: appearance).rgb)

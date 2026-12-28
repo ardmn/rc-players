@@ -40,8 +40,9 @@ import Testing
 
     for appearance in ThemeAppearance.allCases {
       let expected = ThemePainting.expected(cell.reader, inside: [], in: appearance)
-      let drawn = try session.painting(
-        of: cell.reader, lineColors: Set(expected.lines.map(\.argb)), in: appearance)
+      let drawn = ThemePainting.drawn(
+        by: try session.root(in: appearance), of: cell.reader,
+        lineColors: Set(expected.lines.map(\.argb)))
       #expect(drawn == expected, "\(appearance)")
     }
   }

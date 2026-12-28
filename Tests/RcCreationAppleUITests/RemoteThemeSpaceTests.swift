@@ -206,17 +206,19 @@ import Testing
       drawnBy: session)
   }
 
-  /// Expects `reader` drawn once inside each of `piles`, and nothing else.
+  /// Expects `reader` drawn once inside each of `piles`, in their order, and nothing else.
   private func expect(
     _ reader: ThemeReader, inside piles: [[ThemeLayer]], drawnBy session: ThemeSession
   ) throws {
     for appearance in ThemeAppearance.allCases {
-      let expected = piles.map {
-        ThemePainting.expected(reader, inside: $0, in: appearance)
-      }.reduce(ThemePainting(colors: [], lines: [])) { $0.union($1) }
+      let expected = piles.map { ThemePainting.expected(reader, inside: $0, in: appearance) }
+      let lineColors = Set(expected.flatMap(\.lines).map(\.argb))
 
-      let drawn = try session.painting(
-        of: reader, lineColors: Set(expected.lines.map(\.argb)), in: appearance)
+      let root = try session.root(in: appearance)
+      let views = piles.count == 1 ? [root] : root.viewsSideBySide
+      let drawn = views.map {
+        ThemePainting.drawn(by: $0, of: reader, lineColors: lineColors)
+      }
 
       #expect(drawn == expected, "\(appearance)")
     }

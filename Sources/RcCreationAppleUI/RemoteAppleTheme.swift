@@ -182,12 +182,8 @@ public struct RemoteAppleTheme: Sendable {
   /// (its vibrant rendering mode) on the Lock Screen and in complications.
   public static let vibrant: RemoteAppleTheme = {
     func white(_ opacity: Double) -> RemoteColor { .fixed(.white.opacity(opacity)) }
-    var base = RemoteBaseTheme.iOS18
-    base.label = .white
-    base.accent = .white
-    base.dividerColor = white(0.3)
     return RemoteAppleTheme(
-      base: base,
+      base: RemoteBaseTheme(label: .white, accent: .white, dividerColor: white(0.3)),
       surfaces: Surfaces(
         secondaryLabel: white(0.7), tertiaryLabel: white(0.45), separator: white(0.3),
         fill: white(0.25), tertiaryFill: white(0.15), groupedBackground: .clear,
