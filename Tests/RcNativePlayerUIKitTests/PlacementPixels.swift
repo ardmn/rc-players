@@ -202,6 +202,60 @@ struct PlacementPixels: Equatable {
     return start..<CGFloat(last) + CGFloat(shares[last]) / 255
   }
 
+  /// How many of the pixels looked at show another part of the picture than `place` puts there, judged where its
+  /// colours are farther apart than smoothing and `tolerance`, in points, can mix them.
+  func wrongPartPixels(
+    of place: ImagePlace, pixelsPerPoint: CGFloat, tolerance: CGFloat
+  ) -> Int {
+    let columns = Self.quarterCentres(
+      count: width, bitmapLength: place.bitmap.width, pixelsPerPoint: pixelsPerPoint,
+      picture: (place.picture.minX, place.picture.maxX), box: (place.box.minX, place.box.maxX),
+      tolerance: tolerance)
+    let rows = Self.quarterCentres(
+      count: height, bitmapLength: place.bitmap.height, pixelsPerPoint: pixelsPerPoint,
+      picture: (place.picture.minY, place.picture.maxY), box: (place.box.minY, place.box.maxY),
+      tolerance: tolerance)
+    var wrongCount = 0
+    for (y, row) in rows {
+      for (x, column) in columns {
+        let expected = PlacementBitmap.colour(x: column, y: row).channels
+        let offset = (y * width + x) * 4
+        let isWrong = zip(expected, bytes[offset...]).contains { expected, painted in
+          abs(Int(expected) - Int(painted)) > Self.partTolerance
+        }
+        if isWrong { wrongCount += 1 }
+      }
+    }
+    return wrongCount
+  }
+
+  /// A part is many pixels wide, so some of them tell it.
+  private static let partStep = 4
+  /// Less than half of the step between two colours of the bitmap.
+  private static let partTolerance = 100
+
+  /// The pixels of a line that show one quarter of the picture only, each with the centre of that
+  /// quarter, 0...1.
+  private static func quarterCentres(
+    count: Int, bitmapLength: Int, pixelsPerPoint: CGFloat, picture: (start: CGFloat, end: CGFloat),
+    box: (start: CGFloat, end: CGFloat), tolerance: CGFloat
+  ) -> [(pixel: Int, centre: CGFloat)] {
+    let length = picture.end - picture.start
+    // Smoothing reaches a pixel of the bitmap or of the page to each side.
+    let margin = tolerance + max(length / CGFloat(bitmapLength), 1 / pixelsPerPoint)
+    let quarterCount = CGFloat(PlacementBitmap.quarters.count)
+    return stride(from: 0, to: count, by: Self.partStep).compactMap { pixel in
+      let point = (CGFloat(pixel) + 0.5) / pixelsPerPoint
+      let quarter = ((point - picture.start) / length * quarterCount).rounded(.down)
+      let start = picture.start + quarter / quarterCount * length
+      let end = start + length / quarterCount
+      let isInside =
+        point - margin >= max(start, picture.start, box.start)
+        && point + margin <= min(end, picture.end, box.end)
+      return isInside ? (pixel, (quarter + 0.5) / quarterCount) : nil
+    }
+  }
+
   /// How the pixels, one a point, differ from `places`; nil when every picture is where AndroidX
   /// draws it.
   func difference(from places: [ImagePlace], alpha: Float = 1) -> String? {

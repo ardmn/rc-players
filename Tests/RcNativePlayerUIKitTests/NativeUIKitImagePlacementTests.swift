@@ -38,8 +38,7 @@
 
       let painted = try pixels(of: player, enlargedBy: pixelsPerPoint, scale: 1)
 
-      let bounds = painted.paintedBounds(pixelsPerPoint: CGFloat(pixelsPerPoint))
-      #expect(try image.difference(from: bounds, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
+      #expect(try image.difference(from: painted, pixelsPerPoint: CGFloat(pixelsPerPoint)) == nil)
     }
 
     /// The part a photo is cut to is the part seen, not the same corner of its stored pixels.
@@ -51,17 +50,19 @@
         let scene = ImagePlacementScene(
           surroundings: .exact(content), scale: scale, bitmaps: [.landscape])
         let places = try scene.places()
-        // A plain `UIImageView` rounds the size of a turned picture to whole points.
-        guard try places.allSatisfy({ try #require($0.visiblePicture).hasWholeSize }) else {
-          #expect(content == .tall && [.inside, .fillWidth, .fit].contains(scale))
-          continue
-        }
         let player = try await openedPlayer(
           ImagePlacementDocument.photo(orientation, content: content, scale))
 
         let painted = try pixels(of: player)
 
-        #expect(painted.difference(from: places) == nil, "\(content)")
+        let place = try #require(places.first)
+        if try #require(place.visiblePicture).hasWholeSize {
+          #expect(painted.difference(from: places) == nil, "\(content)")
+        } else {
+          // UIKit draws a turned picture of a fractional size a little larger, so it is the measure.
+          #expect(place.box.contains(place.picture), "\(content)")
+          #expect(try painted == pixels(ofPhoto: orientation, in: place.picture), "\(content)")
+        }
       }
     }
 
@@ -206,6 +207,18 @@
         player.layer.render(in: $0.cgContext)
       }
       return try PlacementPixels(renderedLayer: #require(image.cgImage))
+    }
+
+    /// What a plain image view paints of the landscape photo, stretched over `frame`.
+    private func pixels(
+      ofPhoto orientation: StoredOrientation, in frame: CGRect
+    ) throws -> PlacementPixels {
+      let png = try PlacementBitmap.png(.landscape, stored: orientation)
+      let picture = try UIImageView(image: #require(UIImage(data: png)))
+      picture.frame = frame
+      let page = UIView()
+      page.addSubview(picture)
+      return try pixels(of: page)
     }
 
     /// Every element VoiceOver visits in `container`, in order.

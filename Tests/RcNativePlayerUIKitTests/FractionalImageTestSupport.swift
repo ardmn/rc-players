@@ -62,10 +62,11 @@ struct FractionalImage: CustomTestStringConvertible {
     return (1 + aspectRatio) * tableStep
   }
 
-  /// How the edges of what is painted, measured on a page of `pixelsPerPoint`, differ from
+  /// How the edges and the parts of the picture on a page of `pixelsPerPoint` differ from
   /// AndroidX's; nil when they do not.
-  func difference(from painted: CGRect?, pixelsPerPoint: CGFloat) throws -> String? {
+  func difference(from page: PlacementPixels, pixelsPerPoint: CGFloat) throws -> String? {
     let place = try place()
+    let painted = page.paintedBounds(pixelsPerPoint: pixelsPerPoint)
     guard let expected = place.visiblePicture, expected.width > tolerance else {
       let isNothing = painted.map { $0.width <= tolerance } ?? true
       return isNothing ? nil : "\(painted as Any) is painted, AndroidX draws nothing"
@@ -76,7 +77,10 @@ struct FractionalImage: CustomTestStringConvertible {
     let isInPlace =
       expected.insetBy(dx: -outward, dy: -outward).contains(painted)
       && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
-    return isInPlace ? nil : "\(painted) is painted, AndroidX draws \(expected)"
+    guard isInPlace else { return "\(painted) is painted, AndroidX draws \(expected)" }
+    let wrongPixels = page.wrongPartPixels(
+      of: place, pixelsPerPoint: pixelsPerPoint, tolerance: tolerance)
+    return wrongPixels == 0 ? nil : "wrong part of the picture: \(wrongPixels) px"
   }
 
   /// The part of a pixel that a few of a channel's 255 steps stand for.

@@ -17,6 +17,9 @@ import Testing
   /// The least change of an edge that shows, more than the comparison leaves to rounding.
   private static let seenChange: CGFloat = 0.1
 
+  /// The least cut whose move shows inside the picture, in points.
+  private static let seenCut: CGFloat = 5
+
   /// The crop leaves the box on both sides when it is not clipped, and is no stretch.
   private static let cropped = ImagePlacementScene(
     surroundings: .exact(.square), scale: .crop, bitmaps: [.landscape])
@@ -102,9 +105,7 @@ import Testing
     func difference(_ picture: CGRect) throws -> String? {
       let drawn = try Self.page(
         Self.changed([place]) { _ in picture }, pixelsPerPoint: Self.fractionalPixelsPerPoint)
-      return try image.difference(
-        from: drawn.paintedBounds(pixelsPerPoint: Self.fractionalPixelsPerPoint),
-        pixelsPerPoint: Self.fractionalPixelsPerPoint)
+      return try image.difference(from: drawn, pixelsPerPoint: Self.fractionalPixelsPerPoint)
     }
 
     #expect(try difference(place.picture) == nil)
@@ -117,6 +118,28 @@ import Testing
       }
       #expect(try difference(moved) != nil, "\(move)")
     }
+  }
+
+  /// A crop that shows another part of its picture, or all of it, keeps its edges.
+  @Test func aFractionalCropOfAnotherPartIsRefused() throws {
+    var refusedCount = 0
+    for image in FractionalImage.all where image.scale == .crop {
+      let place = try image.place()
+      let cutOff = CGVector(
+        dx: place.box.minX - place.picture.minX, dy: place.box.minY - place.picture.minY)
+      guard max(cutOff.dx, cutOff.dy) >= Self.seenCut else { continue }
+      for wrongPicture in [place.picture.offsetBy(dx: cutOff.dx, dy: cutOff.dy), place.box] {
+        let drawn = try Self.page(
+          Self.changed([place]) { _ in wrongPicture },
+          pixelsPerPoint: Self.fractionalPixelsPerPoint)
+
+        #expect(
+          try image.difference(from: drawn, pixelsPerPoint: Self.fractionalPixelsPerPoint) != nil,
+          "\(image.testDescription)")
+        refusedCount += 1
+      }
+    }
+    #expect(refusedCount > 0)
   }
 
   @Test func aTransparentPictureIsAcceptedAtItsAlphaOnly() throws {
