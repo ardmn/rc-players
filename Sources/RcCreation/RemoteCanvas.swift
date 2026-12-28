@@ -137,16 +137,13 @@ public struct RemoteDrawShape: Hashable, Sendable {
 public struct RemoteGraphicsContext: Sendable {
   enum Style: Hashable, Sendable {
     case fill
-    case stroke(cap: RemoteLineCap, join: RemoteLineJoin)
+    case stroke(lineWidth: Double, cap: RemoteLineCap, join: RemoteLineJoin)
   }
 
-  /// The order of the fields leaves the least room between them: a canvas holds many commands.
   struct Command: Hashable, Sendable {
+    let shape: RemoteDrawShape
     let color: RemoteColor
     let style: Style
-    /// Of a stroke; 0 for a fill, which has no line.
-    let lineWidth: Double
-    let shape: RemoteDrawShape
 
     var readsCanvasSize: Bool {
       let values: [RemoteFloat]
@@ -168,7 +165,7 @@ public struct RemoteGraphicsContext: Sendable {
   init() {}
 
   public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    commands.append(Command(color: color, style: .fill, lineWidth: 0, shape: shape))
+    commands.append(Command(shape: shape, color: color, style: .fill))
   }
 
   public mutating func stroke(
@@ -177,8 +174,8 @@ public struct RemoteGraphicsContext: Sendable {
   ) {
     commands.append(
       Command(
-        color: color, style: .stroke(cap: lineCap, join: lineJoin), lineWidth: lineWidth,
-        shape: shape))
+        shape: shape, color: color,
+        style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin)))
   }
 }
 
@@ -205,8 +202,8 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
     draw(
       &context,
       RemoteCanvasSize(
-        width: RemoteFloat(node: .canvasSize(.width)),
-        height: RemoteFloat(node: .canvasSize(.height))))
+        width: RemoteFloat(node: .measured(.canvasSize(.width))),
+        height: RemoteFloat(node: .measured(.canvasSize(.height)))))
     commands = context.commands
   }
 

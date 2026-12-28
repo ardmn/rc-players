@@ -167,8 +167,8 @@ public struct RemoteText: RemoteView, RemotePrimitive {
       // pixels at the player's own density and text scale, so over the base size and that density
       // it is the text scale alone, and the document's display scale still gives the pixels.
       let scale =
-        RemoteFloat(node: .system(RemoteContextIds.idFontSize))
-        / (RemoteFloat(node: .system(RemoteContextIds.idDensity))
+        RemoteFloat(node: .declared(RemoteContextIds.idFontSize))
+        / (RemoteFloat(node: .declared(RemoteContextIds.idDensity))
           * RemoteFloat(RemoteFont.playerBaseFontSize))
       fontSize = try writer.floatWord(writer.pixels(RemoteFloat(points)) * scale)
     }
