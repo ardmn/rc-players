@@ -23,7 +23,7 @@ val RemoteDocumentSessionEncodesOnceTest by
       test("${kind.title} encodes a hidden picture that the app holds once") {
         val encoder = SizeEncoder()
         val held = ImageBitmap(photo.width, photo.height)
-        val shown = shownImage()
+        val shown = ShownImage()
         val content: @Composable () -> Unit = {
           RemoteColumn {
             RemoteText("caption".rs)

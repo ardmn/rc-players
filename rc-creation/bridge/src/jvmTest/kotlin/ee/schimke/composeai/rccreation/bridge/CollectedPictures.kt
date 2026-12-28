@@ -1,6 +1,5 @@
 package ee.schimke.composeai.rccreation.bridge
 
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.snapshots.Snapshot
@@ -15,10 +14,7 @@ import kotlin.time.TimeSource
 /** Far longer than a collection of this small heap, so only a held object reaches it. */
 private val COLLECTION_DEADLINE = 10.seconds
 
-/** More writes than a state has older records, which keep earlier values. */
-private const val WRITES_OVER_OLD_RECORDS = 3
-
-private const val SMALL_PNG_BYTES = 4
+private const val PNG_SIZE = 4
 
 /** Whether garbage collection clears this reference: it gets [COLLECTION_DEADLINE] to do so. */
 internal fun WeakReference<*>.isCollected(): Boolean {
@@ -42,10 +38,7 @@ internal data class ImageSize(val width: Int, val height: Int)
 internal val photoSize = ImageSize(photo.width, photo.height)
 
 /** An encoder that holds no image: a picture's file and its count of calls go by its size. */
-internal class SizeEncoder(
-  private val pngBytes: Int = SMALL_PNG_BYTES,
-  private val returnsNull: Boolean = false,
-) {
+internal class SizeEncoder(private val returnsNull: Boolean = false) {
   val calls = mutableMapOf<ImageSize, Int>()
   var broken = false
 
@@ -63,24 +56,34 @@ internal class SizeEncoder(
   fun pictureOf(size: ImageSize) = EmbeddedPicture(size.width, size.height, pngOf(size).toList())
 
   private fun pngOf(size: ImageSize) =
-    ByteArray(pngBytes) { index -> (size.width + size.height + index).toByte() }
+    ByteArray(PNG_SIZE) { index -> (size.width + size.height + index).toByte() }
 }
 
-/** The app's state of the image on screen. */
-internal fun shownImage(): MutableState<ImageBitmap?> = mutableStateOf(null, neverEqualPolicy())
+/** The app's image on screen. A plain field holds it, because a state keeps earlier values. */
+internal class ShownImage {
+  /** Tells the composition that [image] changed. */
+  private val imageChanged = mutableStateOf(Unit, neverEqualPolicy())
+  private var image: ImageBitmap? = null
 
-internal fun MutableState<ImageBitmap?>.show(image: ImageBitmap) = Snapshot.withMutableSnapshot {
-  value = image
+  val value: ImageBitmap?
+    get() {
+      imageChanged.value
+      return image
+    }
+
+  fun show(image: ImageBitmap) = change(image)
+
+  /** Shows a new image of [size], which only this holder keeps. */
+  fun showNew(size: ImageSize = photoSize): WeakReference<ImageBitmap> {
+    val image = ImageBitmap(size.width, size.height)
+    show(image)
+    return WeakReference(image)
+  }
+
+  fun hide() = change(null)
+
+  private fun change(next: ImageBitmap?) = Snapshot.withMutableSnapshot {
+    image = next
+    imageChanged.value = Unit
+  }
 }
-
-/** Shows a new image of [size], which only this state holds. */
-internal fun MutableState<ImageBitmap?>.showNew(
-  size: ImageSize = photoSize,
-): WeakReference<ImageBitmap> {
-  val image = ImageBitmap(size.width, size.height)
-  show(image)
-  return WeakReference(image)
-}
-
-internal fun MutableState<ImageBitmap?>.hide() =
-  repeat(WRITES_OVER_OLD_RECORDS) { Snapshot.withMutableSnapshot { value = null } }

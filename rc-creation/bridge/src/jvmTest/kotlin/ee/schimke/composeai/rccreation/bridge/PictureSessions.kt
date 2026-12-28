@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
 import ee.schimke.composeai.rccreation.common.RemoteWriter
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
@@ -18,6 +19,8 @@ import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmap
+import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapScaled
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import kotlin.test.assertContentEquals
@@ -103,6 +106,17 @@ private fun captureInSession(
   return document
 }
 
+/** Writes into [writer] and hands [record] each picture's file and size. */
+internal class FileRecordingWriter(
+  private val writer: RemoteWriter,
+  private val record: (PngBytes, ImageSize) -> Unit,
+) : RemoteWriter by writer {
+  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int {
+    record(png, ImageSize(width, height))
+    return writer.addBitmapPng(png, width, height)
+  }
+}
+
 internal class BitmapSession(
   private val session: RemoteDocumentSession,
   private val composer: ManualRecomposer,
@@ -186,7 +200,9 @@ internal suspend fun assertShowsAsOneShot(content: @Composable () -> Unit, docum
 }
 
 private fun drawingsIn(document: ByteArray) =
-  RcDocumentCodec.decode(document).operations.count { it is RcImageLayout }
+  RcDocumentCodec.decode(document).operations.count {
+    it is RcImageLayout || it is RcDrawBitmap || it is RcDrawBitmapScaled
+  }
 
 /** Each operation's kind, and its text or picture. Ids differ from one composition to another. */
 private fun operationsWithoutIds(document: ByteArray) =
