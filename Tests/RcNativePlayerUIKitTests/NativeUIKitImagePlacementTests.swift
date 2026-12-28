@@ -33,6 +33,18 @@
       }
     }
 
+    @Test(arguments: ImageScale.allCases)
+    func aDocumentOnALargerScreenEnlargesItsPictureWithIt(scale: ImageScale) async throws {
+      let scene = ImagePlacementScene(
+        surroundings: .exact(.square), scale: scale, bitmaps: [.landscape])
+      let places = try scene.places()
+      let player = try await openedPlayer(ImagePlacementDocument.data(scene))
+
+      let painted = try pixels(of: player, enlargedBy: 2)
+
+      #expect(painted.difference(from: places) == nil)
+    }
+
     @Test func aPlayerThatLoadsAnotherImageDrawsItInItsPlace() async throws {
       let player = try await openedPlayer(
         ImagePlacementDocument.data(ImagePlacementScene.reloads[0]))
@@ -111,13 +123,14 @@
       try await waitUntil("the document opens") { !player.isOpeningDocument && !player.isBusy }
     }
 
-    /// What `player` paints at the document's size, one pixel a point.
-    private func pixels(of player: UIView) throws -> PlacementPixels {
-      let side = ImagePlacementDocument.side
+    /// What `player` paints on a screen `factor` times the document's size, one pixel for each of
+    /// the document's points.
+    private func pixels(of player: UIView, enlargedBy factor: Int = 1) throws -> PlacementPixels {
+      let side = ImagePlacementDocument.side * factor
       player.frame = CGRect(x: 0, y: 0, width: side, height: side)
       player.layoutIfNeeded()
       let format = UIGraphicsImageRendererFormat()
-      format.scale = 1
+      format.scale = 1 / CGFloat(factor)
       let image = UIGraphicsImageRenderer(bounds: player.bounds, format: format).image {
         player.layer.render(in: $0.cgContext)
       }

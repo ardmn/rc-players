@@ -1044,9 +1044,7 @@
           else {
             return nil
           }
-          return NativeImageView(
-            image: image, draw: draw, alpha: command.alpha,
-            filterQuality: command.filterQuality)
+          return NativeImageView(image: image, draw: draw, alpha: command.alpha)
         } : []
       customView = node.custom.flatMap {
         NativeCustomComponentView(
@@ -1252,9 +1250,7 @@
         label.update(command: command, fontNames: fontNames)
       }
       zip(imageViews, local.images).forEach { imageView, item in
-        imageView.update(
-          image: item.image, draw: item.draw, alpha: item.alpha,
-          filterQuality: item.filterQuality)
+        imageView.update(image: item.image, draw: item.draw, alpha: item.alpha)
       }
       if let custom = next.custom { customView?.update(custom) }
       zip(componentChildren, next.children).forEach { child, childNode in
@@ -1278,7 +1274,7 @@
       images: [Int: UIImage]
     ) -> (
       drawing: [NativeDrawCommand], text: [NativeDrawCommand],
-      images: [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?)]
+      images: [(image: UIImage, draw: NativeImageDraw, alpha: CGFloat)]
     ) {
       let promotesText = node.kind == .text
       let promotesImage = node.kind == .image
@@ -1290,11 +1286,11 @@
       let imageItems =
         promotesImage
         ? node.commands.compactMap {
-          command -> (UIImage, NativeImageDraw, CGFloat, Int?)? in
+          command -> (UIImage, NativeImageDraw, CGFloat)? in
           guard command.kind == NativeSwiftDrawKind.bitmap, let draw = command.image,
             let image = images[draw.imageID]
           else { return nil }
-          return (image, draw, command.alpha, command.filterQuality)
+          return (image, draw, command.alpha)
         } : []
       return (drawing, text, imageItems)
     }
@@ -1495,7 +1491,11 @@
             bounds: bounds, documentScale: documentScale,
             layoutDensityScale: layoutDensityScale, layoutDirection: layoutDirection)
         }
-      case .image: imageViews.forEach { $0.frame = bounds }
+      case .image:
+        let content =
+          layoutEngine.arrange(self, in: bounds).contentFrame
+          ?? layoutEngine.contentRect(of: node.layout, in: bounds)
+        imageViews.forEach { $0.place(in: content, documentScale: documentScale) }
       case .custom: customView?.frame = bounds
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
@@ -1981,20 +1981,15 @@
     }
   }
 
+  /// The picture of an image component: the part of it that shows, where its scale type puts it.
   final class NativeImageView: UIImageView {
     private var drawCommand: NativeImageDraw
-    private var filterQuality: Int?
 
-    init(image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?) {
+    init(image: UIImage, draw: NativeImageDraw, alpha: CGFloat) {
       drawCommand = draw
-      self.filterQuality = filterQuality
       super.init(image: image)
-      self.alpha = alpha
       clipsToBounds = true
-      contentMode = .redraw
-      isAccessibilityElement = draw.contentDescription != nil
-      accessibilityLabel = draw.contentDescription
-      accessibilityIdentifier = "rc-native-image-\(draw.imageID)"
+      describe(draw, alpha: alpha)
     }
 
     @available(*, unavailable)
@@ -2002,34 +1997,44 @@
       fatalError("init(coder:) is not supported")
     }
 
-    func update(
-      image: UIImage, draw: NativeImageDraw, alpha: CGFloat, filterQuality: Int?
-    ) {
-      guard
-        self.image !== image || drawCommand != draw || self.alpha != alpha
-          || self.filterQuality != filterQuality
-      else { return }
+    /// Shows another picture or command; the component's next layout puts it in its place.
+    func update(image: UIImage, draw: NativeImageDraw, alpha: CGFloat) {
+      guard self.image !== image || drawCommand != draw || self.alpha != alpha else { return }
+
       self.image = image
       drawCommand = draw
-      self.filterQuality = filterQuality
+      describe(draw, alpha: alpha)
+    }
+
+    /// Scales the picture in `content`, the component's box inside its padding, and cuts it there,
+    /// as AndroidX's `ImageLayout` does (ImageLayout.java:170-214).
+    func place(in content: CGRect, documentScale: CGFloat) {
+      guard let image, documentScale > 0 else { return }
+
+      // The scale types compare the picture's pixels with the box in the document's own units.
+      let toDocument = CGAffineTransform(scaleX: 1 / documentScale, y: 1 / documentScale)
+      let whole = NativeImageGeometry.destination(
+        source: CGRect(origin: .zero, size: image.size),
+        destination: content.applying(toDocument),
+        scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor
+      ).applying(toDocument.inverted())
+      let shown = whole.intersection(content)
+      guard !shown.isEmpty else {
+        frame = .zero
+        return
+      }
+
+      frame = shown
+      layer.contentsRect = CGRect(
+        x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
+        width: shown.width / whole.width, height: shown.height / whole.height)
+    }
+
+    private func describe(_ draw: NativeImageDraw, alpha: CGFloat) {
       self.alpha = alpha
       isAccessibilityElement = draw.contentDescription != nil
       accessibilityLabel = draw.contentDescription
       accessibilityIdentifier = "rc-native-image-\(draw.imageID)"
-      setNeedsDisplay()
-    }
-
-    override func draw(_ rect: CGRect) {
-      guard let image else { return }
-      let source = CGRect(origin: .zero, size: image.size)
-      let destination = NativeImageGeometry.destination(
-        source: source,
-        destination: bounds,
-        scaleType: drawCommand.scaleType,
-        scaleFactor: drawCommand.scaleFactor)
-      UIGraphicsGetCurrentContext()?.interpolationQuality =
-        NativeTexturePolicy.interpolationQuality(forFilterQuality: filterQuality)
-      image.draw(in: destination)
     }
   }
 
