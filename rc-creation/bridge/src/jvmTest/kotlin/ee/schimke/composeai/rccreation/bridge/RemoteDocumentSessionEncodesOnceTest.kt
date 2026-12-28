@@ -114,12 +114,11 @@ val RemoteDocumentSessionEncodesOnceTest by
         assertShowsAsOneShot(content, document)
       }
 
-      test("${kind.title} encodes a picture once while copying is switched between renders") {
+      test("${kind.title} encodes a picture once while copying is switched on and off") {
         val encoder = SizeEncoder()
-        val label = mutableStateOf("one")
         val content: @Composable () -> Unit = {
           RemoteColumn {
-            key(0) { RemoteText(label.value.rs) }
+            key(0) { RemoteText("caption".rs) }
             key(1) {
               RemoteColumn {
                 val image = remember { ImageBitmap(photo.width, photo.height) }
@@ -132,11 +131,13 @@ val RemoteDocumentSessionEncodesOnceTest by
 
         withSession(encoder.platform, kind.copies, content) { live ->
           live.render()
-          for (text in listOf("two", "three", "four")) {
-            live.reuseUnchangedComponents = !live.reuseUnchangedComponents
-            Snapshot.withMutableSnapshot { label.value = text }
+          for (copying in listOf(!kind.copies, kind.copies, !kind.copies)) {
+            live.reuseUnchangedComponents = copying
+            // A switch forgets the recorded parts, so only the second render can copy.
+            live.render()
             collectGarbage()
             document = live.render()
+            assertEquals(copying, live.reusedComponentCount > 0, "copied with copying $copying")
           }
         }
 

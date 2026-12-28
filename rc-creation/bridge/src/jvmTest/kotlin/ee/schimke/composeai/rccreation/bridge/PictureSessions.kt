@@ -24,15 +24,12 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
-import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmap
 import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapScaled
 import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
-import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import kotlin.math.roundToInt
 import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
@@ -249,20 +246,10 @@ internal suspend fun assertShowsAsOneShot(content: @Composable () -> Unit, docum
     }
 
   assertPictures(document, listOf(encoder.pictureOf(photoSize)), drawings = drawingsIn(oneShot))
-  assertEquals(operationsWithoutIds(oneShot), operationsWithoutIds(document))
+  assertContentEquals(withIdsByOrder(oneShot), withIdsByOrder(document))
 }
 
 private fun drawingsIn(document: ByteArray) =
   RcDocumentCodec.decode(document).operations.count {
     it is RcImageLayout || it is RcDrawBitmap || it is RcDrawBitmapScaled
-  }
-
-/** Each operation's kind, and its text or picture. Ids differ from one composition to another. */
-private fun operationsWithoutIds(document: ByteArray) =
-  RcDocumentCodec.decode(document).operations.map { operation ->
-    when (operation) {
-      is RcTextData -> operation.text
-      is RcBitmapData -> operation.data.toList()
-      else -> operation::class.simpleName
-    }
   }

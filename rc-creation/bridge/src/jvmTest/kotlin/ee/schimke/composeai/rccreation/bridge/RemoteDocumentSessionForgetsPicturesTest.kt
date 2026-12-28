@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
-import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
@@ -15,15 +14,9 @@ import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.fillMaxSize
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 import ee.schimke.composeai.rccreation.compose.state.rs
-import java.lang.ref.Reference
-import java.lang.ref.WeakReference
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-
-/** Several, so that dropping only the last or the first one asked for is not enough. */
-private const val COLLECTED_PICTURES = 3
 
 private const val FAILED_RENDERS = 3
 
@@ -52,84 +45,6 @@ val RemoteDocumentSessionForgetsPicturesTest by
 
             assertTrue(image.isCollected(), "The image is still held")
           }
-        }
-      }
-
-      for (lastRender in LastRender.entries) {
-        test("${kind.title} drops the files of collected pictures in ${lastRender.title}") {
-          val encoder = SizeEncoder()
-          val shown = ShownImage()
-
-          withSession(
-            platform = encoder.platform,
-            copies = kind.copies,
-            content = {
-              RemoteColumn {
-                RemoteText("caption".rs)
-                shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
-              }
-            },
-          ) { live ->
-            val files = mutableMapOf<ImageSize, WeakReference<PngBytes>>()
-            val living = ImageBitmap(photo.width, photo.height)
-            shown.show(living)
-            live.renderRecording(files)
-            // The app holds them all, so that they are collected together, before one render.
-            val images = MutableList(COLLECTED_PICTURES) { ImageBitmap(it + 1, photo.height) }
-            val collected = images.map { WeakReference(it) }
-            images.forEach {
-              shown.show(it)
-              live.renderRecording(files)
-            }
-            shown.hide()
-            live.renderRecording(files)
-            assertEquals(COLLECTED_PICTURES + 1, files.size, "files written")
-
-            images.clear()
-            assertEquals(0, collected.count { !it.isCollected() }, "images are still held")
-            collectGarbage()
-            when (lastRender) {
-              LastRender.Succeeds -> live.renderRecording(files)
-              LastRender.Fails -> {
-                encoder.broken = true
-                shown.showNew(ImageSize(COLLECTED_PICTURES + 1, photo.height))
-                assertFailsWith<EncoderFailure> { live.renderRecording(files) }
-              }
-            }
-
-            val dropped = files.filterKeys { it != photoSize }.values
-            assertEquals(0, dropped.count { !it.isCollected() }, "files are still held")
-            collectGarbage()
-            assertNotNull(files.getValue(photoSize).get(), "The living image's file is gone")
-            Reference.reachabilityFence(living)
-          }
-        }
-      }
-
-      test("${kind.title} forgets a hidden image that delegates to another") {
-        val encoder = SizeEncoder()
-        val shown = ShownImage()
-
-        withSession(
-          platform = encoder.platform,
-          copies = kind.copies,
-          content = {
-            RemoteColumn {
-              RemoteText("caption".rs)
-              shown.onScreen?.let { ShowPicture(RemoteImageBitmap(it), PictureUse.Image) }
-            }
-          },
-        ) { live ->
-          val files = mutableMapOf<ImageSize, WeakReference<PngBytes>>()
-          val image = shown.showNewDelegating()
-          live.renderRecording(files)
-          shown.hide()
-          live.renderRecording(files)
-
-          assertTrue(image.isCollected(), "The image is still held")
-          collectGarbage()
-          live.renderRecording(files)
-          assertTrue(files.getValue(photoSize).isCollected(), "The file is still held")
         }
       }
 
@@ -189,27 +104,6 @@ val RemoteDocumentSessionForgetsPicturesTest by
       }
     }
   }
-
-/** Renders, and notes in [files] each file handed to the writer, without holding it. */
-private fun BitmapSession.renderRecording(files: MutableMap<ImageSize, WeakReference<PngBytes>>) =
-  renderInto { writer ->
-    FileRecordingWriter(writer) { png, size -> files[size] = WeakReference(png) }
-  }
-
-/** Shows a new [DelegatingImage], which only the app's holder keeps. */
-private fun ShownImage.showNewDelegating(): WeakReference<ImageBitmap> {
-  val image = DelegatingImage(ImageBitmap(photo.width, photo.height))
-  show(image)
-  return WeakReference<ImageBitmap>(image)
-}
-
-/** An image that hands its calls to another and is compared by reference. */
-private class DelegatingImage(pixels: ImageBitmap) : ImageBitmap by pixels
-
-private enum class LastRender(val title: String) {
-  Succeeds("the next render"),
-  Fails("the next render, which fails"),
-}
 
 private enum class ShownAs(val title: String, private val source: PictureSource?) {
   Plain("an ImageBitmap", PictureSource.Plain),

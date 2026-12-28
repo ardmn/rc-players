@@ -257,7 +257,7 @@ val RemoteDocumentSessionEqualPicturesTest by
     }
   }
 
-private enum class EncoderAfterHiding(val title: String) {
+internal enum class EncoderAfterHiding(val title: String) {
   Works("with a working encoder"),
   Throws("with an encoder that now throws"),
 }

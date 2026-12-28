@@ -8,6 +8,7 @@ import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCapturePlatform
 import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
+import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -26,6 +27,20 @@ internal fun WeakReference<*>.isCollected(): Boolean {
     "This JVM collected no garbage"
   }
   return get() == null
+}
+
+/**
+ * Collects and renders until [references] are cleared. The JVM clears a weak reference before it
+ * queues it, so one render after a collection can come too early.
+ */
+internal fun renderUntilCollected(references: Collection<WeakReference<*>>, render: () -> Unit) {
+  val start = TimeSource.Monotonic.markNow()
+  while (references.any { it.get() != null } && start.elapsedNow() < COLLECTION_DEADLINE) {
+    System.gc()
+    render()
+    System.gc()
+  }
+  assertEquals(0, references.count { it.get() != null }, "still held")
 }
 
 /** Returns after a collection, which has cleared every weak reference to an unused object. */
