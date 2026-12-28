@@ -42,7 +42,8 @@ enum LabelRank: Int, CaseIterable, Sendable {
 enum LabelLevelRules {
   /// What a level is counted from.
   private enum Base {
-    case label(LabelRank, opacity: Double)
+    /// SwiftUI keeps the product of the opacities in `Float`.
+    case label(LabelRank, opacity: Float)
     case setColor(AppearanceColors)
   }
 
@@ -69,16 +70,18 @@ enum LabelLevelRules {
   private static func draw(
     _ level: LabelLevel, opacities: [Double], on base: Base
   ) -> (AppearanceColors, Base) {
-    let factor = opacities.reduce(1, *)
     let isWhole = opacities.allSatisfy { $0 == 1 }
     switch base {
     case .label(let baseRank, let baseOpacity):
       let rank = baseRank.goingDown(by: level)
-      let opacity = baseOpacity * factor
+      let product = opacities.reduce(baseOpacity) { $0 * Float($1) }
+      // Infinity times zero: an iPhone window shows nothing.
+      let opacity = product.isNaN ? 0 : product
       let innerBase = isWhole ? base : .label(rank, opacity: opacity)
-      return (rank.colors.faded(by: opacity), innerBase)
+      return (rank.colors.faded(by: Double(opacity)), innerBase)
     case .setColor(let around):
-      let colors = around.faded(by: level.shareOfSetColor * factor)
+      // Main multiplies in `Double`, from the level's share on.
+      let colors = around.faded(by: opacities.reduce(level.shareOfSetColor, *))
       return (colors, .setColor(colors))
     }
   }

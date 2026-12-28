@@ -46,15 +46,13 @@ private enum SecondaryInRed: CaseIterable {
   case productJustBelowHalfAByte
   case hugeThenTinyOpacities
 
-  private static let factorsJustBelowHalfAByte = [0.9, 0.9259258983311829]
-  /// 0.2 in all, by way of nearly the largest `Double`.
-  private static let hugeThenTinyFactors = [1e308, 2, 1e-300, 1e-9]
-
   var style: AuthoredStyle {
     switch self {
     case .opacitiesThatCancelOut: .restoredLevel(.secondary)
-    case .productJustBelowHalfAByte: .level(.secondary, opacities: Self.factorsJustBelowHalfAByte)
-    case .hugeThenTinyOpacities: .level(.secondary, opacities: Self.hugeThenTinyFactors)
+    case .productJustBelowHalfAByte:
+      .level(.secondary, opacities: OpacityChain.justBelowHalfAByte.opacities)
+    case .hugeThenTinyOpacities:
+      .level(.secondary, opacities: OpacityChain.hugeThenTiny.opacities)
     }
   }
 

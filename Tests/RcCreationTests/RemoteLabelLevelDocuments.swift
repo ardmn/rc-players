@@ -151,10 +151,6 @@ struct LabelPlayer {
     return try #require(colors.first)
   }
 
-  func alphaByte(as usage: ColorUsage, in appearance: LabelAppearance) throws -> UInt32 {
-    try argb(as: usage, in: appearance) >> alphaShift
-  }
-
   private func flatten(_ node: NativeSwiftNodeSnapshot) -> [NativeSwiftNodeSnapshot] {
     [node] + node.children.flatMap(flatten)
   }
@@ -166,10 +162,12 @@ private let rgbMask: UInt32 = 0x00FF_FFFF
 /// The error of multiplying opacities in `Float`, so that an exact half may round either way.
 private let productError = 0.001
 
-/// Whether `argb` has the hue of `color` exactly and its alpha as exactly as it is known.
+/// Whether `argb` has the hue of `color` exactly and its alpha as exactly as it is known. An
+/// invisible colour has no hue.
 private func isDrawn(_ argb: UInt32, as color: DrawnColor) -> Bool {
   let alphaError = abs(Double(argb >> alphaShift) - color.opacity * maxChannel)
-  return argb & rgbMask == color.rgb && alphaError <= color.alphaTolerance + productError
+  let isHueDrawn = color.opacity == 0 || argb & rgbMask == color.rgb
+  return isHueDrawn && alphaError <= color.alphaTolerance + productError
 }
 
 /// Expects `player` to draw `expected`, the hue exactly and the alpha as exactly as it is known.

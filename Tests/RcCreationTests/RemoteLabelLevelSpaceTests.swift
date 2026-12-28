@@ -86,6 +86,15 @@ private struct MeasuredNest: Sendable, CustomTestStringConvertible {
     try expectDrawn(player, as: usage, level.labelColors.faded(by: AuthoredStyle.halfOpacity))
   }
 
+  @Test(arguments: AuthoredStyle.chainedSecondaries, ColorUsage.allCases)
+  func aChainOfOpacitiesWithNothingSetFollowsTheRules(style: AuthoredStyle, usage: ColorUsage)
+    throws
+  {
+    let player = try LabelPlayer(labelDocument(style, as: usage))
+
+    try expectDrawn(player, as: usage, LabelLevelRules.drawnColors(of: [style]))
+  }
+
   @Test(arguments: AuthoredStyle.levels + AuthoredStyle.halfLevels, StyleSetter.allCases)
   func everySetterOfALevelDrawsTheSameColor(style: AuthoredStyle, setter: StyleSetter) throws {
     for usage in ColorUsage.allCases where usage.drawsInTheForeground {
@@ -129,7 +138,8 @@ private struct MeasuredNest: Sendable, CustomTestStringConvertible {
 
   @Test(
     arguments: NestedCell.all(
-      of: AuthoredStyle.levels + AuthoredStyle.halfLevels, inside: AuthoredStyle.setColors),
+      of: AuthoredStyle.levels + AuthoredStyle.halfLevels + AuthoredStyle.chainedSecondaries,
+      inside: AuthoredStyle.setColors),
     ColorUsage.allCases)
   private func aLevelInsideASetColorIsAShareOfIt(cell: NestedCell, usage: ColorUsage) throws {
     let player = try LabelPlayer(labelDocument(cell.inner, as: usage, inside: [cell.outer]))

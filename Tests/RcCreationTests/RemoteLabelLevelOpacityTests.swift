@@ -45,20 +45,21 @@ private enum DoubleSecondary {
   }
 }
 
-/// Opacities whose product leaves the range of `Float`, in which SwiftUI multiplies them.
-private enum OpacitiesPastFloat {
-  /// `1e-300` is 0 in `Float`, whatever comes before it.
-  static let endingInZero = [1e308, 2, 1e-300, 1e-9]
-  static let endingInInfinity = [
-    [1e308], [hugeOpacity, hugeOpacity, tinyOpacity, tinyOpacity],
+/// The alpha of a secondary with a chain of opacities, of 255.
+private struct ChainedSecondaryAlpha: Sendable, CustomTestStringConvertible {
+  let chain: OpacityChain
+  /// Read in an iPhone window, or for `justBelowHalfAByte` the product itself.
+  let withNothingSet: Double
+  /// What main at 6757163a7 encodes.
+  let insideRed: Double
+
+  var testDescription: String { "\(chain)" }
+
+  static let all = [
+    ChainedSecondaryAlpha(chain: .hugeThenTiny, withNothingSet: 0, insideRed: 31),
+    ChainedSecondaryAlpha(chain: .hugeTwiceThenTinyTwice, withNothingSet: 255, insideRed: 153),
+    ChainedSecondaryAlpha(chain: .justBelowHalfAByte, withNothingSet: 127.5, insideRed: 128),
   ]
-
-  /// Its square is past the largest `Float`.
-  private static let hugeOpacity = 1e30
-  private static let tinyOpacity = 1 / hugeOpacity
-
-  /// The window was read at these; a canvas was not.
-  static let usages = ColorUsage.allCases.filter { !$0.isDrawnInACanvas }
 }
 
 /// A subject in the foreground an environment reader gets, at half its opacity.
@@ -122,28 +123,31 @@ private enum FadedForegroundReader {
     try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
   }
 
-  @Test(arguments: OpacitiesPastFloat.usages)
-  func opacitiesThatEndInZeroInFloatMakeALevelInvisible(usage: ColorUsage) throws {
-    let style = AuthoredStyle.level(.secondary, opacities: OpacitiesPastFloat.endingInZero)
+  /// Checks the rules the other tests take their expected colours from, not a document.
+  @Test(arguments: ChainedSecondaryAlpha.all)
+  private func theRulesMultiplyAChainInFloatWithNothingSetAndInDoubleInsideRed(
+    alpha: ChainedSecondaryAlpha
+  ) {
+    let secondary = AuthoredStyle.level(.secondary, opacities: alpha.chain.opacities)
 
-    let player = try LabelPlayer(labelDocument(style, as: usage))
+    let withNothingSet = LabelLevelRules.drawnColors(of: [secondary])
+    let insideRed = LabelLevelRules.drawnColors(of: [.set(.red), secondary])
 
-    for appearance in LabelAppearance.allCases {
-      let alphaByte = try player.alphaByte(as: usage, in: appearance)
-
-      #expect(alphaByte == 0, "\(appearance)")
-    }
+    expectAlpha(withNothingSet, alpha.withNothingSet)
+    expectAlpha(insideRed, alpha.insideRed)
   }
 
-  @Test(arguments: OpacitiesPastFloat.endingInInfinity, OpacitiesPastFloat.usages)
-  func opacitiesThatEndInInfinityInFloatDrawTheFullGrey(
-    opacities: [Double], usage: ColorUsage
-  ) throws {
-    let style = AuthoredStyle.level(.secondary, opacities: opacities)
+  private func expectAlpha(
+    _ colors: AppearanceColors, _ expected: Double,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    let maxAlpha = 255.0
+    let byteRounding = 0.501
+    for appearance in LabelAppearance.allCases {
+      let alpha = appearance.color(of: colors).painted(as: .text).opacity * maxAlpha
 
-    let player = try LabelPlayer(labelDocument(style, as: usage))
-
-    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+      #expect(abs(alpha - expected) <= byteRounding, sourceLocation: sourceLocation)
+    }
   }
 
   @Test(arguments: LabelLevel.allCases)

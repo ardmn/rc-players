@@ -47,8 +47,10 @@ struct DrawnColor: Equatable, Sendable {
   private static func multiplyChannels(of rgb: UInt32, by factor: Double) -> UInt32 {
     let channelMask: UInt32 = 0xFF
     let channelShifts: [UInt32] = [16, 8, 0]
+    // Enough to saturate any channel but 0, which an infinite factor would make NaN.
+    let finiteFactor = min(factor, Double(channelMask))
     return channelShifts.reduce(0) { strongerRGB, shift in
-      let channel = Double(rgb >> shift & channelMask) * factor
+      let channel = Double(rgb >> shift & channelMask) * finiteFactor
       return strongerRGB | UInt32(min(channel, Double(channelMask)).rounded()) << shift
     }
   }
@@ -137,6 +139,33 @@ enum SetColor: CaseIterable, Sendable {
   }
 }
 
+/// Opacities whose product depends on the order and on the type they are multiplied in.
+enum OpacityChain: CaseIterable, Sendable {
+  /// 0.2 in `Double`, by way of nearly the largest one. `1e-300` is 0 in `Float`.
+  case hugeThenTiny
+  /// 1 in `Double`, and past the largest `Float` at the second one.
+  case hugeTwiceThenTinyTwice
+  case pastFloat
+  /// A secondary's alpha ends a hair under half a byte.
+  case justBelowHalfAByte
+
+  private static let hugeOpacity = 1e30
+  private static let tinyOpacity = 1 / hugeOpacity
+  private static let pastFloatOpacity = 1e308
+  private static let factorsByWayOfTheLargestDouble = [pastFloatOpacity, 2, 1e-300, 1e-9]
+  private static let factorsJustBelowHalfAByte = [0.9, 0.9259258983311829]
+
+  var opacities: [Double] {
+    switch self {
+    case .hugeThenTiny: Self.factorsByWayOfTheLargestDouble
+    case .hugeTwiceThenTinyTwice:
+      [Self.hugeOpacity, Self.hugeOpacity, Self.tinyOpacity, Self.tinyOpacity]
+    case .pastFloat: [Self.pastFloatOpacity]
+    case .justBelowHalfAByte: Self.factorsJustBelowHalfAByte
+    }
+  }
+}
+
 /// A foreground an author writes: a level with the opacities set on it, or a colour.
 enum AuthoredStyle: Equatable, Sendable {
   /// `opacities` are the factors of its `.opacity(_:)` calls, in the order they are written.
@@ -151,6 +180,11 @@ enum AuthoredStyle: Equatable, Sendable {
   static let restoredLevels = LabelLevel.allCases.map(AuthoredStyle.restoredLevel)
   static let doubleLevels = LabelLevel.allCases.map(AuthoredStyle.doubleLevel)
   static let setColors = SetColor.allCases.map(AuthoredStyle.set)
+
+  /// Secondaries whose product depends on the order and on `Float` or `Double`.
+  static let chainedSecondaries = OpacityChain.allCases.map {
+    AuthoredStyle.level(.secondary, opacities: $0.opacities)
+  }
 
   static func halfLevel(_ level: LabelLevel) -> AuthoredStyle {
     .level(level, opacities: [halfOpacity])

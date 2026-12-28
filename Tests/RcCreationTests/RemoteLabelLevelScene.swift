@@ -9,7 +9,7 @@ struct LabelScene: Sendable, CustomTestStringConvertible {
 
   private static let styles =
     AuthoredStyle.levels + AuthoredStyle.halfLevels + AuthoredStyle.restoredLevels
-    + AuthoredStyle.setColors + AuthoredStyle.doubleLevels
+    + AuthoredStyle.setColors + AuthoredStyle.doubleLevels + AuthoredStyle.chainedSecondaries
 
   static let all = (0..<sceneCount).map(LabelScene.init(seed:))
 
