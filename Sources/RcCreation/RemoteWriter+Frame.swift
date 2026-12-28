@@ -8,15 +8,19 @@ extension RemoteWriter {
     return .center
   }
 
-  /// The waiting `frame(width:height:)` whose length along an axis the next view takes itself. An
-  /// aligned frame is a box of its own.
-  private func exactFrame(alongWidth: Bool) -> Int? {
+  /// The waiting frame in whose middle the next stack puts its children: the innermost one that sets
+  /// this axis, when that or one around it is exact. An aligned frame is a box of its own.
+  private func centringFrame(alongWidth: Bool) -> Int? {
+    var innermost: Int?
     for index in pendingModifiers.indices.reversed() {
       guard case .frame(let width, let height, let alignment, _) = pendingModifiers[index] else {
         continue
       }
       if alignment != nil { return nil }
-      if case .exact = alongWidth ? width : height { return index }
+      guard let length = alongWidth ? width : height else { continue }
+
+      innermost = innermost ?? index
+      if case .exact = length { return innermost }
     }
     return nil
   }
@@ -30,7 +34,7 @@ extension RemoteWriter {
   func centringInExactFrame(
     alongWidth: Bool, hasGaps: Bool, _ body: (Bool) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    guard let index = exactFrame(alongWidth: alongWidth) else { return try body(false) }
+    guard let index = centringFrame(alongWidth: alongWidth) else { return try body(false) }
     guard hasGaps, case .frame(let width, let height, _, let placing) = pendingModifiers[index]
     else { return try body(true) }
 
@@ -62,10 +66,11 @@ extension RemoteWriter {
   /// - Parameters:
   ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
   ///     sets both axes: it has nothing to align there.
+  ///   - isRowButtonsLabel: Whether the view is the label of a button that acts on its row.
   ///   - body: Writes the view, with only its own modifiers waiting.
-  func inAlignedFrames(isImage: Bool, _ body: () throws(RemoteEncodingError) -> Void)
-    throws(RemoteEncodingError)
-  {
+  func inAlignedFrames(
+    isImage: Bool, isRowButtonsLabel: Bool = false, _ body: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
     guard needsFrameBox, let index = pendingModifiers.firstIndex(where: Self.isFrame),
       case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
@@ -80,7 +85,8 @@ extension RemoteWriter {
 
     let button = placing == .center ? (row: [], view: inner) : Self.splittingRowButton(inner)
     let split = Self.splittingAroundFrame(
-      outer: Array(saved[..<index]) + button.row, inner: button.view)
+      outer: Array(saved[..<index]) + button.row, inner: button.view,
+      isRowButtonsLabel: isRowButtonsLabel)
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
       + button.view.compactMap(RemoteComponentVisibility.onEnclosingFrame)
@@ -89,7 +95,8 @@ extension RemoteWriter {
     ) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
-      try inAlignedFrames(isImage: isImage, body)
+      try inAlignedFrames(
+        isImage: isImage, isRowButtonsLabel: isRowButtonsLabel || !button.row.isEmpty, body)
     }
   }
 
@@ -136,7 +143,7 @@ extension RemoteWriter {
   /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
   /// outside a background, or as a button's, which takes its whole label. Any other is the view's.
   private static func splittingAroundFrame(
-    outer: [RemoteModifierElement], inner: [RemoteModifierElement]
+    outer: [RemoteModifierElement], inner: [RemoteModifierElement], isRowButtonsLabel: Bool
   ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
     let isTap = { (modifier: RemoteModifierElement) in
       if case .tap = modifier { true } else { false }
@@ -152,9 +159,13 @@ extension RemoteWriter {
 
     let bare = outer[boxEnd...]
     if boxEnd == 0 || (bare + inner).contains(where: isTap) {
-      // The view takes its tap, and what describes the frame unless the box acts too.
+      // The view takes its tap, and what describes the frame unless the box acts too, or the view
+      // may hide in the frame of a row's label.
+      let describesFrame =
+        boxEnd > 0
+        || (isRowButtonsLabel && inner.contains(where: RemoteComponentVisibility.mayHide))
       let belongsToView = { (modifier: RemoteModifierElement) in
-        isTap(modifier) || (boxEnd == 0 && describesView(modifier))
+        isTap(modifier) || (!describesFrame && describesView(modifier))
       }
       let box = outer[..<boxEnd] + bare.filter { !belongsToView($0) }
       return (Array(box), bare.filter(belongsToView) + inner)

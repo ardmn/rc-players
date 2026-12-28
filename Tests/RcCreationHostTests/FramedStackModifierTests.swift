@@ -53,6 +53,51 @@
       }
     }
 
+    enum FilledAndExactFrame: CaseIterable {
+      case exactOutside, exactOutsideGaps, exactInside, exactInsideGaps
+
+      var isExactOutside: Bool { self == .exactOutside || self == .exactOutsideGaps }
+      var spacing: Double {
+        switch self {
+        case .exactOutside, .exactInside: 0
+        case .exactOutsideGaps, .exactInsideGaps: FramedStackSize.spacing
+        }
+      }
+    }
+
+    /// Frames that set the same axis: one fills what the other gives.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, FilledAndExactFrame.allCases)
+    func aStackIsCentredInAFilledAndAnExactFrame(
+      direction: StackDirection, frames: FilledAndExactFrame
+    ) throws {
+      let isRow = direction == .horizontal
+      let stack = StackPair(direction: direction, spacing: frames.spacing)
+
+      let ours = try remotePicture {
+        let children = stack.remote { remoteChildren }
+        let (fillsWidth, fillsHeight): (RemoteMaxLength?, RemoteMaxLength?) =
+          isRow ? (.infinity, nil) : (nil, .infinity)
+        if frames.isExactOutside {
+          direction.framed(children.frame(maxWidth: fillsWidth, maxHeight: fillsHeight))
+        } else {
+          direction.framed(children).frame(maxWidth: fillsWidth, maxHeight: fillsHeight)
+        }
+      }
+
+      let expected = try swiftUIPicture {
+        let children = stack.swiftUI { swiftUIChildren }
+        let (fillsWidth, fillsHeight): (CGFloat?, CGFloat?) =
+          isRow ? (.infinity, nil) : (nil, .infinity)
+        if frames.isExactOutside {
+          direction.framed(children.frame(maxWidth: fillsWidth, maxHeight: fillsHeight))
+        } else {
+          direction.framed(children).frame(maxWidth: fillsWidth, maxHeight: fillsHeight)
+        }
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
     @available(macOS 13, *)
     @Test(arguments: [false, true], [FrameAlignmentCase.topLeading, .bottomTrailing])
     func anExplicitAlignmentPlacesTheStackInItsFrame(

@@ -18,9 +18,16 @@
         frame.isExact(along: direction) && !children.haveASpacer
       }
 
-      /// Both directions, except for an `alignment` to an edge of a frame: see the known issue below.
+      /// Whether a box places the whole stack: it has gaps in an exact frame. The players share a
+      /// row's room between its spacers only without gaps.
+      private var isPlacedByABox: Bool {
+        frame.isExact(along: direction) && !(direction == .horizontal && children.haveASpacer)
+      }
+
+      /// Both directions, except for an `alignment` to an edge of a frame that is the stack's own
+      /// size: see the known issue below.
       var comparedDirection: StackDirection? {
-        alignment != .center && frame.isSet(across: direction) ? direction : nil
+        alignment != .center && frame.isSet(across: direction) && !isPlacedByABox ? direction : nil
       }
 
       private var stack: StackPair { StackPair(direction: direction, alignment: alignment) }
