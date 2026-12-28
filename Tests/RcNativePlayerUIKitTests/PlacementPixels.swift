@@ -154,10 +154,18 @@ struct PlacementPixels {
     return PlacementColour(rawValue: bits)
   }
 
-  /// Whether nothing is painted on the pixel that holds the point (`position`, `position`).
-  func isPage(at position: CGFloat) -> Bool {
-    let offset = (Int(position) * width + Int(position)) * 4
-    return bytes[offset..<offset + 3].allSatisfy { $0 == .max }
+  /// The smallest rectangle of pixels that holds everything painted on the page; nil when nothing
+  /// is.
+  var paintedBounds: CGRect? {
+    let painted = (0..<width * height).filter { pixel in
+      bytes[pixel * 4..<pixel * 4 + 3].contains { $0 != .max }
+    }
+    let columns = painted.map { $0 % width }
+    let rows = painted.map { $0 / width }
+    guard let left = columns.min(), let right = columns.max(), let top = rows.min(),
+      let bottom = rows.max()
+    else { return nil }
+    return CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1)
   }
 
   /// How the pixels differ from `places`; nil when every picture is where AndroidX draws it.

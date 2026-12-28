@@ -174,29 +174,40 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   static let resizes: [ContentSize] = [.square, .square, .wide, .tall, .empty, .square]
 }
 
-/// Paddings that together are one point, within a square image.
+/// Paddings of fractions that together are whole points, within a square image.
 struct FractionalPadding: CustomTestStringConvertible {
   let measureVersion: Int
   let side: Float
-  /// The left and top padding, and the right and bottom one.
-  let before: Float
-  let after: Float
-  /// The width and height AndroidX's player draws the picture with, run on the JVM as the table is.
-  let pictureSide: Float
+  /// Each padding from the outer one in: its left and top, and its right and bottom.
+  let paddings: [(before: Float, after: Float)]
+  /// What the paddings leave of `side`. AndroidX draws this too, except where it is noted.
+  let pictureSide: Int
 
-  static let all: [FractionalPadding] = [
-    FractionalPadding(measureVersion: 4, side: 2, before: 0.8, after: 0.2, pictureSide: 1),
-    // `2 - 0.2 - 0.8` is a little below 1 as `float`s.
-    FractionalPadding(measureVersion: 4, side: 2, before: 0.2, after: 0.8, pictureSide: 0),
-    FractionalPadding(measureVersion: 4, side: 80, before: 0.8, after: 0.2, pictureSide: 79),
-    FractionalPadding(measureVersion: 4, side: 80, before: 0.2, after: 0.8, pictureSide: 79),
-    FractionalPadding(measureVersion: 5, side: 2, before: 0.8, after: 0.2, pictureSide: 1),
-    FractionalPadding(measureVersion: 5, side: 2, before: 0.2, after: 0.8, pictureSide: 1),
-    FractionalPadding(measureVersion: 5, side: 80, before: 0.8, after: 0.2, pictureSide: 79),
-    FractionalPadding(measureVersion: 5, side: 80, before: 0.2, after: 0.8, pictureSide: 79),
-  ]
+  static let all: [FractionalPadding] = [4, 5].flatMap { version in
+    [
+      FractionalPadding(
+        measureVersion: version, side: 2, paddings: [(0.8, 0.2)], pictureSide: 1),
+      // AndroidX loses the point in version 4: `2 - 0.2 - 0.8` is a little below 1 as `float`s.
+      FractionalPadding(
+        measureVersion: version, side: 2, paddings: [(0.2, 0.8)], pictureSide: 1),
+      FractionalPadding(
+        measureVersion: version, side: 3, paddings: [(0.8, 1.2)], pictureSide: 1),
+      FractionalPadding(
+        measureVersion: version, side: 80, paddings: [(0.8, 0.2)], pictureSide: 79),
+      FractionalPadding(
+        measureVersion: version, side: 80, paddings: [(0.2, 0.8)], pictureSide: 79),
+      // AndroidX loses the point in both versions.
+      FractionalPadding(
+        measureVersion: version, side: 3, paddings: [(0.2, 0.2), (0.8, 0.8)], pictureSide: 1),
+      FractionalPadding(
+        measureVersion: version, side: 1, paddings: [(0.2, 0.8)], pictureSide: 0),
+    ]
+  }
 
-  var testDescription: String { "v\(measureVersion) \(side) less \(before) and \(after)" }
+  var testDescription: String { "v\(measureVersion) \(side) less \(paddings)" }
+
+  /// How far the picture stands from the left and the top of the image.
+  var start: CGFloat { CGFloat(paddings.reduce(0) { $0 + $1.before }) }
 }
 
 // MARK: - Where AndroidX draws
@@ -311,8 +322,9 @@ enum ImagePlacementDocument {
     try document([.landscape], measureVersion: padding.measureVersion) { wire in
       image(0, .fillBounds, in: wire) {
         size(padding.side, padding.side, in: wire)
-        wire.u8(Op.modifierPadding).float(padding.before).float(padding.before)
-          .float(padding.after).float(padding.after)
+        for (before, after) in padding.paddings {
+          wire.u8(Op.modifierPadding).float(before).float(before).float(after).float(after)
+        }
       }
     }
   }

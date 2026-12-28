@@ -29,17 +29,19 @@
       #expect(painted.difference(from: places) == nil)
     }
 
-    /// AndroidX cuts a picture to whole points from a size it has in `float`s.
+    /// A picture is cut to whole points; the sums of its paddings must not cost it one.
     @Test(arguments: FractionalPadding.all)
     func fractionalPaddingLeavesAPictureOfWholePoints(padding: FractionalPadding) async throws {
       let player = try await openedPlayer(ImagePlacementDocument.data(padding))
 
       let painted = try pixels(of: player)
 
-      let start = CGFloat(ImagePlacementDocument.inset) + CGFloat(padding.before)
-      let end = start + CGFloat(padding.pictureSide)
-      #expect(painted.isPage(at: end - 0.5) == (padding.pictureSide == 0))
-      #expect(painted.isPage(at: end + 1))
+      let start = CGFloat(ImagePlacementDocument.inset) + padding.start
+      let picture = CGRect(
+        x: start, y: start, width: CGFloat(padding.pictureSide),
+        height: CGFloat(padding.pictureSide))
+      // A picture that starts within a pixel paints a part of it.
+      #expect(painted.paintedBounds == (picture.isEmpty ? nil : picture.integral))
     }
 
     /// The part a photo is cut to is the part seen, not the same corner of its stored pixels.
