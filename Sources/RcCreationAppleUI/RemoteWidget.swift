@@ -115,7 +115,8 @@ struct WidgetContainer<Content: RemoteView>: RemoteView {
 
   var body: some RemoteView {
     if vibrant {
-      themed.appleTheme(.vibrant).foregroundStyle(.white).tint(.white)
+      themed.appleTheme(.vibrant).foregroundStyle(.white)
+        .environment(\.accent, .standard(.white))
     } else {
       themed
     }

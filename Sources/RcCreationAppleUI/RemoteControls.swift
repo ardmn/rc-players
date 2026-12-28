@@ -108,21 +108,25 @@ struct HIGButton: RemoteView {
     if !configuration.isEnabled {
       return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.secondaryFill)
     }
-    let tint = environment.explicitTint
-    let accent = configuration.role == .destructive ? theme.destructive : tint ?? .blue
+    let accent = environment.accent
+    let isDestructive = configuration.role == .destructive
+    let color = isDestructive ? theme.destructive : accent.color
     switch kind {
-    case .borderless: return (accent, .clear)
+    case .borderless: return (color, .clear)
     case .bordered:
-      guard let tint else { return (accent, theme.secondaryFill) }
+      guard accent.isTint else { return (color, theme.secondaryFill) }
 
-      // `.secondary` and `.tertiary` are stronger here than in SwiftUI, so a level takes less.
+      let tint = accent.color
+      // Levels are stronger here than in SwiftUI, and a label ignores the style around its button:
+      // a destructive button stays red where the tint's color would look less like SwiftUI's.
+      let staysRed = isDestructive && (tint.isLevel || environment.hasForegroundStyle)
       let shareOfALevel = 0.15
-      if tint.isWeakerLevel { return (tint, tint.opacity(shareOfALevel)) }
+      if staysRed || tint.isWeakerLevel { return (color, color.opacity(shareOfALevel)) }
 
       let share = theme.tintedFillOpacity
       let shown = tint.resolved(against: environment.foregroundStyle)
       return (tint, shown.opacity(light: share.light, dark: share.dark))
-    case .borderedProminent: return (theme.onAccent, accent)
+    case .borderedProminent: return (theme.onAccent, color)
     }
   }
 }
