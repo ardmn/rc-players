@@ -243,18 +243,17 @@ enum ImagePlacementDocument {
     }
   }
 
-  /// A photo stored turned or mirrored, in an image of `content`; the document declares the size of
-  /// the stored pixels.
+  /// An image of a photo stored turned or mirrored; the document declares the size of the stored
+  /// pixels.
   static func photo(
-    _ orientation: StoredOrientation, of seenSize: BitmapSize = .landscape, content: ContentSize,
-    _ scale: ImageScale, measureVersion: Int = NativeSwiftMeasureVersion.compositional
+    _ orientation: StoredOrientation, of seenSize: BitmapSize = .landscape,
+    in surroundings: ImageSurroundings, _ scale: ImageScale,
+    measureVersion: Int = NativeSwiftMeasureVersion.compositional
   ) throws -> Data {
     let stored = orientation.storedSize(of: seenSize)
     let png = try PlacementBitmap.png(seenSize, stored: orientation)
     return try document([stored], pngs: [png], measureVersion: measureVersion) { wire in
-      image(0, scale, in: wire) {
-        size(Float(content.width), Float(content.height), in: wire)
-      }
+      image(0, scale, in: wire) { modifiers(surroundings, in: wire) }
     }
   }
 

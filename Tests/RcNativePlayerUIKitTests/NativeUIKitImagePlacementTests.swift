@@ -63,12 +63,25 @@
           surroundings: .exact(content), scale: scale, bitmaps: [.landscape])
         let places = try scene.places()
         let player = try await openedPlayer(
-          ImagePlacementDocument.photo(orientation, content: content, scale))
+          ImagePlacementDocument.photo(orientation, in: .exact(content), scale))
 
         let painted = try pixels(of: player)
 
         #expect(painted.difference(from: places) == nil, "\(content)")
       }
+    }
+
+    @Test(arguments: StoredOrientation.allCases)
+    func aPhotoWithoutASizeIsAsLargeAsItIsSeen(orientation: StoredOrientation) async throws {
+      let places = try ImagePlacementScene(
+        surroundings: .wrapped, scale: .fit, bitmaps: [.landscape]
+      ).places()
+      let player = try await openedPlayer(
+        ImagePlacementDocument.photo(orientation, in: .wrapped, .fit))
+
+      let painted = try pixels(of: player)
+
+      #expect(painted.difference(from: places) == nil)
     }
 
     /// Before measure version 5 the scale type is not read: a picture is stretched over its frame,
@@ -80,7 +93,7 @@
       ).places()
       let player = try await openedPlayer(
         ImagePlacementDocument.photo(
-          orientation, content: .wide, .crop,
+          orientation, in: .exact(.wide), .crop,
           measureVersion: NativeSwiftMeasureVersion.enforceConstraints))
 
       let painted = try pixels(of: player)
@@ -93,7 +106,7 @@
     func theOddPointIsCutOffHalfAtEachEnd(orientation: StoredOrientation) async throws {
       let places = try ImagePlacementScene.oddPoint.places()
       let player = try await openedPlayer(
-        ImagePlacementDocument.photo(orientation, of: .odd, content: .even, .none))
+        ImagePlacementDocument.photo(orientation, of: .odd, in: .exact(.even), .none))
 
       let painted = try pixels(of: player)
 
@@ -133,12 +146,12 @@
         (.turnedRight, .tall), (.upright, .tall),
       ]
       let player = try await openedPlayer(
-        ImagePlacementDocument.photo(.upright, content: .tall, .crop))
+        ImagePlacementDocument.photo(.upright, in: .exact(.tall), .crop))
       for (step, (orientation, content)) in photos.enumerated() {
         let places = try ImagePlacementScene(
           surroundings: .exact(content), scale: .crop, bitmaps: [.landscape]
         ).places()
-        player.load(try ImagePlacementDocument.photo(orientation, content: content, .crop))
+        player.load(try ImagePlacementDocument.photo(orientation, in: .exact(content), .crop))
         try await settled(player)
 
         let painted = try pixels(of: player)
@@ -238,6 +251,22 @@
         })
 
       #expect(element.accessibilityTraits.contains(.image))
+    }
+
+    @Test func aPictureThatShowsAnotherImageIsNamedAfterIt() {
+      let place = CGRect(x: 0, y: 0, width: 80, height: 80)
+      let bitmap = UIGraphicsImageRenderer(bounds: place).image { _ in }
+      func draw(imageID: Int) -> NativeImageDraw {
+        NativeImageDraw(
+          imageID: imageID, source: place, destination: place,
+          scaleType: ImageScale.fit.rawValue, scaleFactor: 1, contentDescription: "\(imageID)")
+      }
+      let picture = NativeImageView(image: bitmap, draw: draw(imageID: 1), alpha: 1)
+
+      picture.update(image: bitmap, draw: draw(imageID: 2), alpha: 1)
+
+      #expect(picture.accessibilityIdentifier == "rc-native-image-2")
+      #expect(picture.accessibilityLabel == "2")
     }
 
     private func openedPlayer(_ document: Data) async throws -> RemoteComposeNativePlayerView {
