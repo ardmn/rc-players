@@ -42,11 +42,16 @@ if (!player.status.connected) Text("Offline")
 A write in the document is shown at once by itself. An action is only a name to the player: either
 the document says what it should look like meanwhile (below), or the app does, with `expect`.
 
-A mutation returns once the rows it changed have been shown. A query that returns a `Flow` doesn't say
-which of its results is the first to have a write, so `RoomSessions` takes only the news that the
-table changed from Room, and reads it in one place, after each vote too. A database that isn't in the
-same process can go away: `live` is how players hear of it, which `ReactiveTest` tries with a
-simulated one.
+A mutation returns once the rows it changed have been shown. A query's rows alone don't say which
+writes they have, and results can be skipped. So `RoomSessions` numbers each vote, in a table of votes
+it writes in the vote's own transaction, and its `Flow` query reads the last number together with the
+rows. A vote is answered once a result with its number, or a later one, has been shown.
+
+The table also has each vote's `client` and `number`, so one that is sent again to a server that has
+started again since is answered and not counted twice.
+
+A database that isn't in the same process can go away: `live` is how players hear of it, which
+`ReactiveTest` tries with a simulated one.
 
 ## Optimistic updates
 
@@ -192,7 +197,7 @@ So a connection wants compression: without it an update is mostly the names of i
 | --- | --- |
 | Find what changed in 1,000 rows | 0.2 ms, once for all players |
 | Send it to 1,000 players | 6 to 8 ms, 0.02 to 0.03 ms of processor time each |
-| Tap to outcome, on a Room database in memory of 100 rows | 1.7 ms, of which the database and `RoomSessions` are 1.6 |
+| Tap to outcome, on a Room database in memory of 100 rows | 2.4 ms, of which the database and `RoomSessions` are 1.7 |
 | Player, from the change to its frame, at 20, 100 and 1,000 rows | 6, 10 and 28 to 33 ms |
 
 The last is the one far from the least. At 1,000 rows about 60% of it is the player drawing every row,
@@ -206,7 +211,7 @@ data is about 12%. A long list wants a query with a limit until the player skips
   count until the answer, then the right one.
 - A mutation is made once, unless the server starts again, or forgets the player after more than
   1,024 others, between making it and answering. `RcMutation.client` and `number` are then the same,
-  for a database that keeps them.
+  for a database that keeps them, as the sample's does.
 - A player without the extensions that changes size gets a document made for that size. When rows
   also move in that same version, what a row held for itself, such as being selected, stays at its
   place. With the extensions it always goes with the row.
