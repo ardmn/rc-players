@@ -130,7 +130,7 @@
         u8(Op.layoutCustom).int(componentID).int(Self.noAnimationID).int(WrapperTexts.configID)
           .int(properties.count)
         for (property, type, textID) in properties {
-          u16(Int(property)).u16(Int(type)).int(textID)
+          u16(property).u16(type).int(textID)
         }
       }
     }
