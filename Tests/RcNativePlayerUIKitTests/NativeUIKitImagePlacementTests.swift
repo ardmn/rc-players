@@ -32,8 +32,10 @@
     /// AndroidX adds paddings as `float`s: 0.2 and 0.8 are 1, so a size of 3 leaves one point.
     @Test func fractionalPaddingsLeaveTheWholePointAndroidXDraws() {
       let side: CGFloat = 3
+      /// In `CGFloat` these two come out slightly above 1.
+      let paddingsOfOnePoint: [Float] = [0.2, 0.8]
       var node = NativeLayoutNode(kind: .image)
-      node.layoutModifiers = [Float(0.2), 0.8].map { edge in
+      node.layoutModifiers = paddingsOfOnePoint.map { edge in
         .padding(left: edge, top: edge, right: edge, bottom: edge)
       }
 
