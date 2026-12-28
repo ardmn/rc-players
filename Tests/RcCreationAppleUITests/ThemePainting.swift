@@ -11,7 +11,7 @@ struct ThemePainting: Equatable, CustomStringConvertible {
   }
 
   var colors: Set<UInt32>
-  var lines: Set<Line>
+  let lines: Set<Line>
 
   var description: String {
     let colorWords = colors.map(Self.word).sorted()
