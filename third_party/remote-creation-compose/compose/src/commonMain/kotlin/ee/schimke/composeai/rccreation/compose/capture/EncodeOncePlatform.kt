@@ -30,11 +30,15 @@ internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
 
     private fun entriesFor(image: Any): MutableMap<Any, RemotePngImage> =
         if (isComparedByReference(image)) {
-            byReference ?: imagesHeldWeakly<RemotePngImage>().also { byReference = it }
+            byReference
+                ?: imagesHeldWeakly<RemotePngImage>(FIRST_CAPACITY).also { byReference = it }
         } else {
-            byValue ?: HashMap<Any, RemotePngImage>().also { byValue = it }
+            byValue ?: HashMap<Any, RemotePngImage>(FIRST_CAPACITY).also { byValue = it }
         }
 }
+
+/** Most sessions show a few pictures; the default table has places for 16. */
+private const val FIRST_CAPACITY = 4
 
 /** Kept for an image without a PNG, so that the encoder is not asked for it again. */
 private val NOT_ENCODED = RemotePngImage(bytes = ByteArray(0), width = 0, height = 0)

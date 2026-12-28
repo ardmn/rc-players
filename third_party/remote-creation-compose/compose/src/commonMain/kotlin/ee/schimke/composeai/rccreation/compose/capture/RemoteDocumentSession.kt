@@ -47,7 +47,7 @@ public class RemoteDocumentSession(
      */
     public val profile: Profile = RcPlatformProfiles.ANDROIDX,
     /** What a UI toolkit adds, as for [captureCommonRemoteDocument]. */
-    private val platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
+    platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
 ) {
     /** The session of rc-creation-compose 3.0.0: [supportedOperations] stood in for a profile. */
     @Deprecated("Pass a Profile.")
@@ -223,7 +223,7 @@ public class RemoteDocumentSession(
                 LocalIs24HourFormat provides RemoteBoolean(platformUses24HourTime()),
                 LocalRemoteLayoutDirection provides layoutDirection,
                 // Last, so a toolkit's own layout direction is the one that counts.
-                *platform.locals(creationDisplayInfo, layoutDirection).toTypedArray(),
+                *encodeOnce.locals(creationDisplayInfo, layoutDirection).toTypedArray(),
                 content = content,
             )
         }

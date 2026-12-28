@@ -11,7 +11,5 @@ internal actual fun isComparedByReference(image: Any): Boolean =
         false
     }
 
-/** Most sessions show a few pictures, and a `WeakHashMap` makes its whole table at once. */
-private const val FIRST_CAPACITY = 4
-
-internal actual fun <V> imagesHeldWeakly(): MutableMap<Any, V> = WeakHashMap(FIRST_CAPACITY)
+internal actual fun <V> imagesHeldWeakly(firstCapacity: Int): MutableMap<Any, V> =
+    WeakHashMap(firstCapacity)

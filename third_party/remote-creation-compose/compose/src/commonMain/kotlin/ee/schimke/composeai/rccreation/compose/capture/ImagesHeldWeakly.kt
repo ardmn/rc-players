@@ -4,4 +4,4 @@ package ee.schimke.composeai.rccreation.compose.capture
 internal expect fun isComparedByReference(image: Any): Boolean
 
 /** A map for such images, which drops the entry of a collected one. */
-internal expect fun <V> imagesHeldWeakly(): MutableMap<Any, V>
+internal expect fun <V> imagesHeldWeakly(firstCapacity: Int): MutableMap<Any, V>
