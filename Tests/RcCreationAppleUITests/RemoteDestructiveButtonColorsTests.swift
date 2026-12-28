@@ -1,44 +1,76 @@
 import RcCreationAppleUI
+import RcCreationFoundation
 import Testing
 
 @testable import RcCreation
 
-/// Where a `.bordered` button keeps the colours it had, and what a widget's own white is to it.
+private let fixedTintRGB: UInt32 = 0x123456
+/// 18 % and 25 % of 255.
+private let tintedFill: ColorByAppearance = (light: 0x2E12_3456, dark: 0x4012_3456)
+
+/// A `.destructive` button in `.bordered` with a tint, as an iPhone draws it: the tint wins.
 @Suite struct RemoteDestructiveButtonColorsTests {
   private let deleteButton = RemoteButton("Delete", role: .destructive, action: .host("delete"))
-  /// 15 % of 255 is 38.25.
-  private static let shareOfRed: UInt32 = 0x26
+  private static let levels = [
+    RemoteColor.primary, .secondary, .tertiary, .quaternary, .primary.opacity(0.5),
+    .secondary.opacity(2),
+  ]
 
-  private func expectRed(_ drawn: DrawnButtonColors, in appearance: DocumentAppearance) {
-    let red = appearance.pick(ButtonPalette.red)
-    #expect(drawn.fills == [Self.shareOfRed << alphaShift | red])
-    #expect(drawn.labels == [ButtonPalette.opaque(red)])
-  }
+  @Test(arguments: levels, DocumentAppearance.allCases)
+  private func aLevelTintWinsOverTheRole(level: RemoteColor, appearance: DocumentAppearance) throws
+  {
+    let button = RemoteButton("Delete", action: .host("delete"))
 
-  /// SwiftUI takes the level, which is another strength there: red is nearer to it.
-  @Test(
-    arguments: [RemoteColor.primary, .secondary, .tertiary, .quaternary, .secondary.opacity(2)],
-    DocumentAppearance.allCases)
-  private func aDestructiveButtonTintedWithALevelStaysRed(
-    level: RemoteColor, appearance: DocumentAppearance
-  ) throws {
-    let drawn = try DrawnButtonColors(in: appearance) {
+    let destructive = try DrawnButtonColors(in: appearance) {
       deleteButton.buttonStyle(.bordered).tint(level)
     }
-
-    expectRed(drawn, in: appearance)
-  }
-
-  /// SwiftUI draws the label in the style around the button, which a label here ignores.
-  @Test(arguments: [RemoteColor.green, .clear, .secondary], DocumentAppearance.allCases)
-  private func aDestructiveButtonInAForegroundStyleStaysRed(
-    tint: RemoteColor, appearance: DocumentAppearance
-  ) throws {
-    let drawn = try DrawnButtonColors(in: appearance) {
-      deleteButton.buttonStyle(.bordered).tint(tint).foregroundStyle(.red)
+    let withoutARole = try DrawnButtonColors(in: appearance) {
+      button.buttonStyle(.bordered).tint(level)
     }
 
-    expectRed(drawn, in: appearance)
+    #expect(destructive.fills == withoutARole.fills)
+    #expect(destructive.labels == withoutARole.labels)
+  }
+
+  /// SwiftUI draws the label in green too, which a button's label here does not take yet.
+  @Test(arguments: DocumentAppearance.allCases)
+  private func inAForegroundStyleTheFillIsTheTintsAndTheLabelStaysRed(
+    appearance: DocumentAppearance
+  ) throws {
+    let accent = RemoteVariable("accent", default: RemoteColorValue.hex(fixedTintRGB))
+    let red = ButtonPalette.opaque(appearance.pick(ButtonPalette.red))
+
+    let fixed = try DrawnButtonColors(in: appearance) {
+      deleteButton.buttonStyle(.bordered).tint(.hex(fixedTintRGB)).foregroundStyle(.green)
+    }
+    let ofTheHost = try DrawnButtonColors(in: appearance) {
+      deleteButton.buttonStyle(.bordered).tint(RemoteColor(accent)).foregroundStyle(.green)
+    }
+    let invisible = try DrawnButtonColors(in: appearance) {
+      deleteButton.buttonStyle(.bordered).tint(.clear).foregroundStyle(.green)
+    }
+
+    #expect(fixed.fills == [appearance.pick(tintedFill)])
+    #expect(ofTheHost.fills == [tintedFill.light])
+    #expect(invisible.fills.isEmpty)
+    #expect([fixed, ofTheHost, invisible].map(\.labels) == [[red], [red], [red]])
+  }
+
+  /// A level of a colour is 60 % of it here and 50 % in SwiftUI: the button keeps its red.
+  @Test(arguments: levels, DocumentAppearance.allCases)
+  private func aLevelTintInAForegroundStyleLeavesTheButtonRed(
+    level: RemoteColor, appearance: DocumentAppearance
+  ) throws {
+    /// 15 % of 255 is 38.25.
+    let shareOfRed: UInt32 = 0x26
+    let red = appearance.pick(ButtonPalette.red)
+
+    let drawn = try DrawnButtonColors(in: appearance) {
+      deleteButton.buttonStyle(.bordered).tint(level).foregroundStyle(.green)
+    }
+
+    #expect(drawn.fills == [shareOfRed << alphaShift | red])
+    #expect(drawn.labels == [ButtonPalette.opaque(red)])
   }
 }
 
@@ -47,11 +79,12 @@ import Testing
   private static let whiteRGB: UInt32 = 0xFFFFFF
 
   private func buttonInTheSystemTheme(
-    role: RemoteButtonRole? = nil, in appearance: DocumentAppearance
+    role: RemoteButtonRole? = nil, tint: RemoteColor? = nil, in appearance: DocumentAppearance
   ) throws -> DrawnButtonColors {
     let widget = RemoteWidget(family: .accessoryRectangular) {
-      RemoteButton("Go", role: role, action: .host("go")).buttonStyle(.bordered)
+      let button = RemoteButton("Go", role: role, action: .host("go")).buttonStyle(.bordered)
         .appleTheme(.system)
+      if let tint { button.tint(tint) } else { button }
     }
     return try DrawnButtonColors(of: widget.document, in: appearance)
   }
@@ -74,5 +107,14 @@ import Testing
 
     #expect(drawn.fills == [appearance.pick(ButtonPalette.greyFill)])
     #expect(drawn.labels == [ButtonPalette.opaque(appearance.pick(ButtonPalette.red))])
+  }
+
+  @Test(arguments: [nil, RemoteButtonRole.destructive], DocumentAppearance.allCases)
+  private func theAuthorsTintFillsAButtonInAWidget(
+    role: RemoteButtonRole?, appearance: DocumentAppearance
+  ) throws {
+    let drawn = try buttonInTheSystemTheme(role: role, tint: .hex(fixedTintRGB), in: appearance)
+
+    #expect(drawn.fills == [appearance.pick(tintedFill)])
   }
 }
