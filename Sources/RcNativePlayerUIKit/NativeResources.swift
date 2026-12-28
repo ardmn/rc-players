@@ -218,32 +218,40 @@ private enum NativeUIKitImageScaleType {
 }
 
 extension NativeLayoutNode {
-  /// Reads `padding` and `paddingBeforeSize` from the whole modifier chain, as AndroidX does
-  /// (LayoutComponent.java:920-983 @81a15b38f0c7); a component keeps only its last padding.
-  mutating func takePaddingOfChain() {
-    var total = NativeLayoutInsets.zero
-    var beforeSize = CGSize.zero
-    var widthIsSet = false
-    var heightIsSet = false
+  /// Reads the whole chain as AndroidX does for measure version 4: the first size of an axis
+  /// decides, a wrap too, and every padding counts, summed as its `float`s
+  /// (LayoutComponent.java:546-560, 920-983 @81a15b38f0c7).
+  mutating func takeSizeAndPaddingOfChain() {
+    var left: Float = 0
+    var top: Float = 0
+    var right: Float = 0
+    var bottom: Float = 0
+    var hasWidth = false
+    var hasHeight = false
     for modifier in layoutModifiers {
       switch modifier {
-      case .padding(let left, let top, let right, let bottom):
-        total.left += CGFloat(left)
-        total.top += CGFloat(top)
-        total.right += CGFloat(right)
-        total.bottom += CGFloat(bottom)
-      case .dimension(true, let type, _) where !widthIsSet && type != NativeSwiftDimensionType.wrap:
-        widthIsSet = true
-        if NativeSwiftDimensionType.isExact(type) { beforeSize.width = total.left + total.right }
-      case .dimension(false, let type, _)
-      where !heightIsSet && type != NativeSwiftDimensionType.wrap:
-        heightIsSet = true
-        if NativeSwiftDimensionType.isExact(type) { beforeSize.height = total.top + total.bottom }
+      case .padding(let nextLeft, let nextTop, let nextRight, let nextBottom):
+        left += nextLeft
+        top += nextTop
+        right += nextRight
+        bottom += nextBottom
+      case .dimension(true, let type, _) where !hasWidth:
+        hasWidth = true
+        if type == NativeSwiftDimensionType.wrap { widthType = type }
+        if NativeSwiftDimensionType.isExact(type) {
+          paddingBeforeSize.width = CGFloat(left + right)
+        }
+      case .dimension(false, let type, _) where !hasHeight:
+        hasHeight = true
+        if type == NativeSwiftDimensionType.wrap { heightType = type }
+        if NativeSwiftDimensionType.isExact(type) {
+          paddingBeforeSize.height = CGFloat(top + bottom)
+        }
       case .dimension, .constraint, .scroll: break
       }
     }
-    padding = total
-    paddingBeforeSize = beforeSize
+    padding = NativeLayoutInsets(
+      top: CGFloat(top), left: CGFloat(left), bottom: CGFloat(bottom), right: CGFloat(right))
   }
 }
 

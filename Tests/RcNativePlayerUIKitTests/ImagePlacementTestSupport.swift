@@ -74,12 +74,17 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
   case tooLarge
   /// Padding 10 before the size 120×120, all there is.
   case asLargeAsRoom
+  /// Padding 10 before `width(50).widthIn(60, 100)`, 60 wide in version 4 and 50 in version 5.
+  case boundedOutside
+  /// A size that wraps, then padding 10 and the size 80×80: version 4 keeps the first size.
+  case wrapFirst
   /// Two images of 40×40 in a row with a gap of 12.
   case row
 
   static let padded: [ImageSurroundings] = [
     .inside, .outside, .both, .uneven, .swallowing, .bounded, .smallOutside, .between,
     .overflowing, .twice, .wrapped, .filling, .tooLarge, .asLargeAsRoom,
+    .boundedOutside, .wrapFirst,
   ]
 
   var description: String {
@@ -99,6 +104,8 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
     case .filling: "filling"
     case .tooLarge: "tooLarge"
     case .asLargeAsRoom: "asLargeAsRoom"
+    case .boundedOutside: "boundedOutside"
+    case .wrapFirst: "wrapFirst"
     case .row: "row"
     }
   }
@@ -375,10 +382,16 @@ enum ImagePlacementDocument {
       size(smallFrameSide, smallFrameSide, in: wire)
       padding(smallFrameSide / 2, in: wire)
     case .bounded:
-      wire.u8(Op.modifierWidth).int(Dimension.exact).float(boundedWidth)
-      wire.u8(Op.modifierWidthIn).float(minimumWidth).float(maximumWidth)
-      wire.u8(Op.modifierHeight).int(Dimension.exact).float(frameSide)
+      boundedSize(in: wire)
       padding(boundedPadding, in: wire)
+    case .boundedOutside:
+      padding(framePadding, in: wire)
+      boundedSize(in: wire)
+    case .wrapFirst:
+      wire.u8(Op.modifierWidth).int(Dimension.wrap).float(0)
+      wire.u8(Op.modifierHeight).int(Dimension.wrap).float(0)
+      padding(framePadding, in: wire)
+      size(frameSide, frameSide, in: wire)
     case .smallOutside:
       padding(framePadding, in: wire)
       size(sideWithinPadding, sideWithinPadding, in: wire)
@@ -412,6 +425,12 @@ enum ImagePlacementDocument {
   private static func size(_ width: Float, _ height: Float, in wire: NativeTestWire) {
     wire.u8(Op.modifierWidth).int(Dimension.exact).float(width)
     wire.u8(Op.modifierHeight).int(Dimension.exact).float(height)
+  }
+
+  private static func boundedSize(in wire: NativeTestWire) {
+    wire.u8(Op.modifierWidth).int(Dimension.exact).float(boundedWidth)
+    wire.u8(Op.modifierWidthIn).float(minimumWidth).float(maximumWidth)
+    wire.u8(Op.modifierHeight).int(Dimension.exact).float(frameSide)
   }
 
   private static func padding(_ edge: Float, in wire: NativeTestWire) {

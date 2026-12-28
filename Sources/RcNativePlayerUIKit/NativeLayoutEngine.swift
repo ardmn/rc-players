@@ -140,7 +140,6 @@ extension NativeLayoutNode {
     layoutComputes = snapshot.layoutComputes
     measureVersion = snapshot.measureVersion
     layoutModifiers = snapshot.layoutModifiers
-    if kind == .image { takePaddingOfChain() }
     hasPressRegions = !snapshot.pressRegions.isEmpty
     alignBy = snapshot.alignBy.map { CGFloat($0) }
     hasCanvasContent =
@@ -366,10 +365,10 @@ struct NativeLayoutEngine {
       type: node.widthType,
       value: node.widthValue
         * (node.widthType == NativeSwiftDimensionType.exactDp
-          ? context.layoutDensityScale : context.documentScale)
-        + node.paddingBeforeSize.width * context.layoutUnitScale,
+          ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumWidth * context.dimensionConstraintScale,
-      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale })
+      maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale },
+      paddingBefore: node.paddingBeforeSize.width * context.layoutUnitScale)
   }
 
   private func heightDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
@@ -377,10 +376,10 @@ struct NativeLayoutEngine {
       type: node.heightType,
       value: node.heightValue
         * (node.heightType == NativeSwiftDimensionType.exactDp
-          ? context.layoutDensityScale : context.documentScale)
-        + node.paddingBeforeSize.height * context.layoutUnitScale,
+          ? context.layoutDensityScale : context.documentScale),
       minimum: node.minimumHeight * context.dimensionConstraintScale,
-      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale })
+      maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale },
+      paddingBefore: node.paddingBeforeSize.height * context.layoutUnitScale)
   }
 
   func applyDimensions(_ node: NativeLayoutNode, to intrinsic: CGSize, available: CGSize) -> CGSize
@@ -752,6 +751,14 @@ struct NativeLayoutEngine {
         lastChildIsGone: lastChildVisibility == NativeSwiftVisibility.gone)
     }
     return result
+  }
+
+  /// The box of `item` inside its padding, in the measure version of its document.
+  func contentFrame<Item: NativeLayoutItem>(of item: Item, in bounds: CGRect) -> CGRect {
+    usesCompositionalMeasure(item.layoutNode)
+      ? committedMeasurement(of: item, in: bounds).contentFrame
+        .offsetBy(dx: bounds.minX, dy: bounds.minY)
+      : contentRect(of: item.layoutNode, in: bounds)
   }
 
   private func arrangeChildren<Item: NativeLayoutItem>(_ item: Item, in bounds: CGRect)

@@ -29,6 +29,21 @@
       #expect(painted.difference(from: places) == nil)
     }
 
+    /// AndroidX adds paddings as `float`s: 0.2 and 0.8 are 1, so a size of 3 leaves one point.
+    @Test func fractionalPaddingsLeaveTheWholePointAndroidXDraws() {
+      let side: CGFloat = 3
+      var node = NativeLayoutNode(kind: .image)
+      node.layoutModifiers = [Float(0.2), 0.8].map { edge in
+        .padding(left: edge, top: edge, right: edge, bottom: edge)
+      }
+
+      node.takeSizeAndPaddingOfChain()
+      let content = NativeLayoutEngine(context: NativeLayoutContext()).contentRect(
+        of: node, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+      #expect(content == CGRect(x: 1, y: 1, width: 1, height: 1))
+    }
+
     @Test(arguments: ImageScale.allCases)
     func aDocumentOnALargerScreenEnlargesItsPictureWithIt(scale: ImageScale) async throws {
       let scene = ImagePlacementScene(
