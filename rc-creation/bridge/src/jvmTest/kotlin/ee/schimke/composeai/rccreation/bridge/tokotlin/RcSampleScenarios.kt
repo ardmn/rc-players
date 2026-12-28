@@ -16,7 +16,15 @@ import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.VariableLengths
 import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
+import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
+import ee.schimke.composeai.rccreation.compose.modifier.drawWithContent
+import ee.schimke.composeai.rccreation.compose.modifier.padding
+import ee.schimke.composeai.rccreation.compose.modifier.size
+import ee.schimke.composeai.rccreation.compose.state.RemotePaint
+import ee.schimke.composeai.rccreation.compose.state.rdp
+import ee.schimke.composeai.rccreation.compose.state.rsp
 
 internal const val SAMPLE_WIDTH = 360
 internal const val SAMPLE_HEIGHT = 480
@@ -110,9 +118,23 @@ internal val handWrittenScenarios = roundTripCases.map {
   SampleScenario("${it.name} source", it.behavior, it.source)
 }
 
-/** Every hand-written and generated sample. */
+/** A drawing reads the direction and the font scale when it is written, not when it is composed. */
+@Composable
+@RemoteComposable
+private fun DrawingInsidePadding() {
+  RemoteBox(
+    modifier =
+      RemoteModifier.size(100.rdp).padding(start = 6.rdp, end = 20.rdp).drawWithContent {
+        drawCircle(paint = RemotePaint(), radius = 20.rsp.toPx())
+        drawContent()
+      },
+  ) {}
+}
+
+/** Every hand-written and generated sample, and a drawing that depends on the display. */
 internal val sampleScenarios =
   handWrittenScenarios +
+    SampleScenario("DrawingInsidePadding", Dp) { DrawingInsidePadding() } +
     roundTripCases.map { SampleScenario(it.name, it.behavior, it.generated) } +
     corpusCases.map { SampleScenario(it.name, Legacy, it.generated) }
 

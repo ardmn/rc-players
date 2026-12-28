@@ -2,8 +2,12 @@ package ee.schimke.composeai.rccreation.bridge
 
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
+import ee.schimke.composeai.rcplayer.editstream.RcIdRemap
+import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcHostAction
 import ee.schimke.composeai.rcplayer.protocol.RcHostMetadataAction
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
@@ -16,7 +20,12 @@ import kotlin.test.assertFalse
 
 private const val ONE_ID = 100
 private const val OTHER_ID = 200
-private const val HOST_ID = 7
+
+/** Two of the player's own variables, and two operators of an expression. */
+private const val SECONDS_VARIABLE = 2
+private const val MINUTES_VARIABLE = 3
+private const val ADD = RcIdRemap.FIRST_OPERATOR + 1
+private const val SUBTRACT = RcIdRemap.FIRST_OPERATOR + 2
 
 /** The highest level the wire scan reads, so it skips nothing. */
 private const val API_LEVEL = 8
@@ -33,13 +42,26 @@ val DocumentIdsTest by testSuite {
 
   test("a reference to another id makes another document") {
     val namesFirst = namesFirstText(firstId = ONE_ID, secondId = OTHER_ID)
-    val namesSecond = namesFirst.dropLast(1) + RcHostMetadataAction(HOST_ID, OTHER_ID)
+    val namesSecond = namesFirst.dropLast(1) + RcHostMetadataAction(ONE_ID, OTHER_ID)
 
     assertDiffer(namesFirst, namesSecond)
   }
 
   test("an action id is the host's, so another one makes another document") {
     assertDiffer(listOf(RcHostAction(ONE_ID)), listOf(RcHostAction(OTHER_ID)))
+    assertDiffer(
+      listOf(RcHostMetadataAction(actionId = ONE_ID, metadataTextId = ONE_ID)),
+      listOf(RcHostMetadataAction(actionId = OTHER_ID, metadataTextId = ONE_ID)),
+    )
+    assertDiffer(listOf(clickArea(areaId = ONE_ID)), listOf(clickArea(areaId = OTHER_ID)))
+  }
+
+  test("another variable of the player makes another document") {
+    assertDiffer(listOf(valueOf(SECONDS_VARIABLE)), listOf(valueOf(MINUTES_VARIABLE)))
+  }
+
+  test("another operator makes another document") {
+    assertDiffer(listOf(valueOf(ADD)), listOf(valueOf(SUBTRACT)))
   }
 
   test("another number in a text makes another document") {
@@ -83,8 +105,25 @@ private fun namesFirstText(firstId: Int, secondId: Int) =
   listOf(
     RcTextData(firstId, "first"),
     RcTextData(secondId, "second"),
-    RcHostMetadataAction(HOST_ID, firstId),
+    RcHostMetadataAction(actionId = ONE_ID, metadataTextId = firstId),
   )
+
+private fun clickArea(areaId: Int): RcClickArea {
+  val edge = RcFloatWord.literal(0f)
+  return RcClickArea(
+    id = areaId,
+    contentDescriptionId = ONE_ID,
+    left = edge,
+    top = edge,
+    right = edge,
+    bottom = edge,
+    metadataId = ONE_ID,
+  )
+}
+
+/** A float whose expression is the one word that names [wordId]. */
+private fun valueOf(wordId: Int) =
+  RcFloatExpression(ONE_ID, listOf(RcFloatWord(Float.NaN.toRawBits() or wordId)), animation = null)
 
 private fun textWithFontAxis(axisNameId: Int, textId: Int) =
   listOf(
