@@ -16,7 +16,12 @@ else
   root=$(cd "$(dirname "$0")/.." && pwd)
   case "$(uname -s)-$(uname -m)" in
     Linux-x86_64) target=LinuxX64 dir=linuxX64 ;;
-    Linux-aarch64) target=LinuxArm64 dir=linuxArm64 ;;
+    Linux-aarch64)
+      # Kotlin/Native has no compiler that runs here, only one that builds for here.
+      echo "the tools can't be built on this machine: take rc-tools-linux-arm64.zip from" >&2
+      echo "https://github.com/yschimke/rc-players/releases" >&2
+      exit 1
+      ;;
     Darwin-arm64) target=MacosArm64 dir=macosArm64 ;;
     *) echo "no build of the tools for this machine" >&2; exit 1 ;;
   esac
