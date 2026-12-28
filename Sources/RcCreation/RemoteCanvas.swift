@@ -207,6 +207,15 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
     /// A gauge: a share of black or white, because its rings and tracks are not SwiftUI's yet, and
     /// the label colour would take the whole farther from it.
     case gauge
+
+    /// What `level` is painted in under `foreground`.
+    func paint(_ level: RemoteColor, under foreground: RemoteColor) -> RemoteColor {
+      switch self {
+      case .canvas: level.canvasPaint(under: foreground)
+      case .component: level.resolved(against: foreground)
+      case .gauge: level.gaugePaint(under: foreground)
+      }
+    }
   }
 
   public init(_ draw: (inout RemoteGraphicsContext, RemoteCanvasSize) -> Void) {

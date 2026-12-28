@@ -441,17 +441,17 @@ package final class RemoteWriter {
 
   private func adaptiveColorID(light: RemoteColorValue, dark: RemoteColorValue) -> Int32 {
     let storage = RemoteColor.Storage.adaptive(light: light, dark: dark)
-    if let id = colorIDs[storage] { return id }
-    let id = newDataID()
+    if let writtenID = colorIDs[storage] { return writtenID }
+    let colorID = newDataID()
     // No colour group and no index into one: the player takes the fallback for its
     // appearance, as `GenerateBaselineFixture` writes a themed colour.
     declare(
       .colorTheme(
         ColorTheme(
-          id: id, groupId: 0, lightModeIndex: 0, darkModeIndex: 0,
+          id: colorID, groupId: 0, lightModeIndex: 0, darkModeIndex: 0,
           lightModeFallback: light.argb, darkModeFallback: dark.argb)))
-    colorIDs[storage] = id
-    return id
+    colorIDs[storage] = colorID
+    return colorID
   }
 
   /// `value` as a literal ARGB word, or the id of the colour the player resolves.
@@ -1049,7 +1049,7 @@ package final class RemoteWriter {
       for command in commands {
         let color =
           command.color.isLevel
-          ? try color(levelPaint(command.color, in: drawing))
+          ? try color(drawing.paint(command.color, under: environment.foregroundStyle))
           : try color(command.color)
         let words = try paintWords(command.style, color: color)
         if words != paint {
@@ -1163,16 +1163,6 @@ package final class RemoteWriter {
           left: try pixelWord(center.x - radius), top: try pixelWord(center.y - radius),
           right: try pixelWord(center.x + radius), bottom: try pixelWord(center.y + radius),
           startAngle: try floatWord(startAngle), sweepAngle: try floatWord(sweep)))
-    }
-  }
-
-  /// What a level on a canvas is painted in.
-  private func levelPaint(_ level: RemoteColor, in drawing: RemoteCanvas.Drawing) -> RemoteColor {
-    let foreground = environment.foregroundStyle
-    return switch drawing {
-    case .canvas: level.canvasPaint(under: foreground)
-    case .component: level.resolved(against: foreground)
-    case .gauge: level.gaugePaint(under: foreground)
     }
   }
 
