@@ -251,6 +251,20 @@ include(":rc-extension-expansion")
 
 project(":rc-extension-expansion").projectDir = file("rc-extensions/expansion")
 
+// Cameras and videos in a document, as an AndroidX OEM extension: the operations, creation and the
+// player's half. An experiment: none of it is published. See docs/design/RC_LIVE_MEDIA.md.
+include(":rc-live-media")
+
+project(":rc-live-media").projectDir = file("rc-extensions/live-media/core")
+
+include(":rc-live-media-creation")
+
+project(":rc-live-media-creation").projectDir = file("rc-extensions/live-media/creation")
+
+include(":rc-live-media-compose")
+
+project(":rc-live-media-compose").projectDir = file("rc-extensions/live-media/compose")
+
 // Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
 // extension: the operations and the binder, a recorder over the creation library, a player, and a
 // sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.

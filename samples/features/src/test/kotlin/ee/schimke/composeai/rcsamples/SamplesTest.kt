@@ -85,6 +85,20 @@ val SamplesTest by testSuite {
       shows("Tiny documents: 3", "Compose everywhere: 2", "Keynote: 0", "Up to date")
     }
   }
+
+  test("LiveMedia plays the camera under the card's text, and stops at a tap") {
+    sample("LiveMedia", { LiveMedia() }) {
+      shows("Front door", "Connecting", "Pause")
+      shows("Front door", "Live", "Pause")
+      val sky = Color(0xFF90CAF9)
+      assertEquals(sky, captureToImage().toPixelMap()[700, 20])
+      tap("Pause")
+      shows("Front door", "Paused", "Play")
+      assertEquals(sky, captureToImage().toPixelMap()[700, 20])
+      tap("Play")
+      shows("Front door", "Live", "Pause")
+    }
+  }
 }
 
 private fun sample(

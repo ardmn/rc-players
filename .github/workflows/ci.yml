@@ -587,6 +587,8 @@ jobs:
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
             :rc-extension-expansion:jvmTest \
+            :rc-live-media:jvmTest \
+            :rc-live-media-compose:jvmTest \
             :rc-structured-data:jvmTest \
             :rc-structured-data-compose:jvmTest \
             :rc-structured-data-sample:test \
@@ -710,6 +712,8 @@ jobs:
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
             rc-extensions/expansion:jvmTest \
+            rc-extensions/live-media/core:jvmTest \
+            rc-extensions/live-media/compose:jvmTest \
             rc-structured-data/core:jvmTest \
             rc-structured-data/compose:jvmTest \
             rc-structured-data/sample:test \
@@ -842,6 +846,8 @@ jobs:
             :rc-creation-bridge:checkKotlinAbi \
             :rc-player-embedded:checkKotlinAbi \
             :rc-player-embedded:compileKotlinWasmJs \
+            :rc-live-media-creation:compileKotlinWasmJs \
+            :rc-live-media-compose:compileKotlinWasmJs \
             :rc-structured-data-creation:compileKotlinWasmJs \
             :rc-structured-data-compose:compileKotlinWasmJs \
             :rc-reactive-data-creation:compileKotlinWasmJs \

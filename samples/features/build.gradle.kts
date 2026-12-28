@@ -14,6 +14,7 @@ kotlin {
     optIn.addAll(
       "ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi",
       "ee.schimke.composeai.rcdata.ExperimentalRcStructuredData",
+      "ee.schimke.composeai.rcmedia.ExperimentalRcLiveMedia",
       "ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi",
       "ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension",
     )
@@ -24,6 +25,8 @@ dependencies {
   implementation(project(":rc-creation-bridge"))
   implementation(project(":rc-creation-compose-ui"))
   implementation(project(":rc-extension-expansion"))
+  implementation(project(":rc-live-media-creation"))
+  implementation(project(":rc-live-media-compose"))
   implementation(project(":rc-reactive-data-creation"))
   implementation(project(":rc-reactive-data-compose"))
   @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)

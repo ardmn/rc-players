@@ -10,8 +10,9 @@ and the player that shows it. Nothing is shared between them, so any one can be 
 | [`StructuredData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt) | A document that reads the app's JSON and writes back into it |
 | [`StreamedData`](src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt) | A server that sends its players each change of the data, and an ordinary document to a player that can't read it |
 | [`LiveQuery`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveQuery.kt) | A query's rows, kept up to date, and a tap that shows at once and is then taken or refused |
+| [`LiveMedia`](src/main/kotlin/ee/schimke/composeai/rcsamples/LiveMedia.kt) | A camera that plays inside a card, under the card's own text and pause button |
 
-![The five samples, after some taps](../../renders/feature-samples/samples.png)
+![Five of the samples, after some taps](../../renders/feature-samples/samples.png)
 
 ```sh
 ./gradlew :rc-feature-samples:run -Psample=LiveQuery
