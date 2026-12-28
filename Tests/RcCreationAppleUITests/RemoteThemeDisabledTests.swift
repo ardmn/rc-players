@@ -11,7 +11,7 @@ import Testing
   private static let systemFill = ExpectedColor.pair(0x787880, 0.2, dark: 0x787880, 0.36)
   /// A stepper's in iOS 27.2, measured.
   private static let iOS27StepperFill = ExpectedColor.pair(0x3A3A46, 0.086, dark: 0xE5E5F2, 0.078)
-  private static let iOS27StepperLine = ExpectedColor.pair(0x3C3C43, 0.357, dark: 0xEBEBF5, 0.353)
+  private static let iOS27StepperLine = ExpectedColor.pair(0x3C3C43, 0.298, dark: 0xEBEBF5, 0.298)
   private static let knob = ExpectedColor.white()
 
   private func expectColors(

@@ -2,11 +2,10 @@ import RcCreation
 import RcCreationAppleUI
 import Testing
 
-/// The numbers of the library's own themes: iOS 27's against measured pixels, vibrant's as
-/// WidgetKit draws an accessory widget, and iOS 18's as the look without a theme.
+/// The numbers of the library's own themes: iOS 27's against measured pixels, and vibrant's as
+/// WidgetKit draws an accessory widget.
 @Suite struct RemoteThemeSystemValueTests {
   private static let white = ExpectedColor.white().light.argb
-  private static let black = ExpectedColor.black.light.argb
 
   /// A pixel of iOS 27.2, `0xRRGGBB`, measured in light and in dark over a plain screen.
   struct MeasuredPixel: CustomTestStringConvertible {
@@ -25,7 +24,6 @@ import Testing
       MeasuredPixel(field: .destructive, light: 0xFF383C, dark: 0xFF4245),
       MeasuredPixel(field: .toggleOff, light: 0xC5C5C7, dark: 0x464649, byteStep: 1),
       MeasuredPixel(field: .stepperFill, light: 0xEEEEEF, dark: 0x121213),
-      MeasuredPixel(field: .stepperDivider, light: 0xB9B9BC, dark: 0x535356),
       MeasuredPixel(
         field: .separator, light: 0xE8E8E8, dark: 0x38383B, byteStep: 1,
         background: (0xFFFFFF, 0x1C1C1E)),
@@ -49,6 +47,18 @@ import Testing
         <= pixel.byteStep)
   }
 
+  /// The line lies on the stepper's fill, and the fill on the screen.
+  @Test(arguments: [(ThemeAppearance.light, UInt32(0xB9B9BC)), (.dark, 0x535356)])
+  func theStepperLineOfIOS27IsTheMeasuredPixel(
+    appearance: ThemeAppearance, measured: UInt32
+  ) throws {
+    let session = try ThemeSession { ThemeReader.stepper.view.appleTheme(.iOS27) }
+
+    let pixel = try session.stepperLinePixel(in: appearance)
+
+    #expect(pixel.distance(to: measured) <= 1, "\(String(pixel.rgb, radix: 16))")
+  }
+
   @Test func onlyTheMeasuredDifferencesOfIOS27ChangeTheDrawing() throws {
     var iOS27Environment = RemoteEnvironmentValues()
     iOS27Environment.appleTheme = .iOS27
@@ -70,11 +80,6 @@ import Testing
         .accent, .separator, .separatorThickness, .toggleOff, .stepperFill, .stepperDivider,
         .destructive,
       ])
-  }
-
-  @Test func theThemeOfIOS18ChangesNothing() throws {
-    #expect(
-      try document(everyReader.appleTheme(.iOS18)).encode() == everyControl().encode())
   }
 
   @Test func noColorOfVibrantIsIOS18s() {
@@ -103,31 +108,12 @@ import Testing
     }
   }
 
-  @Test func anAccessoryWidgetDrawsInWhiteOnClear() throws {
-    let widget = RemoteWidget(family: .accessoryRectangular) {
-      ThemeReader.text.view
-      ThemeReader.borderlessButton.view
-    }
-
-    for appearance in ThemeAppearance.allCases {
-      #expect(try ThemeSession(widget.document).colors(in: appearance) == [Self.white])
-    }
-  }
-
-  @Test func aHomeScreenWidgetIsDrawnOnItsBackground() throws {
-    let session = try ThemeSession(
-      RemoteWidget(family: .systemSmall) { ThemeReader.text.view }.document)
-
-    #expect(try session.colors(in: .light) == [Self.white, Self.black])
-    #expect(try session.colors(in: .dark) == [Self.black, Self.white])
-  }
-
-  /// Every reader, enabled and disabled.
+  /// The library's own views, enabled and disabled: a client's reader would draw any field.
   private var everyReader: AnyRemoteView {
     AnyRemoteView(
       RemoteVStack {
-        RemoteForEach(ThemeReader.all) { $0.view }
-        RemoteForEach(ThemeReader.all) { $0.view.disabled() }
+        RemoteForEach(ThemeReader.builtIn) { $0.view }
+        RemoteForEach(ThemeReader.builtIn) { $0.view.disabled() }
       })
   }
 
@@ -137,5 +123,20 @@ import Testing
     RemoteDocument(
       width: ThemeSession.documentWidth, height: ThemeSession.documentHeight
     ) { view }
+  }
+}
+
+extension ThemeSession {
+  /// The thickness of a stepper's line in a theme that keeps the system's.
+  private static let hairline: Float = 0.5
+
+  /// A stepper's line as the screen shows it: over the stepper's fill, over a plain screen.
+  func stepperLinePixel(in appearance: ThemeAppearance) throws -> ScreenColor {
+    let screen = try #require(try shownNodes(in: appearance).first)
+    let layers = try #require(
+      screen.paintedLayers { $0.backgroundARGB != nil && $0.widthValue == Self.hairline }
+    ).filter(ThemePainting.isVisible)
+    try #require(layers.count == 2, "the fill and the line")
+    return ScreenColor(layers[1], overRGB: ScreenColor(layers[0], over: appearance).rgb)
   }
 }

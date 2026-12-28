@@ -107,7 +107,8 @@ struct ExpectedTheme: Sendable {
     theme.separatorThickness = 1
     theme.toggleOff = .pair(0x3C3C43, 0.3, dark: 0xEBEBF5, 0.3)
     theme.stepperFill = .pair(0x3A3A46, 0.086, dark: 0xE5E5F2, 0.078)
-    theme.stepperDivider = .pair(0x3C3C43, 0.357, dark: 0xEBEBF5, 0.353)
+    // What makes the measured B9B9BC and 535356 on the stepper's own fill.
+    theme.stepperDivider = .pair(0x3C3C43, 0.298, dark: 0xEBEBF5, 0.298)
     theme.destructive = .pair(0xFF383C, dark: 0xFF4245)
     return theme
   }()

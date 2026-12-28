@@ -10,7 +10,7 @@ struct ThemePainting: Equatable, CustomStringConvertible {
     let thickness: Float
   }
 
-  var colors: Set<UInt32>
+  let colors: Set<UInt32>
   let lines: Set<Line>
 
   var description: String {
@@ -66,7 +66,11 @@ struct ThemeSession {
   }
 
   func colors(in appearance: ThemeAppearance) throws -> Set<UInt32> {
-    Set(try shownNodes(in: appearance).flatMap(\.paintedColors).filter(ThemePainting.isVisible))
+    Self.colors(of: try shownNodes(in: appearance))
+  }
+
+  private static func colors(of nodes: [NativeSwiftNodeSnapshot]) -> Set<UInt32> {
+    Set(nodes.flatMap(\.paintedColors).filter(ThemePainting.isVisible))
   }
 
   func textColors(in appearance: ThemeAppearance) throws -> [UInt32] {
@@ -77,11 +81,12 @@ struct ThemeSession {
   func painting(
     of reader: ThemeReader, lineColors: Set<UInt32>, in appearance: ThemeAppearance
   ) throws -> ThemePainting {
-    let lines = try shownNodes(in: appearance).compactMap { node -> ThemePainting.Line? in
+    let nodes = try shownNodes(in: appearance)
+    let lines = nodes.compactMap { node -> ThemePainting.Line? in
       guard let argb = node.backgroundARGB, lineColors.contains(argb) else { return nil }
       return ThemePainting.Line(
         argb: argb, thickness: reader.hasVerticalLine ? node.widthValue : node.heightValue)
     }
-    return ThemePainting(colors: try colors(in: appearance), lines: Set(lines))
+    return ThemePainting(colors: Self.colors(of: nodes), lines: Set(lines))
   }
 }

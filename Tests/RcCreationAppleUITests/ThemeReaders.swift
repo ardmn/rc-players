@@ -17,15 +17,17 @@ enum ThemeReader: Hashable, Sendable {
   /// The side of a square of plain colour, in points.
   fileprivate static let markSide: RemoteFloat = 10
 
+  /// The library's own views.
+  static let builtIn: [ThemeReader] = [
+    .text, .secondaryText, .icon, .label, .primaryColor, .switchOn, .switchOff, .stepper,
+    .segments, .navigationRow, .borderlessButton, .borderedButton, .prominentButton,
+    .destructiveBorderlessButton, .destructiveBorderedButton, .destructiveProminentButton,
+    .badge, .linearProgress, .circularProgress, .spinner, .circularGauge, .capacityGauge,
+    .linearGauge, .horizontalDivider, .verticalDivider, .list,
+  ]
+
   static let all: [ThemeReader] =
-    [
-      .text, .secondaryText, .icon, .label, .primaryColor, .switchOn, .switchOff, .stepper,
-      .segments, .navigationRow, .borderlessButton, .borderedButton, .prominentButton,
-      .destructiveBorderlessButton, .destructiveBorderedButton, .destructiveProminentButton,
-      .badge, .linearProgress, .circularProgress, .spinner, .circularGauge, .capacityGauge,
-      .linearGauge, .horizontalDivider, .verticalDivider, .list, .clientsTint,
-      .clientsForegroundStyle,
-    ] + ThemeField.allCases.map(ThemeReader.client)
+    builtIn + [.clientsTint, .clientsForegroundStyle] + ThemeField.allCases.map(ThemeReader.client)
 
   /// The style of an author this view takes in place of the theme's value.
   enum AuthorsStyle { case foregroundStyle, tint }

@@ -193,7 +193,6 @@ import Testing
     let own = Self.red.remoteColor
     let row = RemoteNavigationRow(
       "VPN", symbol: .boltFill, iconBackground: own, action: .host("vpn"))
-    let divider = ThemeReader.horizontalDivider
 
     for view in [
       AnyRemoteView(RemoteBadge(count: 3).background(own)), AnyRemoteView(row),
@@ -207,9 +206,9 @@ import Testing
       }
 
       for appearance in ThemeAppearance.allCases {
-        let painting = try session.painting(of: divider, lineColors: [], in: appearance)
-        #expect(painting.colors.contains(Self.red.argb(in: appearance)))
-        #expect(!painting.colors.contains(ThemeFieldValue.nearest.color.argb(in: appearance)))
+        let colors = try session.colors(in: appearance)
+        #expect(colors.contains(Self.red.argb(in: appearance)))
+        #expect(!colors.contains(ThemeFieldValue.nearest.color.argb(in: appearance)))
       }
     }
   }
