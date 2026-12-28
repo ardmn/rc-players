@@ -53,10 +53,10 @@ extension NativeSwiftAnimationResolutionTests {
     tolerance: Float = printedTolerance, sourceLocation: SourceLocation = #_sourceLocation
   ) {
     for frame in frames {
-      let value = runtime.evaluate(target: frame.target, at: frame.seconds)
+      let position = runtime.evaluate(target: frame.target, at: frame.seconds)
       #expect(
-        abs(value - frame.expected) <= tolerance,
-        "at \(frame.seconds) s: \(value), AndroidX \(frame.expected)",
+        abs(position - frame.expected) <= tolerance,
+        "at \(frame.seconds) s: \(position), AndroidX \(frame.expected)",
         sourceLocation: sourceLocation)
     }
   }
@@ -291,9 +291,11 @@ extension NativeSwiftAnimationResolutionTests {
       return runtime.evaluate(target: sinf(.pi * seconds), at: seconds)
     }
 
-    for (index, expectedValue) in expected.enumerated() {
-      let value = values[(index + 1) * sampledFrames - 1]
-      #expect(abs(value - expectedValue) <= Self.printedTolerance, "\(value), \(expectedValue)")
+    for (index, expectedPosition) in expected.enumerated() {
+      let position = values[(index + 1) * sampledFrames - 1]
+      #expect(
+        abs(position - expectedPosition) <= Self.printedTolerance,
+        "\(position), \(expectedPosition)")
     }
   }
 

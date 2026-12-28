@@ -469,8 +469,8 @@ final class NativeSwiftFloatAnimationRuntime {
 
   /// Where a spring is, from its target, and how fast it moves.
   private struct SpringState: Equatable {
-    var displacement: Double
-    var velocity: Double
+    let displacement: Double
+    let velocity: Double
   }
 
   /// A linear change of a spring's state, told by what it makes of a displacement of 1 and of a
