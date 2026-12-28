@@ -358,32 +358,6 @@ struct NativeLayoutEngine {
       height: bounds.size.height - (insets.top + insets.bottom))
   }
 
-  /// The box a picture is scaled in when the chain is not laid out: `contentRect`, but padding
-  /// before a size insets nothing, for the size here is without it (LayoutComponent.java:943-983).
-  func pictureRect(of node: NativeLayoutNode, in bounds: CGRect) -> CGRect {
-    let content = contentRect(of: node, in: bounds)
-    let widthHasPadding = Self.sizeHasPadding(node, horizontal: true)
-    let heightHasPadding = Self.sizeHasPadding(node, horizontal: false)
-    return CGRect(
-      x: widthHasPadding ? content.origin.x : bounds.origin.x,
-      y: heightHasPadding ? content.origin.y : bounds.origin.y,
-      width: widthHasPadding ? content.size.width : bounds.size.width,
-      height: heightHasPadding ? content.size.height : bounds.size.height)
-  }
-
-  /// Whether the component's size on this axis includes the padding that insets it, the last one.
-  private static func sizeHasPadding(_ node: NativeLayoutNode, horizontal: Bool) -> Bool {
-    let exactSize = node.layoutModifiers.firstIndex { modifier in
-      guard case .dimension(horizontal, let type, _) = modifier else { return false }
-      return type == NativeSwiftDimensionType.exact || type == NativeSwiftDimensionType.exactDp
-    }
-    let padding = node.layoutModifiers.lastIndex { modifier in
-      if case .padding = modifier { true } else { false }
-    }
-    guard let exactSize, let padding else { return true }
-    return exactSize < padding
-  }
-
   private func widthDimension(_ node: NativeLayoutNode) -> NativeLayoutDimension {
     NativeLayoutDimension(
       type: node.widthType,
