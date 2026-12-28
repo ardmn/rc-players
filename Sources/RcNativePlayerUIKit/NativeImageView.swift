@@ -28,8 +28,7 @@
     /// Draws the whole picture over `bounds`, whatever its scale type: how a document of measure
     /// version 4 or earlier shows it.
     func stretch(over bounds: CGRect) {
-      frame = bounds
-      layer.contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+      show(part: CGRect(x: 0, y: 0, width: 1, height: 1), in: bounds)
     }
 
     /// Scales the picture in `content`, the component's box inside its padding, and cuts it there,
@@ -48,11 +47,17 @@
         return
       }
 
-      frame = shown
       let seenPart = CGRect(
         x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
         width: shown.width / whole.width, height: shown.height / whole.height)
-      layer.contentsRect = seenPart.applying(image.imageOrientation.storedFromSeen)
+      show(part: seenPart.applying(image.imageOrientation.storedFromSeen), in: shown)
+    }
+
+    /// Draws `part` of the stored picture, 0...1, over `frame`. Most layouts change neither, and
+    /// setting a layer's property costs more than reading it.
+    private func show(part: CGRect, in frame: CGRect) {
+      if self.frame != frame { self.frame = frame }
+      if layer.contentsRect != part { layer.contentsRect = part }
     }
 
     private func describe(_ draw: NativeImageDraw, alpha: CGFloat) {

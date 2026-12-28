@@ -129,6 +129,23 @@
       }
     }
 
+    @Test func aStretchedPictureShowsAllOfItAfterACrop() throws {
+      let bitmap = try UIImage(cgImage: PlacementBitmap.image(.landscape))
+      let crop = NativeImageDraw(
+        imageID: 1, source: .zero, destination: .zero,
+        scaleType: NativeUIKitImageScaleType.crop, scaleFactor: 1,
+        contentDescription: nil)
+      let picture = NativeImageView(image: bitmap, draw: crop, alpha: 1)
+      let box = CGRect(x: 0, y: 0, width: 80, height: 80)
+      picture.place(in: box)
+      #expect(picture.layer.contentsRect.width < 1)
+
+      picture.stretch(over: box)
+
+      #expect(picture.frame == box)
+      #expect(picture.layer.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
     @Test(arguments: ImageScale.allCases)
     func aResizedPictureIsScaledAgain(scale: ImageScale) async throws {
       let player = try await openedPlayer(ImagePlacementDocument.sized(.landscape, scale))
