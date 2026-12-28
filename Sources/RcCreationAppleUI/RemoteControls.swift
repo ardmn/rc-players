@@ -101,15 +101,25 @@ struct HIGButton: RemoteView {
     }
   }
 
+  private func disabledColors(
+    in environment: RemoteEnvironmentValues
+  ) -> (foreground: RemoteColor, background: RemoteColor) {
+    let theme = environment.appleTheme
+    if kind == .borderless { return (theme.tertiaryLabel, .clear) }
+    // SwiftUI dims the style around the button, which the label here ignores: on the iPhone's
+    // fill this grey would be farther from that color than on a weaker one.
+    if environment.hasForegroundStyle { return (theme.tertiaryLabel, theme.tertiaryFill) }
+
+    let opacityOnTheFill = 0.75
+    return (theme.tertiaryLabel.opacity(opacityOnTheFill), theme.secondaryFill)
+  }
+
   private func colors(
     in environment: RemoteEnvironmentValues
   ) -> (foreground: RemoteColor, background: RemoteColor) {
     let theme = environment.appleTheme
-    if !configuration.isEnabled {
-      return kind == .borderless
-        ? (theme.tertiaryLabel, .clear)
-        : (theme.tertiaryLabel.opacity(theme.disabledLabelOpacity), theme.secondaryFill)
-    }
+    if !configuration.isEnabled { return disabledColors(in: environment) }
+
     let accent = environment.accent
     let isDestructive = configuration.role == .destructive
     let color = isDestructive ? theme.destructive : accent.color

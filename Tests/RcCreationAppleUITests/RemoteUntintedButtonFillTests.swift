@@ -133,6 +133,24 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     }
   }
 
+  /// SwiftUI takes 75 % of the style instead; until the label takes it, the button is main's.
+  @Test(arguments: [false, true], DocumentAppearance.allCases)
+  private func aDisabledButtonInAForegroundStyleKeepsItsColors(
+    isProminent: Bool, appearance: DocumentAppearance
+  ) throws {
+    let cell = DisabledCell(role: .none, tint: nil, isProminent: isProminent)
+    /// `tertiarySystemFill` and `tertiaryLabel` of the HIG: 12, 24 and 30 % of 255.
+    let fill: ColorByAppearance = (light: 0x1F76_7680, dark: 0x3D76_7680)
+    let label: ColorByAppearance = (light: 0x4D3C_3C43, dark: 0x4DEB_EBF5)
+
+    let drawn = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { disabledButton(cell) }.foregroundStyle(.white)
+    }
+
+    #expect(drawn.fills == [appearance.pick(fill)])
+    #expect(drawn.labels == [appearance.pick(label)])
+  }
+
   @Test(arguments: DocumentAppearance.allCases)
   private func aReaderStillSeesTheDefaultBlueTint(appearance: DocumentAppearance) throws {
     let document = RemoteDocument(width: 100, height: 100) {
@@ -204,7 +222,7 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     #expect(drawn.fills == [Self.lockScreenFill])
   }
 
-  /// Every fill of a widget on the Lock Screen is of white: ``RemoteAppleTheme/vibrant``.
+  /// Everything a widget on the Lock Screen draws is white: ``RemoteAppleTheme/vibrant``.
   @Test(arguments: DocumentAppearance.allCases)
   private func aDisabledButtonOfALockScreenWidgetIsWhite(appearance: DocumentAppearance) throws {
     let widget = RemoteWidget(family: .accessoryRectangular) {
@@ -213,6 +231,9 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
 
     let drawn = try DrawnButtonColors(of: widget.document, in: appearance)
 
+    /// The theme's `tertiaryLabel`, white at 45 %: 114.75 of 255.
+    let lockScreenLabel: UInt32 = 0x73FF_FFFF
     #expect(drawn.fills == [Self.lockScreenFill])
+    #expect(drawn.labels == [lockScreenLabel])
   }
 }

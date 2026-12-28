@@ -171,12 +171,16 @@ private enum Tint: CaseIterable, Sendable {
   private func aWeakerLevelKeepsItsFill(
     level: WeakerLevel, appearance: DocumentAppearance
   ) throws {
-    let drawn = try DrawnButtonColors(in: appearance) {
-      RemoteVStack { button.buttonStyle(.bordered).tint(level.tint) }
-        .foregroundStyle(.hex(fixedRGB))
-    }
+    let tinted = button.buttonStyle(.bordered).tint(level.tint)
 
-    #expect(drawn.fills == [level.fillAlpha << alphaShift | fixedRGB])
+    let inAColor = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { tinted }.foregroundStyle(.hex(fixedRGB))
+    }
+    let uncolored = try DrawnButtonColors(in: appearance) { tinted }
+
+    let blackOrWhite = appearance.pick((light: 0x000000, dark: 0xFFFFFF))
+    #expect(inAColor.fills == [level.fillAlpha << alphaShift | fixedRGB])
+    #expect(uncolored.fills == [level.fillAlpha << alphaShift | blackOrWhite])
   }
 
   @Test(arguments: DocumentAppearance.allCases)
