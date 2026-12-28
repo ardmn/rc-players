@@ -66,14 +66,15 @@ Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/
   `RcCreationAppleUI` adds `.borderless`, `.bordered` and `.borderedProminent`. They read the
   theme, the tint and the control size, so `.buttonStyle(.bordered)` on a section styles every
   button in it. A custom style is a `makeBody(configuration:)`, as in SwiftUI. The core default
-  is `.plain`, because without a theme the core has no tint to draw `.borderless` in. Apple UI
+  is `.plain`, so a button outside any style looks like its label. Apple UI
   documents pick their style.
 - **Theme from the environment.** A `RemoteAppleTheme` holds the colours of one version of iOS, each
   an adaptive light/dark pair: `.iOS18`, the one a view takes without a theme, and `.iOS27`.
   `.vibrant` is white on a dark background, for accessory widgets. Its `base`, a `RemoteBaseTheme`
   of `RcCreation`, holds what plain text, dividers and the accent take too. Change one value with
-  `.environment(\.appleTheme.toggleOff, _)`, all with `.appleTheme(_:)`. A `tint` or
-  `foregroundStyle` of the author is stronger than any theme.
+  `.environment(\.appleTheme.toggleOff, _)`, all with `.appleTheme(_:)`. Where
+  a view takes a `tint` or `foregroundStyle`, the author's is stronger than any theme. The titles of
+  controls, a switch's track and a destructive button do not take them yet.
 - **Widgets are documents at their family's size.** `RemoteWidget(family:)` is a
   `RemoteDocument` at WidgetKit's point size for that family. It carries the family's corner
   radius and background, and an optional URL it opens when tapped. Accessory families use
