@@ -196,7 +196,7 @@ struct FractionalPadding: CustomTestStringConvertible {
         measureVersion: version, side: 80, paddings: [(0.8, 0.2)], pictureSide: 79),
       FractionalPadding(
         measureVersion: version, side: 80, paddings: [(0.2, 0.8)], pictureSide: 79),
-      // AndroidX loses the point in both versions.
+      // AndroidX loses the point in version 5.
       FractionalPadding(
         measureVersion: version, side: 3, paddings: [(0.2, 0.2), (0.8, 0.8)], pictureSide: 1),
       FractionalPadding(
