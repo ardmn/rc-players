@@ -23,6 +23,8 @@ public enum NativeSwiftInput {
   public static let enabled = 11
   public static let submitLabel = 12
   public static let chrome = 13
+  public static let contentColor = 14
+  public static let containerColor = 15
   public static let value = 1
   public static let valueReturn = 2
   public static let key = 3

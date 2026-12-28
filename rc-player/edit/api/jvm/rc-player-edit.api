@@ -130,6 +130,10 @@ public final class ee/schimke/composeai/rcplayer/edit/RcComponentSize {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class ee/schimke/composeai/rcplayer/edit/RcDefinitionsKt {
+	public static final fun definedIds (Lee/schimke/composeai/rcplayer/protocol/RcOperation;)Ljava/util/List;
+}
+
 public final class ee/schimke/composeai/rcplayer/edit/RcDisplay {
 	public static final field Companion Lee/schimke/composeai/rcplayer/edit/RcDisplay$Companion;
 	public fun <init> (FF)V
@@ -153,6 +157,11 @@ public final class ee/schimke/composeai/rcplayer/edit/RcEmbedBitmapsKt {
 	public static final fun embedBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static final fun embedBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
 	public static final fun getBitmapUrls (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rcplayer/edit/RcEmbedFontsKt {
+	public static final fun embedFonts (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Ljava/util/Map;)Lee/schimke/composeai/rcplayer/protocol/RcDocument;
+	public static final fun getFontFamilies (Lee/schimke/composeai/rcplayer/protocol/RcDocument;)Ljava/util/List;
 }
 
 public final class ee/schimke/composeai/rcplayer/edit/RcFlattenGraphicsLayersKt {

@@ -60,7 +60,6 @@ public suspend fun captureCommonRemoteDocument(
         remoteDensity = remoteDensity,
         layoutDirection = layoutDirection,
         profile = profile,
-        platformImageProvider = InlinePngImageProvider(writer, platform),
         platform = platform,
         content = content,
     )
@@ -99,7 +98,6 @@ public suspend fun captureCommonRemoteDocument(
         remoteDensity = remoteDensity,
         layoutDirection = layoutDirection,
         profile = legacyProfile(supportedOperations),
-        platformImageProvider = InlinePngImageProvider(writer, platform),
         platform = platform,
         content = content,
     )
@@ -114,7 +112,6 @@ public suspend fun captureCommonRemoteDocumentInto(
     remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
     layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
     supportedOperations: Set<Int>,
-    platformImageProvider: PlatformImageProvider = NoOpPlatformImageProvider,
     platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     content: @Composable @RemoteComposable () -> Unit,
 ): Unit =
@@ -124,7 +121,6 @@ public suspend fun captureCommonRemoteDocumentInto(
         remoteDensity = remoteDensity,
         layoutDirection = layoutDirection,
         profile = legacyProfile(supportedOperations),
-        platformImageProvider = platformImageProvider,
         platform = platform,
         content = content,
     )
@@ -144,7 +140,6 @@ public suspend fun captureCommonRemoteDocumentInto(
     remoteDensity: RemoteDensity = RemoteDensity.from(creationDisplayInfo),
     layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
     profile: Profile = RcPlatformProfiles.ANDROIDX,
-    platformImageProvider: PlatformImageProvider = NoOpPlatformImageProvider,
     platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
     content: @Composable @RemoteComposable () -> Unit,
 ): Unit =
@@ -159,7 +154,7 @@ public suspend fun captureCommonRemoteDocumentInto(
                 writer = writer,
                 remoteDensity = remoteDensity,
                 layoutDirection = layoutDirection,
-                platformImageProvider = platformImageProvider,
+                platform = platform,
             )
 
         try {
@@ -199,18 +194,3 @@ public suspend fun captureCommonRemoteDocumentInto(
             recomposer.cancel()
         }
     }
-
-/** Bitmaps written inline as PNG: already encoded, or through the platform's own encoder. */
-private class InlinePngImageProvider(
-    private val writer: RemoteDocumentWriter,
-    private val platform: RemoteCapturePlatform,
-) : PlatformImageProvider {
-    override fun addBitmap(image: Any): Int =
-        platform.pngOf(image)?.let { writer.addBitmapPng(it.bytes, it.width, it.height) } ?: -1
-
-    // Named, so a host can still replace the picture through the name the content declared.
-    override fun addNamedBitmap(name: String, image: Any): Int =
-        platform.pngOf(image)?.let {
-            writer.addNamedBitmapPng(name, it.bytes, it.width, it.height)
-        } ?: -1
-}

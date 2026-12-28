@@ -616,6 +616,13 @@ public final class ee/schimke/composeai/rccreation/common/PaintContext {
 	public static final field TEXT_MEASURE_SPACES I
 }
 
+public final class ee/schimke/composeai/rccreation/common/PngBytes {
+	public fun <init> ([B)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public fun hashCode ()I
+}
+
 public final class ee/schimke/composeai/rccreation/common/Profile {
 	public fun <init> (IILee/schimke/composeai/rccreation/common/Profile$SupportedOperationsProvider;Lee/schimke/composeai/rccreation/common/RemoteComposeWriterFactory;)V
 	public fun <init> (IILee/schimke/composeai/rccreation/common/RemoteComposeWriterFactory;)V
@@ -769,6 +776,7 @@ public final class ee/schimke/composeai/rccreation/common/RcRenderJournal {
 	public final fun open ()V
 	public final fun read (ILjava/lang/Object;Ljava/lang/Object;)V
 	public final fun register (Lee/schimke/composeai/rccreation/common/RcRenderJournal$Owner;[I)V
+	public final fun releaseOwners ()V
 	public final fun replay (Lee/schimke/composeai/rccreation/common/RcRenderJournal$Recorded;)Z
 	public final fun uncacheable (Ljava/lang/String;)V
 	public final fun write (ILjava/lang/Object;Ljava/lang/Object;)V
@@ -1032,6 +1040,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun <init> (Lee/schimke/composeai/rccreation/common/CreationDisplayInfo;Ljava/lang/String;Lee/schimke/composeai/rccreation/common/Profile;)V
 	public fun <init> (Lee/schimke/composeai/rccreation/common/Profile;[Lee/schimke/composeai/rccreation/common/HTag;)V
 	public fun addBitmapFont (Ljava/util/List;Ljava/util/Map;)I
+	public fun addBitmapPng (Lee/schimke/composeai/rccreation/common/PngBytes;II)I
 	public final fun addBitmapPng ([BII)I
 	public fun addBitmapUrl (Ljava/lang/String;II)I
 	public fun addClipPath (I)V
@@ -1056,6 +1065,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun addMesh2D (III[F[F[F[F[F[F[F[F[FILjava/lang/Float;)I
 	public fun addMesh2DValues ([I[F[F[IZIII)I
 	public fun addMutableText (Ljava/lang/String;)I
+	public fun addNamedBitmapPng (Ljava/lang/String;Lee/schimke/composeai/rccreation/common/PngBytes;II)I
 	public final fun addNamedBitmapPng (Ljava/lang/String;[BII)I
 	public fun addNamedBitmapUrl (Ljava/lang/String;Ljava/lang/String;)I
 	public fun addNamedColor (Ljava/lang/String;I)I
@@ -1075,6 +1085,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun beginGlobal ()V
 	public fun bitmapAttribute (IS)F
 	public fun bitmapTextMeasure (IIIF)F
+	public final fun bytesBetween (JJ)Lkotlin/Pair;
 	public final fun bytesSince (J)Lkotlin/Pair;
 	public fun callFloatFunction (I[F)V
 	public fun checkAndClearForceSendingNewPaint ()Z
@@ -1168,6 +1179,7 @@ public final class ee/schimke/composeai/rccreation/common/RemoteDocumentWriter :
 	public fun particlesLoop (F[F[[FLkotlin/jvm/functions/Function0;)V
 	public fun particlesLoopEnd ()V
 	public fun reserveFloatVariable ()F
+	public final fun reservePart (J)V
 	public fun restore ()V
 	public final fun root (Lkotlin/jvm/functions/Function1;)V
 	public fun rotate (F)V
@@ -1723,6 +1735,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public static final field Companion Lee/schimke/composeai/rccreation/common/RemoteWriter$Companion;
 	public abstract fun addBitmapFont (Ljava/util/List;Ljava/util/Map;)I
 	public static synthetic fun addBitmapFont$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/util/List;Ljava/util/Map;ILjava/lang/Object;)I
+	public abstract fun addBitmapPng (Lee/schimke/composeai/rccreation/common/PngBytes;II)I
 	public abstract fun addBitmapUrl (Ljava/lang/String;II)I
 	public static synthetic fun addBitmapUrl$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;Ljava/lang/String;IIILjava/lang/Object;)I
 	public abstract fun addClipPath (I)V
@@ -1749,6 +1762,7 @@ public abstract interface class ee/schimke/composeai/rccreation/common/RemoteWri
 	public abstract fun addMesh2DValues ([I[F[F[IZIII)I
 	public static synthetic fun addMesh2DValues$default (Lee/schimke/composeai/rccreation/common/RemoteWriter;[I[F[F[IZIIIILjava/lang/Object;)I
 	public abstract fun addMutableText (Ljava/lang/String;)I
+	public abstract fun addNamedBitmapPng (Ljava/lang/String;Lee/schimke/composeai/rccreation/common/PngBytes;II)I
 	public abstract fun addNamedBitmapUrl (Ljava/lang/String;Ljava/lang/String;)I
 	public abstract fun addNamedColor (Ljava/lang/String;I)I
 	public abstract fun addNamedFloat (Ljava/lang/String;F)F

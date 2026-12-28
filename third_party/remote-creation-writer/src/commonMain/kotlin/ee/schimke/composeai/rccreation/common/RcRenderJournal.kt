@@ -60,7 +60,13 @@ public class RcRenderJournal {
       }
   }
 
-  private val owners = HashMap<Int, Owner>()
+  /**
+   * By table, for the tables numbered here: a session registers and releases them at each render.
+   */
+  private val owners = arrayOfNulls<Owner>(CANVAS_PAINT_FLAGS + 1)
+
+  /** By table, for a table of any other number. */
+  private val otherOwners = HashMap<Int, Owner>()
   private val frames = ArrayList<Frame>()
 
   /** Whether a part is being recorded: if not, nothing needs reporting. */
@@ -73,7 +79,15 @@ public class RcRenderJournal {
 
   /** [owner] answers for [tables] from now on (a render's new writer, say). */
   public fun register(owner: Owner, vararg tables: Int) {
-    for (table in tables) owners[table] = owner
+    for (table in tables) {
+      if (table in owners.indices) owners[table] = owner else otherOwners[table] = owner
+    }
+  }
+
+  /** Forgets every owner: a journal kept for the next render does not keep this one's document. */
+  public fun releaseOwners() {
+    owners.fill(null)
+    otherOwners.clear()
   }
 
   /** [table]'s [key] was read, and held [value] ([ABSENT] if it was not there). */
@@ -215,7 +229,8 @@ public class RcRenderJournal {
   public fun currentValue(table: Int, key: Any?): Any? = owner(table).current(table, key)
 
   private fun owner(table: Int): Owner =
-    owners[table] ?: error("Nothing answers for journal table $table")
+    (if (table in owners.indices) owners[table] else otherOwners[table])
+      ?: error("Nothing answers for journal table $table")
 
   public companion object {
     /** The value of an entry or member that is not there. */

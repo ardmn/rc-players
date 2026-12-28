@@ -1,0 +1,108 @@
+name: Package rc-tools
+
+# The command line tools (`rc-tools`) as a zip for each platform, each tried on a machine of that
+# platform. release.yml calls this and attaches what it leaves to the Release. A pull request runs
+# it only when it changes how the tools are packed: ci.yml has their tests and demos.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "What to build, e.g. the tag v4.23.0."
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - ".github/workflows/rc-tools-package.yml"
+      - "rc-tools/build.gradle.kts"
+      - "scripts/package-rc-tools.sh"
+      - "scripts/check-rc-tools.sh"
+
+permissions:
+  contents: read
+
+# No `concurrency` here: a called workflow that names its caller's group waits for itself.
+
+jobs:
+  # Kotlin/Native has no compiler that runs on Linux arm64, so Linux x64 builds that one too.
+  build:
+    name: Pack the tools (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux-x64
+          - runner: ubuntu-latest
+            platform: linux-arm64
+          - runner: macos-26
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: "17"
+      - uses: yschimke/renovate-config/.github/actions/gradle-central-mirror@main # zizmor: ignore[unpinned-uses]
+        with:
+          coo-maven-url: ${{ vars.COO_MAVEN_URL }}
+          coo-maven-user: ${{ vars.COO_MAVEN_USER }}
+          coo-maven-token: ${{ secrets.COO_MAVEN_TOKEN }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: "true"
+      - name: Build and pack
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: scripts/package-rc-tools.sh "$PLATFORM"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rc-tools-${{ matrix.platform }}
+          path: build/distributions/rc-tools-*.zip*
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    name: Try the packed tools (${{ matrix.platform }})
+    needs: build
+    # One platform that fails to build does not stop the others being tried.
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            platform: linux-x64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-26
+            platform: macos-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: "17"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rc-tools-${{ matrix.platform }}
+          path: ${{ runner.temp }}/rc-tools
+      # What Skia needs to draw for `rcrender`, as rc-tools/README.md says. A server lacks some.
+      - name: Install rcrender's libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgl1 libegl1 libx11-6 libfontconfig1
+      - name: Unpack them and use each
+        env:
+          ARCHIVE: ${{ runner.temp }}/rc-tools/rc-tools-${{ matrix.platform }}.zip
+        run: scripts/check-rc-tools.sh "$ARCHIVE"

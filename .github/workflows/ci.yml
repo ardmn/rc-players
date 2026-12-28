@@ -297,6 +297,7 @@ jobs:
               Tests/RcWireOperationsTests \
               distribution/rc-swift \
               scripts/stage-rc-swift-repo.sh \
+              scripts/swift-container.sh \
               scripts/check-rc-swift-traits.py \
               scripts/rc-catalog-corpus/corpus
           then
@@ -425,7 +426,7 @@ jobs:
   # macOS lane skips it: its elapsed-time budget was calibrated against an optimized build.
   #
   # The official toolchain image, as in swift-format.yml, so the Swift version is
-  # chosen here rather than by an image refresh.
+  # chosen in `scripts/swift-container.sh` rather than by an image refresh.
   native-core-linux:
     name: Native Swift core (Linux)
     needs: apple-changes
@@ -433,30 +434,34 @@ jobs:
     if: ${{ !cancelled() && github.event.action != 'closed' && (needs.apple-changes.result != 'success' || needs.apple-changes.outputs.native-core != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    container: public.ecr.aws/docker/library/swift:6.4-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Test the native Swift core, the creation API and the generated wire operations
-        run: >-
-          swift test
-          --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationHostTests|RcWireOperationsTests'
-          --skip NativeSwiftFuzzTests
-      - name: Test Swift authoring with RemoteState disabled
-        run: swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
-      - name: Install Python for the SwiftPM consumer check
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends python3
+          scripts/swift-container.sh <<'EOF'
+          swift test \
+            --filter 'RcNativePlayerCoreTests|RcCreationTests|RcCreationAppleUITests|RcCreationHostTests|RcWireOperationsTests' \
+            --skip NativeSwiftFuzzTests
+          EOF
+      - name: Test Swift authoring with RemoteState disabled
+        run: |
+          scripts/swift-container.sh <<'EOF'
+          swift test --disable-default-traits --filter 'RcCreation|RcWireOperationsTests'
+          EOF
+      # The consumer check is in Python, which the image doesn't have.
       - name: Build the staged rc-swift mirror package on Linux
         run: |
-          set -eu
+          scripts/swift-container.sh <<'EOF'
+          apt-get update
+          apt-get install -y --no-install-recommends python3
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
           scripts/stage-rc-swift-repo.sh "$work/rc-swift"
           swift build --package-path "$work/rc-swift"
           python3 scripts/check-rc-swift-traits.py "$work/rc-swift"
+          EOF
 
   # The Linux lane: everything that does not need a Mac, in two jobs that run side by side.
   # `jvm-players` has the JVM and Android cuts of the whole player stack, the vendored Android player
@@ -586,6 +591,7 @@ jobs:
             :rc-creation-bridge:jvmTest \
             :rc-creation-live-sample:jvmTest \
             :rc-creation-extension-sample:jvmTest \
+            :rc-tools:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
             :rc-creation-foundation:compileAndroidMain \
@@ -655,7 +661,24 @@ jobs:
             :rc-creation-bridge:linuxX64Test \
             :rc-creation-live-sample:linuxX64Test \
             :rc-creation-extension-sample:linuxX64Test \
+            :rc-tools:linuxX64Test \
+            :rc-tools:linkDebugExecutableLinuxX64 \
+            :rc-tools:installJvmDist \
             :rc-creation-foundation:compileKotlinLinuxX64
+
+      # Each runs a tool or a script as its README says to, and checks what comes out.
+      - name: Run the command line tools' demos
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends sqlite3 img2pdf imagemagick jq
+          rc-tools/demos/run-all.sh
+
+      # The same scripts with rcsed and GNU sed, rcawk and gawk, and rcq and jq must print the same.
+      - name: Compare rcsed, rcawk and rcq with sed, awk and jq
+        run: |
+          command -v gawk >/dev/null || sudo apt-get install -y gawk
+          rc-tools/compare/run.sh
+          rc-tools/compare/jq.sh
 
       - name: Build and lint the XR sample
         if: needs.apple-changes.outputs.three-d != 'false'
@@ -677,6 +700,7 @@ jobs:
             rc-player/edit-stream:jvmTest,linuxX64Test \
             rc-creation/bridge:jvmTest,linuxX64Test \
             rc-creation/live-sample:jvmTest,linuxX64Test \
+            rc-tools:jvmTest,linuxX64Test \
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \

@@ -8,6 +8,9 @@ import ee.schimke.composeai.rcplayer.protocol.RcComponentValue
 import ee.schimke.composeai.rcplayer.protocol.RcCustomLayout
 import ee.schimke.composeai.rcplayer.protocol.RcDataMapLookup
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcDraw3
+import ee.schimke.composeai.rcplayer.protocol.RcDraw4
+import ee.schimke.composeai.rcplayer.protocol.RcDraw6
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcFloatConstant
 import ee.schimke.composeai.rcplayer.protocol.RcFloatExpression
@@ -24,6 +27,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcMarqueeModifier
 import ee.schimke.composeai.rcplayer.protocol.RcNoArg
 import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcOperation
+import ee.schimke.composeai.rcplayer.protocol.RcPaintData
 import ee.schimke.composeai.rcplayer.protocol.RcParticleDefine
 import ee.schimke.composeai.rcplayer.protocol.RcRoundedClipRectModifier
 import ee.schimke.composeai.rcplayer.protocol.RcScrollModifier
@@ -33,6 +37,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import ee.schimke.composeai.rcplayer.protocol.RcTextInputLayout
 import ee.schimke.composeai.rcplayer.protocol.RcTimeAttribute
 import ee.schimke.composeai.rcplayer.protocol.RcTouchExpression
+import ee.schimke.composeai.rcplayer.protocol.RcTransform2
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueFloatExpressionChangeAction
 import ee.schimke.composeai.rcplayer.protocol.RcValueIntegerChangeAction
@@ -51,8 +56,10 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
  * card costs, so it is worth knowing when it buys nothing. The common case is the creation
  * library's own: every component with a circle or a rounded clip reads its width and height to size
  * the corners, and a clip, a background or a border reads its values at paint time, from the state,
- * after the component has been measured. For those a size published from the kept tree's measure
- * pass is already in place when the frame is drawn, so the first frame is the same.
+ * after the component has been measured. So does everything drawn in a canvas or over a component's
+ * content, such as a fold in a card's corner placed by the card's width. For those a size published
+ * from the kept tree's measure pass is already in place when the frame is drawn, so the first frame
+ * is the same.
  *
  * The answer is conservative. A geometry value is followed through the float expressions that read
  * it; every other operation that might name one of those ids, by [mentionedAmong], counts as a
@@ -84,7 +91,16 @@ internal fun rcGeometryReachesLayout(operations: List<RcOperation>): Boolean {
       // Read in the layer and draw phases (see `applyPaintDecorator`), after measure.
       is RcRoundedClipRectModifier,
       is RcBackgroundModifier,
-      is RcBorderModifier -> continue
+      is RcBorderModifier,
+      // Drawing, and what moves or paints it: a canvas and `drawWithContent` run in the draw phase.
+      is RcDraw3,
+      is RcDraw4,
+      is RcDraw6,
+      is RcTransform2,
+      is RcPaintData -> continue
+      // Names ids as marked values, so what it reads is exact: a byte window over its operators
+      // and literals would match small ids it never reads.
+      is RcIntegerExpression -> if (operation.reads(geometry)) return true else continue
       // An image or a font is its own encoded payload, which names no id; scanning it would only
       // allocate a window per byte of a possibly large asset.
       is RcBitmapData,
@@ -138,6 +154,12 @@ internal fun rcReadScrollVariables(operations: List<RcOperation>): Set<Int> {
   }
   return read
 }
+
+/** Whether this expression reads any of [ids]: a marked value below the operators is an id. */
+private fun RcIntegerExpression.reads(ids: Set<Int>): Boolean =
+  values.indices.any { index ->
+    isMarked(index) && values[index] < RcIntegerExpression.OFFSET && values[index] in ids
+  }
 
 /** The variables a scroll writes: its position, maximum offset and content length. */
 internal fun RcScrollModifier.variableIds(): Set<Int> =
@@ -245,11 +267,7 @@ internal fun rcChangesLayoutOnItsOwn(operations: List<RcOperation>): Boolean {
       is RcFloatExpression -> false // followed above; what reads it is checked in its place
       // An integer expression names ids as marked values, not NaN boxes: a clock (or an expression
       // over one) read there feeds whatever reads its result.
-      is RcIntegerExpression ->
-        operation.values.indices.any { index ->
-          val value = operation.values[index]
-          operation.isMarked(index) && value < RcIntegerExpression.OFFSET && value in moving
-        }
+      is RcIntegerExpression -> operation.reads(moving)
       // Names its value as a plain id, not a NaN box: a component a clock shows and hides.
       is RcVisibilityModifier -> operation.visibilityId in moving
       else -> operation.referencedFloatIds()?.any { it in moving } != false
