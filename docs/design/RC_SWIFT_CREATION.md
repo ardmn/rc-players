@@ -73,7 +73,8 @@ let bytes = try document.encode()
 ```
 
 Rendered by the CMP player (`remote-compose-player --render-png`), from
-[`renders/swift-creation/card.rc`](../../renders/swift-creation/card.rc):
+[`renders/swift-creation/card.rc`](../../renders/swift-creation/card.rc), encoded before levels
+became the label colours, so its subtitle is a little darker than it is now:
 
 ![Swift-authored card rendered by the CMP player](../../renders/swift-creation/card-cmp-jvm.png)
 
@@ -187,8 +188,10 @@ name.
   they are the iPhone's label colours (`label` to `quaternaryLabel`). Under a set colour they are
   that colour at 100%, 60%, 30% and 18%, so secondary text under a red foreground is red at 60%,
   and under an accessory widget's white, white at 60%. `.foregroundStyle(.secondary)` resolves
-  against the foreground it is set inside, so nesting compounds; a hierarchical colour used
-  elsewhere (a background) takes the foreground in the environment. A literal or light/dark
+  against the foreground it is set inside: under a set colour nesting compounds, and where none is
+  set the inner level replaces the outer one, or counts from it when that one was faded with
+  `opacity`. A hierarchical colour used elsewhere (a background) takes the foreground in the
+  environment. A literal or light/dark
   foreground is dimmed as the document is written; a variable one on the player, its channels read
   with `ColorAttribute` and rebuilt with the alpha scaled (`ColorExpression`'s ID-ARGB mode).
 

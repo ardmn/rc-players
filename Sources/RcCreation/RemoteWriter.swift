@@ -447,12 +447,10 @@ package final class RemoteWriter {
       // foreground the view is drawn under.
       return try color(value.resolved(against: environment.foregroundStyle))
     case .labelLevel(let base, let level, let opacity):
-      if let id = colorIDs[value.storage] { return .id(id) }
       // Nothing is fainter than the last label colour.
       let rank = min(base + level.rawValue, RemoteColor.labelColors.count - 1)
-      let resolved = try color(RemoteColor.labelColors[rank].opacity(opacity))
-      if case .id(let id) = resolved { colorIDs[value.storage] = id }
-      return resolved
+      let whole = RemoteColor.labelColors[rank]
+      return try color(opacity == 1 ? whole : whole.opacity(opacity))
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
