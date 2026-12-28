@@ -109,20 +109,19 @@ internal fun BesideText(
 }
 
 /**
- * A session's render of [picture] beside a text that starts as [firstLabel] and, for a second
+ * A session's render of [picture] beside a text that starts as [FIRST_LABEL] and, for a second
  * render, changes to [CHANGED_LABEL].
  */
 internal fun captureInSession(
   way: CaptureWay,
   platform: RemoteCapturePlatform,
   picture: @Composable () -> Unit,
-  firstLabel: String = FIRST_LABEL,
   display: RemoteCreationDisplayInfo = sessionDisplay,
   layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
   profile: Profile = RcPlatformProfiles.ANDROIDX,
   keyedIds: Boolean = true,
 ): ByteArray {
-  val label = mutableStateOf(firstLabel)
+  val label = mutableStateOf(FIRST_LABEL)
   var document = ByteArray(0)
   withSession(
     platform = platform,
