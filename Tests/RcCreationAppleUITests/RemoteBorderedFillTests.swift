@@ -9,7 +9,6 @@ private enum Appearance: CaseIterable, Sendable {
   case light, dark
 
   var theme: Int { self == .light ? NativeSwiftTheme.light : NativeSwiftTheme.dark }
-
   func pick(_ colors: ByAppearance) -> UInt32 { self == .light ? colors.light : colors.dark }
 }
 
@@ -20,29 +19,30 @@ private struct BorderedAlphas {
   let label: UInt32
   let fill: ByAppearance
   /// 18 % and 25 % of 255 are 45.9 and 63.75.
-  static let opaqueTint = Self(label: 0xFF, fill: (0x2E, 0x40))
+  static let opaqueTint = Self(label: 0xFF, fill: (light: 0x2E, dark: 0x40))
   /// Half of them: 22.95 and 31.875.
-  static let halfOpaqueTint = Self(label: 0x80, fill: (0x17, 0x20))
+  static let halfOpaqueTint = Self(label: 0x80, fill: (light: 0x17, dark: 0x20))
   /// 60 % of them, `.secondary`'s own share: 27.54 and 38.25.
-  static let secondaryTint = Self(label: 0x99, fill: (0x1C, 0x26))
+  static let secondaryTint = Self(label: 0x99, fill: (light: 0x1C, dark: 0x26))
   /// A host variable has one opacity for both appearances, the light one.
-  static let hostVariableTint = Self(label: 0xFF, fill: (0x2E, 0x2E))
+  static let hostVariableTint = Self(label: 0xFF, fill: (light: 0x2E, dark: 0x2E))
 }
 
 private let fixedRGB: UInt32 = 0x123456
 private let sameFixedRGB: ByAppearance = (fixedRGB, fixedRGB)
 private let accent = RemoteVariable("accent", default: RemoteColorValue.hex(fixedRGB))
 private let halfOpacity = 0.5
-private let adaptiveRGB: ByAppearance = (0x102030, 0xD0E0F0)
+private let adaptiveRGB: ByAppearance = (light: 0x102030, dark: 0xD0E0F0)
 private let adaptiveTint = RemoteColor.adaptive(
   light: .hex(adaptiveRGB.light), dark: .hex(adaptiveRGB.dark))
-/// The HIG's system red and system blue.
-private let higRed: ByAppearance = (0xFF3B30, 0xFF453A)
-private let higBlue: ByAppearance = (0x007AFF, 0x0A84FF)
+private let higRed: ByAppearance = (light: 0xFF3B30, dark: 0xFF453A)
+private let higBlue: ByAppearance = (light: 0x007AFF, dark: 0x0A84FF)
 /// What `.primary` is with no foreground set.
-private let primaryRGB: ByAppearance = (0x000000, 0xFFFFFF)
-/// The untinted and the disabled fill in an iPhone window: 787880 at 16 % and at 32 %.
-private let greyFill: ByAppearance = (0x2978_7880, 0x5278_7880)
+private let primaryRGB: ByAppearance = (light: 0x000000, dark: 0xFFFFFF)
+/// The untinted fill in an iPhone window: 787880 at 16 % and at 32 %.
+private let untintedFill: ByAppearance = (light: 0x2978_7880, dark: 0x5278_7880)
+/// The disabled fill, which stays the HIG's tertiary fill: 767680 at 12 % and at 24 %.
+private let disabledFill: ByAppearance = (light: 0x1F76_7680, dark: 0x3D76_7680)
 private let alphaShift: UInt32 = 24
 
 private enum Tint: CaseIterable, Sendable {
@@ -68,8 +68,7 @@ private enum Tint: CaseIterable, Sendable {
 /// `.bordered` fills a button with 18 % of its tint in a light appearance and 25 % in a dark one.
 @Suite struct RemoteBorderedFillTests {
   private let button = RemoteButton("Go", action: .host("go"))
-
-  /// The colours of the button's fills and of its label.
+  /// The colours of the button's visible fills and of its label.
   private typealias Drawn = (fills: [UInt32], labels: [UInt32])
   private func drawn(
     in appearance: Appearance, @RemoteViewBuilder _ content: () -> some RemoteView
@@ -78,7 +77,8 @@ private enum Tint: CaseIterable, Sendable {
     let session = try NativeSwiftDocumentSession.open(data: document.encodedData())
     session.setRequestedTheme(appearance.theme)
     let nodes = try session.snapshot().root.shownNodes
-    return (nodes.flatMap { $0.commands.map(\.colorARGB) }, nodes.compactMap(\.text?.colorARGB))
+    let fills = nodes.flatMap(\.commands).map(\.colorARGB).filter { $0 >> alphaShift > 0 }
+    return (fills, nodes.compactMap(\.text?.colorARGB))
   }
 
   private func expectBordered(
@@ -130,7 +130,7 @@ private enum Tint: CaseIterable, Sendable {
     let untinted = try drawn(in: appearance) { button.buttonStyle(.bordered) }
 
     withKnownIssue("An untinted button is filled with blue; SwiftUI's is grey") {
-      #expect(untinted.fills == [appearance.pick(greyFill)])
+      #expect(untinted.fills == [appearance.pick(untintedFill)])
     }
   }
 
@@ -142,7 +142,7 @@ private enum Tint: CaseIterable, Sendable {
     let borderless = try drawn(in: appearance) { button.buttonStyle(.borderless).tint(tint) }
     let plain = try drawn(in: appearance) { button.buttonStyle(.plain).tint(tint) }
 
-    #expect(disabled.fills == [appearance.pick(greyFill)])
+    #expect(disabled.fills == [appearance.pick(disabledFill)])
     #expect(prominent.fills == [BorderedAlphas.opaqueTint.label << alphaShift | fixedRGB])
     #expect(borderless.fills.isEmpty)
     #expect(plain.fills.isEmpty)
