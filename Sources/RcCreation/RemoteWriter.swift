@@ -442,8 +442,8 @@ package final class RemoteWriter {
   /// `value` as a literal ARGB word, or the id of the colour the player resolves.
   func color(_ value: RemoteColor) throws(RemoteEncodingError) -> ResolvedColor {
     switch value.storage {
-    case .hierarchical, .labelLevel:
-      return try color(value.resolved(against: environment.foregroundStyle).labelGrey)
+    case .hierarchical: preconditionFailure("a level is resolved before it is written")
+    case .labelLevel: return try color(value.labelGrey)
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
