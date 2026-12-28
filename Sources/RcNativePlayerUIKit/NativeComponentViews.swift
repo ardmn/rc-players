@@ -2022,9 +2022,10 @@
       }
 
       frame = shown
-      layer.contentsRect = CGRect(
+      let seenPart = CGRect(
         x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
         width: shown.width / whole.width, height: shown.height / whole.height)
+      layer.contentsRect = seenPart.applying(image.imageOrientation.storedFromSeen)
     }
 
     private func describe(_ draw: NativeImageDraw, alpha: CGFloat) {
@@ -2032,6 +2033,24 @@
       isAccessibilityElement = draw.contentDescription != nil
       accessibilityLabel = draw.contentDescription
       accessibilityIdentifier = "rc-native-image-\(draw.imageID)"
+    }
+  }
+
+  extension UIImage.Orientation {
+    /// Takes a point of the picture as it is seen to its place in the stored pixels, both 0...1
+    /// from the top left: a layer's `contentsRect` is a part of the stored pixels.
+    fileprivate var storedFromSeen: CGAffineTransform {
+      switch self {
+      case .up: .identity
+      case .upMirrored: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 1, ty: 0)
+      case .down: CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 1, ty: 1)
+      case .downMirrored: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 1)
+      case .left: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1, ty: 0)
+      case .leftMirrored: CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+      case .right: CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 1)
+      case .rightMirrored: CGAffineTransform(a: 0, b: -1, c: -1, d: 0, tx: 1, ty: 1)
+      @unknown default: .identity
+      }
     }
   }
 

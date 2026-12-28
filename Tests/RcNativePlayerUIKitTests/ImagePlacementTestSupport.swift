@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
 import RcNativePlayerTestDocuments
 import Testing
 
@@ -21,6 +20,8 @@ struct BitmapSize: Hashable, CustomStringConvertible {
   static let portrait = BitmapSize(width: 40, height: 60)
   static let banner = BitmapSize(width: 90, height: 30)
   static let square = BitmapSize(width: 32, height: 32)
+  /// One point more than `ContentSize.even` on each side.
+  static let odd = BitmapSize(width: 31, height: 31)
 
   var description: String { "\(width)x\(height)" }
 }
@@ -36,6 +37,7 @@ struct ContentSize: Hashable, CustomStringConvertible {
   /// Smaller than every bitmap, on both axes.
   static let small = ContentSize(width: 20, height: 20)
   static let empty = ContentSize(width: 0, height: 0)
+  static let even = ContentSize(width: 30, height: 30)
 
   static let all: [ContentSize] = [.square, .wide, .tall, .small, .empty]
 
@@ -172,6 +174,31 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   static let resizes: [ContentSize] = [.square, .square, .wide, .tall, .empty, .square]
 }
 
+/// Paddings that together are one point, within a square image.
+struct FractionalPadding: CustomTestStringConvertible {
+  let measureVersion: Int
+  let side: Float
+  /// The left and top padding, and the right and bottom one.
+  let before: Float
+  let after: Float
+  /// The width and height AndroidX's player draws the picture with, run on the JVM as the table is.
+  let pictureSide: Float
+
+  static let all: [FractionalPadding] = [
+    FractionalPadding(measureVersion: 4, side: 2, before: 0.8, after: 0.2, pictureSide: 1),
+    // `2 - 0.2 - 0.8` is a little below 1 as `float`s.
+    FractionalPadding(measureVersion: 4, side: 2, before: 0.2, after: 0.8, pictureSide: 0),
+    FractionalPadding(measureVersion: 4, side: 80, before: 0.8, after: 0.2, pictureSide: 79),
+    FractionalPadding(measureVersion: 4, side: 80, before: 0.2, after: 0.8, pictureSide: 79),
+    FractionalPadding(measureVersion: 5, side: 2, before: 0.8, after: 0.2, pictureSide: 1),
+    FractionalPadding(measureVersion: 5, side: 2, before: 0.2, after: 0.8, pictureSide: 1),
+    FractionalPadding(measureVersion: 5, side: 80, before: 0.8, after: 0.2, pictureSide: 79),
+    FractionalPadding(measureVersion: 5, side: 80, before: 0.2, after: 0.8, pictureSide: 79),
+  ]
+
+  var testDescription: String { "v\(measureVersion) \(side) less \(before) and \(after)" }
+}
+
 // MARK: - Where AndroidX draws
 
 /// The box a picture is clipped to and the rectangle the whole bitmap is scaled into.
@@ -227,7 +254,7 @@ enum ImagePlacementDocument {
   static let widthName = "pictureWidth"
   static let heightName = "pictureHeight"
   static let alphaName = "pictureAlpha"
-  /// The alpha a press on the picture of `fading` writes.
+  /// The alpha the picture of `fading` gets.
   static let fadedAlpha: Float = 0.5
   static let label = "Harbour"
 
@@ -279,6 +306,32 @@ enum ImagePlacementDocument {
     }
   }
 
+  /// A square image of `padding.side` that fills what its padding leaves.
+  static func data(_ padding: FractionalPadding) throws -> Data {
+    try document([.landscape], measureVersion: padding.measureVersion) { wire in
+      image(0, .fillBounds, in: wire) {
+        size(padding.side, padding.side, in: wire)
+        wire.u8(Op.modifierPadding).float(padding.before).float(padding.before)
+          .float(padding.after).float(padding.after)
+      }
+    }
+  }
+
+  /// A photo stored turned or mirrored, in an image of `content`; the document declares the size of
+  /// the stored pixels.
+  static func photo(
+    _ orientation: StoredOrientation, of size: BitmapSize = .landscape, content: ContentSize,
+    _ scale: ImageScale
+  ) throws -> Data {
+    let stored = orientation.storedSize(of: size)
+    let png = try PlacementBitmap.png(size, stored: orientation)
+    return try document([stored], pngs: [png]) { wire in
+      image(0, scale, in: wire) {
+        size(Float(content.width), Float(content.height), in: wire)
+      }
+    }
+  }
+
   /// A document whose image has the size of the variables `widthName` and `heightName`, 80×80 at
   /// first.
   static func sized(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
@@ -290,14 +343,12 @@ enum ImagePlacementDocument {
     }
   }
 
-  /// An 80×80 image whose alpha is the variable `alphaName`; a press writes `fadedAlpha` to it.
+  /// An 80×80 image whose alpha is the variable `alphaName`.
   static func fading(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
     try document([bitmap]) { wire in
       image(0, scale, alpha: NativeTestWire.reference(alphaID), in: wire) {
         size(frameSide, frameSide, in: wire)
         semantics(in: wire)
-        wire.u8(Op.modifierClick).u8(Op.valueFloatChangeAction).int(alphaID).float(fadedAlpha)
-        wire.end()
       }
     }
   }
@@ -314,8 +365,8 @@ enum ImagePlacementDocument {
 
   /// The document of `content` in a box of `side` with the padding `inset`.
   private static func document(
-    _ bitmaps: [BitmapSize], measureVersion: Int = NativeSwiftMeasureVersion.compositional,
-    content: (NativeTestWire) -> Void
+    _ bitmaps: [BitmapSize], pngs: [Data]? = nil,
+    measureVersion: Int = NativeSwiftMeasureVersion.compositional, content: (NativeTestWire) -> Void
   ) throws -> Data {
     let wire = NativeTestWire()
     let properties = [
@@ -328,8 +379,8 @@ enum ImagePlacementDocument {
     }
     for (index, bitmap) in bitmaps.enumerated() {
       wire.inlinePNG(
-        id: firstBitmapID + index, try PlacementBitmap.png(bitmap), width: bitmap.width,
-        height: bitmap.height)
+        id: firstBitmapID + index, try pngs?[index] ?? PlacementBitmap.png(bitmap),
+        width: bitmap.width, height: bitmap.height)
     }
     let variables = [
       (widthID, widthName, frameSide), (heightID, heightName, frameSide), (alphaID, alphaName, 1),
@@ -441,166 +492,5 @@ enum ImagePlacementDocument {
   private static func semantics(in wire: NativeTestWire) {
     wire.u8(Op.accessibilitySemantics).int(labelID).u8(NativeSwiftAccessibilityRole.image)
       .int(0).int(0).u8(NativeSwiftAccessibilityMode.set).u8(1).u8(0)
-  }
-}
-
-// MARK: - The bitmap
-
-/// A colour of the test bitmap, or the white page where no picture is.
-enum PlacementColour: UInt8 {
-  /// One bit a channel: red 4, green 2, blue 1.
-  case topLeft = 4
-  case topRight = 2
-  case bottomLeft = 1
-  case bottomRight = 6
-  case centre = 5
-  case page = 7
-
-  var channels: [UInt8] { [4, 2, 1].map { rawValue & $0 == 0 ? 0 : 255 } }
-}
-
-/// A bitmap with a colour in each quarter and a fifth in the middle, half as wide and high, so
-/// that a stretch, a cut and a shift each show.
-enum PlacementBitmap {
-  static let colourSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-
-  /// The colour at (`x`, `y`), both 0...1 from the top left; the page outside it.
-  static func colour(x: CGFloat, y: CGFloat) -> PlacementColour {
-    let whole: Range<CGFloat> = 0..<1
-    let quarter: CGFloat = 0.25
-    let middle = quarter..<(1 - quarter)
-    guard whole.contains(x), whole.contains(y) else { return .page }
-    if middle.contains(x), middle.contains(y) { return .centre }
-    return switch (x < 0.5, y < 0.5) {
-    case (true, true): .topLeft
-    case (false, true): .topRight
-    case (true, false): .bottomLeft
-    case (false, false): .bottomRight
-    }
-  }
-
-  static func image(_ size: BitmapSize) throws -> CGImage {
-    var bytes: [UInt8] = []
-    for y in 0..<size.height {
-      for x in 0..<size.width {
-        let pixel = colour(
-          x: (CGFloat(x) + 0.5) / CGFloat(size.width), y: (CGFloat(y) + 0.5) / CGFloat(size.height))
-        bytes += pixel.channels + [.max]
-      }
-    }
-    let provider = try #require(CGDataProvider(data: Data(bytes) as CFData))
-    return try #require(
-      CGImage(
-        width: size.width, height: size.height, bitsPerComponent: 8, bitsPerPixel: 32,
-        bytesPerRow: size.width * 4, space: colourSpace,
-        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-        provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
-  }
-
-  static func png(_ size: BitmapSize) throws -> Data {
-    let png = NSMutableData()
-    let destination = try #require(
-      CGImageDestinationCreateWithData(png, "public.png" as CFString, 1, nil))
-    CGImageDestinationAddImage(destination, try image(size), nil)
-    try #require(CGImageDestinationFinalize(destination))
-    return png as Data
-  }
-}
-
-// MARK: - The comparison
-
-/// What a player painted, on a white page, one point a pixel.
-struct PlacementPixels {
-  let width: Int
-  let height: Int
-  private let bytes: [UInt8]
-
-  init(_ image: CGImage) throws {
-    try self.init(width: image.width, height: image.height) { context in
-      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    }
-  }
-
-  /// The page after `draw` painted on it, in Quartz's coordinates (y up).
-  init(width: Int, height: Int, draw: (CGContext) -> Void) throws {
-    let context = try #require(
-      CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-        space: PlacementBitmap.colourSpace,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    draw(context)
-    let painted = try #require(context.data)
-    self.width = width
-    self.height = height
-    bytes = Array(UnsafeRawBufferPointer(start: painted, count: width * height * 4))
-  }
-
-  /// How far a channel may be from a pure one after rounding and colour conversion: less than a
-  /// twentieth of the alpha changes it at half alpha.
-  private static let channelTolerance: CGFloat = 20
-
-  /// The colour that painted (`x`, `y`) over the page with `alpha`; nil when it is a mixture.
-  private func colour(x: Int, y: Int, alpha: CGFloat) -> PlacementColour? {
-    let pageChannel: CGFloat = 255
-    let offset = (y * width + x) * 4
-    var bits: UInt8 = 0
-    for channel in bytes[offset..<offset + 3] {
-      let painted = (CGFloat(channel) - (1 - alpha) * pageChannel) / alpha
-      let isOn = painted > pageChannel / 2
-      guard abs(painted - (isOn ? pageChannel : 0)) < Self.channelTolerance else { return nil }
-      bits = bits << 1 | (isOn ? 1 : 0)
-    }
-    return PlacementColour(rawValue: bits)
-  }
-
-  /// How the pixels differ from `places`; nil when every picture is where AndroidX draws it.
-  func difference(from places: [ImagePlace], alpha: Float = 1) -> String? {
-    var counts: [String: Int] = [:]
-    for y in 0..<height {
-      for x in 0..<width {
-        let centre = CGPoint(x: CGFloat(x) + 0.5, y: CGFloat(y) + 0.5)
-        let place = places.first { $0.box.contains(centre) }
-        guard let expected = place == nil ? .page : place?.colour(around: centre) else { continue }
-        // The page itself is white at any alpha.
-        let painted = colour(x: x, y: y, alpha: CGFloat(alpha))
-        guard painted != expected else { continue }
-        let kind =
-          switch (place, expected, painted) {
-          case (nil, _, _): "outside the box"
-          case (_, .page, _): "in the box beside the picture"
-          case (_, _, .page?): "not painted"
-          default: "wrong part of the picture"
-          }
-        counts[kind, default: 0] += 1
-      }
-    }
-    guard !counts.isEmpty else { return nil }
-    return counts.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value) px" }
-      .joined(separator: ", ")
-  }
-}
-
-extension ImagePlace {
-  /// The one colour within reach of `point`; nil next to an edge, where it depends on rounding.
-  ///
-  /// The reach is AndroidX's cut to whole pixels, less than 1, and half a scaled bitmap pixel of
-  /// smoothing (ImageScaling.java:163-221 divides in integers).
-  func colour(around point: CGPoint) -> PlacementColour? {
-    let scaledBitmapPixel = max(
-      1, picture.width / CGFloat(bitmap.width), picture.height / CGFloat(bitmap.height))
-    let cutToWholePixels: CGFloat = 0.99
-    let reach = cutToWholePixels + scaledBitmapPixel / 2
-    let offsets = [-reach, 0, reach]
-    let colours = Set(
-      offsets.flatMap { dy in
-        offsets.map { dx in
-          PlacementBitmap.colour(
-            x: (point.x + dx - picture.minX) / picture.width,
-            y: (point.y + dy - picture.minY) / picture.height)
-        }
-      })
-    return colours.count == 1 ? colours.first : nil
   }
 }

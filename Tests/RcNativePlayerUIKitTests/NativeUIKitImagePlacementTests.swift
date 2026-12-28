@@ -29,21 +29,52 @@
       #expect(painted.difference(from: places) == nil)
     }
 
-    /// AndroidX adds paddings as `float`s: 0.2 and 0.8 are 1, so a size of 3 leaves one point.
-    @Test func fractionalPaddingsLeaveTheWholePointAndroidXDraws() {
-      let side: CGFloat = 3
-      /// In `CGFloat` these two come out slightly above 1.
-      let paddingsOfOnePoint: [Float] = [0.2, 0.8]
-      var node = NativeLayoutNode(kind: .image)
-      node.layoutModifiers = paddingsOfOnePoint.map { edge in
-        .padding(left: edge, top: edge, right: edge, bottom: edge)
+    /// AndroidX cuts a picture to whole points from a size it has in `float`s.
+    @Test(arguments: FractionalPadding.all)
+    func fractionalPaddingLeavesAPictureOfWholePoints(padding: FractionalPadding) async throws {
+      let player = try await openedPlayer(ImagePlacementDocument.data(padding))
+
+      let painted = try pixels(of: player)
+
+      let start = CGFloat(ImagePlacementDocument.inset) + CGFloat(padding.before)
+      let end = start + CGFloat(padding.pictureSide)
+      #expect(painted.isPage(at: end - 0.5) == (padding.pictureSide == 0))
+      #expect(painted.isPage(at: end + 1))
+    }
+
+    /// The part a photo is cut to is the part seen, not the same corner of its stored pixels.
+    @Test(arguments: StoredOrientation.allCases, ImageScale.allCases)
+    func aPhotoStoredTurnedIsCutAsItIsSeen(
+      orientation: StoredOrientation, scale: ImageScale
+    ) async throws {
+      for content in [ContentSize.wide, .tall] {
+        let scene = ImagePlacementScene(
+          surroundings: .exact(content), scale: scale, bitmaps: [.landscape])
+        let places = try scene.places()
+        let player = try await openedPlayer(
+          ImagePlacementDocument.photo(orientation, content: content, scale))
+
+        let painted = try pixels(of: player)
+
+        #expect(painted.difference(from: places) == nil, "\(content)")
       }
+    }
 
-      node.takeSizeAndPaddingOfChain()
-      let content = NativeLayoutEngine(context: NativeLayoutContext()).contentRect(
-        of: node, in: CGRect(x: 0, y: 0, width: side, height: side))
+    /// AndroidX cuts the odd point off the end of the picture (ImageScaling.java:163-221), so the
+    /// edge between its colours, in the 16th column and row, does not move.
+    @Test(arguments: StoredOrientation.allCases)
+    func theOddPointIsCutOffTheEndSeen(orientation: StoredOrientation) async throws {
+      let player = try await openedPlayer(
+        ImagePlacementDocument.photo(orientation, of: .odd, content: .even, .none))
+      let start = Int(ImagePlacementDocument.inset)
+      let half = BitmapSize.odd.width / 2
 
-      #expect(content == CGRect(x: 1, y: 1, width: 1, height: 1))
+      let painted = try pixels(of: player)
+
+      #expect(painted.colour(x: start + half - 1, y: start) == .topLeft)
+      #expect(painted.colour(x: start + half, y: start) == .topRight)
+      #expect(painted.colour(x: start, y: start + half - 1) == .topLeft)
+      #expect(painted.colour(x: start, y: start + half) == .bottomLeft)
     }
 
     @Test(arguments: ImageScale.allCases)
