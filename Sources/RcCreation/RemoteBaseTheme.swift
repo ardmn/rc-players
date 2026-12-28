@@ -1,12 +1,9 @@
 /// The base values that text, dividers and the accent of controls take where a view names none of
-/// its own. A design system's theme sets them all; one can be replaced on its own:
+/// its own. Start from a system's theme and change it:
 ///
 /// ```swift
 /// SettingsScreen().environment(\.baseTheme.accent, .systemIndigo)
 /// ```
-///
-/// There is no memberwise initialiser: start from a system's theme and change it, so a value added
-/// later keeps that system's number.
 public struct RemoteBaseTheme: Sendable {
   private struct Values: Sendable {
     var label = RemoteColor.label
@@ -50,7 +47,6 @@ public struct RemoteBaseTheme: Sendable {
   /// A value of your own, which changes with the theme as the built-in ones do:
   ///
   /// ```swift
-  /// struct RatingKey: RemoteEnvironmentKey { static let defaultValue = RatingMetrics() }
   /// extension RemoteBaseTheme {
   ///   var rating: RatingMetrics {
   ///     get { self[RatingKey.self] }

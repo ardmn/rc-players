@@ -9,10 +9,9 @@ import RcCreationFoundation
 /// SettingsScreen().environment(\.appleTheme.toggleOn, .systemBlue)
 /// ```
 ///
-/// Where a view takes `tint`, `foregroundStyle` or a colour of its own, that is stronger than any
-/// theme, wherever the theme is set. The title of a toggle, stepper, segment, row, progress view or
-/// gauge, a switch's track and a destructive button do not take them yet: they draw the theme's
-/// colours. Between themes, the nearest one's value is taken.
+/// The nearest theme counts, and a `tint`, `foregroundStyle` or colour of the view is stronger than
+/// any theme. The titles of controls, a switch's track and a destructive button do not take those
+/// yet: they draw the theme's colours.
 public struct RemoteAppleTheme: Sendable {
   fileprivate struct Surfaces: Sendable {
     var secondaryLabel = RemoteColor.secondaryLabel
