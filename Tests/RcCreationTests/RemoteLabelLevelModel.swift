@@ -7,14 +7,14 @@ enum OpacitySource: Sendable {
   /// Read back from an iPhone's picture.
   case measured
 
-  /// How many alpha levels of 255 a document may differ by.
-  var alphaTolerance: Double {
+  /// How many alpha levels of 255 a document may differ by, once `factor` multiplied the opacity.
+  func alphaTolerance(multipliedBy factor: Double) -> Double {
     let wireRounding = 0.5
-    // SwiftUI drops the fraction of the alpha byte, up to one level.
+    // SwiftUI drops the fraction of a level's alpha byte, and an opacity then multiplies the loss.
     let droppedFraction = 1.0
     return switch self {
     case .defined: wireRounding
-    case .measured: droppedFraction + wireRounding
+    case .measured: droppedFraction * factor + wireRounding
     }
   }
 }
@@ -24,26 +24,32 @@ struct DrawnColor: Equatable, Sendable {
   let rgb: UInt32
   let opacity: Double
   var opacitySource = OpacitySource.defined
+  /// The product of the opacities set on the colour since its opacity was read.
+  var factor = 1.0
 
-  func faded(by factor: Double) -> DrawnColor {
-    DrawnColor(rgb: rgb, opacity: opacity * factor, opacitySource: opacitySource)
+  var alphaTolerance: Double { opacitySource.alphaTolerance(multipliedBy: factor) }
+
+  func faded(by newFactor: Double) -> DrawnColor {
+    DrawnColor(
+      rgb: rgb, opacity: opacity * newFactor, opacitySource: opacitySource,
+      factor: factor * newFactor)
   }
 
-  /// The colour seen where `usage` paints it. No alpha is above 1: what is left over makes a
-  /// shape's channels stronger, and a text drops it.
+  /// The colour seen where `usage` paints it. No alpha is above 1: what is left over makes the
+  /// channels stronger inside a canvas, and is dropped everywhere else.
   func painted(as usage: ColorUsage) -> DrawnColor {
     guard opacity > 1 else { return self }
 
-    let strength = usage == .text ? 1 : opacity
+    let strength = usage == .canvasFill ? opacity : 1
     return DrawnColor(rgb: Self.multiplyChannels(of: rgb, by: strength), opacity: 1)
   }
 
   private static func multiplyChannels(of rgb: UInt32, by factor: Double) -> UInt32 {
-    let maxChannel: UInt32 = 0xFF
+    let channelMask: UInt32 = 0xFF
     let channelShifts: [UInt32] = [16, 8, 0]
     return channelShifts.reduce(0) { strongerRGB, shift in
-      let channel = Double(rgb >> shift & maxChannel) * factor
-      return strongerRGB | min(UInt32(channel.rounded()), maxChannel) << shift
+      let channel = Double(rgb >> shift & channelMask) * factor
+      return strongerRGB | UInt32(min(channel, Double(channelMask)).rounded()) << shift
     }
   }
 }

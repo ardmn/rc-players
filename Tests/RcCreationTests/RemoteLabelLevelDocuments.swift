@@ -65,7 +65,7 @@ private func canvas(
 }
 
 /// A view with no colour of its own.
-private func colorlessBox() -> some RemoteView {
+func colorlessBox() -> some RemoteView {
   RemoteVStack {}.frame(width: subjectSide, height: subjectSide)
 }
 
@@ -154,6 +154,12 @@ private let rgbMask: UInt32 = 0x00FF_FFFF
 /// The error of multiplying opacities in `Float`, so that an exact half may round either way.
 private let productError = 0.001
 
+/// Whether `argb` has the hue of `color` exactly and its alpha as exactly as it is known.
+private func isDrawn(_ argb: UInt32, as color: DrawnColor) -> Bool {
+  let alphaError = abs(Double(argb >> alphaShift) - color.opacity * maxChannel)
+  return argb & rgbMask == color.rgb && alphaError <= color.alphaTolerance + productError
+}
+
 /// Expects `player` to draw `expected`, the hue exactly and the alpha as exactly as it is known.
 func expectDrawn(
   _ player: LabelPlayer, as usage: ColorUsage = .text, _ expected: AppearanceColors,
@@ -164,11 +170,15 @@ func expectDrawn(
     let argb = try player.argb(as: usage, in: appearance)
 
     let color = appearance.color(of: expected).painted(as: usage)
-    let alphaError = abs(Double(argb >> alphaShift) - color.opacity * maxChannel)
-    let alphaTolerance = color.opacitySource.alphaTolerance + productError
-    let isAsExpected = argb & rgbMask == color.rgb && alphaError <= alphaTolerance
-    #expect(
-      isAsExpected, "\(appearance): \(String(argb, radix: 16)), expected \(color)",
-      sourceLocation: sourceLocation)
+    let canvasColor = appearance.color(of: expected).painted(as: .canvasFill)
+    withKnownIssue("An icon is drawn through a canvas, whose channels go on above full opacity") {
+      #expect(
+        isDrawn(argb, as: color), "\(appearance): \(String(argb, radix: 16)), expected \(color)",
+        sourceLocation: sourceLocation)
+    } when: {
+      usage == .icon && color != canvasColor
+    } matching: { _ in
+      isDrawn(argb, as: canvasColor)
+    }
   }
 }

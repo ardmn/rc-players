@@ -39,6 +39,67 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
   }
 }
 
+/// `.secondary` with several opacities inside red, and what main at 6757163a7 encodes for it.
+private enum SecondaryInRed: CaseIterable {
+  case opacitiesThatCancelOut
+  /// Their product is a hair under half an alpha byte, so the order of rounding shows.
+  case productJustBelowHalfAByte
+  case hugeThenTinyOpacities
+
+  private static let factorsJustBelowHalfAByte = [0.9, 0.9259258983311829]
+  /// 0.2 in all, by way of nearly the largest `Double`.
+  private static let hugeThenTinyFactors = [1e308, 2, 1e-300, 1e-9]
+
+  var style: AuthoredStyle {
+    switch self {
+    case .opacitiesThatCancelOut: .restoredLevel(.secondary)
+    case .productJustBelowHalfAByte: .level(.secondary, opacities: Self.factorsJustBelowHalfAByte)
+    case .hugeThenTinyOpacities: .level(.secondary, opacities: Self.hugeThenTinyFactors)
+    }
+  }
+
+  /// Red at an alpha of 153, 128 and 31.
+  var mainARGB: UInt32 {
+    switch self {
+    case .opacitiesThatCancelOut: 0x99FF_0000
+    case .productJustBelowHalfAByte: 0x80FF_0000
+    case .hugeThenTinyOpacities: 0x1FFF_0000
+    }
+  }
+
+  var mainDigests: [ColorUsage: String] {
+    switch self {
+    case .opacitiesThatCancelOut:
+      [
+        .text: "9e240a6b566b2b9e",
+        .icon: "0454820b1f7696d5",
+        .background: "783376291310c7af",
+        .border: "5e688e17ec057cd3",
+        .canvasFill: "c9d8615e97cf5613",
+        .view: "094b0be949d82400",
+      ]
+    case .productJustBelowHalfAByte:
+      [
+        .text: "2f1e0305029ab32b",
+        .icon: "3579c9cb3e29a602",
+        .background: "1feea6561c2f9f1b",
+        .border: "31bef57a2cd548af",
+        .canvasFill: "502fe60f10feb530",
+        .view: "3e713d92cd81de0c",
+      ]
+    case .hugeThenTinyOpacities:
+      [
+        .text: "7dff734ca21c2430",
+        .icon: "8bfa9eecceaf6e43",
+        .background: "d0ba6aa9985f3735",
+        .border: "d7a79a98e74a8969",
+        .canvasFill: "1155a669fe0926ad",
+        .view: "5c79c23a77f94b0a",
+      ]
+    }
+  }
+}
+
 /// Where a colour is set around, a document's bytes are main's, recorded at 6757163a7.
 @Suite struct RemoteLabelLevelMainBytesTests {
   @Test(arguments: SetColorDocuments.all)
@@ -59,23 +120,27 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
     #expect(digest == Self.mainDigests[documents])
   }
 
-  @Test(arguments: ColorUsage.allCases)
-  func opacitiesThatCancelOutOnALevelInsideRedEncodeAsOnMain(usage: ColorUsage) throws {
+  @Test(arguments: SecondaryInRed.allCases, ColorUsage.allCases)
+  private func opacitiesOnALevelInsideRedEncodeAsOnMain(
+    secondary: SecondaryInRed, usage: ColorUsage
+  ) throws {
     let documents = SetColorDocuments(around: .red, usage: usage)
 
-    let digest = try documents.digest(of: [.restoredLevel(.secondary)])
+    let digest = try documents.digest(of: [secondary.style])
 
-    #expect(digest == Self.mainRestoredSecondaryInRedDigests[usage])
+    #expect(digest == secondary.mainDigests[usage])
   }
 
-  private static let mainRestoredSecondaryInRedDigests: [ColorUsage: String] = [
-    .text: "9e240a6b566b2b9e",
-    .icon: "0454820b1f7696d5",
-    .background: "783376291310c7af",
-    .border: "5e688e17ec057cd3",
-    .canvasFill: "c9d8615e97cf5613",
-    .view: "094b0be949d82400",
-  ]
+  @Test(arguments: SecondaryInRed.allCases)
+  private func opacitiesOnALevelInsideRedDrawMainsAlpha(secondary: SecondaryInRed) throws {
+    let player = try LabelPlayer(labelDocument(secondary.style, inside: [.set(.red)]))
+
+    for appearance in LabelAppearance.allCases {
+      let drawn = try player.argb(in: appearance)
+
+      #expect(drawn == secondary.mainARGB)
+    }
+  }
 
   /// Printed by main's own encoder, the same for every setter.
   private static let mainDigests: [SetColorDocuments: String] = [

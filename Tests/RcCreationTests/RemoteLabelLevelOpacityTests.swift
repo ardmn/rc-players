@@ -28,20 +28,38 @@ private struct LevelInsideRestoredSecondary: Sendable, CustomTestStringConvertib
   ]
 }
 
-/// What SwiftUI drew on the iPhone for `.secondary.opacity(2)`.
+/// What SwiftUI draws in an iPhone window for `.secondary.opacity(2)`.
 private enum DoubleSecondary {
-  static let text = opaque(light: lightGrey, dark: darkGrey)
-  static let shape = opaque(light: strongerLightGrey, dark: white)
-
-  static let shapes = [ColorUsage.background, .border, .canvasFill, .view]
+  /// An icon is checked with the real `RemoteIcon`, in `RemoteLabelLevelAppleTests`.
+  static let usages = ColorUsage.allCases.filter { $0 != .icon }
 
   /// 72, 72 and 80 of 255.
   private static let strongerLightGrey: UInt32 = 0x484850
   private static let white: UInt32 = 0xFFFFFF
 
+  static func drawnColors(as usage: ColorUsage) -> AppearanceColors {
+    usage == .canvasFill
+      ? opaque(light: strongerLightGrey, dark: white) : opaque(light: lightGrey, dark: darkGrey)
+  }
+
   private static func opaque(light: UInt32, dark: UInt32) -> AppearanceColors {
     AppearanceColors(
       light: DrawnColor(rgb: light, opacity: 1), dark: DrawnColor(rgb: dark, opacity: 1))
+  }
+}
+
+/// A subject in the foreground an environment reader gets, at half its opacity.
+private enum FadedForegroundReader {
+  static func document(
+    inside around: [AuthoredStyle], _ subject: @escaping @Sendable (RemoteColor) -> AnyRemoteView
+  ) -> RemoteDocument {
+    let reader = AnyRemoteView(
+      RemoteEnvironmentReader { environment in
+        subject(environment.foregroundStyle.opacity(AuthoredStyle.halfOpacity))
+      })
+    return labelDocument {
+      around.reversed().reduce(reader) { content, outer in content.styled(outer) }
+    }
   }
 }
 
@@ -76,31 +94,59 @@ private enum DoubleSecondary {
     try expectDrawn(player, as: usage, level.labelColors)
   }
 
-  @Test func aTextAboveFullOpacityKeepsTheChannelsOfTheGrey() throws {
-    let player = try LabelPlayer(labelDocument(.doubleLevel(.secondary)))
-
-    try expectDrawn(player, DoubleSecondary.text)
-  }
-
-  @Test(arguments: DoubleSecondary.shapes)
-  func aShapeAboveFullOpacityDrawsStrongerChannels(usage: ColorUsage) throws {
+  @Test(arguments: DoubleSecondary.usages)
+  func onlyACanvasDrawsStrongerChannelsAboveFullOpacity(usage: ColorUsage) throws {
     let player = try LabelPlayer(labelDocument(.doubleLevel(.secondary), as: usage))
 
-    try expectDrawn(player, as: usage, DoubleSecondary.shape)
+    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
   }
 
-  @Test func aPrimaryTextInAForegroundAboveFullOpacityKeepsTheChannelsOfTheGrey() throws {
-    let player = try LabelPlayer(
-      labelDocument(.level(.primary), inside: [.doubleLevel(.secondary)]))
-
-    try expectDrawn(player, DoubleSecondary.text)
-  }
-
-  @Test(arguments: DoubleSecondary.shapes)
-  func aPrimaryShapeInAForegroundAboveFullOpacityDrawsStrongerChannels(usage: ColorUsage) throws {
+  @Test(arguments: DoubleSecondary.usages)
+  func aPrimaryInAForegroundAboveFullOpacityIsThatForeground(usage: ColorUsage) throws {
     let player = try LabelPlayer(
       labelDocument(.level(.primary), as: usage, inside: [.doubleLevel(.secondary)]))
 
-    try expectDrawn(player, as: usage, DoubleSecondary.shape)
+    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
+  }
+
+  @Test(arguments: LabelLevel.allCases)
+  func anOpacityOnTheForegroundReadInsideALevelFadesThatLevel(level: LabelLevel) throws {
+    let document = FadedForegroundReader.document(inside: [.level(level)]) { faded in
+      AnyRemoteView(RemoteText("Text").foregroundStyle(faded))
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(player, level.labelColors.faded(by: AuthoredStyle.halfOpacity))
+  }
+
+  @Test(arguments: textAndOneShape)
+  func anOpacityOnTheForegroundReadWithNothingSetFadesTheLabel(usage: ColorUsage) throws {
+    let document = FadedForegroundReader.document(inside: []) { faded in
+      usage == .text
+        ? AnyRemoteView(RemoteText("Text").foregroundStyle(faded))
+        : AnyRemoteView(colorlessBox().background(faded))
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(
+      player, as: usage, LabelRank.label.colors.faded(by: AuthoredStyle.halfOpacity))
+  }
+
+  /// The faded foreground is a colour of its own, so the level inside goes down from it.
+  @Test(arguments: LabelLevel.allCases, LabelLevel.allCases)
+  func aLevelInsideAFadedForegroundThatWasReadGoesDownFromIt(
+    level: LabelLevel, around: LabelLevel
+  ) throws {
+    let document = FadedForegroundReader.document(inside: [.level(around)]) { faded in
+      AnyRemoteView(
+        RemoteHStack { RemoteText("Text").foregroundStyle(level.color) }.foregroundStyle(faded))
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(
+      player, LabelLevelRules.drawnColors(of: [.halfLevel(around), .level(level)]))
   }
 }
