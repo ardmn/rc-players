@@ -35,7 +35,8 @@
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-      layer?.contents = image
+      // Drawing the window into a bitmap would convert an `NSImage` anew each time.
+      layer?.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
       layer?.contentsRect = part
     }
 
