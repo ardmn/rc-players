@@ -107,7 +107,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   let alignment: RemoteVerticalAlignment
   let spacing: Double?
-  let distribution: RemoteHorizontalDistribution
+  let distribution: RemoteHorizontalDistribution?
   let content: Content
 
   /// - Parameters:
@@ -118,10 +118,11 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   ///     `visible(if:)` counts on its own: write two views that take turns as one ``RemoteIf``
   ///     with an `else`. A gap may also be missing beside a ``RemoteZStack`` of a view and a stack,
   ///     or plain button, that holds only a spacer or empty stacks.
-  ///   - distribution: Where the children sit when they leave width over.
+  ///   - distribution: Where the children sit when they leave width over. `nil` is SwiftUI's place:
+  ///     the middle of a `frame(width:height:)`, else the leading edge.
   public init(
     alignment: RemoteVerticalAlignment = .center, spacing: Double? = nil,
-    distribution: RemoteHorizontalDistribution = .leading,
+    distribution: RemoteHorizontalDistribution? = nil,
     @RemoteViewBuilder content: () -> Content
   ) {
     self.alignment = alignment
@@ -132,6 +133,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
+    let distribution = self.distribution ?? (writer.exactFrameAxes.width ? .center : .leading)
     // An explicit spacing is `spacedBy`, or with flexible children each later child's leading
     // padding, as players measure weights without `spacedBy`. An automatic row writes gap boxes.
     let members = flexibleMembers(content, alongWidth: true)
@@ -157,16 +159,17 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   let alignment: RemoteHorizontalAlignment
   let spacing: Double
-  let distribution: RemoteVerticalDistribution
+  let distribution: RemoteVerticalDistribution?
   let content: Content
 
   /// - Parameters:
   ///   - alignment: Where each child sits across the stack's width.
   ///   - spacing: Points between adjacent children.
-  ///   - distribution: Where the children sit when they leave height over.
+  ///   - distribution: Where the children sit when they leave height over. `nil` is SwiftUI's place:
+  ///     the middle of a `frame(width:height:)`, else the top.
   public init(
     alignment: RemoteHorizontalAlignment = .center, spacing: Double = 0,
-    distribution: RemoteVerticalDistribution = .top,
+    distribution: RemoteVerticalDistribution? = nil,
     @RemoteViewBuilder content: () -> Content
   ) {
     self.alignment = alignment
@@ -177,6 +180,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
+    let distribution = self.distribution ?? (writer.exactFrameAxes.height ? .center : .top)
     let layout = ColumnLayout(
       componentId: componentID, animationId: IdEncoding.noId,
       horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
