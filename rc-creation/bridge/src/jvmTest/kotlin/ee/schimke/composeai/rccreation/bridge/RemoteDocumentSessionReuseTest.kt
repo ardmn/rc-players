@@ -10,19 +10,8 @@ import androidx.compose.ui.graphics.Color
 import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusButtonFilled
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusTextBody
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.CorpusTitleCard
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.ImageSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.InteractionSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.InteractionSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.LayoutSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.LayoutSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.NamedValuesSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.TextSampleDp
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.TextSampleLegacy
-import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.VariableLengthsSampleDp
-import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
+import ee.schimke.composeai.rccreation.bridge.tokotlin.samplePicturePlatform
+import ee.schimke.composeai.rccreation.bridge.tokotlin.sampleScenarios
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
@@ -55,7 +44,6 @@ import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
 private const val DOCUMENT_HEIGHT = 800
-private const val DOCUMENT_DPI = 160
 
 /** Enough to make every kind of edit several times. */
 private const val EDITS = 60
@@ -124,41 +112,28 @@ val RemoteDocumentSessionReuseTest by
       editsBetweenAnyTwo(versions)
     }
 
-    /**
-     * The generated corpus (rc-player-edit's documents written back as Kotlin): named values, host
-     * actions, images, text and every layout. Each is copied whole while a header above it and a
-     * row beside it change, and its copy writes what rendering it writes.
-     */
-    test("each corpus sample is copied as it renders") {
-      val samples: List<Pair<String, @Composable () -> Unit>> =
-        listOf(
-          "CorpusButtonFilled" to { CorpusButtonFilled() },
-          "CorpusTextBody" to { CorpusTextBody() },
-          "CorpusTitleCard" to { CorpusTitleCard() },
-          "ImageSampleDp" to { ImageSampleDp() },
-          "InteractionSampleDp" to { InteractionSampleDp() },
-          "InteractionSampleLegacy" to { InteractionSampleLegacy() },
-          "LayoutSampleDp" to { LayoutSampleDp() },
-          "LayoutSampleLegacy" to { LayoutSampleLegacy() },
-          "NamedValuesSampleDp" to { NamedValuesSampleDp() },
-          "TextSampleDp" to { TextSampleDp() },
-          "TextSampleLegacy" to { TextSampleLegacy() },
-          "VariableLengthsSampleDp" to { VariableLengthsSampleDp() },
-        )
-      for ((name, sample) in samples) {
+    // Each sample (hand-written, generated and from the corpus) is copied while a header above it
+    // and a text beside it change, and its copy writes what rendering it writes.
+    for (scenario in sampleScenarios) {
+      test("${scenario.name} is copied as it renders") {
         val header = mutableStateOf("Header")
         val before = mutableStateOf(false)
         val reused = ArrayList<Int>()
         sessions(
+          display = scenario.display,
+          profile = ExperimentalProfile,
           content = {
             RemoteColumn {
-              RemoteText(header.value.rs)
-              if (before.value) key(1) { RemoteText("Before".rs) }
-              key(2) { RemoteBox { sample() } }
+              // Unkeyed, so never copied: a copy counted is one of the sample's.
+              CompositionLocalProvider(LocalKeyedComponentIds provides false) {
+                RemoteText(header.value.rs)
+                if (before.value) key(1) { RemoteText("Before".rs) }
+              }
+              key(2) { RemoteBox { scenario.content() } }
             }
           },
         ) { renderWith ->
-          fun render() = renderWith { RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT) }
+          fun render() = renderWith { newDocumentWriter(ExperimentalProfile, scenario.display) }
           render()
           Snapshot.withMutableSnapshot { header.value = "Changed" }
           reused += render()
@@ -167,7 +142,7 @@ val RemoteDocumentSessionReuseTest by
           Snapshot.withMutableSnapshot { header.value = "Again" }
           reused += render()
         }
-        println("REUSE $name $reused")
+        assertTrue(reused.all { it > 0 }, "copied after each change: $reused")
       }
     }
 
@@ -213,16 +188,9 @@ val RemoteDocumentSessionReuseTest by
           }
         },
       ) { render ->
-        fun writer(profile: Profile) = {
-          RemoteDocumentWriter(
-            CreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI),
-            null,
-            profile,
-          )
-        }
-        reused += render(writer(RcPlatformProfiles.ANDROIDX8))
-        reused += render(writer(RcPlatformProfiles.ANDROIDX7))
-        reused += render(writer(RcPlatformProfiles.ANDROIDX7))
+        reused += render { newDocumentWriter(RcPlatformProfiles.ANDROIDX8) }
+        reused += render { newDocumentWriter(RcPlatformProfiles.ANDROIDX7) }
+        reused += render { newDocumentWriter(RcPlatformProfiles.ANDROIDX7) }
       }
       // Recorded at 8, rendered afresh at 7, then copied at 7.
       assertEquals(0, reused[0])
@@ -307,13 +275,21 @@ private fun editsBetweenAnyTwo(versions: List<Pair<ByteArray, RcCapturedChanges>
 private fun sessions(
   content: @Composable () -> Unit,
   versions: MutableList<Pair<ByteArray, RcCapturedChanges>>? = null,
+  display: RemoteCreationDisplayInfo = sessionDisplay,
+  profile: Profile = RcPlatformProfiles.ANDROIDX,
   block: ((writer: () -> RemoteDocumentWriter) -> Int) -> Unit,
 ) =
   ManualRecomposer().use { composer ->
-    val display = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DOCUMENT_DPI)
-    val copying = RemoteDocumentSession(display, composer.recomposer)
+    fun newSession() =
+      RemoteDocumentSession(
+        creationDisplayInfo = display,
+        parent = composer.recomposer,
+        profile = profile,
+        platform = samplePicturePlatform,
+      )
+    val copying = newSession()
     copying.reuseUnchangedComponents = true
-    val whole = RemoteDocumentSession(display, composer.recomposer)
+    val whole = newSession()
     for (session in listOf(copying, whole)) {
       session.setContent {
         CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)

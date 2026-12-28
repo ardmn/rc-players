@@ -58,29 +58,30 @@ val RcCaptureDeterminismTest by testSuite {
   }
 }
 
-private val SAMPLES: Map<String, @Composable @RemoteComposable () -> Unit> =
-  linkedMapOf(
-    "LayoutSample" to { LayoutSample() },
-    "TextSample" to { TextSample() },
-    "NamedValuesSample" to { NamedValuesSample() },
-    "InteractionSample" to { InteractionSample() },
-    "ImageSample" to { ImageSample() },
-    "VariableLengthsSample" to { VariableLengthsSample() },
-  )
+/** The samples in dp, which [capture] writes. */
+private val SAMPLES =
+  handWrittenScenarios
+    .filter { it.behavior == RemoteDensityBehavior.Dp }
+    .associate { it.name to it.content }
 
 private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArray = runBlocking {
   captureCommonRemoteDocument(
-    RemoteCreationDisplayInfo(360, 480, 320, densityBehavior = RemoteDensityBehavior.Dp),
+    RemoteCreationDisplayInfo(
+      SAMPLE_WIDTH,
+      SAMPLE_HEIGHT,
+      SAMPLE_DPI,
+      densityBehavior = RemoteDensityBehavior.Dp,
+    ),
     profile = ExperimentalProfile,
     encodePng = ::encodePng,
     content = content,
   )
 }
 
-private fun encodePng(bitmap: ImageBitmap): ByteArray? =
+internal fun encodePng(bitmap: ImageBitmap): ByteArray? =
   Image.makeFromBitmap(bitmap.asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes
 
-private fun assertSameCapture(expected: ByteArray, actual: ByteArray, label: String) {
+internal fun assertSameCapture(expected: ByteArray, actual: ByteArray, label: String) {
   if (expected.contentEquals(actual)) return
   val diff = runCatching {
     RcDocumentCodec.decode(expected)
