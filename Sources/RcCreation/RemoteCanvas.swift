@@ -135,17 +135,21 @@ public struct RemoteDrawShape: Hashable, Sendable {
 
 /// What a ``RemoteCanvas`` draws, as SwiftUI's `GraphicsContext` takes it.
 public struct RemoteGraphicsContext: Sendable {
-  enum Style: Hashable, Sendable {
-    case fill
-    case stroke(cap: RemoteLineCap, join: RemoteLineJoin)
+  /// The colour lies in both cases, so that it shares its room with the stroke's cap and join: a
+  /// canvas holds many commands.
+  enum Paint: Hashable, Sendable {
+    case fill(RemoteColor)
+    case stroke(lineWidth: Double, RemoteColor, cap: RemoteLineCap, join: RemoteLineJoin)
+
+    var color: RemoteColor {
+      switch self {
+      case .fill(let color), .stroke(_, let color, _, _): color
+      }
+    }
   }
 
-  /// The order of the fields leaves the least room between them: a canvas holds many commands.
   struct Command: Hashable, Sendable {
-    let color: RemoteColor
-    let style: Style
-    /// Of a stroke; 0 for a fill, which has no line.
-    let lineWidth: Double
+    let paint: Paint
     let shape: RemoteDrawShape
 
     var readsCanvasSize: Bool {
@@ -168,7 +172,7 @@ public struct RemoteGraphicsContext: Sendable {
   init() {}
 
   public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    commands.append(Command(color: color, style: .fill, lineWidth: 0, shape: shape))
+    commands.append(Command(paint: .fill(color), shape: shape))
   }
 
   public mutating func stroke(
@@ -177,8 +181,7 @@ public struct RemoteGraphicsContext: Sendable {
   ) {
     commands.append(
       Command(
-        color: color, style: .stroke(cap: lineCap, join: lineJoin), lineWidth: lineWidth,
-        shape: shape))
+        paint: .stroke(lineWidth: lineWidth, color, cap: lineCap, join: lineJoin), shape: shape))
   }
 }
 

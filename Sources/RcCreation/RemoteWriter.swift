@@ -1040,7 +1040,7 @@ package final class RemoteWriter {
 
       var paint: [Int32]? = nil
       for command in commands {
-        let words = try paintWords(command)
+        let words = try paintWords(command.paint)
         if words != paint {
           emit(.paintData(PaintData(words: words)))
           paint = words
@@ -1155,25 +1155,25 @@ package final class RemoteWriter {
     }
   }
 
-  /// The `PaintData` words for `command`: its colour, style and stroke width, anti-aliased.
-  private func paintWords(_ command: RemoteGraphicsContext.Command)
+  /// The `PaintData` words for `paint`: its colour, style and stroke width, anti-aliased.
+  private func paintWords(_ paint: RemoteGraphicsContext.Paint)
     throws(RemoteEncodingError) -> [Int32]
   {
     func inline(_ tag: Int32, _ value: Int32) -> Int32 {
       tag | value << PaintCommandTags.inlineValueShift
     }
     var words: [Int32] = []
-    switch try color(command.color) {
+    switch try color(paint.color) {
     case .literal(let argb): words += [PaintCommandTags.color, argb]
     case .id(let id): words += [PaintCommandTags.colorId, id]
     }
-    switch command.style {
+    switch paint {
     case .fill:
       words.append(inline(PaintCommandTags.style, PaintConstants.styleFill))
-    case .stroke(let cap, let join):
+    case .stroke(let lineWidth, _, let cap, let join):
       words.append(inline(PaintCommandTags.style, PaintConstants.styleStroke))
       words += [
-        PaintCommandTags.strokeWidth, Int32(bitPattern: try pixels(command.lineWidth).bitPattern),
+        PaintCommandTags.strokeWidth, Int32(bitPattern: try pixels(lineWidth).bitPattern),
       ]
       // Always written: a paint's state carries over from the previous draw, so a default stroke
       // after a round one would otherwise keep its round caps.
@@ -1228,10 +1228,7 @@ package final class RemoteWriter {
     let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
-      let words = try paintWords(
-        RemoteGraphicsContext.Command(
-          color: drawBehind.color, style: .fill, lineWidth: 0,
-          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0))))
+      let words = try paintWords(.fill(drawBehind.color))
       if words != paint {
         emit(.paintData(PaintData(words: words)))
         paint = words
