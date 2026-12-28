@@ -282,6 +282,23 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(!runtime.isAnimating(at: movingSeconds + pauseSeconds))
   }
 
+  /// However many swings the pause holds, the spring has come as near as its damping brings it.
+  @Test(arguments: [Float(4), 4.02, 4.04, 4.06, 4.08])
+  func aSpringThatHardlySlowsStaysInsideItsBoundaryAfterAPause(pauseSeconds: Float) throws {
+    let (stiffness, dampingRatio): (Float, Float) = (1400, 0.02)
+    let runtime = try SpringDescription(
+      damping: SpringDescription.damping(stiffness: stiffness, ratio: dampingRatio),
+      boundaryMode: .upper
+    ).runtime(startingAt: 0, target: 1)
+
+    let position = runtime.evaluate(target: 1, at: pauseSeconds)
+
+    let greatestDistance = exp(-dampingRatio * stiffness.squareRoot() * pauseSeconds)
+    #expect(position <= 1)
+    // A hundredth more for the phase that damping shifts.
+    #expect(position >= 1 - greatestDistance * 1.01, "\(position)")
+  }
+
   // MARK: First target
 
   @Test(arguments: [Float(0), 1, -3, 250])
