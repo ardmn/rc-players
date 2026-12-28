@@ -115,8 +115,8 @@ public struct RemoteColor: Hashable, Sendable {
     package var labelColor: RemoteColor { RemoteColor.labelColors[rawValue] }
   }
 
-  /// UIColor's label colours as measured in SwiftUI on the iPhone (iOS 27.2), and the fainter one
-  /// SwiftUI draws below them.
+  /// UIColor's four label colours, and the fainter one SwiftUI draws below them, measured on the
+  /// iPhone (iOS 27.2).
   static let labelColors: [RemoteColor] = {
     let greys = [(0.6, 0.6), (0.3, 0.3), (0.18, 0.16), (0.086, 0.078)]
     return [adaptive(light: .black, dark: .white)]

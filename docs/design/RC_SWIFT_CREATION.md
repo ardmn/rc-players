@@ -190,9 +190,7 @@ name.
   against the foreground it is set inside, so nesting compounds; a hierarchical colour used
   elsewhere (a background) takes the foreground in the environment. A literal or light/dark
   foreground is dimmed as the document is written; a variable one on the player, its channels read
-  with `ColorAttribute` and rebuilt with the alpha scaled (`ColorExpression`'s ID-ARGB mode). The
-  picture below, and the card's above, were rendered when levels with no colour set were still
-  black at these shares.
+  with `ColorAttribute` and rebuilt with the alpha scaled (`ColorExpression`'s ID-ARGB mode).
 
   ![Hierarchical styles](../../renders/swift-creation/hierarchical-cmp-jvm.png)
 
