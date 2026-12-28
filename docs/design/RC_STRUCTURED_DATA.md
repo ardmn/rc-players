@@ -46,6 +46,22 @@ selected.
 for kotlinx.serialization's `@ProtoNumber` and `@ProtoType`, and one for XML. The card itself is the
 same function for all three. `order.at<String>(".customer.name")` is the untyped form.
 
+A row is known by its key, so it keeps its state when others are added, removed or moved. A type's key
+can be given once, with the names, and every `RemoteForEach` over it that has no `key` of its own uses
+it:
+
+```kotlin
+val order = rememberDataSource<Order>("order", RcJson, MoshiNames.keyedBy(Item::sku))
+
+RemoteForEach(order[Order::items]) { item -> … }
+```
+
+An app whose serializer or annotations already say what a key is can override `RcDataNames.key`
+instead. The key is worked out while recording, so the document has the same `DataForEach` either way.
+Without one a row is known by its position, and its state stays there when the list changes. A property
+called `id` is not taken as a key by itself: common Kotlin can't look for one, and it may not be what
+the list is unique by.
+
 ## What a host writes
 
 ```kotlin

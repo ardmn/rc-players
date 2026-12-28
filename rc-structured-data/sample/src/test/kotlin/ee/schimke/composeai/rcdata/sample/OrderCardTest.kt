@@ -59,8 +59,10 @@ import ee.schimke.composeai.rcdata.compose.RcDataDocument
 import ee.schimke.composeai.rcdata.compose.RcDataExtension
 import ee.schimke.composeai.rcdata.compose.RcDataPlayer
 import ee.schimke.composeai.rcdata.compose.RcDataSources
+import ee.schimke.composeai.rcdata.creation.RcDataNames
 import ee.schimke.composeai.rcdata.creation.RemoteForEach
 import ee.schimke.composeai.rcdata.creation.get
+import ee.schimke.composeai.rcdata.creation.keyedBy
 import ee.schimke.composeai.rcdata.creation.rememberDataSource
 import ee.schimke.composeai.rcdata.creation.value
 import ee.schimke.composeai.rcdata.creation.valueChangeAction
@@ -85,6 +87,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireReader
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
 import java.io.File
+import kotlin.reflect.KProperty1
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -229,10 +232,11 @@ val OrderCardTest by testSuite {
   for (own in listOf(true, false)) {
     test(if (own) "each item has a state made in it" else "a state made outside is shared") {
       val bytes = capture {
-        val order = rememberDataSource<Order>("order", OrderFormats[0].format, MoshiNames)
+        val order =
+          rememberDataSource<Order>("order", OrderFormats[0].format, MoshiNames.keyedBy(Item::sku))
         RemoteColumn(RemoteModifier.fillMaxSize()) {
           val shared = remember { MutableRemoteBoolean(false) }
-          RemoteForEach(order[Order::items], key = Item::sku) {
+          RemoteForEach(order[Order::items]) {
             val open = if (own) remember { MutableRemoteBoolean(false) } else shared
             RemoteBox(
               RemoteModifier.fillMaxWidth()
@@ -376,6 +380,17 @@ val OrderCardTest by testSuite {
     assertNotEquals(RcDataForEach.NoIndex, loop(indexed = true).indexId)
   }
 
+  test("a list without a key of its own takes the one its element's type has") {
+    val sku = listOf(MoshiNames.step(Item::sku))
+    val title = listOf(MoshiNames.step(Item::title))
+    val keyed = MoshiNames.keyedBy(Customer::name).keyedBy(Item::sku)
+    assertEquals(sku, loop(names = keyed).key)
+    assertEquals(sku, loop(names = keyed, indexed = true).key)
+    assertEquals(title, loop(names = keyed, key = Item::title).key)
+    assertEquals(emptyList(), loop(names = MoshiNames.keyedBy(Customer::name)).key)
+    assertEquals(keyed, MoshiNames.keyedBy(Customer::name).keyedBy(Item::sku))
+  }
+
   test("content that is recomposed declares its new first value") {
     // Two values whose bytes have the same hash.
     val (first, second) = listOf("Aa", "BB").map { order.copy(note = it).json() }
@@ -465,15 +480,18 @@ private object MarkCodec : RcOperationCodec<Mark> {
 }
 
 /** The loop recorded over the order's items, whose content takes their positions if [indexed]. */
-private suspend fun loop(indexed: Boolean) =
+private suspend fun loop(
+  indexed: Boolean = false,
+  names: RcDataNames = MoshiNames,
+  key: KProperty1<Item, *>? = null,
+) =
   RcDocumentCodec.decode(
       capture {
-        val order =
-          rememberDataSource<Order>("order", OrderFormats[0].format, MoshiNames, order.json())
+        val order = rememberDataSource<Order>("order", OrderFormats[0].format, names, order.json())
         if (indexed) {
-          RemoteForEach(order[Order::items]) { _, index -> RemoteText(index.toRemoteString()) }
+          RemoteForEach(order[Order::items], key) { _, index -> RemoteText(index.toRemoteString()) }
         } else {
-          RemoteForEach(order[Order::items]) { item -> RemoteText(item[Item::title].value) }
+          RemoteForEach(order[Order::items], key) { item -> RemoteText(item[Item::title].value) }
         }
       },
       RcWireExtensions(RcStructuredData),

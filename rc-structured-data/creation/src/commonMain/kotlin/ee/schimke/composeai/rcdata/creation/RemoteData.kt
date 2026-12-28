@@ -33,20 +33,48 @@ import ee.schimke.composeai.rcdata.RcDataWrite
 import ee.schimke.composeai.rcdata.rcDataPath
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import kotlin.jvm.JvmName
+import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
 
 /**
  * Where a type keeps each of its properties: the step a serializer's own annotations give it, such
- * as Moshi's `@Json(name)` or protobuf's field number.
+ * as Moshi's `@Json(name)` or protobuf's field number. It also says which property is a type's key.
  */
 @ExperimentalRcStructuredData
 public fun interface RcDataNames {
   public fun step(property: KProperty1<*, *>): RcDataStep
 
+  /**
+   * The property that tells elements of [type] in a list apart, for a [RemoteForEach] that is given
+   * no key of its own; null when they have none. [keyedBy] sets it.
+   */
+  public fun key(type: KClass<*>): KProperty1<*, *>? = null
+
   public companion object {
     /** Each property under its own name. */
     public val PropertyNames: RcDataNames = RcDataNames { RcDataStep.Field(it.name) }
   }
+}
+
+/**
+ * These names, with [key] as the key of each `E` in a list, wherever the document repeats one:
+ * `MoshiNames.keyedBy(Item::sku)`.
+ */
+@ExperimentalRcStructuredData
+public inline fun <reified E : Any> RcDataNames.keyedBy(key: KProperty1<E, *>): RcDataNames =
+  keyedBy(E::class, key)
+
+@PublishedApi
+internal fun RcDataNames.keyedBy(type: KClass<*>, key: KProperty1<*, *>): RcDataNames =
+  KeyedNames(this, type, key)
+
+/** Equal when it says the same, so a document can make it as it is recorded. */
+private data class KeyedNames(
+  private val names: RcDataNames,
+  private val type: KClass<*>,
+  private val key: KProperty1<*, *>,
+) : RcDataNames by names {
+  override fun key(type: KClass<*>) = if (type == this.type) key else names.key(type)
 }
 
 /**
@@ -244,7 +272,9 @@ public fun hostAction(name: String, data: RemoteData<*>): RemoteAction = remoteE
  * the call: `content` is recorded once, with a [RemoteData] that stands for the element, and its
  * position.
  *
- * With a [key], an element keeps what it holds when others are added, removed or moved.
+ * An element keeps what it holds when others are added, removed or moved if it is known by a key:
+ * [key], or else the one that the source's names give an `E` ([keyedBy]). Without either it is
+ * known by its position, as is an element whose key is missing or is an earlier one's.
  *
  * A state that `content` makes, such as `remember { MutableRemoteBoolean(false) }`, is one for each
  * element, and one made outside it is one that every element shares.
@@ -252,37 +282,51 @@ public fun hostAction(name: String, data: RemoteData<*>): RemoteAction = remoteE
 @Composable
 @RemoteComposable
 @ExperimentalRcStructuredData
-public fun <E : Any> RemoteForEach(
+public inline fun <reified E : Any> RemoteForEach(
   list: RemoteData<List<E>>,
   key: KProperty1<E, *>? = null,
-  content: @RemoteComposable @Composable (item: RemoteData<E>, index: RemoteInt) -> Unit,
+  noinline content: @RemoteComposable @Composable (item: RemoteData<E>, index: RemoteInt) -> Unit,
 ) {
-  val index = remember(list) { remoteItemInt() }
-  ForEach(list, key, index) { item -> content(item, index) }
+  IndexedForEach(list, E::class, key, content)
 }
 
 /** As the other [RemoteForEach], for [content] that does not read an element's position. */
 @Composable
 @RemoteComposable
 @ExperimentalRcStructuredData
-public fun <E : Any> RemoteForEach(
+public inline fun <reified E : Any> RemoteForEach(
   list: RemoteData<List<E>>,
   key: KProperty1<E, *>? = null,
-  content: @RemoteComposable @Composable (item: RemoteData<E>) -> Unit,
+  noinline content: @RemoteComposable @Composable (item: RemoteData<E>) -> Unit,
 ) {
-  ForEach(list, key, index = null, content)
+  ForEach(list, E::class, key, index = null, content)
 }
 
 @Composable
 @RemoteComposable
-private fun <E : Any> ForEach(
+@PublishedApi
+internal fun <E : Any> IndexedForEach(
   list: RemoteData<List<E>>,
+  type: KClass<E>,
+  key: KProperty1<E, *>?,
+  content: @RemoteComposable @Composable (item: RemoteData<E>, index: RemoteInt) -> Unit,
+) {
+  val index = remember(list) { remoteItemInt() }
+  ForEach(list, type, key, index) { item -> content(item, index) }
+}
+
+@Composable
+@RemoteComposable
+@PublishedApi
+internal fun <E : Any> ForEach(
+  list: RemoteData<List<E>>,
+  type: KClass<E>,
   key: KProperty1<E, *>?,
   index: RemoteInt?,
   content: @RemoteComposable @Composable (item: RemoteData<E>) -> Unit,
 ) {
   val item = remember(list) { RemoteData<E>(RemotePart(remoteItemInt()), list.names) }
-  val steps = listOfNotNull(key?.let(list.names::step))
+  val steps = listOfNotNull((key ?: list.names.key(type))?.let(list.names::step))
   RemoteExtensionContainer(
     remember(list, steps, index) {
       {
