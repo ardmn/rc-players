@@ -46,8 +46,8 @@ import Testing
   @Test func theComponentsGoWithTheirDocument() throws {
     var document: ParsedDocument? = try NativeSwiftDocumentDecoder.decode(
       NativeTestFixtures.data("demo-tile.rc"))
-    weak let root = document?.root
-    weak let child = document?.root.children.first
+    weak var root = document?.root
+    weak var child = document?.root.children.first
     #expect(child != nil)
 
     document = nil
