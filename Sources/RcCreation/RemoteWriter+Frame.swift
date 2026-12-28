@@ -18,14 +18,16 @@ extension RemoteWriter {
     return false
   }
 
-  /// Whether the next view has a width of its own in a list's row, which is as wide as the list. A
-  /// component keeps only one width, so the row is a box then.
-  private var hasOwnWidthInListRow: Bool {
-    var isInRow = false
-    for case .frame(let width?, _, _, let placing) in pendingModifiers {
+  /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
+  /// a width of its own, as a component keeps only one width.
+  private var needsFrameBox: Bool {
+    var isInListRow = false
+    for case .frame(let width, _, let alignment, let placing) in pendingModifiers {
+      if alignment != nil { return true }
       switch width {
-      case .fill: if placing != .center { isInRow = true }
-      case .exact: if isInRow { return true }
+      case .exact: if isInListRow { return true }
+      case .fill: if placing != .center { isInListRow = true }
+      case nil: break
       }
     }
     return false
@@ -45,20 +47,21 @@ extension RemoteWriter {
       if case .frame = modifier { true } else { false }
     }
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
-    guard
-      hasOwnWidthInListRow
-        || pendingModifiers.contains(where: { modifier in
-          if case .frame(_, _, _?, _) = modifier { true } else { false }
-        }), let index = pendingModifiers.firstIndex(where: isFrame),
+    guard needsFrameBox, let index = pendingModifiers.firstIndex(where: isFrame),
       case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
     else { return try body() }
 
     let saved = pendingModifiers
-    let inner = Array(saved[(index + 1)...])
+    var outer = Array(saved[..<index])
+    var inner = Array(saved[(index + 1)...])
     if isImage, width != nil, height != nil, !inner.contains(where: isFrame) { return try body() }
     defer { pendingModifiers = saved }
 
-    let split = Self.splittingAroundFrame(outer: Array(saved[..<index]), inner: inner)
+    // A button in a list's row acts on the whole row.
+    if placing != .center, let tap = inner.firstIndex(where: Self.isButton) {
+      outer.append(inner.remove(at: tap))
+    }
+    let split = Self.splittingAroundFrame(outer: outer, inner: inner)
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
       + inner.compactMap(RemoteComponentVisibility.onEnclosingFrame)
@@ -71,6 +74,10 @@ extension RemoteWriter {
     }
   }
 
+  private static func isButton(_ modifier: RemoteModifierElement) -> Bool {
+    if case .tap(_, isButton: true) = modifier { true } else { false }
+  }
+
   /// The modifiers waiting around an aligned frame, for its box and for the view in it.
   ///
   /// SwiftUI taps what is painted, and a frame paints nothing: a tap acts on the box only from
@@ -80,9 +87,6 @@ extension RemoteWriter {
   ) -> (box: [RemoteModifierElement], view: [RemoteModifierElement]) {
     let isTap = { (modifier: RemoteModifierElement) in
       if case .tap = modifier { true } else { false }
-    }
-    let isButton = { (modifier: RemoteModifierElement) in
-      if case .tap(_, isButton: true) = modifier { true } else { false }
     }
     let isBackground = { (modifier: RemoteModifierElement) in
       if case .background = modifier { true } else { false }

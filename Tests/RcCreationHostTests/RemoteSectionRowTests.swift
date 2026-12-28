@@ -129,5 +129,24 @@
 
       #expect(receivers > 0)
     }
+
+    @Test(arguments: [RemoteAlignment.leading, nil], [20, 100, 180])
+    func aButtonRowWithALabelOfItsOwnWidthIsTappedOverItsWholeWidth(
+      alignment: RemoteAlignment?, x: CGFloat
+    ) throws {
+      let receivers = try tapReceivers(at: CGPoint(x: x, y: 20)) {
+        RemoteSection {
+          RemoteButton(action: .host(id: 1)) {
+            if let alignment {
+              child.frame(width: 60, alignment: alignment)
+            } else {
+              RemoteHStack { child }.frame(width: 60)
+            }
+          }
+        }
+      }
+
+      #expect(receivers == 1)
+    }
   }
 #endif
