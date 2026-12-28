@@ -77,6 +77,23 @@ extension RemoteControlSize {
   }
 }
 
+extension RemoteEnvironmentValues {
+  /// The foreground style as SwiftUI draws it: a level is one of the label greys where no colour is
+  /// set.
+  fileprivate var systemForegroundStyle: RemoteColor {
+    guard let labelLevel = foregroundLabelLevel else { return foregroundStyle }
+
+    let grey: RemoteColor =
+      switch labelLevel.level {
+      case .primary: .label
+      case .secondary: .secondaryLabel
+      case .tertiary: .tertiaryLabel
+      case .quaternary: .quaternaryLabel
+      }
+    return grey.opacity(labelLevel.factor)
+  }
+}
+
 /// A button's label drawn as the HIG draws one of its styles.
 struct HIGButton: RemoteView {
   enum Kind { case borderless, bordered, borderedProminent }
@@ -109,10 +126,9 @@ struct HIGButton: RemoteView {
     guard let opacity = theme.disabledLabelOpacity else {
       return (theme.tertiaryLabel, theme.secondaryFill)
     }
-    // A level is not SwiftUI's grey here yet, and would be farther from it on the iPhone's fill.
-    if environment.isForegroundALabelLevel { return (theme.tertiaryLabel, theme.tertiaryFill) }
 
-    let label = environment.hasForegroundStyle ? environment.foregroundStyle : theme.tertiaryLabel
+    let label =
+      environment.hasForegroundStyle ? environment.systemForegroundStyle : theme.tertiaryLabel
     return (label.opacity(opacity), theme.secondaryFill)
   }
 

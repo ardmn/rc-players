@@ -100,27 +100,74 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     #expect(drawn.labels == [threeQuartersOfWhite])
   }
 
-  /// SwiftUI draws a grey of its own; until the levels here are that grey, the button is main's.
-  @Test(arguments: [RemoteColor.secondary, .tertiary, .quaternary], DocumentAppearance.allCases)
-  private func aDisabledButtonInALevelKeepsItsColors(
-    level: RemoteColor, appearance: DocumentAppearance
+  /// The label of a disabled button inside a level, read from an iPhone's window (iOS 27.2).
+  private static let labelsInALevel:
+    [(level: RemoteColor, page: UInt32, shown: ColorByAppearance)] =
+      [
+        (.secondary, whitePage, (light: 0x9B9B9F, dark: 0xDEDEE4)),
+        (.secondary, blackPage, (light: 0x252529, dark: 0x7E7E85)),
+        (.tertiary, whitePage, (light: 0xC2C2C5, dark: 0xD9D9DD)),
+        (.tertiary, blackPage, (light: 0x1C1C1E, dark: 0x525257)),
+        (.quaternary, whitePage, (light: 0xD2D2D5, dark: 0xD7D7DA)),
+        (.quaternary, blackPage, (light: 0x18181A, dark: 0x3D3D41)),
+      ]
+
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aDisabledLabelInALevelIsTheIPhones(appearance: DocumentAppearance) throws {
+    let cell = DisabledCell(role: .none, tint: nil, isProminent: false)
+    /// The fill's alpha and the label's are each rounded to a byte.
+    let tolerance = 2.0
+
+    for (level, page, shown) in Self.labelsInALevel {
+      let drawn = try DrawnButtonColors(in: appearance) {
+        RemoteVStack { disabledButton(cell) }.foregroundStyle(level)
+      }
+
+      let label = try #require(drawn.labels.first)
+      let fill = appearance.pick(ButtonPalette.greyFill)
+      #expect(drawn.fills == [fill])
+      #expect(
+        label.drawn(over: fill.drawn(over: page)).greatestDifference(from: appearance.pick(shown))
+          <= tolerance)
+    }
+  }
+
+  /// `.opacity` multiplies, and a level inside a level is counted down from it.
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aDisabledLabelTakesTheLevelsOpacityAndNesting(
+    appearance: DocumentAppearance
   ) throws {
     let cell = DisabledCell(role: .none, tint: nil, isProminent: false)
-    /// `tertiarySystemFill` and `tertiaryLabel` of the HIG: 12, 24 and 30 % of 255.
-    let fill: ColorByAppearance = (light: 0x1F76_7680, dark: 0x3D76_7680)
-    let label: ColorByAppearance = (light: 0x4D3C_3C43, dark: 0x4DEB_EBF5)
+    /// 3C3C43 and EBEBF5 at 60 % × 50 % × 75 %, and at tertiary's 30 % × 75 %: 57 of 255 both.
+    let label: ColorByAppearance = (light: 0x393C_3C43, dark: 0x39EB_EBF5)
 
-    let once = try DrawnButtonColors(in: appearance) {
-      RemoteVStack { disabledButton(cell) }.foregroundStyle(level)
+    let faded = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { disabledButton(cell) }.foregroundStyle(.secondary.opacity(0.5))
     }
-    let inPrimary = try DrawnButtonColors(in: appearance) {
-      RemoteVStack { disabledButton(cell).foregroundStyle(.primary) }.foregroundStyle(level)
+    let nested = try DrawnButtonColors(in: appearance) {
+      RemoteVStack {
+        RemoteVStack { disabledButton(cell).foregroundStyle(.primary) }
+          .foregroundStyle(.secondary)
+      }
+      .foregroundStyle(.secondary)
     }
 
-    for drawn in [once, inPrimary] {
-      #expect(drawn.fills == [appearance.pick(fill)])
-      #expect(drawn.labels == [appearance.pick(label)])
+    #expect(faded.labels == [appearance.pick(label)])
+    #expect(nested.labels == [appearance.pick(label)])
+  }
+
+  @Test(arguments: DocumentAppearance.allCases)
+  private func aLevelInsideASetColorIsAShareOfThatColor(appearance: DocumentAppearance) throws {
+    let cell = DisabledCell(role: .none, tint: nil, isProminent: false)
+    let rgbMask: UInt32 = 0xFFFFFF
+
+    let drawn = try DrawnButtonColors(in: appearance) {
+      RemoteVStack { disabledButton(cell).foregroundStyle(.secondary) }
+        .foregroundStyle(.hex(fixedRGB))
     }
+
+    #expect(drawn.fills == [appearance.pick(ButtonPalette.greyFill)])
+    #expect(drawn.labels.map { $0 & rgbMask } == [fixedRGB])
   }
 
   @Test(arguments: DocumentAppearance.allCases)
@@ -143,11 +190,13 @@ private struct DisabledCell: Sendable, CustomTestStringConvertible {
     let cell = DisabledCell(role: .none, tint: nil, isProminent: false)
     let theme = RemoteAppleTheme(secondaryFill: .hex(fixedRGB))
 
-    let drawn = try DrawnButtonColors(in: appearance) {
-      RemoteVStack { disabledButton(cell) }.foregroundStyle(.white).appleTheme(theme)
-    }
+    for style in [RemoteColor.white, .secondary] {
+      let drawn = try DrawnButtonColors(in: appearance) {
+        RemoteVStack { disabledButton(cell) }.foregroundStyle(style).appleTheme(theme)
+      }
 
-    #expect(drawn.fills == [ButtonPalette.opaque(fixedRGB)])
+      #expect(drawn.fills == [ButtonPalette.opaque(fixedRGB)])
+    }
   }
 
   @Test(arguments: DocumentAppearance.allCases)

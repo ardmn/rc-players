@@ -46,21 +46,34 @@ private struct AccentKey: RemoteEnvironmentKey {
   static let defaultValue = RemoteAccent.standard(.blue)
 }
 
-/// The colour around a view, and whether it is a weaker level where no colour is set: a share of
-/// black or white here, a grey of its own in SwiftUI.
+/// The foreground where no colour is set: a level and what its opacities multiply to.
+package struct RemoteLabelLevel: Sendable {
+  package var level = RemoteColor.Level.primary
+  package var factor = 1.0
+
+  /// The level `style` makes of this one, nil for a colour.
+  fileprivate func replaced(by style: RemoteColor) -> RemoteLabelLevel? {
+    guard case .hierarchical(let opacity, let level) = style.storage else { return nil }
+
+    return RemoteLabelLevel(
+      level: self.level.lowered(by: level), factor: factor * opacity / level.share)
+  }
+}
+
+/// The colour around a view, and its level as long as no colour is set: SwiftUI draws that level
+/// in a grey of its own, `color` is a share of black or white.
 private struct RemoteForeground: Sendable {
   let color: RemoteColor
-  let isLabelLevel: Bool
+  let labelLevel: RemoteLabelLevel?
 
-  func replaced(by style: RemoteColor, isFirst: Bool) -> RemoteForeground {
+  func replaced(by style: RemoteColor) -> RemoteForeground {
     RemoteForeground(
-      color: style.resolved(against: color),
-      isLabelLevel: isLabelLevel ? style.isLevel : isFirst && style.isWeakerLevel)
+      color: style.resolved(against: color), labelLevel: labelLevel?.replaced(by: style))
   }
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
-  static let defaultValue = RemoteForeground(color: .label, isLabelLevel: false)
+  static let defaultValue = RemoteForeground(color: .label, labelLevel: RemoteLabelLevel())
 }
 
 extension RemoteEnvironmentValues {
@@ -73,8 +86,7 @@ extension RemoteEnvironmentValues {
   public var foregroundStyle: RemoteColor {
     get { self[ForegroundStyleKey.self].color }
     set {
-      self[ForegroundStyleKey.self] = self[ForegroundStyleKey.self].replaced(
-        by: newValue, isFirst: !hasForegroundStyle)
+      self[ForegroundStyleKey.self] = self[ForegroundStyleKey.self].replaced(by: newValue)
     }
   }
 
@@ -93,8 +105,8 @@ extension RemoteEnvironmentValues {
     values[ObjectIdentifier(ForegroundStyleKey.self)] != nil
   }
 
-  /// Whether the foreground is a weaker level such as `.secondary` where no colour is set.
-  package var isForegroundALabelLevel: Bool { self[ForegroundStyleKey.self].isLabelLevel }
+  /// The level of the foreground, nil where a colour is set.
+  package var foregroundLabelLevel: RemoteLabelLevel? { self[ForegroundStyleKey.self].labelLevel }
 }
 
 /// A view and an environment change for it and everything inside it.
