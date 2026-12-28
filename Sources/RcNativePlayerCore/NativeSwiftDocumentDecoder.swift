@@ -3789,13 +3789,7 @@ final class ParsedNode {
   let kind: NativeSwiftNodeSnapshot.Kind
   let componentID: Int
   fileprivate(set) weak var parent: ParsedNode?
-  fileprivate(set) var children: [ParsedNode] = [] {
-    didSet {
-      // Children are only appended, so these two are all that can change.
-      children.first?.isOnlyChild = children.count == 1
-      children.last?.isOnlyChild = children.count == 1
-    }
-  }
+  fileprivate(set) var children: [ParsedNode] = []
   fileprivate(set) var commands: [ParsedDrawCommand] = []
   fileprivate(set) var isClickable = false
   fileprivate(set) var actions: [NativeSwiftGestureKind: [ParsedAction]] = [:]
@@ -3888,13 +3882,10 @@ final class ParsedNode {
   fileprivate(set) var pressSteps: [ParsedPressStep] = []
   /// Whether a modifier or an action was written on the component itself.
   fileprivate(set) var hasOwnOperations = false
-  /// Set while decoding, so no frame reads `parent`, which is weak and costs a load each time.
-  fileprivate(set) var isOnlyChild = false
-  /// An only child that is a `LayoutContent` with no operation of its own. One with siblings may be
-  /// a StateLayout's branch, which has a visibility no operation wrote.
+  /// A `LayoutContent` with no operation of its own.
   var onlyHoldsChildren: Bool {
-    kind == .content && !isCanvasContent && isOnlyChild && !hasOwnOperations
-      && accessibility == nil && layoutComputes.isEmpty
+    kind == .content && !isCanvasContent && !hasOwnOperations && accessibility == nil
+      && layoutComputes.isEmpty
   }
 
   init(kind: NativeSwiftNodeSnapshot.Kind, componentID: Int) {

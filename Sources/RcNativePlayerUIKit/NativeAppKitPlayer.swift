@@ -2579,6 +2579,8 @@ private extension NativeSwiftNodeSnapshot {
   var paddingBottom: Float { padding.bottom }
   var paddingRight: Float { padding.right }
   var hasBackground: Bool { backgroundARGB != nil }
+  /// Whether all this component holds is a wrapper that adds nothing.
+  var holdsBareWrapper: Bool { children.count == 1 && children[0].onlyHoldsChildren }
   var backgroundColor: Int32 { Int32(bitPattern: backgroundARGB ?? 0) }
 }
 
@@ -2894,21 +2896,21 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
   ) -> [NativeMacNode] {
     // The wrapper first: most components have none, and this runs for each of them at each frame.
-    guard !node.children.isEmpty, node.children[0].onlyHoldsChildren else { return node.children }
+    guard node.holdsBareWrapper else { return node.children }
     let slidesItsContent = node.marquee != nil && node.kind != .text
     let asksForGone =
       NativeLayoutEngine.isFitBox(layoutNode)
       && node.measureVersion < NativeSwiftMeasureVersion.compositional
     if slidesItsContent || asksForGone { return node.children }
-    var children = node.children
-    while !children.isEmpty, children[0].onlyHoldsChildren { children = children[0].children }
+    var children = node.children[0].children
+    while children.count == 1, children[0].onlyHoldsChildren { children = children[0].children }
     return children
   }
 
   /// Whether a press at `local` can reach the children: a wrapper, with or without a view, stops
   /// a press outside this view's bounds.
   private func childrenArePressed(at local: CGPoint) -> Bool {
-    bounds.contains(local) || node.children.first?.onlyHoldsChildren != true
+    bounds.contains(local) || !node.holdsBareWrapper
   }
 
   /// Keeps every child whose component survives (matched by component ID, in document order) and
