@@ -24,6 +24,9 @@ internal const val SAMPLE_HEIGHT = 480
 /** Density 2: at 160 dpi a dp is a pixel, and a lost density would change no byte. */
 internal const val SAMPLE_DPI = 320
 
+/** Not 1, so a lost font scale changes the bytes. */
+private const val SAMPLE_FONT_SCALE = 1.5f
+
 /** A hand-written sample and the source generated from its capture. */
 internal class RoundTripCase(
   val name: String,
@@ -97,19 +100,15 @@ internal class SampleScenario(
         SAMPLE_WIDTH,
         SAMPLE_HEIGHT,
         SAMPLE_DPI,
+        fontScale = SAMPLE_FONT_SCALE,
         densityBehavior = behavior,
       )
 }
 
-internal val handWrittenScenarios =
-  listOf(
-    SampleScenario("LayoutSample", Dp) { LayoutSample() },
-    SampleScenario("TextSample", Dp) { TextSample() },
-    SampleScenario("NamedValuesSample", Dp) { NamedValuesSample() },
-    SampleScenario("InteractionSample", Dp) { InteractionSample() },
-    SampleScenario("ImageSample", Dp) { ImageSample() },
-    SampleScenario("VariableLengthsSample", Dp) { VariableLengthsSample() },
-  )
+/** The hand-written content of each round trip case. */
+internal val handWrittenScenarios = roundTripCases.map {
+  SampleScenario("${it.name} source", it.behavior, it.source)
+}
 
 /** Every hand-written and generated sample. */
 internal val sampleScenarios =

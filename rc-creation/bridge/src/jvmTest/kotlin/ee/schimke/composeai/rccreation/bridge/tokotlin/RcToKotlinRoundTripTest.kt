@@ -2,6 +2,7 @@ package ee.schimke.composeai.rccreation.bridge.tokotlin
 
 import androidx.compose.runtime.Composable
 import de.infix.testBalloon.framework.core.testSuite
+import ee.schimke.composeai.rccreation.bridge.BASE_DPI
 import ee.schimke.composeai.rccreation.bridge.ExperimentalProfile
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
@@ -49,7 +50,8 @@ val RcToKotlinRoundTripTest by testSuite {
     for (roundTrip in roundTripCases) {
       test(roundTrip.name) {
         val original = capture(roundTrip.behavior, SAMPLE_DPI, roundTrip.source)
-        val source = original.toRemoteComposeKotlin(options(roundTrip.name, SAMPLE_DPI / BASE_DPI))
+        val source =
+          original.toRemoteComposeKotlin(options(roundTrip.name, SAMPLE_DPI.toFloat() / BASE_DPI))
         assertTrue(source.isComplete, "${source.unsupported}")
         if (updated(roundTrip.name, source.code)) return@test
         val recaptured = capture(roundTrip.behavior, SAMPLE_DPI, roundTrip.generated)
@@ -65,7 +67,7 @@ val RcToKotlinRoundTripTest by testSuite {
         // The corpus records no capture density, so it reads back at 1.
         val source = original.toRemoteComposeKotlin(options(case.name, 1f))
         if (updated(case.name, source.code)) return@test
-        assertEquals(skeleton(original), skeleton(capture(Legacy, 160, case.generated)))
+        assertEquals(skeleton(original), skeleton(capture(Legacy, BASE_DPI, case.generated)))
       }
     }
   }
@@ -77,9 +79,6 @@ val RcToKotlinRoundTripTest by testSuite {
     )
   }
 }
-
-/** The dpi at which the density is 1. */
-private const val BASE_DPI = 160f
 
 private val update = System.getProperty("rc.toKotlin.update") == "true"
 

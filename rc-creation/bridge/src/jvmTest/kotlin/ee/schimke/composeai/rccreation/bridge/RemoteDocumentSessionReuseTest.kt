@@ -112,8 +112,8 @@ val RemoteDocumentSessionReuseTest by
       editsBetweenAnyTwo(versions)
     }
 
-    // Each sample (hand-written, generated and from the corpus) is copied whole while a header
-    // above it and a row beside it change, and its copy writes what rendering it writes.
+    // Each sample (hand-written, generated and from the corpus) is copied while a header above it
+    // and a text beside it change, and its copy writes what rendering it writes.
     for (scenario in sampleScenarios) {
       test("${scenario.name} is copied as it renders") {
         val header = mutableStateOf("Header")
@@ -124,8 +124,11 @@ val RemoteDocumentSessionReuseTest by
           profile = ExperimentalProfile,
           content = {
             RemoteColumn {
-              RemoteText(header.value.rs)
-              if (before.value) key(1) { RemoteText("Before".rs) }
+              // Unkeyed, so never copied: a copy counted is one of the sample's.
+              CompositionLocalProvider(LocalKeyedComponentIds provides false) {
+                RemoteText(header.value.rs)
+                if (before.value) key(1) { RemoteText("Before".rs) }
+              }
               key(2) { RemoteBox { scenario.content() } }
             }
           },

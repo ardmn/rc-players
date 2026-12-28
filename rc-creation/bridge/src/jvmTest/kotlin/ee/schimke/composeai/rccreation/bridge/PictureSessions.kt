@@ -19,6 +19,7 @@ import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocume
 import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocumentInto
 import ee.schimke.composeai.rccreation.compose.capture.wireValue
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
@@ -28,16 +29,14 @@ import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
 private const val DOCUMENT_HEIGHT = 800
-private const val DENSITY_DPI = 160
 
 /** The dpi at which the density is 1. */
-private const val BASE_DPI = 160
+internal const val BASE_DPI = 160
 
 internal const val FIRST_LABEL = "one"
 internal const val CHANGED_LABEL = "two"
 
-internal val sessionDisplay =
-  RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, DENSITY_DPI)
+internal val sessionDisplay = RemoteCreationDisplayInfo(DOCUMENT_WIDTH, DOCUMENT_HEIGHT, BASE_DPI)
 
 internal fun newDocumentWriter() = RemoteDocumentWriter(DOCUMENT_WIDTH, DOCUMENT_HEIGHT)
 
@@ -119,7 +118,8 @@ internal fun captureInSession(
   picture: @Composable () -> Unit,
   firstLabel: String = FIRST_LABEL,
   display: RemoteCreationDisplayInfo = sessionDisplay,
-  profile: Profile? = null,
+  layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
+  profile: Profile = RcPlatformProfiles.ANDROIDX,
   keyedIds: Boolean = true,
 ): ByteArray {
   val label = mutableStateOf(firstLabel)
@@ -129,6 +129,7 @@ internal fun captureInSession(
     copies = way == CaptureWay.CopyingSecondRender,
     content = { BesideText(label, picture) },
     display = display,
+    layoutDirection = layoutDirection,
     profile = profile,
     keyedIds = keyedIds,
   ) { live ->
@@ -170,7 +171,8 @@ internal fun withSession(
   copies: Boolean,
   content: @Composable () -> Unit,
   display: RemoteCreationDisplayInfo = sessionDisplay,
-  profile: Profile? = null,
+  layoutDirection: RemoteLayoutDirection = RemoteLayoutDirection.Ltr,
+  profile: Profile = RcPlatformProfiles.ANDROIDX,
   keyedIds: Boolean = true,
   block: (BitmapSession) -> Unit,
 ) =
@@ -179,7 +181,8 @@ internal fun withSession(
       RemoteDocumentSession(
         creationDisplayInfo = display,
         parent = composer.recomposer,
-        profile = profile ?: RcPlatformProfiles.ANDROIDX,
+        layoutDirection = layoutDirection,
+        profile = profile,
         platform = platform,
       )
     session.reuseUnchangedComponents = copies
@@ -187,10 +190,7 @@ internal fun withSession(
       session.setContent {
         CompositionLocalProvider(LocalKeyedComponentIds provides keyedIds, content = content)
       }
-      val newWriter = {
-        profile?.let { newDocumentWriter(it, display) } ?: newDocumentWriter()
-      }
-      block(BitmapSession(session, composer, newWriter))
+      block(BitmapSession(session, composer) { newDocumentWriter(profile, display) })
     } finally {
       session.dispose()
     }

@@ -58,7 +58,11 @@ val RcCaptureDeterminismTest by testSuite {
   }
 }
 
-private val SAMPLES = handWrittenScenarios.associate { it.name to it.content }
+/** The samples in dp, which [capture] writes. */
+private val SAMPLES =
+  handWrittenScenarios
+    .filter { it.behavior == RemoteDensityBehavior.Dp }
+    .associate { it.name to it.content }
 
 private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArray = runBlocking {
   captureCommonRemoteDocument(
