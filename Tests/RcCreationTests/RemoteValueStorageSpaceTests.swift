@@ -4,9 +4,12 @@ import Testing
 
 /// A view tree holds and copies many lengths, so a number stays as small as one reference.
 @Suite struct RemoteValueStorageSpaceTests {
-  @Test func aNumberIsAsSmallAsOneReference() {
-    #expect(MemoryLayout<RemoteFloat>.size <= MemoryLayout<UnsafeRawPointer>.size)
-  }
+  // A pointer of 32 bits has no bit left to tell a constant from a reference.
+  #if _pointerBitWidth(_64)
+    @Test func aNumberIsAsSmallAsOneReference() {
+      #expect(MemoryLayout<RemoteFloat>.size <= MemoryLayout<UnsafeRawPointer>.size)
+    }
+  #endif
 
   #if RemoteState
     /// A constant behind a reference would be allocated for each literal.
