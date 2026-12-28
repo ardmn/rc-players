@@ -6,13 +6,12 @@ package ee.schimke.composeai.rccreation.compose.capture
  */
 internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
     RemoteCapturePlatform by platform {
-    // An image's class decides its map, so no image is in both. Each map is made for its first
-    // image: an empty one takes memory too.
-    private var byReference: MutableMap<Any, RemotePngImage>? = null
-    private var byValue: MutableMap<Any, RemotePngImage>? = null
+    // An image's class decides its map, so no image is in both.
+    private val byReference = imagesHeldWeakly<RemotePngImage>(FIRST_CAPACITY)
+    private val byValue = HashMap<Any, RemotePngImage>(FIRST_CAPACITY)
 
     override fun encodePng(image: Any): RemotePngImage? {
-        val known = byReference?.get(image) ?: byValue?.get(image)
+        val known = byReference[image] ?: byValue[image]
         if (known != null) return known.takeIf { it !== NOT_ENCODED }
         // Copied: the encoder may write its next image into the same array.
         val png =
@@ -26,16 +25,11 @@ internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
     /** Drops the PNGs of the images that have been collected. */
     fun forgetCollected() {
         // A weak map drops them when it is read; a render without pictures reads it only here.
-        byReference?.size
+        byReference.size
     }
 
     private fun entriesFor(image: Any): MutableMap<Any, RemotePngImage> =
-        if (isComparedByReference(image)) {
-            byReference
-                ?: imagesHeldWeakly<RemotePngImage>(FIRST_CAPACITY).also { byReference = it }
-        } else {
-            byValue ?: HashMap<Any, RemotePngImage>(FIRST_CAPACITY).also { byValue = it }
-        }
+        if (isComparedByReference(image)) byReference else byValue
 }
 
 /** Most sessions show a few pictures; the default table has places for 16. */
