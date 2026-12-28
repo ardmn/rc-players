@@ -11,6 +11,10 @@ plugins {
 // `:rc-structured-data-sample` — one card over JSON (Moshi), protobuf (kotlinx.serialization) and
 // XML, with each library's own annotations saying where a property is. Not published. See
 // docs/design/RC_STRUCTURED_DATA.md.
+//
+// `./gradlew :rc-structured-data-sample:run` opens it in a desktop window beside its data, which
+// can
+// be edited in each format.
 kotlin {
   compilerOptions {
     optIn.addAll(
@@ -28,11 +32,19 @@ dependencies {
   implementation(project(":rc-structured-data-creation"))
   implementation(project(":rc-structured-data-compose"))
   implementation(kotlin("reflect"))
+  implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.serialization.protobuf)
   implementation(libs.moshi.kotlin)
+  @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
   testImplementation(kotlin("test"))
   testImplementation(libs.jetbrains.compose.ui.test)
-  @Suppress("DEPRECATION") testImplementation(compose.desktop.currentOs)
+}
+
+tasks.register<JavaExec>("run") {
+  description = "Open the order card in a desktop window, beside its data to edit."
+  group = "application"
+  classpath = sourceSets.main.get().runtimeClasspath
+  mainClass.set("ee.schimke.composeai.rcdata.sample.OrderEditorMainKt")
 }
 
 // Where `OrderCardTest` keeps its pictures: `-Prc.structured.data.renders=<dir>`.

@@ -14,6 +14,13 @@ only what any vendor's extension can ([`RC_OEM_EXTENSIONS.md`](RC_OEM_EXTENSIONS
 | --- | --- | --- |
 | ![Two items](../../renders/structured-data/json-1-order.png) | ![Three items](../../renders/structured-data/json-2-update.png) | ![Quantity 4, and bread packed](../../renders/structured-data/json-3-write-back.png) |
 
+`./gradlew :rc-structured-data-sample:run` opens the card in a desktop window beside its data. The data
+can be edited as JSON, as XML, or as protobuf in its JSON form with the bytes shown below it. An edit
+shows in the card at once, a tap on the card shows in the data, and the other formats take the order
+over.
+
+![The card beside protobuf's JSON form and its bytes](../../renders/structured-data/editor-protobuf.png)
+
 ## What an author writes
 
 ```kotlin
