@@ -2554,7 +2554,7 @@ extension NativeMacComponentView: @preconcurrency NativeAccessibilityNode {
     semanticNode?.clickActionTypes ?? []
   }
   var isSemanticallyVisible: Bool {
-    isDisplayed && (node.isSemanticallyVisible || ignoresOwnVisibility)
+    !isHidden && (node.isSemanticallyVisible || ignoresOwnVisibility)
   }
   var semanticChildren: [NativeMacComponentView] { componentChildren }
   var semanticZIndex: Float { node.semanticZIndex }
@@ -2691,13 +2691,6 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private(set) var layoutNode: NativeLayoutNode
   /// What the accessibility policy reads of `node`, kept in step with it.
   private var semanticNode: NativeMacSemanticNode?
-  /// Whether this component and every component around it are shown, in a tree that is installed.
-  private(set) var isDisplayed = false
-  /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
-  /// moves too.
-  private var isInvisible = false
-
-  override var isHidden: Bool { didSet { if isHidden != oldValue { updateIsDisplayed() } } }
 
   /// Set by a `FitBox` on its alternatives. The reference ignores an alternative's own visibility
   /// modifier — a document switches alternatives with it — so the tree reports the box's choice
@@ -2868,7 +2861,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   ) {
     node = next
     layoutNode = NativeLayoutNode(snapshot: next)
-    semanticNode = .reading(next)
+    // `canUpdate` lets no component gain or lose its semantics.
+    if semanticNode != nil { semanticNode = .reading(next) }
     // A FitBox parent sets this again during its layout, exactly as it does on a fresh view.
     ignoresOwnVisibility = false
     layoutCache.removeAll()
@@ -3149,18 +3143,23 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     if layer.cornerRadius != radius { layer.cornerRadius = radius }
   }
 
-  override func viewDidMoveToSuperview() {
-    super.viewDidMoveToSuperview()
-    updateIsDisplayed()
+  /// Whether the component keeps its place without being drawn. Not `alphaValue`, which a fade
+  /// moves too.
+  private var isInvisible: Bool {
+    !ignoresOwnVisibility && node.visibility == NativeSwiftVisibility.invisible
   }
 
-  private func updateIsDisplayed() {
-    // The view around the top component is the document.
-    let isInDisplayed = (superview as? NativeMacComponentView)?.isDisplayed ?? (superview != nil)
-    let displayed = isInDisplayed && !isHidden && !isInvisible
-    guard displayed != isDisplayed else { return }
-    isDisplayed = displayed
-    for child in componentChildren { child.updateIsDisplayed() }
+  /// Whether this component and every component around it are shown, in a tree that is installed.
+  /// Found when VoiceOver asks: kept up to date, it would make every hiding dearer.
+  var isDisplayed: Bool {
+    var component = self
+    while !component.isHidden, !component.isInvisible {
+      guard let container = component.superview else { return false }
+      // The view around the top component is the document.
+      guard let parent = container as? NativeMacComponentView else { return true }
+      component = parent
+    }
+    return false
   }
 
   /// The document's own visibility; containers (collapsible, flow, FitBox) override it during their
@@ -3168,15 +3167,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   private func applyVisibility() {
     let hidden = node.visibility == NativeSwiftVisibility.gone
     if isHidden != hidden { isHidden = hidden }
-    setInvisible(node.visibility == NativeSwiftVisibility.invisible)
-  }
-
-  private func setInvisible(_ invisible: Bool) {
-    let alpha: CGFloat = invisible ? 0 : 1
+    let alpha: CGFloat = node.visibility == NativeSwiftVisibility.invisible ? 0 : 1
     if alphaValue != alpha { alphaValue = alpha }
-    guard invisible != isInvisible else { return }
-    isInvisible = invisible
-    updateIsDisplayed()
   }
 
   private static func canvasCommands(for node: NativeMacNode) -> [NativeMacDrawCommand] {
@@ -3256,7 +3248,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     // The *effective* state, not the document's field: a FitBox displays an alternative whose own
     // visibility modifier is GONE, and a displayed button has to be reachable by VoiceOver rather
     // than filtered out by the modifier the box deliberately ignored.
-    guard !isHidden, alphaValue > 0.01 else { return }
+    guard !isHidden, !isInvisible, alphaValue > 0.01 else { return }
     if let semanticElement, publishesSemanticElement {
       if semanticElement.document !== document {
         semanticElement.setAccessibilityParent(document)
@@ -3436,16 +3428,13 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
-    guard !super.isHidden else { return nil }
-
     // `hitTest` is handed a point in the **superview's** coordinates, and the superview is not
     // always this view's own origin — the document view is flipped while the window's content view
     // is not, so an unconverted point lands mirrored, and a child at a non-zero frame origin lands
     // offset. Convert once, here, and hand the children a point in *this* view's coordinates, which
     // is what their own hit test expects.
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard bounds.contains(local) || answersPress(nil, at: local), alphaValue > 0.01
+    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
     if childrenArePressed(at: local) {
       for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
@@ -3460,11 +3449,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// answers there (`NativeSwiftPressRegion`). A component is entered where its box or any of its
   /// handlers' regions is, since an offset before a handler can carry it outside the box.
   func pressTarget(at point: CGPoint, for kind: NativeSwiftGestureKind) -> Int? {
-    // `super`: this class observes `isHidden`, which makes each read of its own dearer.
-    guard !super.isHidden else { return nil }
-
     let local = superview.map { convert(point, from: $0) } ?? point
-    guard bounds.contains(local) || answersPress(nil, at: local), alphaValue > 0.01
+    guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
     if childrenArePressed(at: local) {
       for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
@@ -3708,7 +3694,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
           specID: node.animationSpecID)
       }
       if change.item.isHidden != change.isHidden { change.item.isHidden = change.isHidden }
-      if change.resetsAlpha { change.item.setInvisible(false) }
+      if change.resetsAlpha, change.item.alphaValue != 1 { change.item.alphaValue = 1 }
       if change.isFitBoxAlternative { change.item.ignoresOwnVisibility = true }
     }
     if let containerIsHidden = arrangement.containerIsHidden { isHidden = containerIsHidden }
