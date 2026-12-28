@@ -1,10 +1,12 @@
-import RcCreation
 import RcCreationAppleUI
 import RcWireOperations
 import Testing
 
+@testable import RcCreation
+
 private let documentSide = 100.0
 private let halfOpacity = 0.5
+private let doubleOpacity = 2.0
 
 /// Two ways to write one colour, by UIKit's numbers.
 private enum EqualColors: CaseIterable {
@@ -14,6 +16,8 @@ private enum EqualColors: CaseIterable {
   /// A `.primary` inside the faded level is that level.
   case nestedLevelAndSecondaryLabel
   case readLevelAndSecondary
+  /// 1.2 of the red around is drawn as the red itself.
+  case primaryAndDoubleSecondaryInRed
 
   /// The foreground both are drawn in.
   private var foregroundAround: RemoteColor? {
@@ -21,6 +25,7 @@ private enum EqualColors: CaseIterable {
     case .primaryAndLabel, .secondaryAndSecondaryLabel, .secondaryAndTertiaryLabel: nil
     case .nestedLevelAndSecondaryLabel: .secondary.opacity(halfOpacity)
     case .readLevelAndSecondary: .secondary
+    case .primaryAndDoubleSecondaryInRed: .red
     }
   }
 
@@ -32,6 +37,7 @@ private enum EqualColors: CaseIterable {
     case .secondaryAndTertiaryLabel: [.secondary.opacity(halfOpacity), .tertiaryLabel]
     case .nestedLevelAndSecondaryLabel: [.primary, .secondaryLabel.opacity(halfOpacity)]
     case .readLevelAndSecondary: [read.opacity(halfOpacity), .secondary.opacity(halfOpacity)]
+    case .primaryAndDoubleSecondaryInRed: [.primary, .secondary.opacity(doubleOpacity)]
     }
   }
 
@@ -52,6 +58,25 @@ private enum EqualColors: CaseIterable {
       }
     }
   }
+}
+
+/// Two pairs of a light and a dark colour that differ in one of them.
+private enum PairsApart: CaseIterable {
+  case inTheLight, inTheDark
+
+  private static let blueRGB: UInt32 = 0x336699
+  private static let brownRGB: UInt32 = 0x664433
+  private static let greenRGB: UInt32 = 0x449966
+
+  private var pairs: [RemoteColor] {
+    let pair = RemoteColor.adaptive(light: .hex(Self.blueRGB), dark: .hex(Self.brownRGB))
+    return switch self {
+    case .inTheLight: [pair, .adaptive(light: .hex(Self.greenRGB), dark: .hex(Self.brownRGB))]
+    case .inTheDark: [pair, .adaptive(light: .hex(Self.blueRGB), dark: .hex(Self.greenRGB))]
+    }
+  }
+
+  func colors(isReversed: Bool) -> [RemoteColor] { isReversed ? pairs.reversed() : pairs }
 }
 
 /// Equal colours are written once, however the author came to them.
@@ -86,6 +111,47 @@ private enum EqualColors: CaseIterable {
 
     #expect(try count(of: .colorTheme, in: document) == 1)
     #expect(try count(of: .paintData, in: document) == 1)
+  }
+
+  @Test(arguments: PairsApart.allCases, [false, true])
+  private func pairsThatDifferInOneAppearanceAreTwoColorThemes(
+    pairs: PairsApart, isReversed: Bool
+  ) throws {
+    let colors = pairs.colors(isReversed: isReversed)
+    let texts = RemoteDocument(width: documentSide, height: documentSide) {
+      RemoteVStack {
+        RemoteText("First").foregroundStyle(colors[0])
+        RemoteText("Second").foregroundStyle(colors[1])
+      }
+    }
+    let canvas = RemoteDocument(width: documentSide, height: documentSide) {
+      RemoteCanvas { context, size in
+        for color in colors { context.fill(.rect(size.bounds), with: color) }
+      }
+    }
+
+    #expect(try count(of: .colorTheme, in: texts) == colors.count)
+    #expect(try count(of: .colorTheme, in: canvas) == colors.count)
+  }
+
+  /// 1.2 of black or white is the label's black or white.
+  @Test(arguments: GaugeStyle.allCases)
+  func aGaugeTintedAboveFullOpacitySharesTheColorThemeOfItsLabel(style: GaugeStyle) throws {
+    let document = RemoteDocument(width: documentSide, height: documentSide) {
+      RemoteGauge(value: 0.5, currentValueLabel: "50")
+        .gaugeStyle(style.remote)
+        .tint(.secondary.opacity(doubleOpacity))
+    }
+
+    let blackAndWhite = [RemoteColorValue.black.argb, RemoteColorValue.white.argb]
+    let themes = try WireDocument.load(from: document.encode()).operations.compactMap {
+      if case .colorTheme(let theme) = $0 {
+        [theme.lightModeFallback, theme.darkModeFallback]
+      } else {
+        nil
+      }
+    }
+    #expect(themes.count { $0 == blackAndWhite } == 1, "\(themes)")
   }
 
   private func count(of opCode: OpCode, in document: RemoteDocument) throws -> Int {

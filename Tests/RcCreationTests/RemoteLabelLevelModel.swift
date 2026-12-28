@@ -37,10 +37,13 @@ struct DrawnColor: Equatable, Sendable {
     return UInt32(Float(min(max(opacity, 0), 1)) * maxAlpha + byteRounding)
   }
 
+  /// A product that is no number, as infinity times zero, draws nothing: so an iPhone window shows.
   func faded(by newFactor: Double) -> DrawnColor {
-    DrawnColor(
-      rgb: rgb, opacity: opacity * newFactor, opacitySource: opacitySource,
-      factor: factor * newFactor)
+    let product = opacity * newFactor
+    guard !product.isNaN else { return DrawnColor(rgb: rgb, opacity: 0) }
+
+    return DrawnColor(
+      rgb: rgb, opacity: product, opacitySource: opacitySource, factor: factor * newFactor)
   }
 
   /// The colour seen where `usage` paints it. No alpha is above 1: what is left over makes the
@@ -156,6 +159,7 @@ enum OpacityChain: CaseIterable, Sendable {
   case pastFloat
   /// A secondary's alpha ends a hair under half a byte.
   case justBelowHalfAByte
+  case notANumber, infinityTimesZero
 
   private static let hugeOpacity = 1e30
   private static let tinyOpacity = 1 / hugeOpacity
@@ -170,6 +174,8 @@ enum OpacityChain: CaseIterable, Sendable {
       [Self.hugeOpacity, Self.hugeOpacity, Self.tinyOpacity, Self.tinyOpacity]
     case .pastFloat: [Self.pastFloatOpacity]
     case .justBelowHalfAByte: Self.factorsJustBelowHalfAByte
+    case .notANumber: [.nan]
+    case .infinityTimesZero: [.infinity, 0]
     }
   }
 }

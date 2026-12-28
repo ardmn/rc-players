@@ -73,11 +73,12 @@ private struct TintedGauge: Hashable, Sendable, CustomTestStringConvertible {
   }
 }
 
-/// A gauge tinted with a level where no colour is set: its bytes are main's, black in the light and
-/// white in the dark at the level's share, until its rings and tracks are SwiftUI's.
+/// A gauge alone in its document, with no labels, tinted with a level where no colour is set: the
+/// bytes are main's, black in the light and white in the dark at the level's share, until its rings
+/// and tracks are SwiftUI's.
 @Suite struct RemoteGaugeLevelTintTests {
   @Test(arguments: TintedGauge.all)
-  private func aGaugeTintedWithALevelEncodesAsOnMain(gauge: TintedGauge) throws {
+  private func aGaugeAloneTintedWithALevelEncodesAsOnMain(gauge: TintedGauge) throws {
     let digest = try fnv1aDigest(of: gauge.document.encode())
 
     let mainDigest = Self.mainDigests[gauge.style]?[gauge.level]?[gauge.opacities]

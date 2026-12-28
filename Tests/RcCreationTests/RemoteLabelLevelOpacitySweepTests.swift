@@ -8,26 +8,29 @@ private enum OpacityRoute: CaseIterable {
   /// A reader inside the level fades what it reads.
   case reader
 
-  /// The documents of `opacities` on `level`: one, or one for each place to split them.
-  func documents(_ level: LabelLevel, opacities: [Double]) -> [RemoteDocument] {
+  /// The documents of `opacities` on `level`: one, or one for each place to split them. Each has a
+  /// name that says where they are split.
+  func documents(_ level: LabelLevel, opacities: [Double]) -> [(name: String, RemoteDocument)] {
     let splits = opacities.indices.dropFirst().map { (opacities[..<$0], opacities[$0...]) }
     return switch self {
-    case .oneView: [labelDocument(.level(level, opacities: opacities))]
+    case .oneView: [("\(opacities)", labelDocument(.level(level, opacities: opacities)))]
     case .twoViews:
       splits.map { outer, inner in
-        labelDocument(
+        let document = labelDocument(
           .level(.primary, opacities: Array(inner)),
           inside: [.level(level, opacities: Array(outer))])
+        return ("\(outer) then \(inner)", document)
       }
     case .reader:
       splits.map { outer, inner in
-        labelDocument {
+        let document = labelDocument {
           RemoteEnvironmentReader { environment in
             RemoteText("Text")
               .foregroundStyle(inner.reduce(environment.foregroundStyle) { $0.opacity($1) })
           }
           .styled(.level(level, opacities: Array(outer)))
         }
+        return ("\(outer) then \(inner)", document)
       }
     }
   }
@@ -42,7 +45,8 @@ private enum DecimalOpacities {
   ]
   /// 76.5 of 255 in `Double`, and a hair less in `Float`.
   static let halfByteInPrimary = [0.48, 0.625]
-  /// 30.5 of 255 in `Double`, and a hair less in `Float`.
+  /// 30.4999992 of 255 in `Double`, which is 30.5 once the byte is computed in `Float`. Multiplied
+  /// in `Float` it stays below.
   static let halfByteInQuaternary = [0.792, 0.839]
   /// A few such triples for each level, light and dark.
   private static let triplesOfAnotherByteInDouble = [
@@ -79,10 +83,10 @@ private enum DecimalOpacities {
     for opacities in DecimalOpacities.all {
       let expected = LabelLevelRules.drawnColors(of: [.level(level, opacities: opacities)])
 
-      for document in route.documents(level, opacities: opacities) {
+      for (name, document) in route.documents(level, opacities: opacities) {
         let player = try LabelPlayer(document)
 
-        try expectDrawn(player, expected)
+        try expectDrawn(player, expected, name)
       }
     }
   }

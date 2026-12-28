@@ -155,10 +155,11 @@ private enum SecondaryInRed: CaseIterable {
   }
 }
 
-/// Where a colour is set around, a document's bytes are main's, recorded at 6757163a7.
+/// Where a colour is set around, the bytes of a document with one style in it are main's, recorded
+/// at 6757163a7. Two styles that draw one colour share its declaration, which main wrote twice.
 @Suite struct RemoteLabelLevelMainBytesTests {
   @Test(arguments: SetColorDocuments.all)
-  func aLevelInsideASetColorEncodesAsOnMain(documents: SetColorDocuments) throws {
+  func oneLevelInsideASetColorEncodesAsOnMain(documents: SetColorDocuments) throws {
     let digest = try documents.digest(setBy: .foregroundStyle)
 
     #expect(digest == Self.mainDigests[documents])
@@ -167,7 +168,7 @@ private enum SecondaryInRed: CaseIterable {
   @Test(
     arguments: SetColorDocuments.all.filter(\.usage.drawsInTheForeground),
     [StyleSetter.environmentValue, .readerSettingWhatItRead])
-  func everySetterInsideASetColorEncodesAsOnMain(
+  func everySetterOfOneLevelInsideASetColorEncodesAsOnMain(
     documents: SetColorDocuments, setter: StyleSetter
   ) throws {
     let digest = try documents.digest(setBy: setter)
@@ -176,7 +177,7 @@ private enum SecondaryInRed: CaseIterable {
   }
 
   @Test(arguments: SecondaryInRed.allCases, ColorUsage.allCases)
-  private func opacitiesOnALevelInsideRedEncodeAsOnMain(
+  private func opacitiesOnOneLevelInsideRedEncodeAsOnMain(
     secondary: SecondaryInRed, usage: ColorUsage
   ) throws {
     let documents = SetColorDocuments(around: .red, usage: usage)
@@ -198,14 +199,14 @@ private enum SecondaryInRed: CaseIterable {
   }
 
   @Test(arguments: SetPair.allCases)
-  func aSetPairAboveFullOpacityInACanvasEncodesAsOnMain(pair: SetPair) throws {
+  func oneSetPairAboveFullOpacityInACanvasEncodesAsOnMain(pair: SetPair) throws {
     let digest = try pair.doubledCanvasDigest()
 
     #expect(digest == pair.mainDigest)
   }
 
   @Test(arguments: SetPair.allCases)
-  func aLevelAboveFullOpacityInsideASetPairInACanvasEncodesAsOnMain(pair: SetPair) throws {
+  func oneLevelAboveFullOpacityInsideASetPairInACanvasEncodesAsOnMain(pair: SetPair) throws {
     let digest = try pair.levelsInsideCanvasDigest()
 
     #expect(digest == pair.mainLevelsInsideDigest)

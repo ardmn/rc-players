@@ -85,10 +85,11 @@ private struct GaugeInForegrounds: Hashable, Sendable, CustomTestStringConvertib
   }
 }
 
-/// A gauge tinted with a level keeps main's bytes whatever foreground is set around it.
+/// A gauge alone in its document, with no labels, tinted with a level: the bytes are main's
+/// whatever foreground is set around it.
 @Suite struct RemoteGaugeTintInForegroundTests {
   @Test(arguments: GaugeInForegrounds.all)
-  private func aGaugeInsideForegroundsEncodesAsOnMain(gauge: GaugeInForegrounds) throws {
+  private func aGaugeAloneInsideForegroundsEncodesAsOnMain(gauge: GaugeInForegrounds) throws {
     let digest = try gauge.digest()
 
     let mainDigest = Self.mainDigests[gauge.style]?[gauge.source]?[gauge.around]

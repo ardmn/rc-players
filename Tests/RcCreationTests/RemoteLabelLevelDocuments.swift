@@ -176,7 +176,7 @@ private func isDrawn(_ argb: UInt32, as color: DrawnColor) -> Bool {
 /// Expects `player` to draw `expected`, the hue exactly and the alpha as exactly as it is known.
 func expectDrawn(
   _ player: LabelPlayer, as usage: ColorUsage = .text, _ expected: AppearanceColors,
-  in appearances: [LabelAppearance] = LabelAppearance.allCases,
+  in appearances: [LabelAppearance] = LabelAppearance.allCases, _ context: String = "",
   sourceLocation: SourceLocation = #_sourceLocation
 ) throws {
   for appearance in appearances {
@@ -184,7 +184,8 @@ func expectDrawn(
 
     let color = appearance.color(of: expected).painted(as: usage)
     #expect(
-      isDrawn(argb, as: color), "\(appearance): \(String(argb, radix: 16)), expected \(color)",
+      isDrawn(argb, as: color),
+      "\(context) \(appearance): \(String(argb, radix: 16)), expected \(color)",
       sourceLocation: sourceLocation)
   }
 }

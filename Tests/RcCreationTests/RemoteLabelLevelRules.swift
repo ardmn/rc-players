@@ -74,9 +74,7 @@ enum LabelLevelRules {
     switch base {
     case .label(let baseRank, let baseOpacity):
       let rank = baseRank.goingDown(by: level)
-      let product = opacities.reduce(baseOpacity) { $0 * Float($1) }
-      // Infinity times zero: an iPhone window shows nothing.
-      let opacity = product.isNaN ? 0 : product
+      let opacity = opacities.reduce(baseOpacity) { $0 * Float($1) }
       let innerBase = isWhole ? base : .label(rank, opacity: opacity)
       return (rank.colors.faded(by: Double(opacity)), innerBase)
     case .setColor(let around):
