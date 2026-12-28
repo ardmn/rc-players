@@ -70,16 +70,18 @@ private struct SplitChain: Sendable, CustomTestStringConvertible {
 
   var testDescription: String { "\(outer), then \(inner)" }
 
-  /// The product of the inner opacities alone is 0 in `Float`, whatever the outer ones are.
-  var innerProductIsZero: Bool { inner.reduce(Float(1)) { $0 * Float($1) } == 0 }
-
-  /// Pairs whose product is 1.
-  static let cancellingOut = [2, 4, hugeOpacity].flatMap { opacity in
-    [
-      SplitChain(outer: [opacity], inner: [1 / opacity]),
-      SplitChain(outer: [1 / opacity], inner: [opacity]),
+  /// Chains whose product is 1, one factor after the other.
+  static let cancellingOut =
+    [2, 4, hugeOpacity].flatMap { opacity in
+      [
+        SplitChain(outer: [opacity], inner: [1 / opacity]),
+        SplitChain(outer: [1 / opacity], inner: [opacity]),
+      ]
+    } + [
+      // The inner opacities alone are 0 in `Float`, and then infinite.
+      SplitChain(outer: [hugeOpacity], inner: [tinyOpacity, tinyOpacity, hugeOpacity]),
+      SplitChain(outer: [tinyOpacity], inner: [hugeOpacity, hugeOpacity, tinyOpacity]),
     ]
-  }
 
   private static let hugeOpacity = 1e30
   private static let tinyOpacity = 1 / hugeOpacity
@@ -174,17 +176,7 @@ private enum FadedForegroundReader {
 
     let player = try LabelPlayer(labelDocument(inner, as: usage, inside: [outer]))
 
-    guard chain.innerProductIsZero else {
-      try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
-      return
-    }
-    try withKnownIssue("the inner opacities are multiplied with each other first") {
-      try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
-    }
-    for appearance in LabelAppearance.allCases {
-      let alphaShift: UInt32 = 24
-      #expect(try player.argb(as: usage, in: appearance) >> alphaShift == 0)
-    }
+    try expectDrawn(player, as: usage, DoubleSecondary.drawnColors(as: usage))
   }
 
   @Test(arguments: SplitChain.all)
@@ -199,6 +191,33 @@ private enum FadedForegroundReader {
     let player = try LabelPlayer(document)
 
     try expectDrawn(player, DoubleSecondary.drawnColors(as: .text))
+  }
+
+  @Test(arguments: SplitChain.cancellingOut)
+  private func opacitiesOnALevelThatWasReadThatCancelItsOwnDrawTheWholeLevel(
+    chain: SplitChain
+  ) throws {
+    let outer = AuthoredStyle.level(.secondary, opacities: chain.outer)
+    let document = FadedForegroundReader.document(inside: [outer], opacities: chain.inner) {
+      AnyRemoteView(RemoteText("Text").foregroundStyle($0))
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(player, LabelLevel.secondary.labelColors)
+  }
+
+  @Test func aLevelThatWasReadBrightensACanvasAboveFullOpacity() throws {
+    let document = FadedForegroundReader.document(
+      inside: [.level(.secondary)], opacities: [AuthoredStyle.doubleOpacity]
+    ) { doubled in
+      AnyRemoteView(
+        RemoteCanvas { context, size in context.fill(.rect(size.bounds), with: doubled) })
+    }
+
+    let player = try LabelPlayer(document)
+
+    try expectDrawn(player, as: .canvasFill, DoubleSecondary.drawnColors(as: .canvasFill))
   }
 
   /// Checks the rules the other tests take their expected colours from, not a document.

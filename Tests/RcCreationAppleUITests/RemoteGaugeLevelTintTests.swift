@@ -4,7 +4,8 @@ import Testing
 
 private let documentSide = 200.0
 
-private enum GaugeStyle: CaseIterable {
+/// Every gauge style there is.
+enum GaugeStyle: CaseIterable {
   case accessoryCircular, accessoryCircularCapacity, linearCapacity
 
   var remote: RemoteGaugeStyle {
@@ -16,7 +17,7 @@ private enum GaugeStyle: CaseIterable {
   }
 }
 
-private enum TintLevel: CaseIterable {
+enum TintLevel: CaseIterable {
   case primary, secondary, tertiary, quaternary
 
   var color: RemoteColor {
@@ -30,7 +31,7 @@ private enum TintLevel: CaseIterable {
 }
 
 /// The opacities an author sets on the tint.
-private enum TintOpacities: CaseIterable {
+enum TintOpacities: CaseIterable {
   case none, half, double, fourfold
   /// 0.2 in `Double`, in which main multiplies, and 0 in `Float`.
   case hugeThenTiny
@@ -46,6 +47,8 @@ private enum TintOpacities: CaseIterable {
     case .hugeThenTiny: Self.factorsByWayOfTheLargestDouble
     }
   }
+
+  func faded(_ color: RemoteColor) -> RemoteColor { factors.reduce(color) { $0.opacity($1) } }
 }
 
 private struct TintedGauge: Hashable, Sendable, CustomTestStringConvertible {
@@ -64,9 +67,8 @@ private struct TintedGauge: Hashable, Sendable, CustomTestStringConvertible {
   var testDescription: String { "\(style) in \(level), opacities \(opacities)" }
 
   var document: RemoteDocument {
-    let tint = opacities.factors.reduce(level.color) { $0.opacity($1) }
-    return RemoteDocument(width: documentSide, height: documentSide) {
-      RemoteGauge(value: Self.halfway).gaugeStyle(style.remote).tint(tint)
+    RemoteDocument(width: documentSide, height: documentSide) {
+      RemoteGauge(value: Self.halfway).gaugeStyle(style.remote).tint(opacities.faded(level.color))
     }
   }
 }
