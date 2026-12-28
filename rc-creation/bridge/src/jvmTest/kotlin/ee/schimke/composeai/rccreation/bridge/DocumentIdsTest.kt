@@ -1,8 +1,11 @@
 package ee.schimke.composeai.rccreation.bridge
 
+import androidx.compose.remote.core.RemoteContext.FLOAT_TIME_IN_MIN
+import androidx.compose.remote.core.RemoteContext.FLOAT_TIME_IN_SEC
+import androidx.compose.remote.core.operations.utilities.AnimatedFloatExpression.ADD
+import androidx.compose.remote.core.operations.utilities.AnimatedFloatExpression.SUB
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
-import ee.schimke.composeai.rcplayer.editstream.RcIdRemap
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -23,12 +26,6 @@ private const val OTHER_ID = 200
 
 /** Differs from both, or a changed action id would show as another reference. */
 private const val TEXT_ID = 300
-
-/** Two of the player's own variables, and two operators of an expression. */
-private const val SECONDS_VARIABLE = 2
-private const val MINUTES_VARIABLE = 3
-private const val ADD = RcIdRemap.FIRST_OPERATOR + 1
-private const val SUBTRACT = RcIdRemap.FIRST_OPERATOR + 2
 
 /** The highest level the wire scan reads, so it skips nothing. */
 private const val API_LEVEL = 8
@@ -60,11 +57,11 @@ val DocumentIdsTest by testSuite {
   }
 
   test("another variable of the player makes another document") {
-    assertDiffer(listOf(valueOf(SECONDS_VARIABLE)), listOf(valueOf(MINUTES_VARIABLE)))
+    assertDiffer(listOf(expression(FLOAT_TIME_IN_SEC)), listOf(expression(FLOAT_TIME_IN_MIN)))
   }
 
   test("another operator makes another document") {
-    assertDiffer(listOf(valueOf(ADD)), listOf(valueOf(SUBTRACT)))
+    assertDiffer(listOf(expression(2f, 1f, ADD)), listOf(expression(2f, 1f, SUB)))
   }
 
   test("another number in a text makes another document") {
@@ -124,9 +121,8 @@ private fun clickArea(areaId: Int): RcClickArea {
   )
 }
 
-/** A float whose expression is the one word that names [wordId]. */
-private fun valueOf(wordId: Int) =
-  RcFloatExpression(ONE_ID, listOf(RcFloatWord(Float.NaN.toRawBits() or wordId)), animation = null)
+private fun expression(vararg words: Float) =
+  RcFloatExpression(id = ONE_ID, expression = words.map(RcFloatWord::literal), animation = null)
 
 private fun textWithFontAxis(axisNameId: Int, textId: Int) =
   listOf(
