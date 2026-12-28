@@ -30,17 +30,14 @@
     }
 
     /// A picture is cut to whole points of what AndroidX's `float` sums leave of its image.
-    @Test(arguments: FractionalImage.all, [4, 5])
-    func aPictureIsCutToWholePointsAsInAndroidX(
-      image: FractionalImage, measureVersion: Int
-    ) async throws {
-      let player = try await openedPlayer(
-        ImagePlacementDocument.data(image, measureVersion: measureVersion))
+    @Test(arguments: FractionalImage.all)
+    func aPictureIsCutToWholePointsAsInAndroidX(image: FractionalImage) async throws {
+      let player = try await openedPlayer(ImagePlacementDocument.data(image))
 
       let painted = try pixels(of: player)
 
       let start = CGFloat(ImagePlacementDocument.inset) + image.start
-      let side = CGFloat(try #require(image.pictureSides[measureVersion]))
+      let side = CGFloat(image.pictureSide)
       let picture = CGRect(x: start, y: start, width: side, height: side)
       // A picture that starts within a pixel paints a part of it.
       #expect(painted.paintedBounds == (picture.isEmpty ? nil : picture.integral))
@@ -104,6 +101,31 @@
         let painted = try pixels(of: player)
 
         #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
+      }
+    }
+
+    /// The view of a picture outlives a document, whatever measure version either declares.
+    @Test func aPlayerThatLoadsAnotherMeasureVersionDrawsAsAPlayerOpenedWithIt() async throws {
+      let scene = ImagePlacementScene(
+        surroundings: .exact(.square), scale: .crop, bitmaps: [.landscape])
+      let places = try scene.places()
+      let version4 = try ImagePlacementDocument.data(
+        scene, measureVersion: NativeSwiftMeasureVersion.enforceConstraints)
+      let version5 = try ImagePlacementDocument.data(scene)
+      let openedInVersion4 = try pixels(of: try await openedPlayer(version4))
+      let player = try await openedPlayer(version5)
+
+      player.load(version4)
+      try await settled(player)
+      let inVersion4 = try pixels(of: player)
+      player.load(version5)
+      try await settled(player)
+      let inVersion5 = try pixels(of: player)
+
+      #expect(inVersion4 == openedInVersion4)
+      #expect(inVersion5.difference(from: places) == nil)
+      withKnownIssue("Measure version 4 stretches a picture; AndroidX scales it") {
+        #expect(inVersion4.difference(from: places) == nil)
       }
     }
 

@@ -109,7 +109,7 @@ enum PlacementBitmap {
 // MARK: - The comparison
 
 /// What a player painted, on a white page, one point a pixel.
-struct PlacementPixels {
+struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
   private let bytes: [UInt8]

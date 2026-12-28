@@ -236,6 +236,31 @@ import Testing
     #expect(tree.frame(ofComponent: 2)?.frame.width == 100)
   }
 
+  /// AndroidX measures every component by one policy (CompositionalMeasurePolicy.java:777
+  /// @81a15b38f0c7), so an image leaves its neighbour the room a box would.
+  @Test(arguments: [NativeLayoutNode.Kind.box, .image])
+  func neighboursThatShareAWholeLineAreBothShown(first: NativeLayoutNode.Kind) {
+    func sharing(_ kind: NativeLayoutNode.Kind, id: Int, _ share: Float) -> Item {
+      item(kind, id: id) {
+        $0.layoutModifiers = [
+          .dimension(horizontal: true, type: NativeSwiftDimensionType.fill, value: share),
+          .dimension(horizontal: false, type: NativeSwiftDimensionType.exact, value: 20),
+        ]
+      }
+    }
+    let line = item(
+      .row, id: 1, children: [sharing(first, id: 2, 0.7), sharing(.box, id: 3, 0.3)]
+    ) {
+      $0.flowMaximumItems = 0
+      $0.flowMaximumLines = 1
+    }
+
+    let tree = Self.engine.frameTree(root: line, size: CGSize(width: 120, height: 40))
+
+    expectFrame(tree, 2, CGRect(x: 0, y: 0, width: 84, height: 20))
+    #expect(tree.frame(ofComponent: 3)?.isHidden == false)
+  }
+
   // MARK: - Fixtures
 
   private final class Item: NativeLayoutItem {
