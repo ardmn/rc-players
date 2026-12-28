@@ -51,6 +51,11 @@
         let scene = ImagePlacementScene(
           surroundings: .exact(content), scale: scale, bitmaps: [.landscape])
         let places = try scene.places()
+        // A plain `UIImageView` rounds the size of a turned picture to whole points.
+        guard try places.allSatisfy({ try #require($0.visiblePicture).hasWholeSize }) else {
+          #expect(content == .tall && [.inside, .fillWidth, .fit].contains(scale))
+          continue
+        }
         let player = try await openedPlayer(
           ImagePlacementDocument.photo(orientation, content: content, scale))
 
@@ -208,6 +213,12 @@
       if container.isAccessibilityElement { return [container] }
       let listed = container.accessibilityElements?.compactMap { $0 as? NSObject }
       return (listed ?? (container as? UIView)?.subviews ?? []).flatMap(accessibilityElements)
+    }
+  }
+
+  extension CGRect {
+    fileprivate var hasWholeSize: Bool {
+      width == width.rounded() && height == height.rounded()
     }
   }
 #endif
