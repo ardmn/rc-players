@@ -1,6 +1,8 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
-/** The PNG of each image, encoded once and kept while the image exists. */
+/**
+ * The PNG of each image, encoded once and kept while the image exists; of equal ones, one is held.
+ */
 internal class EncodedImages {
     private val entries = HashMap<ImageKey, EncodedImage>()
     private val probe = ProbeKey()
@@ -18,8 +20,8 @@ internal class EncodedImages {
                 probe.image = null
             }
         if (found != null) {
-            // Of two equal images, the one just asked for is the one known to be in use.
-            if (found.image !== image) found.reference = WeakReference(image)
+            // Once two equal images were seen, one is held, so that no living one loses its PNG.
+            if (found.reference.get() !== image) found.equalImage = image
             return found.png
         }
         // Copied: the encoder may write its next image into the same array.
@@ -58,9 +60,10 @@ private sealed class ImageKey {
 
 /** The [png] of an image, and its own key in the map. It does not keep the image alive. */
 private class EncodedImage(image: Any, val png: RemotePngImage?) : ImageKey() {
-    var reference = WeakReference(image)
+    val reference = WeakReference(image)
+    var equalImage: Any? = null
     override val image: Any?
-        get() = reference.get()
+        get() = equalImage ?: reference.get()
 
     // Kept, so that the entry is still found for removal once the image is gone.
     private val hash = image.hashCode()

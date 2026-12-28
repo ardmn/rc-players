@@ -58,7 +58,7 @@ class EncodedImagesTest {
     }
 
     @Test
-    fun bothEqualImagesAreFoundAfterTheSecondTakesOver() {
+    fun bothEqualImagesAreFoundAfterTheSecondIsAskedFor() {
         val encoder = CountingEncoder()
         val first = heldImage()
         val second = heldImage()

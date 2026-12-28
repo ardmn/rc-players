@@ -49,7 +49,7 @@ val RemoteDocumentSessionEqualPicturesTest by
         assertShowsAsOneShot(content, document)
       }
 
-      test("${kind.title} keeps the file for the equal picture it was asked for last") {
+      test("${kind.title} keeps the file for a second equal picture after the first is collected") {
         val encoder = SizeEncoder()
         val firstShown = shownImage()
         val second = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
@@ -86,7 +86,7 @@ val RemoteDocumentSessionEqualPicturesTest by
         assertShowsAsOneShot(content, document)
       }
 
-      test("${kind.title} keeps the file of a shown picture after its equal copy is collected") {
+      test("${kind.title} keeps the file of a shown picture after its equal copy is hidden") {
         val encoder = SizeEncoder()
         val first = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
         val secondShown = shownImage()
@@ -109,11 +109,11 @@ val RemoteDocumentSessionEqualPicturesTest by
 
         withSession(encoder.platform, kind.copies, content) { live ->
           live.render()
-          val second = secondShown.showNewEqualBySize()
+          secondShown.showNewEqualBySize()
           live.render()
           secondShown.hide()
           live.render()
-          assertTrue(second.isCollected(), "The second image is still held")
+          collectGarbage()
           live.render()
           Snapshot.withMutableSnapshot { description.value = "two" }
           document = live.render()
@@ -123,7 +123,7 @@ val RemoteDocumentSessionEqualPicturesTest by
         assertShowsAsOneShot(content, document)
       }
 
-      test("${kind.title} keeps the file of a hidden held picture after its equal is collected") {
+      test("${kind.title} keeps the file of a hidden held picture after its equal is hidden") {
         val encoder = SizeEncoder()
         val held = EqualBySizeImage(ImageBitmap(photo.width, photo.height))
         val shown = shownImage()
@@ -140,11 +140,11 @@ val RemoteDocumentSessionEqualPicturesTest by
           live.render()
           shown.hide()
           live.render()
-          val equal = shown.showNewEqualBySize()
+          shown.showNewEqualBySize()
           live.render()
           shown.hide()
           live.render()
-          assertTrue(equal.isCollected(), "The equal image is still held")
+          collectGarbage()
           live.render()
           shown.show(held)
           document = live.render()
@@ -154,7 +154,7 @@ val RemoteDocumentSessionEqualPicturesTest by
         assertShowsAsOneShot(content, document)
       }
 
-      test("${kind.title} encodes a picture again once all its equals are collected") {
+      test("${kind.title} does not encode a picture again after two equal ones were shown") {
         val encoder = SizeEncoder()
         val firstShown = shownImage()
         val secondShown = shownImage()
@@ -177,19 +177,18 @@ val RemoteDocumentSessionEqualPicturesTest by
         withSession(encoder.platform, kind.copies, content) { live ->
           val first = firstShown.showNewEqualBySize()
           live.render()
-          val second = secondShown.showNewEqualBySize()
+          secondShown.showNewEqualBySize()
           live.render()
           firstShown.hide()
           secondShown.hide()
           live.render()
           assertTrue(first.isCollected(), "The first image is still held")
-          assertTrue(second.isCollected(), "The second image is still held")
           live.render()
           firstShown.showNewEqualBySize()
           document = live.render()
         }
 
-        assertEquals(mapOf(photoSize to 2), encoder.calls)
+        assertEquals(mapOf(photoSize to 1), encoder.calls)
         assertShowsAsOneShot(content, document)
       }
     }
