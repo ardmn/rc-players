@@ -1,12 +1,32 @@
 @testable import RcCreation
 
+/// Where an expected opacity comes from, which decides how exactly it is known.
+enum OpacitySource: Sendable {
+  /// UIKit's own number, or a product of such numbers.
+  case defined
+  /// Read back from an iPhone's picture.
+  case measured
+
+  /// How many alpha levels of 255 a document may differ by.
+  var alphaTolerance: Double {
+    let wireRounding = 0.5
+    // SwiftUI drops the fraction of the alpha byte, up to one level.
+    let droppedFraction = 1.0
+    return switch self {
+    case .defined: wireRounding
+    case .measured: droppedFraction + wireRounding
+    }
+  }
+}
+
 /// A colour as SwiftUI draws it: its hue and how opaque it is.
 struct DrawnColor: Equatable, Sendable {
   let rgb: UInt32
   let opacity: Double
+  var opacitySource = OpacitySource.defined
 
   func faded(by factor: Double) -> DrawnColor {
-    DrawnColor(rgb: rgb, opacity: opacity * factor)
+    DrawnColor(rgb: rgb, opacity: opacity * factor, opacitySource: opacitySource)
   }
 }
 

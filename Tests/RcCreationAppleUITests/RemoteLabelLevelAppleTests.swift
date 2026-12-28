@@ -12,8 +12,8 @@ private struct AppearanceARGB: Equatable {
   let dark: UInt32
 }
 
-/// UIKit's `tertiaryLabel`: `3C3C43` and `EBEBF5` at 0.298, which is 76 of 255.
-private let tertiaryLabel = AppearanceARGB(light: 0x4C3C_3C43, dark: 0x4CEB_EBF5)
+/// UIKit's `tertiaryLabel`: `3C3C43` and `EBEBF5` at 0.3, as a byte.
+private let tertiaryLabel = AppearanceARGB(light: 0x4D3C_3C43, dark: 0x4DEB_EBF5)
 /// White at main's share for a tertiary inside a set colour, 0.3.
 private let tertiaryOfWhite = AppearanceARGB(light: 0x4DFF_FFFF, dark: 0x4DFF_FFFF)
 /// Not a system colour, so it can only come from the tint set in the test.

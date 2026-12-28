@@ -1,7 +1,7 @@
 @testable import RcCreation
 
-/// What SwiftUI draws on the iPhone where no colour is set around: UIKit's `label` to
-/// `quaternaryLabel`, and one fainter colour below them.
+/// What SwiftUI draws where no colour is set around: UIKit's `label` to `quaternaryLabel`, and one
+/// fainter colour below them, which UIKit does not name and the iPhone was measured for.
 enum LabelRank: Int, CaseIterable, Sendable {
   case label, secondaryLabel, tertiaryLabel, quaternaryLabel, belowQuaternaryLabel
 
@@ -16,10 +16,11 @@ enum LabelRank: Int, CaseIterable, Sendable {
       AppearanceColors(
         light: DrawnColor(rgb: Self.black, opacity: 1),
         dark: DrawnColor(rgb: Self.white, opacity: 1))
-    case .secondaryLabel: Self.grey(lightOpacity: 0.600, darkOpacity: 0.600)
-    case .tertiaryLabel: Self.grey(lightOpacity: 0.298, darkOpacity: 0.298)
-    case .quaternaryLabel: Self.grey(lightOpacity: 0.176, darkOpacity: 0.157)
-    case .belowQuaternaryLabel: Self.grey(lightOpacity: 0.086, darkOpacity: 0.078)
+    case .secondaryLabel: Self.grey(lightOpacity: 0.6, darkOpacity: 0.6)
+    case .tertiaryLabel: Self.grey(lightOpacity: 0.3, darkOpacity: 0.3)
+    case .quaternaryLabel: Self.grey(lightOpacity: 0.18, darkOpacity: 0.16)
+    case .belowQuaternaryLabel:
+      Self.grey(lightOpacity: 0.086, darkOpacity: 0.078, opacitySource: .measured)
     }
   }
 
@@ -28,10 +29,12 @@ enum LabelRank: Int, CaseIterable, Sendable {
     LabelRank(rawValue: rawValue + level.labelRank.rawValue) ?? .belowQuaternaryLabel
   }
 
-  private static func grey(lightOpacity: Double, darkOpacity: Double) -> AppearanceColors {
+  private static func grey(
+    lightOpacity: Double, darkOpacity: Double, opacitySource: OpacitySource = .defined
+  ) -> AppearanceColors {
     AppearanceColors(
-      light: DrawnColor(rgb: lightGrey, opacity: lightOpacity),
-      dark: DrawnColor(rgb: darkGrey, opacity: darkOpacity))
+      light: DrawnColor(rgb: lightGrey, opacity: lightOpacity, opacitySource: opacitySource),
+      dark: DrawnColor(rgb: darkGrey, opacity: darkOpacity, opacitySource: opacitySource))
   }
 }
 

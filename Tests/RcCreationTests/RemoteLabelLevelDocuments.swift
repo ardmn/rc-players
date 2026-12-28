@@ -142,10 +142,10 @@ struct LabelPlayer {
 private let maxChannel = 255.0
 private let alphaShift: UInt32 = 24
 private let rgbMask: UInt32 = 0x00FF_FFFF
-/// SwiftUI's own text and shapes differ by one alpha level.
-private let alphaTolerance = 1.0
+/// The error of multiplying opacities in `Float`, so that an exact half may round either way.
+private let productError = 0.001
 
-/// Expects `player` to draw `expected`, the hue exactly and the alpha within a level of 255.
+/// Expects `player` to draw `expected`, the hue exactly and the alpha as exactly as it is known.
 func expectDrawn(
   _ player: LabelPlayer, as usage: ColorUsage = .text, _ expected: AppearanceColors,
   in appearances: [LabelAppearance] = LabelAppearance.allCases,
@@ -156,6 +156,7 @@ func expectDrawn(
 
     let color = appearance.color(of: expected)
     let alphaError = abs(Double(argb >> alphaShift) - color.opacity * maxChannel)
+    let alphaTolerance = color.opacitySource.alphaTolerance + productError
     let isAsExpected = argb & rgbMask == color.rgb && alphaError <= alphaTolerance
     #expect(
       isAsExpected, "\(appearance): \(String(argb, radix: 16)), expected \(color)",

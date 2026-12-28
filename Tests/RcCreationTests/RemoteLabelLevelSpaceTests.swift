@@ -33,8 +33,8 @@ private struct MeasuredNest: Sendable, CustomTestStringConvertible {
 
   var drawnColors: AppearanceColors {
     AppearanceColors(
-      light: DrawnColor(rgb: hue.colors.light.rgb, opacity: lightOpacity),
-      dark: DrawnColor(rgb: hue.colors.dark.rgb, opacity: darkOpacity))
+      light: DrawnColor(rgb: hue.colors.light.rgb, opacity: lightOpacity, opacitySource: .measured),
+      dark: DrawnColor(rgb: hue.colors.dark.rgb, opacity: darkOpacity, opacitySource: .measured))
   }
 
   var testDescription: String { "\(styles)" }
