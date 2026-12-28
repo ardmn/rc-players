@@ -6,7 +6,8 @@ package ee.schimke.composeai.rccreation.compose.capture
  */
 internal class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
     RemoteCapturePlatform by platform {
-    // Each map is made for its first image: an empty one takes memory too.
+    // An image's class decides its map, so no image is in both. Each map is made for its first
+    // image: an empty one takes memory too.
     private var byReference: MutableMap<Any, RemotePngImage>? = null
     private var byValue: MutableMap<Any, RemotePngImage>? = null
 
