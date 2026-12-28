@@ -455,12 +455,16 @@ package final class RemoteWriter {
   }
 
   /// `value` as a literal ARGB word, or the id of the colour the player resolves.
-  func color(_ value: RemoteColor) throws(RemoteEncodingError) -> ResolvedColor {
+  /// `drawing` is what the colour is a part of.
+  func color(
+    _ value: RemoteColor, in drawing: RemoteCanvas.Drawing = .component
+  ) throws(RemoteEncodingError) -> ResolvedColor {
     switch value.storage {
-    case .hierarchical: preconditionFailure("a level is resolved before it is written")
-    case .labelLevel(let base, let level, let opacity):
-      let grey = RemoteColor.labelGrey(at: base + level.rawValue, opacity: opacity)
-      return .id(adaptiveColorID(light: grey.light, dark: grey.dark))
+    case .hierarchical:
+      return try color(value.resolved(against: environment.foregroundStyle), in: drawing)
+    case .labelLevel(let level):
+      let paint = RemoteColor.paint(level, in: drawing)
+      return .id(adaptiveColorID(light: paint.light, dark: paint.dark))
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
@@ -1047,11 +1051,7 @@ package final class RemoteWriter {
 
       var paint: [Int32]? = nil
       for command in commands {
-        let color =
-          command.color.isLevel
-          ? try color(drawing.paint(command.color, under: environment.foregroundStyle))
-          : try color(command.color)
-        let words = try paintWords(command.style, color: color)
+        let words = try paintWords(command.style, color: color(command.color, in: drawing))
         if words != paint {
           emit(.paintData(PaintData(words: words)))
           paint = words
@@ -1239,11 +1239,7 @@ package final class RemoteWriter {
     let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
-      let color =
-        drawBehind.color.isLevel
-        ? try color(drawBehind.color.resolved(against: environment.foregroundStyle))
-        : try color(drawBehind.color)
-      let words = try paintWords(.fill, color: color)
+      let words = try paintWords(.fill, color: color(drawBehind.color))
       if words != paint {
         emit(.paintData(PaintData(words: words)))
         paint = words

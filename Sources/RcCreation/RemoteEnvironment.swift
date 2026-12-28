@@ -36,8 +36,7 @@ private struct TintKey: RemoteEnvironmentKey {
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
-  static let defaultValue = RemoteColor(
-    storage: .labelLevel(base: 0, level: .primary, opacity: 1))
+  static let defaultValue = RemoteColor(storage: .labelLevel(RemoteColor.LabelLevel()))
 }
 
 extension RemoteEnvironmentValues {

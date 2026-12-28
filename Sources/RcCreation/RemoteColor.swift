@@ -95,13 +95,30 @@ public struct RemoteColor: Hashable, Sendable {
     case variable(RemoteVariable<RemoteColorValue>)
     /// A variable's colour with its opacity multiplied by a factor, which the player applies.
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
-    /// A level as an author writes it. `opacity` is nil until one is applied, because levels inside
-    /// a faded level count from it even if its factors cancel out. `share` is its part of a set
-    /// colour, faded too.
-    case hierarchical(Level, opacity: Double?, share: Double)
-    /// A level resolved where no colour is set. It keeps its base, so that a level inside it is
-    /// still counted from there.
-    case labelLevel(base: Int, level: Level, opacity: Double)
+    /// A level as an author writes it, with the opacities applied to it in order: their product can
+    /// leave the range of a Float where the drawn opacity does not. The first needs no array.
+    case hierarchical(Level, opacity: Double?, laterOpacities: [Double])
+    case labelLevel(LabelLevel)
+  }
+
+  /// A level resolved where no colour is set.
+  struct LabelLevel: Hashable, Sendable {
+    /// What the levels inside this one are counted from.
+    var base = 0
+    var level = Level.primary
+    var opacity = 1.0
+    /// The part of a set colour that the levels and opacities up to here make.
+    var share = 1.0
+
+    /// Which of the label colours this is, counted down from the label itself.
+    var rank: Int { base + level.rawValue }
+
+    /// A faded level is a colour of its own, so the levels inside it count from it.
+    func faded(by factor: Double) -> LabelLevel {
+      LabelLevel(
+        base: rank, opacity: RemoteColor.levelOpacity(opacity, times: factor),
+        share: RemoteColorValue.opacity(share, times: factor))
+    }
   }
 
   /// SwiftUI's hierarchical levels, in order from the foreground itself.
@@ -138,10 +155,25 @@ public struct RemoteColor: Hashable, Sendable {
   typealias AppearancePair = (light: RemoteColorValue, dark: RemoteColorValue)
 
   /// The label colour `rank` levels below the label itself, faded. Nothing is fainter than the last.
-  static func labelGrey(at rank: Int, opacity: Double) -> AppearancePair {
+  private static func labelGrey(at rank: Int, opacity: Double) -> AppearancePair {
     let whole = labelGreys[min(rank, labelGreys.count - 1)]
     return opacity == 1
       ? whole : (light: whole.light.opacity(opacity), dark: whole.dark.opacity(opacity))
+  }
+
+  /// What `level` is painted in as a part of `drawing`.
+  static func paint(_ level: LabelLevel, in drawing: RemoteCanvas.Drawing) -> AppearancePair {
+    switch drawing {
+    case .component: return labelGrey(at: level.rank, opacity: level.opacity)
+    case .canvas:
+      let grey = labelGrey(at: level.rank, opacity: level.opacity)
+      return (light: grey.light.strengthened, dark: grey.dark.strengthened)
+    case .gauge:
+      return (
+        light: RemoteColorValue.black.opacity(level.share),
+        dark: RemoteColorValue.white.opacity(level.share)
+      )
+    }
   }
 
   let storage: Storage
@@ -149,7 +181,7 @@ public struct RemoteColor: Hashable, Sendable {
   public init(_ value: RemoteColorValue) { storage = .fixed(value) }
 
   private init(_ level: Level) {
-    storage = .hierarchical(level, opacity: nil, share: level.share)
+    storage = .hierarchical(level, opacity: nil, laterOpacities: [])
   }
 
   /// The variable's live value.
@@ -189,21 +221,13 @@ public struct RemoteColor: Hashable, Sendable {
     case .variableWithOpacity(let variable, let opacity):
       RemoteColor(
         storage: .variableWithOpacity(variable, RemoteColorValue.opacity(opacity, times: factor)))
-    case .hierarchical(let level, let opacity, let share):
-      factor == 1
-        ? self
-        : RemoteColor(
-          storage: .hierarchical(
-            level, opacity: Self.levelOpacity(opacity ?? 1, times: factor),
-            share: RemoteColorValue.opacity(share, times: factor)))
-    case .labelLevel(let base, let level, let opacity):
-      // A faded level is a colour of its own, so the levels inside it count from it.
-      factor == 1
-        ? self
-        : RemoteColor(
-          storage: .labelLevel(
-            base: base + level.rawValue, level: .primary,
-            opacity: Self.levelOpacity(opacity, times: factor)))
+    case .hierarchical where factor == 1, .labelLevel where factor == 1: self
+    case .hierarchical(let level, nil, _):
+      RemoteColor(storage: .hierarchical(level, opacity: factor, laterOpacities: []))
+    case .hierarchical(let level, let opacity, let laterOpacities):
+      RemoteColor(
+        storage: .hierarchical(level, opacity: opacity, laterOpacities: laterOpacities + [factor]))
+    case .labelLevel(let level): RemoteColor(storage: .labelLevel(level.faded(by: factor)))
     }
   }
 
@@ -214,49 +238,25 @@ public struct RemoteColor: Hashable, Sendable {
     return product.isNaN ? 0 : Double(product)
   }
 
-  /// Whether this is a level, resolved or not.
-  var isLevel: Bool {
-    switch storage {
-    case .hierarchical, .labelLevel: true
-    case .fixed, .adaptive, .variable, .variableWithOpacity: false
-    }
-  }
-
   /// This colour drawn under `foreground`: a level becomes its share of a colour, or a level of
   /// the label colours where no colour is set; any other colour is itself.
   func resolved(against foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
-    guard case .hierarchical(let level, let opacity, let share) = storage else { return self }
+    guard case .hierarchical(let level, let opacity, let laterOpacities) = storage else {
+      return self
+    }
     let foreground = foreground()
-    guard case .labelLevel(let base, _, let baseOpacity) = foreground.storage else {
-      return foreground.opacity(share)
-    }
-    guard let opacity else {
-      return RemoteColor(storage: .labelLevel(base: base, level: level, opacity: baseOpacity))
-    }
+    let ownShare = RemoteColorValue.opacity(level.share, times: opacity ?? 1)
+    let share = laterOpacities.reduce(ownShare, RemoteColorValue.opacity)
+    guard case .labelLevel(let outer) = foreground.storage else { return foreground.opacity(share) }
+
+    let wholeShare = RemoteColorValue.opacity(outer.share, times: share)
+    let whole = LabelLevel(
+      base: outer.base, level: level, opacity: outer.opacity, share: wholeShare)
+    guard let opacity else { return RemoteColor(storage: .labelLevel(whole)) }
+    let fadedOpacity = laterOpacities.reduce(
+      Self.levelOpacity(outer.opacity, times: opacity), Self.levelOpacity)
     return RemoteColor(
-      storage: .labelLevel(
-        base: base + level.rawValue, level: .primary,
-        opacity: Self.levelOpacity(baseOpacity, times: opacity)))
-  }
-
-  /// This colour as a canvas under `foreground` paints with it. SwiftUI's `Canvas` moves a level's
-  /// opacity above 1 into its channels; everywhere else in a window it ends at 1.
-  func canvasPaint(under foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
-    let paint = resolved(against: foreground())
-    guard case .labelLevel(let base, let level, let opacity) = paint.storage else { return paint }
-    let grey = Self.labelGrey(at: base + level.rawValue, opacity: opacity)
-    return .adaptive(light: grey.light.strengthened, dark: grey.dark.strengthened)
-  }
-
-  /// This level as a gauge under `foreground` paints with it: where no colour is set, its share of
-  /// black or white.
-  func gaugePaint(under foreground: RemoteColor) -> RemoteColor {
-    let blackOrWhite = RemoteColor.adaptive(light: .black, dark: .white)
-    guard case .labelLevel(let base, let level, let opacity) = storage else {
-      return resolved(against: foreground.isLevel ? blackOrWhite : foreground)
-    }
-    let ownLevel = Level(rawValue: base + level.rawValue) ?? .quaternary
-    return blackOrWhite.opacity(ownLevel.share * opacity)
+      storage: .labelLevel(LabelLevel(base: whole.rank, opacity: fadedOpacity, share: wholeShare)))
   }
 
   public static let black = RemoteColor(.black)
