@@ -19,9 +19,9 @@
     private static let bitsPerComponent = 8
     private static let alphaOffsetInPixel = 3
 
-    private static let opaqueBlack: UInt32 = 0xff00_0000
-    private static let halfTransparentBlack: UInt32 = 0x8000_0000
-    private static let opaqueRed: UInt32 = 0xffff_0000
+    private nonisolated static let opaqueBlack: UInt32 = 0xff00_0000
+    private nonisolated static let halfTransparentBlack: UInt32 = 0x8000_0000
+    private nonisolated static let opaqueRed: UInt32 = 0xffff_0000
 
     private func makeCommand(
       colorARGB: UInt32 = opaqueBlack, overflow: Int = NativeSwiftTextOverflow.ellipsis,
