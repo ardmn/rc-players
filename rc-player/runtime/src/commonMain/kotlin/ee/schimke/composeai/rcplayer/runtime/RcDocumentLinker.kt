@@ -142,8 +142,11 @@ public object RcDocumentLinker {
    * container is followed by that container's own. The two are told apart by the count: only when
    * the document has exactly one end too many for each definition followed by one are they the
    * definitions' own.
+   *
+   * What walks a document's containers itself, as an [RcDocumentRewriter] may, drops them first, so
+   * that every end left closes the container it is in.
    */
-  private fun dropMacroBodyTerminators(operations: List<RcOperation>): List<RcOperation> {
+  public fun dropMacroBodyTerminators(operations: List<RcOperation>): List<RcOperation> {
     val terminated =
       operations.indices.filter { index ->
         val operation = operations[index]
@@ -324,13 +327,12 @@ public object RcDocumentLinker {
               }
 
               override fun repeat(ids: Map<Int, Int>) {
-                val remapped =
-                  remap(
-                    node.children,
-                    state.idRemapper.fork(ids),
-                    state.limits,
-                    state.operationBudget,
-                  )
+                val remapper = state.idRemapper.fork(ids)
+                // Once to declare the copy's ids, then again: a body may name one ahead of its
+                // declaration, as an action does the state it sets.
+                val probe = RcOperationBudget(state.limits.maxOperations)
+                remap(node.children, remapper, state.limits, probe)
+                val remapped = remap(node.children, remapper, state.limits, state.operationBudget)
                 collectDefinitions(remapped, state.references, state.macros, state.arrays)
                 result += expand(remapped, state, depth + 1, activeDefinitions, blocks)
               }

@@ -348,7 +348,7 @@ public fun MutableRemoteImageBitmap(
     idProvider: BitmapIdProvider,
 ): MutableRemoteImageBitmap =
     MutableRemoteImageBitmapImpl(
-        cacheKey = cacheKey ?: RemoteStateInstanceKey(),
+        cacheKey = cacheKey ?: RemoteStateInstanceKey().ofState(),
         constantValueOrNull = constantValueOrNull,
         declaredWidth = declaredWidth,
         declaredHeight = declaredHeight,

@@ -245,6 +245,11 @@ abstract interface ee.schimke.composeai.rccreation.compose.state/RemoteStateCach
     open fun isDeterministic(kotlin/Boolean = ...): kotlin/Boolean // ee.schimke.composeai.rccreation.compose.state/RemoteStateCacheKey.isDeterministic|isDeterministic(kotlin.Boolean){}[0]
 }
 
+abstract interface ee.schimke.composeai.rccreation.compose.state/RemoteStatePlacement { // ee.schimke.composeai.rccreation.compose.state/RemoteStatePlacement|null[0]
+    abstract fun declare(kotlin/Any, kotlin/Long, kotlin/Function0<kotlin/Int>): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/RemoteStatePlacement.declare|declare(kotlin.Any;kotlin.Long;kotlin.Function0<kotlin.Int>){}[0]
+    abstract fun outside(kotlin/Function0<kotlin/Unit>) // ee.schimke.composeai.rccreation.compose.state/RemoteStatePlacement.outside|outside(kotlin.Function0<kotlin.Unit>){}[0]
+}
+
 abstract interface ee.schimke.composeai.rccreation.compose.state/RemoteValueAccess { // ee.schimke.composeai.rccreation.compose.state/RemoteValueAccess|null[0]
     abstract val cacheKey // ee.schimke.composeai.rccreation.compose.state/RemoteValueAccess.cacheKey|{}cacheKey[0]
         abstract fun <get-cacheKey>(): ee.schimke.composeai.rccreation.compose.state/RemoteStateCacheKey // ee.schimke.composeai.rccreation.compose.state/RemoteValueAccess.cacheKey.<get-cacheKey>|<get-cacheKey>(){}[0]
@@ -1266,8 +1271,12 @@ final class ee.schimke.composeai.rccreation.compose.state/RemoteStateIdKey : ee.
 final class ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey : ee.schimke.composeai.rccreation.compose.state/BaseRemoteStateCacheKey { // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey|null[0]
     constructor <init>() // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.<init>|<init>(){}[0]
 
+    final var madeAt // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.madeAt|{}madeAt[0]
+        final fun <get-madeAt>(): kotlin/Long // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.madeAt.<get-madeAt>|<get-madeAt>(){}[0]
+
     final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.equals|equals(kotlin.Any?){}[0]
     final fun getState(): ee.schimke.composeai.rccreation.compose.state/RemoteValue<*>? // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.getState|getState(){}[0]
+    final fun ofState(): ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.ofState|ofState(){}[0]
     final fun setState(ee.schimke.composeai.rccreation.compose.state/RemoteValue<*>?) // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.setState|setState(ee.schimke.composeai.rccreation.compose.state.RemoteValue<*>?){}[0]
     final fun toDebugString(): kotlin/String // ee.schimke.composeai.rccreation.compose.state/RemoteStateInstanceKey.toDebugString|toDebugString(){}[0]
 }
@@ -1854,6 +1863,9 @@ open class ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreation
     final var ready // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.ready|{}ready[0]
         final fun <get-ready>(): kotlin/Boolean // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.ready.<get-ready>|<get-ready>(){}[0]
         final fun <set-ready>(kotlin/Boolean) // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.ready.<set-ready>|<set-ready>(kotlin.Boolean){}[0]
+    final var statePlacement // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.statePlacement|{}statePlacement[0]
+        final fun <get-statePlacement>(): ee.schimke.composeai.rccreation.compose.state/RemoteStatePlacement? // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.statePlacement.<get-statePlacement>|<get-statePlacement>(){}[0]
+        final fun <set-statePlacement>(ee.schimke.composeai.rccreation.compose.state/RemoteStatePlacement?) // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.statePlacement.<set-statePlacement>|<set-statePlacement>(ee.schimke.composeai.rccreation.compose.state.RemoteStatePlacement?){}[0]
     open var document // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.document|{}document[0]
         open fun <get-document>(): ee.schimke.composeai.rccreation.document/RemoteDocumentWriter // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.document.<get-document>|<get-document>(){}[0]
         open fun <set-document>(ee.schimke.composeai.rccreation.document/RemoteDocumentWriter) // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.document.<set-document>|<set-document>(ee.schimke.composeai.rccreation.document.RemoteDocumentWriter){}[0]
@@ -1889,6 +1901,7 @@ open class ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreation
     final fun setDataIdScope(kotlin/Long) // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.setDataIdScope|setDataIdScope(kotlin.Long){}[0]
     final fun writeLateComponentValues() // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.writeLateComponentValues|writeLateComponentValues(){}[0]
     final inline fun <#A1: kotlin/Any?> withCanvasOperationsScope(kotlin/Function0<#A1>): #A1 // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.withCanvasOperationsScope|withCanvasOperationsScope(kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+    final inline fun declareState(ee.schimke.composeai.rccreation.compose.state/RemoteStateCacheKey, crossinline kotlin/Function0<kotlin/Int>): kotlin/Int // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.declareState|declareState(ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey;kotlin.Function0<kotlin.Int>){}[0]
     final inline fun getOrPutFloatArray(ee.schimke.composeai.rccreation.compose.state/RemoteStateCacheKey, crossinline kotlin/Function0<kotlin/FloatArray>): kotlin/FloatArray // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.getOrPutFloatArray|getOrPutFloatArray(ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey;kotlin.Function0<kotlin.FloatArray>){}[0]
     final inline fun getOrPutLongArray(ee.schimke.composeai.rccreation.compose.state/RemoteStateCacheKey, crossinline kotlin/Function0<kotlin/LongArray>): kotlin/LongArray // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.getOrPutLongArray|getOrPutLongArray(ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey;kotlin.Function0<kotlin.LongArray>){}[0]
     final inline fun getOrPutVariableId(ee.schimke.composeai.rccreation.compose.state/RemoteStateCacheKey, crossinline kotlin/Function0<kotlin/Int>): kotlin/Int // ee.schimke.composeai.rccreation.compose.capture/RemoteComposeCreationState.getOrPutVariableId|getOrPutVariableId(ee.schimke.composeai.rccreation.compose.state.RemoteStateCacheKey;kotlin.Function0<kotlin.Int>){}[0]
@@ -1910,6 +1923,10 @@ final object ee.schimke.composeai.rccreation.compose.state/RemoteConfiguration {
         final fun <get-windowWidth>(): ee.schimke.composeai.rccreation.compose.state/RemoteDp // ee.schimke.composeai.rccreation.compose.state/RemoteConfiguration.windowWidth.<get-windowWidth>|<get-windowWidth>(){}[0]
     final val windowWidthPx // ee.schimke.composeai.rccreation.compose.state/RemoteConfiguration.windowWidthPx|{}windowWidthPx[0]
         final fun <get-windowWidthPx>(): ee.schimke.composeai.rccreation.compose.state/RemoteFloat // ee.schimke.composeai.rccreation.compose.state/RemoteConfiguration.windowWidthPx.<get-windowWidthPx>|<get-windowWidthPx>(){}[0]
+}
+
+final object ee.schimke.composeai.rccreation.compose.state/RemoteStateClock { // ee.schimke.composeai.rccreation.compose.state/RemoteStateClock|null[0]
+    final fun next(): kotlin/Long // ee.schimke.composeai.rccreation.compose.state/RemoteStateClock.next|next(){}[0]
 }
 
 final object ee.schimke.composeai.rccreation.compose.state/RemoteTimeVariables { // ee.schimke.composeai.rccreation.compose.state/RemoteTimeVariables|null[0]
@@ -3466,6 +3483,7 @@ final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rcc
 final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteEasing$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteEasing$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteEasing$stableprop[0]
 final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteNamedCacheKey$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteNamedCacheKey$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteNamedCacheKey$stableprop[0]
 final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteOperationCacheKey$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteOperationCacheKey$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteOperationCacheKey$stableprop[0]
+final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateClock$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateClock$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteStateClock$stableprop[0]
 final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateIdKey$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateIdKey$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteStateIdKey$stableprop[0]
 final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateInstanceKey$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateInstanceKey$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteStateInstanceKey$stableprop[0]
 final val ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteTimeVariables$stableprop // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteTimeVariables$stableprop|#static{}ee_schimke_composeai_rccreation_compose_state_RemoteTimeVariables$stableprop[0]
@@ -3681,6 +3699,7 @@ final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rcc
 final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteEasing$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteEasing$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteEasing$stableprop_getter(){}[0]
 final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteNamedCacheKey$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteNamedCacheKey$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteNamedCacheKey$stableprop_getter(){}[0]
 final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteOperationCacheKey$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteOperationCacheKey$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteOperationCacheKey$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateClock$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateClock$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteStateClock$stableprop_getter(){}[0]
 final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateIdKey$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateIdKey$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteStateIdKey$stableprop_getter(){}[0]
 final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateInstanceKey$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteStateInstanceKey$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteStateInstanceKey$stableprop_getter(){}[0]
 final fun ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteTimeVariables$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rccreation.compose.state/ee_schimke_composeai_rccreation_compose_state_RemoteTimeVariables$stableprop_getter|ee_schimke_composeai_rccreation_compose_state_RemoteTimeVariables$stableprop_getter(){}[0]

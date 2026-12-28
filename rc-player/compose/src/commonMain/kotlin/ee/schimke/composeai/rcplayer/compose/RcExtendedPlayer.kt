@@ -96,8 +96,9 @@ public fun RcComposePlayer(
 ) {
   val drawOperationLimit = remember { mutableIntStateOf(executionLimits.maximumDrawOperations) }
   SideEffect { drawOperationLimit.intValue = executionLimits.maximumDrawOperations }
+  val rewritten = rememberRcRewritten(prepared::document, prepared, extensions)
   RcComposePlayerResolved(
-    prepared = prepared,
+    prepared = rewritten?.shown ?: prepared,
     modifier = modifier,
     theme = theme.resolve(),
     namedValues = namedValues,
@@ -107,5 +108,6 @@ public fun RcComposePlayer(
     customComponents = customComponents,
     extensions = extensions,
     drawOperationLimit = drawOperationLimit,
+    valueChanges = rewritten?.values,
   )
 }

@@ -158,6 +158,7 @@ public suspend fun captureCommonRemoteDocumentInto(
             )
 
         try {
+            composition.observeContainers(creationState)
             composition.setContent {
                 CompositionLocalProvider(
                     LocalRemoteComposeCreationState provides creationState,

@@ -2785,6 +2785,7 @@ final class ee.schimke.composeai.rcplayer.protocol/RcIdRemapper { // ee.schimke.
     final fun resolve(kotlin/Int): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.resolve|resolve(kotlin.Int){}[0]
 
     final object Companion { // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.Companion|null[0]
+        final fun allocating(kotlin.collections/Map<kotlin/Int, kotlin/Int> = ..., kotlin/Function1<kotlin/Int, kotlin/Int>): ee.schimke.composeai.rcplayer.protocol/RcIdRemapper // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.Companion.allocating|allocating(kotlin.collections.Map<kotlin.Int,kotlin.Int>;kotlin.Function1<kotlin.Int,kotlin.Int>){}[0]
         final fun expanding(kotlin.collections/Map<kotlin/Int, kotlin/Int> = ..., kotlin.collections/Set<kotlin/Int> = ...): ee.schimke.composeai.rcplayer.protocol/RcIdRemapper // ee.schimke.composeai.rcplayer.protocol/RcIdRemapper.Companion.expanding|expanding(kotlin.collections.Map<kotlin.Int,kotlin.Int>;kotlin.collections.Set<kotlin.Int>){}[0]
     }
 }
@@ -4996,6 +4997,7 @@ final class ee.schimke.composeai.rcplayer.protocol/RcWireExtensions { // ee.schi
             final fun <get-None>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.None.<get-None>|<get-None>(){}[0]
 
         final fun of(kotlin.collections/Iterable<ee.schimke.composeai.rcplayer.protocol/RcOperation>): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.of|of(kotlin.collections.Iterable<ee.schimke.composeai.rcplayer.protocol.RcOperation>){}[0]
+        final fun of(kotlin.collections/Iterable<ee.schimke.composeai.rcplayer.protocol/RcOperation>, ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): ee.schimke.composeai.rcplayer.protocol/RcWireExtensions // ee.schimke.composeai.rcplayer.protocol/RcWireExtensions.Companion.of|of(kotlin.collections.Iterable<ee.schimke.composeai.rcplayer.protocol.RcOperation>;ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
     }
 }
 

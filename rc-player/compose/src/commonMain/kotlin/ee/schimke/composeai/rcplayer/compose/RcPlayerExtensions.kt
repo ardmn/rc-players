@@ -10,6 +10,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
+import ee.schimke.composeai.rcplayer.runtime.RcDocumentRewriter
 import ee.schimke.composeai.rcplayer.runtime.RcExtensionHandler
 import ee.schimke.composeai.rcplayer.runtime.RcExtensionValues
 import ee.schimke.composeai.rcplayer.runtime.RcLinkedDocument
@@ -30,6 +31,22 @@ public interface RcPlayerExtension {
 
   /** Called once per played document that contains at least one of this extension's operations. */
   public fun createSession(document: RcDocument, state: RcPlayerState): RcExtensionSession
+
+  /**
+   * What makes another document of one that has this extension's operations, for the player to play
+   * in its place; null when they are played as they are. It is how an operation becomes others by
+   * something of the host's, such as a list the host changes while the document plays.
+   *
+   * It is made once for the documents played in one place, and rewrites in composition: what it
+   * reads of Compose's state is observed, and when that changes it is asked again. What it returns
+   * is played as the next version of what it returned before, so whatever keeps its ids keeps its
+   * state and its place in the composition. The session is then made anew, over the new version.
+   *
+   * With several extensions, each rewrites what those installed before it made. [extensions] are
+   * the wire halves of them all, for a rewriter that encodes a document's operations: one without a
+   * codec of its own ([RcExtensionOperation.codec]) can only be encoded with its extension's.
+   */
+  public fun createRewriter(extensions: RcWireExtensions): RcDocumentRewriter? = null
 }
 
 /** The per-document half of an [RcPlayerExtension]. */

@@ -990,8 +990,13 @@ public final class ee/schimke/composeai/rcplayer/compose/RcOnDemandTypefaceLoade
 }
 
 public abstract interface class ee/schimke/composeai/rcplayer/compose/RcPlayerExtension {
+	public fun createRewriter (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
 	public abstract fun createSession (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;
 	public abstract fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+}
+
+public final class ee/schimke/composeai/rcplayer/compose/RcPlayerExtension$DefaultImpls {
+	public static fun createRewriter (Lee/schimke/composeai/rcplayer/compose/RcPlayerExtension;Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcPlayerExtensions {

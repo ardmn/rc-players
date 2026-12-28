@@ -104,6 +104,7 @@ abstract interface ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // 
         abstract fun <get-wire>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtension // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.wire.<get-wire>|<get-wire>(){}[0]
 
     abstract fun createSession(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.runtime/RcPlayerState): ee.schimke.composeai.rcplayer.compose/RcExtensionSession // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.createSession|createSession(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.runtime.RcPlayerState){}[0]
+    open fun createRewriter(ee.schimke.composeai.rcplayer.protocol/RcWireExtensions): ee.schimke.composeai.rcplayer.runtime/RcDocumentRewriter? // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension.createRewriter|createRewriter(ee.schimke.composeai.rcplayer.protocol.RcWireExtensions){}[0]
 }
 
 abstract interface ee.schimke.composeai.rcplayer.compose/RcSoundHost { // ee.schimke.composeai.rcplayer.compose/RcSoundHost|null[0]

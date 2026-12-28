@@ -467,6 +467,17 @@ internal constructor(private val isDeterministicInstance: Boolean) : BaseRemoteS
 
     private var state: RemoteValue<*>? = null
 
+    /**
+     * LOCAL PATCH (rc-players): for a mutable state, when it was made ([RemoteStateClock]); else 0.
+     */
+    @PublishedApi
+    internal var madeAt: Long = 0L
+        private set
+
+    /** LOCAL PATCH (rc-players): this key, as that of a mutable state made now. */
+    @RestrictTo(RestrictTo.Scope.LIBRARY_GROUP)
+    public fun ofState(): RemoteStateInstanceKey = apply { madeAt = RemoteStateClock.next() }
+
     override fun getState(): RemoteValue<*>? = state
 
     override fun setState(state: RemoteValue<*>?) {

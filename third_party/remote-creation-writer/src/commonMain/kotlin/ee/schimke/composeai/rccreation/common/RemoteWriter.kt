@@ -171,6 +171,19 @@ public interface RemoteWriter {
     reads: Set<Int> = emptySet(),
   ): Unit = throw UnsupportedOperationException("This writer writes no vendor's operations")
 
+  /** LOCAL PATCH (rc-players): how many vendors' containers ([startExtension]) are open. */
+  public val openExtensions: Int
+    get() = 0
+
+  /**
+   * LOCAL PATCH (rc-players): what [content] declares belongs to the body of the open container
+   * that is [extension]th from the outside, though it reads nothing of it: each copy a player makes
+   * of that body then has one, as for a state each copy has of its own. With 0 it is no body's, and
+   * goes ahead of them all.
+   */
+  public fun declareInExtension(extension: Int, content: () -> Unit): Unit =
+    throw UnsupportedOperationException("This writer has no container to declare anything in")
+
   /** LOCAL PATCH (rc-players): closes what [startExtension] opened. */
   public fun endExtension(): Unit =
     throw UnsupportedOperationException("This writer writes no vendor's operations")

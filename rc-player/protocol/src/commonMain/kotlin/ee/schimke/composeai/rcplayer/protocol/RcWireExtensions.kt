@@ -220,5 +220,19 @@ public class RcWireExtensions(extensions: List<RcWireExtension>) {
         },
       )
     }
+
+    /** [known], and what else reads back the vendors' operations among [operations]. */
+    public fun of(operations: Iterable<RcOperation>, known: RcWireExtensions): RcWireExtensions {
+      val held = of(operations).codecs
+      val others = held.filterKeys { it !in known.codecs }.values.toList()
+      if (others.isEmpty()) return known
+      return known +
+        RcWireExtensions(
+          object : RcWireExtension {
+            override val id: String = "operations"
+            override val codecs: List<RcOperationCodec<out RcExtensionOperation>> = others
+          },
+        )
+    }
   }
 }

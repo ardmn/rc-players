@@ -55,6 +55,38 @@ fun rememberInitials(text: RemoteString): RemoteString = remember(text) {
   that reads other ids in place of the container's own, or neither. Each copy gets ids of its own for
   what it declares, as `MacroForEach`'s copies do; it is the same code.
 
+What a container's content declares is each copy's own when it reads something of the copy's, directly
+or through other values. Anything else is written ahead of the container, and is one for all the
+copies. A state is the exception, since nothing about it says what it is for: one that the content
+makes, `remember { MutableRemoteBoolean(false) }`, is each copy's own, and one made outside the
+content is one that all of them share, as in a loop of Compose's.
+
+## Documents that follow the host
+
+An operation's `expand` sees its own fields, once, as the document is linked. Where what is played
+depends on something of the host's, such as a list it changes, the player's half makes another
+document instead: `RcPlayerExtension.createRewriter()` returns an `RcDocumentRewriter`.
+
+```kotlin
+override fun createRewriter(extensions: RcWireExtensions) = RcDocumentRewriter { document, moved ->
+  RcRewrittenDocument(document.withRows(rows), moved = emptyMap())
+}
+```
+
+An operation must not change once a rewriter has returned it: return another in its place. The same
+instance in the next document tells the player that nothing about it changed.
+
+A rewriter is asked only about a document that has an operation of its extension's. `played(document)`
+is called for every version that plays, once it is composed, with those that have none too, so that
+an extension can let go of what the last one declared.
+
+It runs in composition, so when Compose state it read changes, the player asks it again and plays the
+result as its next version. The player knows nothing of what was rewritten or why. All it needs is
+`moved`: what each id of the last version is in this one. What keeps its ids keeps its state and its
+place in the composition. `RcComposePlayer`, `RcStreamPlayer` and `RcEmbeddedPlayer` all do this, also
+when a streamed document changes in the same frame. With several extensions, each rewrites what the
+one before it made.
+
 ## Players without the extension
 
 A vendor's operation is only written for a profile that says it may be:
@@ -81,10 +113,10 @@ A changeset treats the operations as any others: a value keeps its state while i
 
 - **Other players.** The Swift, Rust and TypeScript players have no support for a vendor's
   operations; they pass over the ones a `Skip` guards.
-- **State owned by a copy.** What a container's content declares without reading the container's ids
-  is written ahead of it, and is one for all the copies: a tap in one row changes every row.
-- **Expansion from outside data.** `expand` sees the operation's own fields as the document is
-  linked. It isn't asked again when something of the host's changes, and a copy made again gets new
-  ids.
+- **A first rewrite in a stream.** A streamed document that an extension starts to rewrite, or stops
+  rewriting, starts its state afresh.
+- **Part of a document.** A rewriter is given the whole document and makes a whole one.
+- **Rewriting an embedded document.** One embedded in another gets the player's extensions, and
+  their operations are drawn and run in it, but `createRewriter` isn't asked about it.
 - **AndroidX's writer and player** have the format (`remote-generator`) and nothing on top of it yet
   (December 2026). The names here are ours and may move to theirs.

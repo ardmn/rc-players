@@ -1028,13 +1028,14 @@ private constructor(
     }
 
   /** One entry per open [startExtension]. */
-  private val openExtensions = mutableListOf<OpenExtension>()
+  private val extensions = mutableListOf<OpenExtension>()
 
   /** [skipAll]: where the length of the `Skip` over all of it goes, in [buffer]; or null. */
   private class OpenExtension(
     val declaresIds: Boolean,
     val buffer: RemoteWireBuffer,
     val skipAll: Int?,
+    val ids: MutableSet<Int>,
   )
 
   override fun extensionOperation(operation: RcExtensionOperation, reads: Set<Int>) {
@@ -1054,17 +1055,18 @@ private constructor(
     placeExtension(emptySet(), readsBody = false)
     val declaresIds = operation.declaredIds.isNotEmpty()
     val length = guardExtension(bytes.size)
-    openExtensions += OpenExtension(declaresIds, wire, length.takeIf { declaresIds })
+    val ids = operation.declaredIds.toMutableSet()
+    extensions += OpenExtension(declaresIds, wire, length.takeIf { declaresIds }, ids)
     wire.writeBytes(bytes)
-    openBody(operation.declaredIds.toMutableSet())
+    openBody(ids)
     // Drawn with whatever paint the player has when it plays the body, or not at all: see
     // [definePattern].
     paintResetPending = true
   }
 
   override fun endExtension() {
-    check(openExtensions.isNotEmpty()) { "endExtension without startExtension" }
-    val open = openExtensions.removeAt(openExtensions.lastIndex)
+    check(extensions.isNotEmpty()) { "endExtension without startExtension" }
+    val open = extensions.removeAt(extensions.lastIndex)
     endBodyScope()
     if (!open.declaresIds) {
       // The body stays when the container is skipped, so its end is skipped by itself.
@@ -1075,6 +1077,26 @@ private constructor(
     open.skipAll?.let { open.buffer.overwriteInt(it, open.buffer.size - it - 4) }
     endTemplate()
     paintResetPending = true
+  }
+
+  /**
+   * LOCAL PATCH (rc-players): the container whose body has what is declared now
+   * ([declareInExtension]).
+   */
+  private var declaringIn: OpenExtension? = null
+
+  override val openExtensions: Int
+    get() = extensions.size
+
+  override fun declareInExtension(extension: Int, content: () -> Unit) {
+    require(extension in 0..extensions.size) { "Container $extension of ${extensions.size}" }
+    val outer = declaringIn
+    declaringIn = extensions.getOrNull(extension - 1)
+    try {
+      content()
+    } finally {
+      declaringIn = outer
+    }
   }
 
   private fun encoded(operation: RcExtensionOperation): ByteArray {
@@ -2833,10 +2855,12 @@ private constructor(
     val owned =
       innermost?.buffer !== globalBuffer &&
         bodyScopes.isNotEmpty() &&
-        (readsBody || functionScopes.isNotEmpty())
-    if (owned) bodyScopes.last() += ids
+        (readsBody || declaringIn != null || functionScopes.isNotEmpty())
+    val owner = declaringIn?.takeIf { owned }
+    if (owned) (owner?.ids ?: bodyScopes.last()) += ids
     val wire =
       when {
+        owner != null -> bufferIn(owner)
         innermost?.template == true && !owned ->
           targets.lastOrNull { !it.template }?.buffer ?: bodyBuffer
         // Not one a player keeps among a layout's operations: ahead of the root, unless it reads
@@ -2849,6 +2873,13 @@ private constructor(
     if (wire !== globalBuffer) impulsePasses.forEach { it += ids }
     readsComponentId = false
     return wire
+  }
+
+  /** Where [extension]'s body is written now: ahead of the template open in it, if there is one. */
+  private fun bufferIn(extension: OpenExtension): RemoteWireBuffer {
+    val body = targets.indexOfFirst { it.buffer === extension.buffer }
+    val inner = (body + 1..targets.lastIndex).firstOrNull { targets[it].template }
+    return if (inner == null) target() else targets[inner - 1].buffer
   }
 
   /**

@@ -80,6 +80,9 @@ public open class RemoteComposeCaptureState : RemoteComposeCreationState, Intern
     // `RemoteCanvas.flush`.
     internal var onPaintWrittenOutsideCanvas: (() -> Unit)? = null
 
+    // LOCAL PATCH (rc-players): which vendors' containers what is composed now is in.
+    internal val containerScopes: ContainerScopes = ContainerScopes()
+
     private var nextFocusRequesterId: Int = 1000
 
     // TODO(b/590744731): Improve ID allocation to avoid collisions with component IDs set directly

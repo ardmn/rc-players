@@ -14,6 +14,7 @@ public class ee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreati
 	public static synthetic fun beginComponentContent$default (Lee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreationState;Lee/schimke/composeai/rccreation/compose/layout/RemoteComponentToken;IILjava/lang/Object;)V
 	public final fun claimComponentId (I)Z
 	public final fun clearDocumentCaches ()V
+	public final fun declareState (Lee/schimke/composeai/rccreation/compose/state/RemoteStateCacheKey;Lkotlin/jvm/functions/Function0;)I
 	public final fun disableDirectComponentEmission (Lee/schimke/composeai/rccreation/compose/layout/RemoteComponentToken;)V
 	public final fun endComponentContent (Lee/schimke/composeai/rccreation/compose/layout/RemoteComponentToken;)V
 	public final fun enterCanvasOperationsScope ()V
@@ -37,6 +38,7 @@ public class ee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreati
 	public final fun getReady ()Z
 	public fun getRemoteDensity ()Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;
 	public final fun getRemoteVariableToId ()Lee/schimke/composeai/rccreation/common/RcJournaledMap;
+	public final fun getStatePlacement ()Lee/schimke/composeai/rccreation/compose/state/RemoteStatePlacement;
 	public final fun getTokenObserver ()Lee/schimke/composeai/rccreation/compose/layout/RemoteComponentToken$Observer;
 	public final fun isInCanvasOperationsScope ()Z
 	public final fun namedDataIdScope (Lee/schimke/composeai/rccreation/compose/state/RemoteNamedCacheKey;)J
@@ -60,6 +62,7 @@ public class ee/schimke/composeai/rccreation/compose/capture/RemoteComposeCreati
 	public final fun setMeshExpressionLowering (Lee/schimke/composeai/rccreation/compose/state/MeshExpressionLowering;)V
 	public final fun setReady (Z)V
 	public fun setRemoteDensity (Lee/schimke/composeai/rccreation/compose/capture/RemoteDensity;)V
+	public final fun setStatePlacement (Lee/schimke/composeai/rccreation/compose/state/RemoteStatePlacement;)V
 	public final fun withCanvasOperationsScope (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
 	public final fun writeLateComponentValues ()V
 }
@@ -1320,6 +1323,12 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateCach
 	public static final fun getValueKind (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)Lee/schimke/composeai/rccreation/compose/state/RemoteValueKind;
 }
 
+public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateClock {
+	public static final field $stable I
+	public static final field INSTANCE Lee/schimke/composeai/rccreation/compose/state/RemoteStateClock;
+	public final fun next ()J
+}
+
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateIdKey : ee/schimke/composeai/rccreation/compose/state/BaseRemoteStateCacheKey {
 	public static final field $stable I
 	public fun <init> (I)V
@@ -1334,9 +1343,16 @@ public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateIdKe
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateInstanceKey : ee/schimke/composeai/rccreation/compose/state/BaseRemoteStateCacheKey {
 	public static final field $stable I
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMadeAt ()J
 	public fun getState ()Lee/schimke/composeai/rccreation/compose/state/RemoteValue;
+	public final fun ofState ()Lee/schimke/composeai/rccreation/compose/state/RemoteStateInstanceKey;
 	public fun setState (Lee/schimke/composeai/rccreation/compose/state/RemoteValue;)V
 	public fun toDebugString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rccreation/compose/state/RemoteStatePlacement {
+	public abstract fun declare (Ljava/lang/Object;JLkotlin/jvm/functions/Function0;)I
+	public abstract fun outside (Lkotlin/jvm/functions/Function0;)V
 }
 
 public final class ee/schimke/composeai/rccreation/compose/state/RemoteStateVisitorKt {

@@ -99,7 +99,7 @@ public fun rememberNamedRemoteImageBitmap(
 public fun MutableRemoteImageBitmap(initialValue: ImageBitmap): MutableRemoteImageBitmap =
     MutableRemoteImageBitmap(
         constantValueOrNull = initialValue,
-        cacheKey = RemoteStateInstanceKey(),
+        cacheKey = RemoteStateInstanceKey().ofState(),
         declaredWidth = initialValue.width,
         declaredHeight = initialValue.height,
         idProvider = { creationState ->
