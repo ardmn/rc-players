@@ -133,29 +133,30 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    let distribution =
-      self.distribution ?? (writer.fillsExactFrame(alongWidth: true) ? .center : .leading)
     // An explicit spacing is `spacedBy`, or with flexible children each later child's leading
     // padding, as players measure weights without `spacedBy`. An automatic row writes gap boxes.
     let members = flexibleMembers(content, alongWidth: true)
     let weighted = members.weighted > 0
     // SwiftUI has no `space…` distribution, and a gap box would count as a child of one.
     let spacesAutomatically =
-      spacing == nil && [.leading, .center, .trailing].contains(distribution)
+      spacing == nil && [nil, .leading, .center, .trailing].contains(distribution)
     let writtenSpacing = spacing ?? 0
     let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
-    let layout = { (distribution: RemoteHorizontalDistribution) in
-      WireOperation.rowLayout(
-        RowLayout(
-          componentId: componentID, animationId: IdEncoding.noId,
-          horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-          spacedBy: spacedBy))
+    let writeRow = { (distribution: RemoteHorizontalDistribution) throws(RemoteEncodingError) in
+      let layout = RowLayout(
+        componentId: componentID, animationId: IdEncoding.noId,
+        horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
+        spacedBy: spacedBy)
+      try writer.writeLayout(
+        .rowLayout(layout), kind: .horizontalStack, content: content,
+        rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
+        spacesAutomatically: spacesAutomatically)
     }
-    try writer.writeLayout(
-      layout(distribution), filledLayout: self.distribution == nil ? layout(.leading) : nil,
-      kind: .horizontalStack, content: content,
-      rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
-      spacesAutomatically: spacesAutomatically)
+    if let distribution { return try writeRow(distribution) }
+    try writer.centringInExactFrame(alongWidth: true, hasGaps: spacedBy != 0) {
+      centresItself throws(RemoteEncodingError) in
+      try writeRow(centresItself ? .center : .leading)
+    }
   }
 }
 
@@ -186,19 +187,19 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    let distribution =
-      self.distribution ?? (writer.fillsExactFrame(alongWidth: false) ? .center : .top)
     let spacedBy = try writer.pixels(spacing)
-    let layout = { (distribution: RemoteVerticalDistribution) in
-      WireOperation.columnLayout(
-        ColumnLayout(
-          componentId: componentID, animationId: IdEncoding.noId,
-          horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-          spacedBy: spacedBy))
+    let writeColumn = { (distribution: RemoteVerticalDistribution) throws(RemoteEncodingError) in
+      let layout = ColumnLayout(
+        componentId: componentID, animationId: IdEncoding.noId,
+        horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
+        spacedBy: spacedBy)
+      try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
     }
-    try writer.writeLayout(
-      layout(distribution), filledLayout: self.distribution == nil ? layout(.top) : nil,
-      kind: .verticalStack, content: content)
+    if let distribution { return try writeColumn(distribution) }
+    try writer.centringInExactFrame(alongWidth: false, hasGaps: spacedBy != 0) {
+      centresItself throws(RemoteEncodingError) in
+      try writeColumn(centresItself ? .center : .top)
+    }
   }
 }
 

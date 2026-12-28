@@ -1,24 +1,5 @@
 import RcWireOperations
 
-/// The axes on which a component's children take all the room they are offered.
-struct ChildFilling {
-  var width = false
-  var height = false
-  /// Whether a child of a row or a column takes what the others leave.
-  var hasWeight = false
-
-  /// Whether a child leaves the others no room along a stack of `kind`.
-  func fills(alongStack kind: RemoteWriter.ParentKind) -> Bool {
-    RemoteWriter.stackAxisIsWidth(kind) == false ? height : width
-  }
-}
-
-extension RemoteModifierElement.Length {
-  fileprivate var isFill: Bool {
-    if case .fill = self { true } else { false }
-  }
-}
-
 extension RemoteWriter {
   /// Where a box that takes the waiting frames places its view: as the innermost width says, which
   /// is the view's own.
@@ -27,43 +8,37 @@ extension RemoteWriter {
     return .center
   }
 
-  /// Whether the next view is itself as long as a waiting `frame(width:height:)` says, so that it
-  /// puts its content in the middle. An aligned frame is a box of its own.
-  func fillsExactFrame(alongWidth: Bool) -> Bool {
-    for case .frame(let width, let height, let alignment, _) in pendingModifiers.reversed() {
-      if alignment != nil { return false }
-      if case .exact = alongWidth ? width : height { return true }
+  /// The waiting `frame(width:height:)` whose length along an axis the next view takes itself. An
+  /// aligned frame is a box of its own.
+  private func exactFrame(alongWidth: Bool) -> Int? {
+    for index in pendingModifiers.indices.reversed() {
+      guard case .frame(let width, let height, let alignment, _) = pendingModifiers[index] else {
+        continue
+      }
+      if alignment != nil { return nil }
+      if case .exact = alongWidth ? width : height { return index }
     }
-    return false
+    return nil
   }
 
-  /// Tells the open component how its next child, of `kind`, fills it: as the child's own frame
-  /// says, else as what is in the child does.
-  func recordFilling(
-    of kind: ParentKind, modifiers: [RemoteModifierElement], children: ChildFilling = .init()
-  ) {
-    guard let parent = parents.indices.last else { return }
+  /// Writes a stack whose children go to the middle of an exact frame, as SwiftUI's do.
+  ///
+  /// - Parameters:
+  ///   - hasGaps: Whether the players put gaps between the children. They count a gap after a child
+  ///     that fills the stack too, which would move the middle, so a box centres such a stack.
+  ///   - body: Writes the stack; it is told whether to centre its children itself.
+  func centringInExactFrame(
+    alongWidth: Bool, hasGaps: Bool, _ body: (Bool) throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) {
+    guard let index = exactFrame(alongWidth: alongWidth) else { return try body(false) }
+    guard hasGaps, case .frame(let width, let height, _, let placing) = pendingModifiers[index]
+    else { return try body(true) }
 
-    let stackAxisIsWidth = Self.stackAxisIsWidth(parents[parent].kind)
-    var (width, height): (Bool?, Bool?) = (nil, nil)
-    for modifier in modifiers {
-      switch modifier {
-      case .frame(let frameWidth, let frameHeight, _, _):
-        width = width ?? frameWidth.map(\.isFill)
-        height = height ?? frameHeight.map(\.isFill)
-      case .flexWeight:
-        // It takes only what the other children leave.
-        if stackAxisIsWidth != nil { parents[parent].filling.hasWeight = true }
-        if stackAxisIsWidth != false { width = width ?? (stackAxisIsWidth == nil) }
-        if stackAxisIsWidth != true { height = height ?? (stackAxisIsWidth == nil) }
-      default: break
-      }
-    }
-    let ownAxisIsWidth = children.hasWeight ? Self.stackAxisIsWidth(kind) : nil
-    if width ?? (children.width || ownAxisIsWidth == true) { parents[parent].filling.width = true }
-    if height ?? (children.height || ownAxisIsWidth == false) {
-      parents[parent].filling.height = true
-    }
+    let saved = pendingModifiers
+    defer { pendingModifiers = saved }
+    pendingModifiers[index] = .frame(
+      width: width, height: height, alignment: .center, placing: placing)
+    try body(false)
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
@@ -133,12 +108,12 @@ extension RemoteWriter {
     let belongsToRow = { (modifier: RemoteModifierElement) in
       isButton(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
     }
-    let labelsFrame = label[..<labelsView]
-    return (
-      button.filter(belongsToRow) + labelsFrame.filter(describesView),
-      button.filter { !belongsToRow($0) } + labelsFrame.filter { !describesView($0) }
-        + label[labelsView...]
-    )
+    // What hides the label hides its description too.
+    let shownEnd = label[..<labelsView].firstIndex(where: RemoteComponentVisibility.sets)
+    let labelsFrame = label[..<(shownEnd ?? labelsView)]
+    let row = button.filter(belongsToRow) + labelsFrame.filter(describesView)
+    let look = button.filter { !belongsToRow($0) } + labelsFrame.filter { !describesView($0) }
+    return (Array(row), look + label[labelsFrame.endIndex...])
   }
 
   private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {

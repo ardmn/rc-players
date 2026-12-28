@@ -158,7 +158,8 @@ name.
 - **An aligned frame is a box.** `frame(width:height:alignment:)` and
   `frame(maxWidth:maxHeight:alignment:)` put a `BoxLayout` around the view, around each view for a
   modifier on several; a spacer, and an image whose frame sets both axes, take the frame's size
-  themselves. A row of a `RemoteSection` is a box too around a view with a width of its own.
+  themselves. So is a row of a `RemoteSection` around a view with a width of its own, and an exact
+  frame around a stack with gaps, which the box centres.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`

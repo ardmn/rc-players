@@ -83,7 +83,9 @@
             case .button: RemoteButton(action: .host(id: 1)) { filled }
             }
             Paint.green.remoteChild
-          })
+          }
+        )
+        .padding(RemoteFloat(FramedStackSize.margin))
       }
 
       let expected = try swiftUIPicture {
@@ -91,12 +93,56 @@
           stack.swiftUI {
             Paint.red.swiftUI
             Paint.green.swiftUIChild
-          })
+          }
+        )
+        .padding(FramedStackSize.margin)
       }
       let edge = isRow ? \CGRect.minX : \CGRect.minY
       let start = try #require(ours.bounds(of: .red))[keyPath: edge]
       let expectedStart = try #require(expected.bounds(of: .red))[keyPath: edge]
       #expect(abs(start - expectedStart) <= FrameCanvas.boxTolerance)
+    }
+
+    /// The half of its room that the child leaves is on both sides of it.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, [0, FramedStackSize.spacing])
+    func aChildThatTakesHalfOfTheStackIsCentred(direction: StackDirection, spacing: Double) throws {
+      let half = RemoteMaxLength.fraction(0.5)
+      let isRow = direction == .horizontal
+
+      let ours = try remotePicture {
+        direction.framed(
+          StackPair(direction: direction, spacing: spacing).remote {
+            Paint.red.remote.frame(
+              maxWidth: isRow ? half : nil, maxHeight: isRow ? nil : half)
+          })
+      }
+
+      let bounds = try #require(ours.bounds(of: .red))
+      let (centre, length) =
+        isRow
+        ? (bounds.midX, FramedStackSize.frameWidth) : (bounds.midY, FramedStackSize.frameHeight)
+      #expect(abs(centre - length / 2) <= FrameCanvas.boxTolerance)
+    }
+
+    /// A child that is gone leaves no gap and takes no room.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aFillingChildThatIsGoneLeavesTheOthersCentred(direction: StackDirection) throws {
+      let stack = StackPair(direction: direction)
+
+      let ours = try remotePicture {
+        direction.framed(
+          stack.remote {
+            Paint.red.remote.visibility(.gone)
+            Paint.green.remoteChild
+          })
+      }
+
+      let expected = try swiftUIPicture {
+        direction.framed(stack.swiftUI { Paint.green.swiftUIChild })
+      }
+      #expect(placeDifferences(ours, expected) == [])
     }
 
     @available(macOS 13, *)

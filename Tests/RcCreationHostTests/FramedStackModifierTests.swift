@@ -29,12 +29,14 @@
       #expect(placeDifferences(ours, expected) == [])
     }
 
-    /// A plain frame is the stack's own size here, so a background inside it covers the frame;
-    /// SwiftUI's covers the children only.
+    /// A stack without gaps is itself as large as its frame, so a background inside the frame covers
+    /// the frame; SwiftUI's covers the children only.
     @available(macOS 13, *)
-    @Test(arguments: StackDirection.allCases)
-    func aFramedStackIsCentredWithABackgroundInsideTheFrame(direction: StackDirection) throws {
-      let stack = StackPair(direction: direction)
+    @Test(arguments: StackDirection.allCases, [0, FramedStackSize.spacing])
+    func aFramedStackIsCentredWithABackgroundInsideTheFrame(
+      direction: StackDirection, spacing: Double
+    ) throws {
+      let stack = StackPair(direction: direction, spacing: spacing)
 
       let ours = try remotePicture {
         direction.framed(stack.remote { remoteChildren }.background(Paint.blue.remote))
@@ -46,6 +48,8 @@
       #expect(placeDifferences(ours, expected, of: [.red, .green]) == [])
       withKnownIssue {
         #expect(placeDifferences(ours, expected, of: [.blue]) == [])
+      } when: {
+        spacing == 0
       }
     }
 

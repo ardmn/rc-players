@@ -168,21 +168,22 @@
   struct StackPair {
     var direction: StackDirection
     var alignment = CrossAlignment.center
+    var spacing = FramedStackSize.spacing
 
     @RemoteViewBuilder func remote(
       @RemoteViewBuilder _ children: () -> some RemoteView
     ) -> some RemoteView {
       switch (direction, alignment) {
       case (.horizontal, .start):
-        RemoteHStack(alignment: .top, spacing: FramedStackSize.spacing) { children() }
-      case (.horizontal, .center): RemoteHStack(spacing: FramedStackSize.spacing) { children() }
+        RemoteHStack(alignment: .top, spacing: spacing) { children() }
+      case (.horizontal, .center): RemoteHStack(spacing: spacing) { children() }
       case (.horizontal, .end):
-        RemoteHStack(alignment: .bottom, spacing: FramedStackSize.spacing) { children() }
+        RemoteHStack(alignment: .bottom, spacing: spacing) { children() }
       case (.vertical, .start):
-        RemoteVStack(alignment: .leading, spacing: FramedStackSize.spacing) { children() }
-      case (.vertical, .center): RemoteVStack(spacing: FramedStackSize.spacing) { children() }
+        RemoteVStack(alignment: .leading, spacing: spacing) { children() }
+      case (.vertical, .center): RemoteVStack(spacing: spacing) { children() }
       case (.vertical, .end):
-        RemoteVStack(alignment: .trailing, spacing: FramedStackSize.spacing) { children() }
+        RemoteVStack(alignment: .trailing, spacing: spacing) { children() }
       }
     }
 
@@ -195,7 +196,7 @@
           case .center: .center
           case .end: .bottom
           }
-        HStack(alignment: vertical, spacing: FramedStackSize.spacing) { children() }
+        HStack(alignment: vertical, spacing: spacing) { children() }
       case .vertical:
         let horizontal: HorizontalAlignment =
           switch alignment {
@@ -203,7 +204,7 @@
           case .center: .center
           case .end: .trailing
           }
-        VStack(alignment: horizontal, spacing: FramedStackSize.spacing) { children() }
+        VStack(alignment: horizontal, spacing: spacing) { children() }
       }
     }
   }

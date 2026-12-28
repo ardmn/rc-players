@@ -211,6 +211,26 @@
       #expect(rows.map(\.events) == [[1]])
     }
 
+    /// The label hides with what describes it; the button and its row stay.
+    @Test func aButtonRowDoesNotReadTheValueOfAHiddenLabel() throws {
+      let player = try LivePlayer {
+        RemoteSection {
+          RemoteButton(action: .host(id: 1)) {
+            RemoteText("Detail").frame(width: 100, height: 60, alignment: .trailing)
+              .accessibilityValue("on").visibility(.invisible)
+          }
+          .accessibilityLabel("Row")
+        }
+      }
+      defer { player.close() }
+
+      let rows = player.pressedElements()
+
+      #expect(rows.map(\.label) == ["Row"])
+      #expect(rows.map(\.stateValue) == [nil])
+      #expect(rows.map(\.events) == [[1]])
+    }
+
     @Test func aButtonInAFrameOfItsOwnIsTappedOverTheWholeRow() throws {
       let button = RemoteButton(action: .host(id: 1)) { child }.frame(width: 100)
 

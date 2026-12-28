@@ -66,12 +66,12 @@ package final class RemoteWriter {
   /// The modifiers the next built-in view applies, outermost first.
   var pendingModifiers: [RemoteModifierElement] = []
   /// The layouts enclosing the view being written, innermost last.
-  var parents: [OpenComponent] = []
+  private var parents: [OpenComponent] = []
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 
   /// A component whose children are being written.
-  struct OpenComponent {
+  private struct OpenComponent {
     let kind: ParentKind
     /// Whether it is a row that puts SwiftUI's own gaps between its children.
     var spacesAutomatically = false
@@ -84,8 +84,6 @@ package final class RemoteWriter {
     var isAlignedFrame = false
     /// How many of the outermost waiting modifiers belong to the button whose label is written.
     var buttonModifiers = 0
-    /// How its children written so far fill it.
-    var filling = ChildFilling()
   }
 
   enum ParentKind {
@@ -548,8 +546,7 @@ package final class RemoteWriter {
   /// A built-in view: `layout`, the modifiers waiting for it, `LayoutContent`, its children,
   /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
   func writeLayout<Content: RemoteStackContent>(
-    _ layout: WireOperation, filledLayout: WireOperation? = nil, kind: ParentKind,
-    content: Content, rowGap: Double = 0,
+    _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
     flexibleMembers members: FlexibleMembers? = nil, drawBehind: DrawBehind? = nil,
     spacesAutomatically: Bool = false
   ) throws(RemoteEncodingError) {
@@ -559,20 +556,17 @@ package final class RemoteWriter {
         (members ?? flexibleMembers(content, alongWidth: isWidth)).sharing
       }
       try writeComponent(
-        layout, filledLayout: filledLayout, kind: kind, rowGap: rowGap, sharing: sharing,
-        drawBehind: drawBehind,
+        layout, kind: kind, rowGap: rowGap, sharing: sharing, drawBehind: drawBehind,
         spacesAutomatically: spacesAutomatically
       ) { () throws(RemoteEncodingError) in try write(content) }
     }
   }
 
   /// Writes `layout` with the waiting modifiers, and `body` as its children. A row or column
-  /// passes `sharing`, how many of them share its leftover space, and one that centres them passes
-  /// `filledLayout`, for a child that leaves no room to do so. The box of an aligned frame passes
+  /// passes `sharing`, how many of them share its leftover space. The box of an aligned frame passes
   /// `framedModifiers`, all that waited for its view, which decide how a row spaces it.
   func writeComponent(
-    _ layout: WireOperation, filledLayout: WireOperation? = nil, kind: ParentKind,
-    rowGap: Double = 0, sharing: Int? = nil,
+    _ layout: WireOperation, kind: ParentKind, rowGap: Double = 0, sharing: Int? = nil,
     drawBehind: DrawBehind? = nil, spacesAutomatically: Bool = false,
     framedModifiers: [RemoteModifierElement]? = nil,
     body writeChildren: () throws(RemoteEncodingError) -> Void
@@ -601,8 +595,6 @@ package final class RemoteWriter {
     if sharing != nil { stackFlexibleMembers.removeLast() }
     if kind == .horizontalStack { rowGaps.removeLast() }
     let closed = parents.removeLast()
-    if let filledLayout, closed.filling.fills(alongStack: kind) { body[bodyIndex] = filledLayout }
-    recordFilling(of: kind, modifiers: modifiers, children: closed.filling)
     emit(.containerEnd(ContainerEnd()))
     emit(.containerEnd(ContainerEnd()))
     try addChild(
@@ -1014,7 +1006,7 @@ package final class RemoteWriter {
   }
 
   /// Whether a stack of `kind` runs along the width: `nil` for anything but a row or column.
-  static func stackAxisIsWidth(_ kind: ParentKind?) -> Bool? {
+  private static func stackAxisIsWidth(_ kind: ParentKind?) -> Bool? {
     switch kind {
     case .horizontalStack?: true
     case .verticalStack?: false
@@ -1029,7 +1021,6 @@ package final class RemoteWriter {
       let canvasID = newComponentID()
       let saved = pendingModifiers
       let modifiers = takeModifiers()
-      recordFilling(of: .leaf, modifiers: modifiers)
       defer { pendingModifiers = saved }
 
       let bodyIndex = body.count
