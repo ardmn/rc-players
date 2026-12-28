@@ -59,25 +59,18 @@ package protocol RemoteFlexWeightReporting {
   func flexibleMembers(alongWidth: Bool) -> FlexibleMembers
 }
 
-/// How many children a stack has, and how many of them take a share of its leftover space.
+/// How many of a stack's children take a share of its leftover space.
 package struct FlexibleMembers {
   /// The children weighted on the wire: a play-time switch's spacers sit in its state boxes.
   let weighted: Int
   /// The children sharing the space as SwiftUI sizes them: a switch as its state with the most.
   let sharing: Int
-  /// All the children; `nil` where only writing them tells.
-  let children: Int?
-  static let zero = FlexibleMembers(weighted: 0, sharing: 0, children: 0)
-  static let one = FlexibleMembers(weighted: 1, sharing: 1, children: 1)
-  static let oneFixed = FlexibleMembers(weighted: 0, sharing: 0, children: 1)
-  static let uncounted = FlexibleMembers(weighted: 0, sharing: 0, children: nil)
 
-  var mayBeSeveral: Bool { children.map { $0 > 1 } ?? true }
+  static let zero = FlexibleMembers(weighted: 0, sharing: 0)
+  static let one = FlexibleMembers(weighted: 1, sharing: 1)
 
   static func + (lhs: Self, rhs: Self) -> Self {
-    let children = lhs.children.flatMap { left in rhs.children.map { right in left + right } }
-    return FlexibleMembers(
-      weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing, children: children)
+    FlexibleMembers(weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing)
   }
 }
 
@@ -100,7 +93,7 @@ func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> Fl
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
     return flexibleMembers(body(of: view), alongWidth: alongWidth)
   }
-  return .oneFixed
+  return .zero
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
@@ -149,10 +142,6 @@ public struct EmptyRemoteView: RemoteView, RemotePrimitive {
   public init() {}
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {}
-}
-
-extension EmptyRemoteView: RemoteFlexWeightReporting {
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .zero }
 }
 
 /// Two pieces of content, one after the other: what the builder makes of consecutive statements.

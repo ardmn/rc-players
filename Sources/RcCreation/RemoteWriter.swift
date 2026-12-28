@@ -77,7 +77,9 @@ package final class RemoteWriter {
     var spacesAutomatically = false
     /// Whether it or a component around it is such a row, so that its children's edges matter.
     var isInAutomaticRow = false
-    /// The edges of the children written so far.
+    /// How many children it has written.
+    var childCount = 0
+    /// Their edges, where a row spaces by them.
     var childEdges: [RemoteSpacingEdges] = []
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
     /// outermost box applies every modifier to them, as on a view without boxes.
@@ -585,16 +587,11 @@ package final class RemoteWriter {
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
-    parents.append(
+    let closed = try writeInside(
       OpenComponent(
         kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow,
-        isAlignedFrame: framedModifiers != nil))
-    if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
-    if let sharing { stackFlexibleMembers.append(sharing) }
-    try writeChildren()
-    if sharing != nil { stackFlexibleMembers.removeLast() }
-    if kind == .horizontalStack { rowGaps.removeLast() }
-    let closed = parents.removeLast()
+        isAlignedFrame: framedModifiers != nil),
+      rowGap: try pixels(rowGap), sharing: sharing, body: writeChildren)
     emit(.containerEnd(ContainerEnd()))
     emit(.containerEnd(ContainerEnd()))
     try addChild(
@@ -603,6 +600,54 @@ package final class RemoteWriter {
         of: kind, childEdges: closed.childEdges,
         modifiedBy: childModifiers(framedModifiers ?? saved)),
       startingAt: bodyIndex)
+  }
+
+  /// Writes the children of `component` with `body`.
+  ///
+  /// - Returns: The component as they leave it.
+  private func writeInside(
+    _ component: OpenComponent, rowGap: Float = 0, sharing: Int?,
+    body writeChildren: () throws(RemoteEncodingError) -> Void
+  ) throws(RemoteEncodingError) -> OpenComponent {
+    let isRow = component.kind == .horizontalStack
+    parents.append(component)
+    if isRow { rowGaps.append(rowGap) }
+    if let sharing { stackFlexibleMembers.append(sharing) }
+    try writeChildren()
+    if sharing != nil { stackFlexibleMembers.removeLast() }
+    if isRow { rowGaps.removeLast() }
+    return parents.removeLast()
+  }
+
+  /// The children of a stack, written before the stack itself: they go in it as its content.
+  struct WrittenChildren: RemoteStackContent, RemotePrimitive {
+    fileprivate let operations: [WireOperation]
+    fileprivate let edges: [RemoteSpacingEdges]
+    let count: Int
+
+    func write(to writer: RemoteWriter) {
+      writer.body += operations
+      let stack = writer.parents.count - 1
+      writer.parents[stack].childCount = count
+      writer.parents[stack].childEdges = edges
+    }
+  }
+
+  /// Writes `content` as the children of a stack that is not begun yet, and hands them over.
+  func writeAhead(
+    _ content: some RemoteStackContent, of kind: ParentKind, sharing: Int
+  ) throws(RemoteEncodingError) -> WrittenChildren {
+    let stackModifiers = pendingModifiers
+    pendingModifiers = []
+    defer { pendingModifiers = stackModifiers }
+    let start = body.count
+    let stack = try writeInside(
+      OpenComponent(kind: kind, isInAutomaticRow: parents.last?.isInAutomaticRow == true),
+      sharing: sharing
+    ) { () throws(RemoteEncodingError) in try write(content) }
+    defer { body.removeSubrange(start...) }
+    return WrittenChildren(
+      operations: Array(body[start...]), edges: stack.childEdges, count: stack.childCount)
   }
 
   /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
@@ -673,18 +718,18 @@ package final class RemoteWriter {
     return Array(modifiers.dropFirst(parents.last?.buttonModifiers ?? 0))
   }
 
-  /// Each open row's gap, in pixels, and how many children it has written.
-  private var rowGaps: [(gap: Float, children: Int)] = []
+  /// Each open row's gap, in pixels.
+  private var rowGaps: [Float] = []
   /// How many children share each open row's or column's leftover space, as SwiftUI counts them.
   private var stackFlexibleMembers: [Int] = []
 
   /// The gap, in pixels, a row writes as leading padding on the child written next; `nil` for none.
   private var pendingRowGap: Float? {
-    guard parents.last?.kind == .horizontalStack, let gaps = rowGaps.last,
-      gaps.children > 0, gaps.gap > 0
+    guard let row = parents.last, row.kind == .horizontalStack, row.childCount > 0,
+      let gap = rowGaps.last, gap > 0
     else { return nil }
 
-    return gaps.gap
+    return gap
   }
 
   /// The modifiers the built-in view being written applies, leaving none for its children.
@@ -700,9 +745,7 @@ package final class RemoteWriter {
     if let gap = pendingRowGap {
       modifiers.insert(.padding(RemoteEdgeInsets(leading: RemoteFloat(gap / displayScale))), at: 0)
     }
-    if parents.last?.kind == .horizontalStack, let last = rowGaps.indices.last {
-      rowGaps[last].children += 1
-    }
+    if let parent = parents.indices.last { parents[parent].childCount += 1 }
     return modifiers
   }
 

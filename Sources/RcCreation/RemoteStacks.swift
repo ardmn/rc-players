@@ -142,7 +142,9 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
       spacing == nil && [nil, .leading, .center, .trailing].contains(distribution)
     let writtenSpacing = spacing ?? 0
     let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
-    let writeRow = { (distribution: RemoteHorizontalDistribution) throws(RemoteEncodingError) in
+    func writeRow(
+      _ distribution: RemoteHorizontalDistribution, _ content: some RemoteStackContent
+    ) throws(RemoteEncodingError) {
       let layout = RowLayout(
         componentId: componentID, animationId: IdEncoding.noId,
         horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
@@ -152,13 +154,15 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
         spacesAutomatically: spacesAutomatically)
     }
-    if let distribution { return try writeRow(distribution) }
+    guard distribution == nil, let frame = writer.centringFrame(alongWidth: true) else {
+      return try writeRow(distribution ?? .leading, content)
+    }
+    if spacedBy == 0 { return try writeRow(.center, content) }
     try writer.centringInExactFrame(
-      alongWidth: true, hasGap: spacedBy != 0, mayBeSeveral: members.mayBeSeveral,
-      isAtEdge: alignment != .center
-    ) {
-      centresItself throws(RemoteEncodingError) in
-      try writeRow(centresItself ? .center : .leading)
+      frame, alongWidth: true, isAtEdge: alignment != .center,
+      sharing: members.sharing, content: content
+    ) { centresItself, content throws(RemoteEncodingError) in
+      try writeRow(centresItself ? .center : .leading, content)
     }
   }
 }
@@ -192,7 +196,9 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let componentID = writer.newComponentID()
     let members = flexibleMembers(content, alongWidth: false)
     let spacedBy = try writer.pixels(spacing)
-    let writeColumn = { (distribution: RemoteVerticalDistribution) throws(RemoteEncodingError) in
+    func writeColumn(
+      _ distribution: RemoteVerticalDistribution, _ content: some RemoteStackContent
+    ) throws(RemoteEncodingError) {
       let layout = ColumnLayout(
         componentId: componentID, animationId: IdEncoding.noId,
         horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
@@ -200,13 +206,15 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
       try writer.writeLayout(
         .columnLayout(layout), kind: .verticalStack, content: content, flexibleMembers: members)
     }
-    if let distribution { return try writeColumn(distribution) }
+    guard distribution == nil, let frame = writer.centringFrame(alongWidth: false) else {
+      return try writeColumn(distribution ?? .top, content)
+    }
+    if spacedBy == 0 { return try writeColumn(.center, content) }
     try writer.centringInExactFrame(
-      alongWidth: false, hasGap: spacedBy != 0, mayBeSeveral: members.mayBeSeveral,
-      isAtEdge: alignment != .center
-    ) {
-      centresItself throws(RemoteEncodingError) in
-      try writeColumn(centresItself ? .center : .top)
+      frame, alongWidth: false, isAtEdge: alignment != .center,
+      sharing: members.sharing, content: content
+    ) { centresItself, content throws(RemoteEncodingError) in
+      try writeColumn(centresItself ? .center : .top, content)
     }
   }
 }
@@ -237,7 +245,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
-    length == nil ? .one : .oneFixed
+    length == nil ? .one : .zero
   }
 
   let length: RemoteFloat?

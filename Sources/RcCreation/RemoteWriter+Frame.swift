@@ -12,7 +12,7 @@ extension RemoteWriter {
   /// this axis, when that or one around it is exact. An aligned frame is a box of its own.
   ///
   /// - Returns: Its index, and whether a frame before the next aligned one sets the other axis.
-  private func centringFrame(alongWidth: Bool) -> (index: Int, isFramedAcross: Bool)? {
+  func centringFrame(alongWidth: Bool) -> (index: Int, isFramedAcross: Bool)? {
     var innermost: Int?
     var isExact = false
     var isFramedAcross = false
@@ -33,33 +33,38 @@ extension RemoteWriter {
     return (innermost, isFramedAcross)
   }
 
-  /// Writes a stack whose children go to the middle of an exact frame, as SwiftUI's do.
+  /// Writes a stack with gaps whose children go to the middle of an exact frame, as SwiftUI's do.
   ///
-  /// A stack with gaps is centred by a box: the players count a gap after a child that fills the
-  /// stack too, which would move the middle. One child has no gap, but at an edge of a frame that
-  /// sets the other axis too only a box centres it as SwiftUI does.
+  /// A box centres it: the players count a gap after a child that fills the stack too, which would
+  /// move the middle. One child has no gap, but at an edge of a frame that sets the other axis too
+  /// only a box centres it as SwiftUI does.
   ///
   /// - Parameters:
-  ///   - hasGap: Whether the stack has a spacing.
-  ///   - mayBeSeveral: Whether it may hold more than one child.
-  ///   - isAtEdge: Whether its children are aligned to an edge across the stack.
-  ///   - body: Writes the stack; it is told whether to centre its children itself.
+  ///   - frame: What ``centringFrame(alongWidth:)`` found.
+  ///   - isAtEdge: Whether the children are aligned to an edge across the stack.
+  ///   - body: Writes the stack around its content; it is told whether to centre that itself.
   func centringInExactFrame(
-    alongWidth: Bool, hasGap: Bool, mayBeSeveral: Bool, isAtEdge: Bool,
-    _ body: (Bool) throws(RemoteEncodingError) -> Void
+    _ frame: (index: Int, isFramedAcross: Bool), alongWidth: Bool, isAtEdge: Bool, sharing: Int,
+    content: some RemoteStackContent,
+    _ body: (Bool, any RemoteStackContent) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    guard let (index, isFramedAcross) = centringFrame(alongWidth: alongWidth) else {
-      return try body(false)
+    guard case .frame(let width, let height, _, let placing) = pendingModifiers[frame.index] else {
+      return try body(true, content)
     }
-    guard hasGap, mayBeSeveral || (isAtEdge && isFramedAcross),
-      case .frame(let width, let height, _, let placing) = pendingModifiers[index]
-    else { return try body(true) }
 
+    var children: any RemoteStackContent = content
+    if !(isAtEdge && frame.isFramedAcross) {
+      // Only writing the children tells how many there are.
+      let written = try writeAhead(
+        content, of: alongWidth ? .horizontalStack : .verticalStack, sharing: sharing)
+      if written.count < 2 { return try body(true, written) }
+      children = written
+    }
     let saved = pendingModifiers
     defer { pendingModifiers = saved }
-    pendingModifiers[index] = .frame(
+    pendingModifiers[frame.index] = .frame(
       width: width, height: height, alignment: .center, placing: placing)
-    try body(false)
+    try body(false, children)
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with

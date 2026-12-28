@@ -128,7 +128,9 @@
     }
 
     /// Each way a stack can hold one view.
-    enum OneChild: CaseIterable { case view, ownView, branch, loop, optional, withEmptySwitch }
+    enum OneChild: CaseIterable {
+      case view, ownView, branch, loop, optional, withEmptySwitch, environmentReader, tapped
+    }
 
     struct WrappedView: RemoteView {
       let content: AnyRemoteView
@@ -147,6 +149,8 @@
       case .withEmptySwitch:
         child
         RemoteSwitch(0, in: 0..<0) { _ in child }
+      case .environmentReader: RemoteEnvironmentReader { _ in child }
+      case .tapped: child.onTapGesture(.host(id: 1))
       }
     }
 
@@ -176,6 +180,24 @@
       #expect(picture.bounds(of: .red) != nil)
     }
 
+    /// The weight takes the frame's length, so the child has no other place than its start.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aSquareInManyFramedStacksWithAWeightIsReadable(direction: StackDirection) throws {
+      let depth = 80
+      let nested = (1...depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
+        let weighted = inner.flexWeight(1)
+        return switch direction {
+        case .horizontal: AnyRemoteView(direction.framed(RemoteHStack { weighted }))
+        case .vertical: AnyRemoteView(direction.framed(RemoteVStack { weighted }))
+        }
+      }
+
+      let picture = try remotePicture { nested }
+
+      #expect(picture.bounds(of: .red) != nil)
+    }
+
     /// The rounded background draws a box of its own around nothing, with a gap before it.
     @available(macOS 13, *)
     @Test(arguments: StackDirection.allCases)
@@ -186,12 +208,15 @@
             Paint.red.remote.frame(maxWidth: .infinity, maxHeight: .infinity)
             EmptyRemoteView().background(
               Paint.blue.remote, in: .roundedRectangle(cornerRadius: FramedStackSize.spacing))
-          })
+          }
+        )
+        .padding(RemoteFloat(FramedStackSize.margin))
       }
 
       let bounds = try #require(ours.bounds(of: .red))
       let start = direction == .horizontal ? bounds.minX : bounds.minY
-      #expect(abs(start) <= FrameCanvas.boxTolerance)
+      let shift = start - CGFloat(FramedStackSize.margin)
+      #expect(abs(shift) <= FrameCanvas.boxTolerance)
     }
 
     @available(macOS 13, *)

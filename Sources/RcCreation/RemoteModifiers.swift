@@ -260,21 +260,15 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   let content: Content
   let modifier: RemoteModifierElement
 
-  /// A rounded background is drawn behind its content, which is a child of the background, so
-  /// the background never clips it. A shape with uneven corners still clips, as one radius is
-  /// all a `DrawRoundRect` takes.
-  /// A spacer has no children to clip, and drawing behind would move its stack sizing off it.
-  private var roundedBackground: (color: RemoteColor, cornerRadius: Double)? {
-    guard case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
-      a == b, b == c, c == d, !isSpacer(content)
-    else { return nil }
-
-    return (color, a)
-  }
-
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    if let (color, cornerRadius) = roundedBackground {
-      return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
+    // A rounded background is drawn behind its content, which is a child of the background, so
+    // the background never clips it. A shape with uneven corners still clips, as one radius is
+    // all a `DrawRoundRect` takes.
+    // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
+    if case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
+      a == b, b == c, c == d, !isSpacer(content)
+    {
+      return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -289,13 +283,8 @@ extension RemoteModifiedContent: RemoteFlexWeightReporting {
     let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
     switch (modifier, alongWidth) {
     case (.frame(width: .exact?, _, _, _), true), (.frame(_, height: .exact?, _, _), false):
-      return FlexibleMembers(
-        weighted: members.weighted, sharing: 0, children: members.children)
-    default:
-      // A rounded background is a box of its own, around no content too.
-      guard members.children != 1, roundedBackground != nil else { return members }
-
-      return FlexibleMembers(weighted: members.weighted, sharing: members.sharing, children: 1)
+      return FlexibleMembers(weighted: members.weighted, sharing: 0)
+    default: return members
     }
   }
 }
@@ -318,10 +307,7 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
   RemoteFlexWeightReporting
 {
-  /// It takes a share whatever it holds, so its content is not looked at.
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
-    FlexibleMembers(weighted: 1, sharing: 1, children: nil)
-  }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .one }
 
   let content: Content
   let weight: Double
