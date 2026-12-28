@@ -251,11 +251,12 @@ import Testing
     let line = item(
       .row, id: 1, children: [sharing(first, id: 2, 0.7), sharing(.box, id: 3, 0.3)]
     ) {
-      $0.flowMaximumItems = 0
+      $0.flowMaximumItems = .max
       $0.flowMaximumLines = 1
     }
 
-    let tree = Self.engine.frameTree(root: line, size: CGSize(width: 120, height: 40))
+    let tree = Self.engine.frameTree(
+      root: item(.root, id: 0, children: [line]), size: CGSize(width: 120, height: 40))
 
     expectFrame(tree, 2, CGRect(x: 0, y: 0, width: 84, height: 20))
     #expect(tree.frame(ofComponent: 3)?.isHidden == false)
