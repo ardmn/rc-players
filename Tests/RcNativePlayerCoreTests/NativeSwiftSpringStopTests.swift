@@ -163,9 +163,10 @@ extension NativeSwiftAnimationResolutionTests {
     try Self.expectAndroidXsFrames(of: spring)
   }
 
-  /// Several readers ask for the value of one frame.
+  /// Several readers ask for the value of one frame. In 60 frames the spring twice stands on its
+  /// target beyond the boundary, where the next frame depends on whether this one moved it.
   @Test func aFrameReadTwiceAsksForTheNextFrameAsReadOnce() throws {
-    let (frames, frameSeconds, target): (Int, Float, Float) = (40, 0.016, 1.2)
+    let (frames, frameSeconds, target): (Int, Float, Float) = (60, 0.016, 1.2)
     let description = SpringDescription(
       stiffness: 100, damping: 6, stopThreshold: 0.3, boundaryMode: .upper)
     let (once, twice) = (

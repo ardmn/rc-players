@@ -440,7 +440,7 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   /// Ported from AndroidX `SpringStopEngine.compute` (SpringStopEngine.java:222-262 @81a15b38f0c7).
-  /// A spring that no boundary turns takes all of them in one. Else each is rounded to `Float`: the
+  /// Sub-steps are taken in one where the boundaries allow it. Else each is rounded to `Float`: the
   /// frame in which the spring bounces depends on it.
   private func integrateSpring(over delta: Double, stiffness: Double) {
     if springIsCreeping { return creepSpring(over: delta, stiffness: stiffness) }
@@ -451,31 +451,46 @@ final class NativeSwiftFloatAnimationRuntime {
     guard step.isStable else {
       return creepSpring(over: delta, stiffness: stiffness)
     }
-    if springBoundaryMode == .none {
-      let moved = step.repeated(
-        count, displacement: springPosition - springTarget, velocity: Double(springVelocity))
-      springPosition = springTarget + moved.displacement
-      springVelocity = Float(moved.velocity)
-      return
-    }
 
-    var (position, velocity) = (Float(springPosition), springVelocity)
-    for _ in 0..<count {
-      let last = (position, velocity)
+    for index in 0..<count {
+      if index.isMultiple(of: Self.subStepsBetweenReachChecks),
+        springReachesOnlyItsTargetsBoundary(stiffness: stiffness)
+      {
+        let moved = step.repeated(
+          count - index, displacement: springPosition - springTarget,
+          velocity: Double(springVelocity))
+        springPosition = springTarget + moved.displacement
+        springVelocity = Float(moved.velocity)
+        return turnSpringAtBoundary()
+      }
       let change = step.change(
-        displacement: Double(position) - springTarget, velocity: Double(velocity))
-      position += Float(change.position)
-      velocity += Float(change.velocity)
-      if springBoundaryMode.includesLower, position < 0 {
-        (position, velocity) = (-position, -velocity)
-      }
-      if springBoundaryMode.includesUpper, position > 1 {
-        (position, velocity) = (2 - position, -velocity)
-      }
-      // Every further sub-step would leave it there too.
-      if (position, velocity) == last { break }
+        displacement: springPosition - springTarget, velocity: Double(springVelocity))
+      springPosition = Double(Float(springPosition) + Float(change.position))
+      springVelocity += Float(change.velocity)
+      turnSpringAtBoundary()
     }
-    (springPosition, springVelocity) = (Double(position), velocity)
+  }
+
+  /// Seldom enough to cost next to nothing in a loop of sub-steps.
+  private static let subStepsBetweenReachChecks = 64
+
+  /// Whether the spring, which only loses energy, can pass no boundary but one its target is on.
+  /// That one turns the displacement and the velocity around alike, so all sub-steps can go first.
+  private func springReachesOnlyItsTargetsBoundary(stiffness: Double) -> Bool {
+    let displacement = springPosition - springTarget
+    let velocity = Double(springVelocity)
+    let reach = (displacement * displacement + velocity * velocity / stiffness).squareRoot()
+    return (!springBoundaryMode.includesLower || springTarget == 0 || springTarget - reach >= 0)
+      && (!springBoundaryMode.includesUpper || springTarget == 1 || springTarget + reach <= 1)
+  }
+
+  private func turnSpringAtBoundary() {
+    if springBoundaryMode.includesLower, springPosition < 0 {
+      (springPosition, springVelocity) = (-springPosition, -springVelocity)
+    }
+    if springBoundaryMode.includesUpper, springPosition > 1 {
+      (springPosition, springVelocity) = (2 - springPosition, -springVelocity)
+    }
   }
 
   /// For a huge damping, or a pause in which the spring has long come to rest. What is left of the

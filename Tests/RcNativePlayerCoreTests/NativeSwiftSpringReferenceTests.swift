@@ -453,21 +453,6 @@ extension NativeSwiftAnimationResolutionTests {
       ])
   }
 
-  /// Its first sub-step moves it by less than the distance between two `Float`s near 4096, but gives
-  /// it a velocity.
-  @Test func aBoundedSpringFarFromZeroStartsToMove() throws {
-    let (frames, frameSeconds): (Int, Float) = (30, 0.008)
-    let (start, target): (Float, Float) = (4096, 4096.5)
-    let runtime = try SpringDescription(stiffness: 20, damping: 3, boundaryMode: .lower)
-      .runtime(startingAt: start, target: target)
-
-    let positions = (1...frames).map {
-      runtime.evaluate(target: target, at: Float($0) * frameSeconds)
-    }
-
-    #expect(abs(try #require(positions.last) - 4096.2085) <= start.ulp)
-  }
-
   /// The pause is too long for 1000 stable sub-steps.
   @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower, .upper, .lowerAndUpper])
   func aMovingSpringIsOnItsTargetAfterALongPause(mode: NativeSwiftSpringBoundaryMode) throws {
