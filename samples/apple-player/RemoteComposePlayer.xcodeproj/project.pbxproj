@@ -25,6 +25,8 @@
 		10000000000000000000000F /* RemoteComposeNativePlayerRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000011 /* RemoteComposeNativePlayerRepresentable.swift */; };
 		100000000000000000000010 /* NativeCompatibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000012 /* NativeCompatibility.swift */; };
 		100000000000000000000011 /* NativeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000013 /* NativeLayout.swift */; };
+		100000000000000000000901 /* NativeImagePlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000901 /* NativeImagePlacement.swift */; };
+		100000000000000000000900 /* NativeImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000900 /* NativeImageView.swift */; };
 		10000000000000000000004E /* NativeLayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000004E /* NativeLayoutEngine.swift */; };
 		100000000000000000000102 /* NativeScrollLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000102 /* NativeScrollLayout.swift */; };
 		10000000000000000000011C /* NativeCompositionalLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000011C /* NativeCompositionalLayout.swift */; };
@@ -141,6 +143,8 @@
 		2000000000000000000000F5 /* NativeTextOnCircle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeTextOnCircle.swift; path = "../../Sources/RcNativePlayerUIKit/NativeTextOnCircle.swift"; sourceTree = "<group>"; };
 		20000000000000000000011B /* NativeCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeCanvasView.swift; path = "../../Sources/RcNativePlayerUIKit/NativeCanvasView.swift"; sourceTree = "<group>"; };
 		200000000000000000000013 /* NativeLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeLayout.swift; path = "../../Sources/RcNativePlayerUIKit/NativeLayout.swift"; sourceTree = "<group>"; };
+		200000000000000000000901 /* NativeImagePlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeImagePlacement.swift; path = "../../Sources/RcNativePlayerUIKit/NativeImagePlacement.swift"; sourceTree = "<group>"; };
+		200000000000000000000900 /* NativeImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeImageView.swift; path = "../../Sources/RcNativePlayerUIKit/NativeImageView.swift"; sourceTree = "<group>"; };
 		20000000000000000000004E /* NativeLayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeLayoutEngine.swift; path = "../../Sources/RcNativePlayerUIKit/NativeLayoutEngine.swift"; sourceTree = "<group>"; };
 		200000000000000000000102 /* NativeScrollLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeScrollLayout.swift; path = "../../Sources/RcNativePlayerUIKit/NativeScrollLayout.swift"; sourceTree = "<group>"; };
 		20000000000000000000011C /* NativeCompositionalLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NativeCompositionalLayout.swift; path = "../../Sources/RcNativePlayerUIKit/NativeCompositionalLayout.swift"; sourceTree = "<group>"; };
@@ -309,6 +313,8 @@
 				2000000000000000000000F5 /* NativeTextOnCircle.swift */,
 				20000000000000000000011B /* NativeCanvasView.swift */,
 				200000000000000000000013 /* NativeLayout.swift */,
+				200000000000000000000901 /* NativeImagePlacement.swift */,
+				200000000000000000000900 /* NativeImageView.swift */,
 				20000000000000000000004E /* NativeLayoutEngine.swift */,
 				200000000000000000000102 /* NativeScrollLayout.swift */,
 				20000000000000000000011C /* NativeCompositionalLayout.swift */,
@@ -490,6 +496,8 @@
 				1000000000000000000000F5 /* NativeTextOnCircle.swift in Sources */,
 				10000000000000000000011B /* NativeCanvasView.swift in Sources */,
 				100000000000000000000011 /* NativeLayout.swift in Sources */,
+				100000000000000000000901 /* NativeImagePlacement.swift in Sources */,
+				100000000000000000000900 /* NativeImageView.swift in Sources */,
 				10000000000000000000004E /* NativeLayoutEngine.swift in Sources */,
 				100000000000000000000102 /* NativeScrollLayout.swift in Sources */,
 				10000000000000000000011C /* NativeCompositionalLayout.swift in Sources */,

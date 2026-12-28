@@ -63,6 +63,7 @@ xcrun swiftc \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeTexturePolicy.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeOffscreenTargets.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeGradientTiling.swift" \
+  "$repo_root/Sources/RcNativePlayerUIKit/NativeImagePlacement.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeLayout.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeLayoutEngine.swift" \
   "$repo_root/Sources/RcNativePlayerUIKit/NativeScrollLayout.swift" \

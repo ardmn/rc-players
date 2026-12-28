@@ -320,11 +320,11 @@ enum ImagePlacementDocument {
   /// A photo stored turned or mirrored, in an image of `content`; the document declares the size of
   /// the stored pixels.
   static func photo(
-    _ orientation: StoredOrientation, of size: BitmapSize = .landscape, content: ContentSize,
+    _ orientation: StoredOrientation, of seenSize: BitmapSize = .landscape, content: ContentSize,
     _ scale: ImageScale
   ) throws -> Data {
-    let stored = orientation.storedSize(of: size)
-    let png = try PlacementBitmap.png(size, stored: orientation)
+    let stored = orientation.storedSize(of: seenSize)
+    let png = try PlacementBitmap.png(seenSize, stored: orientation)
     return try document([stored], pngs: [png]) { wire in
       image(0, scale, in: wire) {
         size(Float(content.width), Float(content.height), in: wire)
