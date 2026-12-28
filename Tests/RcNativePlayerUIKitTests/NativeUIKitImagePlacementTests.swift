@@ -29,17 +29,19 @@
       #expect(painted.difference(from: places) == nil)
     }
 
-    /// A picture is cut to whole points; the sums of its paddings must not cost it one.
-    @Test(arguments: FractionalPadding.all)
-    func fractionalPaddingLeavesAPictureOfWholePoints(padding: FractionalPadding) async throws {
-      let player = try await openedPlayer(ImagePlacementDocument.data(padding))
+    /// A picture is cut to whole points of what AndroidX's `float` sums leave of its image.
+    @Test(arguments: FractionalImage.all, [4, 5])
+    func aPictureIsCutToWholePointsAsInAndroidX(
+      image: FractionalImage, measureVersion: Int
+    ) async throws {
+      let player = try await openedPlayer(
+        ImagePlacementDocument.data(image, measureVersion: measureVersion))
 
       let painted = try pixels(of: player)
 
-      let start = CGFloat(ImagePlacementDocument.inset) + padding.start
-      let picture = CGRect(
-        x: start, y: start, width: CGFloat(padding.pictureSide),
-        height: CGFloat(padding.pictureSide))
+      let start = CGFloat(ImagePlacementDocument.inset) + image.start
+      let side = CGFloat(try #require(image.pictureSides[measureVersion]))
+      let picture = CGRect(x: start, y: start, width: side, height: side)
       // A picture that starts within a pixel paints a part of it.
       #expect(painted.paintedBounds == (picture.isEmpty ? nil : picture.integral))
     }

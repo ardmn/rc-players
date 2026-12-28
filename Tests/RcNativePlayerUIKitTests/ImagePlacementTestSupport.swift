@@ -174,37 +174,49 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   static let resizes: [ContentSize] = [.square, .square, .wide, .tall, .empty, .square]
 }
 
-/// Paddings of fractions that together are whole points, within a square image.
-struct FractionalPadding: CustomTestStringConvertible {
-  let measureVersion: Int
-  let side: Float
-  /// Each padding from the outer one in: its left and top, and its right and bottom.
-  let paddings: [(before: Float, after: Float)]
-  /// What the paddings leave of `side`. AndroidX draws this too, except where it is noted.
-  let pictureSide: Int
-
-  static let all: [FractionalPadding] = [4, 5].flatMap { version in
-    [
-      FractionalPadding(
-        measureVersion: version, side: 2, paddings: [(0.8, 0.2)], pictureSide: 1),
-      // AndroidX loses the point in version 4: `2 - 0.2 - 0.8` is a little below 1 as `float`s.
-      FractionalPadding(
-        measureVersion: version, side: 2, paddings: [(0.2, 0.8)], pictureSide: 1),
-      FractionalPadding(
-        measureVersion: version, side: 3, paddings: [(0.8, 1.2)], pictureSide: 1),
-      FractionalPadding(
-        measureVersion: version, side: 80, paddings: [(0.8, 0.2)], pictureSide: 79),
-      FractionalPadding(
-        measureVersion: version, side: 80, paddings: [(0.2, 0.8)], pictureSide: 79),
-      // AndroidX loses the point in version 5.
-      FractionalPadding(
-        measureVersion: version, side: 3, paddings: [(0.2, 0.2), (0.8, 0.8)], pictureSide: 1),
-      FractionalPadding(
-        measureVersion: version, side: 1, paddings: [(0.2, 0.8)], pictureSide: 0),
-    ]
+/// A square image whose size or paddings are fractions.
+struct FractionalImage: CustomTestStringConvertible {
+  enum Side {
+    case points(Float)
+    /// A share of the 120 points around the image.
+    case share(Float)
   }
 
-  var testDescription: String { "v\(measureVersion) \(side) less \(paddings)" }
+  let side: Side
+  /// Each padding from the outer one in: its left and top, and its right and bottom.
+  let paddings: [(before: Float, after: Float)]
+  /// The side of the picture AndroidX's own player draws in measure version 4 and in 5, printed
+  /// by its CoreDocument and ImageLayout (androidx/androidx 81a15b38f0c7) run on the JVM.
+  let pictureSides: [Int: Int]
+
+  private init(_ side: Side, _ paddings: [(Float, Float)], v4: Int, v5: Int) {
+    self.side = side
+    self.paddings = paddings.map { (before: $0.0, after: $0.1) }
+    pictureSides = [4: v4, 5: v5]
+  }
+
+  static let all = [
+    FractionalImage(.points(2), [(0.8, 0.2)], v4: 1, v5: 1),
+    // In `float`, 2 - 0.2 - 0.8 is a little below 1.
+    FractionalImage(.points(2), [(0.2, 0.8)], v4: 0, v5: 1),
+    FractionalImage(.points(3), [(0.8, 1.2)], v4: 1, v5: 1),
+    FractionalImage(.points(80), [(0.8, 0.2)], v4: 79, v5: 79),
+    FractionalImage(.points(80), [(0.2, 0.8)], v4: 79, v5: 79),
+    FractionalImage(.points(3), [(0.2, 0.2), (0.8, 0.8)], v4: 1, v5: 0),
+    FractionalImage(.points(1), [(0.2, 0.8)], v4: 0, v5: 0),
+    FractionalImage(.points(80), [(0.1, 0.2), (0.3, 0.4)], v4: 79, v5: 79),
+    // What is left is a fraction just below and just above a whole point.
+    FractionalImage(.points(3), [(0.8, 1.2005)], v4: 0, v5: 0),
+    FractionalImage(.points(3), [(0.8, 1.1995)], v4: 1, v5: 1),
+    FractionalImage(.points(1.9995117), [], v4: 1, v5: 1),
+    FractionalImage(.points(2.0004883), [], v4: 2, v5: 2),
+    FractionalImage(.share(0.7), [], v4: 84, v5: 84),
+    FractionalImage(.share(0.7), [(0.2, 0.8)], v4: 83, v5: 83),
+    FractionalImage(.share(0.35), [], v4: 42, v5: 42),
+    FractionalImage(.share(0.35), [(0.2, 0.8)], v4: 41, v5: 41),
+  ]
+
+  var testDescription: String { "\(side) less \(paddings)" }
 
   /// How far the picture stands from the left and the top of the image.
   var start: CGFloat { CGFloat(paddings.reduce(0) { $0 + $1.before }) }
@@ -317,12 +329,17 @@ enum ImagePlacementDocument {
     }
   }
 
-  /// A square image of `padding.side` that fills what its padding leaves.
-  static func data(_ padding: FractionalPadding) throws -> Data {
-    try document([.landscape], measureVersion: padding.measureVersion) { wire in
+  /// An image of `fractions` whose picture fills what its paddings leave.
+  static func data(_ fractions: FractionalImage, measureVersion: Int) throws -> Data {
+    try document([.landscape], measureVersion: measureVersion) { wire in
       image(0, .fillBounds, in: wire) {
-        size(padding.side, padding.side, in: wire)
-        for (before, after) in padding.paddings {
+        switch fractions.side {
+        case .points(let side): size(side, side, in: wire)
+        case .share(let share):
+          wire.u8(Op.modifierWidth).int(Dimension.fill).float(share)
+          wire.u8(Op.modifierHeight).int(Dimension.fill).float(share)
+        }
+        for (before, after) in fractions.paddings {
           wire.u8(Op.modifierPadding).float(before).float(before).float(after).float(after)
         }
       }

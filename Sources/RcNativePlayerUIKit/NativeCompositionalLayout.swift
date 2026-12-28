@@ -228,6 +228,11 @@ extension NativeLayoutEngine {
     var received: [NativeLayoutConstraints] = []
     kinds.reserveCapacity(modifiers.count)
     received.reserveCapacity(modifiers.count)
+    // A picture is cut to whole points of its box, so each step of it is AndroidX's `float`.
+    let measuresPicture = node.kind == .image
+    func measured(_ length: CGFloat) -> CGFloat {
+      measuresPicture && !Self.isUnbounded(length) ? CGFloat(Float(length)) : length
+    }
 
     // Forward: narrow the constraints in declaration order.
     for (index, modifier) in modifiers.enumerated() {
@@ -236,8 +241,8 @@ extension NativeLayoutEngine {
       switch modifier {
       case .padding(let left, let top, let right, let bottom):
         let pad = scaledPaddingValues(left, top, right, bottom)
-        (minW, maxW) = Self.shrinkAxis(minW, maxW, by: pad.left + pad.right)
-        (minH, maxH) = Self.shrinkAxis(minH, maxH, by: pad.top + pad.bottom)
+        (minW, maxW) = Self.shrinkAxis(minW, maxW, by: measured(pad.left + pad.right))
+        (minH, maxH) = Self.shrinkAxis(minH, maxH, by: measured(pad.top + pad.bottom))
         viewportW = viewportW >= 0 ? max(0, viewportW - (pad.left + pad.right)) : -1
         viewportH = viewportH >= 0 ? max(0, viewportH - (pad.top + pad.bottom)) : -1
         kinds.append(.padding(pad.left, pad.top, pad.right, pad.bottom))
@@ -296,6 +301,10 @@ extension NativeLayoutEngine {
           maxH = Self.unbounded
         }
         kinds.append(.scroll(direction))
+      }
+      if measuresPicture {
+        (minW, maxW) = (measured(minW), measured(maxW))
+        (minH, maxH) = (measured(minH), measured(maxH))
       }
     }
 
