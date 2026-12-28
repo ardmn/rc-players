@@ -1,5 +1,6 @@
 package ee.schimke.composeai.rccreation.bridge
 
+import ee.schimke.composeai.rcplayer.editstream.RcIdRemap
 import ee.schimke.composeai.rcplayer.protocol.RcClickArea
 import ee.schimke.composeai.rcplayer.protocol.RcCoreText
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
@@ -11,11 +12,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireScanSink
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
-/** Lower ids are the player's own variables, the same in every document; -1 is no id. */
-private const val FIRST_DOCUMENT_ID = 42
-
-/** From here up a NaN-boxed word is an expression operator, not an id. */
-private const val FIRST_OPERATOR = 0x300000
+private const val NO_ID = -1
 
 /** The style property that lists the text ids of a font's axes (AndroidX `CoreText`). */
 internal const val FONT_AXES = 20
@@ -27,7 +24,7 @@ internal const val FONT_AXES = 20
 internal fun withIdsByOrder(document: ByteArray): ByteArray {
   val renumbered = document.copyOf()
   val placeById = mutableMapOf<Int, Int>()
-  fun placeOf(id: Int) = FIRST_DOCUMENT_ID + placeById.getOrPut(id) { placeById.size }
+  fun placeOf(id: Int) = RcIdRemap.FIRST_ID + placeById.getOrPut(id) { placeById.size }
   RcDocumentCodec.scan(
     document,
     object : RcWireScanSink {
@@ -45,7 +42,7 @@ internal fun withIdsByOrder(document: ByteArray): ByteArray {
           if (operation.startsWithHostId()) offsetsAndKinds.drop(1) else offsetsAndKinds
         for ((offset, kind) in allocated) {
           val documentId = RcWireIdField.read(document, offset, kind)
-          if (documentId !in -1 until FIRST_DOCUMENT_ID && documentId < FIRST_OPERATOR) {
+          if (isAllocated(documentId)) {
             RcWireIdField.write(renumbered, offset, kind, placeOf(documentId))
           }
         }
@@ -55,6 +52,13 @@ internal fun withIdsByOrder(document: ByteArray): ByteArray {
   )
   return renumbered
 }
+
+/**
+ * Not one of the player's own variables or operators, nor -1, which is no id. A component's id is
+ * below that.
+ */
+private fun isAllocated(documentId: Int): Boolean =
+  documentId < NO_ID || documentId in RcIdRemap.FIRST_ID until RcIdRemap.FIRST_OPERATOR
 
 /** The player hands this id to the host, so another number is another behaviour. */
 private fun RcOperation.startsWithHostId(): Boolean =

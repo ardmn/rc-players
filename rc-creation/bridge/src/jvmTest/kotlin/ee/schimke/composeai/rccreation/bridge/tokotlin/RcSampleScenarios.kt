@@ -16,7 +16,14 @@ import ee.schimke.composeai.rccreation.bridge.tokotlin.generated.VariableLengths
 import ee.schimke.composeai.rccreation.compose.capture.ComposeUiCapturePlatform
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
 import ee.schimke.composeai.rccreation.compose.capture.RemoteDensityBehavior
+import ee.schimke.composeai.rccreation.compose.layout.RemoteCanvas
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
+import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
+import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
+import ee.schimke.composeai.rccreation.compose.modifier.size
+import ee.schimke.composeai.rccreation.compose.state.RemotePaint
+import ee.schimke.composeai.rccreation.compose.state.rdp
+import ee.schimke.composeai.rccreation.compose.state.rsp
 
 internal const val SAMPLE_WIDTH = 360
 internal const val SAMPLE_HEIGHT = 480
@@ -110,9 +117,20 @@ internal val handWrittenScenarios = roundTripCases.map {
   SampleScenario("${it.name} source", it.behavior, it.source)
 }
 
-/** Every hand-written and generated sample. */
+/** A drawing asks the session, not the composition, for the direction and the font scale. */
+@Composable
+@RemoteComposable
+private fun DrawingByDisplay() {
+  RemoteCanvas(modifier = RemoteModifier.size(100.rdp)) {
+    val radius = if (layoutDirection == RemoteLayoutDirection.Rtl) 20.rsp else 10.rsp
+    drawCircle(paint = RemotePaint(), radius = radius.toPx())
+  }
+}
+
+/** Every hand-written and generated sample, and a drawing that depends on the display. */
 internal val sampleScenarios =
   handWrittenScenarios +
+    SampleScenario("DrawingByDisplay", Dp) { DrawingByDisplay() } +
     roundTripCases.map { SampleScenario(it.name, it.behavior, it.generated) } +
     corpusCases.map { SampleScenario(it.name, Legacy, it.generated) }
 
