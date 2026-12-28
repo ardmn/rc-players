@@ -8,9 +8,9 @@ import kotlin.test.assertNull
 private val PNG = RemotePngImage(byteArrayOf(1, 2), width = 1, height = 2)
 
 /** An image compared by its name, so that two instances can be equal. */
-private data class NamedImage(val name: String)
+internal data class NamedImage(val name: String)
 
-private class CountingEncoder(private val answer: RemotePngImage? = PNG) :
+internal class CountingEncoder(private val answer: RemotePngImage? = PNG) :
     RemoteCapturePlatform by RemoteCapturePlatform.None {
     var calls = 0
     var broken = false

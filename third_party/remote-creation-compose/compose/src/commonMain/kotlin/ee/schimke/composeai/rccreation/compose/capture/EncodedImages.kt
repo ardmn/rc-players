@@ -1,44 +1,40 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
-/** The PNG of each image, encoded once; the PNG of a collected image is forgotten. */
+/** The PNG of each image of a session, encoded once. */
 internal class EncodedImages {
-    private val entries = HashMap<ImageKey, RemotePngImage?>()
-    private val collected = CollectedImages()
-    private val probe = ProbeKey()
+    // Made for the first such image: an empty one takes memory too.
+    private var byReference: MutableMap<Any, RemotePngImage>? = null
+    private val byValue = HashMap<Any, RemotePngImage>()
 
     /** What [encoder] answered for [image]; it is asked only for an image not held here. */
     fun getOrEncode(image: Any, encoder: RemoteCapturePlatform): RemotePngImage? {
-        probe.image = image
-        try {
-            val png = entries[probe]
-            // A kept null is an answer too.
-            if (png != null || probe in entries) return png
-        } finally {
-            probe.image = null
-        }
+        val known = byReference?.get(image) ?: byValue[image]
+        if (known != null) return known.takeIf { it !== NOT_ENCODED }
         // Copied: the encoder may write its next image into the same array.
         val png =
             encoder.encodePng(image)?.let {
-                RemotePngImage(it.bytes.copyOf(), it.width, it.height)
+                RemotePngImage(bytes = it.bytes.copyOf(), width = it.width, height = it.height)
             }
-        entries[collected.keyOf(image)] = png
+        remember(image = image, png = png ?: NOT_ENCODED)
         return png
     }
 
     /** Drops the PNGs of the images that have been collected. */
-    fun forgetCollected() = collected.removeFrom(entries)
-}
+    fun forgetCollected() {
+        // A weak map drops them when it is read; a render without pictures reads it only here.
+        byReference?.size
+    }
 
-/** The key a lookup searches with, reused so that a lookup allocates nothing. */
-private class ProbeKey : ImageKey() {
-    private var hash = 0
-
-    // Hashed here, once, as the map may ask for the hash twice.
-    override var image: Any? = null
-        set(value) {
-            field = value
-            if (value != null) hash = value.hashCode()
+    private fun remember(image: Any, png: RemotePngImage) {
+        if (isComparedByReference(image)) {
+            val entries =
+                byReference ?: imagesHeldWeakly<RemotePngImage>().also { byReference = it }
+            entries[image] = png
+        } else {
+            byValue[image] = png
         }
-
-    override fun hashCode(): Int = hash
+    }
 }
+
+/** Kept for an image without a PNG, so that the encoder is not asked for it again. */
+private val NOT_ENCODED = RemotePngImage(bytes = ByteArray(0), width = 0, height = 0)
