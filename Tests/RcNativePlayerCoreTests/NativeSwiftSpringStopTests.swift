@@ -275,11 +275,10 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(!runtime.isAnimating(at: Float(frames) * frameSeconds))
   }
 
-  /// A spring that stops soon after its start, far from zero, where a frame moves it by little more
-  /// than the distance between two `Float`s.
   struct StoppingSpring: Sendable {
     let stiffness: Float
     let damping: Float
+    var stopThreshold: Float = 0.3
     let start: Float
     let target: Float
     let frameSeconds: Float
@@ -287,6 +286,8 @@ extension NativeSwiftAnimationResolutionTests {
     let stopFrame: Int
   }
 
+  /// Far from zero a frame moves a spring by little more than the distance between two `Float`s; near
+  /// the end of a nearly undamped one its velocity changes by less than that.
   @Test(arguments: [
     StoppingSpring(
       stiffness: 4, damping: 150, start: 2000, target: 2000.35, frameSeconds: 0.016, stopFrame: 362),
@@ -299,12 +300,18 @@ extension NativeSwiftAnimationResolutionTests {
       stopFrame: 85),
     StoppingSpring(
       stiffness: 0.5, damping: 0.1, start: 100, target: 100.3, frameSeconds: 0.008, stopFrame: 11),
+    StoppingSpring(
+      stiffness: 0.1, damping: 1e-7, stopThreshold: 0.5, start: 0, target: 0.5000001,
+      frameSeconds: 0.008, stopFrame: 609),
+    StoppingSpring(
+      stiffness: 0.1, damping: 0.00002, stopThreshold: 1, start: 0, target: 1.0001,
+      frameSeconds: 1 / 64, stopFrame: 701),
   ])
-  func aSpringFarFromZeroStopsWhenItsEquationSays(spring: StoppingSpring) throws {
-    let (stopThreshold, toleratedFrames, playedFrames): (Float, Int, Int) = (0.3, 2, 400)
+  func aSpringStopsWhenItsEquationSays(spring: StoppingSpring) throws {
+    let (toleratedFrames, playedFrames) = (2, 800)
     let runtime = try SpringDescription(
-      stiffness: spring.stiffness, damping: spring.damping, stopThreshold: stopThreshold
-    ).runtime(startingAt: spring.start)
+      stiffness: spring.stiffness, damping: spring.damping, stopThreshold: spring.stopThreshold
+    ).runtime(startingAt: spring.start, target: spring.target)
 
     let firstFrameAtRest = try #require(
       (1...playedFrames).first { frame in
@@ -316,6 +323,45 @@ extension NativeSwiftAnimationResolutionTests {
     // The frame that brings it to its target asks for one more.
     let stopFrame = firstFrameAtRest - 1
     #expect(abs(stopFrame - spring.stopFrame) <= toleratedFrames, "frame \(stopFrame)")
+  }
+
+  /// A spring whose move, or whose distance left, is far smaller than the way it has to go.
+  struct FaintSpring: Sendable {
+    let stiffness: Float
+    let damping: Float
+    let start: Float
+    let target: Float
+    let frameSeconds: Float
+    let playedFrames: Int
+    /// By the equation, with `r = k / c` and the way `w`: `w * r * (t - (1 - exp(-c * t)) / c)` from
+    /// the start while `r * t` is small, `w * exp(-r * t)` before the target after a long time.
+    let position: Double
+  }
+
+  @Test(arguments: [
+    FaintSpring(
+      stiffness: 1e-16, damping: 1, start: 0, target: 1e18, frameSeconds: 1 / 64, playedFrames: 64,
+      position: 36.788),
+    FaintSpring(
+      stiffness: 1e-16, damping: 1, start: 0, target: 1e18, frameSeconds: 1 / 64, playedFrames: 640,
+      position: 900.005),
+    FaintSpring(
+      stiffness: 1, damping: 1e18, start: 0, target: 1e18, frameSeconds: 1 / 64, playedFrames: 640,
+      position: 10),
+    FaintSpring(
+      stiffness: 1, damping: 1000, start: 1e18, target: 0, frameSeconds: 40_000, playedFrames: 1,
+      position: 4.248),
+  ])
+  func aSpringLosesNoMoveBesideTheWayItHasToGo(spring: FaintSpring) throws {
+    let runtime = try SpringDescription(stiffness: spring.stiffness, damping: spring.damping)
+      .runtime(startingAt: spring.start, target: spring.target)
+
+    let positions = (1...spring.playedFrames).map {
+      runtime.evaluate(target: spring.target, at: Float($0) * spring.frameSeconds)
+    }
+
+    let shown = Double(try #require(positions.last))
+    #expect(abs(shown / spring.position - 1) < 0.001, "\(shown)")
   }
 
   /// A slow spring that meets no boundary while it is played.

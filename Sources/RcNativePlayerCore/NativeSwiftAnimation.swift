@@ -159,7 +159,7 @@ final class NativeSwiftFloatAnimationRuntime {
   private let springBoundaryMode: NativeSwiftSpringBoundaryMode
   private var springTarget = 0.0
   private var springPosition: Double = 0
-  private var springVelocity: Float = 0
+  private var springVelocity = 0.0
   private var springLastTime: Float = 0
   /// Whether the last frame moved the spring.
   private var springHasMoved = false
@@ -403,8 +403,7 @@ final class NativeSwiftFloatAnimationRuntime {
   /// Whether the spring has no energy to go farther than its threshold.
   private func springIsStopped(stiffness: Double) -> Bool {
     let displacement = springPosition - springTarget
-    let velocity = Double(springVelocity)
-    return velocity * velocity + stiffness * displacement * displacement
+    return springVelocity * springVelocity + stiffness * displacement * displacement
       <= stiffness * springStopThreshold * springStopThreshold
   }
 
@@ -444,20 +443,21 @@ final class NativeSwiftFloatAnimationRuntime {
     }
 
     for index in 0..<count {
-      if index.isMultiple(of: Self.subStepsBetweenReachChecks),
+      // A single step may move the spring by less than its distance from the target can tell.
+      if index < count - 1, index.isMultiple(of: Self.subStepsBetweenReachChecks),
         springReachesOnlyItsTargetsBoundary(within: step)
       {
         let moved = step.repeated(
           count - index, displacement: springPosition - springTarget,
-          velocity: Double(springVelocity))
+          velocity: springVelocity)
         springPosition = springTarget + moved.displacement
-        springVelocity = Float(moved.velocity)
+        springVelocity = moved.velocity
         return turnSpringAtBoundary()
       }
       let change = step.change(
-        displacement: springPosition - springTarget, velocity: Double(springVelocity))
+        displacement: springPosition - springTarget, velocity: springVelocity)
       springPosition += change.position
-      springVelocity += Float(change.velocity)
+      springVelocity += change.velocity
       turnSpringAtBoundary()
     }
   }
@@ -472,7 +472,7 @@ final class NativeSwiftFloatAnimationRuntime {
   /// displacement and the velocity around alike, so all sub-steps can go first.
   private func springReachesOnlyItsTargetsBoundary(within step: SpringStep) -> Bool {
     let reach = step.reach(
-      displacement: springPosition - springTarget, velocity: Double(springVelocity))
+      displacement: springPosition - springTarget, velocity: springVelocity)
     return (!springBoundaryMode.includesLower || springTarget == 0 || springTarget - reach >= 0)
       && (!springBoundaryMode.includesUpper || springTarget == 1 || springTarget + reach <= 1)
   }
@@ -490,11 +490,16 @@ final class NativeSwiftFloatAnimationRuntime {
   /// motion then is its slow part, `exp(-k / c * t)`.
   private func creepSpring(over delta: Double, stiffness: Double) {
     let rate = stiffness / springDamping
-    springPosition = springBoundaryMode.nearestAllowed(
-      to: springTarget + (springPosition - springTarget) * exp(-rate * delta))
+    let exponent = -rate * delta
+    let start = springPosition - springTarget
+    // Each form keeps the digits the other loses: of a small move, and of a small distance left.
+    let end =
+      exponent > -1
+      ? springPosition + start * expm1(exponent) : springTarget + start * exp(exponent)
+    springPosition = springBoundaryMode.nearestAllowed(to: end)
     // The velocity of that slow part, with which shorter frames go on.
     let displacement = springPosition - springTarget
-    springVelocity = displacement == 0 ? 0 : Float(-rate * displacement)
+    springVelocity = displacement == 0 ? 0 : -rate * displacement
     // A boundary before its target ends the motion.
     if springPosition != springTarget,
       springPosition == springBoundaryMode.nearestAllowed(to: springTarget)
