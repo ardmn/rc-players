@@ -55,7 +55,8 @@ import Testing
 
   /// A document refers to a live number by a NaN holding its id, which a constant can also hold.
   @Test func aConstantWithTheBitsOfAReferenceIsNotTheLiveNumber() {
-    let hourReference = RemoteWriter.reference(RemoteContextIds.idTimeInHr)
+    let hourReference = Float(
+      bitPattern: UInt32(bitPattern: IdEncoding.asNanBits(RemoteContextIds.idTimeInHr)))
 
     #expect(RemoteFloat(hourReference) != RemoteFloat(.hour))
   }
