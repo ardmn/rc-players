@@ -10,6 +10,7 @@ plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
     id("composeai.maven-publishing")
+    id("composeai.testballoon-conventions")
     alias(libs.plugins.compose.multiplatform)
     id("org.jetbrains.kotlin.plugin.compose")
 }
@@ -44,6 +45,14 @@ kotlin {
                 withWasmJs()
                 withApple()
                 withLinux()
+            }
+            // The JVM and Android learn of a collected image from a `java.lang.ref` queue.
+            group("jvmAndAndroid") {
+                withJvm()
+                withCompilations {
+                    it.target.platformType ==
+                        org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType.androidJvm
+                }
             }
         }
     }

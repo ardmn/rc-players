@@ -1,11 +1,9 @@
 package ee.schimke.composeai.rccreation.compose.capture
 
-import kotlin.test.AfterTest
-import kotlin.test.Test
+import de.infix.testBalloon.framework.core.testSuite
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 
 private val PNG = RemotePngImage(byteArrayOf(1, 2), width = 1, height = 2)
 
@@ -24,23 +22,11 @@ private class CountingEncoder(private val answer: RemotePngImage? = PNG) :
     }
 }
 
-class EncodedImagesTest {
-    private val images = EncodedImages()
-
-    // Held past a test's last lookup: a collected image is asked for again.
-    private val held = mutableListOf<NamedImage>()
-
-    private fun heldImage() = NamedImage("photo").also { held += it }
-
-    @AfterTest
-    fun releaseImages() {
-        held.clear()
-    }
-
-    @Test
-    fun aHeldImageIsEncodedOnce() {
+val EncodedImagesTest by testSuite {
+    test("a held image is encoded once") {
+        val images = EncodedImages()
         val encoder = CountingEncoder()
-        val image = heldImage()
+        val image = NamedImage("photo")
 
         val answers = List(2) { images.getOrEncode(image, encoder) }
 
@@ -48,20 +34,20 @@ class EncodedImagesTest {
         assertEquals(1, encoder.calls)
     }
 
-    @Test
-    fun anEqualImageFindsTheEntry() {
+    test("an equal image finds the entry") {
+        val images = EncodedImages()
         val encoder = CountingEncoder()
-        images.getOrEncode(heldImage(), encoder)
+        images.getOrEncode(NamedImage("photo"), encoder)
 
-        assertEquals(PNG, images.getOrEncode(heldImage(), encoder))
+        assertEquals(PNG, images.getOrEncode(NamedImage("photo"), encoder))
         assertEquals(1, encoder.calls)
     }
 
-    @Test
-    fun bothEqualImagesAreFoundAfterTheSecondIsAskedFor() {
+    test("both equal images are found after the second is asked for") {
+        val images = EncodedImages()
         val encoder = CountingEncoder()
-        val first = heldImage()
-        val second = heldImage()
+        val first = NamedImage("photo")
+        val second = NamedImage("photo")
         images.getOrEncode(first, encoder)
         images.getOrEncode(second, encoder)
 
@@ -72,32 +58,25 @@ class EncodedImagesTest {
         assertEquals(1, encoder.calls)
     }
 
-    @Test
-    fun aNullAnswerIsKept() {
+    test("a null answer is kept") {
+        val images = EncodedImages()
         val encoder = CountingEncoder(answer = null)
-        val image = heldImage()
+        val image = NamedImage("photo")
 
         repeat(2) { assertNull(images.getOrEncode(image, encoder)) }
 
         assertEquals(1, encoder.calls)
     }
 
-    @Test
-    fun anEncoderThatThrowsIsAskedAgain() {
+    test("an encoder that throws is asked again") {
+        val images = EncodedImages()
         val encoder = CountingEncoder()
-        val image = heldImage()
+        val image = NamedImage("photo")
         encoder.broken = true
         assertFailsWith<IllegalStateException> { images.getOrEncode(image, encoder) }
         encoder.broken = false
 
         assertEquals(PNG, images.getOrEncode(image, encoder))
         assertEquals(2, encoder.calls)
-    }
-
-    @Test
-    fun aWeakReferenceGivesItsObjectWhileItIsHeld() {
-        val image = heldImage()
-
-        assertSame(image, WeakReference(image).get())
     }
 }
