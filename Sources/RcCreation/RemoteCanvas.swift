@@ -135,22 +135,15 @@ public struct RemoteDrawShape: Hashable, Sendable {
 
 /// What a ``RemoteCanvas`` draws, as SwiftUI's `GraphicsContext` takes it.
 public struct RemoteGraphicsContext: Sendable {
-  /// The colour lies in both cases, so that it shares its room with the stroke's cap and join: a
-  /// canvas holds many commands.
-  enum Paint: Hashable, Sendable {
-    case fill(RemoteColor)
-    case stroke(lineWidth: Double, RemoteColor, cap: RemoteLineCap, join: RemoteLineJoin)
-
-    var color: RemoteColor {
-      switch self {
-      case .fill(let color), .stroke(_, let color, _, _): color
-      }
-    }
+  enum Style: Hashable, Sendable {
+    case fill
+    case stroke(lineWidth: Double, cap: RemoteLineCap, join: RemoteLineJoin)
   }
 
   struct Command: Hashable, Sendable {
-    let paint: Paint
     let shape: RemoteDrawShape
+    let color: RemoteColor
+    let style: Style
 
     var readsCanvasSize: Bool {
       let values: [RemoteFloat]
@@ -172,7 +165,7 @@ public struct RemoteGraphicsContext: Sendable {
   init() {}
 
   public mutating func fill(_ shape: RemoteDrawShape, with color: RemoteColor) {
-    commands.append(Command(paint: .fill(color), shape: shape))
+    commands.append(Command(shape: shape, color: color, style: .fill))
   }
 
   public mutating func stroke(
@@ -181,7 +174,8 @@ public struct RemoteGraphicsContext: Sendable {
   ) {
     commands.append(
       Command(
-        paint: .stroke(lineWidth: lineWidth, color, cap: lineCap, join: lineJoin), shape: shape))
+        shape: shape, color: color,
+        style: .stroke(lineWidth: lineWidth, cap: lineCap, join: lineJoin)))
   }
 }
 
@@ -208,8 +202,8 @@ public struct RemoteCanvas: RemoteView, RemotePrimitive {
     draw(
       &context,
       RemoteCanvasSize(
-        width: RemoteFloat(node: .canvasSize(.width)),
-        height: RemoteFloat(node: .canvasSize(.height))))
+        width: RemoteFloat(node: .measured(.canvasSize(.width))),
+        height: RemoteFloat(node: .measured(.canvasSize(.height)))))
     commands = context.commands
   }
 

@@ -134,7 +134,9 @@ package final class RemoteWriter {
   /// `points` in pixels: a constant is scaled here, anything computed by the document.
   func pixels(_ points: RemoteFloat) -> RemoteFloat {
     // A canvas's size is pixels to begin with.
-    if case .canvasSize(let axis) = points.node { return RemoteFloat(node: .canvasPixels(axis)) }
+    if case .measured(.canvasSize(let axis)) = points.node {
+      return RemoteFloat(node: .measured(.canvasPixels(axis)))
+    }
     if displayScale == 1 { return points }
     return points * RemoteFloat(displayScale)
   }
@@ -191,13 +193,13 @@ package final class RemoteWriter {
     if let id = floatIDs[node] { return id }
     let id: Int32
     switch node {
-    case .declared(let declared), .system(let declared):
+    case .declared(let declared):
       return declared
     case .state(let slot):
       return try stateID(slot)
-    case .canvasSize, .canvasPixels:
+    case .measured(.canvasSize), .measured(.canvasPixels):
       throw RemoteEncodingError.canvasSizeOutsideCanvas
-    case .scroll(let position, let value):
+    case .measured(.scroll(let position, let value)):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
       id = try floatID(
         displayScale == 1
@@ -241,7 +243,7 @@ package final class RemoteWriter {
   {
     switch node {
     case .constant(let literal): words.append(try Self.finite(literal.number))
-    case .variable, .declared, .system, .canvasSize, .canvasPixels, .scroll, .integerView, .state:
+    case .variable, .declared, .measured, .integerView, .state:
       words.append(Self.reference(try floatID(node)))
     case .unary(let operation, let operand):
       try appendRPN(operand, to: &words)
@@ -263,10 +265,10 @@ package final class RemoteWriter {
       return axis == .width ? canvasSize.width : canvasSize.height
     }
     switch node {
-    case .canvasPixels(let axis): return .declared(try axisID(axis))
-    case .canvasSize(let axis):
+    case .measured(.canvasPixels(let axis)): return .declared(try axisID(axis))
+    case .measured(.canvasSize(let axis)):
       return .binary(.divide, .declared(try axisID(axis)), .constant(BitExactFloat(displayScale)))
-    case .constant, .variable, .system, .declared, .scroll, .state: return node
+    case .constant, .variable, .declared, .measured(.scroll), .state: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):
       return .unary(operation, try resolvingCanvasSize(operand))
@@ -1040,7 +1042,7 @@ package final class RemoteWriter {
 
       var paint: [Int32]? = nil
       for command in commands {
-        let words = try paintWords(command.paint)
+        let words = try paintWords(command)
         if words != paint {
           emit(.paintData(PaintData(words: words)))
           paint = words
@@ -1155,22 +1157,22 @@ package final class RemoteWriter {
     }
   }
 
-  /// The `PaintData` words for `paint`: its colour, style and stroke width, anti-aliased.
-  private func paintWords(_ paint: RemoteGraphicsContext.Paint)
+  /// The `PaintData` words for `command`: its colour, style and stroke width, anti-aliased.
+  private func paintWords(_ command: RemoteGraphicsContext.Command)
     throws(RemoteEncodingError) -> [Int32]
   {
     func inline(_ tag: Int32, _ value: Int32) -> Int32 {
       tag | value << PaintCommandTags.inlineValueShift
     }
     var words: [Int32] = []
-    switch try color(paint.color) {
+    switch try color(command.color) {
     case .literal(let argb): words += [PaintCommandTags.color, argb]
     case .id(let id): words += [PaintCommandTags.colorId, id]
     }
-    switch paint {
+    switch command.style {
     case .fill:
       words.append(inline(PaintCommandTags.style, PaintConstants.styleFill))
-    case .stroke(let lineWidth, _, let cap, let join):
+    case .stroke(let lineWidth, let cap, let join):
       words.append(inline(PaintCommandTags.style, PaintConstants.styleStroke))
       words += [
         PaintCommandTags.strokeWidth, Int32(bitPattern: try pixels(lineWidth).bitPattern),
@@ -1228,7 +1230,10 @@ package final class RemoteWriter {
     let height = RemoteFloat(node: .declared(componentValue(ComponentValue.height, contentID)))
     var paint: [Int32]? = nil
     for drawBehind in drawBehinds {
-      let words = try paintWords(.fill(drawBehind.color))
+      let words = try paintWords(
+        RemoteGraphicsContext.Command(
+          shape: .rect(RemoteRect(x: 0, y: 0, width: 0, height: 0)), color: drawBehind.color,
+          style: .fill))
       if words != paint {
         emit(.paintData(PaintData(words: words)))
         paint = words

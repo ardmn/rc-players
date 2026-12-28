@@ -10,11 +10,13 @@ import Testing
       #expect(MemoryLayout<RemoteFloat>.size <= MemoryLayout<UnsafeRawPointer>.size)
     }
 
-    /// The bytes a command took while every number was a reference: at 42165ccb4.
+    /// The bytes a shape and a command took while every number was a reference: at 42165ccb4.
+    private static let shapeStrideWithReferences = 40
     private static let commandStrideWithReferences = 128
 
-    /// A canvas records thousands of commands.
-    @Test func aCanvasCommandIsAsSmallAsWithReferencesOnly() {
+    /// A client may keep many shapes, and a canvas records thousands of commands.
+    @Test func whatHoldsNumbersIsAsSmallAsWithReferencesOnly() {
+      #expect(MemoryLayout<RemoteDrawShape>.stride <= Self.shapeStrideWithReferences)
       #expect(
         MemoryLayout<RemoteGraphicsContext.Command>.stride <= Self.commandStrideWithReferences)
     }

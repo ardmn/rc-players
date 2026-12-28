@@ -88,13 +88,17 @@ public final class RemoteScrollPosition: Hashable, Sendable {
   public init() {}
 
   /// How far the content is scrolled, in points: 0 at the start.
-  public var offset: RemoteFloat { RemoteFloat(node: .scroll(self, .offset)) }
+  public var offset: RemoteFloat { RemoteFloat(node: .measured(.scroll(self, .offset))) }
 
   /// How far the content can scroll, in points: its length less the scroll view's.
-  public var maximumOffset: RemoteFloat { RemoteFloat(node: .scroll(self, .maximumOffset)) }
+  public var maximumOffset: RemoteFloat {
+    RemoteFloat(node: .measured(.scroll(self, .maximumOffset)))
+  }
 
   /// The length of the content along the scroll's axis, in points.
-  public var contentLength: RemoteFloat { RemoteFloat(node: .scroll(self, .contentLength)) }
+  public var contentLength: RemoteFloat {
+    RemoteFloat(node: .measured(.scroll(self, .contentLength)))
+  }
 
   public static func == (lhs: RemoteScrollPosition, rhs: RemoteScrollPosition) -> Bool {
     lhs === rhs
