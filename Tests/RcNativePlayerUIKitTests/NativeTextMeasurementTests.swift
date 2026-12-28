@@ -19,16 +19,30 @@
     private static let bitsPerComponent = 8
     private static let alphaOffsetInPixel = 3
 
+    private static let opaqueBlack: UInt32 = 0xff00_0000
+    private static let halfTransparentBlack: UInt32 = 0x8000_0000
+
+    private func makeCommand(
+      colorARGB: UInt32 = opaqueBlack, overflow: Int = NativeSwiftTextOverflow.ellipsis,
+      maximumLines: Int = 2, alignment: NativeSwiftTextAlignment = .center,
+      sizeIsDensityTyped: Bool = false
+    ) -> NativeDrawCommand {
+      NativeDrawCommand(
+        text: NativeSwiftTextSnapshot(
+          value: Self.words, colorARGB: colorARGB, size: 16, style: 0, weight: 400,
+          familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
+          sizeIsDensityTyped: sizeIsDensityTyped))
+    }
+
     private func makeLabel(
       overflow: Int = NativeSwiftTextOverflow.ellipsis, maximumLines: Int = 2,
       alignment: NativeSwiftTextAlignment = .center, sizeIsDensityTyped: Bool = false
     ) -> NativeTextLabel {
-      let snapshot = NativeSwiftTextSnapshot(
-        value: Self.words, colorARGB: 0xff00_0000, size: 16, style: 0, weight: 400,
-        familyID: -1, alignment: alignment, overflow: overflow, maximumLines: maximumLines,
-        sizeIsDensityTyped: sizeIsDensityTyped)
-      return NativeTextLabel(
-        componentID: 1, commandIndex: 0, command: NativeDrawCommand(text: snapshot),
+      NativeTextLabel(
+        componentID: 1, commandIndex: 0,
+        command: makeCommand(
+          overflow: overflow, maximumLines: maximumLines, alignment: alignment,
+          sizeIsDensityTyped: sizeIsDensityTyped),
         fontNames: [:])
     }
 
@@ -149,6 +163,35 @@
       #expect(
         tabular != proportional,
         Comment(rawValue: "tnum measured \(tabular) and pnum \(proportional)"))
+    }
+
+    /// A laid out label with a measurement at `narrowBoxWidth`. Its text was then replaced without
+    /// telling it, so that only a new measurement gives another size.
+    private func measuredLabelWithAnotherText() -> (label: NativeTextLabel, measured: CGSize) {
+      let label = makeLabel()
+      label.apply(documentScale: 1, layoutDensityScale: 1)
+      let measured = label.preferredSize(maximumWidth: Self.narrowBoxWidth)
+      label.attributedText = NSAttributedString(string: "short")
+      label.layoutIfNeeded()
+      return (label, measured)
+    }
+
+    @Test func aChangeOfTheAlphaAloneKeepsTheMeasuredLayout() {
+      let (label, measured) = measuredLabelWithAnotherText()
+
+      label.update(command: makeCommand(colorARGB: Self.halfTransparentBlack), fontNames: [:])
+
+      #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) == measured)
+      #expect(!label.layer.needsLayout())
+    }
+
+    @Test func aChangeOfTheLineLimitMeasuresAgain() {
+      let (label, measured) = measuredLabelWithAnotherText()
+
+      label.update(command: makeCommand(maximumLines: 1), fontNames: [:])
+
+      #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) != measured)
+      #expect(label.layer.needsLayout())
     }
 
     @Test func measuringDoesNotConfigureTheLabel() {

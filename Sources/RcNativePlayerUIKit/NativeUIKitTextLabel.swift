@@ -52,7 +52,7 @@
       self.fontNames = fontNames
       super.init(frame: .zero)
       text = command.text
-      textColor = command.color.withAlphaComponent(command.alpha)
+      textColor = command.color
       backgroundColor = .clear
       configureParagraph(layoutDirection: .leftToRight)
       adjustsFontForContentSizeCategory = true
@@ -67,6 +67,11 @@
 
     func update(command: NativeDrawCommand, fontNames: [Int: String]) {
       let fontID = command.textStyle.fontFamilyID
+      if self.command.alpha != command.alpha {
+        // Another alpha alone draws the text again and leaves it laid out.
+        self.command.alpha = command.alpha
+        setNeedsDisplay()
+      }
       if self.command == command, self.fontNames[fontID] == fontNames[fontID] {
         self.fontNames = fontNames
         return
@@ -74,11 +79,19 @@
       self.command = command
       self.fontNames = fontNames
       text = command.text
-      textColor = command.color.withAlphaComponent(command.alpha)
+      textColor = command.color
       invalidateTextLayout()
       configureParagraph(layoutDirection: layoutDirection)
       configureFont()
       setNeedsLayout()
+    }
+
+    /// Each glyph at the alpha of the text's colour, as AndroidX's paint draws it.
+    override func drawText(in rect: CGRect) {
+      if command.alpha < 1 {
+        UIGraphicsGetCurrentContext()?.setAlpha(command.alpha)
+      }
+      super.drawText(in: rect)
     }
 
     /// Builds the label's font and attributed string at `documentScale`, with a dp-typed font

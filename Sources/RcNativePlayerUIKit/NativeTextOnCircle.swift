@@ -132,8 +132,7 @@ extension NativeSwiftDrawCommandSnapshot {
       for command: NativeDrawCommand, font: UIFont, layoutDirection: UIUserInterfaceLayoutDirection
     ) -> NSAttributedString {
       string(
-        for: command, font: font, scale: 1, layoutDirection: layoutDirection,
-        keepingColorAlpha: true)
+        for: command, font: font, scale: 1, layoutDirection: layoutDirection)
     }
   }
 #endif

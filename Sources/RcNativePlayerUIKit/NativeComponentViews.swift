@@ -414,7 +414,7 @@
     let kind: Int
     let values: [CGFloat]
     let color: UIColor
-    let alpha: CGFloat
+    var alpha: CGFloat
     let strokeWidth: CGFloat
     let isStroke: Bool
     let strokeCap: NativeSwiftStrokeCap
@@ -496,8 +496,9 @@
     init(text snapshot: NativeSwiftTextSnapshot) {
       kind = 17
       values = [0, CGFloat(snapshot.size), -1, -1, 0, 0]
-      color = UIColor(remoteComposeARGB: snapshot.colorARGB)
-      alpha = 1
+      // UIKit does not fade emoji by the colour of the text, so the label draws at this alpha.
+      color = UIColor(remoteComposeARGB: snapshot.colorARGB | 0xff00_0000)
+      alpha = CGFloat(snapshot.colorARGB >> 24) / 255
       strokeWidth = 1
       isStroke = false
       strokeCap = .butt
@@ -2186,8 +2187,7 @@
       for command: NativeDrawCommand,
       font: UIFont,
       scale: CGFloat,
-      layoutDirection: UIUserInterfaceLayoutDirection,
-      keepingColorAlpha: Bool = false
+      layoutDirection: UIUserInterfaceLayoutDirection
     ) -> NSAttributedString {
       let paragraph = NSMutableParagraphStyle()
       paragraph.alignment = alignment(
@@ -2201,12 +2201,9 @@
       paragraph.lineBreakMode =
         command.textStyle.maxLines > 1
         ? .byWordWrapping : lineBreakMode(command.textStyle.overflow)
-      // The paint alpha replaces the colour's unless the context already carries it.
-      let color =
-        keepingColorAlpha ? command.color : command.color.withAlphaComponent(command.alpha)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,
-        .foregroundColor: color,
+        .foregroundColor: command.color,
         .paragraphStyle: paragraph,
         .kern: command.textStyle.letterSpacing * font.pointSize,
       ]
@@ -2217,7 +2214,7 @@
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
       if command.isStroke {
-        attributes[.strokeColor] = color
+        attributes[.strokeColor] = command.color
         attributes[.strokeWidth] = NativeTextOnCircle.outlineStrokeWidth(
           strokeWidth: command.strokeWidth, pointSize: font.pointSize)
       }
