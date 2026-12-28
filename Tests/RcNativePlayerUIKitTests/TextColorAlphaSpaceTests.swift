@@ -178,24 +178,30 @@
       }
     }
 
-    /// The canvas blends each glyph with the paint (AndroidPaintContext.java:863), so where one
-    /// glyph lies on another the ink is blended once for each.
+    /// The canvas blends each glyph with the paint (AndroidPaintContext.java:863). A plain label
+    /// with a translucent `textColor` does the same to letters, and lays the system's glyphs one
+    /// on another as this version of iOS does.
     @Test(arguments: AlphaTextOperation.allCases, [WireColor.thirtyPercent, WireColor.half])
     func overlappingGlyphsAreBlendedOneAfterTheOther(
       operation: AlphaTextOperation, alpha: UInt8
     ) throws {
       var document = blackText(operation, alpha: alpha)
       document.content = .twiceStruckLetter
+      let player = try TextAlphaPlayer(document)
+      let plainLabel = UILabel(frame: TextAlphaDocument.textFrame)
+      plainLabel.font = try player.view.label(showing: document.content.text).font
+      plainLabel.text = document.content.text
+      plainLabel.textColor = .black.withAlphaComponent(CGFloat(alpha) / CGFloat(UInt8.max))
 
-      let ink = try TextAlphaPlayer(document).picture().strongestInk
+      let ink = try player.picture().strongestInk
+      let expectedInk = try DrawnPicture(
+        of: plainLabel, in: TextAlphaDocument.textFrame
+      ).strongestInk
 
-      let transparency = 1 - Double(alpha) / Double(UInt8.max)
-      let inkOfTwoOrThreeGlyphs = [2, 3].map { glyphCount in
-        Double(UInt8.max) * (1 - pow(transparency, glyphCount))
-      }
+      try #require(Double(expectedInk) > Double(alpha) + Double(Self.inkTolerance), "no overlap")
       #expect(
-        inkOfTwoOrThreeGlyphs.contains { abs(Double(ink) - $0) <= Double(Self.inkTolerance) },
-        "ink \(ink), expected one of \(inkOfTwoOrThreeGlyphs)")
+        abs(Double(ink) - Double(expectedInk)) <= Double(Self.inkTolerance),
+        "ink \(ink), expected \(expectedInk)")
     }
 
     /// Without colour in the opaque picture, the emoji cells above would test letters.

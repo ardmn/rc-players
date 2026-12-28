@@ -19,9 +19,8 @@
     private static let bitsPerComponent = 8
     private static let alphaOffsetInPixel = 3
 
-    private nonisolated static let opaqueBlack: UInt32 = 0xff00_0000
-    private nonisolated static let halfTransparentBlack: UInt32 = 0x8000_0000
-    private nonisolated static let opaqueRed: UInt32 = 0xffff_0000
+    private static let opaqueBlack: UInt32 = 0xff00_0000
+    private static let halfTransparentBlack: UInt32 = 0x8000_0000
 
     private func makeCommand(
       colorARGB: UInt32 = opaqueBlack, overflow: Int = NativeSwiftTextOverflow.ellipsis,
@@ -166,15 +165,33 @@
         Comment(rawValue: "tnum measured \(tabular) and pnum \(proportional)"))
     }
 
-    @Test(arguments: [halfTransparentBlack, opaqueRed])
-    func onlyAChangeBesideTheAlphaLaysTheTextOutAgain(nextColorARGB: UInt32) {
+    /// A laid out label with a measurement at `narrowBoxWidth`. Its text was then replaced without
+    /// telling it, so that only a new measurement gives another size.
+    private func measuredLabelWithAnotherText() -> (label: NativeTextLabel, measured: CGSize) {
       let label = makeLabel()
       label.apply(documentScale: 1, layoutDensityScale: 1)
+      let measured = label.preferredSize(maximumWidth: Self.narrowBoxWidth)
+      label.attributedText = NSAttributedString(string: "short")
       label.layoutIfNeeded()
+      return (label, measured)
+    }
 
-      label.update(command: makeCommand(colorARGB: nextColorARGB), fontNames: [:])
+    @Test func aChangeOfTheAlphaAloneKeepsTheMeasuredLayout() {
+      let (label, measured) = measuredLabelWithAnotherText()
 
-      #expect(label.layer.needsLayout() == (nextColorARGB == Self.opaqueRed))
+      label.update(command: makeCommand(colorARGB: Self.halfTransparentBlack), fontNames: [:])
+
+      #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) == measured)
+      #expect(!label.layer.needsLayout())
+    }
+
+    @Test func aChangeOfTheLineLimitMeasuresAgain() {
+      let (label, measured) = measuredLabelWithAnotherText()
+
+      label.update(command: makeCommand(maximumLines: 1), fontNames: [:])
+
+      #expect(label.preferredSize(maximumWidth: Self.narrowBoxWidth) != measured)
+      #expect(label.layer.needsLayout())
     }
 
     @Test func measuringDoesNotConfigureTheLabel() {
