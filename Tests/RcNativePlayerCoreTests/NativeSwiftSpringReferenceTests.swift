@@ -360,6 +360,9 @@ extension NativeSwiftAnimationResolutionTests {
     LongFrameSpring(
       stiffness: 100, damping: 6, start: 1.2, target: 0.75,
       expected: [0.12: 0.783475, 0.2: 0.756542]),
+    LongFrameSpring(
+      stiffness: 1400, damping: 74.833145, start: 1.2, target: 0.5,
+      expected: [0.05: 0.640651, 0.1: 0.536213, 0.15: 0.507815]),
     // The target lies beyond it: the spring is thrown back again and again.
     LongFrameSpring(
       stiffness: 100, damping: 6, start: 0, target: 1.2,
@@ -383,6 +386,32 @@ extension NativeSwiftAnimationResolutionTests {
     }
 
     Self.expect(runtime, follows: frames)
+  }
+
+  @Test func aSpringThrownBeyondTheOtherBoundaryIsTurnedThereToo() throws {
+    let (start, target): (Float, Float) = (-2, 0.5)
+    let runtime = try SpringDescription(boundaryMode: .lowerAndUpper)
+      .runtime(startingAt: start, target: target)
+
+    Self.expect(
+      runtime,
+      follows: [
+        SpringFrame(0.016, target: target, 0.078411), SpringFrame(0.032, target: target, 0.187848),
+        SpringFrame(0.1, target: target, 0.448637),
+      ])
+  }
+
+  /// The boundary at 1 holds it: after AndroidX's own pauses of 1 to 10 s it is at 0.97 or nearer.
+  @Test(arguments: [Float(1), 5, 10, 60])
+  func aSpringWithItsTargetBeyondTheBoundaryStaysAtItAfterAPause(pauseSeconds: Float) throws {
+    let (target, atTheBoundary): (Float, ClosedRange<Float>) = (1.5, 0.97...1)
+    let runtime = try SpringDescription(boundaryMode: .upper)
+      .runtime(startingAt: 0, target: target)
+    _ = runtime.evaluate(target: target, at: 1)
+
+    let position = runtime.evaluate(target: target, at: 1 + pauseSeconds)
+
+    #expect(atTheBoundary.contains(position), "\(position)")
   }
 
   /// AndroidX asks for frames as long as the boundary keeps the spring from its target.

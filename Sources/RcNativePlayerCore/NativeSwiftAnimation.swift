@@ -432,24 +432,30 @@ final class NativeSwiftFloatAnimationRuntime {
   }
 
   /// `count` sub-steps, each turned back at the boundary it passes. More than the reference takes
-  /// are a pause of the player: of the rest only the end is seen.
+  /// are a pause of the player: of the rest only the end is seen, and a spring that a boundary
+  /// keeps from its target goes on being thrown back.
   private func walk(_ count: Int, of subStep: SpringMap, from start: SpringState) -> SpringState {
     let walkedCount = min(count, Self.referenceMaximumSteps)
     var state = start
     for _ in 0..<walkedCount { state = reflected(subStep(state)) }
+    guard count > walkedCount, allows(springTarget) else { return state }
+
     return reflected(subStep.repeated(count - walkedCount, from: state))
   }
 
-  /// `state` turned back at the boundary it has passed.
+  /// `state` turned back at the boundary it has passed: at both, in the reference's order, when the
+  /// first throws it beyond the other.
   private func reflected(_ state: SpringState) -> SpringState {
-    let position = state.displacement + springTarget
+    var (position, velocity) = (state.displacement + springTarget, state.velocity)
+    guard !allows(position) else { return state }
+
     if springBoundaryMode.includesLower, position < 0 {
-      return SpringState(displacement: -position - springTarget, velocity: -state.velocity)
+      (position, velocity) = (-position, -velocity)
     }
     if springBoundaryMode.includesUpper, position > 1 {
-      return SpringState(displacement: 2 - position - springTarget, velocity: -state.velocity)
+      (position, velocity) = (2 - position, -velocity)
     }
-    return state
+    return SpringState(displacement: position - springTarget, velocity: velocity)
   }
 
   /// The reference's number, or more where its steps would be too long: after a pause, which it
