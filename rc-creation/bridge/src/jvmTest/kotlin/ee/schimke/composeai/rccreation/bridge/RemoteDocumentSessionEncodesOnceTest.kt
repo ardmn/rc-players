@@ -117,14 +117,10 @@ val RemoteDocumentSessionEncodesOnceTest by
       test("${kind.title} encodes a picture once while copying is switched on and off") {
         val encoder = SizeEncoder()
         val content: @Composable () -> Unit = {
+          // Nothing else is shown, so what is copied is the picture.
           RemoteColumn {
-            key(0) { RemoteText("caption".rs) }
-            key(1) {
-              RemoteColumn {
-                val image = remember { ImageBitmap(photo.width, photo.height) }
-                ShowPicture(RemoteImageBitmap(image), PictureUse.Image)
-              }
-            }
+            val image = remember { ImageBitmap(photo.width, photo.height) }
+            ShowPicture(RemoteImageBitmap(image), PictureUse.Image)
           }
         }
         var document = ByteArray(0)

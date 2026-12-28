@@ -24,10 +24,6 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
-import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
-import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmap
-import ee.schimke.composeai.rcplayer.protocol.RcDrawBitmapScaled
-import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
 import kotlin.math.roundToInt
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
@@ -235,7 +231,11 @@ internal fun withBothSessions(
   }
 
 /** [document] shows the one picture, and otherwise what a one-shot capture of [content] does. */
-internal suspend fun assertShowsAsOneShot(content: @Composable () -> Unit, document: ByteArray) {
+internal suspend fun assertShowsAsOneShot(
+  content: @Composable () -> Unit,
+  document: ByteArray,
+  drawings: Int = 1,
+) {
   val encoder = SizeEncoder()
   val oneShot =
     captureCommonRemoteDocument(
@@ -245,11 +245,6 @@ internal suspend fun assertShowsAsOneShot(content: @Composable () -> Unit, docum
       CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
     }
 
-  assertPictures(document, listOf(encoder.pictureOf(photoSize)), drawings = drawingsIn(oneShot))
+  assertPictures(document, listOf(encoder.pictureOf(photoSize)), drawings = drawings)
   assertContentEquals(withIdsByOrder(oneShot), withIdsByOrder(document))
 }
-
-private fun drawingsIn(document: ByteArray) =
-  RcDocumentCodec.decode(document).operations.count {
-    it is RcImageLayout || it is RcDrawBitmap || it is RcDrawBitmapScaled
-  }

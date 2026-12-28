@@ -47,7 +47,7 @@ val RemoteDocumentSessionEqualPicturesTest by
 
         assertTrue(first == second && first !== second)
         assertEquals(mapOf(photoSize to 1), encoder.calls)
-        assertShowsAsOneShot(content, document)
+        assertShowsAsOneShot(content, document, drawings = 2)
       }
 
       test("${kind.title} keeps the file for a second equal picture after the first is gone") {
