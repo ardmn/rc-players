@@ -83,10 +83,20 @@ private let secondHalf: Float = 4
   private func open(
     _ kind: NumberKind, at place: NumberPlace
   ) throws -> NativeSwiftDocumentSession {
+    let position = RemoteScrollPosition()
+    let number: RemoteFloat
+    switch kind {
+    case .constant: number = 6
+    case .variable: number = RemoteFloat(hostNumber)
+    case .systemValue: number = RemoteFloat(.hour)
+    case .integerView: number = RemoteFloat(RemoteInt(hostInteger))
+    case .arithmetic: number = RemoteFloat(hostHalf) * 2 + 1
+    case .scrollPosition: number = position.offset
     #if RemoteState
-      if kind == .state { return try open(StateScene(place: place)) }
+      case .state: return try open(StateScene(place: place))
     #endif
-    return try open(NumberScene(kind: kind, place: place))
+    }
+    return try open(NumberScene(number: number, place: place, position: position))
   }
 
   /// Gives the number its second value the way its kind gets one; the hour comes with each read.
@@ -153,11 +163,9 @@ enum NumberKind: CaseIterable {
 
 /// A number in its place, above a scroll view that can change it.
 private struct NumberScene: RemoteView {
-  let kind: NumberKind
+  let number: RemoteFloat
   let place: NumberPlace
-  private let position = RemoteScrollPosition()
-
-  init(kind: NumberKind, place: NumberPlace) { (self.kind, self.place) = (kind, place) }
+  let position: RemoteScrollPosition
 
   var body: some RemoteView {
     RemoteVStack {
@@ -165,20 +173,6 @@ private struct NumberScene: RemoteView {
       RemoteScrollView(position: position, initialOffset: Double(firstValue)) {
         RemoteColor.red.frame(width: 10, height: 500)
       }
-    }
-  }
-
-  private var number: RemoteFloat {
-    switch kind {
-    case .constant: 6
-    case .variable: RemoteFloat(hostNumber)
-    case .systemValue: RemoteFloat(.hour)
-    case .integerView: RemoteFloat(RemoteInt(hostInteger))
-    case .arithmetic: RemoteFloat(hostHalf) * 2 + 1
-    case .scrollPosition: position.offset
-    #if RemoteState
-      case .state: preconditionFailure("StateScene shows a state")
-    #endif
     }
   }
 }
