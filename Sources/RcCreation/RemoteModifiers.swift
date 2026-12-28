@@ -283,7 +283,8 @@ extension RemoteModifiedContent: RemoteFlexWeightReporting {
     let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
     switch (modifier, alongWidth) {
     case (.frame(width: .exact?, _, _, _), true), (.frame(_, height: .exact?, _, _), false):
-      return FlexibleMembers(weighted: members.weighted, sharing: 0)
+      return FlexibleMembers(
+        weighted: members.weighted, sharing: 0, children: members.children)
     default: return members
     }
   }
@@ -307,7 +308,10 @@ struct RoundedBackgroundBox<Content: RemoteView>: RemoteView, RemotePrimitive {
 public struct RemoteFlexWeightedContent<Content: RemoteView>: RemoteStackContent, RemotePrimitive,
   RemoteFlexWeightReporting
 {
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .one }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    let members = RcCreation.flexibleMembers(content, alongWidth: alongWidth)
+    return FlexibleMembers(weighted: 1, sharing: 1, children: members.children)
+  }
 
   let content: Content
   let weight: Double

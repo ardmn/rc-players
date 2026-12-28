@@ -25,6 +25,14 @@ extension RemoteWriter {
     return nil
   }
 
+  /// Whether a waiting frame sets the width, or the height.
+  func isFramed(alongWidth: Bool) -> Bool {
+    pendingModifiers.contains { modifier in
+      guard case .frame(let width, let height, _, _) = modifier else { return false }
+      return (alongWidth ? width : height) != nil
+    }
+  }
+
   /// Writes a stack whose children go to the middle of an exact frame, as SwiftUI's do.
   ///
   /// - Parameters:
@@ -32,11 +40,10 @@ extension RemoteWriter {
   ///     after a child that fills the stack too, which would move the middle.
   ///   - body: Writes the stack; it is told whether to centre its children itself.
   func centringInExactFrame(
-    alongWidth: Bool, inBox: @autoclosure () -> Bool,
-    _ body: (Bool) throws(RemoteEncodingError) -> Void
+    alongWidth: Bool, inBox: Bool, _ body: (Bool) throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     guard let index = centringFrame(alongWidth: alongWidth) else { return try body(false) }
-    guard inBox(), case .frame(let width, let height, _, let placing) = pendingModifiers[index]
+    guard inBox, case .frame(let width, let height, _, let placing) = pendingModifiers[index]
     else { return try body(true) }
 
     let saved = pendingModifiers
@@ -102,9 +109,8 @@ extension RemoteWriter {
   }
 
   /// The modifiers waiting in a list's row, for the row and for the view in it. A button acts on the
-  /// whole row, so the row takes its action, the gestures around it, its visibility and its
-  /// description, to which the frame of its label adds; the view keeps the look and all that is
-  /// inside that frame.
+  /// whole row, which takes its action, gestures, visibility and description; the view keeps the look
+  /// and all that is inside the frame of the button's label.
   private static func splittingRowButton(
     _ modifiers: [RemoteModifierElement]
   ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement]) {

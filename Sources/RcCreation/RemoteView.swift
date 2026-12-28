@@ -59,16 +59,25 @@ package protocol RemoteFlexWeightReporting {
   func flexibleMembers(alongWidth: Bool) -> FlexibleMembers
 }
 
-/// How many of a stack's children take a share of its leftover space.
+/// How many children a stack has, and how many of them take a share of its leftover space.
 package struct FlexibleMembers {
   /// The children weighted on the wire: a play-time switch's spacers sit in its state boxes.
   let weighted: Int
   /// The children sharing the space as SwiftUI sizes them: a switch as its state with the most.
   let sharing: Int
-  static let zero = FlexibleMembers(weighted: 0, sharing: 0)
-  static let one = FlexibleMembers(weighted: 1, sharing: 1)
+  /// All the children; `nil` where only writing them tells.
+  let children: Int?
+  static let zero = FlexibleMembers(weighted: 0, sharing: 0, children: 0)
+  static let one = FlexibleMembers(weighted: 1, sharing: 1, children: 1)
+  static let oneFixed = FlexibleMembers(weighted: 0, sharing: 0, children: 1)
+  static let uncounted = FlexibleMembers(weighted: 0, sharing: 0, children: nil)
+
+  var mayBeSeveral: Bool { children.map { $0 > 1 } ?? true }
+
   static func + (lhs: Self, rhs: Self) -> Self {
-    FlexibleMembers(weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing)
+    let children = lhs.children.flatMap { left in rhs.children.map { right in left + right } }
+    return FlexibleMembers(
+      weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing, children: children)
   }
 }
 
@@ -91,7 +100,7 @@ func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> Fl
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
     return flexibleMembers(body(of: view), alongWidth: alongWidth)
   }
-  return .zero
+  return .oneFixed
 }
 
 private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
@@ -101,49 +110,6 @@ func isSpacer(_ content: some RemoteStackContent) -> Bool {
   if content is RemoteSpacer { return true }
   if let wrapper = content as? any RemoteContentWrapping { return isSpacer(wrapper.wrappedContent) }
   return false
-}
-
-/// Content that can say it is no more than one child of its stack.
-package protocol RemoteSingleChildReporting: RemoteStackContent {
-  var isSingleChild: Bool { get }
-}
-
-extension RemoteSingleChildReporting {
-  package var isSingleChild: Bool { true }
-}
-
-extension RemoteHStack: RemoteSingleChildReporting {}
-extension RemoteVStack: RemoteSingleChildReporting {}
-extension RemoteZStack: RemoteSingleChildReporting {}
-extension RemoteScrollView: RemoteSingleChildReporting {}
-extension RemoteText: RemoteSingleChildReporting {}
-extension RemoteImage: RemoteSingleChildReporting {}
-extension RemoteCanvas: RemoteSingleChildReporting {}
-extension RemoteColor: RemoteSingleChildReporting {}
-
-extension RemoteConditionalContent: RemoteSingleChildReporting {
-  package var isSingleChild: Bool {
-    switch storage {
-    case .first(let content): isNoMoreThanOneChild(content)
-    case .second(let content): isNoMoreThanOneChild(content)
-    }
-  }
-}
-
-extension Optional: RemoteSingleChildReporting where Wrapped: RemoteStackContent {
-  package var isSingleChild: Bool { map { content in isNoMoreThanOneChild(content) } ?? true }
-}
-
-/// Whether `content` is surely no more than one child of its stack, however modified. Content that
-/// cannot say so counts as several.
-func isNoMoreThanOneChild(_ content: some RemoteStackContent) -> Bool {
-  if let wrapper = content as? any RemoteContentWrapping {
-    return isNoMoreThanOneChild(wrapper.wrappedContent)
-  }
-  if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return isNoMoreThanOneChild(body(of: view))
-  }
-  return (content as? any RemoteSingleChildReporting)?.isSingleChild ?? false
 }
 
 extension RemoteTupleView: RemoteFlexWeightReporting {
@@ -183,6 +149,10 @@ public struct EmptyRemoteView: RemoteView, RemotePrimitive {
   public init() {}
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {}
+}
+
+extension EmptyRemoteView: RemoteFlexWeightReporting {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .zero }
 }
 
 /// Two pieces of content, one after the other: what the builder makes of consecutive statements.

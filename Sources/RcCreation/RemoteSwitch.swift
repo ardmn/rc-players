@@ -137,7 +137,7 @@ public struct RemoteSwitch<Content: RemoteView>: RemoteView, RemotePrimitive {
 extension RemoteSwitch: RemoteFlexWeightReporting {
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
     let counts = states.map { state in RcCreation.flexibleMembers(state, alongWidth: alongWidth) }
-    return FlexibleMembers(weighted: 0, sharing: counts.map(\.sharing).max() ?? 0)
+    return FlexibleMembers(weighted: 0, sharing: counts.map(\.sharing).max() ?? 0, children: 1)
   }
 }
 

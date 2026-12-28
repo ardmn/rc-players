@@ -153,10 +153,10 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         spacesAutomatically: spacesAutomatically)
     }
     if let distribution { return try writeRow(distribution) }
-    // One child has no gap; aligned to an edge it still needs the box, which centres it across too.
+    // One child has no gap, but at an edge of a framed height only a box centres it as SwiftUI does.
+    let isAtEdge = alignment != .center && writer.isFramed(alongWidth: false)
     try writer.centringInExactFrame(
-      alongWidth: true,
-      inBox: spacedBy != 0 && (alignment != .center || !isNoMoreThanOneChild(content))
+      alongWidth: true, inBox: spacedBy != 0 && (members.mayBeSeveral || isAtEdge)
     ) {
       centresItself throws(RemoteEncodingError) in
       try writeRow(centresItself ? .center : .leading)
@@ -191,19 +191,20 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
+    let members = flexibleMembers(content, alongWidth: false)
     let spacedBy = try writer.pixels(spacing)
     let writeColumn = { (distribution: RemoteVerticalDistribution) throws(RemoteEncodingError) in
       let layout = ColumnLayout(
         componentId: componentID, animationId: IdEncoding.noId,
         horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
         spacedBy: spacedBy)
-      try writer.writeLayout(.columnLayout(layout), kind: .verticalStack, content: content)
+      try writer.writeLayout(
+        .columnLayout(layout), kind: .verticalStack, content: content, flexibleMembers: members)
     }
     if let distribution { return try writeColumn(distribution) }
-    // One child has no gap; aligned to an edge it still needs the box, which centres it across too.
+    let isAtEdge = alignment != .center && writer.isFramed(alongWidth: true)
     try writer.centringInExactFrame(
-      alongWidth: false,
-      inBox: spacedBy != 0 && (alignment != .center || !isNoMoreThanOneChild(content))
+      alongWidth: false, inBox: spacedBy != 0 && (members.mayBeSeveral || isAtEdge)
     ) {
       centresItself throws(RemoteEncodingError) in
       try writeColumn(centresItself ? .center : .top)
@@ -236,7 +237,9 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public typealias Body = Never
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { length == nil ? .one : .zero }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    length == nil ? .one : .oneFixed
+  }
 
   let length: RemoteFloat?
   /// The least length a flexible spacer takes along its stack, in points.
