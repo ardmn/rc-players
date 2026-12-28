@@ -8,7 +8,6 @@ import de.infix.testBalloon.framework.core.TestConfig
 import de.infix.testBalloon.framework.core.testScope
 import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.rccreation.common.PngBytes
-import ee.schimke.composeai.rccreation.common.RemoteWriter
 import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
@@ -40,9 +39,9 @@ val RemoteDocumentSessionBitmapReuseTest by
             }
           },
         ) { live ->
-          live.renderInto { FileRecordingWriter(it, files) }
+          live.renderInto { FileRecordingWriter(it) { png, _ -> files += png } }
           Snapshot.withMutableSnapshot { label.value = "two" }
-          live.renderInto { FileRecordingWriter(it, files) }
+          live.renderInto { FileRecordingWriter(it) { png, _ -> files += png } }
         }
 
         assertTrue(files.size > 1, "written once")
@@ -117,14 +116,3 @@ val RemoteDocumentSessionBitmapReuseTest by
       }
     }
   }
-
-/** Writes into [writer] and adds each picture's file to [files]. */
-private class FileRecordingWriter(
-  private val writer: RemoteWriter,
-  private val files: MutableList<PngBytes>,
-) : RemoteWriter by writer {
-  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int {
-    files += png
-    return writer.addBitmapPng(png, width, height)
-  }
-}

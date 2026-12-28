@@ -21,6 +21,7 @@ import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.compose.layout.RemoteLayoutDirection
 import ee.schimke.composeai.rccreation.compose.state.RemoteConstantCacheKey
 import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
+import kotlin.concurrent.Volatile
 
 // LOCAL PATCH (rc-players): this module has no Compose UI, as AndroidX's common creation module has
 // none, so it builds for targets Compose UI is not published for (Linux). What a capture took from
@@ -34,8 +35,9 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteImageBitmap
 public interface RemoteCapturePlatform {
     /**
      * [image], a toolkit's own, as PNG bytes; null when it cannot be encoded, which drops it. A
-     * [RemoteDocumentSession] asks once for each image and keeps the answer; if this throws, its
-     * render fails and the next one asks again.
+     * [RemoteDocumentSession] asks once for each image and keeps the answer; on the JVM and Android
+     * it may forget an image compared by reference (it inherits `equals`) once that is garbage
+     * collected. If this throws, its render fails and the next one asks again.
      */
     public fun encodePng(image: Any): RemotePngImage?
 
@@ -66,7 +68,11 @@ public class RemotePngImage(
     public val height: Int,
 ) {
     /** [bytes], hashed once however often the picture is written. */
-    internal val file: PngBytes by lazy(LazyThreadSafetyMode.PUBLICATION) { PngBytes(bytes) }
+    internal val file: PngBytes
+        get() = hashedFile ?: PngBytes(bytes).also { hashedFile = it }
+
+    // Not `lazy`, which is one more object for every picture that a session keeps.
+    @Volatile private var hashedFile: PngBytes? = null
 
     override fun equals(other: Any?): Boolean =
         this === other ||

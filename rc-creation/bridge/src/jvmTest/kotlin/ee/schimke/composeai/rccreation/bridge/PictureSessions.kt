@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import ee.schimke.composeai.rccreation.common.CreationDisplayInfo
+import ee.schimke.composeai.rccreation.common.PngBytes
 import ee.schimke.composeai.rccreation.common.Profile
 import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.common.RemoteDocumentWriter
@@ -144,6 +145,17 @@ internal fun captureInSession(
   return document
 }
 
+/** Writes into [writer] and hands [record] each picture's file and size. */
+internal class FileRecordingWriter(
+  private val writer: RemoteWriter,
+  private val record: (PngBytes, ImageSize) -> Unit,
+) : RemoteWriter by writer {
+  override fun addBitmapPng(png: PngBytes, width: Int, height: Int): Int {
+    record(png, ImageSize(width, height))
+    return writer.addBitmapPng(png, width, height)
+  }
+}
+
 internal class BitmapSession(
   private val session: RemoteDocumentSession,
   private val composer: ManualRecomposer,
@@ -151,6 +163,8 @@ internal class BitmapSession(
 ) {
   val reusedComponentCount: Int
     get() = session.reusedComponentCount
+
+  var reuseUnchangedComponents: Boolean by session::reuseUnchangedComponents
 
   /** The document after every change made so far. */
   fun render(): ByteArray {
@@ -215,3 +229,22 @@ internal fun withBothSessions(
       block(BothSessions(whole, copying))
     }
   }
+
+/** [document] shows the one picture, and otherwise what a one-shot capture of [content] does. */
+internal suspend fun assertShowsAsOneShot(
+  content: @Composable () -> Unit,
+  document: ByteArray,
+  drawings: Int = 1,
+) {
+  val encoder = SizeEncoder()
+  val oneShot =
+    captureCommonRemoteDocument(
+      creationDisplayInfo = sessionDisplay,
+      platform = encoder.platform,
+    ) {
+      CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
+    }
+
+  assertPictures(document, listOf(encoder.pictureOf(photoSize)), drawings = drawings)
+  assertContentEquals(withIdsByOrder(oneShot), withIdsByOrder(document))
+}

@@ -10,15 +10,9 @@ import ee.schimke.composeai.rccreation.compose.capture.RemoteDocumentSession
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
-import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
-
-/** Far longer than a collection of this small heap, so only a held object reaches it. */
-private val COLLECTION_DEADLINE = 10.seconds
 
 val RemoteDocumentSessionLeakTest by
   testSuite(testConfig = TestConfig.testScope(isEnabled = false)) {
@@ -76,15 +70,3 @@ val RemoteDocumentSessionLeakTest by
       }
     }
   }
-
-/** Whether garbage collection clears this reference: it gets [COLLECTION_DEADLINE] to do so. */
-private fun WeakReference<*>.isCollected(): Boolean {
-  val collectors = ManagementFactory.getGarbageCollectorMXBeans()
-  val collectionsBefore = collectors.sumOf { it.collectionCount }
-  val start = TimeSource.Monotonic.markNow()
-  while (get() != null && start.elapsedNow() < COLLECTION_DEADLINE) System.gc()
-  check(get() == null || collectors.sumOf { it.collectionCount } > collectionsBefore) {
-    "This JVM collected no garbage"
-  }
-  return get() == null
-}

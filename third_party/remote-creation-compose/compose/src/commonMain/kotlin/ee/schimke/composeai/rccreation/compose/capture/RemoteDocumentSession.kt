@@ -47,7 +47,7 @@ public class RemoteDocumentSession(
      */
     public val profile: Profile = RcPlatformProfiles.ANDROIDX,
     /** What a UI toolkit adds, as for [captureCommonRemoteDocument]. */
-    private val platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
+    platform: RemoteCapturePlatform = RemoteCapturePlatform.None,
 ) {
     /** The session of rc-creation-compose 3.0.0: [supportedOperations] stood in for a profile. */
     @Deprecated("Pass a Profile.")
@@ -74,6 +74,7 @@ public class RemoteDocumentSession(
     // capture loop checks; anything written here would carry ids the next render reuses.
     private val compositionWriter = RemoteDocumentWriter(1, 1)
     private val compositionWriterSize = compositionWriter.encodeToByteArray().size
+    private val encodeOnce = EncodeOncePlatform(platform)
     private val creationState =
         RemoteComposeCaptureState(
             creationDisplayInfo = creationDisplayInfo,
@@ -81,7 +82,7 @@ public class RemoteDocumentSession(
             writer = compositionWriter,
             remoteDensity = remoteDensity,
             layoutDirection = layoutDirection,
-            platform = EncodeOncePlatform(platform),
+            platform = encodeOnce,
         )
     // KMP (rc-players): the composition writer as the document interface, put back after a render.
     private val compositionDocument = creationState.document
@@ -222,7 +223,7 @@ public class RemoteDocumentSession(
                 LocalIs24HourFormat provides RemoteBoolean(platformUses24HourTime()),
                 LocalRemoteLayoutDirection provides layoutDirection,
                 // Last, so a toolkit's own layout direction is the one that counts.
-                *platform.locals(creationDisplayInfo, layoutDirection).toTypedArray(),
+                *encodeOnce.locals(creationDisplayInfo, layoutDirection).toTypedArray(),
                 content = content,
             )
         }
@@ -242,6 +243,7 @@ public class RemoteDocumentSession(
             creationState.journal = null
             // They lead to the canvas, and so to the document and its parts.
             journal.releaseOwners()
+            encodeOnce.forgetCollected()
         }
         return writer
     }
@@ -425,24 +427,4 @@ public class RemoteDocumentSession(
         val writes: Set<Any>,
         val readers: Map<Any, Set<RemoteComposeNode>>,
     )
-}
-
-/**
- * [platform], asked once for each image: a live session re-renders on every edit, and a PNG encode
- * costs far more than the rest of a render.
- */
-private class EncodeOncePlatform(private val platform: RemoteCapturePlatform) :
-    RemoteCapturePlatform by platform {
-    private val encoded = HashMap<Any, RemotePngImage?>()
-
-    override fun encodePng(image: Any): RemotePngImage? {
-        if (image !in encoded) {
-            // Copied: the encoder may write its next image into the same array.
-            encoded[image] =
-                platform.encodePng(image)?.let {
-                    RemotePngImage(it.bytes.copyOf(), it.width, it.height)
-                }
-        }
-        return encoded[image]
-    }
 }
