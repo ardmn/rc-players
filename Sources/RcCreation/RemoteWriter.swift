@@ -21,8 +21,9 @@ package final class RemoteWriter {
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
   private var stringIDs: [RemoteString.Node: Int32] = [:]
   private var intIDs: [Int32: Int32] = [:]
-  var colorIDs: [RemoteColor.Storage: Int32] = [:]
-  var labelColorIDs: [LabelColorKey: Int32] = [:]
+  private var colorIDs: [RemoteColor.Storage: Int32] = [:]
+  /// The colour themes written, by the two colours they hold.
+  var colorThemeIDs: [ColorThemeKey: Int32] = [:]
 
   /// Each scroll position's ids, and the positions a scroll view has been written with.
   private var scrollPositions: [RemoteScrollPosition: ScrollIDs] = [:]
@@ -450,7 +451,8 @@ package final class RemoteWriter {
     case .hierarchical, .hierarchicalInSteps:
       return try color(value.resolved(against: environment.foregroundStyle), in: drawing)
     case .labelLevel(let level):
-      return .id(labelColorID(level, in: drawing))
+      let paint = RemoteColor.paint(level, in: drawing)
+      return .id(colorThemeID(light: paint.light, dark: paint.dark))
     case .variableWithOpacity(let variable, let factor):
       if let id = colorIDs[value.storage] { return .id(id) }
       guard case .id(let source) = try color(RemoteColor(variable)) else {
@@ -488,7 +490,7 @@ package final class RemoteWriter {
       return .id(id)
     case .fixed(let literal): return .literal(literal.argb)
     case .adaptive(let light, let dark):
-      return .id(adaptiveColorID(light: light, dark: dark))
+      return .id(colorThemeID(light: light, dark: dark))
     case .variable(let variable):
       let id = try variableID(
         variable.name, .color(variable.defaultValue), type: NamedVariable.color
