@@ -1161,7 +1161,7 @@ package final class RemoteWriter {
       tag | value << PaintCommandTags.inlineValueShift
     }
     var words: [Int32] = []
-    switch try color(command.color.filling(under: environment.foregroundStyle)) {
+    switch try color(command.color.canvasPaint(under: environment.foregroundStyle)) {
     case .literal(let argb): words += [PaintCommandTags.color, argb]
     case .id(let id): words += [PaintCommandTags.colorId, id]
     }
@@ -1375,7 +1375,7 @@ package final class RemoteWriter {
   {
     // A hierarchical style is the foreground it is drawn under: resolved first, so a literal
     // keeps its exact components.
-    let color = color.filling(under: environment.foregroundStyle)
+    let color = color.resolved(against: environment.foregroundStyle)
     switch try self.color(color) {
     case .literal:
       guard case .fixed(let value) = color.storage else { preconditionFailure() }

@@ -97,8 +97,9 @@ public struct RemoteColor: Hashable, Sendable {
     case variableWithOpacity(RemoteVariable<RemoteColorValue>, Double)
     /// A level of the foreground style as an author writes it, resolved against the foreground
     /// the view is drawn under. Its opacity is nil until one is applied: levels inside a faded
-    /// level count from it, also when its factors cancel out.
-    case hierarchical(Level, opacity: Double?)
+    /// level count from it, also when its factors cancel out. `share` is the part of a set colour
+    /// it draws, faded.
+    case hierarchical(Level, opacity: Double?, share: Double)
     /// A level resolved where no colour is set. It keeps its base, so that a level inside it is
     /// still counted from there.
     case labelLevel(base: Int, level: Level, opacity: Double)
@@ -135,6 +136,10 @@ public struct RemoteColor: Hashable, Sendable {
   let storage: Storage
 
   public init(_ value: RemoteColorValue) { storage = .fixed(value) }
+
+  private init(_ level: Level) {
+    storage = .hierarchical(level, opacity: nil, share: level.share)
+  }
 
   /// The variable's live value.
   public init(_ variable: RemoteVariable<RemoteColorValue>) { storage = .variable(variable) }
@@ -173,12 +178,13 @@ public struct RemoteColor: Hashable, Sendable {
     case .variableWithOpacity(let variable, let opacity):
       RemoteColor(
         storage: .variableWithOpacity(variable, RemoteColorValue.opacity(opacity, times: factor)))
-    case .hierarchical(let level, let opacity):
+    case .hierarchical(let level, let opacity, let share):
       factor == 1
         ? self
         : RemoteColor(
           storage: .hierarchical(
-            level, opacity: RemoteColorValue.opacity(opacity ?? 1, times: factor)))
+            level, opacity: RemoteColorValue.opacity(opacity ?? 1, times: factor),
+            share: RemoteColorValue.opacity(share, times: factor)))
     case .labelLevel(let base, let level, let opacity):
       // A faded level is a colour of its own, so the levels inside it count from it.
       factor == 1
@@ -192,10 +198,11 @@ public struct RemoteColor: Hashable, Sendable {
 
   /// This colour drawn under `foreground`: a level becomes its share of a colour, or a level of
   /// the label colours where no colour is set; any other colour is itself.
-  func resolved(against foreground: RemoteColor) -> RemoteColor {
-    guard case .hierarchical(let level, let opacity) = storage else { return self }
+  func resolved(against foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
+    guard case .hierarchical(let level, let opacity, let share) = storage else { return self }
+    let foreground = foreground()
     guard case .labelLevel(let base, _, let baseOpacity) = foreground.storage else {
-      return foreground.opacity(RemoteColorValue.opacity(level.share, times: opacity ?? 1))
+      return foreground.opacity(share)
     }
     guard let opacity else {
       return RemoteColor(storage: .labelLevel(base: base, level: level, opacity: baseOpacity))
@@ -206,13 +213,13 @@ public struct RemoteColor: Hashable, Sendable {
         opacity: RemoteColorValue.opacity(baseOpacity, times: opacity)))
   }
 
-  /// This colour as a shape under `foreground` is filled with it. SwiftUI draws a level's opacity
-  /// above 1 as stronger channels in a shape; in a text it ends at 1.
-  func filling(under foreground: RemoteColor) -> RemoteColor {
-    let fill = resolved(against: foreground)
-    guard case .labelLevel(_, _, let opacity) = fill.storage, opacity > 1,
-      case .adaptive(let light, let dark) = fill.labelGrey.storage
-    else { return fill }
+  /// This colour as a canvas under `foreground` paints with it. SwiftUI's `Canvas` moves a level's
+  /// opacity above 1 into its channels; everywhere else in a window it ends at 1.
+  func canvasPaint(under foreground: @autoclosure () -> RemoteColor) -> RemoteColor {
+    let paint = resolved(against: foreground())
+    guard case .labelLevel = paint.storage,
+      case .adaptive(let light, let dark) = paint.labelGrey.storage
+    else { return paint }
     return .adaptive(light: light.strengthened, dark: dark.strengthened)
   }
 
@@ -241,13 +248,13 @@ public struct RemoteColor: Hashable, Sendable {
   // colour is set they are the label colours.
 
   /// The foreground style itself.
-  public static let primary = RemoteColor(storage: .hierarchical(.primary, opacity: nil))
+  public static let primary = RemoteColor(.primary)
   /// Secondary text and symbols.
-  public static let secondary = RemoteColor(storage: .hierarchical(.secondary, opacity: nil))
+  public static let secondary = RemoteColor(.secondary)
   /// Fainter than `secondary`.
-  public static let tertiary = RemoteColor(storage: .hierarchical(.tertiary, opacity: nil))
+  public static let tertiary = RemoteColor(.tertiary)
   /// Fainter than `tertiary`.
-  public static let quaternary = RemoteColor(storage: .hierarchical(.quaternary, opacity: nil))
+  public static let quaternary = RemoteColor(.quaternary)
 }
 
 extension RemoteColor: RemoteView, RemotePrimitive {
