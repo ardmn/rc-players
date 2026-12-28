@@ -53,7 +53,9 @@ enum ButtonPalette {
 private let channelShifts: [UInt32] = [16, 8, 0]
 
 extension UInt32 {
-  private func channel(at shift: UInt32) -> Double { Double(UInt8(truncatingIfNeeded: self >> shift)) }
+  private func channel(at shift: UInt32) -> Double {
+    Double(UInt8(truncatingIfNeeded: self >> shift))
+  }
 
   /// This ARGB word drawn over the opaque colour `page`, without its alpha.
   func drawn(over page: UInt32) -> UInt32 {

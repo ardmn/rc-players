@@ -118,17 +118,19 @@ private let tintedFill: ColorByAppearance = (light: 0x2E12_3456, dark: 0x4012_34
     #expect(drawn.fills == [appearance.pick(tintedFill)])
   }
 
-  /// The Lock Screen's own theme fills with 15 %: 38.25 of 255.
+  /// The Lock Screen's own theme fills with 15 %.
   @Test(arguments: DocumentAppearance.allCases)
   private func theLockScreensThemeTakesItsShareOfTheAuthorsTint(
     appearance: DocumentAppearance
   ) throws {
+    /// 15 % of 255 is 38.25.
+    let fillAlpha: UInt32 = 0x26
     let widget = RemoteWidget(family: .accessoryRectangular) {
       RemoteButton("Go", action: .host("go")).buttonStyle(.bordered).tint(.hex(fixedTintRGB))
     }
 
     let drawn = try DrawnButtonColors(of: widget.document, in: appearance)
 
-    #expect(drawn.fills == [0x2612_3456])
+    #expect(drawn.fills == [fillAlpha << alphaShift | fixedTintRGB])
   }
 }
