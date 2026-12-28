@@ -58,7 +58,7 @@ private sealed class ImageKey {
     }
 }
 
-/** The [png] of an image, and its own key in the map. It does not keep the image alive. */
+/** The [png] of an image, and its own key in the map. It holds no image but [equalImage]. */
 private class EncodedImage(image: Any, val png: RemotePngImage?) : ImageKey() {
     val reference = WeakReference(image)
     var equalImage: Any? = null
