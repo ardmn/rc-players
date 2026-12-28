@@ -55,14 +55,15 @@ extension RemoteEnvironmentValues {
   /// value read back is always a concrete colour.
   public var foregroundStyle: RemoteColor {
     get {
-      self[ForegroundStyleKey.self]
+      self[set: ForegroundStyleKey.self] ?? nearestBaseTheme?.label
+        ?? ForegroundStyleKey.defaultValue
     }
     set { self[ForegroundStyleKey.self] = newValue.resolved(against: foregroundStyle) }
   }
 
   /// The accent colour controls take, as SwiftUI's `tint`: the one set around them, or the theme's.
   public var tint: RemoteColor {
-    get { self[TintKey.self] }
+    get { self[set: TintKey.self] ?? nearestBaseTheme?.accent ?? TintKey.defaultValue }
     set { self[TintKey.self] = newValue }
   }
 }
@@ -103,7 +104,7 @@ extension RemoteView {
 
   /// The accent colour for controls inside this view; `nil` returns to the theme's.
   public func tint(_ color: RemoteColor?) -> RemoteEnvironmentContent<Self> {
-    RemoteEnvironmentContent(content: self) { if let color { $0.tint = color } }
+    RemoteEnvironmentContent(content: self) { $0[set: TintKey.self] = color }
   }
 }
 

@@ -162,7 +162,7 @@ public struct RemoteToggle: RemoteView {
         RemoteHStack(alignment: .center, spacing: 12) {
           RemoteText(title).foregroundStyle(theme.label).flexWeight(1)
           Self.track(
-            on ? theme.toggleOn : theme.fill, knob: theme.thumb,
+            on ? theme.toggleOn : theme.toggleOff, knob: theme.undimmed.thumb,
             alignment: on ? .trailing : .leading
           )
           .frame(width: Self.trackWidth, height: Self.trackHeight)
@@ -222,17 +222,17 @@ public struct RemoteStepper: RemoteView {
         RemoteText(stepper.title).foregroundStyle(theme.label).flexWeight(1)
         RemoteHStack(alignment: .center, spacing: 0) {
           stepper.half(.minus, change: -stepper.step, theme: theme, label: "Decrement")
-          RemoteDivider(.vertical, color: theme.separator).padding(.vertical, 8)
+          RemoteDivider(.vertical, color: theme.undimmed.stepperDivider).padding(.vertical, 8)
           stepper.half(.plus, change: stepper.step, theme: theme, label: "Increment")
         }
         .frame(width: 94, height: 32)
-        .background(theme.tertiaryFill, in: .roundedRectangle(cornerRadius: 8))
+        .background(theme.undimmed.stepperFill, in: .roundedRectangle(cornerRadius: 8))
       }
     }
   }
 
   private func half(
-    _ symbol: RemoteSymbol, change: Double, theme: RemoteAppleTheme, label: RemoteString
+    _ symbol: RemoteSymbol, change: Double, theme: ControlTheme, label: RemoteString
   ) -> some RemoteStackContent {
     RemoteZStack { RemoteIcon(symbol, size: 16).foregroundStyle(theme.label) }
       .frame(maxHeight: .infinity)
@@ -266,7 +266,7 @@ public struct RemoteSegmentedPicker: RemoteView {
       RemoteHStack(alignment: .center, spacing: 0) {
         RemoteForEach(options.enumerated()) { index, option in
           RemoteZStack {
-            theme.selectedSegment
+            theme.undimmed.selectedSegment
               .clipShape(.roundedRectangle(cornerRadius: 7))
               .visible(if: selection == index)
             RemoteText(option).font(.footnote).fontWeight(.medium).foregroundStyle(theme.label)
@@ -280,7 +280,7 @@ public struct RemoteSegmentedPicker: RemoteView {
       }
       .padding(2)
       .frame(maxWidth: .infinity, height: 32)
-      .background(theme.tertiaryFill, in: .roundedRectangle(cornerRadius: 9))
+      .background(theme.undimmed.tertiaryFill, in: .roundedRectangle(cornerRadius: 9))
     }
   }
 }
@@ -308,7 +308,7 @@ public struct RemoteBadge: RemoteView {
       RemoteText(badge.text)
         .font(.caption2)
         .fontWeight(.semibold)
-        .foregroundStyle(theme.onAccent)
+        .foregroundStyle(theme.undimmed.onAccent)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(badge.color ?? theme.destructive, in: .roundedRectangle(cornerRadius: 9))

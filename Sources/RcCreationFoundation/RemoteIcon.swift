@@ -86,11 +86,14 @@ public struct RemoteDivider: RemoteView {
   }
 
   public var body: some RemoteView {
-    let color = color ?? .separator
-    return RemoteEnvironmentReader { _ in
-      switch axis {
-      case .horizontal: color.frame(maxWidth: .infinity, height: 0.5)
-      case .vertical: color.frame(width: 0.5, maxHeight: .infinity)
+    let divider = self
+    return RemoteEnvironmentReader { environment in
+      let theme = environment.baseTheme
+      let color = divider.color ?? theme.dividerColor
+      let thickness = RemoteFloat(divider.thickness ?? theme.dividerThickness)
+      switch divider.axis {
+      case .horizontal: color.frame(maxWidth: .infinity, height: thickness)
+      case .vertical: color.frame(width: thickness, maxHeight: .infinity)
       }
     }
   }

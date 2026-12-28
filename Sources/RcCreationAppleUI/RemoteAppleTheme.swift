@@ -148,21 +148,20 @@ public struct RemoteAppleTheme: Sendable {
   public static let iOS18 = RemoteAppleTheme()
 
   /// The colours of iOS 26 and 27. The sizes and shapes of controls are those of ``iOS18``.
-  public static let iOS27 = iOS18
-
-  /// This theme as a disabled control draws: labels and accents in the tertiary label colour,
-  /// tracks in the tertiary fill, as iOS dims a control it disables.
-  var disabled: RemoteAppleTheme {
-    var dimmed = controls
-    dimmed.toggleOn = tertiaryFill
-    dimmed.toggleOff = fill
-    dimmed.destructive = tertiaryLabel
-    var theme = self
-    theme.controls = dimmed
-    theme.label = tertiaryLabel
-    theme.secondaryLabel = tertiaryLabel
+  public static let iOS27: RemoteAppleTheme = {
+    var theme = iOS18
+    theme.base = .iOS27
+    theme.separator = .adaptive(
+      light: .hex(0x3C3C43, opacity: 0.12), dark: .hex(0x545458, opacity: 0.5))
+    theme.separatorThickness = 1
+    theme.toggleOff = .tertiaryLabel
+    theme.stepperFill = .adaptive(
+      light: .hex(0x3A3A46, opacity: 0.086), dark: .hex(0xE5E5F2, opacity: 0.078))
+    theme.stepperDivider = .adaptive(
+      light: .hex(0x3C3C43, opacity: 0.357), dark: .hex(0xEBEBF5, opacity: 0.353))
+    theme.destructive = .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245))
     return theme
-  }
+  }()
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget
   /// (its vibrant rendering mode) on the Lock Screen and in complications.
@@ -201,10 +200,13 @@ extension RemoteEnvironmentValues {
   /// `baseTheme`, whichever of the two set it last.
   public var appleTheme: RemoteAppleTheme {
     get {
-      self[AppleThemeKey.self]
+      var theme = self[AppleThemeKey.self]
+      theme.base = baseTheme
+      return theme
     }
     set {
       self[AppleThemeKey.self] = newValue
+      baseTheme = newValue.base
     }
   }
 }
@@ -216,12 +218,25 @@ extension RemoteView {
   }
 }
 
+/// The theme as a control draws with it: under `.disabled()` its labels, accents and tracks are
+/// dimmed, as iOS dims a control.
+struct ControlTheme: Sendable {
+  /// The surrounding theme, for the values that look the same on a disabled control.
+  let undimmed: RemoteAppleTheme
+  let isEnabled: Bool
+
+  var label: RemoteColor { isEnabled ? undimmed.label : undimmed.tertiaryLabel }
+  var secondaryLabel: RemoteColor { isEnabled ? undimmed.secondaryLabel : undimmed.tertiaryLabel }
+  var destructive: RemoteColor { isEnabled ? undimmed.destructive : undimmed.tertiaryLabel }
+  var toggleOn: RemoteColor { isEnabled ? undimmed.toggleOn : undimmed.tertiaryFill }
+  var toggleOff: RemoteColor { isEnabled ? undimmed.toggleOff : undimmed.fill }
+}
+
 /// A view built from the theme and tint it is written under: what every control's body is.
 struct ThemedView<Content: RemoteView>: RemoteView {
-  let content: @Sendable (RemoteAppleTheme, RemoteColor) -> Content
+  let content: @Sendable (ControlTheme, RemoteColor) -> Content
 
-  init(@RemoteViewBuilder _ content: @escaping @Sendable (RemoteAppleTheme, RemoteColor) -> Content)
-  {
+  init(@RemoteViewBuilder _ content: @escaping @Sendable (ControlTheme, RemoteColor) -> Content) {
     self.content = content
   }
 
@@ -229,9 +244,8 @@ struct ThemedView<Content: RemoteView>: RemoteView {
   /// disabled without its own code for it.
   var body: some RemoteView {
     RemoteEnvironmentReader { environment in
-      environment.isEnabled
-        ? content(environment.appleTheme, environment.tint)
-        : content(environment.appleTheme.disabled, environment.appleTheme.tertiaryLabel)
+      let theme = ControlTheme(undimmed: environment.appleTheme, isEnabled: environment.isEnabled)
+      content(theme, environment.isEnabled ? environment.tint : theme.undimmed.tertiaryLabel)
     }
   }
 }

@@ -6,7 +6,7 @@ AndroidX's `remote-foundation` and `remote-material3` do for Android's:
 | Library | Contents | AndroidX counterpart |
 | --- | --- | --- |
 | `RcCreationFoundation` | Apple's system colours (`.systemBlue`, `.label`, `.secondarySystemGroupedBackground`, …) as light/dark pairs; `RemoteSymbol`, a small set of SF-Symbol-shaped icons drawn as paths; `RemoteIcon`, `RemoteLabel`, `RemoteDivider`; `RemoteButton(_:symbol:action:)` | `remote-foundation` |
-| `RcCreationAppleUI` | `RemoteAppleTheme` (`.system`, `.vibrant`); the HIG button styles; `RemoteToggle`, `RemoteStepper`, `RemoteSegmentedPicker`, `RemoteProgressView`, `RemoteGauge`, `RemoteBadge`; `RemoteList` / `RemoteSection` / `RemoteNavigationRow` in the inset-grouped style, scrolling; `RemoteWidget` with WidgetKit's families; `RemoteText.time(_:)` clocks | `remote-material3` |
+| `RcCreationAppleUI` | `RemoteAppleTheme` (`.iOS18`, `.iOS27`, `.vibrant`); the HIG button styles; `RemoteToggle`, `RemoteStepper`, `RemoteSegmentedPicker`, `RemoteProgressView`, `RemoteGauge`, `RemoteBadge`; `RemoteList` / `RemoteSection` / `RemoteNavigationRow` in the inset-grouped style, scrolling; `RemoteWidget` with WidgetKit's families; `RemoteText.time(_:)` clocks | `remote-material3` |
 
 Everything is written in `RcCreation`'s own operations. A document needs nothing on the player
 beyond what any Remote Compose player reads, so the same document plays on the CMP, AndroidX and
@@ -68,10 +68,12 @@ Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/
   button in it. A custom style is a `makeBody(configuration:)`, as in SwiftUI. The core default
   is `.plain`, because without a theme the core has no tint to draw `.borderless` in. Apple UI
   documents pick their style.
-- **Theme from the environment.** `RemoteAppleTheme.system` gives iOS's colours, each an adaptive
-  light/dark pair. `.vibrant` is white on a dark background, for accessory widgets. Every
-  control reads the theme from the environment, so `.appleTheme(_:)` and `.tint(_:)` restyle
-  everything below them.
+- **Theme from the environment.** A `RemoteAppleTheme` holds the colours of one version of iOS, each
+  an adaptive light/dark pair: `.iOS18`, the one a view takes without a theme, and `.iOS27`.
+  `.vibrant` is white on a dark background, for accessory widgets. Its `base`, a `RemoteBaseTheme`
+  of `RcCreation`, holds what plain text, dividers and the accent take too. Change one value with
+  `.environment(\.appleTheme.toggleOff, _)`, all with `.appleTheme(_:)`. A `tint` or
+  `foregroundStyle` of the author is stronger than any theme.
 - **Widgets are documents at their family's size.** `RemoteWidget(family:)` is a
   `RemoteDocument` at WidgetKit's point size for that family. It carries the family's corner
   radius and background, and an optional URL it opens when tapped. Accessory families use
