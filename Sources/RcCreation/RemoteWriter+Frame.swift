@@ -9,25 +9,30 @@ extension RemoteWriter {
   }
 
   /// Whether the next view is itself as long as a waiting `frame(width:height:)` says, so that it
-  /// puts its content in the middle. An aligned frame is a box of its own, and a list's row, whatever
-  /// its own width, is as wide as the list and keeps its content at the leading edge.
+  /// puts its content in the middle. An aligned frame is a box of its own.
   func fillsExactFrame(alongWidth: Bool) -> Bool {
-    var isExact = false
-    for case .frame(let width, let height, let alignment, let placing)
-      in pendingModifiers.reversed()
-    {
-      if alignment != nil { break }
-      switch alongWidth ? width : height {
-      case .exact: isExact = true
-      case .fill: if placing != .center { return false }
-      case nil: break
-      }
+    for case .frame(let width, let height, let alignment, _) in pendingModifiers.reversed() {
+      if alignment != nil { return false }
+      if case .exact = alongWidth ? width : height { return true }
     }
-    return isExact
+    return false
   }
 
-  /// Writes `body` in a box for each waiting aligned frame, outermost first, and for each frame
-  /// outside one.
+  /// Whether the next view has a width of its own in a list's row, which is as wide as the list. A
+  /// component keeps only one width, so the row is a box then.
+  private var hasOwnWidthInListRow: Bool {
+    var isInRow = false
+    for case .frame(let width?, _, _, let placing) in pendingModifiers {
+      switch width {
+      case .fill: if placing != .center { isInRow = true }
+      case .exact: if isInRow { return true }
+      }
+    }
+    return false
+  }
+
+  /// Writes `body` in a box for each waiting aligned frame, outermost first, for each frame outside
+  /// one, and for a list's row around a view with a width of its own.
   ///
   /// - Parameters:
   ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
@@ -41,9 +46,10 @@ extension RemoteWriter {
     }
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
     guard
-      pendingModifiers.contains(where: { modifier in
-        if case .frame(_, _, _?, _) = modifier { true } else { false }
-      }), let index = pendingModifiers.firstIndex(where: isFrame),
+      hasOwnWidthInListRow
+        || pendingModifiers.contains(where: { modifier in
+          if case .frame(_, _, _?, _) = modifier { true } else { false }
+        }), let index = pendingModifiers.firstIndex(where: isFrame),
       case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
     else { return try body() }
 

@@ -132,17 +132,20 @@
       #expect(red.minX == Self.rowInset)
     }
 
-    /// The row is as wide as the section, so its own width gives the children no room to move.
-    @Test func aRowOfItsOwnWidthStartsAtTheSectionsInset() throws {
+    private nonisolated static let childrenWidth =
+      FramedStackSize.redWidth + FramedStackSize.spacing + FramedStackSize.greenWidth
+
+    /// The frame starts at the inset, and the children stand in its middle.
+    @Test(arguments: [childrenWidth, FramedStackSize.frameWidth])
+    func aRowOfItsOwnWidthCentresItsChildrenInThatWidth(width: Double) throws {
       let row = RemoteHStack(spacing: FramedStackSize.spacing) { remoteChildren }
-        .frame(
-          width: RemoteFloat(
-            FramedStackSize.redWidth + FramedStackSize.spacing + FramedStackSize.greenWidth))
+        .frame(width: RemoteFloat(width))
 
       let picture = try remotePicture { RemoteSection { row } }
 
       let red = try #require(picture.bounds(of: .red))
-      #expect(red.minX == Self.rowInset)
+      let margin = CGFloat(width - Self.childrenWidth) / 2
+      #expect(red.minX == Self.rowInset + margin)
     }
 
     @Test func aRowOfTheListsWidthStartsAtTheSectionsInset() throws {

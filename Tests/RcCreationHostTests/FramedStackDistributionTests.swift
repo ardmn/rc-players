@@ -48,13 +48,12 @@
       }
 
       let expected = try swiftUIPicture {
-        direction.swiftUIFrame(
+        direction.framed(
           StackPair(direction: direction).swiftUI {
             Paint.red.swiftUIChild
             if distribution == .spaceBetween { Spacer(minLength: 0) }
             Paint.green.swiftUIChild
           },
-          width: FramedStackSize.frameWidth, height: FramedStackSize.frameHeight,
           alignment: distribution.frameAlignment(along: direction))
       }
       #expect(placeDifferences(ours, expected) == [])
@@ -70,10 +69,8 @@
       }
 
       let expected = try swiftUIPicture {
-        direction.swiftUIFrame(
-          Paint.red.swiftUIChild, width: FramedStackSize.frameWidth,
-          height: FramedStackSize.frameHeight,
-          alignment: distribution.frameAlignment(along: direction))
+        direction.framed(
+          Paint.red.swiftUIChild, alignment: distribution.frameAlignment(along: direction))
       }
       #expect(placeDifferences(ours, expected) == [])
     }
