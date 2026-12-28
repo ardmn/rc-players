@@ -217,31 +217,33 @@ private enum NativeUIKitImageScaleType {
   static let fixed = 7
 }
 
-extension NativeLayoutEngine {
-  /// The box a picture is scaled in when the chain is not laid out: `contentRect`, but padding
-  /// before a size insets nothing, for the size here is without it (LayoutComponent.java:943-983).
-  func pictureRect(of node: NativeLayoutNode, in bounds: CGRect) -> CGRect {
-    let content = contentRect(of: node, in: bounds)
-    let widthHasPadding = Self.sizeHasPadding(node, horizontal: true)
-    let heightHasPadding = Self.sizeHasPadding(node, horizontal: false)
-    return CGRect(
-      x: widthHasPadding ? content.origin.x : bounds.origin.x,
-      y: heightHasPadding ? content.origin.y : bounds.origin.y,
-      width: widthHasPadding ? content.size.width : bounds.size.width,
-      height: heightHasPadding ? content.size.height : bounds.size.height)
-  }
-
-  /// Whether the component's size on this axis includes the padding that insets it, the last one.
-  private static func sizeHasPadding(_ node: NativeLayoutNode, horizontal: Bool) -> Bool {
-    let exactSize = node.layoutModifiers.firstIndex { modifier in
-      guard case .dimension(horizontal, let type, _) = modifier else { return false }
-      return type == NativeSwiftDimensionType.exact || type == NativeSwiftDimensionType.exactDp
+extension NativeLayoutNode {
+  /// Reads `padding` and `paddingBeforeSize` from the whole modifier chain, as AndroidX does
+  /// (LayoutComponent.java:920-983 @81a15b38f0c7); a component keeps only its last padding.
+  mutating func takePaddingOfChain() {
+    var total = NativeLayoutInsets.zero
+    var beforeSize = CGSize.zero
+    var widthIsSet = false
+    var heightIsSet = false
+    for modifier in layoutModifiers {
+      switch modifier {
+      case .padding(let left, let top, let right, let bottom):
+        total.left += CGFloat(left)
+        total.top += CGFloat(top)
+        total.right += CGFloat(right)
+        total.bottom += CGFloat(bottom)
+      case .dimension(true, let type, _) where !widthIsSet && type != NativeSwiftDimensionType.wrap:
+        widthIsSet = true
+        if NativeSwiftDimensionType.isExact(type) { beforeSize.width = total.left + total.right }
+      case .dimension(false, let type, _)
+      where !heightIsSet && type != NativeSwiftDimensionType.wrap:
+        heightIsSet = true
+        if NativeSwiftDimensionType.isExact(type) { beforeSize.height = total.top + total.bottom }
+      case .dimension, .constraint, .scroll: break
+      }
     }
-    let padding = node.layoutModifiers.lastIndex { modifier in
-      if case .padding = modifier { true } else { false }
-    }
-    guard let exactSize, let padding else { return true }
-    return exactSize < padding
+    padding = total
+    paddingBeforeSize = beforeSize
   }
 }
 

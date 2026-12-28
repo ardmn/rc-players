@@ -64,12 +64,22 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
   case between
   /// Padding 30 within the size 40×40.
   case overflowing
+  /// Padding 10 and then 6 within the size 80×80.
+  case twice
+  /// Padding 10 without a size.
+  case wrapped
+  /// Padding 10 within the whole 120×120 there is, and a later size 80×80, which does not count.
+  case filling
+  /// Padding 10 before the size 200×200, more than there is.
+  case tooLarge
+  /// Padding 10 before the size 120×120, all there is.
+  case asLargeAsRoom
   /// Two images of 40×40 in a row with a gap of 12.
   case row
 
   static let padded: [ImageSurroundings] = [
     .inside, .outside, .both, .uneven, .swallowing, .bounded, .smallOutside, .between,
-    .overflowing,
+    .overflowing, .twice, .wrapped, .filling, .tooLarge, .asLargeAsRoom,
   ]
 
   var description: String {
@@ -84,6 +94,11 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
     case .smallOutside: "smallOutside"
     case .between: "between"
     case .overflowing: "overflowing"
+    case .twice: "twice"
+    case .wrapped: "wrapped"
+    case .filling: "filling"
+    case .tooLarge: "tooLarge"
+    case .asLargeAsRoom: "asLargeAsRoom"
     case .row: "row"
     }
   }
@@ -100,18 +115,6 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
   var testDescription: String {
     let sizes = bitmaps.map(\.description).joined(separator: "+")
     return "\(surroundings) v\(measureVersion) \(scale) \(sizes)"
-  }
-
-  /// The padding the players' layout, not their drawing, leaves out before the picture: measure
-  /// version 4 adds padding before a size to it (LayoutComponent.java:943-983 @81a15b38f0c7).
-  var paddingThePlayersLeaveOut: CGPoint? {
-    guard measureVersion == NativeSwiftMeasureVersion.enforceConstraints else { return nil }
-    let padding = CGFloat(ImagePlacementDocument.framePadding)
-    return switch surroundings {
-    case .outside, .both, .smallOutside: CGPoint(x: padding, y: padding)
-    case .between: CGPoint(x: 0, y: padding)
-    default: nil
-    }
   }
 
   static let everyBitmap: [BitmapSize] = [.landscape, .portrait, .banner, .square]
@@ -172,11 +175,6 @@ struct ImagePlace {
   let bitmap: BitmapSize
   let box: CGRect
   let picture: CGRect
-
-  func moved(x: CGFloat, y: CGFloat) -> ImagePlace {
-    ImagePlace(
-      bitmap: bitmap, box: box.offsetBy(dx: x, dy: y), picture: picture.offsetBy(dx: x, dy: y))
-  }
 }
 
 extension ImagePlacementScene {
@@ -239,7 +237,7 @@ enum ImagePlacementDocument {
   /// The sizes and paddings `ImageSurroundings` describes, as AndroidX's table was made with.
   private static let frameSide: Float = 80
   private static let smallFrameSide: Float = 40
-  static let framePadding: Float = 10
+  private static let framePadding: Float = 10
   private static let paddingWithinBoth: Float = 6
   private static let unevenPadding: [Float] = [4, 8, 16, 24]
   /// Below the minimum, which only measure version 4 raises it to.
@@ -251,6 +249,9 @@ enum ImagePlacementDocument {
   private static let betweenWidth: Float = 50
   private static let overflowingPadding: Float = 30
   private static let rowGap: Float = 12
+  /// What the document leaves its content between the insets.
+  private static let room = Float(side - 2 * inset)
+  private static let tooLargeSide: Float = 200
 
   /// The document of `scene`.
   static func data(_ scene: ImagePlacementScene) throws -> Data {
@@ -388,6 +389,22 @@ enum ImagePlacementDocument {
     case .overflowing:
       size(smallFrameSide, smallFrameSide, in: wire)
       padding(overflowingPadding, in: wire)
+    case .twice:
+      size(frameSide, frameSide, in: wire)
+      padding(framePadding, in: wire)
+      padding(paddingWithinBoth, in: wire)
+    case .wrapped: padding(framePadding, in: wire)
+    case .filling:
+      wire.u8(Op.modifierWidth).int(Dimension.fill).float(1)
+      wire.u8(Op.modifierHeight).int(Dimension.fill).float(1)
+      padding(framePadding, in: wire)
+      size(frameSide, frameSide, in: wire)
+    case .tooLarge:
+      padding(framePadding, in: wire)
+      size(tooLargeSide, tooLargeSide, in: wire)
+    case .asLargeAsRoom:
+      padding(framePadding, in: wire)
+      size(room, room, in: wire)
     case .row: preconditionFailure("A row holds images, it does not surround one")
     }
   }

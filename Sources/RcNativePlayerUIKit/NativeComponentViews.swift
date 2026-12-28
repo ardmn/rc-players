@@ -1494,7 +1494,7 @@
       case .image:
         let content =
           layoutEngine.arrange(self, in: bounds).contentFrame
-          ?? layoutEngine.pictureRect(of: node.layout, in: bounds)
+          ?? layoutEngine.contentRect(of: node.layout, in: bounds)
         imageViews.forEach { $0.place(in: content) }
       case .custom: customView?.frame = bounds
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view

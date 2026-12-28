@@ -49,6 +49,8 @@ struct NativeLayoutNode: Equatable {
   var minimumHeight: CGFloat = 0
   var maximumHeight: CGFloat? = nil
   var padding: NativeLayoutInsets = .zero
+  /// The padding a chain puts before its exact size, which measure version 4 adds to that size.
+  var paddingBeforeSize: CGSize = .zero
   var horizontalPositioning: Int = NativeSwiftPositioning.start
   var verticalPositioning: Int = NativeSwiftPositioning.top
   var spacing: CGFloat = 0
@@ -138,6 +140,7 @@ extension NativeLayoutNode {
     layoutComputes = snapshot.layoutComputes
     measureVersion = snapshot.measureVersion
     layoutModifiers = snapshot.layoutModifiers
+    if kind == .image { takePaddingOfChain() }
     hasPressRegions = !snapshot.pressRegions.isEmpty
     alignBy = snapshot.alignBy.map { CGFloat($0) }
     hasCanvasContent =
@@ -363,7 +366,8 @@ struct NativeLayoutEngine {
       type: node.widthType,
       value: node.widthValue
         * (node.widthType == NativeSwiftDimensionType.exactDp
-          ? context.layoutDensityScale : context.documentScale),
+          ? context.layoutDensityScale : context.documentScale)
+        + node.paddingBeforeSize.width * context.layoutUnitScale,
       minimum: node.minimumWidth * context.dimensionConstraintScale,
       maximum: node.maximumWidth.map { $0 * context.dimensionConstraintScale })
   }
@@ -373,7 +377,8 @@ struct NativeLayoutEngine {
       type: node.heightType,
       value: node.heightValue
         * (node.heightType == NativeSwiftDimensionType.exactDp
-          ? context.layoutDensityScale : context.documentScale),
+          ? context.layoutDensityScale : context.documentScale)
+        + node.paddingBeforeSize.height * context.layoutUnitScale,
       minimum: node.minimumHeight * context.dimensionConstraintScale,
       maximum: node.maximumHeight.map { $0 * context.dimensionConstraintScale })
   }
