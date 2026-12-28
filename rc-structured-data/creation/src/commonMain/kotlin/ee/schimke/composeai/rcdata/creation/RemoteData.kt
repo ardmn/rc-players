@@ -6,25 +6,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import ee.schimke.composeai.rccreation.compose.action.RemoteAction
-import ee.schimke.composeai.rccreation.compose.action.hostAction
-import ee.schimke.composeai.rccreation.compose.capture.LocalRemoteComposeCreationState
-import ee.schimke.composeai.rccreation.compose.layout.RemoteBox
-import ee.schimke.composeai.rccreation.compose.layout.RemoteBoxScope
 import ee.schimke.composeai.rccreation.compose.layout.RemoteComposable
-import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
-import ee.schimke.composeai.rccreation.compose.modifier.componentId
-import ee.schimke.composeai.rccreation.compose.state.MutableRemoteValue
+import ee.schimke.composeai.rccreation.compose.layout.RemoteExtensionContainer
+import ee.schimke.composeai.rccreation.compose.layout.RemoteExtensionScope
+import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionAction
+import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionBoolean
+import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionFloat
+import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionInt
+import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionString
+import ee.schimke.composeai.rccreation.compose.layout.remoteItemInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteBoolean
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
 import ee.schimke.composeai.rccreation.compose.state.RemoteInt
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rccreation.compose.state.RemoteValue
-import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rcdata.ExperimentalRcStructuredData
-import ee.schimke.composeai.rcdata.RcDataRecorder
+import ee.schimke.composeai.rcdata.RcDataForEach
+import ee.schimke.composeai.rcdata.RcDataFormat
+import ee.schimke.composeai.rcdata.RcDataHostAction
+import ee.schimke.composeai.rcdata.RcDataRef
+import ee.schimke.composeai.rcdata.RcDataSource
 import ee.schimke.composeai.rcdata.RcDataStep
 import ee.schimke.composeai.rcdata.RcDataType
+import ee.schimke.composeai.rcdata.RcDataValue
+import ee.schimke.composeai.rcdata.RcDataWrite
 import ee.schimke.composeai.rcdata.rcDataPath
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import kotlin.jvm.JvmName
 import kotlin.reflect.KProperty1
 
@@ -48,9 +55,9 @@ public fun interface RcDataNames {
  * remote value that takes what is there.
  *
  * ```
- * val order = dataSource<Order>("order", RcJson, names = MoshiNames)
+ * val order = rememberDataSource<Order>("order", RcJson, names = MoshiNames)
  * RemoteText(order[Order::customer][Customer::name].value)
- * RemoteForEach(order[Order::items], key = Item::id) { item, _ ->
+ * RemoteForEach(order[Order::items], key = Item::id) { item ->
  *   RemoteText(
  *     item[Item::title].value,
  *     RemoteModifier.clickable(valueChangeAction(item[Item::done], !item[Item::done].value)),
@@ -61,51 +68,91 @@ public fun interface RcDataNames {
 @Stable
 @ExperimentalRcStructuredData
 public class RemoteData<out T : Any>
-internal constructor(
-  internal val session: RemoteDataSession,
-  internal val part: RcDataRecorder.Part,
-  internal val names: RcDataNames,
-) {
+internal constructor(internal val part: RemotePart, internal val names: RcDataNames) {
   /** The part at the jq-like [path] ([rcDataPath]), for data no type describes. */
   public fun <R : Any> at(path: String): RemoteData<R> = part(rcDataPath(path))
 
   internal fun <R : Any> part(steps: List<RcDataStep>): RemoteData<R> =
-    RemoteData(session, part + steps, names)
+    RemoteData(part.at(steps), names)
 
   /** Whether the part is there. */
   public val exists: RemoteBoolean
-    get() =
-      RemoteBoolean.createNamedRemoteBoolean(
-        session.recorder.value(part, RcDataType.Presence, ""),
-        false,
-        RemoteValue.Domain.None,
-      )
+    get() = boolean(RcDataType.Presence)
 
-  internal fun int(type: RcDataType, fallback: Int): RemoteInt =
-    RemoteInt.createNamedRemoteInt(
-      session.recorder.value(part, type, fallback.toString()),
-      fallback,
-      RemoteValue.Domain.None,
-    )
+  internal fun boolean(type: RcDataType): RemoteBoolean =
+    part.value(type, "false") { remoteExtensionBoolean(it) }
+
+  internal fun int(type: RcDataType): RemoteInt = part.value(type, "0") { remoteExtensionInt(it) }
+
+  internal fun float(): RemoteFloat = part.value(RcDataType.Float, "0") { remoteExtensionFloat(it) }
 
   /** The part as text whatever its type, or [fallback]: a number too big for an [Int], say. */
   public fun asText(fallback: String = ""): RemoteString =
-    RemoteString.createNamedRemoteString(
-      session.recorder.value(part, RcDataType.Text, fallback),
-      fallback,
-      RemoteValue.Domain.None,
-    )
+    part.value(RcDataType.Text, fallback) { remoteExtensionString(it) }
 
   override fun equals(other: Any?): Boolean =
-    other is RemoteData<*> && session === other.session && part == other.part
+    other is RemoteData<*> && part === other.part && names == other.names
 
   override fun hashCode(): Int = part.hashCode()
 }
 
-/** One document's recorder, and the component ids of its loops. */
-internal class RemoteDataSession(val recorder: RcDataRecorder, private var nextComponentId: Int) {
-  fun componentId(): Int = nextComponentId--
+/**
+ * A part of the data as the document has it: [id] is what the operation that declares the part
+ * declares. Each is declared once, by the first thing that reads it, so the parts and values read
+ * of one are kept here. [steps] lead to it from [base], a source or a loop's item (itself, for one
+ * of those).
+ */
+internal class RemotePart(
+  val id: RemoteInt,
+  base: RemotePart? = null,
+  private val steps: List<RcDataStep> = emptyList(),
+) {
+  private val base = base ?: this
+  private val parts = HashMap<List<RcDataStep>, RemotePart>()
+  private val values = HashMap<Pair<RcDataType, String>, RemoteValue<*>>()
+
+  fun at(more: List<RcDataStep>): RemotePart {
+    if (more.isEmpty()) return this
+    val from = base
+    val path = steps + more
+    return from.parts.getOrPut(path) {
+      RemotePart(remoteExtensionInt { RcDataRef(it, id(from.id), path) }, from, path)
+    }
+  }
+
+  @Suppress("UNCHECKED_CAST")
+  fun <V : RemoteValue<*>> value(
+    type: RcDataType,
+    fallback: String,
+    create: (RemoteExtensionScope.(id: Int) -> RcExtensionOperation) -> V,
+  ): V =
+    values.getOrPut(type to fallback) { create { RcDataValue(it, id(id), type, fallback) } } as V
 }
+
+private val NoData = byteArrayOf()
+
+/**
+ * The structured value the host supplies under [name], in [format], as the `T` it holds. [names]
+ * says where `T` and the types in it keep their properties. [initial] is what the document shows
+ * until the host supplies a value.
+ *
+ * It writes the operations of [ee.schimke.composeai.rcdata.RcStructuredData], so the document's
+ * profile has to allow a vendor's (`profile.withVendorExtensions()`). A source that nothing reads
+ * is not in the document.
+ */
+@Composable
+@ExperimentalRcStructuredData
+public fun <T : Any> rememberDataSource(
+  name: String,
+  format: RcDataFormat,
+  names: RcDataNames = RcDataNames.PropertyNames,
+  initial: ByteArray = NoData,
+): RemoteData<T> =
+  // A source as a key compares the bytes it starts with.
+  remember(format, names, RcDataSource(0, name, format.id, initial)) {
+    val source = remoteExtensionInt { RcDataSource(it, name, format.id, initial) }
+    RemoteData(RemotePart(source), names)
+  }
 
 /** The part [property] is. */
 @ExperimentalRcStructuredData
@@ -128,7 +175,7 @@ public fun <E : Any> RemoteData<List<E>>.withKey(
 /** How many elements the list has. */
 @ExperimentalRcStructuredData
 public val RemoteData<List<*>>.size: RemoteInt
-  get() = int(RcDataType.Count, 0)
+  get() = int(RcDataType.Count)
 
 @ExperimentalRcStructuredData
 @get:JvmName("getTextValue")
@@ -138,17 +185,12 @@ public val RemoteData<String>.value: RemoteString
 @ExperimentalRcStructuredData
 @get:JvmName("getIntValue")
 public val RemoteData<Int>.value: RemoteInt
-  get() = int(RcDataType.Integer, 0)
+  get() = int(RcDataType.Integer)
 
 @ExperimentalRcStructuredData
 @get:JvmName("getBooleanValue")
 public val RemoteData<Boolean>.value: RemoteBoolean
-  get() =
-    RemoteBoolean.createNamedRemoteBoolean(
-      session.recorder.value(part, RcDataType.Boolean, "false"),
-      false,
-      RemoteValue.Domain.None,
-    )
+  get() = boolean(RcDataType.Boolean)
 
 @ExperimentalRcStructuredData
 @get:JvmName("getFloatValue")
@@ -160,55 +202,52 @@ public val RemoteData<Float>.value: RemoteFloat
 public val RemoteData<Double>.value: RemoteFloat
   get() = float()
 
-private fun RemoteData<*>.float(): RemoteFloat =
-  RemoteFloat.createNamedRemoteFloat(
-    session.recorder.value(part, RcDataType.Float, "0"),
-    0f,
-    RemoteValue.Domain.None,
-  )
-
 /** Writes [value] into [data] when it runs: the document shows it, and the host is told. */
 @ExperimentalRcStructuredData
 @JvmName("textChangeAction")
 public fun valueChangeAction(data: RemoteData<String>, value: RemoteString): RemoteAction =
-  hostAction(data.write(RcDataType.Text), value)
+  data.write(RcDataType.Text, value)
 
 @ExperimentalRcStructuredData
 @JvmName("intChangeAction")
 public fun valueChangeAction(data: RemoteData<Int>, value: RemoteInt): RemoteAction =
-  hostAction(data.write(RcDataType.Integer), value)
+  data.write(RcDataType.Integer, value)
 
 @ExperimentalRcStructuredData
 @JvmName("booleanChangeAction")
 public fun valueChangeAction(data: RemoteData<Boolean>, value: RemoteBoolean): RemoteAction =
-  hostAction(data.write(RcDataType.Boolean), value)
+  data.write(RcDataType.Boolean, value)
 
 @ExperimentalRcStructuredData
 @JvmName("floatChangeAction")
 public fun valueChangeAction(data: RemoteData<Float>, value: RemoteFloat): RemoteAction =
-  hostAction(data.write(RcDataType.Float), value)
+  data.write(RcDataType.Float, value)
 
 @ExperimentalRcStructuredData
 @JvmName("doubleChangeAction")
 public fun valueChangeAction(data: RemoteData<Double>, value: RemoteFloat): RemoteAction =
-  hostAction(data.write(RcDataType.Float), value)
+  data.write(RcDataType.Float, value)
 
-private fun RemoteData<*>.write(type: RcDataType) = session.recorder.write(part, type).rs
+private fun RemoteData<*>.write(type: RcDataType, value: RemoteValue<*>): RemoteAction =
+  remoteExtensionAction {
+    RcDataWrite(id(part.id), type, id(value))
+  }
 
 /** Calls the host's action [name] with [data], a whole subtree of it, when it runs. */
 @ExperimentalRcStructuredData
-public fun hostAction(name: String, data: RemoteData<*>): RemoteAction =
-  hostAction(data.session.recorder.hostAction(name, data.part).rs)
+public fun hostAction(name: String, data: RemoteData<*>): RemoteAction = remoteExtensionAction {
+  RcDataHostAction(name, id(data.part.id))
+}
 
 /**
- * Draws [content] once for each element [list] has when the document plays: `content` is recorded
- * once, with an [RemoteData] that stands for the element and its position. Each element is one box,
- * with [modifier], in the layout around the call.
+ * Lays out [content] once for each element [list] has when the document plays, in the layout around
+ * the call: `content` is recorded once, with a [RemoteData] that stands for the element, and its
+ * position.
  *
- * With a [key], an element keeps its box and what it holds when others are added, removed or moved.
+ * With a [key], an element keeps what it holds when others are added, removed or moved.
  *
- * As `content` is recorded once, a state it makes with `remember` is one that every element shares.
- * [rememberItemState] makes one for each.
+ * A state that `content` makes, such as `remember { MutableRemoteBoolean(false) }`, is one for each
+ * element, and one made outside it is one that every element shares.
  */
 @Composable
 @RemoteComposable
@@ -216,49 +255,46 @@ public fun hostAction(name: String, data: RemoteData<*>): RemoteAction =
 public fun <E : Any> RemoteForEach(
   list: RemoteData<List<E>>,
   key: KProperty1<E, *>? = null,
-  modifier: RemoteModifier = RemoteModifier,
-  content:
-    @RemoteComposable
-    @Composable
-    RemoteBoxScope.(item: RemoteData<E>, index: RemoteInt) -> Unit,
+  content: @RemoteComposable @Composable (item: RemoteData<E>, index: RemoteInt) -> Unit,
 ) {
-  val session = list.session
-  val id = remember(session) { session.componentId() }
-  val steps = listOfNotNull(key?.let(list.names::step))
-  val item =
-    remember(list, steps) {
-      RemoteData<E>(session, session.recorder.loop(list.part, steps, id), list.names)
-    }
-  val index =
-    remember(item) {
-      lazy {
-        RemoteInt.createNamedRemoteInt(
-          session.recorder.index(item.part),
-          0,
-          RemoteValue.Domain.None,
-        )
-      }
-    }
-  RemoteBox(modifier.componentId(id)) { content(item, index.value) }
+  val index = remember(list) { remoteItemInt() }
+  ForEach(list, key, index) { item -> content(item, index) }
 }
 
-/**
- * A state of the document's own that each element of a [RemoteForEach] has one of, such as whether
- * a row is open. [item] is the loop's.
- *
- * ```
- * val open = rememberItemState(item) { MutableRemoteBoolean(false) }
- * ```
- */
+/** As the other [RemoteForEach], for [content] that does not read an element's position. */
 @Composable
 @RemoteComposable
 @ExperimentalRcStructuredData
-public fun <S : MutableRemoteValue<*>> rememberItemState(
-  item: RemoteData<*>,
-  create: () -> S,
-): S {
-  val document = LocalRemoteComposeCreationState.current
-  return remember(item, document) {
-    create().also { item.session.recorder.own(item.part, document.getId(it)) }
+public fun <E : Any> RemoteForEach(
+  list: RemoteData<List<E>>,
+  key: KProperty1<E, *>? = null,
+  content: @RemoteComposable @Composable (item: RemoteData<E>) -> Unit,
+) {
+  ForEach(list, key, index = null, content)
+}
+
+@Composable
+@RemoteComposable
+private fun <E : Any> ForEach(
+  list: RemoteData<List<E>>,
+  key: KProperty1<E, *>?,
+  index: RemoteInt?,
+  content: @RemoteComposable @Composable (item: RemoteData<E>) -> Unit,
+) {
+  val item = remember(list) { RemoteData<E>(RemotePart(remoteItemInt()), list.names) }
+  val steps = listOfNotNull(key?.let(list.names::step))
+  RemoteExtensionContainer(
+    remember(list, steps, index) {
+      {
+        RcDataForEach(
+          declare(item.part.id),
+          index?.let { declare(it) } ?: RcDataForEach.NoIndex,
+          id(list.part.id),
+          steps,
+        )
+      }
+    },
+  ) {
+    content(item)
   }
 }

@@ -5,8 +5,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.protocol.RcHeader
+import ee.schimke.composeai.rcplayer.protocol.RcNoArg
+import ee.schimke.composeai.rcplayer.protocol.RcOpcodes
 import ee.schimke.composeai.rcplayer.protocol.RcVersion
 import ee.schimke.composeai.rcplayer.protocol.RcWireException
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -29,24 +32,27 @@ val RcDataOperationsTest by testSuite {
           ),
           RcDataValue(44, 43, RcDataType.Presence, "none"),
           RcDataForEach(45, 46, 43, listOf(RcDataStep.Field("items"))),
-          RcDataForEachEnd,
+          RcNoArg(RcOpcodes.CONTAINER_END),
           RcDataWrite(43, RcDataType.Boolean, 47),
           RcDataHostAction("open", 45),
         ),
       )
-    val bytes = RcDataBinder.encode(document)
-    val header = RcDataBinder.encode(RcDocument(testHeader, emptyList())).size
+    val bytes = RcDocumentCodec.encode(document)
+    val header = RcDocumentCodec.encode(RcDocument(testHeader, emptyList())).size
     val golden =
-      "ff524300010000002a000000056f72646572000000046a736f6e00000003010203" +
-        "ff524300020000002b0000002a0002000000000000000000056974656d7300000000030100000007" +
+      "ff595300010000002a000000056f72646572000000046a736f6e00000003010203" +
+        "ff595300020000002b0000002a0002000000000000000000056974656d7300000000030100000007" +
         "00000000000000023432" +
-        "ff524300030000002c0000002b05000000046e6f6e65" +
-        "ff524300040000002d0000002e0000002b0001000000000000000000056974656d7300000000" +
-        "ff52430005" +
-        "ff524300060000002b030000002f" +
-        "ff52430007000000046f70656e0000002d"
+        "ff595300030000002c0000002b05000000046e6f6e65" +
+        "ff595300040000002d0000002e0000002b0001000000000000000000056974656d7300000000" +
+        "d6" +
+        "ff595300060000002b030000002f" +
+        "ff59530007000000046f70656e0000002d"
     assertEquals(golden, bytes.copyOfRange(header, bytes.size).toHexString())
-    assertEquals(document.operations, RcDataBinder.decode(bytes).operations)
+    assertEquals(
+      document.operations,
+      RcDocumentCodec.decode(bytes, RcWireExtensions(RcStructuredData)).operations,
+    )
   }
 
   for (step in
@@ -61,14 +67,17 @@ val RcDataOperationsTest by testSuite {
     )) {
     test("$step is the same step after decoding") {
       val operations = listOf(RcDataRef(43, 42, listOf(step)))
-      val bytes = RcDataBinder.encode(RcDocument(testHeader, operations))
-      assertEquals(operations, RcDataBinder.decode(bytes).operations)
+      val bytes = RcDocumentCodec.encode(RcDocument(testHeader, operations))
+      assertEquals(
+        operations,
+        RcDocumentCodec.decode(bytes, RcWireExtensions(RcStructuredData)).operations,
+      )
     }
   }
 
   test("a player that does not opt in refuses the document") {
     val bytes =
-      RcDataBinder.encode(
+      RcDocumentCodec.encode(
         RcDocument(testHeader, listOf(RcDataSource(42, "order", "json", byteArrayOf()))),
       )
     val failure = assertFailsWith<RcWireException> { RcDocumentCodec.decode(bytes) }

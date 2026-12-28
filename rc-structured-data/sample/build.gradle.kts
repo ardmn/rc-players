@@ -16,12 +16,14 @@ kotlin {
     optIn.addAll(
       "ee.schimke.composeai.rcdata.ExperimentalRcStructuredData",
       "ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi",
+      "ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension",
       "kotlinx.serialization.ExperimentalSerializationApi",
     )
   }
 }
 
 dependencies {
+  implementation(project(":rc-creation-bridge"))
   implementation(project(":rc-creation-compose-ui"))
   implementation(project(":rc-structured-data-creation"))
   implementation(project(":rc-structured-data-compose"))

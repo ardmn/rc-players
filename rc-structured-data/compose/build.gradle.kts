@@ -6,13 +6,14 @@ plugins {
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// `:rc-structured-data-compose` — plays a document that uses structured data operations.
-// Experimental, not published. See docs/design/RC_STRUCTURED_DATA.md.
+// `:rc-structured-data-compose` — the player extension that gives structured data
+// operations the host's data. Experimental, not published. See docs/design/RC_STRUCTURED_DATA.md.
 kotlin {
   explicitApi()
   sourceSets.all {
     languageSettings.optIn("ee.schimke.composeai.rcdata.ExperimentalRcStructuredData")
     languageSettings.optIn("ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi")
+    languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
   }
 
   jvm()
@@ -26,7 +27,6 @@ kotlin {
     commonMain.dependencies {
       api(project(":rc-structured-data"))
       api(project(":rc-player-compose"))
-      implementation(project(":rc-player-edit-stream"))
       @Suppress("DEPRECATION") api(compose.runtime)
     }
   }

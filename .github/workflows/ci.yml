@@ -586,6 +586,7 @@ jobs:
             :rc-creation-writer:jvmTest \
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
+            :rc-extension-expansion:jvmTest \
             :rc-structured-data:jvmTest \
             :rc-structured-data-sample:test \
             :rc-creation-bridge:jvmTest \
@@ -704,6 +705,7 @@ jobs:
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
+            rc-extensions/expansion:jvmTest \
             rc-structured-data/core:jvmTest \
             rc-structured-data/sample:test \
             rc-player/wasm:jvmTest \

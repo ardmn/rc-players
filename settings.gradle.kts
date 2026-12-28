@@ -245,6 +245,12 @@ include(":rc-player-edit-stream-js-dist")
 
 project(":rc-player-edit-stream-js-dist").projectDir = file("rc-player/edit-stream-js-dist")
 
+// What an extension can be built on beside the player's hooks, itself built on nothing but them:
+// containers that repeat over what the host holds. Not published. See docs/design/RC_OEM_EXTENSIONS.md.
+include(":rc-extension-expansion")
+
+project(":rc-extension-expansion").projectDir = file("rc-extensions/expansion")
+
 // Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
 // extension: the operations and the binder, a recorder over the creation library, a player, and a
 // sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.

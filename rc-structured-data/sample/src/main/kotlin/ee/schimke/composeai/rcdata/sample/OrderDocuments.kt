@@ -1,12 +1,14 @@
 package ee.schimke.composeai.rcdata.sample
 
+import ee.schimke.composeai.rccreation.common.RcPlatformProfiles
 import ee.schimke.composeai.rccreation.compose.capture.RemoteCreationDisplayInfo
+import ee.schimke.composeai.rccreation.compose.capture.captureCommonRemoteDocument
 import ee.schimke.composeai.rcdata.RcDataFormat
 import ee.schimke.composeai.rcdata.RcJson
 import ee.schimke.composeai.rcdata.RcProtobuf
 import ee.schimke.composeai.rcdata.RcXml
 import ee.schimke.composeai.rcdata.creation.RcDataNames
-import ee.schimke.composeai.rcdata.creation.captureRemoteDataDocument
+import ee.schimke.composeai.rcdata.creation.rememberDataSource
 import kotlinx.serialization.protobuf.ProtoBuf
 
 /** A format the card is played over: how to find a property in it, and how to write an order. */
@@ -39,6 +41,11 @@ val OrderFormats: List<OrderFormat> =
 
 /** The order card, for an order in [format]. It holds no order: the host supplies one. */
 suspend fun orderCardDocument(format: OrderFormat): ByteArray =
-  captureRemoteDataDocument(RemoteCreationDisplayInfo(360, 260, 160)) {
-    OrderCard(dataSource("order", format.format, format.names))
+  captureCommonRemoteDocument(DISPLAY, profile = PROFILE) {
+    OrderCard(rememberDataSource("order", format.format, format.names))
   }
+
+val DISPLAY: RemoteCreationDisplayInfo = RemoteCreationDisplayInfo(360, 260, 160)
+
+/** AndroidX's profile, for a document that may also hold structured data's operations. */
+val PROFILE = RcPlatformProfiles.ANDROIDX.withVendorExtensions()

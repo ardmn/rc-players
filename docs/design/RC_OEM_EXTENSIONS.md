@@ -87,6 +87,27 @@ place in the composition. `RcComposePlayer`, `RcStreamPlayer` and `RcEmbeddedPla
 when a streamed document changes in the same frame. With several extensions, each rewrites what the
 one before it made.
 
+### Copies that keep their state
+
+`:rc-extension-expansion` (`rc-extensions/expansion`, unpublished) is a rewriter for the common case:
+containers that repeat over something the host holds. It is built on the hook above and nothing else,
+so an extension that wants another form of loop can have its own.
+
+```kotlin
+override fun createRewriter(extensions: RcWireExtensions) = RcExpansionRewriter(wire.id, extensions) {
+  object : RcExtensionExpansion {
+    override fun expand(operation: RcExtensionOperation, body: RcExpansionBody) {
+      for (row in rows) body.repeat(mapOf(operation.itemId to row.textId), key = row.id)
+    }
+  }
+}
+```
+
+A copy with the same `key` keeps its ids wherever it moves to, also when the document changes too. One
+that goes and comes back starts again. `declarations` are operations written ahead of a copy, for what
+it reads of the container's own that no id holds yet. A container in a macro's definition is left to
+its own `expand`.
+
 ## Players without the extension
 
 A vendor's operation is only written for a profile that says it may be:
