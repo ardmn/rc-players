@@ -111,8 +111,11 @@
       editor.insertText(WrapperTexts.typed, replacementRange: editor.selectedRange())
 
       try player.press(component: Scene.toggle)
+      let hiddenSibling = player.frame(of: Scene.second)
       try player.press(component: Scene.restore)
 
+      #expect(hiddenSibling == nil)
+      #expect(player.frame(of: Scene.second) != nil)
       #expect(player.window.firstResponder === editor)
       #expect(editor.string == WrapperTexts.typed)
     }
