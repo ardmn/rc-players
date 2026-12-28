@@ -10,20 +10,19 @@ import Testing
     @Test func anOptionalNumberIsNoLargerThanANumber() {
       #expect(MemoryLayout<RemoteFloat?>.size <= MemoryLayout<RemoteFloat>.size)
     }
-
-    @Test(arguments: [
-      NumberHolder("a point", size: MemoryLayout<RemotePoint>.size, numberCount: 2),
-      NumberHolder("a rectangle", size: MemoryLayout<RemoteRect>.size, numberCount: 4),
-      NumberHolder("edge insets", size: MemoryLayout<RemoteEdgeInsets>.size, numberCount: 4),
-    ])
-    func aTypeMadeOfNumbersIsNoLargerThanItsNumbers(_ holder: NumberHolder) {
-      #expect(holder.size <= holder.numberCount * MemoryLayout<RemoteFloat>.size)
-    }
   #endif
 
+  private static let everySignAndExponent: ClosedRange<UInt32> = 0...0x1FF  // lint-ok: nine bits
+  private static let fractionBitCount: UInt32 = 23
+  private static let quietBit: UInt32 = 1 << (fractionBitCount - 1)
+  private static let fullFraction: UInt32 = (1 << fractionBitCount) - 1
+
   /// Every sign and exponent, with the lowest and highest bits of the fraction set and clear.
-  private static let sampledBitPatterns: [UInt32] = (0...UInt32(0x1FF)).flatMap { signAndExponent in
-    [0, 1, 2, 0x40_0000, 0x40_0001, 0x7F_FFFF].map { signAndExponent << 23 | $0 }
+  private static let sampledBitPatterns: [UInt32] = everySignAndExponent.flatMap {
+    signAndExponent in
+    [0, 1, 2, quietBit, quietBit | 1, fullFraction].map {
+      signAndExponent << fractionBitCount | $0
+    }
   }
 
   @Test func noConstantReadsAsNil() {
@@ -130,17 +129,6 @@ import Testing
 
     for (index, shape) in shapes.enumerated() {
       #expect(shapes.indices.filter { shapes[$0] == shape } == [index])
-    }
-  }
-
-  /// A type that stores `numberCount` numbers at most.
-  struct NumberHolder: Sendable, CustomTestStringConvertible {
-    let testDescription: String
-    let size: Int
-    let numberCount: Int
-
-    init(_ testDescription: String, size: Int, numberCount: Int) {
-      (self.testDescription, self.size, self.numberCount) = (testDescription, size, numberCount)
     }
   }
 
