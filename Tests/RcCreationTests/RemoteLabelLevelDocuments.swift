@@ -163,7 +163,7 @@ func expectDrawn(
   for appearance in appearances {
     let argb = try player.argb(as: usage, in: appearance)
 
-    let color = appearance.color(of: expected)
+    let color = appearance.color(of: expected).painted(as: usage)
     let alphaError = abs(Double(argb >> alphaShift) - color.opacity * maxChannel)
     let alphaTolerance = color.opacitySource.alphaTolerance + productError
     let isAsExpected = argb & rgbMask == color.rgb && alphaError <= alphaTolerance

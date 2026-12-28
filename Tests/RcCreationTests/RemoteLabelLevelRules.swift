@@ -55,10 +55,8 @@ enum LabelLevelRules {
       case .set(let setColor):
         drawn = setColor.drawnColors
         base = .setColor(drawn)
-      case .level(let level):
-        (drawn, base) = draw(level, on: base)
-      case .halfLevel(let level):
-        (drawn, base) = draw(level, fadedBy: AuthoredStyle.halfOpacity, on: base)
+      case .level(let level, let opacities):
+        (drawn, base) = draw(level, opacities: opacities, on: base)
       }
     }
     return drawn
@@ -67,18 +65,20 @@ enum LabelLevelRules {
   /// What `level` draws on `base`, and the base it leaves for the styles inside it.
   ///
   /// Where no colour is set, a whole level leaves `base` as it is and one with an opacity makes a
-  /// new base.
+  /// new base, even if its opacities cancel out. An opacity of 1 leaves a level whole.
   private static func draw(
-    _ level: LabelLevel, fadedBy factor: Double? = nil, on base: Base
+    _ level: LabelLevel, opacities: [Double], on base: Base
   ) -> (AppearanceColors, Base) {
+    let factor = opacities.reduce(1, *)
+    let isWhole = opacities.allSatisfy { $0 == 1 }
     switch base {
     case .label(let baseRank, let baseOpacity):
       let rank = baseRank.goingDown(by: level)
-      let opacity = baseOpacity * (factor ?? 1)
-      let innerBase = factor == nil ? base : .label(rank, opacity: opacity)
+      let opacity = baseOpacity * factor
+      let innerBase = isWhole ? base : .label(rank, opacity: opacity)
       return (rank.colors.faded(by: opacity), innerBase)
     case .setColor(let around):
-      let colors = around.faded(by: level.shareOfSetColor * (factor ?? 1))
+      let colors = around.faded(by: level.shareOfSetColor * factor)
       return (colors, .setColor(colors))
     }
   }

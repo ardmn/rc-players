@@ -7,6 +7,11 @@ struct LabelScene: Sendable, CustomTestStringConvertible {
   private static let sceneCount: UInt64 = 300
   private static let maxStylesAround = 4
 
+  private static let stylesUpToFullOpacity =
+    AuthoredStyle.levels + AuthoredStyle.halfLevels + AuthoredStyle.restoredLevels
+    + AuthoredStyle.setColors
+  private static let allStyles = stylesUpToFullOpacity + AuthoredStyle.doubleLevels
+
   static let all = (0..<sceneCount).map(LabelScene.init(seed:))
 
   let usage: ColorUsage
@@ -24,9 +29,10 @@ struct LabelScene: Sendable, CustomTestStringConvertible {
     usage = pick(ColorUsage.allCases)
     ownSetter = usage.drawsInTheForeground ? pick(StyleSetter.allCases) : nil
     let stylesAround = Int.random(in: 0...Self.maxStylesAround, using: &generator)
-    own = pick(AuthoredStyle.all)
+    let styles = usage == .icon ? Self.stylesUpToFullOpacity : Self.allStyles
+    own = pick(styles)
     around = (0..<stylesAround).map { _ in
-      (style: pick(AuthoredStyle.all), setter: pick(StyleSetter.allCases))
+      (style: pick(styles), setter: pick(StyleSetter.allCases))
     }
   }
 

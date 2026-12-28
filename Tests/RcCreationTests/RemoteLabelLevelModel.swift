@@ -28,6 +28,24 @@ struct DrawnColor: Equatable, Sendable {
   func faded(by factor: Double) -> DrawnColor {
     DrawnColor(rgb: rgb, opacity: opacity * factor, opacitySource: opacitySource)
   }
+
+  /// The colour seen where `usage` paints it. No alpha is above 1: what is left over makes a
+  /// shape's channels stronger, and a text drops it.
+  func painted(as usage: ColorUsage) -> DrawnColor {
+    guard opacity > 1 else { return self }
+
+    let strength = usage == .text ? 1 : opacity
+    return DrawnColor(rgb: Self.multiplyChannels(of: rgb, by: strength), opacity: 1)
+  }
+
+  private static func multiplyChannels(of rgb: UInt32, by factor: Double) -> UInt32 {
+    let maxChannel: UInt32 = 0xFF
+    let channelShifts: [UInt32] = [16, 8, 0]
+    return channelShifts.reduce(0) { strongerRGB, shift in
+      let channel = Double(rgb >> shift & maxChannel) * factor
+      return strongerRGB | min(UInt32(channel.rounded()), maxChannel) << shift
+    }
+  }
 }
 
 /// One colour for each appearance.
@@ -113,23 +131,37 @@ enum SetColor: CaseIterable, Sendable {
   }
 }
 
-/// A foreground an author writes: a level, a level at half its opacity, or a colour.
+/// A foreground an author writes: a level with the opacities set on it, or a colour.
 enum AuthoredStyle: Equatable, Sendable {
-  case level(LabelLevel)
-  case halfLevel(LabelLevel)
+  /// `opacities` are the factors of its `.opacity(_:)` calls, in the order they are written.
+  case level(LabelLevel, opacities: [Double] = [])
   case set(SetColor)
 
   static let halfOpacity = 0.5
+  static let doubleOpacity = 2.0
 
-  static let levels = LabelLevel.allCases.map(AuthoredStyle.level)
+  static let levels = LabelLevel.allCases.map { AuthoredStyle.level($0) }
   static let halfLevels = LabelLevel.allCases.map(AuthoredStyle.halfLevel)
+  static let restoredLevels = LabelLevel.allCases.map(AuthoredStyle.restoredLevel)
+  static let doubleLevels = LabelLevel.allCases.map(AuthoredStyle.doubleLevel)
   static let setColors = SetColor.allCases.map(AuthoredStyle.set)
-  static let all = levels + halfLevels + setColors
+
+  static func halfLevel(_ level: LabelLevel) -> AuthoredStyle {
+    .level(level, opacities: [halfOpacity])
+  }
+
+  /// A level at half its opacity, then at twice that: as opaque as the whole level.
+  static func restoredLevel(_ level: LabelLevel) -> AuthoredStyle {
+    .level(level, opacities: [halfOpacity, doubleOpacity])
+  }
+
+  static func doubleLevel(_ level: LabelLevel) -> AuthoredStyle {
+    .level(level, opacities: [doubleOpacity])
+  }
 
   var color: RemoteColor {
     switch self {
-    case .level(let level): level.color
-    case .halfLevel(let level): level.color.opacity(Self.halfOpacity)
+    case .level(let level, let opacities): opacities.reduce(level.color) { $0.opacity($1) }
     case .set(let setColor): setColor.color
     }
   }

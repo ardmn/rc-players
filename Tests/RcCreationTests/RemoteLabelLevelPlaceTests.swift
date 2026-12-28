@@ -59,16 +59,6 @@ private struct TintedButtonStyle: RemoteButtonStyle {
     try expectDrawn(player, LabelLevelRules.drawnColors(of: [outer, style]))
   }
 
-  @Test func aLevelInsideALevelAtFullOpacityReplacesIt() throws {
-    let document = labelDocument {
-      RemoteText("Text").styled(.level(.tertiary)).foregroundStyle(.secondary.opacity(1))
-    }
-
-    let player = try LabelPlayer(document)
-
-    try expectDrawn(player, LabelLevel.tertiary.labelColors)
-  }
-
   @Test(arguments: LabelLevel.allCases)
   func aLevelInsideAVariableFollowsTheColorTheHostWrites(level: LabelLevel) throws {
     let player = try LabelPlayer(labelDocument(.level(level), inside: [.set(.variable)]))

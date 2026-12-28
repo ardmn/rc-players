@@ -15,9 +15,16 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
     ColorUsage.allCases.map { SetColorDocuments(around: around, usage: $0) }
   }
 
-  /// The documents' bytes as one FNV-1a digest, in hex.
+  /// The documents' bytes as one digest.
   func digest(setBy setter: StyleSetter) throws -> String {
-    let documents = try (AuthoredStyle.levels + AuthoredStyle.halfLevels).map { style in
+    try digest(of: AuthoredStyle.levels + AuthoredStyle.halfLevels, setBy: setter)
+  }
+
+  /// The bytes of a document for each of `styles`, as one FNV-1a digest in hex.
+  func digest(of styles: [AuthoredStyle], setBy setter: StyleSetter = .foregroundStyle) throws
+    -> String
+  {
+    let documents = try styles.map { style in
       try labelDocument(style, as: usage, inside: [.set(around)], setBy: setter).encode()
     }
     let hex = String(fnv1a(documents.joined()), radix: 16)
@@ -51,6 +58,24 @@ struct SetColorDocuments: Hashable, Sendable, CustomTestStringConvertible {
 
     #expect(digest == Self.mainDigests[documents])
   }
+
+  @Test(arguments: ColorUsage.allCases)
+  func opacitiesThatCancelOutOnALevelInsideRedEncodeAsOnMain(usage: ColorUsage) throws {
+    let documents = SetColorDocuments(around: .red, usage: usage)
+
+    let digest = try documents.digest(of: [.restoredLevel(.secondary)])
+
+    #expect(digest == Self.mainRestoredSecondaryInRedDigests[usage])
+  }
+
+  private static let mainRestoredSecondaryInRedDigests: [ColorUsage: String] = [
+    .text: "9e240a6b566b2b9e",
+    .icon: "0454820b1f7696d5",
+    .background: "783376291310c7af",
+    .border: "5e688e17ec057cd3",
+    .canvasFill: "c9d8615e97cf5613",
+    .view: "094b0be949d82400",
+  ]
 
   /// Printed by main's own encoder, the same for every setter.
   private static let mainDigests: [SetColorDocuments: String] = [
