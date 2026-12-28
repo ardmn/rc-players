@@ -1489,18 +1489,15 @@ import Testing
       #expect(abs(endpoint - 10) < 0.01, "easing \(easing.type) did not reach its target")
     }
 
+    // AndroidX `FloatExpression` starts a spring settled at its first target
+    // (`updateVariables`: `setInitialValue(v)`, `setTargetValue(v)`).
     let springSession = try NativeSwiftDocumentSession.open(data: springFloatDocument())
-    let springStart = try springSession.snapshot(timeSeconds: 0)
-    let springMoving = try springSession.snapshot(timeSeconds: 0.016)
-    var springSettled = springMoving
-    for frame in 2...600 {
-      springSettled = try springSession.snapshot(timeSeconds: Double(frame) * 0.016)
+    let (springTarget, frameSeconds): (Float, Double) = (1, 0.016)
+    for frame in 0...600 {
+      let spring = try springSession.snapshot(timeSeconds: Double(frame) * frameSeconds)
+      #expect(spring.root.commands[0].values[0] == springTarget, "frame \(frame)")
+      #expect(!spring.needsContinuousFrames, "a settled spring requested frame \(frame + 1)")
     }
-    #expect(springStart.root.commands[0].values[0] == 0)
-    #expect(abs(springMoving.root.commands[0].values[0] - 0.004904) < 0.0001)
-    #expect(springStart.needsContinuousFrames && springMoving.needsContinuousFrames)
-    #expect(abs(springSettled.root.commands[0].values[0] - 1) < 0.001)
-    #expect(!springSettled.needsContinuousFrames, "a settled spring kept requesting frames")
 
     do {
       _ = try NativeSwiftDocumentSession.open(data: unsupportedFloatAnimationDocument())

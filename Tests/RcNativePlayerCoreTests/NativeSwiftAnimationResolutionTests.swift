@@ -81,15 +81,9 @@ import Testing
     let first = try Self.animated(session, at: 0)
     let snapshot = try session.snapshot(timeSeconds: 0)
     let later = try Self.animated(session, at: muchLater)
-    withKnownIssue("a spring starts at 0 rather than at its first target") {
-      #expect(first == 1, "Kotlin 1; Swift \(first as Any)")
-    }
-    withKnownIssue("a spring that starts away from its target asks for frames") {
-      #expect(!snapshot.needsContinuousFrames)
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(later == 1, "\(later as Any)")
-    }
+    #expect(first == 1, "Kotlin 1; Swift \(first as Any)")
+    #expect(!snapshot.needsContinuousFrames)
+    #expect(later == 1, "\(later as Any)")
   }
 
   /// `RcFloatExpressionRuntimeTest.aSpringConvergesAtCoarseFrameIntervals`: from 0 to 1 over
@@ -106,17 +100,11 @@ import Testing
       try Self.animated(session, at: Double(frame) / framesPerSecond) ?? .nan
     }
     let settled = try session.snapshot(timeSeconds: Double(frames) / framesPerSecond)
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(
-        samples.allSatisfy { (-overshootAllowed...1 + overshootAllowed).contains($0) },
-        "\(samples)")
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(samples.last == 1, "\(samples.last as Any)")
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(samples.last == 1 && !settled.needsContinuousFrames, "\(samples.last as Any)")
-    }
+    #expect(
+      samples.allSatisfy { (-overshootAllowed...1 + overshootAllowed).contains($0) },
+      "\(samples)")
+    #expect(samples.last == 1, "\(samples.last as Any)")
+    #expect(samples.last == 1 && !settled.needsContinuousFrames, "\(samples.last as Any)")
   }
 
   /// `RcFloatExpressionRuntimeTest.aRetargetAfterIdleSpringsFromNowRatherThanJumping`.
@@ -130,15 +118,9 @@ import Testing
     let retargeted = try session.snapshot(timeSeconds: idleGap)
     let first = try #require(retargeted.drawnWidths.first)
     let next = try #require(try Self.animated(session, at: idleGap + frameInterval))
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(abs(first - 1) < Self.tolerance, "the idle gap was integrated as one step: \(first)")
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(retargeted.needsContinuousFrames, "a retargeted spring asks for frames")
-    }
-    withKnownIssue("a spring integrates a long frame gap in one unstable step") {
-      #expect(next < first && next > 0, "\(next)")
-    }
+    #expect(abs(first - 1) < Self.tolerance, "the idle gap was integrated as one step: \(first)")
+    #expect(retargeted.needsContinuousFrames, "a retargeted spring asks for frames")
+    #expect(next < first && next > 0, "\(next)")
   }
 
   /// `RcFloatExpressionRuntimeTest.aSpringNaNAtStartupSettlesOnTheFirstFiniteTarget`.
@@ -170,12 +152,11 @@ import Testing
     spring.expectSettlesQuietly(at: 1)
   }
 
-  /// `RcFloatExpressionRuntimeTest.aSettledSpring{NaN,Infinite}ForTwoFrames…`; the spring is
-  /// settled by a second of frames first, since this runtime starts a spring at 0.
+  /// `RcFloatExpressionRuntimeTest.aSettledSpring{NaN,Infinite}ForTwoFrames…`.
   @Test(arguments: [Float.nan, .infinity])
   func aSettledSpringNonFiniteForTwoFramesSettlesOnTheNextFiniteTarget(nonFinite: Float) throws {
     let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
-    spring.expectSettlesQuietly(at: 1)
+    #expect(spring.animatedValue == 1)
 
     spring.target = nonFinite
     for _ in 0..<2 { spring.nextFrame() }
@@ -186,14 +167,13 @@ import Testing
     spring.expectSettlesQuietly(at: CL4474215.halfDone)
   }
 
-  /// Kotlin's test of the same name, with the target written within the frame, since this runtime
-  /// steps a settled spring on retarget.
+  /// `RcFloatExpressionRuntimeTest`, "a settled spring towards NaN keeps its value on the first
+  /// frame and asks for no frame".
   @Test func aSettledSpringTowardsNaNKeepsItsValueOnTheFirstFrameAndAsksForNoFrame() throws {
     let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
-    spring.expectSettlesQuietly(at: 1)
 
     spring.target = .nan
-    spring.sameFrame()
+    spring.nextFrame()
 
     #expect(spring.animatedValue == 1)
     #expect(!spring.requestsFrames, "a spring towards NaN asks for frames")
@@ -203,9 +183,7 @@ import Testing
   @Test func aSpringInfiniteAtStartupSettlesOnTheFirstFiniteTarget() throws {
     let spring = try SpringFrames(target: .infinity, firstFrameSeconds: 0)
 
-    withKnownIssue("a spring starts at 0 rather than at its first target") {
-      #expect(spring.animatedValue == .infinity, "\(spring.animatedValue)")
-    }
+    #expect(spring.animatedValue == .infinity, "\(spring.animatedValue)")
     spring.target = CL4474215.halfDone
     spring.expectSettlesQuietly(at: CL4474215.halfDone)
   }
@@ -213,20 +191,15 @@ import Testing
   /// `RcFloatExpressionRuntimeTest.aSettledSpringInfiniteForOneFrameSpringsToTheNextFiniteTarget`.
   @Test func aSettledSpringInfiniteForOneFrameSpringsToTheNextFiniteTarget() throws {
     let spring = try SpringFrames(target: 1, firstFrameSeconds: CL4474215.frameSeconds)
-    spring.expectSettlesQuietly(at: 1)
     spring.target = .infinity
     spring.nextFrame()
-    withKnownIssue("a spring steps a settled spring on retarget") {
-      #expect(spring.animatedValue == 1, "\(spring.animatedValue)")
-    }
+    #expect(spring.animatedValue == 1, "\(spring.animatedValue)")
 
     spring.target = CL4474215.halfDone
     spring.nextFrame()
 
     let midMotion = CL4474215.halfDone + CL4474215.midMotionMargin..<1
-    withKnownIssue("a spring steps a settled spring on retarget") {
-      #expect(midMotion.contains(spring.animatedValue), "snapped to \(spring.animatedValue)")
-    }
+    #expect(midMotion.contains(spring.animatedValue), "snapped to \(spring.animatedValue)")
     spring.expectSettlesQuietly(at: CL4474215.halfDone)
   }
 
@@ -266,7 +239,7 @@ import Testing
           UInt32(truncatingIfNeeded: $0)
         },
         offset: 0)
-      sameFrame()
+      evaluate()
     }
 
     /// Whether the player must draw another frame: what `needsContinuousFrames` reads.
@@ -274,11 +247,10 @@ import Testing
 
     func nextFrame() {
       seconds += CL4474215.frameSeconds
-      sameFrame()
+      evaluate()
     }
 
-    /// Evaluates again at the current frame's time, as a host write within a frame does.
-    func sameFrame() {
+    private func evaluate() {
       animatedValue = runtime.evaluate(target: target, at: seconds)
     }
 
