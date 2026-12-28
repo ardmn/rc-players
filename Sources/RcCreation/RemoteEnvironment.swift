@@ -46,8 +46,21 @@ private struct AccentKey: RemoteEnvironmentKey {
   static let defaultValue = RemoteAccent.standard(.blue)
 }
 
+/// The colour around a view, and whether it is a weaker level where no colour is set: a share of
+/// black or white here, a grey of its own in SwiftUI.
+private struct RemoteForeground: Sendable {
+  let color: RemoteColor
+  let isLabelLevel: Bool
+
+  func replaced(by style: RemoteColor, isFirst: Bool) -> RemoteForeground {
+    RemoteForeground(
+      color: style.resolved(against: color),
+      isLabelLevel: isLabelLevel ? style.isLevel : isFirst && style.isWeakerLevel)
+  }
+}
+
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
-  static let defaultValue = RemoteColor.label
+  static let defaultValue = RemoteForeground(color: .label, isLabelLevel: false)
 }
 
 extension RemoteEnvironmentValues {
@@ -58,9 +71,10 @@ extension RemoteEnvironmentValues {
   /// `foregroundStyle` modifier, `environment(\.foregroundStyle, _)`, an environment reader), the
   /// value read back is always a concrete colour.
   public var foregroundStyle: RemoteColor {
-    get { self[ForegroundStyleKey.self] }
+    get { self[ForegroundStyleKey.self].color }
     set {
-      self[ForegroundStyleKey.self] = newValue.resolved(against: self[ForegroundStyleKey.self])
+      self[ForegroundStyleKey.self] = self[ForegroundStyleKey.self].replaced(
+        by: newValue, isFirst: !hasForegroundStyle)
     }
   }
 
@@ -78,6 +92,9 @@ extension RemoteEnvironmentValues {
   package var hasForegroundStyle: Bool {
     values[ObjectIdentifier(ForegroundStyleKey.self)] != nil
   }
+
+  /// Whether the foreground is a weaker level such as `.secondary` where no colour is set.
+  package var isForegroundALabelLevel: Bool { self[ForegroundStyleKey.self].isLabelLevel }
 }
 
 /// A view and an environment change for it and everything inside it.

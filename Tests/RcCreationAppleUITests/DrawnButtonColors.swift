@@ -70,3 +70,20 @@ extension UInt32 {
     channelShifts.map { abs(channel(at: $0) - other.channel(at: $0)) }.max() ?? 0
   }
 }
+
+/// The roles a button may have, with the colour of its label where no tint is set.
+enum ButtonRole: CaseIterable, Sendable {
+  case none, destructive, cancel
+
+  var role: RemoteButtonRole? {
+    switch self {
+    case .none: nil
+    case .destructive: .destructive
+    case .cancel: .cancel
+    }
+  }
+
+  var rgb: ColorByAppearance { self == .destructive ? ButtonPalette.red : ButtonPalette.blue }
+
+  var button: some RemoteView { RemoteButton("Go", role: role, action: .host("go")) }
+}
