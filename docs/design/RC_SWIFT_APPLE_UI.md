@@ -65,9 +65,10 @@ Rendered by the CMP player from [`renders/swift-creation/apple/`](../../renders/
 
   `RcCreationAppleUI` adds `.borderless`, `.bordered` and `.borderedProminent`. They read the
   theme, the tint and the control size, so `.buttonStyle(.bordered)` on a section styles every
-  button in it. A custom style is a `makeBody(configuration:)`, as in SwiftUI. The core default
-  is `.plain`, because without a theme the core has no tint to draw `.borderless` in. Apple UI
-  documents pick their style.
+  button in it. As on an iPhone, a `.bordered` button without a `.tint` around it is grey. A
+  custom style is a `makeBody(configuration:)`, as in SwiftUI. The core default is `.plain`,
+  because without a theme the core has no tint to draw `.borderless` in. Apple UI documents pick
+  their style.
 - **Theme from the environment.** `RemoteAppleTheme.system` gives iOS's colours, each an adaptive
   light/dark pair. `.vibrant` is white on a dark background, for accessory widgets. Every
   control reads the theme from the environment, so `.appleTheme(_:)` and `.tint(_:)` restyle

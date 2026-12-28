@@ -18,7 +18,7 @@ public struct RemoteBorderlessButtonStyle: RemoteButtonStyle {
   }
 }
 
-/// The accent-coloured label on a tinted rounded rectangle.
+/// The accent-coloured label on a rounded rectangle: grey, or a share of its colour inside a `tint`.
 public struct RemoteBorderedButtonStyle: RemoteButtonStyle {
   public init() {}
 
@@ -88,10 +88,7 @@ struct HIGButton: RemoteView {
     let button = self
     return RemoteEnvironmentReader { environment in
       let size = environment.controlSize
-      let colors = button.colors(
-        theme: environment.appleTheme,
-        accent: button.configuration.role == .destructive
-          ? environment.appleTheme.destructive : environment.tint)
+      let colors = button.colors(in: environment)
       // A borderless button draws no shape, so its label sits flush, as SwiftUI's does.
       let inset = button.kind != .borderless
       button.configuration.label
@@ -104,17 +101,21 @@ struct HIGButton: RemoteView {
     }
   }
 
-  private func colors(theme: RemoteAppleTheme, accent: RemoteColor) -> (
-    foreground: RemoteColor, background: RemoteColor
-  ) {
+  private func colors(
+    in environment: RemoteEnvironmentValues
+  ) -> (foreground: RemoteColor, background: RemoteColor) {
+    let theme = environment.appleTheme
     if !configuration.isEnabled {
       return (theme.tertiaryLabel, kind == .borderless ? .clear : theme.tertiaryFill)
     }
+
+    let accent = environment.accent
+    let color = configuration.role == .destructive ? theme.destructive : accent.color
     switch kind {
-    case .borderless: return (accent, .clear)
-    // A tinted fill: the accent at 15%.
-    case .bordered: return (accent, accent.opacity(0.15))
-    case .borderedProminent: return (theme.onAccent, accent)
+    case .borderless: return (color, .clear)
+    // A tinted fill: the colour at 15%.
+    case .bordered: return (color, accent.isTint ? color.opacity(0.15) : theme.secondaryFill)
+    case .borderedProminent: return (theme.onAccent, color)
     }
   }
 }

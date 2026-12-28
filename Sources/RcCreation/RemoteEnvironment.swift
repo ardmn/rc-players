@@ -30,9 +30,20 @@ public struct RemoteEnvironmentValues: Sendable {
   }
 }
 
-private struct TintKey: RemoteEnvironmentKey {
-  /// Apple's system blue, light and dark, as SwiftUI's default accent.
-  static let defaultValue = RemoteColor.adaptive(light: .hex(0x007AFF), dark: .hex(0x0A84FF))
+/// The accent colour of controls, and whether the author chose it with `tint`.
+package struct RemoteAccent: Sendable {
+  package let color: RemoteColor
+  package let isTint: Bool
+
+  /// The accent of a surrounding where no `tint` is set.
+  package static func standard(_ color: RemoteColor) -> RemoteAccent {
+    RemoteAccent(color: color, isTint: false)
+  }
+}
+
+private struct AccentKey: RemoteEnvironmentKey {
+  /// SwiftUI's default accent.
+  static let defaultValue = RemoteAccent.standard(.blue)
 }
 
 private struct ForegroundStyleKey: RemoteEnvironmentKey {
@@ -53,10 +64,15 @@ extension RemoteEnvironmentValues {
     }
   }
 
-  /// The accent colour controls take, as SwiftUI's `tint`.
+  /// The accent colour controls take, as SwiftUI's `tint`: blue unless one is set.
   public var tint: RemoteColor {
-    get { self[TintKey.self] }
-    set { self[TintKey.self] = newValue }
+    get { accent.color }
+    set { accent = RemoteAccent(color: newValue, isTint: true) }
+  }
+
+  package var accent: RemoteAccent {
+    get { self[AccentKey.self] }
+    set { self[AccentKey.self] = newValue }
   }
 }
 

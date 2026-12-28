@@ -18,7 +18,9 @@ public struct RemoteAppleTheme: Sendable {
   public var separator: RemoteColor
   /// A switch's off track and a slider's track.
   public var fill: RemoteColor
-  /// A segmented control's and a stepper's background.
+  /// The background of a bordered button that has no tint.
+  public var secondaryFill: RemoteColor
+  /// A segmented control's, a stepper's and a disabled button's background.
   public var tertiaryFill: RemoteColor
   /// Behind a list's sections.
   public var groupedBackground: RemoteColor
@@ -43,6 +45,7 @@ public struct RemoteAppleTheme: Sendable {
     tertiaryLabel: RemoteColor = .tertiaryLabel,
     separator: RemoteColor = .separator,
     fill: RemoteColor = .systemFill,
+    secondaryFill: RemoteColor = .secondarySystemFill,
     tertiaryFill: RemoteColor = .tertiarySystemFill,
     groupedBackground: RemoteColor = .systemGroupedBackground,
     groupedRowBackground: RemoteColor = .secondarySystemGroupedBackground,
@@ -58,6 +61,7 @@ public struct RemoteAppleTheme: Sendable {
     self.tertiaryLabel = tertiaryLabel
     self.separator = separator
     self.fill = fill
+    self.secondaryFill = secondaryFill
     self.tertiaryFill = tertiaryFill
     self.groupedBackground = groupedBackground
     self.groupedRowBackground = groupedRowBackground
@@ -88,7 +92,8 @@ public struct RemoteAppleTheme: Sendable {
   public static let vibrant = RemoteAppleTheme(
     label: .white, secondaryLabel: .fixed(.white.opacity(0.7)),
     tertiaryLabel: .fixed(.white.opacity(0.45)), separator: .fixed(.white.opacity(0.3)),
-    fill: .fixed(.white.opacity(0.25)), tertiaryFill: .fixed(.white.opacity(0.15)),
+    fill: .fixed(.white.opacity(0.25)), secondaryFill: .fixed(.white.opacity(0.15)),
+    tertiaryFill: .fixed(.white.opacity(0.15)),
     groupedBackground: .clear, groupedRowBackground: .fixed(.white.opacity(0.15)),
     widgetBackground: .clear, toggleOn: .white, thumb: .black,
     selectedSegment: .fixed(.white.opacity(0.4)), destructive: .white, onAccent: .black)

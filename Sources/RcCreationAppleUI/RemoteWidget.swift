@@ -84,7 +84,7 @@ public struct RemoteWidget: Sendable {
   /// A widget of an exact size, in points.
   ///
   /// - Parameter vibrant: Draws the content white on clear, as WidgetKit renders an accessory
-  ///   widget: the ``RemoteAppleTheme/vibrant`` theme, white text and a white tint.
+  ///   widget: the ``RemoteAppleTheme/vibrant`` theme, white text and white controls.
   public init(
     size: (width: Double, height: Double), contentMargin: Double = 16, cornerRadius: Double = 22,
     vibrant: Bool = false, displayScale: Double = 3, url: String? = nil,
@@ -115,7 +115,8 @@ struct WidgetContainer<Content: RemoteView>: RemoteView {
 
   var body: some RemoteView {
     if vibrant {
-      themed.appleTheme(.vibrant).foregroundStyle(.white).tint(.white)
+      themed.appleTheme(.vibrant).foregroundStyle(.white)
+        .environment(\.accent, .standard(.white))
     } else {
       themed
     }
