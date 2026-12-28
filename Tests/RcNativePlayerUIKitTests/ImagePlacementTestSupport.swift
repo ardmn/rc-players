@@ -257,6 +257,16 @@ enum ImagePlacementDocument {
     }
   }
 
+  /// The document of `scene`, its one image a PNG that names a resolution.
+  static func data(_ scene: ImagePlacementScene, pixelsPerInch: Int) throws -> Data {
+    let pngs = try scene.bitmaps.map {
+      try PlacementBitmap.png($0, pixelsPerInch: pixelsPerInch)
+    }
+    return try document(scene.bitmaps, pngs: pngs) { wire in
+      image(0, scene.scale, in: wire) { modifiers(scene.surroundings, in: wire) }
+    }
+  }
+
   /// A document whose image fills the player's view, less the inset.
   static func filling(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
     try document([bitmap], size: (Dimension.fill, 1)) { wire in

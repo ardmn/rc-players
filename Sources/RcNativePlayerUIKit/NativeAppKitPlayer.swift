@@ -1958,17 +1958,18 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
         guard let representation = image.representations.first else { return (resource.id, image) }
         let pixels = (width: representation.pixelsWide, height: representation.pixelsHigh)
         if NativeSwiftBitmapEncoding.isLoadedByHost(resource.encoding) {
-          // The declared size may be a placeholder, so the image is drawn at its own, in pixels as
-          // the reference players measure it. The limits then apply to that size.
+          // The declared size may be a placeholder, so the image is drawn at its own, and the limits
+          // apply to that size.
           var total = 0
           try NativeResourcePolicy.validate(
             id: resource.id, byteCount: bytes.count, width: pixels.width, height: pixels.height,
             runningTotal: &total, limits: .default)
-          image.size = NSSize(width: pixels.width, height: pixels.height)
         } else if pixels != (resource.width, resource.height) {
           throw NativeSwiftCoreError.malformed(
             offset: 0, reason: "Embedded image \(resource.id) dimensions do not match its data")
         }
+        // The size of the file is in points of its resolution; a document counts pixels.
+        image.size = NSSize(width: pixels.width, height: pixels.height)
         return (resource.id, image)
       })
   }

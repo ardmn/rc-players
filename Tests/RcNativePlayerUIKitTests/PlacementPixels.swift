@@ -111,14 +111,18 @@ enum PlacementBitmap {
         provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent))
   }
 
+  /// The bitmap as a PNG file, which names a resolution only when `pixelsPerInch` is given.
   static func png(
-    _ size: BitmapSize, stored orientation: StoredOrientation = .upright
+    _ size: BitmapSize, stored orientation: StoredOrientation = .upright, pixelsPerInch: Int? = nil
   ) throws -> Data {
     let png = NSMutableData()
     let destination = try #require(
       CGImageDestinationCreateWithData(png, "public.png" as CFString, 1, nil))
-    let properties = [kCGImagePropertyOrientation: orientation.rawValue] as CFDictionary
-    CGImageDestinationAddImage(destination, try image(size, stored: orientation), properties)
+    var properties: [CFString: Any] = [kCGImagePropertyOrientation: orientation.rawValue]
+    properties[kCGImagePropertyDPIWidth] = pixelsPerInch
+    properties[kCGImagePropertyDPIHeight] = pixelsPerInch
+    CGImageDestinationAddImage(
+      destination, try image(size, stored: orientation), properties as CFDictionary)
     try #require(CGImageDestinationFinalize(destination))
     return png as Data
   }

@@ -58,6 +58,22 @@
       #expect(painted.difference(from: places) == nil)
     }
 
+    /// A picture's own size is its pixels: a screenshot of a Retina screen names 144 pixels an inch.
+    @Test(arguments: [ImageSurroundings.exact(.square), .wrapped], [72, 144, 300])
+    func aPicturesOwnSizeIsItsPixels(
+      surroundings: ImageSurroundings, pixelsPerInch: Int
+    ) throws {
+      let scene = ImagePlacementScene(
+        surroundings: surroundings, scale: .none, bitmaps: [.landscape])
+      let places = try scene.places()
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.data(scene, pixelsPerInch: pixelsPerInch))
+
+      let painted = try PlacementWindow.pixels(of: player)
+
+      #expect(painted.difference(from: places) == nil)
+    }
+
     @Test func aHostThatLoadsAnotherImageDrawsItInItsPlace() throws {
       let host = NativeMacRepresentableHost()
       for (step, scene) in ImagePlacementScene.reloads.enumerated() {
