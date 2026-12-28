@@ -16,7 +16,12 @@ import ee.schimke.composeai.rccreation.compose.layout.RemoteColumn
 import ee.schimke.composeai.rccreation.compose.layout.RemoteText
 import ee.schimke.composeai.rccreation.compose.modifier.LocalKeyedComponentIds
 import ee.schimke.composeai.rccreation.compose.state.rs
+import ee.schimke.composeai.rcplayer.protocol.RcBitmapData
+import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
+import ee.schimke.composeai.rcplayer.protocol.RcImageLayout
+import ee.schimke.composeai.rcplayer.protocol.RcTextData
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val DOCUMENT_WIDTH = 400
@@ -162,5 +167,33 @@ internal fun withBothSessions(
   withSession(platform = platform, copies = false, content = content) { whole ->
     withSession(platform = platform, copies = true, content = content) { copying ->
       block(BothSessions(whole, copying))
+    }
+  }
+
+/** [document] shows the one picture, and otherwise what a one-shot capture of [content] does. */
+internal suspend fun assertShowsAsOneShot(content: @Composable () -> Unit, document: ByteArray) {
+  val encoder = SizeEncoder()
+  val oneShot =
+    captureCommonRemoteDocument(
+      creationDisplayInfo = sessionDisplay,
+      platform = encoder.platform,
+    ) {
+      CompositionLocalProvider(LocalKeyedComponentIds provides true, content = content)
+    }
+
+  assertPictures(document, listOf(encoder.pictureOf(photoSize)), drawings = drawingsIn(oneShot))
+  assertEquals(operationsWithoutIds(oneShot), operationsWithoutIds(document))
+}
+
+private fun drawingsIn(document: ByteArray) =
+  RcDocumentCodec.decode(document).operations.count { it is RcImageLayout }
+
+/** Each operation's kind, and its text or picture. Ids differ from one composition to another. */
+private fun operationsWithoutIds(document: ByteArray) =
+  RcDocumentCodec.decode(document).operations.map { operation ->
+    when (operation) {
+      is RcTextData -> operation.text
+      is RcBitmapData -> operation.data.toList()
+      else -> operation::class.simpleName
     }
   }
