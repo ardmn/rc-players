@@ -104,7 +104,7 @@ import Testing
       samples.allSatisfy { (-overshootAllowed...1 + overshootAllowed).contains($0) },
       "\(samples)")
     #expect(samples.last == 1, "\(samples.last as Any)")
-    #expect(samples.last == 1 && !settled.needsContinuousFrames, "\(samples.last as Any)")
+    #expect(!settled.needsContinuousFrames)
   }
 
   /// `RcFloatExpressionRuntimeTest.aRetargetAfterIdleSpringsFromNowRatherThanJumping`.

@@ -6,7 +6,8 @@ import Testing
 /// The spring against AndroidX (81a15b38f0c7): the cases of `SpringStopEngineTest`, and numbers
 /// printed by the real `SpringStopEngine` and `FloatExpression` on the JVM.
 extension NativeSwiftAnimationResolutionTests {
-  /// Half a unit of the sixth decimal the reference is printed with, plus `Float` rounding.
+  /// The reference is printed with six decimals. It also rounds each of up to 1000 sub-steps to
+  /// `Float`, which takes it as far as 0.000 007 from itself at another frame interval.
   private static let printedTolerance: Float = 0.000_01
 
   /// AndroidX's spring description, and a runtime evaluated with it.
@@ -66,7 +67,7 @@ extension NativeSwiftAnimationResolutionTests {
   struct SampledSpring: Sendable {
     let stiffness: Float
     let damping: Float
-    /// AndroidX's value 0.4 s after 0 -> 1, the same at every frame interval.
+    /// AndroidX's value 0.4 s after 0 -> 1.
     let at400ms: Float
     /// AndroidX's value on the first frame, by the frame's seconds.
     let firstFrames: [Float: Float]
@@ -118,6 +119,92 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(abs(values[0] - firstFrame) <= Self.printedTolerance, "\(values[0])")
     let last = try #require(values.last)
     #expect(abs(last - sample.at400ms) <= Self.printedTolerance, "\(last)")
+  }
+
+  /// `SpringStopEngineTest.springTrajectoryIsIndependentOfFrameRate`.
+  @Test(arguments: [Float(50), 400, 1400, 3000], [Float(0.3), 1, 1.5])
+  func aSpringsPathDoesNotDependOnTheFrameRate(stiffness: Float, dampingRatio: Float) throws {
+    let frameIntervals: [Float] = [0.008, 0.016, 0.033, 0.066, 0.1]
+    let checkpoints: [Float] = [0.05, 0.1, 0.25, 0.5, 1]
+    let frameRateTolerance: Float = 0.001
+    let description = SpringDescription(
+      stiffness: stiffness,
+      damping: SpringDescription.damping(stiffness: stiffness, ratio: dampingRatio),
+      stopThreshold: Self.fineStopThreshold)
+
+    let paths = try frameIntervals.map { interval in
+      let runtime = try description.runtime(startingAt: 0, target: 1)
+      var seconds: Float = 0
+      return checkpoints.map { checkpoint in
+        while seconds + interval < checkpoint {
+          seconds += interval
+          _ = runtime.evaluate(target: 1, at: seconds)
+        }
+        seconds = checkpoint
+        return runtime.evaluate(target: 1, at: seconds)
+      }
+    }
+
+    for (index, checkpoint) in checkpoints.enumerated() {
+      let positions = paths.map { $0[index] }
+      let spread = try #require(positions.max()) - #require(positions.min())
+      #expect(spread < frameRateTolerance, "at \(checkpoint) s: \(positions)")
+    }
+  }
+
+  struct ExactSpring: Sendable {
+    let stiffness: Float
+    let dampingRatio: Float
+  }
+
+  private static let exactSprings = [
+    // The springs of the reference's test.
+    ExactSpring(stiffness: 1400, dampingRatio: 1), ExactSpring(stiffness: 50, dampingRatio: 1),
+    ExactSpring(stiffness: 30, dampingRatio: 0.91), ExactSpring(stiffness: 3, dampingRatio: 0.87),
+    ExactSpring(stiffness: 3, dampingRatio: 0.29), ExactSpring(stiffness: 1, dampingRatio: 0.5),
+    ExactSpring(stiffness: 400, dampingRatio: 1.5),
+    // AndroidX diverges here: it does not shorten its sub-steps for a large damping.
+    ExactSpring(stiffness: 1, dampingRatio: 100), ExactSpring(stiffness: 400, dampingRatio: 40),
+  ]
+
+  /// `SpringStopEngineTest.springMatchesClosedFormSolution`.
+  @Test(arguments: exactSprings, [Float(0.016), 0.033, 0.1])
+  func aSpringFollowsTheExactSolution(spring: ExactSpring, frameSeconds: Float) throws {
+    let (endSeconds, exactSolutionTolerance): (Float, Double) = (3, 0.002)
+    let damping = SpringDescription.damping(
+      stiffness: spring.stiffness, ratio: spring.dampingRatio)
+    let runtime = try SpringDescription(
+      stiffness: spring.stiffness, damping: damping, stopThreshold: Self.fineStopThreshold
+    ).runtime(startingAt: 0, target: 1)
+
+    for seconds in stride(from: frameSeconds, through: endSeconds, by: frameSeconds) {
+      let position = runtime.evaluate(target: 1, at: seconds)
+
+      let exact = Self.exactPosition(
+        at: Double(seconds), frequency: Double(spring.stiffness).squareRoot(),
+        dampingRatio: Double(spring.dampingRatio))
+      #expect(
+        abs(Double(position) - exact) < exactSolutionTolerance,
+        "at \(seconds) s: \(position), exactly \(exact)")
+    }
+  }
+
+  /// The reference's tests of the path stop a spring only this near its target.
+  private static let fineStopThreshold: Float = 1e-5
+
+  /// Where a spring of mass 1 that goes from 0 to 1 is, by the solution of its equation.
+  private static func exactPosition(
+    at seconds: Double, frequency: Double, dampingRatio: Double
+  ) -> Double {
+    if dampingRatio == 1 { return 1 - exp(-frequency * seconds) * (1 + frequency * seconds) }
+    let root = abs(dampingRatio * dampingRatio - 1).squareRoot()
+    if dampingRatio < 1 {
+      let phase = frequency * root * seconds
+      return 1 - exp(-dampingRatio * frequency * seconds)
+        * (cos(phase) + dampingRatio / root * sin(phase))
+    }
+    let (slow, fast) = (-frequency * (dampingRatio - root), -frequency * (dampingRatio + root))
+    return 1 - (slow * exp(fast * seconds) - fast * exp(slow * seconds)) / (slow - fast)
   }
 
   @Test(arguments: [Float(100), 380, 1400], [Float(0.3), 1, 1.5])
@@ -235,34 +322,84 @@ extension NativeSwiftAnimationResolutionTests {
     Self.expect(runtime, follows: frames)
   }
 
-  /// A spring that passes a boundary and is back inside it by the frame's end.
-  struct SpringBackInOneFrame: Sendable {
-    let mode: NativeSwiftSpringBoundaryMode
+  /// A bounded spring whose first frames are long or whose start or target is out of bounds.
+  struct LongFrameSpring: Sendable {
+    let stiffness: Float
+    let damping: Float
+    let start: Float
+    let target: Float
     /// AndroidX's value at the end of each frame, by the frame's seconds.
     let expected: KeyValuePairs<Float, Float>
+
+    /// The same motion upside down, which the other boundary turns.
+    var mirrored: LongFrameSpring {
+      LongFrameSpring(
+        stiffness: stiffness, damping: damping, start: 1 - start, target: 1 - target,
+        expected: expected)
+    }
   }
 
-  private static let springsBackInOneFrame = [
-    // The spring turns round once within the second frame.
-    SpringBackInOneFrame(mode: .upper, expected: [0.28: 0.992367, 0.38: 0.829256, 0.5: 0.660368]),
-    SpringBackInOneFrame(mode: .lower, expected: [0.28: 0.007633, 0.38: 0.170744, 0.5: 0.339633]),
-    // Twice: it moves the same way at both ends of the second frame.
-    SpringBackInOneFrame(mode: .upper, expected: [0.1: 0.286003, 0.76: 0.753555, 0.9: 0.790076]),
-    SpringBackInOneFrame(mode: .lower, expected: [0.1: 0.713997, 0.76: 0.246445, 0.9: 0.209924]),
+  /// Against the upper boundary; `SpringStopEngine` gives the mirror image against the lower one.
+  private static let longFrameSprings = [
+    // Turns round once within the second frame.
+    LongFrameSpring(
+      stiffness: 100, damping: 6, start: 0, target: 0.75,
+      expected: [0.28: 0.992367, 0.38: 0.829256, 0.5: 0.660368]),
+    // Turns twice there: it moves the same way at both ends of the frame.
+    LongFrameSpring(
+      stiffness: 100, damping: 6, start: 0, target: 0.75,
+      expected: [0.1: 0.286003, 0.76: 0.753555, 0.9: 0.790076]),
+    // Many turns, in as many sub-steps as the reference takes at most.
+    LongFrameSpring(
+      stiffness: 1400, damping: 1.496663, start: 0, target: 0.75,
+      expected: [1: 0.979868, 1.016: 0.866375]),
+    LongFrameSpring(
+      stiffness: 1400, damping: 1.496663, start: 0, target: 0.75,
+      expected: [2: 0.694570, 2.016: 0.759250]),
+    // Starts beyond the boundary.
+    LongFrameSpring(
+      stiffness: 100, damping: 6, start: 1.2, target: 0.75,
+      expected: [0.12: 0.783475, 0.2: 0.756542]),
+    // The target lies beyond it: the spring is thrown back again and again.
+    LongFrameSpring(
+      stiffness: 100, damping: 6, start: 0, target: 1.2,
+      expected: [
+        0.016: 0.014840, 0.2: 0.794857, 0.4: 0.912790, 0.416: 0.978147, 0.6: 0.931537,
+      ]),
   ]
 
-  @Test(arguments: springsBackInOneFrame)
-  func aSpringReflectsWithinAFrame(sample: SpringBackInOneFrame) throws {
-    let (stiffness, dampingRatio): (Float, Float) = (100, 0.3)
-    let (start, target): (Float, Float) = sample.mode == .upper ? (0, 0.75) : (1, 0.25)
+  @Test(arguments: longFrameSprings, [NativeSwiftSpringBoundaryMode.lower, .upper, .lowerAndUpper])
+  func aSpringIsTurnedAtEachBoundaryWithinAFrame(
+    sample: LongFrameSpring, mode: NativeSwiftSpringBoundaryMode
+  ) throws {
+    let isMirrored = mode == .lower
+    let spring = isMirrored ? sample.mirrored : sample
     let runtime = try SpringDescription(
-      stiffness: stiffness,
-      damping: SpringDescription.damping(stiffness: stiffness, ratio: dampingRatio),
-      boundaryMode: sample.mode
-    ).runtime(startingAt: start, target: target)
+      stiffness: spring.stiffness, damping: spring.damping, boundaryMode: mode
+    ).runtime(startingAt: spring.start, target: spring.target)
 
+    let frames = spring.expected.map { seconds, expected in
+      SpringFrame(seconds, target: spring.target, isMirrored ? 1 - expected : expected)
+    }
+
+    Self.expect(runtime, follows: frames)
+  }
+
+  /// AndroidX asks for frames as long as the boundary keeps the spring from its target.
+  @Test func aFirstTargetBeyondTheBoundaryIsNotARest() throws {
+    let target: Float = 1.2
+    let runtime = try SpringDescription(stiffness: 100, damping: 6, boundaryMode: .upper)
+      .runtime(startingAt: target)
+
+    #expect(runtime.isAnimating(at: 0))
     Self.expect(
-      runtime, follows: sample.expected.map { SpringFrame($0.key, target: target, $0.value) })
+      runtime,
+      follows: [
+        SpringFrame(0.016, target: target, 0.803455), SpringFrame(0.032, target: target, 0.816121),
+        SpringFrame(0.048, target: target, 0.836977), SpringFrame(0.1, target: target, 0.945814),
+        SpringFrame(0.2, target: target, 0.898955),
+      ])
+    #expect(runtime.isAnimating(at: 0.2))
   }
 
   /// AndroidX fails this: it makes at most 1000 sub-steps, too long ones after a pause, and gives
@@ -295,8 +432,8 @@ extension NativeSwiftAnimationResolutionTests {
 
     let greatestDistance = exp(-dampingRatio * stiffness.squareRoot() * pauseSeconds)
     #expect(position <= 1)
-    // A hundredth more for the phase that damping shifts.
-    #expect(position >= 1 - greatestDistance * 1.01, "\(position)")
+    // 3 % more: sub-steps of a ninth of a radian add to a swing.
+    #expect(position >= 1 - greatestDistance * 1.03, "\(position)")
   }
 
   // MARK: First target

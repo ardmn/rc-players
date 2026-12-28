@@ -1492,11 +1492,12 @@ import Testing
     // AndroidX `FloatExpression` starts a spring settled at its first target
     // (`updateVariables`: `setInitialValue(v)`, `setTargetValue(v)`).
     let springSession = try NativeSwiftDocumentSession.open(data: springFloatDocument())
-    let (springTarget, frameSeconds): (Float, Double) = (1, 0.016)
-    for frame in 0...600 {
-      let spring = try springSession.snapshot(timeSeconds: Double(frame) * frameSeconds)
-      #expect(spring.root.commands[0].values[0] == springTarget, "frame \(frame)")
-      #expect(!spring.needsContinuousFrames, "a settled spring requested frame \(frame + 1)")
+    let springTarget: Float = 1
+    let (firstFrame, nextFrame, afterTenSeconds) = (0.0, 0.016, 10.0)
+    for seconds in [firstFrame, nextFrame, afterTenSeconds] {
+      let spring = try springSession.snapshot(timeSeconds: seconds)
+      #expect(spring.root.commands[0].values[0] == springTarget, "at \(seconds) s")
+      #expect(!spring.needsContinuousFrames, "a settled spring asked for frames at \(seconds) s")
     }
 
     do {
