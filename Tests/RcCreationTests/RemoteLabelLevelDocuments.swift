@@ -159,15 +159,18 @@ struct LabelPlayer {
 private let maxChannel = 255.0
 private let alphaShift: UInt32 = 24
 private let rgbMask: UInt32 = 0x00FF_FFFF
-/// The error of multiplying opacities in `Float`, so that an exact half may round either way.
-private let productError = 0.001
 
-/// Whether `argb` has the hue of `color` exactly and its alpha as exactly as it is known. An
-/// invisible colour has no hue.
+/// Whether `argb` has the hue of `color`, and its alpha: to the byte, unless a picture was the
+/// source. An invisible colour has no hue.
 private func isDrawn(_ argb: UInt32, as color: DrawnColor) -> Bool {
-  let alphaError = abs(Double(argb >> alphaShift) - color.opacity * maxChannel)
-  let isHueDrawn = color.opacity == 0 || argb & rgbMask == color.rgb
-  return isHueDrawn && alphaError <= color.alphaTolerance + productError
+  let alphaByte = argb >> alphaShift
+  let isAlphaDrawn =
+    if let tolerance = color.alphaTolerance {
+      abs(Double(alphaByte) - color.opacity * maxChannel) <= tolerance
+    } else {
+      alphaByte == color.alphaByte
+    }
+  return isAlphaDrawn && (color.opacity == 0 || argb & rgbMask == color.rgb)
 }
 
 /// Expects `player` to draw `expected`, the hue exactly and the alpha as exactly as it is known.

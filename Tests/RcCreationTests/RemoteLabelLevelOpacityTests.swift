@@ -48,17 +48,17 @@ private enum DoubleSecondary {
 /// The alpha of a secondary with a chain of opacities, of 255.
 private struct ChainedSecondaryAlpha: Sendable, CustomTestStringConvertible {
   let chain: OpacityChain
-  /// Read in an iPhone window, or for `justBelowHalfAByte` the product itself.
-  let withNothingSet: Double
+  /// Read in an iPhone window, or for `justBelowHalfAByte` the product rounded.
+  let withNothingSet: UInt32
   /// What main at 6757163a7 encodes.
-  let insideRed: Double
+  let insideRed: UInt32
 
   var testDescription: String { "\(chain)" }
 
   static let all = [
     ChainedSecondaryAlpha(chain: .hugeThenTiny, withNothingSet: 0, insideRed: 31),
     ChainedSecondaryAlpha(chain: .hugeTwiceThenTinyTwice, withNothingSet: 255, insideRed: 153),
-    ChainedSecondaryAlpha(chain: .justBelowHalfAByte, withNothingSet: 127.5, insideRed: 128),
+    ChainedSecondaryAlpha(chain: .justBelowHalfAByte, withNothingSet: 128, insideRed: 128),
   ]
 }
 
@@ -230,20 +230,12 @@ private enum FadedForegroundReader {
     let withNothingSet = LabelLevelRules.drawnColors(of: [secondary])
     let insideRed = LabelLevelRules.drawnColors(of: [.set(.red), secondary])
 
-    expectAlpha(withNothingSet, alpha.withNothingSet)
-    expectAlpha(insideRed, alpha.insideRed)
-  }
-
-  private func expectAlpha(
-    _ colors: AppearanceColors, _ expected: Double,
-    sourceLocation: SourceLocation = #_sourceLocation
-  ) {
-    let maxAlpha = 255.0
-    let byteRounding = 0.501
     for appearance in LabelAppearance.allCases {
-      let alpha = appearance.color(of: colors).painted(as: .text).opacity * maxAlpha
+      let byteWithNothingSet = appearance.color(of: withNothingSet).alphaByte
+      let byteInsideRed = appearance.color(of: insideRed).alphaByte
 
-      #expect(abs(alpha - expected) <= byteRounding, sourceLocation: sourceLocation)
+      #expect(byteWithNothingSet == alpha.withNothingSet)
+      #expect(byteInsideRed == alpha.insideRed)
     }
   }
 

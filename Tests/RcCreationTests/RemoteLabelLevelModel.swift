@@ -7,13 +7,14 @@ enum OpacitySource: Sendable {
   /// Read back from an iPhone's picture.
   case measured
 
-  /// How many alpha levels of 255 a document may differ by, once `factor` multiplied the opacity.
-  func alphaTolerance(multipliedBy factor: Double) -> Double {
+  /// How many alpha levels of 255 a document may differ by, once `factor` multiplied the opacity:
+  /// `nil` where the byte is known exactly.
+  func alphaTolerance(multipliedBy factor: Double) -> Double? {
     let wireRounding = 0.5
     // SwiftUI drops the fraction of a level's alpha byte, and an opacity then multiplies the loss.
     let droppedFraction = 1.0
     return switch self {
-    case .defined: wireRounding
+    case .defined: nil
     case .measured: droppedFraction * factor + wireRounding
     }
   }
@@ -27,7 +28,14 @@ struct DrawnColor: Equatable, Sendable {
   /// The product of the opacities set on the colour since its opacity was read.
   var factor = 1.0
 
-  var alphaTolerance: Double { opacitySource.alphaTolerance(multipliedBy: factor) }
+  var alphaTolerance: Double? { opacitySource.alphaTolerance(multipliedBy: factor) }
+
+  /// AndroidX `Utils.toARGB` rounds a channel to its byte by adding a half and truncating.
+  var alphaByte: UInt32 {
+    let maxAlpha: Float = 255
+    let byteRounding: Float = 0.5
+    return UInt32(Float(min(max(opacity, 0), 1)) * maxAlpha + byteRounding)
+  }
 
   func faded(by newFactor: Double) -> DrawnColor {
     DrawnColor(
