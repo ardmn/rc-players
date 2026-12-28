@@ -35,19 +35,19 @@ struct ExpectedPicture {
   private let columns: [Line]
   private let rows: [Line]
   private let alpha: Double
-  private let isSmoothedTwice: Bool
 
   init(
     _ place: ImagePlace, width: Int, height: Int, alpha: Float,
-    smoothsWholePicturesTwice: Bool = false
+    smoothsUncutEdgesTwice: Bool = false
   ) {
-    isSmoothedTwice = smoothsWholePicturesTwice && place.box.contains(place.picture)
     columns = Line.all(
       count: width, bitmapLength: place.bitmap.width,
-      picture: (place.picture.minX, place.picture.maxX), box: (place.box.minX, place.box.maxX))
+      picture: (place.picture.minX, place.picture.maxX), box: (place.box.minX, place.box.maxX),
+      smoothsUncutEdgesTwice: smoothsUncutEdgesTwice)
     rows = Line.all(
       count: height, bitmapLength: place.bitmap.height,
-      picture: (place.picture.minY, place.picture.maxY), box: (place.box.minY, place.box.maxY))
+      picture: (place.picture.minY, place.picture.maxY), box: (place.box.minY, place.box.maxY),
+      smoothsUncutEdgesTwice: smoothsUncutEdgesTwice)
     self.alpha = Double(alpha)
   }
 
@@ -62,8 +62,7 @@ struct ExpectedPicture {
     guard coverage > 0 else { return .page }
     guard column.isJudged, row.isJudged else { return .notJudged }
 
-    let paintedShare = isSmoothedTwice ? coverage * coverage : coverage
-    let range = range(column, row, share: Double(paintedShare) * alpha)
+    let range = range(column, row, share: Double(column.paintedShare * row.paintedShare) * alpha)
     return coverage < 1 ? .edge(range) : .picture(range)
   }
 
@@ -99,6 +98,8 @@ extension ExpectedPicture {
   fileprivate struct Line {
     /// The share of the pixel that the visible picture covers.
     let coverage: CGFloat
+    /// The share of the picture's colour in it: less than the coverage at an edge smoothed twice.
+    let paintedShare: CGFloat
     /// The quarters of the bitmap within the smoothing, by their shares in it.
     let quarterShares: [(quarter: Int, share: CGFloat)]
     let centreQuarter: Int
@@ -106,8 +107,9 @@ extension ExpectedPicture {
 
     static func all(
       count: Int, bitmapLength: Int, picture: (start: CGFloat, end: CGFloat),
-      box: (start: CGFloat, end: CGFloat)
+      box: (start: CGFloat, end: CGFloat), smoothsUncutEdgesTwice: Bool
     ) -> [Line] {
+      let isCut = picture.start < box.start || picture.end > box.end
       let bitmapPixel = (picture.end - picture.start) / CGFloat(bitmapLength)
       // Rounding of a length that is the bitmap's own does not make it smaller.
       let isReduced = bitmapPixel < 0.999
@@ -122,7 +124,8 @@ extension ExpectedPicture {
       return (0..<count).map { pixel in
         let start = CGFloat(pixel)
         let centre = start + 0.5
-        let covered = min(start + 1, picture.end, box.end) - max(start, picture.start, box.start)
+        let coverage = max(
+          0, min(start + 1, picture.end, box.end) - max(start, picture.start, box.start))
         let shares = quarters.enumerated().compactMap { quarter, edges in
           let overlap =
             min(centre + smoothing / 2, edges.1) - max(centre - smoothing / 2, edges.0)
@@ -131,7 +134,9 @@ extension ExpectedPicture {
           return share > 0.001 ? (quarter: quarter, share: share) : nil
         }
         return Line(
-          coverage: max(0, covered), quarterShares: shares,
+          coverage: coverage,
+          paintedShare: smoothsUncutEdgesTwice && !isCut ? coverage * coverage : coverage,
+          quarterShares: shares,
           centreQuarter: starts.lastIndex { $0 <= centre } ?? 0,
           isJudged: !isReduced || shares.count == 1)
       }

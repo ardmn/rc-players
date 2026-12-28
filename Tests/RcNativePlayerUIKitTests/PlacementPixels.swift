@@ -131,14 +131,15 @@ struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
   private let bytes: [UInt8]
-  /// Whether an edge pixel of a picture that is not cut shows the square of its painted share.
-  private var smoothsWholePicturesTwice = false
+  /// Whether an edge pixel shows the square of its covered share, on an axis the picture is not cut
+  /// on.
+  private var smoothsUncutEdgesTwice = false
 
-  /// What `CALayer.render(in:)` painted: it smooths the edge of a layer and of its contents, but a
-  /// layer that shows a part of its contents only once.
+  /// What `CALayer.render(in:)` painted: it smooths the edge of a layer and that of its contents,
+  /// which only meet where the contents are not cut.
   init(renderedLayer image: CGImage) throws {
     try self.init(image)
-    smoothsWholePicturesTwice = true
+    smoothsUncutEdgesTwice = true
   }
 
   init(_ image: CGImage) throws {
@@ -209,7 +210,7 @@ struct PlacementPixels: Equatable {
         place: place,
         picture: ExpectedPicture(
           place, width: width, height: height, alpha: alpha,
-          smoothsWholePicturesTwice: smoothsWholePicturesTwice)
+          smoothsUncutEdgesTwice: smoothsUncutEdgesTwice)
       )
     }
     var counts: [String: Int] = [:]
