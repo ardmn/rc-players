@@ -26,10 +26,15 @@
 
       let painted = try pixels(of: player)
 
+      let leftOut = scene.paddingThePlayersLeaveOut
       withKnownIssue("Measure version 4 leaves padding before a size out of the component's size") {
         #expect(painted.difference(from: places) == nil)
       } when: {
-        scene.hasAnotherSizeInThePlayers
+        leftOut != nil
+      }
+      if let leftOut {
+        let movedPlaces = places.map { $0.moved(x: -leftOut.x, y: -leftOut.y) }
+        #expect(painted.difference(from: movedPlaces) == nil)
       }
     }
 

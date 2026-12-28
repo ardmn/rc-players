@@ -1494,8 +1494,8 @@
       case .image:
         let content =
           layoutEngine.arrange(self, in: bounds).contentFrame
-          ?? layoutEngine.contentRect(of: node.layout, in: bounds)
-        imageViews.forEach { $0.place(in: content, documentScale: documentScale) }
+          ?? layoutEngine.pictureRect(of: node.layout, in: bounds)
+        imageViews.forEach { $0.place(in: content) }
       case .custom: customView?.frame = bounds
       // Rows, columns, flows, boxes, FitBoxes and the root: the shared engine decides, this view
       // only writes the result onto its children.
@@ -2008,18 +2008,15 @@
 
     /// Scales the picture in `content`, the component's box inside its padding, and cuts it there,
     /// as AndroidX's `ImageLayout` does (ImageLayout.java:170-214).
-    func place(in content: CGRect, documentScale: CGFloat) {
-      guard let image, documentScale > 0 else { return }
+    func place(in content: CGRect) {
+      guard let image else { return }
 
-      // The scale types compare the picture's pixels with the box in the document's own units.
-      let toDocument = CGAffineTransform(scaleX: 1 / documentScale, y: 1 / documentScale)
       let whole = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size),
-        destination: content.applying(toDocument),
-        scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor
-      ).applying(toDocument.inverted())
+        source: CGRect(origin: .zero, size: image.size), destination: content,
+        scaleType: drawCommand.scaleType, scaleFactor: drawCommand.scaleFactor)
       let shown = whole.intersection(content)
-      guard !shown.isEmpty else {
+      // Padding larger than the component leaves a negative size, which `CGRect` would turn over.
+      guard content.size.width > 0, content.size.height > 0, !shown.isEmpty else {
         frame = .zero
         return
       }

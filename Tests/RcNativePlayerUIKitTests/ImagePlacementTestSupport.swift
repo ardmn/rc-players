@@ -58,11 +58,18 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
   case swallowing
   /// `width(50).widthIn(60, 100)` and padding 5: 50 wide in measure version 5, 60 in version 4.
   case bounded
+  /// Padding 10 before the size 20×20, together as wide as that size.
+  case smallOutside
+  /// Padding 10 after the width 50 and before the height 80.
+  case between
+  /// Padding 30 within the size 40×40.
+  case overflowing
   /// Two images of 40×40 in a row with a gap of 12.
   case row
 
   static let padded: [ImageSurroundings] = [
-    .inside, .outside, .both, .uneven, .swallowing, .bounded,
+    .inside, .outside, .both, .uneven, .swallowing, .bounded, .smallOutside, .between,
+    .overflowing,
   ]
 
   var description: String {
@@ -74,6 +81,9 @@ enum ImageSurroundings: Hashable, CustomStringConvertible {
     case .uneven: "uneven"
     case .swallowing: "swallowing"
     case .bounded: "bounded"
+    case .smallOutside: "smallOutside"
+    case .between: "between"
+    case .overflowing: "overflowing"
     case .row: "row"
     }
   }
@@ -92,12 +102,16 @@ struct ImagePlacementScene: Hashable, CustomTestStringConvertible {
     return "\(surroundings) v\(measureVersion) \(scale) \(sizes)"
   }
 
-  /// Whether the players' layout, not their drawing, gives the component another size: measure
-  /// version 4 adds padding before a size to it (LayoutComponent.java:943-983 @81a15b38f0c7), and
-  /// the players keep 80×80 with that padding inside.
-  var hasAnotherSizeInThePlayers: Bool {
-    measureVersion == NativeSwiftMeasureVersion.enforceConstraints
-      && [.outside, .both].contains(surroundings)
+  /// The padding the players' layout, not their drawing, leaves out before the picture: measure
+  /// version 4 adds padding before a size to it (LayoutComponent.java:943-983 @81a15b38f0c7).
+  var paddingThePlayersLeaveOut: CGPoint? {
+    guard measureVersion == NativeSwiftMeasureVersion.enforceConstraints else { return nil }
+    let padding = CGFloat(ImagePlacementDocument.framePadding)
+    return switch surroundings {
+    case .outside, .both, .smallOutside: CGPoint(x: padding, y: padding)
+    case .between: CGPoint(x: 0, y: padding)
+    default: nil
+    }
   }
 
   static let everyBitmap: [BitmapSize] = [.landscape, .portrait, .banner, .square]
@@ -158,6 +172,11 @@ struct ImagePlace {
   let bitmap: BitmapSize
   let box: CGRect
   let picture: CGRect
+
+  func moved(x: CGFloat, y: CGFloat) -> ImagePlace {
+    ImagePlace(
+      bitmap: bitmap, box: box.offsetBy(dx: x, dy: y), picture: picture.offsetBy(dx: x, dy: y))
+  }
 }
 
 extension ImagePlacementScene {
@@ -176,8 +195,10 @@ extension ImagePlacementScene {
   private static func rectangle(_ edges: String) throws -> CGRect {
     let numbers = edges.split(separator: " ").compactMap { Int($0) }
     try #require(numbers.count == 4, "not `left top right bottom`: \(edges)")
+    // AndroidX draws nothing in a rectangle whose edges have crossed.
     return CGRect(
-      x: numbers[0], y: numbers[1], width: numbers[2] - numbers[0], height: numbers[3] - numbers[1])
+      x: numbers[0], y: numbers[1], width: max(0, numbers[2] - numbers[0]),
+      height: max(0, numbers[3] - numbers[1]))
   }
 
   /// Where AndroidX draws each picture of this scene.
@@ -218,7 +239,7 @@ enum ImagePlacementDocument {
   /// The sizes and paddings `ImageSurroundings` describes, as AndroidX's table was made with.
   private static let frameSide: Float = 80
   private static let smallFrameSide: Float = 40
-  private static let framePadding: Float = 10
+  static let framePadding: Float = 10
   private static let paddingWithinBoth: Float = 6
   private static let unevenPadding: [Float] = [4, 8, 16, 24]
   /// Below the minimum, which only measure version 4 raises it to.
@@ -226,6 +247,9 @@ enum ImagePlacementDocument {
   private static let minimumWidth: Float = 60
   private static let maximumWidth: Float = 100
   private static let boundedPadding: Float = 5
+  private static let sideWithinPadding: Float = 20
+  private static let betweenWidth: Float = 50
+  private static let overflowingPadding: Float = 30
   private static let rowGap: Float = 12
 
   /// The document of `scene`.
@@ -244,13 +268,6 @@ enum ImagePlacementDocument {
         }
       }
       wire.end(2)
-    }
-  }
-
-  /// A document whose image fills the player's viewport but for `inset` on each edge.
-  static func filling(_ bitmap: BitmapSize, _ scale: ImageScale) throws -> Data {
-    try document([bitmap], size: (Dimension.fill, 1)) { wire in
-      image(0, scale, in: wire) { size(1, 1, type: Dimension.fill, in: wire) }
     }
   }
 
@@ -287,10 +304,9 @@ enum ImagePlacementDocument {
     }
   }
 
-  /// The document of `content` in a box with the padding `inset`, of `size` on both axes.
+  /// The document of `content` in a box of `side` with the padding `inset`.
   private static func document(
     _ bitmaps: [BitmapSize], measureVersion: Int = NativeSwiftMeasureVersion.compositional,
-    size boxSize: (type: Int, value: Float) = (Dimension.exact, Float(side)),
     content: (NativeTestWire) -> Void
   ) throws -> Data {
     let wire = NativeTestWire()
@@ -318,7 +334,7 @@ enum ImagePlacementDocument {
     wire.beginRoot()
     wire.u8(Op.layoutBox).declare(outerBoxID).int(NativeTestWire.noAnimationID)
       .int(NativeSwiftPositioning.start).int(NativeSwiftPositioning.top)
-    size(boxSize.value, boxSize.value, type: boxSize.type, in: wire)
+    size(Float(side), Float(side), in: wire)
     padding(Float(inset), in: wire)
     wire.u8(Op.layoutContent).declare(outerBoxID + NativeTestWire.contentIDOffset)
     content(wire)
@@ -362,15 +378,23 @@ enum ImagePlacementDocument {
       wire.u8(Op.modifierWidthIn).float(minimumWidth).float(maximumWidth)
       wire.u8(Op.modifierHeight).int(Dimension.exact).float(frameSide)
       padding(boundedPadding, in: wire)
+    case .smallOutside:
+      padding(framePadding, in: wire)
+      size(sideWithinPadding, sideWithinPadding, in: wire)
+    case .between:
+      wire.u8(Op.modifierWidth).int(Dimension.exact).float(betweenWidth)
+      padding(framePadding, in: wire)
+      wire.u8(Op.modifierHeight).int(Dimension.exact).float(frameSide)
+    case .overflowing:
+      size(smallFrameSide, smallFrameSide, in: wire)
+      padding(overflowingPadding, in: wire)
     case .row: preconditionFailure("A row holds images, it does not surround one")
     }
   }
 
-  private static func size(
-    _ width: Float, _ height: Float, type: Int = Dimension.exact, in wire: NativeTestWire
-  ) {
-    wire.u8(Op.modifierWidth).int(type).float(width)
-    wire.u8(Op.modifierHeight).int(type).float(height)
+  private static func size(_ width: Float, _ height: Float, in wire: NativeTestWire) {
+    wire.u8(Op.modifierWidth).int(Dimension.exact).float(width)
+    wire.u8(Op.modifierHeight).int(Dimension.exact).float(height)
   }
 
   private static func padding(_ edge: Float, in wire: NativeTestWire) {
@@ -477,8 +501,9 @@ struct PlacementPixels {
     bytes = Array(UnsafeRawBufferPointer(start: painted, count: width * height * 4))
   }
 
-  /// How far a channel may be from a pure one: less than half way, colour conversion included.
-  private static let channelTolerance: CGFloat = 110
+  /// How far a channel may be from a pure one after rounding and colour conversion: less than a
+  /// twentieth of the alpha changes it at half alpha.
+  private static let channelTolerance: CGFloat = 20
 
   /// The colour that painted (`x`, `y`) over the page with `alpha`; nil when it is a mixture.
   private func colour(x: Int, y: Int, alpha: CGFloat) -> PlacementColour? {

@@ -43,6 +43,9 @@ import Testing
     let drawn = try Self.page(places, fault: .halfTransparent)
 
     #expect(drawn.difference(from: places, alpha: ImagePlacementDocument.fadedAlpha) == nil)
+    let otherAlphas: [Float] = [0.3, 0.45, 0.55, 0.7, 1]
+    let acceptedAlphas = otherAlphas.filter { drawn.difference(from: places, alpha: $0) == nil }
+    #expect(acceptedAlphas.isEmpty)
   }
 
   /// `places` drawn by Quartz, with `fault` if any.
