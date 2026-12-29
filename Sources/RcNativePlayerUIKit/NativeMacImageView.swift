@@ -56,16 +56,21 @@
       let corner = context.convertToDeviceSpace(bounds.origin)
       let start = context.convertToUserSpace(
         CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-      let room = context.convertToDeviceSpace(bounds).insetBy(
-        dx: -Self.roomRounding, dy: -Self.roomRounding)
+      // One scale for both sides keeps the shape of the room where the two of `context` differ.
+      let pixelsPerPoint = abs(context.convertToDeviceSpace(CGSize(width: 1, height: 1)).width)
+      func pixels(_ length: CGFloat) -> CGFloat {
+        let pixels = length * pixelsPerPoint
+        let whole = pixels.rounded()
+        return abs(pixels - whole) <= Self.roomRounding * pixelsPerPoint ? whole : pixels
+      }
       let place = NativeImageGeometry.destination(
         source: CGRect(origin: .zero, size: image.size),
-        destination: CGRect(origin: .zero, size: room.size), scaleType: drawCommand.scaleType,
-        scaleFactor: 1)
-      let pixel = bounds.width / context.convertToDeviceSpace(bounds).width
+        destination: CGRect(
+          x: 0, y: 0, width: pixels(bounds.width), height: pixels(bounds.height)),
+        scaleType: drawCommand.scaleType, scaleFactor: 1)
       return CGRect(
-        x: start.x + place.minX * pixel, y: start.y + place.minY * pixel,
-        width: place.width * pixel, height: place.height * pixel)
+        x: start.x + place.minX / pixelsPerPoint, y: start.y + place.minY / pixelsPerPoint,
+        width: place.width / pixelsPerPoint, height: place.height / pixelsPerPoint)
     }
 
     override func updateLayer() {
@@ -98,26 +103,27 @@
       guard box != placedBox else { return }
 
       placedBox = box
-      let scaled = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size), destination: room(of: box),
-        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        cutsToWholePixels: false)
-      let whole =
-        scaled.size == image.size
-        ? CGRect(origin: Self.origin(ofUnscaled: image.size, in: box), size: image.size) : scaled
+      // A crop fills its box, and finds its place there when it is painted.
+      let whole = isPainted ? box : placeOfWholePicture(in: box)
       let shown = whole.intersection(box)
       isHidden = shown.isEmpty
       guard !isHidden else { return }
 
-      let picture = whole.offsetBy(dx: -shown.minX, dy: -shown.minY)
-      if isPainted, frame.size != shown.size || picture != self.picture { needsDisplay = true }
+      if isPainted, frame.size != shown.size { needsDisplay = true }
       frame = shown
-      self.picture = picture
-      let layerPart =
-        isPainted
-        ? CGRect(x: 0, y: 0, width: 1, height: 1) : NativeImageGeometry.part(of: whole, in: shown)
+      picture = whole.offsetBy(dx: -shown.minX, dy: -shown.minY)
+      let layerPart = NativeImageGeometry.part(of: whole, in: shown)
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
       chooseFilter()
+    }
+
+    private func placeOfWholePicture(in box: CGRect) -> CGRect {
+      let scaled = NativeImageGeometry.destination(
+        source: CGRect(origin: .zero, size: image.size), destination: room(of: box),
+        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
+        cutsToWholePixels: false)
+      return scaled.size == image.size
+        ? CGRect(origin: Self.origin(ofUnscaled: image.size, in: box), size: image.size) : scaled
     }
 
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
@@ -125,7 +131,8 @@
     private func chooseFilter() {
       let pixels = convertToBacking(picture.size)
       let reduction = max(image.size.width / pixels.width, image.size.height / pixels.height)
-      layer?.minificationFilter = reduction > Self.reductionThatSkipsPixels ? .trilinear : .linear
+      let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
+      layer?.minificationFilter = skipsPixels ? .trilinear : .linear
     }
 
     /// Linear smoothing mixes two pixels of the picture along each axis.

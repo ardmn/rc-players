@@ -347,6 +347,58 @@
       #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
+    /// The longer side is the one that ImageScaling.java:200-209 takes with the fractions of the box.
+    @Test(arguments: [
+      (BitmapSize(width: 60, height: 15), CGSize(width: 51.501, height: 12.875)),
+      (BitmapSize(width: 15, height: 60), CGSize(width: 12.875, height: 51.501)),
+      (BitmapSize(width: 100, height: 1), CGSize(width: 110.01, height: 1.1)),
+      (BitmapSize(width: 1, height: 100), CGSize(width: 1.1, height: 110.01)),
+    ])
+    func aCropFillsTheWholePixelsOfItsBox(bitmap: BitmapSize, box: CGSize) throws {
+      let painted = try paintedSize(
+        ofACropOf: bitmap, in: box, scaledBy: CGSize(width: 1, height: 1))
+
+      #expect(painted == CGSize(width: Int(box.width), height: Int(box.height)))
+    }
+
+    @Test(arguments: [CGSize(width: 2, height: 1), CGSize(width: 3, height: 2)])
+    func aCropFillsItsBoxAlsoWhereTheAxesHaveOtherScales(scales: CGSize) throws {
+      let side: CGFloat = 50
+
+      let painted = try paintedSize(
+        ofACropOf: .landscape, in: CGSize(width: side, height: side), scaledBy: scales)
+
+      #expect(painted == CGSize(width: side * scales.width, height: side * scales.height))
+    }
+
+    /// In pixels, of which a point has `scales` along each axis.
+    private func paintedSize(
+      ofACropOf bitmap: BitmapSize, in box: CGSize, scaledBy scales: CGSize
+    ) throws -> CGSize? {
+      let picture = NSImage(
+        size: NSSize(width: bitmap.width, height: bitmap.height), flipped: false
+      ) { rect in
+        NSColor.red.setFill()
+        rect.fill()
+        return true
+      }
+      let view = NativeMacImageView(image: picture, draw: drawCommand(.crop), alpha: 1)
+      view.place(in: CGRect(origin: .zero, size: box))
+      let context = try #require(
+        CGContext(
+          data: nil, width: Int((box.width * scales.width).rounded(.up)),
+          height: Int((box.height * scales.height).rounded(.up)), bitsPerComponent: 8,
+          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.scaleBy(x: scales.width, y: scales.height)
+      NSGraphicsContext.saveGraphicsState()
+      defer { NSGraphicsContext.restoreGraphicsState() }
+      NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+      view.draw(view.bounds)
+      return try PlacementPixels(#require(context.makeImage()), edgeSmoothing: .none)
+        .paintedBounds(pixelsPerPoint: 1)?.size
+    }
+
     /// A picture one point larger than its box loses its last row and column, not its first.
     @Test func aPictureThatIsCutOnOneSideShowsItsTopLeft() throws {
       let view = NativeMacImageView(image: try picture(.odd), draw: drawCommand(.none), alpha: 1)
@@ -425,9 +477,7 @@
       try scene.places().map { place in
         let bitmapSize = CGSize(width: place.bitmap.width, height: place.bitmap.height)
         guard scene.scale == .crop || place.picture.size == bitmapSize else { return place }
-        // A whole length that `Double` holds a little less of stays whole.
-        let width = Int(place.picture.width + 0.001)
-        let height = Int(place.picture.height + 0.001)
+        let (width, height) = (Int(place.picture.width), Int(place.picture.height))
         var whole = place
         whole.picture = CGRect(
           x: place.box.minX + CGFloat((Int(place.box.width) - width) / 2),
