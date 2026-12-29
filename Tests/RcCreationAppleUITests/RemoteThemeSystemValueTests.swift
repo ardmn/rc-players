@@ -70,8 +70,9 @@ import Testing
   ) throws {
     let session = try ThemeSession { ThemeReader.segments.view.appleTheme(.iOS27) }
 
-    let layers = try session.shownNodes(in: appearance).compactMap(\.backgroundARGB)
-      .filter(ThemePainting.isVisible)
+    let layers = try #require(
+      try session.root(in: appearance).paintedLayers { $0.backgroundARGB != nil }
+    ).filter(ThemePainting.isVisible)
     try #require(layers.count == 2, "the fill and the selected segment")
     let fill = ScreenColor(layers[0], overRGB: background)
     let selected = ScreenColor(layers[1], overRGB: fill.rgb)
