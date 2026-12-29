@@ -1217,15 +1217,10 @@ package final class RemoteWriter {
     let visibilities = modifiers.map(RemoteComponentVisibility.visibility(of:))
     var unwrittenVisibility = RemoteComponentVisibility.combining(visibilities.compactMap { $0 })
     var semantics = Semantics()
-    for (index, modifier) in modifiers.enumerated() {
+    for (modifier, modifierVisibility) in zip(modifiers, visibilities) {
       if semantics.absorb(modifier) { continue }
-      if case .tap(_, let isButton) = modifier {
-        semantics.isClickable = true
-        // A component runs all of its taps. A button that is the whole label of another covers it,
-        // so only the inner one is pressed.
-        if isButton, Self.containsButtonTap(modifiers[(index + 1)...]) { continue }
-      }
-      guard visibilities[index] != nil else {
+      if case .tap = modifier { semantics.isClickable = true }
+      guard modifierVisibility != nil else {
         try write(modifier)
         continue
       }
@@ -1237,10 +1232,6 @@ package final class RemoteWriter {
       unwrittenVisibility = nil
     }
     if let operation = try semantics.operation(self) { emit(operation) }
-  }
-
-  private static func containsButtonTap(_ modifiers: ArraySlice<RemoteModifierElement>) -> Bool {
-    modifiers.contains { if case .tap(_, isButton: true) = $0 { true } else { false } }
   }
 
   /// A rounded background's colour and corner radius, in pixels.
