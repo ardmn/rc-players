@@ -4,7 +4,7 @@
 /// ```swift
 /// struct RingDialStyle: RemoteStyle {
 ///   func makeBody(configuration: DialConfiguration) -> some RemoteView {
-///     configuration.label.background(.red, in: .circle)
+///     configuration.label.background(.red)
 ///   }
 /// }
 /// nonisolated extension RemoteView {
