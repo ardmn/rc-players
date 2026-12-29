@@ -8,73 +8,67 @@ extension RemoteWriter {
     return .center
   }
 
-  /// The waiting frame in whose middle the next stack puts its children: the innermost one that sets
-  /// this axis, when that or one around it is exact. An aligned frame is a box of its own.
-  ///
-  /// - Returns: Its index, and whether a frame before the next aligned one sets the other axis.
-  func centringFrame(alongWidth: Bool) -> (index: Int, isFramedAcross: Bool)? {
-    var innermost: Int?
+  /// An exact frame in whose middle the next stack puts its children.
+  enum CentringFrame {
+    case alongTheStack, onBothAxes
+  }
+
+  /// The waiting frame that centres the next stack: the innermost one that sets this axis, when that
+  /// or one around it is exact. An aligned frame is a box of its own.
+  func centringFrame(alongWidth: Bool) -> CentringFrame? {
     var isExact = false
     var isFramedAcross = false
-    for index in pendingModifiers.indices.reversed() {
-      guard case .frame(let width, let height, let alignment, _) = pendingModifiers[index] else {
-        continue
-      }
+    for case .frame(let width, let height, let alignment, _) in pendingModifiers.reversed() {
       if alignment != nil { break }
       let (along, across) = alongWidth ? (width, height) : (height, width)
       if across != nil { isFramedAcross = true }
-      guard let along, !isExact else { continue }
-
-      innermost = innermost ?? index
-      if case .exact = along { isExact = true }
+      if case .exact? = along { isExact = true }
     }
-    guard isExact, let innermost else { return nil }
+    guard isExact else { return nil }
 
-    return (innermost, isFramedAcross)
+    return isFramedAcross ? .onBothAxes : .alongTheStack
   }
 
-  /// Writes a stack with gaps in a box that puts it in the middle of the waiting frame at `index`.
+  /// Writes a stack with gaps in a box that puts it in the middle of its innermost frame on this
+  /// axis. The box is what one component would be to a reader or a finger: it takes the taps, the
+  /// descriptions and the visibility, and leaves the stack its look.
   ///
   /// The players count a gap after a child that fills the stack too, which would move the middle of
   /// children the stack centres itself.
-  func inCentringBox(_ index: Int, _ body: () throws(RemoteEncodingError) -> Void)
+  func inCentringBox(alongWidth: Bool, _ writeStack: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
-    guard case .frame(let width, let height, _, let placing) = pendingModifiers[index] else {
-      return try body()
-    }
+    try inAlignedFrames(isImage: false) { () throws(RemoteEncodingError) in
+      let waiting = pendingModifiers
+      let setsAxis = { (modifier: RemoteModifierElement) in
+        guard case .frame(let width, let height, _, _) = modifier else { return false }
+        return (alongWidth ? width : height) != nil
+      }
+      guard let frame = waiting.lastIndex(where: setsAxis) else { return try writeStack() }
 
-    let saved = pendingModifiers
-    defer { pendingModifiers = saved }
-    pendingModifiers[index] = .frame(
-      width: width, height: height, alignment: .center, placing: placing)
-    isCentringNextStack = true
-    try body()
-  }
-
-  /// Leaves the outermost description of each kind, as one component takes it, once the waiting
-  /// modifiers are those that a centred stack would have in one component.
-  private func keepOutermostDescriptionsOfCentredStack() {
-    guard isCentringNextStack, let centring = pendingModifiers.lastIndex(where: Self.isAligned),
-      case .frame(let width, let height, _, let placing) = pendingModifiers[centring]
-    else { return }
-
-    var uncentred = pendingModifiers
-    uncentred[centring] = .frame(width: width, height: height, placing: placing)
-    guard !Self.needsFrameBox(uncentred) else { return }
-
-    isCentringNextStack = false
-    var described: Set<DescriptionPart> = []
-    pendingModifiers = pendingModifiers.filter { modifier in
-      Self.descriptionPart(modifier).map { described.insert($0).inserted } ?? true
+      let inner = waiting[(frame + 1)...]
+      defer { pendingModifiers = waiting }
+      pendingModifiers = waiting[...frame] + inner.filter(Self.belongsToComponent)
+      try writeComponent(
+        .boxLayout(box(at: .center)), kind: .wrapper, framedModifiers: waiting
+      ) { () throws(RemoteEncodingError) in
+        pendingModifiers = inner.filter { !Self.belongsToComponent($0) }
+        try writeStack()
+      }
     }
   }
 
-  /// Whether a frame among `modifiers` is a box of its own: an aligned one, or a list's row around a view with
+  /// Whether a modifier acts on its component as a whole, wherever it stands among the others.
+  private static func belongsToComponent(_ modifier: RemoteModifierElement) -> Bool {
+    if case .zIndex = modifier { return true }
+    return isTap(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
+  }
+
+  /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
   /// a width of its own, as a component keeps only one width.
-  private static func needsFrameBox(_ modifiers: [RemoteModifierElement]) -> Bool {
+  private var needsFrameBox: Bool {
     var isInListRow = false
-    for case .frame(let width, _, let alignment, let placing) in modifiers {
+    for case .frame(let width, _, let alignment, let placing) in pendingModifiers {
       if alignment != nil { return true }
       switch width {
       case .exact: if isInListRow { return true }
@@ -96,9 +90,8 @@ extension RemoteWriter {
   func inAlignedFrames(
     isImage: Bool, isRowButtonsLabel: Bool = false, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    keepOutermostDescriptionsOfCentredStack()
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
-    guard Self.needsFrameBox(pendingModifiers),
+    guard needsFrameBox,
       let index = pendingModifiers.firstIndex(where: Self.isFrame),
       case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
     else { return try body() }
@@ -154,27 +147,11 @@ extension RemoteWriter {
     if case .frame = modifier { true } else { false }
   }
 
-  private static func isAligned(_ modifier: RemoteModifierElement) -> Bool {
-    if case .frame(_, _, _?, _) = modifier { true } else { false }
-  }
-
-  /// What a description says of its view; a component says each once.
-  private enum DescriptionPart {
-    case label, value, role, children
-  }
-
-  private static func descriptionPart(_ modifier: RemoteModifierElement) -> DescriptionPart? {
-    switch modifier {
-    case .accessibilityLabel: .label
-    case .accessibilityValue: .value
-    case .accessibilityRole: .role
-    case .accessibilityChildren: .children
-    default: nil
-    }
-  }
-
   private static func describesView(_ modifier: RemoteModifierElement) -> Bool {
-    descriptionPart(modifier) != nil
+    switch modifier {
+    case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren: true
+    default: false
+    }
   }
 
   private static func isTap(_ modifier: RemoteModifierElement) -> Bool {
@@ -230,7 +207,11 @@ extension RemoteWriter {
   private static func describesSame(_ outer: RemoteModifierElement, _ inner: RemoteModifierElement)
     -> Bool
   {
-    guard let part = descriptionPart(outer), part != .children else { return false }
-    return part == descriptionPart(inner)
+    switch (outer, inner) {
+    case (.accessibilityLabel, .accessibilityLabel), (.accessibilityValue, .accessibilityValue),
+      (.accessibilityRole, .accessibilityRole):
+      true
+    default: false
+    }
   }
 }

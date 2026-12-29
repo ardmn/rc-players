@@ -159,12 +159,12 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     }
     // One child has no gap, but at an edge of a frame that sets the other axis too only a box
     // centres it as SwiftUI does.
-    let isAtAnEdge = alignment != .center && frame.isFramedAcross
+    let isAtAnEdge = alignment != .center && frame == .onBothAxes
     guard spacedBy != 0, isAtAnEdge || members.children.mayBeSeveral else {
       return try writeRow(.center)
     }
 
-    try writer.inCentringBox(frame.index) { () throws(RemoteEncodingError) in
+    try writer.inCentringBox(alongWidth: true) { () throws(RemoteEncodingError) in
       try writeRow(.leading)
     }
   }
@@ -214,12 +214,12 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     }
     // One child has no gap, but at an edge of a frame that sets the other axis too only a box
     // centres it as SwiftUI does.
-    let isAtAnEdge = alignment != .center && frame.isFramedAcross
+    let isAtAnEdge = alignment != .center && frame == .onBothAxes
     guard spacedBy != 0, isAtAnEdge || members.children.mayBeSeveral else {
       return try writeColumn(.center)
     }
 
-    try writer.inCentringBox(frame.index) { () throws(RemoteEncodingError) in
+    try writer.inCentringBox(alongWidth: false) { () throws(RemoteEncodingError) in
       try writeColumn(.top)
     }
   }
