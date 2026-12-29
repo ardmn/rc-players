@@ -242,6 +242,19 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(abs(last - 1) <= settledTolerance, "\(last)")
   }
 
+  /// `SpringStopEngineTest.stiffSpring_remainsStableAcrossLargeDtSteps`.
+  @Test func aStiffSpringStaysInRangeOverALongFrame() throws {
+    let (longFrameSeconds, settledSeconds): (Float, Float) = (0.08, 2)
+    let travel: ClosedRange<Float> = 0...1.01
+    let runtime = try SpringDescription().runtime(startingAt: 0, target: 1)
+
+    let afterTheLongFrame = runtime.evaluate(target: 1, at: longFrameSeconds)
+    let settled = runtime.evaluate(target: 1, at: settledSeconds)
+
+    #expect(travel.contains(afterTheLongFrame), "\(afterTheLongFrame)")
+    #expect(settled == 1)
+  }
+
   /// `SpringStopEngineTest.softSpringSettlesWithoutOvershoot`.
   @Test func aSoftSpringApproachesItsTargetMonotonically() throws {
     let (frames, frameSeconds, stiffness): (Int, Float, Float) = (120, 0.016, 50)
@@ -576,6 +589,21 @@ extension NativeSwiftAnimationResolutionTests {
   }
 
   // MARK: Rest, time and copies
+
+  /// `SpringStopEngineTest.floatExpressionSpring_settled_stopsRequestingFrames`.
+  @Test func aSettledSpringAsksForNoFrames() throws {
+    let framesPerSecond = 60
+    let runtime = try SpringDescription().runtime(startingAt: 0)
+
+    let asksForFrames = (1...2 * framesPerSecond).map { frame in
+      let seconds = Float(frame) / Float(framesPerSecond)
+      _ = runtime.evaluate(target: 1, at: seconds)
+      return runtime.isAnimating(at: seconds)
+    }
+
+    #expect(asksForFrames.prefix(framesPerSecond).contains(true))
+    #expect(!asksForFrames.dropFirst(framesPerSecond).contains(true))
+  }
 
   /// The velocity left under the stop threshold must not add up over the rest.
   @Test(arguments: [Float(5), 30, 60])

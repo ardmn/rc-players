@@ -472,7 +472,7 @@ final class NativeSwiftFloatAnimationRuntime {
   private static let maximumSubSteps = 1_000.0
 
   /// Seldom enough to cost next to nothing in a loop of sub-steps.
-  private static let subStepsBetweenReachChecks = 64
+  private static let subStepsBetweenReachChecks = 16
 
   /// Whether the spring can pass no boundary but one its target is on. That one turns the
   /// displacement and the velocity around alike, so all sub-steps can go first.
@@ -492,8 +492,8 @@ final class NativeSwiftFloatAnimationRuntime {
     }
   }
 
-  /// For a huge damping, or a pause in which the spring has long come to rest. What is left of the
-  /// motion then is its slow part, `exp(-k / c * t)`.
+  /// For sub-steps too long to follow the spring: of a huge damping, or of a long pause. It takes
+  /// only the slow part of the motion, `exp(-k / c * t)`.
   private func creepSpring(over delta: Double, stiffness: Double) {
     let rate = stiffness / springDamping
     let exponent = -rate * delta
