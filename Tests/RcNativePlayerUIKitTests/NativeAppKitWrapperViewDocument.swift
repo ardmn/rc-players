@@ -76,6 +76,8 @@
     case semantics(mode: Int, clickable: Bool = false)
     case marquee(velocity: Float, spacing: Float = 0, initialDelayMillis: Float = 0)
     case draw(side: Float)
+    /// Draws from the time in `variable` on.
+    case drawFrom(variable: Int, side: Float)
     case layoutCompute
     case clipRect
     case horizontalScroll

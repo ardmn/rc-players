@@ -113,13 +113,8 @@
       wire.u8(Op.canvasOperations)
       wire.u8(Op.paintValues).int(colorPairWords)
       wire.int(NativeTestWire.PaintKey.color).int(NativeTestDocuments.opaqueBlack)
-      wire.u8(Op.impulseStart).float(HiddenLabelTimes.longerThanAnyTest)
-        .int(NativeTestWire.reference(variable))
-      fillItem()
-      // An impulse draws its own operations in its first frame, these in the later ones.
-      wire.u8(Op.impulseProcess)
-      fillItem()
-      wire.end(3)
+      wire.impulse(from: variable, fillItem)
+      wire.end()
     }
 
     private func fillItem() {
