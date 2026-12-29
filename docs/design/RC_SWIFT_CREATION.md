@@ -161,7 +161,8 @@ name.
   themselves. So is a row of a `RemoteSection` around a view with a width of its own, and an exact
   frame along a stack of several children and no `distribution` of its own, which the box centres:
   a stack with a `spacing:` other than 0, or one aligned to an edge in a frame that sets both
-  lengths. The automatic gap needs no box, nor does `spacing:` beside a flexible child.
+  lengths. The automatic gap needs no box, nor does `spacing:` in a row with a
+  flexible child.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`
