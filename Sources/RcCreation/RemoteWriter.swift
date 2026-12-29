@@ -639,7 +639,8 @@ package final class RemoteWriter {
   }
 
   /// Puts a box around the stack written last, which centres it in its frame as one block. The box
-  /// takes all modifiers of the view in their order; the stack in it has none.
+  /// takes all modifiers of the view in their order; the stack in it has none. A stack with gaps
+  /// cannot find its middle itself: the players count one after a child that fills it.
   private func putInCentringBox(_ stack: WireOperation, contentID: Int32) {
     centredStacks[contentID] = [
       stack, .layoutContent(LayoutContent(componentId: newComponentID())),
