@@ -77,9 +77,7 @@ package final class RemoteWriter {
     var spacesAutomatically = false
     /// Whether it or a component around it is such a row, so that its children's edges matter.
     var isInAutomaticRow = false
-    /// How many children it has written.
-    var childCount = 0
-    /// Their edges, where a row spaces by them.
+    /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
     /// outermost box applies every modifier to them, as on a view without boxes.
@@ -591,7 +589,7 @@ package final class RemoteWriter {
       OpenComponent(
         kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow,
         isAlignedFrame: framedModifiers != nil))
-    if kind == .horizontalStack { rowGaps.append(try pixels(rowGap)) }
+    if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     if let sharing { stackFlexibleMembers.append(sharing) }
     try writeChildren()
     if sharing != nil { stackFlexibleMembers.removeLast() }
@@ -605,75 +603,6 @@ package final class RemoteWriter {
         of: kind, childEdges: closed.childEdges,
         modifiedBy: childModifiers(framedModifiers ?? saved)),
       startingAt: bodyIndex)
-  }
-
-  /// What a stack's content has written in it.
-  private struct WrittenContent {
-    var operationCount = 0
-    var childCount = 0
-    var childEdges: [RemoteSpacingEdges] = []
-    /// How many components were open around it.
-    var openComponentCount: Int
-  }
-
-  /// A stack's content that notes in ``lastContent`` what it writes.
-  private struct NotedContent<Content: RemoteStackContent>: RemoteStackContent, RemotePrimitive {
-    let content: Content
-
-    func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-      let start = writer.body.count
-      try writer.write(content)
-      let stack = writer.parents[writer.parents.count - 1]
-      writer.lastContent = WrittenContent(
-        operationCount: writer.body.count - start, childCount: stack.childCount,
-        childEdges: stack.childEdges, openComponentCount: writer.parents.count)
-    }
-  }
-
-  /// Stands for children that are written already.
-  private struct ContentInPlace: RemoteStackContent, RemotePrimitive {
-    let childEdges: [RemoteSpacingEdges]
-
-    func write(to writer: RemoteWriter) {
-      writer.parents[writer.parents.count - 1].childEdges = childEdges
-      writer.lastContent = WrittenContent(openComponentCount: writer.parents.count)
-    }
-  }
-
-  private var lastContent: WrittenContent?
-
-  /// Writes a stack around `content` with `stack`, which is told whether the content is several
-  /// children. Only writing them tells, so it is first run with a guess. After a wrong one the
-  /// children stay where they are, and what is around them is written anew. What was read first, such
-  /// as a variable's default, stays read.
-  func writeStack(
-    _ content: some RemoteStackContent,
-    _ stack: (_ hasSeveral: Bool, any RemoteStackContent) throws(RemoteEncodingError) -> Void
-  ) throws(RemoteEncodingError) {
-    let expectsSeveral = content is any RemoteSeveralChildren
-    let start = body.count
-    let parent = parents.count - 1
-    let outside = parents[parent]
-    /// The ends of the components that were opened around the content.
-    func endCount(_ written: WrittenContent) -> Int {
-      2 * (written.openComponentCount - parents.count)
-    }
-
-    try stack(expectsSeveral, NotedContent(content: content))
-    guard let content = lastContent, (content.childCount > 1) != expectsSeveral else { return }
-
-    parents[parent] = outside
-    body.removeLast(endCount(content))
-    let contentStart = body.count - content.operationCount
-    var written: [WireOperation] = []
-    swap(&written, &body)
-    try stack(!expectsSeveral, ContentInPlace(childEdges: content.childEdges))
-    guard let place = lastContent else { return }
-
-    let contentIndex = body.count - endCount(place)
-    written.replaceSubrange(start..<contentStart, with: body[..<contentIndex])
-    written += body[contentIndex...]
-    body = written
   }
 
   /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
@@ -744,18 +673,18 @@ package final class RemoteWriter {
     return Array(modifiers.dropFirst(parents.last?.buttonModifiers ?? 0))
   }
 
-  /// Each open row's gap, in pixels.
-  private var rowGaps: [Float] = []
+  /// Each open row's gap, in pixels, and how many children it has written.
+  private var rowGaps: [(gap: Float, children: Int)] = []
   /// How many children share each open row's or column's leftover space, as SwiftUI counts them.
   private var stackFlexibleMembers: [Int] = []
 
   /// The gap, in pixels, a row writes as leading padding on the child written next; `nil` for none.
   private var pendingRowGap: Float? {
-    guard let row = parents.last, row.kind == .horizontalStack, row.childCount > 0,
-      let gap = rowGaps.last, gap > 0
+    guard parents.last?.kind == .horizontalStack, let gaps = rowGaps.last,
+      gaps.children > 0, gaps.gap > 0
     else { return nil }
 
-    return gap
+    return gaps.gap
   }
 
   /// The modifiers the built-in view being written applies, leaving none for its children.
@@ -771,7 +700,9 @@ package final class RemoteWriter {
     if let gap = pendingRowGap {
       modifiers.insert(.padding(RemoteEdgeInsets(leading: RemoteFloat(gap / displayScale))), at: 0)
     }
-    if let parent = parents.indices.last { parents[parent].childCount += 1 }
+    if parents.last?.kind == .horizontalStack, let last = rowGaps.indices.last {
+      rowGaps[last].children += 1
+    }
     return modifiers
   }
 

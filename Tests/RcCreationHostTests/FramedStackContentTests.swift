@@ -129,10 +129,26 @@
 
     /// Each way a stack can hold one view.
     enum OneChild: CaseIterable {
-      case view, ownView, branch, loop, optional, withEmptySwitch, environmentReader, tapped
+      case view, ownView, branch, falseBranch, loop, optional, withEmptySwitch, environmentReader
+      case tapped, ownErasedView, erasedEnvironmentReader
+
+      /// How many framed stacks around one another a document can hold. A type that does not tell
+      /// how many children it writes costs each stack one of the players' 256 levels more.
+      var depth: Int {
+        switch self {
+        case .ownView, .environmentReader: 50
+        case .ownErasedView, .erasedEnvironmentReader: 60
+        default: 80
+        }
+      }
     }
 
-    struct WrappedView: RemoteView {
+    struct OwnView: RemoteView {
+      let content: AnyRemoteView
+      var body: some RemoteView { RemoteZStack { content } }
+    }
+
+    struct OwnErasedView: RemoteView {
       let content: AnyRemoteView
       var body: some RemoteView { content }
     }
@@ -142,19 +158,23 @@
     ) -> some RemoteView {
       switch kind {
       case .view: child
-      case .ownView: WrappedView(content: child)
+      case .ownView: OwnView(content: child)
+      case .ownErasedView: OwnErasedView(content: child)
       case .branch: if kind == .branch { child } else { RemoteText("other") }
+      case .falseBranch:
+        child
+        if kind == .branch { RemoteText("other") }
       case .loop: RemoteForEach([kind]) { _ in child }
       case .optional: if kind == .optional { child }
       case .withEmptySwitch:
         child
         RemoteSwitch(0, in: 0..<0) { _ in child }
-      case .environmentReader: RemoteEnvironmentReader { _ in child }
+      case .environmentReader: RemoteEnvironmentReader { _ in RemoteZStack { child } }
+      case .erasedEnvironmentReader: RemoteEnvironmentReader { _ in child }
       case .tapped: child.onTapGesture(.host(id: 1))
       }
     }
 
-    /// A box for each stack would pass the players' limit of 256 components inside one another.
     @available(macOS 13, *)
     @Test(arguments: StackDirection.allCases, OneChild.allCases)
     func aSquareInManyFramedStacksIsCentred(direction: StackDirection, kind: OneChild) throws {
@@ -184,7 +204,7 @@
     @available(macOS 13, *)
     @Test(arguments: StackDirection.allCases)
     func aSquareInManyFramedStacksWithAWeightIsReadable(direction: StackDirection) throws {
-      let depth = 80
+      let depth = OneChild.ownErasedView.depth
       let nested = (1...depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
         let weighted = inner.flexWeight(1)
         return switch direction {
@@ -223,8 +243,7 @@
 
     @available(macOS 13, *)
     private func expectCentredInManyFrames(_ stack: StackPair, kind: OneChild) throws {
-      let depth = 80
-      let nested = (1...depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
+      let nested = (1...kind.depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
         AnyRemoteView(stack.direction.framed(stack.remote { only(inner, as: kind) }))
       }
 

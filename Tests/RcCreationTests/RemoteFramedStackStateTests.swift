@@ -3,8 +3,8 @@
   import RcWireOperations
   import Testing
 
-  /// A state reads as its first value until its view is written, and as a variable from then on.
-  /// A framed stack goes by the children that were written.
+  /// A state reads as its first value until its view is written, and as a variable from then on, so
+  /// a framed stack does not go by the children the first value shows.
   @Suite struct RemoteFramedStackStateTests {
     private struct Square: RemoteView {
       var body: some RemoteView { RemoteColor.black.frame(width: 20, height: 20) }

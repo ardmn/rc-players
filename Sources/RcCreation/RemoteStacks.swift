@@ -143,7 +143,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let writtenSpacing = spacing ?? 0
     let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
     func writeRow(
-      _ distribution: RemoteHorizontalDistribution, _ content: some RemoteStackContent
+      _ distribution: RemoteHorizontalDistribution
     ) throws(RemoteEncodingError) {
       let layout = RowLayout(
         componentId: componentID, animationId: IdEncoding.noId,
@@ -155,13 +155,16 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         spacesAutomatically: spacesAutomatically)
     }
     guard distribution == nil, let frame = writer.centringFrame(alongWidth: true) else {
-      return try writeRow(distribution ?? .leading, content)
+      return try writeRow(distribution ?? .leading)
     }
-    if spacedBy == 0 { return try writeRow(.center, content) }
-    try writer.centringInExactFrame(
-      frame, isAtEdge: alignment != .center, content: content
-    ) { centresItself, content throws(RemoteEncodingError) in
-      try writeRow(centresItself ? .center : .leading, content)
+    // One child has no gap, but at an edge of a frame that sets the other axis too only a box
+    // centres it as SwiftUI does.
+    let mayMissTheMiddle =
+      members.children.mayBeSeveral || (alignment != .center && frame.isFramedAcross)
+    guard spacedBy != 0, mayMissTheMiddle else { return try writeRow(.center) }
+
+    try writer.inCentringBox(frame.index) { () throws(RemoteEncodingError) in
+      try writeRow(.leading)
     }
   }
 }
@@ -196,7 +199,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let members = flexibleMembers(content, alongWidth: false)
     let spacedBy = try writer.pixels(spacing)
     func writeColumn(
-      _ distribution: RemoteVerticalDistribution, _ content: some RemoteStackContent
+      _ distribution: RemoteVerticalDistribution
     ) throws(RemoteEncodingError) {
       let layout = ColumnLayout(
         componentId: componentID, animationId: IdEncoding.noId,
@@ -206,13 +209,16 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         .columnLayout(layout), kind: .verticalStack, content: content, flexibleMembers: members)
     }
     guard distribution == nil, let frame = writer.centringFrame(alongWidth: false) else {
-      return try writeColumn(distribution ?? .top, content)
+      return try writeColumn(distribution ?? .top)
     }
-    if spacedBy == 0 { return try writeColumn(.center, content) }
-    try writer.centringInExactFrame(
-      frame, isAtEdge: alignment != .center, content: content
-    ) { centresItself, content throws(RemoteEncodingError) in
-      try writeColumn(centresItself ? .center : .top, content)
+    // One child has no gap, but at an edge of a frame that sets the other axis too only a box
+    // centres it as SwiftUI does.
+    let mayMissTheMiddle =
+      members.children.mayBeSeveral || (alignment != .center && frame.isFramedAcross)
+    guard spacedBy != 0, mayMissTheMiddle else { return try writeColumn(.center) }
+
+    try writer.inCentringBox(frame.index) { () throws(RemoteEncodingError) in
+      try writeColumn(.top)
     }
   }
 }
@@ -243,7 +249,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
-    length == nil ? .one : .zero
+    length == nil ? .one : .oneFixed
   }
 
   let length: RemoteFloat?

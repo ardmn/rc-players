@@ -122,3 +122,10 @@ public struct RemoteEnvironmentReader<Content: RemoteView>: RemoteView, RemotePr
     try writer.write(content(writer.environment))
   }
 }
+
+extension RemoteEnvironmentReader: RemoteFlexWeightReporting {
+  /// Only the environment it is written in makes its content.
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    FlexibleMembers(weighted: 0, sharing: 0, children: .ofType(Content.self))
+  }
+}

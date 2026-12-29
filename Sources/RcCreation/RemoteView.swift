@@ -49,11 +49,16 @@ extension RemoteView where Body == Never {
 /// Package-internal, so the writer stays out of the public API; a view outside this package is
 /// written through its `body`.
 package protocol RemotePrimitive: RemoteStackContent {
+  /// Whether content of this type may write more than one child of a stack.
+  static var mayBeSeveral: Bool { get }
+
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
 }
 
-/// Content that usually is several children: a guess, which only saves time when it is right.
-protocol RemoteSeveralChildren {}
+extension RemotePrimitive {
+  /// A built-in view is one component.
+  package static var mayBeSeveral: Bool { false }
+}
 
 /// Content that can count its children that share a stack's leftover space, through the builder's
 /// own types: `flexWeight` is stack content, so it is only ever a stack's direct child.
@@ -62,18 +67,44 @@ package protocol RemoteFlexWeightReporting {
   func flexibleMembers(alongWidth: Bool) -> FlexibleMembers
 }
 
-/// How many of a stack's children take a share of its leftover space.
+/// How many children a stack has, and how many of them take a share of its leftover space.
 package struct FlexibleMembers {
   /// The children weighted on the wire: a play-time switch's spacers sit in its state boxes.
   let weighted: Int
   /// The children sharing the space as SwiftUI sizes them: a switch as its state with the most.
   let sharing: Int
+  let children: StackChildren
 
-  static let zero = FlexibleMembers(weighted: 0, sharing: 0)
-  static let one = FlexibleMembers(weighted: 1, sharing: 1)
+  static let zero = FlexibleMembers(weighted: 0, sharing: 0, children: .none)
+  static let one = FlexibleMembers(weighted: 1, sharing: 1, children: .one)
+  static let oneFixed = FlexibleMembers(weighted: 0, sharing: 0, children: .one)
 
   static func + (lhs: Self, rhs: Self) -> Self {
-    FlexibleMembers(weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing)
+    FlexibleMembers(
+      weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing,
+      children: lhs.children + rhs.children)
+  }
+}
+
+/// How many children a stack's content writes, as far as it tells before it is written.
+enum StackChildren {
+  case none, one, several
+  /// Only the type of the content is known.
+  case ofType(any RemoteStackContent.Type)
+
+  var mayBeSeveral: Bool {
+    switch self {
+    case .none, .one: false
+    case .several: true
+    case .ofType(let content): RcCreation.mayBeSeveral(content)
+    }
+  }
+
+  static func + (lhs: Self, rhs: Self) -> Self {
+    switch (lhs, rhs) {
+    case (.none, let only), (let only, .none): only
+    default: .several
+    }
   }
 }
 
@@ -94,12 +125,75 @@ func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> Fl
   }
   // A view of your own is what its body is.
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return flexibleMembers(body(of: view), alongWidth: alongWidth)
+    return flexibleMembers(ofBodyOf: view, alongWidth: alongWidth)
   }
-  return .zero
+  return .oneFixed
 }
 
-private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
+/// The body is read before its states are installed, so what it holds does not tell how many
+/// children it will write; its type does.
+private func flexibleMembers<View: RemoteView>(ofBodyOf view: View, alongWidth: Bool)
+  -> FlexibleMembers
+{
+  let members = flexibleMembers(view.body, alongWidth: alongWidth)
+  return FlexibleMembers(
+    weighted: members.weighted, sharing: members.sharing,
+    children: .ofType(View.Body.self))
+}
+
+/// Whether content of `type` may write more than one child: a view of your own as its body.
+func mayBeSeveral<Content: RemoteStackContent>(_ type: Content.Type) -> Bool {
+  if let primitive = type as? any RemotePrimitive.Type { return primitive.mayBeSeveral }
+  guard let view = type as? any RemoteView.Type else { return true }
+
+  return isBodySeveral(view)
+}
+
+private func isBodySeveral<View: RemoteView>(_: View.Type) -> Bool {
+  mayBeSeveral(View.Body.self)
+}
+
+extension RemoteTupleView {
+  package static var mayBeSeveral: Bool { true }
+}
+
+extension RemoteForEach {
+  package static var mayBeSeveral: Bool { true }
+}
+
+extension AnyRemoteView {
+  package static var mayBeSeveral: Bool { true }
+}
+
+extension RemoteViewModifierContent {
+  package static var mayBeSeveral: Bool { true }
+}
+
+extension RemoteStyledButton {
+  package static var mayBeSeveral: Bool { true }
+}
+
+extension RemoteConditionalContent {
+  package static var mayBeSeveral: Bool {
+    RcCreation.mayBeSeveral(First.self) || RcCreation.mayBeSeveral(Second.self)
+  }
+}
+
+extension Optional where Wrapped: RemoteStackContent {
+  package static var mayBeSeveral: Bool { RcCreation.mayBeSeveral(Wrapped.self) }
+}
+
+extension RemoteModifiedContent {
+  package static var mayBeSeveral: Bool { RcCreation.mayBeSeveral(Content.self) }
+}
+
+extension RemoteEnvironmentContent {
+  package static var mayBeSeveral: Bool { RcCreation.mayBeSeveral(Content.self) }
+}
+
+extension RemoteEnvironmentReader {
+  package static var mayBeSeveral: Bool { RcCreation.mayBeSeveral(Content.self) }
+}
 
 /// Whether `content` is a ``RemoteSpacer``, however modified: it has no children to draw.
 func isSpacer(_ content: some RemoteStackContent) -> Bool {
@@ -147,9 +241,13 @@ public struct EmptyRemoteView: RemoteView, RemotePrimitive {
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {}
 }
 
+extension EmptyRemoteView: RemoteFlexWeightReporting {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .zero }
+}
+
 /// Two pieces of content, one after the other: what the builder makes of consecutive statements.
 public struct RemoteTupleView<First: RemoteStackContent, Second: RemoteStackContent>:
-  RemoteStackContent, RemotePrimitive, RemoteSeveralChildren
+  RemoteStackContent, RemotePrimitive
 {
   let first: First
   let second: Second
@@ -213,7 +311,7 @@ extension Optional: RemoteView where Wrapped: RemoteView {
 /// The collection is read when the view is built, and each element's content is written in
 /// order. Content can be stack content, so a stack's repeated children can take a flex weight.
 public struct RemoteForEach<Content: RemoteStackContent>:
-  RemoteStackContent, RemotePrimitive, RemoteSeveralChildren
+  RemoteStackContent, RemotePrimitive
 {
   let contents: [Content]
 

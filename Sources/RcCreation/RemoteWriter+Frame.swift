@@ -33,37 +33,22 @@ extension RemoteWriter {
     return (innermost, isFramedAcross)
   }
 
-  /// Writes a stack with gaps whose children go to the middle of an exact frame, as SwiftUI's do.
+  /// Writes a stack with gaps in a box that puts it in the middle of the waiting frame at `index`.
   ///
-  /// A box centres it: the players count a gap after a child that fills the stack too, which would
-  /// move the middle. One child has no gap, but at an edge of a frame that sets the other axis too
-  /// only a box centres it as SwiftUI does.
-  ///
-  /// - Parameters:
-  ///   - frame: What ``centringFrame(alongWidth:)`` found.
-  ///   - isAtEdge: Whether the children are aligned to an edge across the stack.
-  ///   - body: Writes the stack around its content; it is told whether to centre that itself.
-  func centringInExactFrame(
-    _ frame: (index: Int, isFramedAcross: Bool), isAtEdge: Bool, content: some RemoteStackContent,
-    _ body: (Bool, any RemoteStackContent) throws(RemoteEncodingError) -> Void
-  ) throws(RemoteEncodingError) {
-    guard case .frame(let width, let height, _, let placing) = pendingModifiers[frame.index] else {
-      return try body(true, content)
+  /// The players count a gap after a child that fills the stack too, which would move the middle of
+  /// children the stack centres itself.
+  func inCentringBox(_ index: Int, _ body: () throws(RemoteEncodingError) -> Void)
+    throws(RemoteEncodingError)
+  {
+    guard case .frame(let width, let height, _, let placing) = pendingModifiers[index] else {
+      return try body()
     }
 
-    func write(
-      inBox: Bool, _ content: any RemoteStackContent
-    ) throws(RemoteEncodingError) {
-      if !inBox { return try body(true, content) }
-
-      let saved = pendingModifiers
-      defer { pendingModifiers = saved }
-      pendingModifiers[frame.index] = .frame(
-        width: width, height: height, alignment: .center, placing: placing)
-      try body(false, content)
-    }
-    if isAtEdge && frame.isFramedAcross { return try write(inBox: true, content) }
-    try writeStack(content, write)
+    let saved = pendingModifiers
+    defer { pendingModifiers = saved }
+    pendingModifiers[index] = .frame(
+      width: width, height: height, alignment: .center, placing: placing)
+    try body()
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
