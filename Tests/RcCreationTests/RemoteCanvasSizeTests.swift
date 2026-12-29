@@ -36,12 +36,20 @@ import Testing
     #expect(throws: RemoteEncodingError.canvasSizeOutsideCanvas) { try document.encodedData() }
   }
 
-  @Test func aCanvasSizeInsideAnIntegerIsRefusedOutsideItsCanvasToo() {
+  /// The size is the first fault of an expression, wherever it stands.
+  @Test(
+    arguments: [
+      { @Sendable width in RemoteFloat(RemoteInt(truncating: width * 2) + 1) },
+      { @Sendable width in RemoteFloat(Float.infinity) + width },
+    ] as [@Sendable (RemoteFloat) -> RemoteFloat])
+  func anExpressionOfACanvasSizeIsRefusedOutsideItsCanvas(
+    length: @Sendable (RemoteFloat) -> RemoteFloat
+  ) {
     var keptWidth: RemoteFloat = 0
     let canvas = RemoteCanvas { _, size in keptWidth = size.width }
     let document = Self.document {
       canvas
-      RemoteColor.red.frame(width: RemoteFloat(RemoteInt(truncating: keptWidth * 2) + 1))
+      RemoteColor.red.frame(width: length(keptWidth))
     }
 
     #expect(throws: RemoteEncodingError.canvasSizeOutsideCanvas) { try document.encodedData() }
@@ -250,7 +258,7 @@ import Testing
 
   // MARK: Helpers
 
-  private static func document(
+  static func document(
     @RemoteViewBuilder _ content: () -> some RemoteView
   ) -> RemoteDocument {
     RemoteDocument(

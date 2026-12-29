@@ -70,8 +70,8 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   ExpressibleByIntegerLiteral
 {
   /// A constant is held in place, as most lengths are one; every other node is behind a reference.
-  /// Eight cases leave a number one spare bit, which keeps ``RemoteDrawShape`` at its size; more
-  /// leave none.
+  /// On arm64 eight cases leave a number one spare bit, which keeps ``RemoteDrawShape`` at its
+  /// size; more leave none.
   enum Node: Hashable, Sendable {
     case constant(BitExactFloat)
     indirect case variable(name: String, defaultValue: Float)
