@@ -45,7 +45,8 @@ jobs:
   # `lane` decides whether the macOS jobs (`apple-tests` and the packaging/validation jobs) run. On
   # a pull request they run only when the change touches the Apple projects themselves: the Swift
   # package and its tests, the Apple samples, the Apple scripts, the Kotlin
-  # `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow. On a push to main, `lane`
+  # `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow outside its Linux jobs (see
+  # `.github/scripts/ci-jobs-unchanged.sh`). On a push to main, `lane`
   # follows `required` so non-Apple merges (docs, release metadata, Android/JVM/Wasm-only source
   # sets, unrelated workflows) skip macOS runners altogether; nightly `schedule` and
   # `workflow_dispatch` runs have no `BASE_SHA` and still exercise the full Apple suite.
@@ -128,10 +129,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          # The jobs in this file that run on Linux: an edit inside one is not an Apple change.
+          linux_jobs=(jvm-players jvm-web jvm native-core-linux)
           required=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -204,8 +207,8 @@ jobs:
           lane="$required"
           if [ "$EVENT_NAME" = pull_request ] && \
             git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -234,8 +237,8 @@ jobs:
 
           native_swift=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -280,8 +283,8 @@ jobs:
           set -euo pipefail
           native_core=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               Package.swift \
               Sources/RcNativePlayerCore \
               Sources/RcNumerics \
@@ -522,6 +525,9 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+      # What keeps an edit to this job's own lists from starting the macOS jobs.
+      - name: Test the comparison of this workflow's jobs
+        run: .github/scripts/test-ci-jobs-unchanged.sh
       # The release's publish plan decides which coordinates reach Maven Central, and a module it
       # wrongly skips is unrepairable (Central refuses a second upload of a version). #512 was two
       # dist modules going stale because the plan could not see what they package; these fixtures
