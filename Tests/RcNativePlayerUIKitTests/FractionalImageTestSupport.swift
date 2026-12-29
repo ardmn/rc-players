@@ -126,7 +126,9 @@ struct FractionalImage: CustomTestStringConvertible {
       return first...last ~= pixels(edge)
     }
     let (picture, box) = (place.picture, place.box)
-    return startsAt(painted.minX, picture: picture.minX, box: box.minX)
+    let edges = [painted.minX, painted.minY, painted.maxX, painted.maxY].map { $0 * pixelsPerPoint }
+    return edges.allSatisfy { abs($0 - $0.rounded()) <= channelRounding }
+      && startsAt(painted.minX, picture: picture.minX, box: box.minX)
       && startsAt(painted.minY, picture: picture.minY, box: box.minY)
       && endsAt(painted.maxX, picture: picture.maxX, box: box.maxX)
       && endsAt(painted.maxY, picture: picture.maxY, box: box.maxY)
@@ -208,6 +210,15 @@ struct FractionalImage: CustomTestStringConvertible {
     let filling: [ImageModifier] = [.widthShare(1), .height(80)]
     return [[padded, filling], [filling, padded]]
   }()
+
+  /// The share of a share of 100 points, or of the 120 that the document leaves, where a picture of
+  /// its own size starts by AndroidX: from the corner of the document.
+  static let unscaledStarts: [(frames: [[ImageModifier]], start: CGPoint)] = [
+    ([share(0.7)], CGPoint(x: 32, y: 42)),
+    ([square(100), share(0.7), share(0.9)], CGPoint(x: 21, y: 31)),
+    ([square(100), share(0.9), share(0.7)], CGPoint(x: 21, y: 31)),
+    ([square(100), share(0.9), share(0.9)], CGPoint(x: 30, y: 40)),
+  ]
 
   /// The bitmap's own width with two paddings at its right.
   private static func intrinsicWidths(less first: Float, _ second: Float) -> [[[ImageModifier]]] {

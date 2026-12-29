@@ -188,6 +188,22 @@ import Testing
     #expect(try difference { $0.union(CGRect(x: $0.minX, y: bottom, width: 1, height: 0)) } != nil)
   }
 
+  /// Where an edge is not smoothed its pixel is painted whole or not at all.
+  @Test func anEdgeThatIsHalfPaintedIsRefusedWhereNothingIsSmoothed() throws {
+    let insidePixels = try #require(
+      try FractionalImage.all.first { image in
+        let pixelsPerPoint = CGFloat(try image.page().pixelsPerPoint)
+        let edge = try image.place().box.minX * pixelsPerPoint
+        return image.scale == .fillBounds && abs(edge - edge.rounded()) > 0.1
+      })
+    var drawn = try Self.page([insidePixels.place()], on: insidePixels.page())
+    #expect(try insidePixels.difference(from: drawn) == nil)
+
+    drawn.edgeSmoothing = .none
+
+    #expect(try insidePixels.difference(from: drawn) != nil)
+  }
+
   /// `place` with every pixel that `shown` touches painted whole.
   private static func unsmoothedPage(
     _ place: ImagePlace, showing shown: CGRect, on scale: PageScale

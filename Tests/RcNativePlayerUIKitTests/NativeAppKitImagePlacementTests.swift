@@ -201,6 +201,20 @@
       #expect(view.frame == whole.intersection(box))
     }
 
+    @Test(arguments: FractionalImage.unscaledStarts, [ImageScale.none, .inside, .fixedScale])
+    func aPictureOfItsOwnSizeInAShareIsWhereAndroidXPutsIt(
+      placed: (frames: [[ImageModifier]], start: CGPoint), scale: ImageScale
+    ) throws {
+      let image = FractionalImage(frames: placed.frames, bitmap: .landscape, scale: scale)
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.data(image))
+
+      let painted = try PlacementWindow.pixels(of: player)
+
+      let size = CGSize(width: image.bitmap.width, height: image.bitmap.height)
+      #expect(painted.paintedBounds(pixelsPerPoint: 1) == CGRect(origin: placed.start, size: size))
+    }
+
     /// A picture one point larger than its box loses its last row and column, not its first.
     @Test func aPictureThatIsCutOnOneSideShowsItsTopLeft() throws {
       let view = NativeMacImageView(image: try picture(.odd), draw: drawCommand(.none), alpha: 1)
