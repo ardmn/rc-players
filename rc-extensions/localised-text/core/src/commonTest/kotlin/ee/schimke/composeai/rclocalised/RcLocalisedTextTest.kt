@@ -33,6 +33,8 @@ val RcLocalisedTextTest by testSuite {
         mapOf(RcPluralCategory.Few to 51, RcPluralCategory.Other to 52),
       ),
       RcTimePhase(50, RcInstant.Seconds(51), RcInstant.Seconds(52)),
+      RcTimeBetween(50, RcInstant.Seconds(51), RcInstant.Now, RcTimeUnit.Day),
+      RcDurationBetween(50, RcInstant.Now, RcInstant.Iso(52), RcTextWidth.Long, 4),
     )
   for (operation in operations) {
     test("${operation.codec.spec.name} reads back as it was written") {
@@ -42,6 +44,12 @@ val RcLocalisedTextTest by testSuite {
       val reader = RcWireReader(writer.toByteArray())
       assertEquals(operation, operation.codec.decode(reader))
       reader.ensureExhausted()
+    }
+  }
+
+  test("the time between two is not in a unit whose length varies") {
+    assertFailsWith<IllegalArgumentException> {
+      RcTimeBetween(50, RcInstant.Now, RcInstant.Fixed(1), RcTimeUnit.Month)
     }
   }
 

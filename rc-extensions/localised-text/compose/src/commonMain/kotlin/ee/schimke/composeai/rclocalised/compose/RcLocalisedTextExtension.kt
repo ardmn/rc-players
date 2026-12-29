@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import ee.schimke.composeai.rclocalised.ExperimentalRcLocalisedText
 import ee.schimke.composeai.rclocalised.RcDateTime
 import ee.schimke.composeai.rclocalised.RcDuration
+import ee.schimke.composeai.rclocalised.RcDurationBetween
 import ee.schimke.composeai.rclocalised.RcInstant
 import ee.schimke.composeai.rclocalised.RcLocalisedOperation
 import ee.schimke.composeai.rclocalised.RcLocalisedText
@@ -19,7 +20,10 @@ import ee.schimke.composeai.rclocalised.RcPluralCategory
 import ee.schimke.composeai.rclocalised.RcPluralRules
 import ee.schimke.composeai.rclocalised.RcRelativeTime
 import ee.schimke.composeai.rclocalised.RcTextWidth
+import ee.schimke.composeai.rclocalised.RcTimeBetween
 import ee.schimke.composeai.rclocalised.RcTimeFields
+import ee.schimke.composeai.rclocalised.RcTimeFormat
+import ee.schimke.composeai.rclocalised.RcTimePattern
 import ee.schimke.composeai.rclocalised.RcTimePhase
 import ee.schimke.composeai.rclocalised.RcTimeRange
 import ee.schimke.composeai.rclocalised.RcTimeUnit
@@ -76,6 +80,7 @@ private class RcLocalisedTextSession(private val formatter: () -> RcLocaleFormat
       is RcDateTime -> {
         val zone = state.zone(operation.zoneId)
         val time = state.millis(operation.instant, zone)
+        if (operation.instant == RcInstant.Now) state.tick(operation.format.hasSeconds())
         write(operation, values, time?.let { listOf(it, zone) }) {
           dateTime(checkNotNull(time), operation.format, zone)
         }
@@ -98,6 +103,29 @@ private class RcLocalisedTextSession(private val formatter: () -> RcLocaleFormat
         }
       }
       is RcPlural -> plural(operation, values)
+      is RcDurationBetween -> {
+        val millis = between(operation.start, operation.end, state)
+        val seconds = millis?.let { (abs(it) / MILLIS_PER_SECOND.toDouble()).roundToLong() }
+        if (seconds != null && operation.goesOn()) {
+          // The parts it has a minute from now, when it may be counting down.
+          val next = durationParts((seconds - 60).coerceAtLeast(0), RcTimeUnit.OfDurations.size)
+          val units = RcTimeUnit.OfDurations
+          val smallest = units.indexOf(next.first().unit) + operation.maxUnits - 1
+          state.tick(everySecond = smallest >= units.lastIndex)
+        }
+        write(operation, values, seconds) {
+          duration(durationParts(checkNotNull(seconds), operation.maxUnits), operation.width)
+        }
+      }
+      is RcTimeBetween -> {
+        val millis = between(operation.start, operation.end, state)
+        val length = operation.unit.seconds * MILLIS_PER_SECOND.toDouble()
+        values.setFloat(operation.outId, millis?.let { (it / length).toFloat() } ?: 0f)
+        if (millis != null && operation.goesOn()) {
+          // One in hours changes little in a minute, but should pass 0 when it does.
+          state.tick(everySecond = operation.unit <= RcTimeUnit.Minute || abs(millis) < SOON)
+        }
+      }
       is RcTimePhase -> {
         val zone = formatter().timeZone
         val start = state.millis(operation.start, zone)
@@ -126,6 +154,13 @@ private class RcLocalisedTextSession(private val formatter: () -> RcLocaleFormat
     return named?.takeIf { zoneOffsetSeconds(it, epochMillis = 0) != null } ?: formatter().timeZone
   }
 
+  /** The milliseconds from [start] to [end], or null when either is no time. */
+  private fun between(start: RcInstant, end: RcInstant, state: RcPlayerState): Long? {
+    val zone = formatter().timeZone
+    val from = state.millis(start, zone) ?: return null
+    return state.millis(end, zone)?.let { it - from }
+  }
+
   private fun relativeTime(operation: RcRelativeTime, values: RcExtensionValues) {
     val time = values.state.millis(operation.instant, formatter().timeZone)
     val distance = time?.let { relativeDistance(it - values.state.now(), operation.dateAfterDays) }
@@ -143,6 +178,9 @@ private class RcLocalisedTextSession(private val formatter: () -> RcLocaleFormat
     val zone = values.state.zone(operation.zoneId)
     val start = values.state.millis(operation.start, zone)
     val end = values.state.millis(operation.end, zone)
+    if (operation.start == RcInstant.Now || operation.end == RcInstant.Now) {
+      values.state.tick(operation.fields.hasSeconds())
+    }
     write(operation, values, start?.let { listOf(it, end, zone) }) {
       if (end == null || end <= checkNotNull(start)) {
         dateTime(checkNotNull(start), operation.fields, zone)
@@ -217,6 +255,19 @@ private fun RcPlayerState.millis(instant: RcInstant, zone: String?): Long? =
     is RcInstant.Seconds -> integer(instant.id)?.takeIf { it != 0 }?.let { it * MILLIS_PER_SECOND }
     is RcInstant.Millis -> long(instant.id)?.takeIf { it != 0L }
     is RcInstant.Iso -> text(instant.id)?.let { isoMillis(it, zone) }
+    // Its caller has it drawn again, as often as what it makes of the time changes.
+    RcInstant.Now -> now()
+  }
+
+/** Whether exactly one end is now: from now to now is 0, whenever that is. */
+private fun RcDurationBetween.goesOn() = (start == RcInstant.Now) != (end == RcInstant.Now)
+
+private fun RcTimeBetween.goesOn() = (start == RcInstant.Now) != (end == RcInstant.Now)
+
+private fun RcTimeFormat.hasSeconds(): Boolean =
+  when (this) {
+    is RcTimeFields -> skeleton.any { it in SECONDS }
+    is RcTimePattern -> parts.any { it is RcTimePattern.Part.Field && it.symbol in SECONDS }
   }
 
 internal fun isoMillis(text: String, zone: String?): Long? {
@@ -280,6 +331,9 @@ internal fun durationParts(seconds: Long, maxUnits: Int): List<RcDurationPart> {
 private fun Long.dividedBy(divisor: Long): Long = (this + divisor / 2) / divisor
 
 private const val MILLIS_PER_SECOND = 1000L
+
+/** The letters of a second, and of its decimals. */
+private const val SECONDS = "sS"
 
 /** Two minutes: further away than the next tick of a minute. */
 private const val SOON = 120 * MILLIS_PER_SECOND

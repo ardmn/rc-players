@@ -38,8 +38,10 @@ import ee.schimke.composeai.rclocalised.compose.RcLocaleSettings
 import ee.schimke.composeai.rclocalised.compose.rememberRcLocalisedText
 import ee.schimke.composeai.rclocalised.creation.RemoteInstant
 import ee.schimke.composeai.rclocalised.creation.rememberDateTime
+import ee.schimke.composeai.rclocalised.creation.rememberDuration
 import ee.schimke.composeai.rclocalised.creation.rememberLocalisedNumber
 import ee.schimke.composeai.rclocalised.creation.rememberRelativeTime
+import ee.schimke.composeai.rclocalised.creation.rememberTimeBetween
 import ee.schimke.composeai.rclocalised.creation.rememberTimeRange
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -60,7 +62,7 @@ private const val Minute = 60_000L
 
 private suspend fun talkDocument(): ByteArray =
   captureCommonRemoteDocument(
-    RemoteCreationDisplayInfo(320, 240, 160, densityBehavior = RemoteDensityBehavior.Dp),
+    RemoteCreationDisplayInfo(320, 280, 160, densityBehavior = RemoteDensityBehavior.Dp),
     profile = RcPlatformProfiles.ANDROIDX.withVendorExtensions(),
   ) {
     val start = RemoteInstant.ofEpochMillis(Start)
@@ -74,6 +76,12 @@ private suspend fun talkDocument(): ByteArray =
       val day = RcTimeFields.of(RcDateFields.MonthDayWeekday, length = RcDateLength.Long)
       RemoteText(rememberDateTime(start, day))
       RemoteText(rememberTimeRange(start, end))
+      // How long it is, as text. Between now and another time, it goes on by itself.
+      RemoteText(rememberDuration(start, end, RcTextWidth.Long))
+      // Lengths as numbers, to calculate with: how much of the wait since the doors opened is over.
+      val doors = RemoteInstant.ofEpochMillis(Start - 40 * Minute)
+      val waited = rememberTimeBetween(doors, RemoteInstant.Now) / rememberTimeBetween(doors, start)
+      RemoteText(rememberLocalisedNumber(waited, RcNumberPattern("0%")))
       // A pattern, whose order is the same in all of them.
       RemoteText(rememberDateTime(start, RcTimePattern("EEE d MMM, HH:mm")))
       RemoteText(rememberLocalisedNumber(1250.5f.rf, RcNumberPattern("#,##0.00")))
