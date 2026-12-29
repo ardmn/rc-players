@@ -220,6 +220,8 @@
         // A room a hundred-thousandth off is a whole one that was rounded.
         (75.99999, 32, 22), (76.00001, 32, 22), (76.99999, 32, 22), (77.00001, 32, 22),
         (28.99999, 32, -1), (29.00001, 32, -1),
+        // 2000 filled by 0.97 less 40, by 0.92 less 48 and by 0.97: 1649 with AndroidX's rounding.
+        (1649.000130459312, 32, 808),
         // The middle is nearer to one of two points.
         (32.75, 32, 0), (33.5, 32, 1), (35.9, 32, 2), (31.5, 33, -1),
         // So it is by a thousandth of a point.
