@@ -49,17 +49,7 @@ extension RemoteView where Body == Never {
 /// Package-internal, so the writer stays out of the public API; a view outside this package is
 /// written through its `body`.
 package protocol RemotePrimitive: RemoteStackContent {
-  /// Whether content of this type may write more than one child of a stack.
-  static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool
-
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
-}
-
-extension RemotePrimitive {
-  /// A built-in view is one component.
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    false
-  }
 }
 
 /// Content that can count its children that share a stack's leftover space, through the builder's
@@ -69,36 +59,16 @@ package protocol RemoteFlexWeightReporting {
   func flexibleMembers(alongWidth: Bool) -> FlexibleMembers
 }
 
-/// How many children a stack has, and how many of them take a share of its leftover space.
+/// How many of a stack's children take a share of its leftover space.
 package struct FlexibleMembers {
   /// The children weighted on the wire: a play-time switch's spacers sit in its state boxes.
   let weighted: Int
   /// The children sharing the space as SwiftUI sizes them: a switch as its state with the most.
   let sharing: Int
-  let children: StackChildren
-
-  static let zero = FlexibleMembers(weighted: 0, sharing: 0, children: .none)
-  static let one = FlexibleMembers(weighted: 1, sharing: 1, children: .one)
-  static let oneFixed = FlexibleMembers(weighted: 0, sharing: 0, children: .one)
-
+  static let zero = FlexibleMembers(weighted: 0, sharing: 0)
+  static let one = FlexibleMembers(weighted: 1, sharing: 1)
   static func + (lhs: Self, rhs: Self) -> Self {
-    FlexibleMembers(
-      weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing,
-      children: lhs.children + rhs.children)
-  }
-}
-
-/// How many children a stack's content writes, as far as it tells before it is written.
-enum StackChildren {
-  case none, one, several
-  /// Only the type of the content is known.
-  case ofType(any RemoteStackContent.Type)
-
-  static func + (lhs: Self, rhs: Self) -> Self {
-    switch (lhs, rhs) {
-    case (.none, let only), (let only, .none): only
-    default: .several
-    }
+    FlexibleMembers(weighted: lhs.weighted + rhs.weighted, sharing: lhs.sharing + rhs.sharing)
   }
 }
 
@@ -119,166 +89,12 @@ func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> Fl
   }
   // A view of your own is what its body is.
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
-    return flexibleMembers(ofBodyOf: view, alongWidth: alongWidth)
+    return flexibleMembers(body(of: view), alongWidth: alongWidth)
   }
-  return .oneFixed
+  return .zero
 }
 
-/// The body is read before its states are installed, so what it holds does not tell how many
-/// children it will write; the view's type does.
-private func flexibleMembers<View: RemoteView>(ofBodyOf view: View, alongWidth: Bool)
-  -> FlexibleMembers
-{
-  let members = flexibleMembers(view.body, alongWidth: alongWidth)
-  return FlexibleMembers(
-    weighted: members.weighted, sharing: members.sharing,
-    children: .ofType(View.self))
-}
-
-/// A look through the types of a stack's content for one that may write more than one child.
-package struct StackChildrenSearch {
-  /// The same type shows another view in the body of another view modifier.
-  private struct Place: Hashable {
-    let type: ObjectIdentifier
-    let modifier: ObjectIdentifier?
-  }
-
-  private struct ModifiedView {
-    let type: any RemoteStackContent.Type
-    /// The view modifier in whose body it is modified.
-    let modifier: ObjectIdentifier?
-  }
-
-  private var visited: Set<Place> = []
-  /// The view modifier whose body is looked through, none in the content of the stack itself.
-  private var modifier: ObjectIdentifier?
-  private var modifiedViews: [ObjectIdentifier: [ModifiedView]] = [:]
-  private var modifiersThatShowTheirViews: Set<ObjectIdentifier> = []
-  /// More than a body names. A generic view that holds itself with another argument has no end.
-  private static let mostPlaces = 100
-
-  static func mayFindSeveral(in type: any RemoteStackContent.Type) -> Bool {
-    var search = StackChildrenSearch()
-    return search.mayFindSeveral(in: type)
-  }
-
-  /// Finds nothing in a place it has visited: one that may be several has ended the whole search.
-  mutating func mayFindSeveral<Content: RemoteStackContent>(in type: Content.Type) -> Bool {
-    let place = Place(type: ObjectIdentifier(type), modifier: modifier)
-    if visited.contains(place) { return false }
-    guard visited.count < Self.mostPlaces else { return true }
-
-    visited.insert(place)
-    return lookThrough(type)
-  }
-
-  /// Looks through the body of a view modifier, and through `content` once that body shows it.
-  mutating func mayFindSeveral<Content: RemoteView, Modifier: RemoteViewModifier>(
-    in content: Content.Type, modifiedBy _: Modifier.Type
-  ) -> Bool {
-    let id = ObjectIdentifier(Modifier.self)
-    let view = ModifiedView(type: content, modifier: modifier)
-    modifiedViews[id, default: []].append(view)
-    if modifiersThatShowTheirViews.contains(id) { return mayFindSeveral(in: view) }
-    return mayFindSeveral(in: ModifiedView(type: Modifier.Body.self, modifier: id))
-  }
-
-  /// Looks through the views the current modifier is put around.
-  fileprivate mutating func mayFindSeveralInModifiedViews() -> Bool {
-    // The stack is in the body of this modifier itself, and any view may be there.
-    guard let modifier else { return true }
-
-    modifiersThatShowTheirViews.insert(modifier)
-    for view in modifiedViews[modifier, default: []] where mayFindSeveral(in: view) { return true }
-    return false
-  }
-
-  private mutating func mayFindSeveral(in view: ModifiedView) -> Bool {
-    let outer = modifier
-    defer { modifier = outer }
-    modifier = view.modifier
-    return mayFindSeveral(in: view.type)
-  }
-
-  private mutating func lookThrough<Content: RemoteStackContent>(_ type: Content.Type) -> Bool {
-    if let primitive = type as? any RemotePrimitive.Type { return primitive.mayBeSeveral(&self) }
-    if let maker = type as? any RemoteStateInstallingBody.Type { return maker.mayBeSeveral(&self) }
-    guard let view = type as? any RemoteView.Type else { return true }
-
-    return mayFindSeveral(inBodyOf: view)
-  }
-
-  /// A view of your own is what its body is.
-  private mutating func mayFindSeveral<View: RemoteView>(inBodyOf _: View.Type) -> Bool {
-    mayFindSeveral(in: View.Body.self)
-  }
-}
-
-extension RemoteTupleView {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    true
-  }
-}
-
-extension RemoteForEach {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    true
-  }
-}
-
-extension AnyRemoteView {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    true
-  }
-}
-
-extension RemoteModifiedByViewModifier {
-  static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: Content.self, modifiedBy: Modifier.self)
-  }
-}
-
-extension RemoteViewModifierContent {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveralInModifiedViews()
-  }
-}
-
-extension RemoteStyledButton {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    true
-  }
-}
-
-extension RemoteConditionalContent {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: First.self) || search.mayFindSeveral(in: Second.self)
-  }
-}
-
-extension Optional where Wrapped: RemoteStackContent {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: Wrapped.self)
-  }
-}
-
-extension RemoteModifiedContent {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: Content.self)
-  }
-}
-
-extension RemoteEnvironmentContent {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: Content.self)
-  }
-}
-
-extension RemoteEnvironmentReader {
-  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: Content.self)
-  }
-}
+private func body(of view: some RemoteView) -> any RemoteStackContent { view.body }
 
 /// Whether `content` is a ``RemoteSpacer``, however modified: it has no children to draw.
 func isSpacer(_ content: some RemoteStackContent) -> Bool {
@@ -324,10 +140,6 @@ public struct EmptyRemoteView: RemoteView, RemotePrimitive {
   public init() {}
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {}
-}
-
-extension EmptyRemoteView: RemoteFlexWeightReporting {
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { .zero }
 }
 
 /// Two pieces of content, one after the other: what the builder makes of consecutive statements.
@@ -395,9 +207,7 @@ extension Optional: RemoteView where Wrapped: RemoteView {
 ///
 /// The collection is read when the view is built, and each element's content is written in
 /// order. Content can be stack content, so a stack's repeated children can take a flex weight.
-public struct RemoteForEach<Content: RemoteStackContent>:
-  RemoteStackContent, RemotePrimitive
-{
+public struct RemoteForEach<Content: RemoteStackContent>: RemoteStackContent, RemotePrimitive {
   let contents: [Content]
 
   public init<Data: Sequence>(

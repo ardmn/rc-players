@@ -142,30 +142,26 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
       spacing == nil && [nil, .leading, .center, .trailing].contains(distribution)
     let writtenSpacing = spacing ?? 0
     let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
-    func writeRow(
+    func row(
       _ distribution: RemoteHorizontalDistribution, across alignment: RemoteVerticalAlignment
-    ) throws(RemoteEncodingError) {
-      let layout = RowLayout(
-        componentId: componentID, animationId: IdEncoding.noId,
-        horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
-        spacedBy: spacedBy)
-      try writer.writeLayout(
-        .rowLayout(layout), kind: .horizontalStack, content: content,
-        rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
-        spacesAutomatically: spacesAutomatically)
+    ) -> WireOperation {
+      .rowLayout(
+        RowLayout(
+          componentId: componentID, animationId: IdEncoding.noId,
+          horizontalPositioning: distribution.wire, verticalPositioning: alignment.wire,
+          spacedBy: spacedBy))
     }
-    guard distribution == nil, let frame = writer.centringFrame(alongWidth: true) else {
-      return try writeRow(distribution ?? .leading, across: alignment)
+    var layout = row(distribution ?? .leading, across: alignment)
+    var layoutInBox: WireOperation?
+    if distribution == nil, let frame = writer.centringFrame(alongWidth: true) {
+      let isAtAnEdge = alignment != .center && frame == .onBothAxes
+      if isAtAnEdge || spacedBy != 0 { layoutInBox = layout }
+      layout = row(.center, across: isAtAnEdge ? .center : alignment)
     }
-    let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard writer.needsCentringBox(members.children, isAtAnEdge: isAtAnEdge, gap: spacedBy) else {
-      return try writeRow(
-        .center, across: isAtAnEdge ? .center : alignment)
-    }
-
-    try writer.inCentringBox { () throws(RemoteEncodingError) in
-      try writeRow(.leading, across: alignment)
-    }
+    try writer.writeLayout(
+      layout, kind: .horizontalStack, content: content, layoutInBox: layoutInBox,
+      rowGap: weighted ? writtenSpacing : 0, flexibleMembers: members,
+      spacesAutomatically: spacesAutomatically)
   }
 }
 
@@ -196,30 +192,26 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
 
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
-    let members = flexibleMembers(content, alongWidth: false)
     let spacedBy = try writer.pixels(spacing)
-    func writeColumn(
+    func column(
       _ distribution: RemoteVerticalDistribution, across alignment: RemoteHorizontalAlignment
-    ) throws(RemoteEncodingError) {
-      let layout = ColumnLayout(
-        componentId: componentID, animationId: IdEncoding.noId,
-        horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
-        spacedBy: spacedBy)
-      try writer.writeLayout(
-        .columnLayout(layout), kind: .verticalStack, content: content, flexibleMembers: members)
+    ) -> WireOperation {
+      .columnLayout(
+        ColumnLayout(
+          componentId: componentID, animationId: IdEncoding.noId,
+          horizontalPositioning: alignment.wire, verticalPositioning: distribution.wire,
+          spacedBy: spacedBy))
     }
-    guard distribution == nil, let frame = writer.centringFrame(alongWidth: false) else {
-      return try writeColumn(distribution ?? .top, across: alignment)
-    }
-    let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard writer.needsCentringBox(members.children, isAtAnEdge: isAtAnEdge, gap: spacedBy) else {
-      return try writeColumn(
+    var layout = column(distribution ?? .top, across: alignment)
+    var layoutInBox: WireOperation?
+    if distribution == nil, let frame = writer.centringFrame(alongWidth: false) {
+      let isAtAnEdge = alignment != .center && frame == .onBothAxes
+      if isAtAnEdge || spacedBy != 0 { layoutInBox = layout }
+      layout = column(
         .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
     }
-
-    try writer.inCentringBox { () throws(RemoteEncodingError) in
-      try writeColumn(.top, across: alignment)
-    }
+    try writer.writeLayout(
+      layout, kind: .verticalStack, content: content, layoutInBox: layoutInBox)
   }
 }
 
@@ -248,9 +240,7 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public typealias Body = Never
 
   /// A flexible spacer shares a stack's leftover space, as a flex-weighted child does.
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
-    length == nil ? .one : .oneFixed
-  }
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers { length == nil ? .one : .zero }
 
   let length: RemoteFloat?
   /// The least length a flexible spacer takes along its stack, in points.

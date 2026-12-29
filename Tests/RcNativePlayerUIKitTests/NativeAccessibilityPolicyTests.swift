@@ -150,6 +150,20 @@ import Testing
     #expect(row.resolvedSemanticLabel == "Mail, Inbox")
   }
 
+  /// Only a node that merges speaks for the elements in it.
+  @Test func aMergingNodeReadsTheElementsInANamedOne() {
+    let detail = TestSemanticNode(
+      semanticComponentID: 3, semanticDescriptor: descriptor(nil, label: "3 unread"))
+    let mail = TestSemanticNode(
+      semanticComponentID: 2, semanticDescriptor: descriptor(nil, label: "Mail"),
+      semanticChildren: [detail])
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
+      semanticChildren: [mail])
+
+    #expect(row.resolvedSemanticLabel == "Mail, 3 unread")
+  }
+
   /// "Adults, 2, Children" would leave the second number out.
   @Test(arguments: [NativeAccessibilityMode.set, .merge, .clearAndSet])
   func aMergingNodeReadsTheSameNumberOfEachGroupInIt(mode: NativeAccessibilityMode) {

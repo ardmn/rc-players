@@ -17,9 +17,6 @@ package final class RemoteWriter {
   private(set) var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
-  /// Whether content of a type may be several children of a stack, for the types asked about.
-  var mayWriteSeveral: [ObjectIdentifier: Bool] = [:]
-
   private var textIDs: [ByteExactText: Int32] = [:]
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
   private var stringIDs: [RemoteString.Node: Int32] = [:]
@@ -80,6 +77,8 @@ package final class RemoteWriter {
     var spacesAutomatically = false
     /// Whether it or a component around it is such a row, so that its children's edges matter.
     var isInAutomaticRow = false
+    /// How many children it has written, without the gap boxes of an automatic row.
+    var children = 0
     /// The edges of the children written so far.
     var childEdges: [RemoteSpacingEdges] = []
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
@@ -547,9 +546,11 @@ package final class RemoteWriter {
   }
 
   /// A built-in view: `layout`, the modifiers waiting for it, `LayoutContent`, its children,
-  /// then two `ContainerEnd`s, as AndroidX's writer shapes a component.
+  /// then two `ContainerEnd`s, as AndroidX's writer shapes a component. For `layoutInBox` see
+  /// `writeComponent`.
   func writeLayout<Content: RemoteStackContent>(
-    _ layout: WireOperation, kind: ParentKind, content: Content, rowGap: Double = 0,
+    _ layout: WireOperation, kind: ParentKind, content: Content,
+    layoutInBox: WireOperation? = nil, rowGap: Double = 0,
     flexibleMembers members: FlexibleMembers? = nil, drawBehind: DrawBehind? = nil,
     spacesAutomatically: Bool = false
   ) throws(RemoteEncodingError) {
@@ -559,7 +560,8 @@ package final class RemoteWriter {
         (members ?? flexibleMembers(content, alongWidth: isWidth)).sharing
       }
       try writeComponent(
-        layout, kind: kind, rowGap: rowGap, sharing: sharing, drawBehind: drawBehind,
+        layout, kind: kind, layoutInBox: layoutInBox, rowGap: rowGap, sharing: sharing,
+        drawBehind: drawBehind,
         spacesAutomatically: spacesAutomatically
       ) { () throws(RemoteEncodingError) in try write(content) }
     }
@@ -568,13 +570,18 @@ package final class RemoteWriter {
   /// Writes `layout` with the waiting modifiers, and `body` as its children. A row or column
   /// passes `sharing`, how many of them share its leftover space. The box of an aligned frame passes
   /// `framedModifiers`, all that waited for its view, which decide how a row spaces it.
+  ///
+  /// A stack that centres one child itself, but not several, passes `layoutInBox`, its layout when
+  /// a box centres them. Only the written children tell how many there are.
   func writeComponent(
-    _ layout: WireOperation, kind: ParentKind, rowGap: Double = 0, sharing: Int? = nil,
+    _ layout: WireOperation, kind: ParentKind, layoutInBox: WireOperation? = nil,
+    rowGap: Double = 0, sharing: Int? = nil,
     drawBehind: DrawBehind? = nil, spacesAutomatically: Bool = false,
     framedModifiers: [RemoteModifierElement]? = nil,
     body writeChildren: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     let saved = pendingModifiers
+    let placing = waitingFramePlacing
     let modifiers = takeModifiers()
     defer { pendingModifiers = saved }
 
@@ -586,6 +593,7 @@ package final class RemoteWriter {
     if drawBehind != nil { emit(.drawContentOperation(DrawContentOperation())) }
     let contentID = newComponentID()
     emit(.layoutContent(LayoutContent(componentId: contentID)))
+    let childrenIndex = body.count
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
     parents.append(
@@ -600,12 +608,32 @@ package final class RemoteWriter {
     let closed = parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
     emit(.containerEnd(ContainerEnd()))
+    if let layoutInBox, closed.children > 1 {
+      putInCentringBox(layoutInBox, from: bodyIndex, childrenFrom: childrenIndex, at: placing)
+    }
     try addChild(
       // `saved` leaves out the row's gap padding, which is not the author's.
       edges: .spacingEdges(
         of: kind, childEdges: closed.childEdges,
         modifiedBy: childModifiers(framedModifiers ?? saved)),
       startingAt: bodyIndex)
+  }
+
+  /// Puts the stack written last in the middle of its frame as one block, its children on their
+  /// line. With gaps too: the players count one after a child that fills the stack, which would move
+  /// the middle of children the stack centres itself.
+  ///
+  /// The box is the view, with all of its modifiers in their order; the stack in it has none.
+  private func putInCentringBox(
+    _ stack: WireOperation, from bodyIndex: Int, childrenFrom childrenIndex: Int,
+    at placing: RemoteAlignment
+  ) {
+    body[bodyIndex] = .boxLayout(box(at: placing))
+    body.insert(
+      contentsOf: [stack, .layoutContent(LayoutContent(componentId: newComponentID()))],
+      at: childrenIndex)
+    emit(.containerEnd(ContainerEnd()))
+    emit(.containerEnd(ContainerEnd()))
   }
 
   /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
@@ -700,6 +728,7 @@ package final class RemoteWriter {
   private func takeModifiers() -> [RemoteModifierElement] {
     var modifiers = pendingModifiers
     pendingModifiers = []
+    if let parent = parents.indices.last { parents[parent].children += 1 }
     if let gap = pendingRowGap {
       modifiers.insert(.padding(RemoteEdgeInsets(leading: RemoteFloat(gap / displayScale))), at: 0)
     }
