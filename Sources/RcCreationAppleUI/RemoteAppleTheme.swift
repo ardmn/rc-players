@@ -89,15 +89,19 @@ public struct RemoteAppleTheme: Sendable {
   }()
 }
 
-private final class AppleThemeReference: ThemeOnBase {
+private final class NearestAppleTheme: NearestTheme {
   let theme: RemoteAppleTheme
 
   init(_ theme: RemoteAppleTheme) { self.theme = theme }
 
-  func replacingBase(_ base: RemoteBaseTheme) -> any ThemeOnBase {
+  var base: RemoteBaseTheme { theme.base }
+  var label: RemoteColor { theme.base.label }
+  var accent: RemoteColor { theme.base.accent }
+
+  func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme {
     var theme = theme
     theme.base = base
-    return AppleThemeReference(theme)
+    return NearestAppleTheme(theme)
   }
 }
 
@@ -107,9 +111,9 @@ extension RemoteEnvironmentValues {
   public var appleTheme: RemoteAppleTheme {
     // Lent, not copied.
     _read {
-      if let nearest = nearestTheme as? AppleThemeReference {
+      if let nearest = nearestTheme as? NearestAppleTheme {
         yield nearest.theme
-      } else if nearestBaseTheme == nil {
+      } else if nearestTheme == nil {
         yield RemoteAppleTheme.iOS18
       } else {
         var theme = RemoteAppleTheme.iOS18
@@ -117,7 +121,7 @@ extension RemoteEnvironmentValues {
         yield theme
       }
     }
-    set { setTheme(AppleThemeReference(newValue), base: newValue.base) }
+    set { nearestTheme = NearestAppleTheme(newValue) }
   }
 }
 

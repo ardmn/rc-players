@@ -49,33 +49,34 @@ public struct RemoteBaseTheme: Sendable {
     accent: .adaptive(light: .hex(0x0088FF), dark: .hex(0x0091FF)))
 }
 
-/// The base values as the environment holds them: every view copies its environment, and few change
-/// a theme.
-package final class BaseThemeReference: Sendable {
-  let theme: RemoteBaseTheme
+/// The nearest theme as the environment holds it: every view copies its environment, and few change a
+/// theme. A design system's theme has values of its own on the base ones.
+package protocol NearestTheme: AnyObject, Sendable {
+  var base: RemoteBaseTheme { get }
+  // Every text reads one of these; `base` would copy all values for it.
+  var label: RemoteColor { get }
+  var accent: RemoteColor { get }
 
-  init(_ theme: RemoteBaseTheme) { self.theme = theme }
+  /// The same theme on other base values.
+  func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme
 }
 
-/// A design system's theme as the environment holds it, on the environment's base values.
-package protocol ThemeOnBase: AnyObject, Sendable {
-  /// The same theme on other base values.
-  func replacingBase(_ base: RemoteBaseTheme) -> any ThemeOnBase
+/// Base values outside any design system's theme.
+private final class NearestBaseTheme: NearestTheme {
+  let base: RemoteBaseTheme
+
+  init(_ base: RemoteBaseTheme) { self.base = base }
+
+  var label: RemoteColor { base.label }
+  var accent: RemoteColor { base.accent }
+
+  func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme { NearestBaseTheme(base) }
 }
 
 extension RemoteEnvironmentValues {
   /// The base values of the nearest theme around this view.
   public var baseTheme: RemoteBaseTheme {
-    get { nearestBaseTheme?.theme ?? .iOS18 }
-    set {
-      nearestBaseTheme = BaseThemeReference(newValue)
-      nearestTheme = nearestTheme?.replacingBase(newValue)
-    }
-  }
-
-  /// Sets a design system's theme and the base values it stands on.
-  package mutating func setTheme(_ theme: any ThemeOnBase, base: RemoteBaseTheme) {
-    nearestBaseTheme = BaseThemeReference(base)
-    nearestTheme = theme
+    get { nearestTheme?.base ?? .iOS18 }
+    set { nearestTheme = nearestTheme?.replacingBase(newValue) ?? NearestBaseTheme(newValue) }
   }
 }
