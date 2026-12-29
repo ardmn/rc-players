@@ -57,15 +57,20 @@ import Testing
     }
   }
 
-  /// White at half opacity, measured with the tracks above; over black it is the grey 808080.
+  /// The middle of the knob on a black screen, measured with the tracks above: the whole switch is
+  /// at half opacity, so the track does not show through the knob.
   @Test(arguments: [ThemeReader.switchOff, .switchOn])
   func aDisabledSwitchOfIOS27HasTheMeasuredKnob(control: ThemeReader) throws {
     let session = try ThemeSession { control.view.disabled().appleTheme(.iOS27) }
-    let colors = try session.colors(in: .dark)
+    let layers = try session.shownNodes(in: .dark).filter { $0.text == nil }
+      .flatMap(\.paintedColors).filter(ThemePainting.isVisible)
+    try #require(layers.count == 2, "the track and the knob")
+
+    let knob = ScreenColor(layers[1], overRGB: ScreenColor(layers[0], over: .dark).rgb)
 
     withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
     {
-      #expect(colors.contains(ExpectedColor.white(0.502).dark.argb))
+      #expect(knob.distance(to: 0x808080) <= 1, "\(String(knob.rgb, radix: 16))")
     }
   }
 
