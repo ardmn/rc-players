@@ -16,6 +16,8 @@
       case canvas, boxWithDrawing, imageWithDrawing, textWithDrawing, textInputWithDrawing
 
       private static let componentID = 250
+      private static let firstChildID = 300
+      private static let secondChildID = 400
 
       private var kind: WrapperKind {
         switch self {
@@ -28,18 +30,15 @@
       }
 
       @MainActor func open() throws -> BuiltTree {
-        let (holderID, firstChildID, secondChildID) = (
-          Self.componentID, Self.componentID + 100, Self.componentID + 200
-        )
         let side = WrapperScene.parentSide
         let size = WrapperModifier.size(width: side, height: side)
-        let children = [firstChildID, secondChildID].map {
+        let children = [Self.firstChildID, Self.secondChildID].map {
           NestedTexts(levels: 1, firstID: $0).item
         }
         let modifiers = self == .canvas ? [size] : [size, .draw(side: WrapperScene.inset)]
         return try .opening(
           WrapperDocument(
-            items: [.node(kind, componentID: holderID, modifiers, children)]))
+            items: [.node(kind, componentID: Self.componentID, modifiers, children)]))
       }
     }
 
