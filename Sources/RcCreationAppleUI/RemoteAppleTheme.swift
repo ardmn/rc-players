@@ -110,7 +110,7 @@ extension RemoteEnvironmentValues {
       if let nearest = nearestTheme as? AppleThemeReference {
         yield nearest.theme
       } else if nearestBaseTheme == nil {
-        yield.iOS18
+        yield RemoteAppleTheme.iOS18
       } else {
         var theme = RemoteAppleTheme.iOS18
         theme.base = baseTheme
