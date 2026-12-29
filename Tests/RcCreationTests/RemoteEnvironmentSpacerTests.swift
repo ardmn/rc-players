@@ -22,7 +22,6 @@ import Testing
   }
 
   private static func encoded(_ content: some RemoteView) throws -> [UInt8] {
-    try Array(
-      RemoteDocument(width: documentSide, height: documentSide) { content }.encodedData())
+    try RemoteDocument(width: documentSide, height: documentSide) { content }.encode()
   }
 }

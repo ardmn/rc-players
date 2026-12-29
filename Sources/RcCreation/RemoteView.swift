@@ -74,8 +74,14 @@ package struct FlexibleMembers {
 
 /// A wrapper that writes its content with something added (a modifier, an environment value):
 /// what the stacks look through to find a spacer.
-package protocol RemoteContentWrapping {
+package protocol RemoteContentWrapping: RemoteFlexWeightReporting {
   var wrappedContent: any RemoteStackContent { get }
+}
+
+extension RemoteContentWrapping {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    RcCreation.flexibleMembers(wrappedContent, alongWidth: alongWidth)
+  }
 }
 
 /// The children of `content` that share a stack's leftover space: each one given a
@@ -83,9 +89,6 @@ package protocol RemoteContentWrapping {
 func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> FlexibleMembers {
   if let reporting = content as? any RemoteFlexWeightReporting {
     return reporting.flexibleMembers(alongWidth: alongWidth)
-  }
-  if let wrapper = content as? any RemoteContentWrapping {
-    return flexibleMembers(wrapper.wrappedContent, alongWidth: alongWidth)
   }
   // A view of your own is what its body is.
   if !(content is any RemotePrimitive), let view = content as? any RemoteView {
