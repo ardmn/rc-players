@@ -124,12 +124,12 @@ import Testing
     @RemoteViewBuilder _ content: () -> Content
   ) throws {
     let row = RemoteHStack(spacing: 4, content: content)
-    .accessibilityLabel(RemoteString(RemoteVariable("title", default: "Inner")))
-    .onTapGesture(.host(id: 1))
-    .frame(width: 100)
-    .background(.blue)
-    .onTapGesture(.host(id: 2))
-    .accessibilityLabel("Outer")
+      .accessibilityLabel(RemoteString(RemoteVariable("title", default: "Inner")))
+      .onTapGesture(.host(id: 1))
+      .frame(width: 100)
+      .background(.blue)
+      .onTapGesture(.host(id: 2))
+      .accessibilityLabel("Outer")
 
     let document = RemoteDocument(width: 200, height: 200) { row }
     let texts = try WireDocument.load(from: document.encode()).operations.compactMap {
