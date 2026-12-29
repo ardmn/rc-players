@@ -54,10 +54,9 @@ struct NativeSwiftHeldSpring {
     var state = placedInside(start)
     if comesToRest(state, within: seconds) { return nil }
 
-    let canPassOther = canPassOtherBoundary(state)
     var left = seconds
     for bounces in 0...Self.mostBounces {
-      let bounce = nextBounce(from: state, within: left, canPassOther: canPassOther)
+      let bounce = nextBounce(from: state, within: left)
       if bounces == Self.mostBounces, bounce.seconds < left { break }
       state = bounce.state
       left -= bounce.seconds
@@ -68,11 +67,11 @@ struct NativeSwiftHeldSpring {
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
-  private func nextBounce(from start: State, within limit: Double, canPassOther: Bool) -> (
+  private func nextBounce(from start: State, within limit: Double) -> (
     state: State, seconds: Double
   ) {
     let turn = self.turn(of: start)
-    let isThrownAcross = canPassOther && passesOtherBoundary(start, until: turn)
+    let isThrownAcross = passesOtherBoundary(start, until: turn)
     let wall = isThrownAcross ? 1 - boundary : boundary
     // It meets the wall once between these two times: past it, it stays past it until `late`.
     var early = isThrownAcross ? 0 : min(max(turn, 0), limit)
@@ -119,23 +118,17 @@ struct NativeSwiftHeldSpring {
   private var longestWayBack: Double { isSwinging ? .pi / frequency : .infinity }
 
   /// A spring that goes less far beyond the other boundary only touches it: the rounding of many
-  /// bounces may give it that much.
+  /// bounces may take it that far.
   private static let touch = 1e-9
-
-  /// Whether the spring is fast enough to go back beyond the other boundary. It gets no energy, so
-  /// what is too slow stays too slow.
-  private func canPassOtherBoundary(_ state: State) -> Bool {
-    guard boundaryMode == .lowerAndUpper else { return false }
-    let distance = abs(state.position - boundary)
-    let wayToOther = abs(state.position - (1 - boundary)) + Self.touch
-    // The energy it lacks to be there, which a difference of two energies would round away.
-    let lacking = stiffness * wayToOther * (2 * abs(target - boundary) + 1 + distance)
-    return state.velocity * state.velocity > lacking
-  }
 
   /// Whether the spring goes so far back that it meets the boundary at the other side.
   private func passesOtherBoundary(_ state: State, until turn: Double) -> Bool {
-    turn > 0 && !boundaryMode.allows(flight(from: state, for: turn).position)
+    // Mostly its energy tells that it is too slow.
+    guard boundaryMode == .lowerAndUpper, turn > 0, energy(of: state) > energy(at: 1) else {
+      return false
+    }
+    let farthest = flight(from: state, for: turn).position
+    return boundary == 1 ? farthest < -Self.touch : farthest > 1 + Self.touch
   }
 
   /// Twice the energy that the spring has over the one at its boundary. Measured from there, as a

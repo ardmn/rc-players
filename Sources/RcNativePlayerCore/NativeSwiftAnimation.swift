@@ -634,15 +634,20 @@ final class NativeSwiftFloatAnimationRuntime {
     /// `start` after `count` sub-steps, whose matrix is raised to that power by squaring.
     func move(_ start: SpringState, times count: Int, around target: Double) -> SpringState {
       guard count > 1 else { return after(start, around: target) }
-      var fromTarget = SpringState(position: start.position - target, velocity: start.velocity)
+      var (x, v) = (start.position - target, start.velocity)
       var power = motion
       var left = count
       while left > 0 {
-        if left & 1 == 1 { fromTarget = power.after(fromTarget, around: 0) }
+        if left & 1 == 1 {
+          (x, v) = (
+            power.displacementPerDisplacement * x + power.displacementPerVelocity * v,
+            power.velocityPerDisplacement * x + power.velocityPerVelocity * v
+          )
+        }
         power = power.squared
         left >>= 1
       }
-      return SpringState(position: target + fromTarget.position, velocity: fromTarget.velocity)
+      return SpringState(position: target + x, velocity: v)
     }
 
     /// Turns the square of a velocity into that of the displacement it carries the spring to.

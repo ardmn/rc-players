@@ -151,6 +151,26 @@ struct NativeSwiftHeldSpringTests {
     }
   }
 
+  /// Its first target leaves it the speed to come back a hair beyond 0, hundreds of times.
+  @Test(arguments: [NativeSwiftSpringBoundaryMode.upper, .lowerAndUpper])
+  func aSpringThatComesBackAHairBeyondTheOtherBoundaryIsNotThrownBack(
+    boundaryMode: NativeSwiftSpringBoundaryMode
+  ) throws {
+    let target: Float = 1.5
+    func spring(to target: Float) -> NativeSwiftHeldSpring {
+      NativeSwiftHeldSpring(
+        boundaryMode: boundaryMode, target: Double(target), stopThreshold: 0.001,
+        stiffness: 1_638_400, damping: 1e-12)
+    }
+    let start = NativeSwiftHeldSpring.State(position: 2.157495337939963e-8, velocity: 0)
+
+    let thrown = try #require(spring(to: target.nextUp).state(after: 1.0 / 2048, from: start))
+    let moved = try #require(spring(to: target).state(after: 1, from: thrown))
+
+    // With only one boundary there is nothing it could be thrown back from.
+    #expect(abs(moved.position - 0.134809) < Self.digitsTolerance)
+  }
+
   /// After one bounce it is back at 0 when the frame ends.
   @Test func aSpringThatEndsAFrameAtTheOtherBoundaryStaysThere() throws {
     let spring = NativeSwiftHeldSpring(
