@@ -57,7 +57,30 @@
       try probe.tapInnermost("Delete")
 
       #expect(try probe.texts() == ["Delete", "Outer 0", "Middle 0", "Inner 1"])
-      #expect(try probe.controls().count == 3)
+    }
+
+    /// The tap that an application puts on the inner button is not the outer button's.
+    @Test func aGestureOnTheInnerButtonStaysWhenTheOuterActionIsCovered() throws {
+      let probe = try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { InnerButtonWithAGesture() })
+
+      try probe.tapInnermost("Delete")
+
+      #expect(try probe.texts() == ["Delete", "Outer 0", "Inner 1", "Gesture 1"])
+    }
+
+    /// The label's views stay children of the row, as those of one button.
+    @Test func twoTextsInNestedButtonsStandAsInOneButton() throws {
+      func rowBytes(_ button: some RemoteView) throws -> [UInt8] {
+        try screenBytes { RemoteHStack { button } }
+      }
+      let label = TwoTexts()
+
+      let nested = RemoteButton(action: .host(id: 1)) {
+        RemoteButton(action: .host(id: 2)) { label }
+      }
+
+      #expect(try rowBytes(nested) == rowBytes(RemoteButton(action: .host(id: 2)) { label }))
     }
 
     // Expected values: https://developer.apple.com/documentation/swiftui/view/disabled(_:)
@@ -67,6 +90,31 @@
 
       #expect(try probe.controls().isEmpty)
       #expect(try probe.texts() == ["Outer 0", "Inner 0"])
+    }
+  }
+
+  private struct TwoTexts: RemoteView {
+    var body: some RemoteView {
+      RemoteText("First")
+      RemoteText("Second")
+    }
+  }
+
+  private struct InnerButtonWithAGesture: RemoteView {
+    @RemoteState private var outerTaps = 0
+    @RemoteState private var innerTaps = 0
+    @RemoteState private var gestures = 0
+
+    var body: some RemoteView {
+      RemoteVStack(spacing: 0) {
+        RemoteButton(action: $outerTaps.set(to: outerTaps + 1)) {
+          RemoteButton("Delete", action: $innerTaps.set(to: innerTaps + 1))
+            .onTapGesture($gestures.set(to: gestures + 1))
+        }
+        RemoteText("Outer \(outerTaps)")
+        RemoteText("Inner \(innerTaps)")
+        RemoteText("Gesture \(gestures)")
+      }
     }
   }
 

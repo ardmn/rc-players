@@ -271,10 +271,6 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     {
       return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
     }
-    // A component runs every tap it has, so a button that is another's whole label has its own.
-    if case .tap(_, isButton: true) = modifier, writer.isWritingWholeButtonLabel {
-      return try writer.writeInOuterBox(content: self)
-    }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
     }
