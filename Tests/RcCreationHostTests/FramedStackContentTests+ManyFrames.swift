@@ -11,7 +11,7 @@
       case tapped, ownErasedView, erasedEnvironmentReader
 
       /// How many framed stacks around one another a document can hold of the players' 256 levels.
-      /// The first two write a stack of their own around the view.
+      /// The two that hold fewer write a stack of their own around the view.
       var depth: Int {
         switch self {
         case .ownView, .environmentReader: 50
