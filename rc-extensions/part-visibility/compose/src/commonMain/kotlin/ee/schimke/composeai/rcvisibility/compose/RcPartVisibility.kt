@@ -16,6 +16,7 @@ import ee.schimke.composeai.rcplayer.compose.RcPlayerExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.runtime.RcPlayerState
+import ee.schimke.composeai.rcvisibility.ExperimentalRcPartVisibility
 import ee.schimke.composeai.rcvisibility.RcPartVisibilityExtension
 import ee.schimke.composeai.rcvisibility.RcReportVisibility
 import kotlin.math.min
@@ -30,9 +31,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A part a document names: which one, when there are several, is its [value]. */
+@ExperimentalRcPartVisibility
 public data class RcVisiblePart(val name: String, val value: String? = null)
 
 /** What the app is told of a part. */
+@ExperimentalRcPartVisibility
 public sealed interface RcPartEvent {
   public val part: RcVisiblePart
 
@@ -57,6 +60,7 @@ public sealed interface RcPartEvent {
  *
  * All of it, [onEvent] too, runs on the main thread, on which [scope] has to run what it launches.
  */
+@ExperimentalRcPartVisibility
 public class RcPartVisibility(
   private val scope: CoroutineScope,
   private val names: Set<String>,
@@ -244,6 +248,7 @@ private val Rect.area: Float
  * RcComposePlayer(bytes, remember(visibility) { RcPlayerExtensions(visibility) })
  * ```
  */
+@ExperimentalRcPartVisibility
 @Composable
 public fun rememberRcPartVisibility(
   names: Set<String>,

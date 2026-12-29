@@ -13,6 +13,7 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
  * The extension that lets a document name the parts of it whose visibility the app wants to know:
  * its one operation is [RcReportVisibility].
  */
+@ExperimentalRcPartVisibility
 public object RcPartVisibilityExtension : RcWireExtension {
   override val id: String = "ee.schimke.composeai.rcvisibility"
 
@@ -28,6 +29,7 @@ public object RcPartVisibilityExtension : RcWireExtension {
  *
  * `part-visibility.json` beside this module's build file is its schema for AndroidX's generator.
  */
+@ExperimentalRcPartVisibility
 public data class RcReportVisibility(
   val name: String,
   val valueId: Int?,

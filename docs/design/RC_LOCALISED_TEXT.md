@@ -1,7 +1,7 @@
 # Text in the reader's language
 
-**Status: experimental** (`@ExperimentalRcLocalisedText`), not published. Only the Compose player has
-it.
+**Status: experimental** (`@ExperimentalRcLocalisedText`), so its API can change in any release. Only
+the Compose player has it.
 
 A document that says "5 minutes ago" has that in one language, and it is wrong a minute later. With
 these operations a document holds the time or the number instead, and how it is to look. The player
@@ -21,6 +21,18 @@ RemoteText(rememberRelativeTime(RemoteInstant.ofIsoText(entity.lastChanged)))
 RcComposePlayer(bytes, RcPlayerExtensions(rememberRcLocalisedText()))
 ```
 
+## Adding it
+
+Published from 5.0.0, and in `rc-players-bom`. A document's creator needs the first and the app that
+plays it the second; both bring `rc-localised-text`, the operations alone:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-localised-text-creation:<version>")
+implementation("ee.schimke.composeai:rc-localised-text-compose:<version>")
+```
+
+On Android it needs API 24, for the platform's own formatters.
+
 ## What a document can hold
 
 | In creation | What the player writes |
@@ -29,18 +41,37 @@ RcComposePlayer(bytes, RcPlayerExtensions(rememberRcLocalisedText()))
 | `rememberDateTime(instant, format)` | A date, a time or both, by fields or by a pattern |
 | `rememberTimeRange(start, end)` | `2:05 – 2:50 PM`, with what the two share written once |
 | `rememberDuration(seconds)` | `1 hr, 5 min` |
+| `rememberDuration(start, end)` | The same for the time between two instants |
+| `rememberTimeBetween(start, end, unit)` | Not text: that time as a float, to calculate with |
 | `rememberLocalisedNumber(value, unit)` | `21,5 °C`; the units are CLDR's, in `RcUnits` |
 | `rememberLocalisedNumber(value, pattern)` | `1.250,50` for `#,##0.00` |
 | `rememberPlural(count, forms)` | The one of a document's own texts that goes with the number: `1 talk`, `3 talks` |
 | `rememberTimePhase(start, end)` | Not text: an integer for before, during or after, to choose content by |
 
-Each is an ordinary `RemoteString` (or `RemoteInt`), so it can be joined, compared and put anywhere
-one goes. An instant is a constant, seconds, milliseconds or ISO 8601 text in the document's values.
-One that isn't set yet makes an empty text. A time zone can be a value of the document's too;
+Each is an ordinary `RemoteString` (or `RemoteInt` or `RemoteFloat`), so it can be joined, compared and put anywhere
+one goes. An instant is a constant, seconds, milliseconds or ISO 8601 text in the document's values,
+or `RemoteInstant.Now`. One that isn't set yet makes an empty text. A time zone can be a value of the document's too;
 otherwise it is the reader's.
 
 The document's own sentences are not translated. A plural says which language its texts are in, since
 their grammar goes by that, whoever reads them.
+
+## The time between two instants
+
+```kotlin
+val left = rememberDuration(RemoteInstant.Now, end) // "1 hr, 5 min"
+val progress = rememberTimeBetween(start, RemoteInstant.Now) / rememberTimeBetween(start, end)
+```
+
+`rememberDuration` writes how long it is between the two, whichever is first. `rememberTimeBetween` is
+the number of seconds, minutes, hours or days from the first to the second, with a fraction: negative
+when the second is earlier, and 0 while either isn't set. With `RemoteInstant.Now` as one of them, both
+go on as time passes: each second for a number of seconds or minutes, and for a text that shows
+seconds, and otherwise each minute.
+
+A day is 24 hours here, also when the clocks change. Weeks, months and years are not units of a length,
+since a month and a year aren't always as long. A float has whole seconds up to 194 days, so ask for
+hours or days beyond that. The text is made from the instants themselves, and is exact for any length.
 
 ## Fields and patterns
 
@@ -105,6 +136,9 @@ other `RemoteString`. Without one it shows nothing. The operation and its fallba
 `Skip`, and a player reads only one of them. See
 [Players without the extension](RC_OEM_EXTENSIONS.md#players-without-the-extension).
 
+An edit writes the same texts with built-in operations, in one language, where dates and times still
+follow the clock: see [`RC_EXTENSION_LOWERING.md`](RC_EXTENSION_LOWERING.md).
+
 ## On the wire
 
 Vendor id `0x5953`, which all of rc-players' extensions share, with the vendor's numbers `0x20` to
@@ -119,6 +153,8 @@ Vendor id `0x5953`, which all of rc-players' extensions share, with the vendor's
 | `0x24` | `LocalisedNumber` | value, unit, width, digits, grouping, prefix, suffix |
 | `0x25` | `LocalisedPlural` | value, language, a text for each form |
 | `0x26` | `LocalisedTimePhase` | start, end |
+| `0x27` | `LocalisedTimeBetween` | start, end, the unit's length in seconds |
+| `0x28` | `LocalisedDurationBetween` | start, end, width, how many units |
 
 ## Modules
 

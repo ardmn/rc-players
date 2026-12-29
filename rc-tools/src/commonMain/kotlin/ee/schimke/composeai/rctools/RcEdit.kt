@@ -72,6 +72,9 @@ private val EDITS: List<Edit> =
     Edit("data", "write out the loops and values of structured data, from the files -s names") {
       it
     },
+    Edit("lower", "write this project's extensions with ordinary operations, where any can do it") {
+      it
+    },
     Edit("embed", "put in the files that -e names, which every edit does first") { it },
     Edit("inline", "put embedded documents in place of what loads them") {
       it.inlineEmbeddedDocuments()
@@ -183,7 +186,7 @@ internal val RCEDIT =
     "apply standard edits, such as making a document safe for app widgets on API 36",
     """
     usage: rcedit [-iv] [-d DENSITY[,FONTSCALE]] [-t THEME] [-e NAME=FILE]…
-                  [-s NAME=FILE]… EDIT[,EDIT…] [FILE…]
+                  [-s NAME=FILE]… [-2] [-r NAME=FILE]… EDIT[,EDIT…] [FILE…]
            rcedit -l
 
       -l  list the edits, and the places that name a set of them, such as appwidget36
@@ -193,8 +196,15 @@ internal val RCEDIT =
           takes from elsewhere as NAME; the edit "embed" is this and no more
       -s  the data for the source NAME of a document that has the structured data operations: they
           become ordinary ones, before any other edit; the edit "data" is this and no more
+      -r  the readings for the time series NAME, which a graph is drawn of: a line for each, such as
+          2026-12-28T14:00:00Z,17.8
+      -2  times of the day with 24 hours, where the document has them as its reader does
       -i  write each file in place
       -v  say on standard error what each edit did
+
+    A document that has the operations of an extension becomes an ordinary one before any edit for a
+    place, or with "lower", which is this and no more. Its words are then English, a graph is as it
+    is now, in the time zone here, and an app has to play what was live media.
 
     Edits are made in the order given. A place comes with a check: what its player still cannot do
     is reported as rclint does, and the status is then 1. What it will show differently is a note.
@@ -203,7 +213,7 @@ internal val RCEDIT =
       rcedit -i optimize *.rc
     """,
   ) { args ->
-    val options = Options.parse("livd:e:s:t:", args)
+    val options = Options.parse("2livd:e:r:s:t:", args)
     if ('l' in options) {
       println("Places:")
       for (place in PLACES) {
@@ -244,6 +254,15 @@ private fun Io.edit(options: Options, asked: List<String>, place: EditPlace?, pa
     if ('v' in options) error("$path: data: ${bytes.size} to ${plain.size} bytes\n")
     bytes = plain
   }
+  val readings = files(options, 'r')
+  if (place != null || "lower" in asked || readings.isNotEmpty() || '2' in options) {
+    val extended = extended(path, bytes)
+    if (readings.isNotEmpty() || extended.canLower) {
+      val plain = encode(extended.lowered(path, readings, '2' in options) { fixing.notes += it })
+      if ('v' in options) error("$path: lower: ${bytes.size} to ${plain.size} bytes\n")
+      bytes = plain
+    }
+  }
   var document = decode(path, bytes)
   // Read as its player will, so that what was written for another player only stays out.
   if (place != null) document = place.target.decode(bytes)
@@ -268,7 +287,7 @@ private fun Io.edit(options: Options, asked: List<String>, place: EditPlace?, pa
   fun edit(name: String) =
     EDITS.first { it.name == name }.let { edit -> step(name) { edit.apply(fixing, it) } }
 
-  for (name in asked - "data") {
+  for (name in asked - setOf("data", "lower")) {
     if (name != place?.name) {
       edit(name)
       continue

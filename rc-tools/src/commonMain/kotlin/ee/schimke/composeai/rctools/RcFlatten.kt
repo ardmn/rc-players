@@ -43,8 +43,12 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireIdField
 import ee.schimke.composeai.rcplayer.protocol.RcWireScanSink
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
-private val extensions = RcWireExtensions(RcStructuredData)
+/** The extensions that `rcedit` can write out, or leave as they are while it does another. */
+private val extensions = RcWireExtensions(listOf(RcStructuredData) + LOWERED)
 private val formats = listOf(RcJson, RcProtobuf, RcXml).associateBy { it.id }
+
+/** The document [bytes], which may have the operations of the extensions here. */
+internal fun extended(path: String, bytes: ByteArray): RcDocument = decode(path, bytes, extensions)
 
 /** The names of the sources of structured data that [bytes] declares; none if it has no such. */
 internal fun dataSources(path: String, bytes: ByteArray): Set<String> =
@@ -146,7 +150,7 @@ internal fun flattened(
         val set = if (operation.type == RcDataType.Boolean) "setb" else "set"
         output += RcHostNamedAction(text("$set ${part.place}"), value)
       }
-      is RcExtensionOperation -> fail("$path: a loop over data in a macro cannot be written out")
+      is RcDataOperation -> fail("$path: a loop over data in a macro cannot be written out")
       else -> output += operation
     }
   }
@@ -161,7 +165,8 @@ internal fun flattened(
         "the document stays as it is",
     )
   }
-  return RcDocument(expanded.header.withoutVendors(), output)
+  val vendors = output.any { it is RcExtensionOperation }
+  return RcDocument(expanded.header.let { if (vendors) it else it.withoutVendors() }, output)
 }
 
 /** The path to this part from its source's name. */

@@ -2,13 +2,14 @@ package ee.schimke.composeai.rcmedia
 
 import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
+import ee.schimke.composeai.rcplayer.protocol.RcFloatWord
 import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
 import ee.schimke.composeai.rcplayer.protocol.RcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcWireReader
 import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
-/** The wire half of the live media extension: three operations, numbered from 0x50. */
+/** The wire half of the live media extension: nine operations, numbered from 0x50. */
 @ExperimentalRcLiveMedia
 public object RcLiveMedia : RcWireExtension {
   /** The vendor of the other experiments here, whose operations have other numbers. */
@@ -16,7 +17,17 @@ public object RcLiveMedia : RcWireExtension {
 
   override val id: String = "ee.schimke.composeai.livemedia"
   override val codecs: List<RcOperationCodec<out RcMediaOperation>> =
-    listOf(MediaSourceCodec, MediaAgeCodec, DrawMediaCodec)
+    listOf(
+      MediaSourceCodec,
+      MediaAgeCodec,
+      DrawMediaCodec,
+      MediaCommandEnabledCodec,
+      MediaCommandActionCodec,
+      MediaValueCodec,
+      MediaCustomCommandEnabledCodec,
+      MediaCustomCommandActionCodec,
+      MediaCustomStateCodec,
+    )
 }
 
 /** How a source is doing, as the integer an [RcMediaSource] declares. */
@@ -101,7 +112,58 @@ public data class RcDrawMedia(val mediaId: Int, val scale: RcMediaScale) : RcMed
     get() = DrawMediaCodec
 }
 
-private fun mediaSpec(localId: Int, name: String) =
+/**
+ * Declares the boolean [enabledId]: whether [command] does anything to [mediaId] now, and so
+ * whether a button for it is to look enabled.
+ */
+@ExperimentalRcLiveMedia
+public data class RcMediaCommandEnabled(
+  val enabledId: Int,
+  val mediaId: Int,
+  val command: RcMediaCommand,
+) : RcMediaOperation {
+  override val codec: RcOperationCodec<RcMediaCommandEnabled>
+    get() = MediaCommandEnabledCodec
+
+  override val declaredIds: Set<Int>
+    get() = setOf(enabledId)
+}
+
+/**
+ * An action: gives [mediaId]'s player [command], with [value] where it takes one. It does nothing
+ * while the command isn't available, whatever the document shows.
+ *
+ * With no [value], those that set something go to what comes next, as Media3's buttons do:
+ * [RcMediaCommand.PlayPause] plays or pauses, and prepares or starts again a player that needs it;
+ * [RcMediaCommand.SetShuffleMode] turns it on or off, [RcMediaCommand.SetRepeatMode] goes from off
+ * to one to all, [RcMediaCommand.SetVolume] mutes and unmutes, and
+ * [RcMediaCommand.SetSpeedAndPitch] goes back to normal.
+ */
+@ExperimentalRcLiveMedia
+public data class RcMediaCommandAction(
+  val mediaId: Int,
+  val command: RcMediaCommand,
+  val value: RcFloatWord? = null,
+) : RcMediaOperation {
+  override val codec: RcOperationCodec<RcMediaCommandAction>
+    get() = MediaCommandActionCodec
+}
+
+/** Declares [valueId], of the type [property] says: that property of [mediaId]'s player. */
+@ExperimentalRcLiveMedia
+public data class RcMediaValue(
+  val valueId: Int,
+  val mediaId: Int,
+  val property: RcMediaProperty,
+) : RcMediaOperation {
+  override val codec: RcOperationCodec<RcMediaValue>
+    get() = MediaValueCodec
+
+  override val declaredIds: Set<Int>
+    get() = setOf(valueId)
+}
+
+internal fun mediaSpec(localId: Int, name: String) =
   RcOperationSpec(RcExtendedOpcode.of(RcLiveMedia.VENDOR_ID, localId), name)
 
 private object MediaSourceCodec : RcOperationCodec<RcMediaSource> {
@@ -149,5 +211,58 @@ private object DrawMediaCodec : RcOperationCodec<RcDrawMedia> {
   override fun encode(output: RcWireWriter, value: RcDrawMedia) {
     output.writeInt(value.mediaId)
     output.writeInt(value.scale.wireValue)
+  }
+}
+
+private object MediaCommandEnabledCodec : RcOperationCodec<RcMediaCommandEnabled> {
+  override val spec = mediaSpec(0x53, "MediaCommandEnabled")
+
+  override fun decode(input: RcWireReader) =
+    RcMediaCommandEnabled(
+      input.readDeclaredId("enabledId"),
+      input.readId("mediaId"),
+      RcMediaCommand(input.readInt("command")),
+    )
+
+  override fun encode(output: RcWireWriter, value: RcMediaCommandEnabled) {
+    output.writeInt(value.enabledId)
+    output.writeInt(value.mediaId)
+    output.writeInt(value.command.wireValue)
+  }
+}
+
+private object MediaCommandActionCodec : RcOperationCodec<RcMediaCommandAction> {
+  override val spec = mediaSpec(0x54, "MediaCommandAction")
+
+  override fun decode(input: RcWireReader): RcMediaCommandAction {
+    val mediaId = input.readId("mediaId")
+    val command = RcMediaCommand(input.readInt("command"))
+    val hasValue = input.readInt("hasValue") != 0
+    val value = input.readFloatWord("value")
+    return RcMediaCommandAction(mediaId, command, value.takeIf { hasValue })
+  }
+
+  override fun encode(output: RcWireWriter, value: RcMediaCommandAction) {
+    output.writeInt(value.mediaId)
+    output.writeInt(value.command.wireValue)
+    output.writeInt(if (value.value == null) 0 else 1)
+    output.writeFloatWord(value.value ?: RcFloatWord(0))
+  }
+}
+
+private object MediaValueCodec : RcOperationCodec<RcMediaValue> {
+  override val spec = mediaSpec(0x55, "MediaValue")
+
+  override fun decode(input: RcWireReader) =
+    RcMediaValue(
+      input.readDeclaredId("valueId"),
+      input.readId("mediaId"),
+      RcMediaProperty(input.readInt("property")),
+    )
+
+  override fun encode(output: RcWireWriter, value: RcMediaValue) {
+    output.writeInt(value.valueId)
+    output.writeInt(value.mediaId)
+    output.writeInt(value.property.wireValue)
   }
 }

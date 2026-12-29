@@ -45,7 +45,8 @@ jobs:
   # `lane` decides whether the macOS jobs (`apple-tests` and the packaging/validation jobs) run. On
   # a pull request they run only when the change touches the Apple projects themselves: the Swift
   # package and its tests, the Apple samples, the Apple scripts, the Kotlin
-  # `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow. On a push to main, `lane`
+  # `apple*`/`ios*`/`macos*`/`native*` source sets, or this workflow outside its Linux jobs (see
+  # `.github/scripts/ci-jobs-unchanged.sh`). On a push to main, `lane`
   # follows `required` so non-Apple merges (docs, release metadata, Android/JVM/Wasm-only source
   # sets, unrelated workflows) skip macOS runners altogether; nightly `schedule` and
   # `workflow_dispatch` runs have no `BASE_SHA` and still exercise the full Apple suite.
@@ -128,10 +129,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          # The jobs in this file that run on Linux: an edit inside one is not an Apple change.
+          linux_jobs=(jvm-players jvm-web jvm native-core-linux)
           required=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -204,8 +207,8 @@ jobs:
           lane="$required"
           if [ "$EVENT_NAME" = pull_request ] && \
             git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -234,8 +237,8 @@ jobs:
 
           native_swift=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" "${linux_jobs[@]}" && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               .github/actions/select-xcode-26 \
               Package.swift \
               Sources \
@@ -280,8 +283,8 @@ jobs:
           set -euo pipefail
           native_core=true
           if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && \
+            .github/scripts/ci-jobs-unchanged.sh "$BASE_SHA" "$HEAD_SHA" jvm-players jvm-web jvm && \
             git diff --quiet "$BASE_SHA" "$HEAD_SHA" -- \
-              .github/workflows/ci.yml \
               Package.swift \
               Sources/RcNativePlayerCore \
               Sources/RcNumerics \
@@ -522,6 +525,9 @@ jobs:
             echo "::endgroup::"
           done
           exit "$status"
+      # What keeps an edit to this job's own lists from starting the macOS jobs.
+      - name: Test the comparison of this workflow's jobs
+        run: .github/scripts/test-ci-jobs-unchanged.sh
       # The release's publish plan decides which coordinates reach Maven Central, and a module it
       # wrongly skips is unrepairable (Central refuses a second upload of a version). #512 was two
       # dist modules going stale because the plan could not see what they package; these fixtures
@@ -581,6 +587,17 @@ jobs:
             :rc-player-compose:jvmTest \
             :rc-player-3d:jvmTest \
             :rc-player-3d:compileAndroidMain \
+            :rc-localised-text:compileAndroidMain \
+            :rc-localised-text-creation:compileAndroidMain \
+            :rc-part-visibility:compileAndroidMain \
+            :rc-part-visibility-creation:compileAndroidMain \
+            :rc-part-visibility-compose:compileAndroidMain \
+            :rc-live-media:compileAndroidMain \
+            :rc-live-media-creation:compileAndroidMain \
+            :rc-live-media-compose:compileAndroidMain \
+            :rc-time-series:compileAndroidMain \
+            :rc-time-series-creation:compileAndroidMain \
+            :rc-time-series-compose:compileAndroidMain \
             :rc-localised-text-compose:compileAndroidMain \
             :rc-player-edit:jvmTest \
             :rc-player-edit-stream:jvmTest \
@@ -589,6 +606,8 @@ jobs:
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
             :rc-extension-expansion:jvmTest \
+            :rc-extension-lowering:jvmTest \
+            :rc-localised-text-edit:jvmTest \
             :rc-part-visibility:jvmTest \
             :rc-part-visibility-compose:jvmTest \
             :rc-live-media:jvmTest \
@@ -720,6 +739,8 @@ jobs:
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
             rc-extensions/expansion:jvmTest \
+            rc-extensions/lowering:jvmTest \
+            rc-extensions/localised-text/edit:jvmTest \
             rc-extensions/part-visibility/core:jvmTest \
             rc-extensions/part-visibility/compose:jvmTest \
             rc-extensions/live-media/core:jvmTest \
@@ -860,6 +881,18 @@ jobs:
             :rc-creation-bridge:checkKotlinAbi \
             :rc-player-embedded:checkKotlinAbi \
             :rc-player-embedded:compileKotlinWasmJs \
+            :rc-localised-text:checkKotlinAbi \
+            :rc-localised-text-creation:checkKotlinAbi \
+            :rc-localised-text-compose:checkKotlinAbi \
+            :rc-part-visibility:checkKotlinAbi \
+            :rc-part-visibility-creation:checkKotlinAbi \
+            :rc-part-visibility-compose:checkKotlinAbi \
+            :rc-live-media:checkKotlinAbi \
+            :rc-live-media-creation:checkKotlinAbi \
+            :rc-live-media-compose:checkKotlinAbi \
+            :rc-time-series:checkKotlinAbi \
+            :rc-time-series-creation:checkKotlinAbi \
+            :rc-time-series-compose:checkKotlinAbi \
             :rc-live-media-creation:compileKotlinWasmJs \
             :rc-live-media-compose:compileKotlinWasmJs \
             :rc-structured-data-creation:compileKotlinWasmJs \
@@ -871,6 +904,10 @@ jobs:
             :rc-reactive-data-creation:compileKotlinWasmJs \
             :rc-reactive-data-compose:compileKotlinWasmJs \
             :rc-localised-text-creation:compileKotlinWasmJs \
+            :rc-localised-text-edit:compileKotlinWasmJs \
+            :rc-time-series-edit:compileKotlinWasmJs \
+            :rc-live-media-edit:compileKotlinWasmJs \
+            :rc-part-visibility-edit:compileKotlinWasmJs \
             :rc-widget-core:checkKotlinAbi \
             :rc-widget-creation:checkKotlinAbi \
             :rc-widget-creation-androidx:checkKotlinAbi \

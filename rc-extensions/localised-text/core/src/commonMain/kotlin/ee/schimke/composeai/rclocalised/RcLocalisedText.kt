@@ -11,8 +11,8 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
 
 /**
  * The localised text operations, as an extension in AndroidX's OEM format. Each declares a text
- * (or, for [RcTimePhase], an integer) that the player works out: the document holds the instant or
- * the number, and how it is to look, and never the finished words.
+ * (or, for [RcTimePhase] and [RcTimeBetween], a number) that the player works out: the document
+ * holds the instant or the number, and how it is to look, and never the finished words.
  */
 @ExperimentalRcLocalisedText
 public object RcLocalisedText : RcWireExtension {
@@ -35,6 +35,8 @@ public object RcLocalisedText : RcWireExtension {
       NumberCodec,
       PluralCodec,
       TimePhaseCodec,
+      TimeBetweenCodec,
+      DurationBetweenCodec,
     )
 }
 
@@ -72,6 +74,9 @@ public sealed interface RcInstant {
    * local time in the operation's zone. Anything else, empty text included, is no time.
    */
   public data class Iso(val id: Int) : RcInstant
+
+  /** The time it is, in whole seconds. What is made of it goes on with the clock. */
+  public data object Now : RcInstant
 }
 
 /** How much room the words may take: `5 minutes ago`, `5 min. ago` or `5m ago`. */
@@ -188,6 +193,42 @@ public data class RcTimePhase(
     public const val DURING: Int = 1
     public const val AFTER: Int = 2
   }
+}
+
+/**
+ * Float [outId]: how many of [unit], one of [RcTimeUnit.OfDurations], there are from [start] to
+ * [end], with a fraction. It is negative when [end] is the earlier one, and 0 while either is no
+ * time.
+ */
+@ExperimentalRcLocalisedText
+public data class RcTimeBetween(
+  override val outId: Int,
+  val start: RcInstant,
+  val end: RcInstant,
+  val unit: RcTimeUnit,
+) : RcLocalisedOperation {
+  init {
+    require(unit in RcTimeUnit.OfDurations) { "The length of a $unit varies" }
+  }
+
+  override val codec: RcOperationCodec<RcTimeBetween>
+    get() = TimeBetweenCodec
+}
+
+/**
+ * Text [outId]: the length of the time between [start] and [end], whichever is first, as
+ * [RcDuration] has it.
+ */
+@ExperimentalRcLocalisedText
+public data class RcDurationBetween(
+  override val outId: Int,
+  val start: RcInstant,
+  val end: RcInstant,
+  val width: RcTextWidth,
+  val maxUnits: Int,
+) : RcLocalisedOperation {
+  override val codec: RcOperationCodec<RcDurationBetween>
+    get() = DurationBetweenCodec
 }
 
 private fun spec(local: Int, name: String) =
@@ -339,10 +380,55 @@ private object TimePhaseCodec : RcOperationCodec<RcTimePhase> {
   }
 }
 
+private object TimeBetweenCodec : RcOperationCodec<RcTimeBetween> {
+  override val spec = spec(0x27, "LocalisedTimeBetween")
+
+  override fun decode(input: RcWireReader): RcTimeBetween {
+    val outId = input.readDeclaredId("outId")
+    val start = input.readInstant("start")
+    val end = input.readInstant("end")
+    // In seconds, so that it doesn't hang on the order of the units.
+    val seconds = input.readInt("unit")
+    val unit =
+      RcTimeUnit.OfDurations.firstOrNull { it.seconds == seconds.toLong() }
+        ?: input.fail("unit", "No unit of $seconds seconds")
+    return RcTimeBetween(outId, start, end, unit)
+  }
+
+  override fun encode(output: RcWireWriter, value: RcTimeBetween) {
+    output.writeInt(value.outId)
+    output.writeInstant(value.start)
+    output.writeInstant(value.end)
+    output.writeInt(value.unit.seconds.toInt())
+  }
+}
+
+private object DurationBetweenCodec : RcOperationCodec<RcDurationBetween> {
+  override val spec = spec(0x28, "LocalisedDurationBetween")
+
+  override fun decode(input: RcWireReader) =
+    RcDurationBetween(
+      input.readDeclaredId("outId"),
+      input.readInstant("start"),
+      input.readInstant("end"),
+      input.readWidth(),
+      input.readIntIn("maxUnits", 1..RcTimeUnit.OfDurations.size),
+    )
+
+  override fun encode(output: RcWireWriter, value: RcDurationBetween) {
+    output.writeInt(value.outId)
+    output.writeInstant(value.start)
+    output.writeInstant(value.end)
+    output.writeU8(value.width.ordinal)
+    output.writeInt(value.maxUnits)
+  }
+}
+
 private const val FIXED = 0
 private const val SECONDS = 1
 private const val MILLIS = 2
 private const val ISO = 3
+private const val NOW = 4
 
 private fun RcWireReader.readInstant(field: String): RcInstant =
   when (val kind = readU8("$field.kind")) {
@@ -350,6 +436,7 @@ private fun RcWireReader.readInstant(field: String): RcInstant =
     SECONDS -> RcInstant.Seconds(readId(field))
     MILLIS -> RcInstant.Millis(readId(field))
     ISO -> RcInstant.Iso(readId(field))
+    NOW -> RcInstant.Now
     else -> fail("$field.kind", "Unknown kind of instant $kind")
   }
 
@@ -371,6 +458,7 @@ private fun RcWireWriter.writeInstant(value: RcInstant) {
       writeU8(ISO)
       writeInt(value.id)
     }
+    RcInstant.Now -> writeU8(NOW)
   }
 }
 

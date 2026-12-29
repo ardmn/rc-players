@@ -19,6 +19,7 @@ kotlin {
       "ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi",
       "ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension",
       "ee.schimke.composeai.rctimeseries.ExperimentalRcTimeSeries",
+      "ee.schimke.composeai.rcvisibility.ExperimentalRcPartVisibility",
     )
   }
 }

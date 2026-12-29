@@ -86,12 +86,12 @@ private suspend fun doorbellDocument(): ByteArray =
 
 // 2. What the app has to play. This camera is drawn here; a real one is decoded video.
 
-private val cameras = RcMediaProvider { source, onPicture ->
+private val cameras = RcMediaProvider { source, output ->
   if (source != "camera.front_door") throw RcMediaUnavailableException("No camera $source")
   delay(500) // Connecting to it.
   var frame = 0
   while (true) {
-    onPicture(street(frame++))
+    output.show(street(frame++))
     delay(33)
   }
 }

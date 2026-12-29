@@ -21,6 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -115,6 +116,33 @@ val SamplesTest by testSuite {
     }
   }
 
+  test("MediaControls pauses, skips and drags through the video") {
+    sample("MediaControls", { MediaControls() }) {
+      shows("Remote Compose in a minute", "Previous", "Back", "Pause", "Forward", "Like")
+      tap("Like")
+      shows("Liked")
+      tap("Pause")
+      shows("Play")
+      tap("Forward")
+      tap("Forward")
+      waitForIdle()
+      val bar = playedTo()
+      assertTrue(bar in 220..300, "20 seconds or a little more of 60 is played, not to $bar")
+      // The card fills the window's width.
+      onRoot().performTouchInput {
+        down(Offset(180f, BAR_Y))
+        moveTo(Offset(400f, BAR_Y))
+      }
+      waitForIdle()
+      assertEquals(400f, playedTo().toFloat(), 4f)
+      onRoot().performTouchInput { moveTo(Offset(540f, BAR_Y)) }
+      waitForIdle()
+      onRoot().performTouchInput { up() }
+      waitForIdle()
+      assertEquals(540f, playedTo().toFloat(), 4f)
+    }
+  }
+
   test("TimeSeries shows each new reading") {
     sample("TimeSeries", { TimeSeries() }) {
       shows("Living room", "20.5 °C at 14:00")
@@ -144,6 +172,8 @@ private val localised =
         "in 10 minutes",
         "Monday 20 April",
         "16:05–16:50",
+        "45 minutes",
+        "75%",
         "Mon 20 Apr, 16:05",
         "1,250.50",
         "85%",
@@ -156,6 +186,8 @@ private val localised =
         "in 10 Minuten",
         "Montag, 20. April",
         "16:05–16:50 Uhr",
+        "45 Minuten",
+        "75 %",
         "Mo. 20 Apr., 16:05",
         "1.250,50",
         "85 %",
@@ -167,6 +199,8 @@ private val localised =
         "10 分後",
         "4月20日月曜日",
         "16時05分～16時50分",
+        "45 分",
+        "75%",
         "月 20 4月, 16:05",
         "1,250.50",
         "85%",
@@ -219,3 +253,11 @@ private fun SkikoComposeUiTest.texts(): List<String> =
     .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
     // Languages put spaces of many widths between their words, which look alike here.
     .map { it.replace(Regex("[\\u00A0\\u2009\\u202F]"), " ") }
+
+private const val BAR_Y = 210f
+
+/** Where the red of the sample's bar ends. */
+private fun SkikoComposeUiTest.playedTo(): Int {
+  val pixels = captureToImage().toPixelMap()
+  return (0 until pixels.width).count { pixels[it, BAR_Y.toInt()] == Color(0xFFE53935) }
+}

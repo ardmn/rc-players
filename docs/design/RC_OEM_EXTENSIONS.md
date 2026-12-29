@@ -157,6 +157,9 @@ functions yet to give one to a drawing or a container.
 A player that does set `PROFILE_OEM` and doesn't know this vendor's operations refuses the document,
 as AndroidX's format gives no length to pass over an unknown one.
 
+An extension can also have an edit that writes its operations with built-in ones, for a document that
+is to play anywhere: see [`RC_EXTENSION_LOWERING.md`](RC_EXTENSION_LOWERING.md).
+
 ## Streams
 
 Both ends need the wire half: `RcStreamOptions(extensions = …)` where the document is made, and

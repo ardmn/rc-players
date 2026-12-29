@@ -1,0 +1,413 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-live-media>
+open annotation class ee.schimke.composeai.rcmedia/ExperimentalRcLiveMedia : kotlin/Annotation { // ee.schimke.composeai.rcmedia/ExperimentalRcLiveMedia|null[0]
+    constructor <init>() // ee.schimke.composeai.rcmedia/ExperimentalRcLiveMedia.<init>|<init>(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcmedia/RcMediaCustomType : kotlin/Enum<ee.schimke.composeai.rcmedia/RcMediaCustomType> { // ee.schimke.composeai.rcmedia/RcMediaCustomType|null[0]
+    enum entry Boolean // ee.schimke.composeai.rcmedia/RcMediaCustomType.Boolean|null[0]
+    enum entry Float // ee.schimke.composeai.rcmedia/RcMediaCustomType.Float|null[0]
+    enum entry Integer // ee.schimke.composeai.rcmedia/RcMediaCustomType.Integer|null[0]
+    enum entry Text // ee.schimke.composeai.rcmedia/RcMediaCustomType.Text|null[0]
+
+    final val entries // ee.schimke.composeai.rcmedia/RcMediaCustomType.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcmedia/RcMediaCustomType> // ee.schimke.composeai.rcmedia/RcMediaCustomType.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaCustomType.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomType.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcmedia/RcMediaCustomType // ee.schimke.composeai.rcmedia/RcMediaCustomType.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcmedia/RcMediaCustomType> // ee.schimke.composeai.rcmedia/RcMediaCustomType.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcmedia/RcMediaPlaybackState : kotlin/Enum<ee.schimke.composeai.rcmedia/RcMediaPlaybackState> { // ee.schimke.composeai.rcmedia/RcMediaPlaybackState|null[0]
+    enum entry Buffering // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.Buffering|null[0]
+    enum entry Ended // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.Ended|null[0]
+    enum entry Idle // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.Idle|null[0]
+    enum entry Ready // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.Ready|null[0]
+
+    final val entries // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcmedia/RcMediaPlaybackState> // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcmedia/RcMediaPlaybackState // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcmedia/RcMediaPlaybackState> // ee.schimke.composeai.rcmedia/RcMediaPlaybackState.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcmedia/RcMediaRepeatMode : kotlin/Enum<ee.schimke.composeai.rcmedia/RcMediaRepeatMode> { // ee.schimke.composeai.rcmedia/RcMediaRepeatMode|null[0]
+    enum entry All // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.All|null[0]
+    enum entry Off // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.Off|null[0]
+    enum entry One // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.One|null[0]
+
+    final val entries // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcmedia/RcMediaRepeatMode> // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcmedia/RcMediaRepeatMode // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcmedia/RcMediaRepeatMode> // ee.schimke.composeai.rcmedia/RcMediaRepeatMode.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcmedia/RcMediaScale : kotlin/Enum<ee.schimke.composeai.rcmedia/RcMediaScale> { // ee.schimke.composeai.rcmedia/RcMediaScale|null[0]
+    enum entry Crop // ee.schimke.composeai.rcmedia/RcMediaScale.Crop|null[0]
+    enum entry FillBounds // ee.schimke.composeai.rcmedia/RcMediaScale.FillBounds|null[0]
+    enum entry FillHeight // ee.schimke.composeai.rcmedia/RcMediaScale.FillHeight|null[0]
+    enum entry FillWidth // ee.schimke.composeai.rcmedia/RcMediaScale.FillWidth|null[0]
+    enum entry Fit // ee.schimke.composeai.rcmedia/RcMediaScale.Fit|null[0]
+    enum entry Inside // ee.schimke.composeai.rcmedia/RcMediaScale.Inside|null[0]
+    enum entry None // ee.schimke.composeai.rcmedia/RcMediaScale.None|null[0]
+
+    final val entries // ee.schimke.composeai.rcmedia/RcMediaScale.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcmedia/RcMediaScale> // ee.schimke.composeai.rcmedia/RcMediaScale.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaScale.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaScale.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcmedia/RcMediaScale // ee.schimke.composeai.rcmedia/RcMediaScale.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcmedia/RcMediaScale> // ee.schimke.composeai.rcmedia/RcMediaScale.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rcmedia/RcMediaStatus : kotlin/Enum<ee.schimke.composeai.rcmedia/RcMediaStatus> { // ee.schimke.composeai.rcmedia/RcMediaStatus|null[0]
+    enum entry Connecting // ee.schimke.composeai.rcmedia/RcMediaStatus.Connecting|null[0]
+    enum entry Ended // ee.schimke.composeai.rcmedia/RcMediaStatus.Ended|null[0]
+    enum entry Failed // ee.schimke.composeai.rcmedia/RcMediaStatus.Failed|null[0]
+    enum entry None // ee.schimke.composeai.rcmedia/RcMediaStatus.None|null[0]
+    enum entry Paused // ee.schimke.composeai.rcmedia/RcMediaStatus.Paused|null[0]
+    enum entry Playing // ee.schimke.composeai.rcmedia/RcMediaStatus.Playing|null[0]
+    enum entry Unavailable // ee.schimke.composeai.rcmedia/RcMediaStatus.Unavailable|null[0]
+
+    final val entries // ee.schimke.composeai.rcmedia/RcMediaStatus.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rcmedia/RcMediaStatus> // ee.schimke.composeai.rcmedia/RcMediaStatus.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaStatus.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaStatus.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rcmedia/RcMediaStatus // ee.schimke.composeai.rcmedia/RcMediaStatus.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rcmedia/RcMediaStatus> // ee.schimke.composeai.rcmedia/RcMediaStatus.values|values#static(){}[0]
+}
+
+sealed interface ee.schimke.composeai.rcmedia/RcMediaOperation : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rcmedia/RcMediaOperation|null[0]
+    abstract val codec // ee.schimke.composeai.rcmedia/RcMediaOperation.codec|{}codec[0]
+        abstract fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcmedia/RcMediaOperation> // ee.schimke.composeai.rcmedia/RcMediaOperation.codec.<get-codec>|<get-codec>(){}[0]
+    open val extensionId // ee.schimke.composeai.rcmedia/RcMediaOperation.extensionId|{}extensionId[0]
+        open fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaOperation.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    open val opcode // ee.schimke.composeai.rcmedia/RcMediaOperation.opcode|{}opcode[0]
+        open fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaOperation.opcode.<get-opcode>|<get-opcode>(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcDrawMedia : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcDrawMedia|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcmedia/RcMediaScale) // ee.schimke.composeai.rcmedia/RcDrawMedia.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaScale){}[0]
+
+    final val codec // ee.schimke.composeai.rcmedia/RcDrawMedia.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcDrawMedia> // ee.schimke.composeai.rcmedia/RcDrawMedia.codec.<get-codec>|<get-codec>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcDrawMedia.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcDrawMedia.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+    final val scale // ee.schimke.composeai.rcmedia/RcDrawMedia.scale|{}scale[0]
+        final fun <get-scale>(): ee.schimke.composeai.rcmedia/RcMediaScale // ee.schimke.composeai.rcmedia/RcDrawMedia.scale.<get-scale>|<get-scale>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcDrawMedia.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcmedia/RcMediaScale // ee.schimke.composeai.rcmedia/RcDrawMedia.component2|component2(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcmedia/RcMediaScale = ...): ee.schimke.composeai.rcmedia/RcDrawMedia // ee.schimke.composeai.rcmedia/RcDrawMedia.copy|copy(kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaScale){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcDrawMedia.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcDrawMedia.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcDrawMedia.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaAge : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaAge|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcmedia/RcMediaAge.<init>|<init>(kotlin.Int;kotlin.Int){}[0]
+
+    final val ageId // ee.schimke.composeai.rcmedia/RcMediaAge.ageId|{}ageId[0]
+        final fun <get-ageId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaAge.ageId.<get-ageId>|<get-ageId>(){}[0]
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaAge.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaAge> // ee.schimke.composeai.rcmedia/RcMediaAge.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcmedia/RcMediaAge.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcmedia/RcMediaAge.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaAge.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaAge.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaAge.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaAge.component2|component2(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rcmedia/RcMediaAge // ee.schimke.composeai.rcmedia/RcMediaAge.copy|copy(kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaAge.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaAge.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaAge.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaArgument { // ee.schimke.composeai.rcmedia/RcMediaArgument|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcmedia/RcMediaCustomType, kotlin/Int) // ee.schimke.composeai.rcmedia/RcMediaArgument.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCustomType;kotlin.Int){}[0]
+
+    final val keyId // ee.schimke.composeai.rcmedia/RcMediaArgument.keyId|{}keyId[0]
+        final fun <get-keyId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaArgument.keyId.<get-keyId>|<get-keyId>(){}[0]
+    final val type // ee.schimke.composeai.rcmedia/RcMediaArgument.type|{}type[0]
+        final fun <get-type>(): ee.schimke.composeai.rcmedia/RcMediaCustomType // ee.schimke.composeai.rcmedia/RcMediaArgument.type.<get-type>|<get-type>(){}[0]
+    final val valueId // ee.schimke.composeai.rcmedia/RcMediaArgument.valueId|{}valueId[0]
+        final fun <get-valueId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaArgument.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaArgument.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcmedia/RcMediaCustomType // ee.schimke.composeai.rcmedia/RcMediaArgument.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaArgument.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcmedia/RcMediaCustomType = ..., kotlin/Int = ...): ee.schimke.composeai.rcmedia/RcMediaArgument // ee.schimke.composeai.rcmedia/RcMediaArgument.copy|copy(kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCustomType;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaArgument.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaArgument.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaArgument.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaCommandAction : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaCommandAction|null[0]
+    constructor <init>(kotlin/Int, ee.schimke.composeai.rcmedia/RcMediaCommand, ee.schimke.composeai.rcplayer.protocol/RcFloatWord? = ...) // ee.schimke.composeai.rcmedia/RcMediaCommandAction.<init>|<init>(kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCommand;ee.schimke.composeai.rcplayer.protocol.RcFloatWord?){}[0]
+
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaCommandAction.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaCommandAction> // ee.schimke.composeai.rcmedia/RcMediaCommandAction.codec.<get-codec>|<get-codec>(){}[0]
+    final val command // ee.schimke.composeai.rcmedia/RcMediaCommandAction.command|{}command[0]
+        final fun <get-command>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommandAction.command.<get-command>|<get-command>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaCommandAction.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandAction.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+    final val value // ee.schimke.composeai.rcmedia/RcMediaCommandAction.value|{}value[0]
+        final fun <get-value>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord? // ee.schimke.composeai.rcmedia/RcMediaCommandAction.value.<get-value>|<get-value>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandAction.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommandAction.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord? // ee.schimke.composeai.rcmedia/RcMediaCommandAction.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., ee.schimke.composeai.rcmedia/RcMediaCommand = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord? = ...): ee.schimke.composeai.rcmedia/RcMediaCommandAction // ee.schimke.composeai.rcmedia/RcMediaCommandAction.copy|copy(kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCommand;ee.schimke.composeai.rcplayer.protocol.RcFloatWord?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaCommandAction.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandAction.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaCommandAction.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaCommandEnabled : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, ee.schimke.composeai.rcmedia/RcMediaCommand) // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.<init>|<init>(kotlin.Int;kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCommand){}[0]
+
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaCommandEnabled> // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.codec.<get-codec>|<get-codec>(){}[0]
+    final val command // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.command|{}command[0]
+        final fun <get-command>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.command.<get-command>|<get-command>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val enabledId // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.enabledId|{}enabledId[0]
+        final fun <get-enabledId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.enabledId.<get-enabledId>|<get-enabledId>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcmedia/RcMediaCommand = ...): ee.schimke.composeai.rcmedia/RcMediaCommandEnabled // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.copy|copy(kotlin.Int;kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCommand){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaCommandEnabled.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin.collections/List<ee.schimke.composeai.rcmedia/RcMediaArgument> = ...) // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcmedia.RcMediaArgument>){}[0]
+
+    final val actionId // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.actionId|{}actionId[0]
+        final fun <get-actionId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.actionId.<get-actionId>|<get-actionId>(){}[0]
+    final val arguments // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.arguments|{}arguments[0]
+        final fun <get-arguments>(): kotlin.collections/List<ee.schimke.composeai.rcmedia/RcMediaArgument> // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.arguments.<get-arguments>|<get-arguments>(){}[0]
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction> // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.codec.<get-codec>|<get-codec>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<ee.schimke.composeai.rcmedia/RcMediaArgument> // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin.collections/List<ee.schimke.composeai.rcmedia/RcMediaArgument> = ...): ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.copy|copy(kotlin.Int;kotlin.Int;kotlin.collections.List<ee.schimke.composeai.rcmedia.RcMediaArgument>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.Companion|null[0]
+        final const val MAX_ARGUMENTS // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.Companion.MAX_ARGUMENTS|{}MAX_ARGUMENTS[0]
+            final fun <get-MAX_ARGUMENTS>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandAction.Companion.MAX_ARGUMENTS.<get-MAX_ARGUMENTS>|<get-MAX_ARGUMENTS>(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val actionId // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.actionId|{}actionId[0]
+        final fun <get-actionId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.actionId.<get-actionId>|<get-actionId>(){}[0]
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled> // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val enabledId // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.enabledId|{}enabledId[0]
+        final fun <get-enabledId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.enabledId.<get-enabledId>|<get-enabledId>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaCustomCommandEnabled.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaCustomState : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaCustomState|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, ee.schimke.composeai.rcmedia/RcMediaCustomType) // ee.schimke.composeai.rcmedia/RcMediaCustomState.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCustomType){}[0]
+
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaCustomState.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaCustomState> // ee.schimke.composeai.rcmedia/RcMediaCustomState.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcmedia/RcMediaCustomState.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcmedia/RcMediaCustomState.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val keyId // ee.schimke.composeai.rcmedia/RcMediaCustomState.keyId|{}keyId[0]
+        final fun <get-keyId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.keyId.<get-keyId>|<get-keyId>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaCustomState.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+    final val type // ee.schimke.composeai.rcmedia/RcMediaCustomState.type|{}type[0]
+        final fun <get-type>(): ee.schimke.composeai.rcmedia/RcMediaCustomType // ee.schimke.composeai.rcmedia/RcMediaCustomState.type.<get-type>|<get-type>(){}[0]
+    final val valueId // ee.schimke.composeai.rcmedia/RcMediaCustomState.valueId|{}valueId[0]
+        final fun <get-valueId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rcmedia/RcMediaCustomType // ee.schimke.composeai.rcmedia/RcMediaCustomState.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcmedia/RcMediaCustomType = ...): ee.schimke.composeai.rcmedia/RcMediaCustomState // ee.schimke.composeai.rcmedia/RcMediaCustomState.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaCustomType){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaCustomState.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCustomState.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaCustomState.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaSource : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaSource|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rcmedia/RcMediaSource.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaSource.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaSource> // ee.schimke.composeai.rcmedia/RcMediaSource.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcmedia/RcMediaSource.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcmedia/RcMediaSource.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaSource.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+    final val playId // ee.schimke.composeai.rcmedia/RcMediaSource.playId|{}playId[0]
+        final fun <get-playId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.playId.<get-playId>|<get-playId>(){}[0]
+    final val sourceId // ee.schimke.composeai.rcmedia/RcMediaSource.sourceId|{}sourceId[0]
+        final fun <get-sourceId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.sourceId.<get-sourceId>|<get-sourceId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rcmedia/RcMediaSource // ee.schimke.composeai.rcmedia/RcMediaSource.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaSource.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaSource.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaSource.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rcmedia/RcMediaValue : ee.schimke.composeai.rcmedia/RcMediaOperation { // ee.schimke.composeai.rcmedia/RcMediaValue|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, ee.schimke.composeai.rcmedia/RcMediaProperty) // ee.schimke.composeai.rcmedia/RcMediaValue.<init>|<init>(kotlin.Int;kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaProperty){}[0]
+
+    final val codec // ee.schimke.composeai.rcmedia/RcMediaValue.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rcmedia/RcMediaValue> // ee.schimke.composeai.rcmedia/RcMediaValue.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rcmedia/RcMediaValue.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rcmedia/RcMediaValue.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val mediaId // ee.schimke.composeai.rcmedia/RcMediaValue.mediaId|{}mediaId[0]
+        final fun <get-mediaId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaValue.mediaId.<get-mediaId>|<get-mediaId>(){}[0]
+    final val property // ee.schimke.composeai.rcmedia/RcMediaValue.property|{}property[0]
+        final fun <get-property>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaValue.property.<get-property>|<get-property>(){}[0]
+    final val valueId // ee.schimke.composeai.rcmedia/RcMediaValue.valueId|{}valueId[0]
+        final fun <get-valueId>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaValue.valueId.<get-valueId>|<get-valueId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaValue.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaValue.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaValue.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcmedia/RcMediaProperty = ...): ee.schimke.composeai.rcmedia/RcMediaValue // ee.schimke.composeai.rcmedia/RcMediaValue.copy|copy(kotlin.Int;kotlin.Int;ee.schimke.composeai.rcmedia.RcMediaProperty){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaValue.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaValue.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaValue.toString|toString(){}[0]
+}
+
+final value class ee.schimke.composeai.rcmedia/RcMediaCommand { // ee.schimke.composeai.rcmedia/RcMediaCommand|null[0]
+    constructor <init>(kotlin/Int) // ee.schimke.composeai.rcmedia/RcMediaCommand.<init>|<init>(kotlin.Int){}[0]
+
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaCommand.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommand.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaCommand.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaCommand.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaCommand.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion|null[0]
+        final val PlayPause // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.PlayPause|{}PlayPause[0]
+            final fun <get-PlayPause>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.PlayPause.<get-PlayPause>|<get-PlayPause>(){}[0]
+        final val Prepare // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.Prepare|{}Prepare[0]
+            final fun <get-Prepare>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.Prepare.<get-Prepare>|<get-Prepare>(){}[0]
+        final val SeekBack // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekBack|{}SeekBack[0]
+            final fun <get-SeekBack>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekBack.<get-SeekBack>|<get-SeekBack>(){}[0]
+        final val SeekForward // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekForward|{}SeekForward[0]
+            final fun <get-SeekForward>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekForward.<get-SeekForward>|<get-SeekForward>(){}[0]
+        final val SeekInCurrentMediaItem // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekInCurrentMediaItem|{}SeekInCurrentMediaItem[0]
+            final fun <get-SeekInCurrentMediaItem>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekInCurrentMediaItem.<get-SeekInCurrentMediaItem>|<get-SeekInCurrentMediaItem>(){}[0]
+        final val SeekToDefaultPosition // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToDefaultPosition|{}SeekToDefaultPosition[0]
+            final fun <get-SeekToDefaultPosition>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToDefaultPosition.<get-SeekToDefaultPosition>|<get-SeekToDefaultPosition>(){}[0]
+        final val SeekToNext // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToNext|{}SeekToNext[0]
+            final fun <get-SeekToNext>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToNext.<get-SeekToNext>|<get-SeekToNext>(){}[0]
+        final val SeekToNextMediaItem // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToNextMediaItem|{}SeekToNextMediaItem[0]
+            final fun <get-SeekToNextMediaItem>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToNextMediaItem.<get-SeekToNextMediaItem>|<get-SeekToNextMediaItem>(){}[0]
+        final val SeekToPrevious // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToPrevious|{}SeekToPrevious[0]
+            final fun <get-SeekToPrevious>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToPrevious.<get-SeekToPrevious>|<get-SeekToPrevious>(){}[0]
+        final val SeekToPreviousMediaItem // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToPreviousMediaItem|{}SeekToPreviousMediaItem[0]
+            final fun <get-SeekToPreviousMediaItem>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SeekToPreviousMediaItem.<get-SeekToPreviousMediaItem>|<get-SeekToPreviousMediaItem>(){}[0]
+        final val SetRepeatMode // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetRepeatMode|{}SetRepeatMode[0]
+            final fun <get-SetRepeatMode>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetRepeatMode.<get-SetRepeatMode>|<get-SetRepeatMode>(){}[0]
+        final val SetShuffleMode // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetShuffleMode|{}SetShuffleMode[0]
+            final fun <get-SetShuffleMode>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetShuffleMode.<get-SetShuffleMode>|<get-SetShuffleMode>(){}[0]
+        final val SetSpeedAndPitch // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetSpeedAndPitch|{}SetSpeedAndPitch[0]
+            final fun <get-SetSpeedAndPitch>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetSpeedAndPitch.<get-SetSpeedAndPitch>|<get-SetSpeedAndPitch>(){}[0]
+        final val SetVolume // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetVolume|{}SetVolume[0]
+            final fun <get-SetVolume>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.SetVolume.<get-SetVolume>|<get-SetVolume>(){}[0]
+        final val Stop // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.Stop|{}Stop[0]
+            final fun <get-Stop>(): ee.schimke.composeai.rcmedia/RcMediaCommand // ee.schimke.composeai.rcmedia/RcMediaCommand.Companion.Stop.<get-Stop>|<get-Stop>(){}[0]
+    }
+}
+
+final value class ee.schimke.composeai.rcmedia/RcMediaProperty { // ee.schimke.composeai.rcmedia/RcMediaProperty|null[0]
+    constructor <init>(kotlin/Int) // ee.schimke.composeai.rcmedia/RcMediaProperty.<init>|<init>(kotlin.Int){}[0]
+
+    final val wireValue // ee.schimke.composeai.rcmedia/RcMediaProperty.wireValue|{}wireValue[0]
+        final fun <get-wireValue>(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaProperty.wireValue.<get-wireValue>|<get-wireValue>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcmedia/RcMediaProperty.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcmedia/RcMediaProperty.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcmedia/RcMediaProperty.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion|null[0]
+        final val Artist // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Artist|{}Artist[0]
+            final fun <get-Artist>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Artist.<get-Artist>|<get-Artist>(){}[0]
+        final val BufferedPosition // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.BufferedPosition|{}BufferedPosition[0]
+            final fun <get-BufferedPosition>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.BufferedPosition.<get-BufferedPosition>|<get-BufferedPosition>(){}[0]
+        final val Duration // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Duration|{}Duration[0]
+            final fun <get-Duration>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Duration.<get-Duration>|<get-Duration>(){}[0]
+        final val PlaybackState // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.PlaybackState|{}PlaybackState[0]
+            final fun <get-PlaybackState>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.PlaybackState.<get-PlaybackState>|<get-PlaybackState>(){}[0]
+        final val Position // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Position|{}Position[0]
+            final fun <get-Position>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Position.<get-Position>|<get-Position>(){}[0]
+        final val RepeatMode // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.RepeatMode|{}RepeatMode[0]
+            final fun <get-RepeatMode>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.RepeatMode.<get-RepeatMode>|<get-RepeatMode>(){}[0]
+        final val SeekBackIncrement // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.SeekBackIncrement|{}SeekBackIncrement[0]
+            final fun <get-SeekBackIncrement>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.SeekBackIncrement.<get-SeekBackIncrement>|<get-SeekBackIncrement>(){}[0]
+        final val SeekForwardIncrement // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.SeekForwardIncrement|{}SeekForwardIncrement[0]
+            final fun <get-SeekForwardIncrement>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.SeekForwardIncrement.<get-SeekForwardIncrement>|<get-SeekForwardIncrement>(){}[0]
+        final val ShowPause // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.ShowPause|{}ShowPause[0]
+            final fun <get-ShowPause>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.ShowPause.<get-ShowPause>|<get-ShowPause>(){}[0]
+        final val ShuffleModeEnabled // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.ShuffleModeEnabled|{}ShuffleModeEnabled[0]
+            final fun <get-ShuffleModeEnabled>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.ShuffleModeEnabled.<get-ShuffleModeEnabled>|<get-ShuffleModeEnabled>(){}[0]
+        final val Speed // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Speed|{}Speed[0]
+            final fun <get-Speed>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Speed.<get-Speed>|<get-Speed>(){}[0]
+        final val Title // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Title|{}Title[0]
+            final fun <get-Title>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Title.<get-Title>|<get-Title>(){}[0]
+        final val Volume // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Volume|{}Volume[0]
+            final fun <get-Volume>(): ee.schimke.composeai.rcmedia/RcMediaProperty // ee.schimke.composeai.rcmedia/RcMediaProperty.Companion.Volume.<get-Volume>|<get-Volume>(){}[0]
+    }
+}
+
+final object ee.schimke.composeai.rcmedia/RcLiveMedia : ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rcmedia/RcLiveMedia|null[0]
+    final val codecs // ee.schimke.composeai.rcmedia/RcLiveMedia.codecs|{}codecs[0]
+        final fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcmedia/RcMediaOperation>> // ee.schimke.composeai.rcmedia/RcLiveMedia.codecs.<get-codecs>|<get-codecs>(){}[0]
+    final val id // ee.schimke.composeai.rcmedia/RcLiveMedia.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rcmedia/RcLiveMedia.id.<get-id>|<get-id>(){}[0]
+}

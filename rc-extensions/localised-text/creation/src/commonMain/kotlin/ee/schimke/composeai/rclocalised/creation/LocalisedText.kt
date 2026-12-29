@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import ee.schimke.composeai.rccreation.compose.layout.RemoteExtensionScope
+import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionFloat
 import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionInt
 import ee.schimke.composeai.rccreation.compose.layout.remoteExtensionString
 import ee.schimke.composeai.rccreation.compose.state.RemoteFloat
@@ -13,6 +14,7 @@ import ee.schimke.composeai.rccreation.compose.state.RemoteString
 import ee.schimke.composeai.rclocalised.ExperimentalRcLocalisedText
 import ee.schimke.composeai.rclocalised.RcDateTime
 import ee.schimke.composeai.rclocalised.RcDuration
+import ee.schimke.composeai.rclocalised.RcDurationBetween
 import ee.schimke.composeai.rclocalised.RcInstant
 import ee.schimke.composeai.rclocalised.RcNumber
 import ee.schimke.composeai.rclocalised.RcNumberFormat
@@ -21,6 +23,7 @@ import ee.schimke.composeai.rclocalised.RcPlural
 import ee.schimke.composeai.rclocalised.RcPluralCategory
 import ee.schimke.composeai.rclocalised.RcRelativeTime
 import ee.schimke.composeai.rclocalised.RcTextWidth
+import ee.schimke.composeai.rclocalised.RcTimeBetween
 import ee.schimke.composeai.rclocalised.RcTimeFields
 import ee.schimke.composeai.rclocalised.RcTimeFormat
 import ee.schimke.composeai.rclocalised.RcTimePhase
@@ -36,6 +39,9 @@ import ee.schimke.composeai.rclocalised.RcUnits
 @Immutable
 public sealed interface RemoteInstant {
   public companion object {
+    /** The time it is for the reader, in whole seconds. What is made of it goes on by itself. */
+    public val Now: RemoteInstant = NowInstant
+
     /** A time that is the same for as long as the document is. */
     public fun ofEpochMillis(epochMillis: Long): RemoteInstant = FixedInstant(epochMillis)
 
@@ -53,6 +59,8 @@ public sealed interface RemoteInstant {
   }
 }
 
+private data object NowInstant : RemoteInstant
+
 private data class FixedInstant(val epochMillis: Long) : RemoteInstant
 
 private data class SecondsInstant(val value: RemoteInt) : RemoteInstant
@@ -63,6 +71,7 @@ private data class IsoInstant(val value: RemoteString) : RemoteInstant
 
 private fun RemoteExtensionScope.instant(instant: RemoteInstant): RcInstant =
   when (instant) {
+    NowInstant -> RcInstant.Now
     is FixedInstant -> RcInstant.Fixed(instant.epochMillis)
     is SecondsInstant -> RcInstant.Seconds(id(instant.value))
     is MillisInstant -> RcInstant.Millis(id(instant.value))
@@ -135,6 +144,49 @@ public fun rememberDuration(
   require(maxUnits in 1..RcTimeUnit.OfDurations.size) { "A duration has no $maxUnits units" }
   return remember(seconds, width, maxUnits, fallback) {
     remoteExtensionString(fallback) { id -> RcDuration(id, float(seconds), width, maxUnits) }
+  }
+}
+
+/**
+ * The length of the time between [start] and [end], whichever is first, as [rememberDuration] of
+ * seconds has it: `1 hr, 5 min`. With [RemoteInstant.Now] as one of them it is how long is left, or
+ * how long it has been.
+ */
+@ExperimentalRcLocalisedText
+@Composable
+public fun rememberDuration(
+  start: RemoteInstant,
+  end: RemoteInstant,
+  width: RcTextWidth = RcTextWidth.Short,
+  maxUnits: Int = 2,
+  fallback: RemoteString = NoText,
+): RemoteString {
+  require(maxUnits in 1..RcTimeUnit.OfDurations.size) { "A duration has no $maxUnits units" }
+  return remember(start, end, width, maxUnits, fallback) {
+    remoteExtensionString(fallback) { id ->
+      RcDurationBetween(id, instant(start), instant(end), width, maxUnits)
+    }
+  }
+}
+
+/**
+ * The time from [start] to [end] as a number to calculate with, in [unit] and with a fraction: 90
+ * minutes are 1.5 hours. It is negative when [end] is the earlier one, and 0 while either is no
+ * time, as it is in a player without the extension.
+ *
+ * [unit] is a day, of 24 hours, or a smaller one. A number of seconds is exact up to 194 days,
+ * which is a float's precision; [rememberDuration] is exact for any length.
+ */
+@ExperimentalRcLocalisedText
+@Composable
+public fun rememberTimeBetween(
+  start: RemoteInstant,
+  end: RemoteInstant,
+  unit: RcTimeUnit = RcTimeUnit.Second,
+): RemoteFloat {
+  require(unit in RcTimeUnit.OfDurations) { "The length of a $unit varies" }
+  return remember(start, end, unit) {
+    remoteExtensionFloat { id -> RcTimeBetween(id, instant(start), instant(end), unit) }
   }
 }
 

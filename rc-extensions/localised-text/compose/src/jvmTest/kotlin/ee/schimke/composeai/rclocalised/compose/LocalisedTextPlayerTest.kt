@@ -34,6 +34,8 @@ import ee.schimke.composeai.rccreation.compose.state.rs
 import ee.schimke.composeai.rclocalised.RcLocalisedText
 import ee.schimke.composeai.rclocalised.RcTextWidth
 import ee.schimke.composeai.rclocalised.RcTimeFields
+import ee.schimke.composeai.rclocalised.RcTimePattern
+import ee.schimke.composeai.rclocalised.RcTimeUnit
 import ee.schimke.composeai.rclocalised.creation.RemoteInstant
 import ee.schimke.composeai.rclocalised.creation.RemotePlurals
 import ee.schimke.composeai.rclocalised.creation.rememberDateTime
@@ -41,8 +43,12 @@ import ee.schimke.composeai.rclocalised.creation.rememberDuration
 import ee.schimke.composeai.rclocalised.creation.rememberLocalisedNumber
 import ee.schimke.composeai.rclocalised.creation.rememberPlural
 import ee.schimke.composeai.rclocalised.creation.rememberRelativeTime
+import ee.schimke.composeai.rclocalised.creation.rememberTimeBetween
 import ee.schimke.composeai.rclocalised.creation.rememberTimePhase
 import ee.schimke.composeai.rclocalised.creation.rememberTimeRange
+import ee.schimke.composeai.rclocalised.edit.RcLocalisedTextLowering
+import ee.schimke.composeai.rclocalised.edit.icuLanguage
+import ee.schimke.composeai.rclowering.lowerExtensions
 import ee.schimke.composeai.rcplayer.compose.LocalRcInfiniteAnimationPolicy
 import ee.schimke.composeai.rcplayer.compose.LocalRcTimeSource
 import ee.schimke.composeai.rcplayer.compose.RcComposePlayer
@@ -132,6 +138,94 @@ val LocalisedTextPlayerTest by testSuite {
         reader.now = START + after
         assertEquals(listOf("$phase"), texts(afterMillis = 61_000))
       }
+    }
+  }
+
+  // How long is left until 90 minutes after the start, and the same as a number of hours.
+  val left =
+    mapOf(
+      0L to listOf("1 hr, 30 min", "1.5"),
+      45 * MINUTE to listOf("45 min", "0.75"),
+      89 * MINUTE + 30_000 to listOf("30 sec", "0.01"),
+      90 * MINUTE to listOf("0 sec", "0"),
+      120 * MINUTE to listOf("30 min", "-0.5"),
+    )
+  for ((after, expected) in left) {
+    test("$after ms after the start, what is left of 90 minutes is $expected") {
+      val reader = Reader("en-US")
+      played(
+        reader,
+        {
+          val end = RemoteInstant.ofEpochMillis(START + 90 * MINUTE)
+          RemoteText(rememberDuration(RemoteInstant.Now, end))
+          val hours = rememberTimeBetween(RemoteInstant.Now, end, RcTimeUnit.Hour)
+          RemoteText(rememberLocalisedNumber(hours))
+        },
+      ) {
+        assertEquals(listOf("1 hr, 25 min", "1.42"), texts())
+        reader.now = START + after
+        assertEquals(expected, texts(afterMillis = 61_000))
+      }
+    }
+  }
+
+  test("a number of seconds left changes on the next second") {
+    val reader = Reader("en-US")
+    played(
+      reader,
+      {
+        val end = RemoteInstant.ofEpochMillis(START + 90 * MINUTE)
+        val seconds = rememberTimeBetween(RemoteInstant.Now, end)
+        RemoteText(rememberLocalisedNumber(seconds))
+        // As any other number of the document's.
+        RemoteText(rememberLocalisedNumber(seconds / 60f + 1f))
+      },
+    ) {
+      assertEquals(listOf("5,100", "86"), texts())
+      reader.now += 3_000
+      assertEquals(listOf("5,097", "85.95"), texts())
+    }
+  }
+
+  test("the time between two of the document's values is nothing until both are set") {
+    val reader = Reader("de")
+    played(
+      reader,
+      {
+        val from = remember {
+          RemoteInstant.ofIsoText(RemoteString.createNamedRemoteString("from", ""))
+        }
+        val to = remember {
+          RemoteInstant.ofIsoText(RemoteString.createNamedRemoteString("to", ""))
+        }
+        RemoteText("for ".rs + rememberDuration(from, to, RcTextWidth.Long, maxUnits = 4))
+        RemoteText(rememberLocalisedNumber(rememberTimeBetween(from, to, RcTimeUnit.Day)))
+      },
+    ) {
+      assertEquals(listOf("for ", "0"), texts())
+      reader.values["USER:from"] = RcNamedValue.Text("2026-04-20T14:05:00Z")
+      assertEquals(listOf("for ", "0"), texts())
+      // Another offset, and further away than a float has seconds for.
+      reader.values["USER:to"] = RcNamedValue.Text("2027-04-20T16:05:01+02:00")
+      assertEquals(listOf("for 365 Tage, 1 Sekunde", "365"), texts())
+      // The other way round it is as long, and the number is negative.
+      reader.values["USER:to"] = RcNamedValue.Text("2026-04-19T02:05:00Z")
+      assertEquals(listOf("for 1 Tag, 12 Stunden", "-1,5"), texts())
+    }
+  }
+
+  test("a clock shows the time it is, with and without seconds") {
+    val reader = Reader("en-GB")
+    played(
+      reader,
+      {
+        RemoteText(rememberDateTime(RemoteInstant.Now, RcTimeFields.Time))
+        RemoteText(rememberDateTime(RemoteInstant.Now, RcTimePattern("HH:mm:ss")))
+      },
+    ) {
+      assertEquals(listOf("14:10", "14:10:00"), texts())
+      reader.now += 61_000
+      assertEquals(listOf("14:11", "14:11:01"), texts())
     }
   }
 
@@ -267,6 +361,33 @@ val LocalisedTextPlayerTest by testSuite {
     val read = RcDocumentCodec.decode(capture(content), RcWireExtensions(RcLocalisedText))
     assertTrue(read.operations.none { it is RcTextData && it.text == "14:05 UTC" })
   }
+
+  for (after in listOf(0L, 41 * MINUTE + 30_000, 3 * HOUR, 9 * DAY)) {
+    test("lowered to built-in operations it all reads the same, $after ms later as well") {
+      val zone = TimeZone.getDefault().id
+      val shown =
+        listOf(false, true).map { lowered ->
+          val reader = Reader("en-GB", lowered = lowered)
+          reader.settings = RcLocaleSettings("en-GB", zone)
+          var texts = emptyList<List<String>>()
+          played(
+            reader,
+            {
+              Everything()
+              val end = RemoteInstant.ofEpochMillis(START + 45 * MINUTE)
+              RemoteText("left: ".rs + rememberDuration(RemoteInstant.Now, end))
+              RemoteText(rememberDateTime(RemoteInstant.Now, RcTimePattern("EEEE d MMMM, HH:mm")))
+            },
+          ) {
+            val first = texts()
+            reader.now += after
+            texts = listOf(first, texts(afterMillis = 61_000))
+          }
+          texts
+        }
+      assertEquals(shown[0], shown[1])
+    }
+  }
 }
 
 /** One text for each operation. */
@@ -289,7 +410,12 @@ private fun Everything() {
 private class Instants(val name: String, val make: () -> RemoteInstant, val value: RcNamedValue)
 
 /** Who is reading, and when: five minutes past [START] to begin with. */
-private class Reader(language: String, val extended: Boolean = true) {
+private class Reader(
+  language: String,
+  val extended: Boolean = true,
+  /** Whether the document has built-in operations in place of the extension's. */
+  val lowered: Boolean = false,
+) {
   var settings by mutableStateOf(RcLocaleSettings(language, "UTC"))
   var now by mutableLongStateOf(START + 5 * MINUTE)
   lateinit var values: MutableMap<String, RcNamedValue>
@@ -313,17 +439,25 @@ private fun capture(content: @Composable @RemoteComposable () -> Unit): ByteArra
   }
 }
 
+private fun lowered(bytes: ByteArray): ByteArray {
+  val document = RcDocumentCodec.decode(bytes, RcWireExtensions(RcLocalisedText))
+  val lowering = RcLocalisedTextLowering(icuLanguage("en-GB"))
+  return RcDocumentCodec.encode(document.lowerExtensions(listOf(lowering)).document)
+}
+
 private fun played(
   reader: Reader,
   content: @Composable @RemoteComposable () -> Unit,
   block: SkikoComposeUiTest.() -> Unit,
 ) {
-  val bytes = capture(content)
+  val captured = capture(content)
+  val bytes = if (reader.lowered) lowered(captured) else captured
   runSkikoComposeUiTest(Size(400f, 400f), Density(1f)) {
     setContent {
       val localised = rememberRcLocalisedText(reader.settings)
       val extensions = remember {
-        if (reader.extended) RcPlayerExtensions(localised) else RcPlayerExtensions.None
+        if (reader.extended && !reader.lowered) RcPlayerExtensions(localised)
+        else RcPlayerExtensions.None
       }
       CompositionLocalProvider(
         LocalRcTimeSource provides reader.clock,

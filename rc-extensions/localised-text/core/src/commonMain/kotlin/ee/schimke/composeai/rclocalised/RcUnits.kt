@@ -12,7 +12,9 @@ public enum class RcTimeUnit(public val seconds: Long) {
   Year(31_556_952);
 
   public companion object {
-    /** The units of an [RcDuration], the largest first. */
+    /**
+     * The units of an [RcDuration] and an [RcTimeBetween], the largest first. A day is 24 hours.
+     */
     public val OfDurations: List<RcTimeUnit> = listOf(Day, Hour, Minute, Second)
   }
 }

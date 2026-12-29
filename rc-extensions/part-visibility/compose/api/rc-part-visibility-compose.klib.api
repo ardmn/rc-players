@@ -1,0 +1,82 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-part-visibility-compose>
+sealed interface ee.schimke.composeai.rcvisibility.compose/RcPartEvent { // ee.schimke.composeai.rcvisibility.compose/RcPartEvent|null[0]
+    abstract val part // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.part|{}part[0]
+        abstract fun <get-part>(): ee.schimke.composeai.rcvisibility.compose/RcVisiblePart // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.part.<get-part>|<get-part>(){}[0]
+
+    final class Left : ee.schimke.composeai.rcvisibility.compose/RcPartEvent { // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left|null[0]
+        constructor <init>(ee.schimke.composeai.rcvisibility.compose/RcVisiblePart, kotlin.time/Duration) // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.<init>|<init>(ee.schimke.composeai.rcvisibility.compose.RcVisiblePart;kotlin.time.Duration){}[0]
+
+        final val part // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.part|{}part[0]
+            final fun <get-part>(): ee.schimke.composeai.rcvisibility.compose/RcVisiblePart // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.part.<get-part>|<get-part>(){}[0]
+        final val shown // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.shown|{}shown[0]
+            final fun <get-shown>(): kotlin.time/Duration // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.shown.<get-shown>|<get-shown>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcvisibility.compose/RcVisiblePart // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.component1|component1(){}[0]
+        final fun component2(): kotlin.time/Duration // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.component2|component2(){}[0]
+        final fun copy(ee.schimke.composeai.rcvisibility.compose/RcVisiblePart = ..., kotlin.time/Duration = ...): ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.copy|copy(ee.schimke.composeai.rcvisibility.compose.RcVisiblePart;kotlin.time.Duration){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Left.toString|toString(){}[0]
+    }
+
+    final class Seen : ee.schimke.composeai.rcvisibility.compose/RcPartEvent { // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen|null[0]
+        constructor <init>(ee.schimke.composeai.rcvisibility.compose/RcVisiblePart) // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.<init>|<init>(ee.schimke.composeai.rcvisibility.compose.RcVisiblePart){}[0]
+
+        final val part // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.part|{}part[0]
+            final fun <get-part>(): ee.schimke.composeai.rcvisibility.compose/RcVisiblePart // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.part.<get-part>|<get-part>(){}[0]
+
+        final fun component1(): ee.schimke.composeai.rcvisibility.compose/RcVisiblePart // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.component1|component1(){}[0]
+        final fun copy(ee.schimke.composeai.rcvisibility.compose/RcVisiblePart = ...): ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.copy|copy(ee.schimke.composeai.rcvisibility.compose.RcVisiblePart){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rcvisibility.compose/RcPartEvent.Seen.toString|toString(){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rcvisibility.compose/RcPartVisibility : ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility|null[0]
+    constructor <init>(kotlinx.coroutines/CoroutineScope, kotlin.collections/Set<kotlin/String>, kotlin.time/TimeSource = ..., kotlin/Function1<ee.schimke.composeai.rcvisibility.compose/RcPartEvent, kotlin/Unit>) // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.<init>|<init>(kotlinx.coroutines.CoroutineScope;kotlin.collections.Set<kotlin.String>;kotlin.time.TimeSource;kotlin.Function1<ee.schimke.composeai.rcvisibility.compose.RcPartEvent,kotlin.Unit>){}[0]
+
+    final val wire // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.wire|{}wire[0]
+        final fun <get-wire>(): ee.schimke.composeai.rcplayer.protocol/RcWireExtension // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.wire.<get-wire>|<get-wire>(){}[0]
+
+    final var isActive // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.isActive|{}isActive[0]
+        final fun <get-isActive>(): kotlin/Boolean // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.isActive.<get-isActive>|<get-isActive>(){}[0]
+        final fun <set-isActive>(kotlin/Boolean) // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.isActive.<set-isActive>|<set-isActive>(kotlin.Boolean){}[0]
+
+    final fun close() // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.close|close(){}[0]
+    final fun createSession(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.runtime/RcPlayerState): ee.schimke.composeai.rcplayer.compose/RcExtensionSession // ee.schimke.composeai.rcvisibility.compose/RcPartVisibility.createSession|createSession(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.runtime.RcPlayerState){}[0]
+}
+
+final class ee.schimke.composeai.rcvisibility.compose/RcVisiblePart { // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ...) // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.<init>|<init>(kotlin.String;kotlin.String?){}[0]
+
+    final val name // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.name.<get-name>|<get-name>(){}[0]
+    final val value // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.value|{}value[0]
+        final fun <get-value>(): kotlin/String? // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.value.<get-value>|<get-value>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ...): ee.schimke.composeai.rcvisibility.compose/RcVisiblePart // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.copy|copy(kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rcvisibility.compose/RcVisiblePart.toString|toString(){}[0]
+}
+
+final val ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Left$stableprop // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Left$stableprop|#static{}ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Left$stableprop[0]
+final val ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Seen$stableprop // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Seen$stableprop|#static{}ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Seen$stableprop[0]
+final val ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartVisibility$stableprop // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartVisibility$stableprop|#static{}ee_schimke_composeai_rcvisibility_compose_RcPartVisibility$stableprop[0]
+final val ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcVisiblePart$stableprop // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcVisiblePart$stableprop|#static{}ee_schimke_composeai_rcvisibility_compose_RcVisiblePart$stableprop[0]
+
+final fun ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Left$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Left$stableprop_getter|ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Left$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Seen$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Seen$stableprop_getter|ee_schimke_composeai_rcvisibility_compose_RcPartEvent_Seen$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartVisibility$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcPartVisibility$stableprop_getter|ee_schimke_composeai_rcvisibility_compose_RcPartVisibility$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcVisiblePart$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rcvisibility.compose/ee_schimke_composeai_rcvisibility_compose_RcVisiblePart$stableprop_getter|ee_schimke_composeai_rcvisibility_compose_RcVisiblePart$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rcvisibility.compose/rememberRcPartVisibility(kotlin.collections/Set<kotlin/String>, kotlin/Function1<ee.schimke.composeai.rcvisibility.compose/RcPartEvent, kotlin/Unit>, androidx.compose.runtime/Composer?, kotlin/Int): ee.schimke.composeai.rcvisibility.compose/RcPartVisibility // ee.schimke.composeai.rcvisibility.compose/rememberRcPartVisibility|rememberRcPartVisibility(kotlin.collections.Set<kotlin.String>;kotlin.Function1<ee.schimke.composeai.rcvisibility.compose.RcPartEvent,kotlin.Unit>;androidx.compose.runtime.Composer?;kotlin.Int){}[0]
