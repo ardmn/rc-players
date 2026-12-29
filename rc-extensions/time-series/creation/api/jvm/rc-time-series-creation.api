@@ -1,0 +1,59 @@
+public final class ee/schimke/composeai/rctimeseries/creation/DrawTimeSeriesKt {
+	public static final fun drawTimeArea (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;Z)V
+	public static synthetic fun drawTimeArea$default (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;ZILjava/lang/Object;)V
+	public static final fun drawTimeBand (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public static final fun drawTimeBars (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public static final fun drawTimeLine (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemotePaint;)V
+	public static final fun followTouch (Lee/schimke/composeai/rccreation/compose/layout/RemoteDrawScope;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScrub;)V
+	public static final fun rememberTimeScrub (Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScrub;
+}
+
+public final class ee/schimke/composeai/rctimeseries/creation/RcTimeSeriesFeeds : ee/schimke/composeai/rccreation/bridge/RcStreamExtension {
+	public static final field $stable I
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Map;I)V
+	public synthetic fun <init> (Ljava/util/Map;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun append (Ljava/lang/String;JF)V
+	public final fun append (Ljava/lang/String;Lee/schimke/composeai/rctimeseries/RcTimePoints;)V
+	public fun connect (Lkotlinx/coroutines/flow/Flow;)Lkotlinx/coroutines/flow/Flow;
+	public fun createFlattener (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rccreation/bridge/RcStreamFlattener;
+	public final fun get (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public fun getWire ()Lee/schimke/composeai/rcplayer/protocol/RcWireExtension;
+	public fun onEvent (Lee/schimke/composeai/rcplayer/editstream/RcStreamEvent;)Z
+	public final fun replace (Ljava/lang/String;Lee/schimke/composeai/rctimeseries/RcTimePoints;)V
+}
+
+public final class ee/schimke/composeai/rctimeseries/creation/RemoteTimeReading {
+	public static final field $stable I
+	public final fun getEpochSecond ()Lee/schimke/composeai/rccreation/compose/state/RemoteInt;
+	public final fun getValue ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getX ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getY ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun isPresent ()Lee/schimke/composeai/rccreation/compose/state/RemoteBoolean;
+	public final fun time (Lee/schimke/composeai/rctimeseries/RcTimeFormat;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static synthetic fun time$default (Lee/schimke/composeai/rctimeseries/creation/RemoteTimeReading;Lee/schimke/composeai/rctimeseries/RcTimeFormat;ILjava/lang/Object;)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+}
+
+public final class ee/schimke/composeai/rctimeseries/creation/RemoteTimeScale {
+	public static final field $stable I
+	public final fun getHigh ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+	public final fun getLow ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rctimeseries/creation/RemoteTimeScrub {
+	public static final field $stable I
+	public final fun getPosition ()Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;
+}
+
+public final class ee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries {
+	public static final field $stable I
+}
+
+public final class ee/schimke/composeai/rctimeseries/creation/RemoteTimeSeriesKt {
+	public static final fun rememberBuckets-WPwdCS8 (Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;JLee/schimke/composeai/rctimeseries/RcTimeAggregate;Landroidx/compose/runtime/Composer;I)Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;
+	public static final fun rememberReading (Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rctimeseries/creation/RemoteTimeReading;
+	public static final fun rememberTimeAt (Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rctimeseries/RcTimeFormat;Landroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rccreation/compose/state/RemoteString;
+	public static final fun rememberTimeScale-LFamP3s ([Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;JLee/schimke/composeai/rctimeseries/RcTimeEnd;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;Lee/schimke/composeai/rccreation/compose/state/RemoteFloat;ZLandroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rctimeseries/creation/RemoteTimeScale;
+	public static final fun rememberTimeSeries-SYHnMyU (Ljava/lang/String;Lee/schimke/composeai/rctimeseries/RcTimePoints;JZLandroidx/compose/runtime/Composer;II)Lee/schimke/composeai/rctimeseries/creation/RemoteTimeSeries;
+}
+

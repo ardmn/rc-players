@@ -1,0 +1,442 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, linuxArm64, linuxX64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-time-series>
+open annotation class ee.schimke.composeai.rctimeseries/ExperimentalRcTimeSeries : kotlin/Annotation { // ee.schimke.composeai.rctimeseries/ExperimentalRcTimeSeries|null[0]
+    constructor <init>() // ee.schimke.composeai.rctimeseries/ExperimentalRcTimeSeries.<init>|<init>(){}[0]
+}
+
+final enum class ee.schimke.composeai.rctimeseries/RcTimeAggregate : kotlin/Enum<ee.schimke.composeai.rctimeseries/RcTimeAggregate> { // ee.schimke.composeai.rctimeseries/RcTimeAggregate|null[0]
+    enum entry Last // ee.schimke.composeai.rctimeseries/RcTimeAggregate.Last|null[0]
+    enum entry Max // ee.schimke.composeai.rctimeseries/RcTimeAggregate.Max|null[0]
+    enum entry Mean // ee.schimke.composeai.rctimeseries/RcTimeAggregate.Mean|null[0]
+    enum entry Min // ee.schimke.composeai.rctimeseries/RcTimeAggregate.Min|null[0]
+    enum entry Sum // ee.schimke.composeai.rctimeseries/RcTimeAggregate.Sum|null[0]
+
+    final val entries // ee.schimke.composeai.rctimeseries/RcTimeAggregate.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rctimeseries/RcTimeAggregate> // ee.schimke.composeai.rctimeseries/RcTimeAggregate.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rctimeseries/RcTimeAggregate // ee.schimke.composeai.rctimeseries/RcTimeAggregate.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rctimeseries/RcTimeAggregate> // ee.schimke.composeai.rctimeseries/RcTimeAggregate.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rctimeseries/RcTimeDrawing : kotlin/Enum<ee.schimke.composeai.rctimeseries/RcTimeDrawing> { // ee.schimke.composeai.rctimeseries/RcTimeDrawing|null[0]
+    enum entry Area // ee.schimke.composeai.rctimeseries/RcTimeDrawing.Area|null[0]
+    enum entry Bars // ee.schimke.composeai.rctimeseries/RcTimeDrawing.Bars|null[0]
+    enum entry FadingArea // ee.schimke.composeai.rctimeseries/RcTimeDrawing.FadingArea|null[0]
+    enum entry Line // ee.schimke.composeai.rctimeseries/RcTimeDrawing.Line|null[0]
+
+    final val entries // ee.schimke.composeai.rctimeseries/RcTimeDrawing.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rctimeseries/RcTimeDrawing> // ee.schimke.composeai.rctimeseries/RcTimeDrawing.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rctimeseries/RcTimeDrawing // ee.schimke.composeai.rctimeseries/RcTimeDrawing.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rctimeseries/RcTimeDrawing> // ee.schimke.composeai.rctimeseries/RcTimeDrawing.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rctimeseries/RcTimeEnd : kotlin/Enum<ee.schimke.composeai.rctimeseries/RcTimeEnd> { // ee.schimke.composeai.rctimeseries/RcTimeEnd|null[0]
+    enum entry Latest // ee.schimke.composeai.rctimeseries/RcTimeEnd.Latest|null[0]
+    enum entry Now // ee.schimke.composeai.rctimeseries/RcTimeEnd.Now|null[0]
+
+    final val entries // ee.schimke.composeai.rctimeseries/RcTimeEnd.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rctimeseries/RcTimeEnd> // ee.schimke.composeai.rctimeseries/RcTimeEnd.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rctimeseries/RcTimeEnd // ee.schimke.composeai.rctimeseries/RcTimeEnd.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rctimeseries/RcTimeEnd> // ee.schimke.composeai.rctimeseries/RcTimeEnd.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rctimeseries/RcTimeFormat : kotlin/Enum<ee.schimke.composeai.rctimeseries/RcTimeFormat> { // ee.schimke.composeai.rctimeseries/RcTimeFormat|null[0]
+    enum entry Date // ee.schimke.composeai.rctimeseries/RcTimeFormat.Date|null[0]
+    enum entry DateTime // ee.schimke.composeai.rctimeseries/RcTimeFormat.DateTime|null[0]
+    enum entry HourMinute // ee.schimke.composeai.rctimeseries/RcTimeFormat.HourMinute|null[0]
+
+    final val entries // ee.schimke.composeai.rctimeseries/RcTimeFormat.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rctimeseries/RcTimeFormat> // ee.schimke.composeai.rctimeseries/RcTimeFormat.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rctimeseries/RcTimeFormat // ee.schimke.composeai.rctimeseries/RcTimeFormat.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rctimeseries/RcTimeFormat> // ee.schimke.composeai.rctimeseries/RcTimeFormat.values|values#static(){}[0]
+}
+
+final enum class ee.schimke.composeai.rctimeseries/RcTimeRead : kotlin/Enum<ee.schimke.composeai.rctimeseries/RcTimeRead> { // ee.schimke.composeai.rctimeseries/RcTimeRead|null[0]
+    enum entry EpochSecond // ee.schimke.composeai.rctimeseries/RcTimeRead.EpochSecond|null[0]
+    enum entry High // ee.schimke.composeai.rctimeseries/RcTimeRead.High|null[0]
+    enum entry Low // ee.schimke.composeai.rctimeseries/RcTimeRead.Low|null[0]
+    enum entry Present // ee.schimke.composeai.rctimeseries/RcTimeRead.Present|null[0]
+    enum entry Value // ee.schimke.composeai.rctimeseries/RcTimeRead.Value|null[0]
+    enum entry X // ee.schimke.composeai.rctimeseries/RcTimeRead.X|null[0]
+    enum entry Y // ee.schimke.composeai.rctimeseries/RcTimeRead.Y|null[0]
+
+    final val entries // ee.schimke.composeai.rctimeseries/RcTimeRead.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<ee.schimke.composeai.rctimeseries/RcTimeRead> // ee.schimke.composeai.rctimeseries/RcTimeRead.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val isInteger // ee.schimke.composeai.rctimeseries/RcTimeRead.isInteger|{}isInteger[0]
+        final fun <get-isInteger>(): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeRead.isInteger.<get-isInteger>|<get-isInteger>(){}[0]
+
+    final fun valueOf(kotlin/String): ee.schimke.composeai.rctimeseries/RcTimeRead // ee.schimke.composeai.rctimeseries/RcTimeRead.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<ee.schimke.composeai.rctimeseries/RcTimeRead> // ee.schimke.composeai.rctimeseries/RcTimeRead.values|values#static(){}[0]
+}
+
+sealed interface ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage { // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage|null[0]
+    open fun encode(): kotlin/ByteArray // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.encode|encode(){}[0]
+
+    final class Held : ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage { // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held|null[0]
+        constructor <init>(kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rctimeseries/RcTimeRevision>) // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.<init>|<init>(kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rctimeseries.RcTimeRevision>){}[0]
+
+        final val revisions // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.revisions|{}revisions[0]
+            final fun <get-revisions>(): kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rctimeseries/RcTimeRevision> // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.revisions.<get-revisions>|<get-revisions>(){}[0]
+
+        final fun component1(): kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rctimeseries/RcTimeRevision> // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.component1|component1(){}[0]
+        final fun copy(kotlin.collections/Map<kotlin/String, ee.schimke.composeai.rctimeseries/RcTimeRevision> = ...): ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.copy|copy(kotlin.collections.Map<kotlin.String,ee.schimke.composeai.rctimeseries.RcTimeRevision>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Held.toString|toString(){}[0]
+    }
+
+    final class Readings : ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage { // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings|null[0]
+        constructor <init>(kotlin/String, kotlin/Long?, ee.schimke.composeai.rctimeseries/RcTimeRevision, ee.schimke.composeai.rctimeseries/RcTimePoints) // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.<init>|<init>(kotlin.String;kotlin.Long?;ee.schimke.composeai.rctimeseries.RcTimeRevision;ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+
+        final val from // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.from|{}from[0]
+            final fun <get-from>(): kotlin/Long? // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.from.<get-from>|<get-from>(){}[0]
+        final val points // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.points|{}points[0]
+            final fun <get-points>(): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.points.<get-points>|<get-points>(){}[0]
+        final val series // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.series|{}series[0]
+            final fun <get-series>(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.series.<get-series>|<get-series>(){}[0]
+        final val to // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.to|{}to[0]
+            final fun <get-to>(): ee.schimke.composeai.rctimeseries/RcTimeRevision // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.to.<get-to>|<get-to>(){}[0]
+
+        final fun component1(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.component1|component1(){}[0]
+        final fun component2(): kotlin/Long? // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.component2|component2(){}[0]
+        final fun component3(): ee.schimke.composeai.rctimeseries/RcTimeRevision // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.component3|component3(){}[0]
+        final fun component4(): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Long? = ..., ee.schimke.composeai.rctimeseries/RcTimeRevision = ..., ee.schimke.composeai.rctimeseries/RcTimePoints = ...): ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.copy|copy(kotlin.String;kotlin.Long?;ee.schimke.composeai.rctimeseries.RcTimeRevision;ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Readings.toString|toString(){}[0]
+    }
+
+    final object Companion { // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Companion|null[0]
+        final fun decode(kotlin/ByteArray): ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage? // ee.schimke.composeai.rctimeseries/RcTimeSeriesMessage.Companion.decode|decode(kotlin.ByteArray){}[0]
+    }
+}
+
+sealed interface ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation : ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation { // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation|null[0]
+    abstract val codec // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation.codec|{}codec[0]
+        abstract fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation> // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation.codec.<get-codec>|<get-codec>(){}[0]
+    open val extensionId // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation.extensionId|{}extensionId[0]
+        open fun <get-extensionId>(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation.extensionId.<get-extensionId>|<get-extensionId>(){}[0]
+    open val opcode // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation.opcode|{}opcode[0]
+        open fun <get-opcode>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation.opcode.<get-opcode>|<get-opcode>(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcDrawTimeBand : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcDrawTimeBand|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int) // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+
+    final val codec // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcDrawTimeBand> // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.codec.<get-codec>|<get-codec>(){}[0]
+    final val highId // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.highId|{}highId[0]
+        final fun <get-highId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.highId.<get-highId>|<get-highId>(){}[0]
+    final val lowId // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.lowId|{}lowId[0]
+        final fun <get-lowId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.lowId.<get-lowId>|<get-lowId>(){}[0]
+    final val scaleId // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.scaleId|{}scaleId[0]
+        final fun <get-scaleId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.scaleId.<get-scaleId>|<get-scaleId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ...): ee.schimke.composeai.rctimeseries/RcDrawTimeBand // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcDrawTimeBand.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcDrawTimeSeries : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, ee.schimke.composeai.rctimeseries/RcTimeDrawing, ee.schimke.composeai.rcplayer.protocol/RcFloatWord) // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.<init>|<init>(kotlin.Int;kotlin.Int;ee.schimke.composeai.rctimeseries.RcTimeDrawing;ee.schimke.composeai.rcplayer.protocol.RcFloatWord){}[0]
+
+    final val codec // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcDrawTimeSeries> // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.codec.<get-codec>|<get-codec>(){}[0]
+    final val drawing // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.drawing|{}drawing[0]
+        final fun <get-drawing>(): ee.schimke.composeai.rctimeseries/RcTimeDrawing // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.drawing.<get-drawing>|<get-drawing>(){}[0]
+    final val scaleId // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.scaleId|{}scaleId[0]
+        final fun <get-scaleId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.scaleId.<get-scaleId>|<get-scaleId>(){}[0]
+    final val seriesId // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.seriesId|{}seriesId[0]
+        final fun <get-seriesId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.seriesId.<get-seriesId>|<get-seriesId>(){}[0]
+    final val size // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.size|{}size[0]
+        final fun <get-size>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.size.<get-size>|<get-size>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.component2|component2(){}[0]
+    final fun component3(): ee.schimke.composeai.rctimeseries/RcTimeDrawing // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rctimeseries/RcTimeDrawing = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord = ...): ee.schimke.composeai.rctimeseries/RcDrawTimeSeries // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.copy|copy(kotlin.Int;kotlin.Int;ee.schimke.composeai.rctimeseries.RcTimeDrawing;ee.schimke.composeai.rcplayer.protocol.RcFloatWord){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcDrawTimeSeries.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeBuckets : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcTimeBuckets|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Long, ee.schimke.composeai.rctimeseries/RcTimeAggregate) // ee.schimke.composeai.rctimeseries/RcTimeBuckets.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long;ee.schimke.composeai.rctimeseries.RcTimeAggregate){}[0]
+
+    final val aggregate // ee.schimke.composeai.rctimeseries/RcTimeBuckets.aggregate|{}aggregate[0]
+        final fun <get-aggregate>(): ee.schimke.composeai.rctimeseries/RcTimeAggregate // ee.schimke.composeai.rctimeseries/RcTimeBuckets.aggregate.<get-aggregate>|<get-aggregate>(){}[0]
+    final val bucketMillis // ee.schimke.composeai.rctimeseries/RcTimeBuckets.bucketMillis|{}bucketMillis[0]
+        final fun <get-bucketMillis>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeBuckets.bucketMillis.<get-bucketMillis>|<get-bucketMillis>(){}[0]
+    final val codec // ee.schimke.composeai.rctimeseries/RcTimeBuckets.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcTimeBuckets> // ee.schimke.composeai.rctimeseries/RcTimeBuckets.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rctimeseries/RcTimeBuckets.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeBuckets.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val id // ee.schimke.composeai.rctimeseries/RcTimeBuckets.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeBuckets.id.<get-id>|<get-id>(){}[0]
+    final val seriesId // ee.schimke.composeai.rctimeseries/RcTimeBuckets.seriesId|{}seriesId[0]
+        final fun <get-seriesId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeBuckets.seriesId.<get-seriesId>|<get-seriesId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeBuckets.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeBuckets.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeBuckets.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rctimeseries/RcTimeAggregate // ee.schimke.composeai.rctimeseries/RcTimeBuckets.component4|component4(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ..., ee.schimke.composeai.rctimeseries/RcTimeAggregate = ...): ee.schimke.composeai.rctimeseries/RcTimeBuckets // ee.schimke.composeai.rctimeseries/RcTimeBuckets.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long;ee.schimke.composeai.rctimeseries.RcTimeAggregate){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeBuckets.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeBuckets.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeBuckets.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeFrame { // ee.schimke.composeai.rctimeseries/RcTimeFrame|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long, kotlin/Float, kotlin/Float) // ee.schimke.composeai.rctimeseries/RcTimeFrame.<init>|<init>(kotlin.Long;kotlin.Long;kotlin.Float;kotlin.Float){}[0]
+
+    final val end // ee.schimke.composeai.rctimeseries/RcTimeFrame.end|{}end[0]
+        final fun <get-end>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeFrame.end.<get-end>|<get-end>(){}[0]
+    final val high // ee.schimke.composeai.rctimeseries/RcTimeFrame.high|{}high[0]
+        final fun <get-high>(): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeFrame.high.<get-high>|<get-high>(){}[0]
+    final val low // ee.schimke.composeai.rctimeseries/RcTimeFrame.low|{}low[0]
+        final fun <get-low>(): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeFrame.low.<get-low>|<get-low>(){}[0]
+    final val start // ee.schimke.composeai.rctimeseries/RcTimeFrame.start|{}start[0]
+        final fun <get-start>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeFrame.start.<get-start>|<get-start>(){}[0]
+
+    final fun component1(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeFrame.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeFrame.component2|component2(){}[0]
+    final fun component3(): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeFrame.component3|component3(){}[0]
+    final fun component4(): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeFrame.component4|component4(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Long = ..., kotlin/Float = ..., kotlin/Float = ...): ee.schimke.composeai.rctimeseries/RcTimeFrame // ee.schimke.composeai.rctimeseries/RcTimeFrame.copy|copy(kotlin.Long;kotlin.Long;kotlin.Float;kotlin.Float){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeFrame.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeFrame.hashCode|hashCode(){}[0]
+    final fun time(kotlin/Float): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeFrame.time|time(kotlin.Float){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeFrame.toString|toString(){}[0]
+    final fun x(kotlin/Long): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeFrame.x|x(kotlin.Long){}[0]
+    final fun y(kotlin/Float): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeFrame.y|y(kotlin.Float){}[0]
+
+    final object Companion { // ee.schimke.composeai.rctimeseries/RcTimeFrame.Companion|null[0]
+        final fun fit(kotlin.collections/List<ee.schimke.composeai.rctimeseries/RcTimeReadings>, kotlin/Long, kotlin/Long, kotlin/Float? = ..., kotlin/Float? = ..., kotlin/Boolean = ...): ee.schimke.composeai.rctimeseries/RcTimeFrame // ee.schimke.composeai.rctimeseries/RcTimeFrame.Companion.fit|fit(kotlin.collections.List<ee.schimke.composeai.rctimeseries.RcTimeReadings>;kotlin.Long;kotlin.Long;kotlin.Float?;kotlin.Float?;kotlin.Boolean){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimePoints { // ee.schimke.composeai.rctimeseries/RcTimePoints|null[0]
+    final val size // ee.schimke.composeai.rctimeseries/RcTimePoints.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimePoints.size.<get-size>|<get-size>(){}[0]
+
+    final fun after(kotlin/Long): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimePoints.after|after(kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimePoints.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimePoints.hashCode|hashCode(){}[0]
+    final fun plus(ee.schimke.composeai.rctimeseries/RcTimePoints): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimePoints.plus|plus(ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+    final fun takeLast(kotlin/Int): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimePoints.takeLast|takeLast(kotlin.Int){}[0]
+    final fun time(kotlin/Int): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimePoints.time|time(kotlin.Int){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimePoints.toString|toString(){}[0]
+    final fun value(kotlin/Int): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimePoints.value|value(kotlin.Int){}[0]
+
+    final object Companion { // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion|null[0]
+        final const val MAX_SIZE // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion.MAX_SIZE|{}MAX_SIZE[0]
+            final fun <get-MAX_SIZE>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion.MAX_SIZE.<get-MAX_SIZE>|<get-MAX_SIZE>(){}[0]
+
+        final val Empty // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion.Empty|{}Empty[0]
+            final fun <get-Empty>(): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion.Empty.<get-Empty>|<get-Empty>(){}[0]
+
+        final fun of(kotlin/Array<out kotlin/Pair<kotlin/Long, kotlin/Float>>...): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion.of|of(kotlin.Array<out|kotlin.Pair<kotlin.Long,kotlin.Float>>...){}[0]
+        final fun of(kotlin/LongArray, kotlin/FloatArray): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimePoints.Companion.of|of(kotlin.LongArray;kotlin.FloatArray){}[0]
+    }
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeReadings { // ee.schimke.composeai.rctimeseries/RcTimeReadings|null[0]
+    constructor <init>(ee.schimke.composeai.rctimeseries/RcTimePoints, kotlin/Long = ..., kotlin/Boolean = ..., kotlin/Long = ...) // ee.schimke.composeai.rctimeseries/RcTimeReadings.<init>|<init>(ee.schimke.composeai.rctimeseries.RcTimePoints;kotlin.Long;kotlin.Boolean;kotlin.Long){}[0]
+
+    final val bucketMillis // ee.schimke.composeai.rctimeseries/RcTimeReadings.bucketMillis|{}bucketMillis[0]
+        final fun <get-bucketMillis>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeReadings.bucketMillis.<get-bucketMillis>|<get-bucketMillis>(){}[0]
+    final val end // ee.schimke.composeai.rctimeseries/RcTimeReadings.end|{}end[0]
+        final fun <get-end>(): kotlin/Long? // ee.schimke.composeai.rctimeseries/RcTimeReadings.end.<get-end>|<get-end>(){}[0]
+    final val gapMillis // ee.schimke.composeai.rctimeseries/RcTimeReadings.gapMillis|{}gapMillis[0]
+        final fun <get-gapMillis>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeReadings.gapMillis.<get-gapMillis>|<get-gapMillis>(){}[0]
+    final val holds // ee.schimke.composeai.rctimeseries/RcTimeReadings.holds|{}holds[0]
+        final fun <get-holds>(): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeReadings.holds.<get-holds>|<get-holds>(){}[0]
+    final val points // ee.schimke.composeai.rctimeseries/RcTimeReadings.points|{}points[0]
+        final fun <get-points>(): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimeReadings.points.<get-points>|<get-points>(){}[0]
+
+    final fun nearest(kotlin/Long, kotlin/Long, kotlin/Long): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeReadings.nearest|nearest(kotlin.Long;kotlin.Long;kotlin.Long){}[0]
+    final fun valueAt(kotlin/Long): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeReadings.valueAt|valueAt(kotlin.Long){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeRevision { // ee.schimke.composeai.rctimeseries/RcTimeRevision|null[0]
+    constructor <init>(kotlin/Long, kotlin/Long) // ee.schimke.composeai.rctimeseries/RcTimeRevision.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val count // ee.schimke.composeai.rctimeseries/RcTimeRevision.count|{}count[0]
+        final fun <get-count>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeRevision.count.<get-count>|<get-count>(){}[0]
+    final val feed // ee.schimke.composeai.rctimeseries/RcTimeRevision.feed|{}feed[0]
+        final fun <get-feed>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeRevision.feed.<get-feed>|<get-feed>(){}[0]
+
+    final fun component1(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeRevision.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeRevision.component2|component2(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/Long = ...): ee.schimke.composeai.rctimeseries/RcTimeRevision // ee.schimke.composeai.rctimeseries/RcTimeRevision.copy|copy(kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeRevision.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeRevision.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeRevision.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeRun { // ee.schimke.composeai.rctimeseries/RcTimeRun|null[0]
+    final var size // ee.schimke.composeai.rctimeseries/RcTimeRun.size|{}size[0]
+        final fun <get-size>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeRun.size.<get-size>|<get-size>(){}[0]
+
+    final fun value(kotlin/Int): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeRun.value|value(kotlin.Int){}[0]
+    final fun x(kotlin/Int): kotlin/Float // ee.schimke.composeai.rctimeseries/RcTimeRun.x|x(kotlin.Int){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeScale : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcTimeScale|null[0]
+    constructor <init>(kotlin/Int, kotlin.collections/List<kotlin/Int>, kotlin/Long, ee.schimke.composeai.rctimeseries/RcTimeEnd, ee.schimke.composeai.rcplayer.protocol/RcFloatWord?, ee.schimke.composeai.rcplayer.protocol/RcFloatWord?, kotlin/Boolean) // ee.schimke.composeai.rctimeseries/RcTimeScale.<init>|<init>(kotlin.Int;kotlin.collections.List<kotlin.Int>;kotlin.Long;ee.schimke.composeai.rctimeseries.RcTimeEnd;ee.schimke.composeai.rcplayer.protocol.RcFloatWord?;ee.schimke.composeai.rcplayer.protocol.RcFloatWord?;kotlin.Boolean){}[0]
+
+    final val codec // ee.schimke.composeai.rctimeseries/RcTimeScale.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcTimeScale> // ee.schimke.composeai.rctimeseries/RcTimeScale.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rctimeseries/RcTimeScale.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeScale.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val durationMillis // ee.schimke.composeai.rctimeseries/RcTimeScale.durationMillis|{}durationMillis[0]
+        final fun <get-durationMillis>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeScale.durationMillis.<get-durationMillis>|<get-durationMillis>(){}[0]
+    final val end // ee.schimke.composeai.rctimeseries/RcTimeScale.end|{}end[0]
+        final fun <get-end>(): ee.schimke.composeai.rctimeseries/RcTimeEnd // ee.schimke.composeai.rctimeseries/RcTimeScale.end.<get-end>|<get-end>(){}[0]
+    final val high // ee.schimke.composeai.rctimeseries/RcTimeScale.high|{}high[0]
+        final fun <get-high>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord? // ee.schimke.composeai.rctimeseries/RcTimeScale.high.<get-high>|<get-high>(){}[0]
+    final val id // ee.schimke.composeai.rctimeseries/RcTimeScale.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeScale.id.<get-id>|<get-id>(){}[0]
+    final val includesZero // ee.schimke.composeai.rctimeseries/RcTimeScale.includesZero|{}includesZero[0]
+        final fun <get-includesZero>(): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeScale.includesZero.<get-includesZero>|<get-includesZero>(){}[0]
+    final val low // ee.schimke.composeai.rctimeseries/RcTimeScale.low|{}low[0]
+        final fun <get-low>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord? // ee.schimke.composeai.rctimeseries/RcTimeScale.low.<get-low>|<get-low>(){}[0]
+    final val seriesIds // ee.schimke.composeai.rctimeseries/RcTimeScale.seriesIds|{}seriesIds[0]
+        final fun <get-seriesIds>(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeScale.seriesIds.<get-seriesIds>|<get-seriesIds>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeScale.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeScale.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeScale.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rctimeseries/RcTimeEnd // ee.schimke.composeai.rctimeseries/RcTimeScale.component4|component4(){}[0]
+    final fun component5(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord? // ee.schimke.composeai.rctimeseries/RcTimeScale.component5|component5(){}[0]
+    final fun component6(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord? // ee.schimke.composeai.rctimeseries/RcTimeScale.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeScale.component7|component7(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin.collections/List<kotlin/Int> = ..., kotlin/Long = ..., ee.schimke.composeai.rctimeseries/RcTimeEnd = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord? = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord? = ..., kotlin/Boolean = ...): ee.schimke.composeai.rctimeseries/RcTimeScale // ee.schimke.composeai.rctimeseries/RcTimeScale.copy|copy(kotlin.Int;kotlin.collections.List<kotlin.Int>;kotlin.Long;ee.schimke.composeai.rctimeseries.RcTimeEnd;ee.schimke.composeai.rcplayer.protocol.RcFloatWord?;ee.schimke.composeai.rcplayer.protocol.RcFloatWord?;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeScale.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeScale.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeScale.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeSeries : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcTimeSeries|null[0]
+    constructor <init>(kotlin/Int, kotlin/String, kotlin/Long, kotlin/Boolean, ee.schimke.composeai.rctimeseries/RcTimePoints) // ee.schimke.composeai.rctimeseries/RcTimeSeries.<init>|<init>(kotlin.Int;kotlin.String;kotlin.Long;kotlin.Boolean;ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+
+    final val codec // ee.schimke.composeai.rctimeseries/RcTimeSeries.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcTimeSeries> // ee.schimke.composeai.rctimeseries/RcTimeSeries.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rctimeseries/RcTimeSeries.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeSeries.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val gapMillis // ee.schimke.composeai.rctimeseries/RcTimeSeries.gapMillis|{}gapMillis[0]
+        final fun <get-gapMillis>(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeSeries.gapMillis.<get-gapMillis>|<get-gapMillis>(){}[0]
+    final val holds // ee.schimke.composeai.rctimeseries/RcTimeSeries.holds|{}holds[0]
+        final fun <get-holds>(): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeSeries.holds.<get-holds>|<get-holds>(){}[0]
+    final val id // ee.schimke.composeai.rctimeseries/RcTimeSeries.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeries.id.<get-id>|<get-id>(){}[0]
+    final val initial // ee.schimke.composeai.rctimeseries/RcTimeSeries.initial|{}initial[0]
+        final fun <get-initial>(): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimeSeries.initial.<get-initial>|<get-initial>(){}[0]
+    final val name // ee.schimke.composeai.rctimeseries/RcTimeSeries.name|{}name[0]
+        final fun <get-name>(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeries.name.<get-name>|<get-name>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeries.component1|component1(){}[0]
+    final fun component2(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeries.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // ee.schimke.composeai.rctimeseries/RcTimeSeries.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeSeries.component4|component4(){}[0]
+    final fun component5(): ee.schimke.composeai.rctimeseries/RcTimePoints // ee.schimke.composeai.rctimeseries/RcTimeSeries.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Boolean = ..., ee.schimke.composeai.rctimeseries/RcTimePoints = ...): ee.schimke.composeai.rctimeseries/RcTimeSeries // ee.schimke.composeai.rctimeseries/RcTimeSeries.copy|copy(kotlin.Int;kotlin.String;kotlin.Long;kotlin.Boolean;ee.schimke.composeai.rctimeseries.RcTimePoints){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeSeries.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeries.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeries.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeText : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcTimeText|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, ee.schimke.composeai.rcplayer.protocol/RcFloatWord, ee.schimke.composeai.rctimeseries/RcTimeFormat) // ee.schimke.composeai.rctimeseries/RcTimeText.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;ee.schimke.composeai.rctimeseries.RcTimeFormat){}[0]
+
+    final val codec // ee.schimke.composeai.rctimeseries/RcTimeText.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcTimeText> // ee.schimke.composeai.rctimeseries/RcTimeText.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rctimeseries/RcTimeText.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeText.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val format // ee.schimke.composeai.rctimeseries/RcTimeText.format|{}format[0]
+        final fun <get-format>(): ee.schimke.composeai.rctimeseries/RcTimeFormat // ee.schimke.composeai.rctimeseries/RcTimeText.format.<get-format>|<get-format>(){}[0]
+    final val id // ee.schimke.composeai.rctimeseries/RcTimeText.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.id.<get-id>|<get-id>(){}[0]
+    final val position // ee.schimke.composeai.rctimeseries/RcTimeText.position|{}position[0]
+        final fun <get-position>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rctimeseries/RcTimeText.position.<get-position>|<get-position>(){}[0]
+    final val scaleId // ee.schimke.composeai.rctimeseries/RcTimeText.scaleId|{}scaleId[0]
+        final fun <get-scaleId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.scaleId.<get-scaleId>|<get-scaleId>(){}[0]
+    final val seriesId // ee.schimke.composeai.rctimeseries/RcTimeText.seriesId|{}seriesId[0]
+        final fun <get-seriesId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.seriesId.<get-seriesId>|<get-seriesId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rctimeseries/RcTimeText.component4|component4(){}[0]
+    final fun component5(): ee.schimke.composeai.rctimeseries/RcTimeFormat // ee.schimke.composeai.rctimeseries/RcTimeText.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord = ..., ee.schimke.composeai.rctimeseries/RcTimeFormat = ...): ee.schimke.composeai.rctimeseries/RcTimeText // ee.schimke.composeai.rctimeseries/RcTimeText.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;ee.schimke.composeai.rctimeseries.RcTimeFormat){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeText.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeText.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeText.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rctimeseries/RcTimeValue : ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation { // ee.schimke.composeai.rctimeseries/RcTimeValue|null[0]
+    constructor <init>(kotlin/Int, kotlin/Int, kotlin/Int, ee.schimke.composeai.rcplayer.protocol/RcFloatWord, ee.schimke.composeai.rctimeseries/RcTimeRead) // ee.schimke.composeai.rctimeseries/RcTimeValue.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;ee.schimke.composeai.rctimeseries.RcTimeRead){}[0]
+
+    final val codec // ee.schimke.composeai.rctimeseries/RcTimeValue.codec|{}codec[0]
+        final fun <get-codec>(): ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<ee.schimke.composeai.rctimeseries/RcTimeValue> // ee.schimke.composeai.rctimeseries/RcTimeValue.codec.<get-codec>|<get-codec>(){}[0]
+    final val declaredIds // ee.schimke.composeai.rctimeseries/RcTimeValue.declaredIds|{}declaredIds[0]
+        final fun <get-declaredIds>(): kotlin.collections/Set<kotlin/Int> // ee.schimke.composeai.rctimeseries/RcTimeValue.declaredIds.<get-declaredIds>|<get-declaredIds>(){}[0]
+    final val id // ee.schimke.composeai.rctimeseries/RcTimeValue.id|{}id[0]
+        final fun <get-id>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.id.<get-id>|<get-id>(){}[0]
+    final val position // ee.schimke.composeai.rctimeseries/RcTimeValue.position|{}position[0]
+        final fun <get-position>(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rctimeseries/RcTimeValue.position.<get-position>|<get-position>(){}[0]
+    final val read // ee.schimke.composeai.rctimeseries/RcTimeValue.read|{}read[0]
+        final fun <get-read>(): ee.schimke.composeai.rctimeseries/RcTimeRead // ee.schimke.composeai.rctimeseries/RcTimeValue.read.<get-read>|<get-read>(){}[0]
+    final val scaleId // ee.schimke.composeai.rctimeseries/RcTimeValue.scaleId|{}scaleId[0]
+        final fun <get-scaleId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.scaleId.<get-scaleId>|<get-scaleId>(){}[0]
+    final val seriesId // ee.schimke.composeai.rctimeseries/RcTimeValue.seriesId|{}seriesId[0]
+        final fun <get-seriesId>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.seriesId.<get-seriesId>|<get-seriesId>(){}[0]
+
+    final fun component1(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.component3|component3(){}[0]
+    final fun component4(): ee.schimke.composeai.rcplayer.protocol/RcFloatWord // ee.schimke.composeai.rctimeseries/RcTimeValue.component4|component4(){}[0]
+    final fun component5(): ee.schimke.composeai.rctimeseries/RcTimeRead // ee.schimke.composeai.rctimeseries/RcTimeValue.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., ee.schimke.composeai.rcplayer.protocol/RcFloatWord = ..., ee.schimke.composeai.rctimeseries/RcTimeRead = ...): ee.schimke.composeai.rctimeseries/RcTimeValue // ee.schimke.composeai.rctimeseries/RcTimeValue.copy|copy(kotlin.Int;kotlin.Int;kotlin.Int;ee.schimke.composeai.rcplayer.protocol.RcFloatWord;ee.schimke.composeai.rctimeseries.RcTimeRead){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rctimeseries/RcTimeValue.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeValue.toString|toString(){}[0]
+
+    final object Companion { // ee.schimke.composeai.rctimeseries/RcTimeValue.Companion|null[0]
+        final const val NoSeries // ee.schimke.composeai.rctimeseries/RcTimeValue.Companion.NoSeries|{}NoSeries[0]
+            final fun <get-NoSeries>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeValue.Companion.NoSeries.<get-NoSeries>|<get-NoSeries>(){}[0]
+    }
+}
+
+final object ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension : ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension|null[0]
+    final const val VENDOR_ID // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.VENDOR_ID|{}VENDOR_ID[0]
+        final fun <get-VENDOR_ID>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.VENDOR_ID.<get-VENDOR_ID>|<get-VENDOR_ID>(){}[0]
+
+    final val codecs // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.codecs|{}codecs[0]
+        final fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rctimeseries/RcTimeSeriesOperation>> // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.codecs.<get-codecs>|<get-codecs>(){}[0]
+    final val id // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.id|{}id[0]
+        final fun <get-id>(): kotlin/String // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.id.<get-id>|<get-id>(){}[0]
+    final val version // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.version|{}version[0]
+        final fun <get-version>(): kotlin/Int // ee.schimke.composeai.rctimeseries/RcTimeSeriesExtension.version.<get-version>|<get-version>(){}[0]
+}
+
+final fun (ee.schimke.composeai.rctimeseries/RcTimeReadings).ee.schimke.composeai.rctimeseries/bucketed(kotlin/Long, ee.schimke.composeai.rctimeseries/RcTimeAggregate, kotlin/Long): ee.schimke.composeai.rctimeseries/RcTimeReadings // ee.schimke.composeai.rctimeseries/bucketed|bucketed@ee.schimke.composeai.rctimeseries.RcTimeReadings(kotlin.Long;ee.schimke.composeai.rctimeseries.RcTimeAggregate;kotlin.Long){}[0]
+final fun (ee.schimke.composeai.rctimeseries/RcTimeReadings).ee.schimke.composeai.rctimeseries/runs(ee.schimke.composeai.rctimeseries/RcTimeFrame, kotlin/Int): kotlin.collections/List<ee.schimke.composeai.rctimeseries/RcTimeRun> // ee.schimke.composeai.rctimeseries/runs|runs@ee.schimke.composeai.rctimeseries.RcTimeReadings(ee.schimke.composeai.rctimeseries.RcTimeFrame;kotlin.Int){}[0]
+final fun ee.schimke.composeai.rctimeseries/bandRuns(ee.schimke.composeai.rctimeseries/RcTimeReadings, ee.schimke.composeai.rctimeseries/RcTimeReadings, ee.schimke.composeai.rctimeseries/RcTimeFrame, kotlin/Int): kotlin.collections/List<kotlin/Pair<ee.schimke.composeai.rctimeseries/RcTimeRun, ee.schimke.composeai.rctimeseries/RcTimeRun>> // ee.schimke.composeai.rctimeseries/bandRuns|bandRuns(ee.schimke.composeai.rctimeseries.RcTimeReadings;ee.schimke.composeai.rctimeseries.RcTimeReadings;ee.schimke.composeai.rctimeseries.RcTimeFrame;kotlin.Int){}[0]
+final fun ee.schimke.composeai.rctimeseries/bucketStart(kotlin/Long, kotlin/Long, kotlin/Long): kotlin/Long // ee.schimke.composeai.rctimeseries/bucketStart|bucketStart(kotlin.Long;kotlin.Long;kotlin.Long){}[0]

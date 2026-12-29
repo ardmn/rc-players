@@ -1,7 +1,7 @@
 # Text in the reader's language
 
-**Status: experimental** (`@ExperimentalRcLocalisedText`), not published. Only the Compose player has
-it.
+**Status: experimental** (`@ExperimentalRcLocalisedText`), so its API can change in any release. Only
+the Compose player has it.
 
 A document that says "5 minutes ago" has that in one language, and it is wrong a minute later. With
 these operations a document holds the time or the number instead, and how it is to look. The player
@@ -20,6 +20,18 @@ RemoteText(rememberRelativeTime(RemoteInstant.ofIsoText(entity.lastChanged)))
 ```kotlin
 RcComposePlayer(bytes, RcPlayerExtensions(rememberRcLocalisedText()))
 ```
+
+## Adding it
+
+Published from 5.0.0, and in `rc-players-bom`. A document's creator needs the first and the app that
+plays it the second; both bring `rc-localised-text`, the operations alone:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-localised-text-creation:<version>")
+implementation("ee.schimke.composeai:rc-localised-text-compose:<version>")
+```
+
+On Android it needs API 24, for the platform's own formatters.
 
 ## What a document can hold
 

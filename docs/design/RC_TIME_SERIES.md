@@ -4,7 +4,8 @@ An experiment: a document names a series of readings and says how to draw it. Th
 reading at a time, and the player works out the rest: the scale, the gaps, how many points the width
 has room for, and which reading is under a finger. The document is not made again.
 
-Nothing here is published or on by default, and only the Compose player has it. All of the code is in
+It is off by default (`@ExperimentalRcTimeSeries`), its API can change in any release, and only the
+Compose player has it. All of the code is in
 `rc-extensions/time-series/`, and it uses only what any vendor's extension can
 ([`RC_OEM_EXTENSIONS.md`](RC_OEM_EXTENSIONS.md)). Start with
 [`TimeSeries.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/TimeSeries.kt),
@@ -17,6 +18,16 @@ which is all of it in one file.
 | The sum of each day | The least, most and mean of each hour | A player without the extension |
 | --- | --- | --- |
 | ![Seven bars](../../renders/time-series/week.png) | ![A band around a line](../../renders/time-series/range.png) | ![The card's texts, and no graph](../../renders/time-series/none.png) |
+
+## Adding it
+
+Published from 5.0.0, and in `rc-players-bom`. A document's creator needs the first and the app that
+plays it the second; both bring `rc-time-series`, the operations alone:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-time-series-creation:<version>")
+implementation("ee.schimke.composeai:rc-time-series-compose:<version>")
+```
 
 ## What an author writes
 

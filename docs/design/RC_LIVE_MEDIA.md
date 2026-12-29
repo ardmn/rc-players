@@ -1,6 +1,6 @@
 # Live media: cameras and videos in a document
 
-**Status: experimental, not published** (`@ExperimentalRcLiveMedia`).
+**Status: experimental** (`@ExperimentalRcLiveMedia`), so its API can change in any release.
 
 A document can hold a picture, or name one the host replaces. A camera shown that way is a new
 bitmap each time, set from outside, and an app that receives video has to choose between that and
@@ -14,6 +14,16 @@ one file:
 ![The sample while it connects, playing, paused, and in a player without the extension](../../renders/live-media/doorbell.png)
 
 *The sample while it connects, playing, paused by a tap, and in a player without the extension.*
+
+## Adding it
+
+Published from 5.0.0, and in `rc-players-bom`. A document's creator needs the first and the app that
+plays it the second; both bring `rc-live-media`, the operations alone:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-live-media-creation:<version>")
+implementation("ee.schimke.composeai:rc-live-media-compose:<version>")
+```
 
 ## In a document
 

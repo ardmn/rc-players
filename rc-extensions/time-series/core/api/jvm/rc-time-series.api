@@ -1,0 +1,380 @@
+public abstract interface annotation class ee/schimke/composeai/rctimeseries/ExperimentalRcTimeSeries : java/lang/annotation/Annotation {
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcDrawTimeBand : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lee/schimke/composeai/rctimeseries/RcDrawTimeBand;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcDrawTimeBand;IIIILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcDrawTimeBand;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getHighId ()I
+	public final fun getLowId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getScaleId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcDrawTimeSeries : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public synthetic fun <init> (IILee/schimke/composeai/rctimeseries/RcTimeDrawing;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public final fun component4-tGZKRUM ()I
+	public final fun copy-ai2j4fo (IILee/schimke/composeai/rctimeseries/RcTimeDrawing;I)Lee/schimke/composeai/rctimeseries/RcDrawTimeSeries;
+	public static synthetic fun copy-ai2j4fo$default (Lee/schimke/composeai/rctimeseries/RcDrawTimeSeries;IILee/schimke/composeai/rctimeseries/RcTimeDrawing;IILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcDrawTimeSeries;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getDrawing ()Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public fun getExtensionId ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getScaleId ()I
+	public final fun getSeriesId ()I
+	public final fun getSize-tGZKRUM ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeAggregate : java/lang/Enum {
+	public static final field Last Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public static final field Max Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public static final field Mean Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public static final field Min Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public static final field Sum Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public static fun values ()[Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeBuckets : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public fun <init> (IIJLee/schimke/composeai/rctimeseries/RcTimeAggregate;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()J
+	public final fun component4 ()Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public final fun copy (IIJLee/schimke/composeai/rctimeseries/RcTimeAggregate;)Lee/schimke/composeai/rctimeseries/RcTimeBuckets;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcTimeBuckets;IIJLee/schimke/composeai/rctimeseries/RcTimeAggregate;ILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeBuckets;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public final fun getAggregate ()Lee/schimke/composeai/rctimeseries/RcTimeAggregate;
+	public final fun getBucketMillis ()J
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getSeriesId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeDrawing : java/lang/Enum {
+	public static final field Area Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public static final field Bars Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public static final field FadingArea Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public static final field Line Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+	public static fun values ()[Lee/schimke/composeai/rctimeseries/RcTimeDrawing;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeEnd : java/lang/Enum {
+	public static final field Latest Lee/schimke/composeai/rctimeseries/RcTimeEnd;
+	public static final field Now Lee/schimke/composeai/rctimeseries/RcTimeEnd;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimeEnd;
+	public static fun values ()[Lee/schimke/composeai/rctimeseries/RcTimeEnd;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeFormat : java/lang/Enum {
+	public static final field Date Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+	public static final field DateTime Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+	public static final field HourMinute Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+	public static fun values ()[Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeFrame {
+	public static final field Companion Lee/schimke/composeai/rctimeseries/RcTimeFrame$Companion;
+	public fun <init> (JJFF)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()F
+	public final fun component4 ()F
+	public final fun copy (JJFF)Lee/schimke/composeai/rctimeseries/RcTimeFrame;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcTimeFrame;JJFFILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeFrame;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnd ()J
+	public final fun getHigh ()F
+	public final fun getLow ()F
+	public final fun getStart ()J
+	public fun hashCode ()I
+	public final fun time (F)J
+	public fun toString ()Ljava/lang/String;
+	public final fun x (J)F
+	public final fun y (F)F
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeFrame$Companion {
+	public final fun fit (Ljava/util/List;JJLjava/lang/Float;Ljava/lang/Float;Z)Lee/schimke/composeai/rctimeseries/RcTimeFrame;
+	public static synthetic fun fit$default (Lee/schimke/composeai/rctimeseries/RcTimeFrame$Companion;Ljava/util/List;JJLjava/lang/Float;Ljava/lang/Float;ZILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeFrame;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeGraphKt {
+	public static final fun bandRuns (Lee/schimke/composeai/rctimeseries/RcTimeReadings;Lee/schimke/composeai/rctimeseries/RcTimeReadings;Lee/schimke/composeai/rctimeseries/RcTimeFrame;I)Ljava/util/List;
+	public static final fun bucketStart (JJJ)J
+	public static final fun bucketed (Lee/schimke/composeai/rctimeseries/RcTimeReadings;JLee/schimke/composeai/rctimeseries/RcTimeAggregate;J)Lee/schimke/composeai/rctimeseries/RcTimeReadings;
+	public static final fun runs (Lee/schimke/composeai/rctimeseries/RcTimeReadings;Lee/schimke/composeai/rctimeseries/RcTimeFrame;I)Ljava/util/List;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimePoints {
+	public static final field Companion Lee/schimke/composeai/rctimeseries/RcTimePoints$Companion;
+	public static final field MAX_SIZE I
+	public final fun after (J)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSize ()I
+	public fun hashCode ()I
+	public final fun plus (Lee/schimke/composeai/rctimeseries/RcTimePoints;)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun takeLast (I)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun time (I)J
+	public fun toString ()Ljava/lang/String;
+	public final fun value (I)F
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimePoints$Companion {
+	public final fun getEmpty ()Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun of ([J[F)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun of ([Lkotlin/Pair;)Lee/schimke/composeai/rctimeseries/RcTimePoints;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeRead : java/lang/Enum {
+	public static final field EpochSecond Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static final field High Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static final field Low Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static final field Present Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static final field Value Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static final field X Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static final field Y Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun isInteger ()Z
+	public static fun valueOf (Ljava/lang/String;)Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public static fun values ()[Lee/schimke/composeai/rctimeseries/RcTimeRead;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeReadings {
+	public fun <init> (Lee/schimke/composeai/rctimeseries/RcTimePoints;JZJ)V
+	public synthetic fun <init> (Lee/schimke/composeai/rctimeseries/RcTimePoints;JZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getBucketMillis ()J
+	public final fun getEnd ()Ljava/lang/Long;
+	public final fun getGapMillis ()J
+	public final fun getHolds ()Z
+	public final fun getPoints ()Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun nearest (JJJ)I
+	public final fun valueAt (J)F
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeRevision {
+	public fun <init> (JJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun copy (JJ)Lee/schimke/composeai/rctimeseries/RcTimeRevision;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcTimeRevision;JJILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeRevision;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()J
+	public final fun getFeed ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeRun {
+	public final fun getSize ()I
+	public final fun value (I)F
+	public final fun x (I)F
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeScale : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public synthetic fun <init> (ILjava/util/List;JLee/schimke/composeai/rctimeseries/RcTimeEnd;Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()J
+	public final fun component4 ()Lee/schimke/composeai/rctimeseries/RcTimeEnd;
+	public final fun component5-D7zOPYg ()Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;
+	public final fun component6-D7zOPYg ()Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;
+	public final fun component7 ()Z
+	public final fun copy-zO3atI0 (ILjava/util/List;JLee/schimke/composeai/rctimeseries/RcTimeEnd;Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;Z)Lee/schimke/composeai/rctimeseries/RcTimeScale;
+	public static synthetic fun copy-zO3atI0$default (Lee/schimke/composeai/rctimeseries/RcTimeScale;ILjava/util/List;JLee/schimke/composeai/rctimeseries/RcTimeEnd;Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;ZILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeScale;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public final fun getDurationMillis ()J
+	public final fun getEnd ()Lee/schimke/composeai/rctimeseries/RcTimeEnd;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getHigh-D7zOPYg ()Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;
+	public final fun getId ()I
+	public final fun getIncludesZero ()Z
+	public final fun getLow-D7zOPYg ()Lee/schimke/composeai/rcplayer/protocol/RcFloatWord;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getSeriesIds ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeries : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public fun <init> (ILjava/lang/String;JZLee/schimke/composeai/rctimeseries/RcTimePoints;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()Z
+	public final fun component5 ()Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun copy (ILjava/lang/String;JZLee/schimke/composeai/rctimeseries/RcTimePoints;)Lee/schimke/composeai/rctimeseries/RcTimeSeries;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcTimeSeries;ILjava/lang/String;JZLee/schimke/composeai/rctimeseries/RcTimePoints;ILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeSeries;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getGapMillis ()J
+	public final fun getHolds ()Z
+	public final fun getId ()I
+	public final fun getInitial ()Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun getName ()Ljava/lang/String;
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeriesExtension : ee/schimke/composeai/rcplayer/protocol/RcWireExtension {
+	public static final field INSTANCE Lee/schimke/composeai/rctimeseries/RcTimeSeriesExtension;
+	public static final field VENDOR_ID I
+	public fun getCodecs ()Ljava/util/List;
+	public fun getId ()Ljava/lang/String;
+	public fun getVersion ()I
+}
+
+public abstract interface class ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage {
+	public static final field Companion Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Companion;
+	public fun encode ()[B
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Companion {
+	public final fun decode ([B)Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$DefaultImpls {
+	public static fun encode (Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage;)[B
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Held : ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Held;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Held;Ljava/util/Map;ILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Held;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRevisions ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Readings : ee/schimke/composeai/rctimeseries/RcTimeSeriesMessage {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Long;Lee/schimke/composeai/rctimeseries/RcTimeRevision;Lee/schimke/composeai/rctimeseries/RcTimePoints;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Long;
+	public final fun component3 ()Lee/schimke/composeai/rctimeseries/RcTimeRevision;
+	public final fun component4 ()Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Long;Lee/schimke/composeai/rctimeseries/RcTimeRevision;Lee/schimke/composeai/rctimeseries/RcTimePoints;)Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Readings;
+	public static synthetic fun copy$default (Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Readings;Ljava/lang/String;Ljava/lang/Long;Lee/schimke/composeai/rctimeseries/RcTimeRevision;Lee/schimke/composeai/rctimeseries/RcTimePoints;ILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeSeriesMessage$Readings;
+	public fun encode ()[B
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFrom ()Ljava/lang/Long;
+	public final fun getPoints ()Lee/schimke/composeai/rctimeseries/RcTimePoints;
+	public final fun getSeries ()Ljava/lang/String;
+	public final fun getTo ()Lee/schimke/composeai/rctimeseries/RcTimeRevision;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation : ee/schimke/composeai/rcplayer/protocol/RcExtensionOperation {
+	public abstract fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getExtensionId ()Ljava/lang/String;
+	public fun getOpcode ()I
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation$DefaultImpls {
+	public static fun expand (Lee/schimke/composeai/rctimeseries/RcTimeSeriesOperation;Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public static fun getDeclaredIds (Lee/schimke/composeai/rctimeseries/RcTimeSeriesOperation;)Ljava/util/Set;
+	public static fun getExtensionId (Lee/schimke/composeai/rctimeseries/RcTimeSeriesOperation;)Ljava/lang/String;
+	public static fun getOpcode (Lee/schimke/composeai/rctimeseries/RcTimeSeriesOperation;)I
+	public static fun getOpensContainer (Lee/schimke/composeai/rctimeseries/RcTimeSeriesOperation;)Z
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeText : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public synthetic fun <init> (IIIILee/schimke/composeai/rctimeseries/RcTimeFormat;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4-tGZKRUM ()I
+	public final fun component5 ()Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+	public final fun copy-yBVcaKM (IIIILee/schimke/composeai/rctimeseries/RcTimeFormat;)Lee/schimke/composeai/rctimeseries/RcTimeText;
+	public static synthetic fun copy-yBVcaKM$default (Lee/schimke/composeai/rctimeseries/RcTimeText;IIIILee/schimke/composeai/rctimeseries/RcTimeFormat;ILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeText;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getFormat ()Lee/schimke/composeai/rctimeseries/RcTimeFormat;
+	public final fun getId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getPosition-tGZKRUM ()I
+	public final fun getScaleId ()I
+	public final fun getSeriesId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeValue : ee/schimke/composeai/rctimeseries/RcTimeSeriesOperation {
+	public static final field Companion Lee/schimke/composeai/rctimeseries/RcTimeValue$Companion;
+	public static final field NoSeries I
+	public synthetic fun <init> (IIIILee/schimke/composeai/rctimeseries/RcTimeRead;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4-tGZKRUM ()I
+	public final fun component5 ()Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public final fun copy-yBVcaKM (IIIILee/schimke/composeai/rctimeseries/RcTimeRead;)Lee/schimke/composeai/rctimeseries/RcTimeValue;
+	public static synthetic fun copy-yBVcaKM$default (Lee/schimke/composeai/rctimeseries/RcTimeValue;IIIILee/schimke/composeai/rctimeseries/RcTimeRead;ILjava/lang/Object;)Lee/schimke/composeai/rctimeseries/RcTimeValue;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun expand (Lee/schimke/composeai/rcplayer/protocol/RcExtensionBody;)V
+	public fun getCodec ()Lee/schimke/composeai/rcplayer/protocol/RcOperationCodec;
+	public fun getDeclaredIds ()Ljava/util/Set;
+	public fun getExtensionId ()Ljava/lang/String;
+	public final fun getId ()I
+	public fun getOpcode ()I
+	public fun getOpensContainer ()Z
+	public final fun getPosition-tGZKRUM ()I
+	public final fun getRead ()Lee/schimke/composeai/rctimeseries/RcTimeRead;
+	public final fun getScaleId ()I
+	public final fun getSeriesId ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class ee/schimke/composeai/rctimeseries/RcTimeValue$Companion {
+}
+

@@ -3,6 +3,7 @@ package ee.schimke.composeai.rcvisibility.creation
 import ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier
 import ee.schimke.composeai.rccreation.compose.modifier.extension
 import ee.schimke.composeai.rccreation.compose.state.RemoteString
+import ee.schimke.composeai.rcvisibility.ExperimentalRcPartVisibility
 import ee.schimke.composeai.rcvisibility.RcReportVisibility
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -19,6 +20,7 @@ import kotlin.time.Duration.Companion.seconds
  * app chooses which names it listens to; the player reports no others. A component with no size is
  * never visible.
  */
+@ExperimentalRcPartVisibility
 public fun RemoteModifier.reportVisibility(
   name: String,
   value: RemoteString? = null,

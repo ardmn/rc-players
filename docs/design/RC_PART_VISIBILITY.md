@@ -1,6 +1,7 @@
 # Which parts of a document were seen
 
-**Status: experimental**, not published. The code is in `rc-extensions/part-visibility/`.
+**Status: experimental** (`@ExperimentalRcPartVisibility`), so its API can change in any release. The
+code is in `rc-extensions/part-visibility/`.
 
 A host sees a document as one thing. It hears of taps, and not of what was on the screen, so a feed
 in one document couldn't say which of its items were read. With this
@@ -22,6 +23,16 @@ val visibility = rememberRcPartVisibility(setOf("talk")) { event ->
   }
 }
 RcComposePlayer(bytes, remember(visibility) { RcPlayerExtensions(visibility) })
+```
+
+## Adding it
+
+Published from 5.0.0, and in `rc-players-bom`. A document's creator needs the first and the app that
+plays it the second; both bring `rc-part-visibility`, the operation alone:
+
+```kotlin
+implementation("ee.schimke.composeai:rc-part-visibility-creation:<version>")
+implementation("ee.schimke.composeai:rc-part-visibility-compose:<version>")
 ```
 
 ## What counts

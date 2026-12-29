@@ -4,13 +4,14 @@ plugins {
   id("composeai.testballoon-conventions")
   id("org.jetbrains.kotlin.multiplatform")
   id("com.android.kotlin.multiplatform.library")
+  id("composeai.maven-publishing")
   alias(libs.plugins.compose.multiplatform)
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // `:rc-localised-text-compose` — the player extension that shows localised text, with each
 // platform's
-// own formatter. Experimental, not published. See docs/design/RC_LOCALISED_TEXT.md.
+// own formatter. Experimental. See docs/design/RC_LOCALISED_TEXT.md.
 
 // ICU4J on the desktop, and Android's copy of it in `android.icu`, are the same API in two
 // packages:
@@ -26,10 +27,13 @@ val androidIcuSources =
 kotlin {
   explicitApi()
   sourceSets.all {
+    // Published modules are built for Kotlin 2.2, where `Instant` is still experimental.
+    languageSettings.optIn("kotlin.time.ExperimentalTime")
     languageSettings.optIn("ee.schimke.composeai.rclocalised.ExperimentalRcLocalisedText")
     languageSettings.optIn("ee.schimke.composeai.rcplayer.compose.ExperimentalRcPlayerApi")
     languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
   }
+  @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class) abiValidation()
 
   jvm()
   iosArm64()
@@ -76,4 +80,15 @@ tasks.withType<Test>().configureEach {
   providers.gradleProperty("rc.localised.renders").orNull?.let {
     systemProperty("rc.localised.renders", rootProject.file(it).path)
   }
+}
+
+tasks.named("check") { dependsOn("checkKotlinAbi") }
+
+composeAiMavenPublishing {
+  coordinates(
+    artifactId = "rc-localised-text-compose",
+    displayName = "Remote Compose Localised Text — Player",
+    description =
+      "The Compose player's extension for localised text: writes a document's times and numbers with each platform's own formatter. Experimental.",
+  )
 }
