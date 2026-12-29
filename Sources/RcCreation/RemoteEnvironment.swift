@@ -24,7 +24,9 @@ public struct RemoteEnvironmentValues: Sendable {
   // application's own copy of the dictionary's code can take the place of the library's faster one.
   @usableFromInline var values: [ObjectIdentifier: any Sendable] = [:]
   /// The nearest theme's base values, or `nil` outside any theme.
-  package internal(set) var nearestBaseTheme: ThemeReference<RemoteBaseTheme>?
+  package internal(set) var nearestBaseTheme: BaseThemeReference?
+  /// The nearest theme of a design system, or `nil` outside any.
+  package internal(set) var nearestTheme: (any ThemeOnBase)?
 
   public init() {}
 

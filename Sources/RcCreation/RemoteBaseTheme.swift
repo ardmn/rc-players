@@ -49,17 +49,33 @@ public struct RemoteBaseTheme: Sendable {
     accent: .adaptive(light: .hex(0x0088FF), dark: .hex(0x0091FF)))
 }
 
-/// A theme as the environment holds it: every view copies its environment, and few change a theme.
-package final class ThemeReference<Theme: Sendable>: Sendable {
-  package let theme: Theme
+/// The base values as the environment holds them: every view copies its environment, and few change
+/// a theme.
+package final class BaseThemeReference: Sendable {
+  let theme: RemoteBaseTheme
 
-  package init(_ theme: Theme) { self.theme = theme }
+  init(_ theme: RemoteBaseTheme) { self.theme = theme }
+}
+
+/// A design system's theme as the environment holds it, on the environment's base values.
+package protocol ThemeOnBase: AnyObject, Sendable {
+  /// The same theme on other base values.
+  func replacingBase(_ base: RemoteBaseTheme) -> any ThemeOnBase
 }
 
 extension RemoteEnvironmentValues {
   /// The base values of the nearest theme around this view.
   public var baseTheme: RemoteBaseTheme {
     get { nearestBaseTheme?.theme ?? .iOS18 }
-    set { nearestBaseTheme = ThemeReference(newValue) }
+    set {
+      nearestBaseTheme = BaseThemeReference(newValue)
+      nearestTheme = nearestTheme?.replacingBase(newValue)
+    }
+  }
+
+  /// Sets a design system's theme and the base values it stands on.
+  package mutating func setTheme(_ theme: any ThemeOnBase, base: RemoteBaseTheme) {
+    nearestBaseTheme = BaseThemeReference(base)
+    nearestTheme = theme
   }
 }

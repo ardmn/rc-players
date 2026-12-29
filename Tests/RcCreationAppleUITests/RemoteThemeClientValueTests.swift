@@ -37,6 +37,13 @@ extension RemoteAppleTheme {
   }()
 }
 
+private final class Sound: Sendable {}
+
+/// A client's value that is an object.
+private struct TapSoundKey: RemoteEnvironmentKey {
+  static let defaultValue: Sound? = nil
+}
+
 /// A client's component: a star of the size and the accent the theme gives.
 private struct Rating: RemoteView {
   var body: some RemoteView {
@@ -118,6 +125,21 @@ private struct Rating: RemoteView {
     #expect(
       try sizes(ratings.appleTheme(.brand))
         == [Self.defaultStarSize, Float(Self.brandStarSize)])
+  }
+
+  @Test func aBaseThemeSetInsideReleasesTheObjectsOfTheOneBefore() {
+    var environment = RemoteEnvironmentValues()
+    weak var replacedSound: Sound?
+    do {
+      let sound = Sound()
+      replacedSound = sound
+      environment.appleTheme.base[TapSoundKey.self] = sound
+    }
+    #expect(replacedSound != nil)
+
+    environment.baseTheme = .iOS27
+
+    #expect(replacedSound == nil)
   }
 
   @Test func aCopyKeepsItsOwnClientsValue() throws {

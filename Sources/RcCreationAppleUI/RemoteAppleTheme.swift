@@ -89,40 +89,35 @@ public struct RemoteAppleTheme: Sendable {
   }()
 }
 
-/// The nearest theme set, and the base values set with it.
-private final class NearestAppleTheme: Sendable {
+private final class AppleThemeReference: ThemeOnBase {
   let theme: RemoteAppleTheme
-  let base: ThemeReference<RemoteBaseTheme>?
 
-  init(_ theme: RemoteAppleTheme, base: ThemeReference<RemoteBaseTheme>?) {
-    self.theme = theme
-    self.base = base
+  init(_ theme: RemoteAppleTheme) { self.theme = theme }
+
+  func replacingBase(_ base: RemoteBaseTheme) -> any ThemeOnBase {
+    var theme = theme
+    theme.base = base
+    return AppleThemeReference(theme)
   }
-}
-
-private struct AppleThemeKey: RemoteEnvironmentKey {
-  static let defaultValue = NearestAppleTheme(.iOS18, base: nil)
 }
 
 extension RemoteEnvironmentValues {
   /// The theme the Apple controls in this view draw with. Its `base` is the environment's
   /// `baseTheme`, whichever of the two set it last.
   public var appleTheme: RemoteAppleTheme {
-    // A theme whose base is still the environment's is lent, not copied.
+    // Lent, not copied.
     _read {
-      let nearest = self[AppleThemeKey.self]
-      if nearest.base === nearestBaseTheme {
+      if let nearest = nearestTheme as? AppleThemeReference {
         yield nearest.theme
+      } else if nearestBaseTheme == nil {
+        yield.iOS18
       } else {
-        var theme = nearest.theme
+        var theme = RemoteAppleTheme.iOS18
         theme.base = baseTheme
         yield theme
       }
     }
-    set {
-      baseTheme = newValue.base
-      self[AppleThemeKey.self] = NearestAppleTheme(newValue, base: nearestBaseTheme)
-    }
+    set { setTheme(AppleThemeReference(newValue), base: newValue.base) }
   }
 }
 
