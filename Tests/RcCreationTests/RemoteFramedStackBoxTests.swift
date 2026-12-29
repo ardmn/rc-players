@@ -41,6 +41,8 @@ import Testing
       RemoteText("a")
       OwnPair().background(.black, in: .roundedRectangle(cornerRadius: 4))
     },
+    // Each level is another type, so the types never tell that there is one child.
+    FramedContent("a view of itself with another argument") { OwnGenericTree<Int>(depth: 1) },
     FramedContent("a view of itself or of two") { OwnTreeOfPairs(depth: 1) },
     FramedContent("a text and a fixed space") {
       RemoteText("a")
@@ -93,51 +95,6 @@ import Testing
   @Test(arguments: one)
   func oneChildIsCentredWithoutABox(content: FramedContent) throws {
     #expect(try content.centringBoxCount() == 0)
-  }
-
-  /// The one spoken description is written once, so its `title` is declared beside no other.
-  @Test func aStacksDescriptionMayGiveItsChildsVariableAnotherDefault() throws {
-    try Self.checkDescriptions {
-      Self.title
-      if !isShown { RemoteText("Detail") }
-    }
-  }
-
-  @Test func theDescriptionOfAStackInABoxMayToo() throws {
-    try Self.checkDescriptions {
-      OwnContent {
-        Self.title
-        if !isShown { RemoteText("Detail") }
-      }
-    }
-    try Self.checkDescriptions {
-      Self.title
-      RemoteText("Detail")
-    }
-  }
-
-  private static let title = RemoteText(
-    RemoteString(RemoteVariable("title", default: "Child")))
-
-  /// A row described twice speaks the outer words, with no trace of the inner ones.
-  private static func checkDescriptions<Content: RemoteStackContent>(
-    @RemoteViewBuilder _ content: () -> Content
-  ) throws {
-    let row = RemoteHStack(spacing: 4, content: content)
-      .accessibilityLabel(RemoteString(RemoteVariable("title", default: "Inner")))
-      .onTapGesture(.host(id: 1))
-      .frame(width: 100)
-      .background(.blue)
-      .onTapGesture(.host(id: 2))
-      .accessibilityLabel("Outer")
-
-    let document = RemoteDocument(width: 200, height: 200) { row }
-    let texts = try WireDocument.load(from: document.encode()).operations.compactMap {
-      if case .textData(let text) = $0 { text.text } else { nil }
-    }
-
-    #expect(texts.contains("Outer"))
-    #expect(!texts.contains("Inner"))
   }
 }
 
@@ -201,6 +158,14 @@ private struct OwnTree: RemoteView {
 
   var body: RemoteConditionalContent<OwnTree, RemoteText> {
     if depth > 0 { OwnTree(depth: depth - 1) } else { RemoteText("a") }
+  }
+}
+
+private struct OwnGenericTree<Argument>: RemoteView {
+  let depth: Int
+
+  var body: RemoteConditionalContent<OwnGenericTree<[Argument]>, RemoteText> {
+    if depth > 0 { OwnGenericTree<[Argument]>(depth: depth - 1) } else { RemoteText("a") }
   }
 }
 

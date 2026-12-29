@@ -48,33 +48,33 @@ extension RemoteWriter {
     defer { pendingModifiers = saved }
     pendingModifiers[index] = .frame(
       width: width, height: height, alignment: .center, placing: placing)
-    keepOutermostDescriptions(aroundFrameAt: index)
+    isCentringNextStack = true
     try body()
   }
 
-  /// Leaves the outermost description of each kind to the view framed at `index`, as one component
-  /// takes it: a box of the writer's own must not give the view a second one.
-  private func keepOutermostDescriptions(aroundFrameAt index: Int) {
-    let outerBox = pendingModifiers[..<index].lastIndex(where: Self.isAlignedOrRowFrame)
-    let start = outerBox.map { $0 + 1 } ?? 0
-    // A list's row shares the descriptions of its button with the view in it.
-    if let outerBox, !Self.isAlignedFrame(pendingModifiers[outerBox]),
-      pendingModifiers[start...].contains(where: Self.isButton)
-    {
-      return
-    }
+  /// Leaves the outermost description of each kind, as one component takes it, once the waiting
+  /// modifiers are those that a centred stack would have in one component.
+  private func keepOutermostDescriptionsOfCentredStack() {
+    guard isCentringNextStack, let centring = pendingModifiers.lastIndex(where: Self.isAligned),
+      case .frame(let width, let height, _, let placing) = pendingModifiers[centring]
+    else { return }
+
+    var uncentred = pendingModifiers
+    uncentred[centring] = .frame(width: width, height: height, placing: placing)
+    guard !Self.needsFrameBox(uncentred) else { return }
+
+    isCentringNextStack = false
     var described: Set<DescriptionPart> = []
-    let modifiers = pendingModifiers[start...].filter { modifier in
+    pendingModifiers = pendingModifiers.filter { modifier in
       Self.descriptionPart(modifier).map { described.insert($0).inserted } ?? true
     }
-    pendingModifiers.replaceSubrange(start..., with: modifiers)
   }
 
-  /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
+  /// Whether a frame among `modifiers` is a box of its own: an aligned one, or a list's row around a view with
   /// a width of its own, as a component keeps only one width.
-  private var needsFrameBox: Bool {
+  private static func needsFrameBox(_ modifiers: [RemoteModifierElement]) -> Bool {
     var isInListRow = false
-    for case .frame(let width, _, let alignment, let placing) in pendingModifiers {
+    for case .frame(let width, _, let alignment, let placing) in modifiers {
       if alignment != nil { return true }
       switch width {
       case .exact: if isInListRow { return true }
@@ -96,8 +96,10 @@ extension RemoteWriter {
   func inAlignedFrames(
     isImage: Bool, isRowButtonsLabel: Bool = false, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
+    keepOutermostDescriptionsOfCentredStack()
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
-    guard needsFrameBox, let index = pendingModifiers.firstIndex(where: Self.isFrame),
+    guard Self.needsFrameBox(pendingModifiers),
+      let index = pendingModifiers.firstIndex(where: Self.isFrame),
       case .frame(let width, let height, let own, let placing) = pendingModifiers[index]
     else { return try body() }
 
@@ -152,14 +154,8 @@ extension RemoteWriter {
     if case .frame = modifier { true } else { false }
   }
 
-  private static func isAlignedFrame(_ modifier: RemoteModifierElement) -> Bool {
+  private static func isAligned(_ modifier: RemoteModifierElement) -> Bool {
     if case .frame(_, _, _?, _) = modifier { true } else { false }
-  }
-
-  /// Whether it is a frame that becomes a box around another: an aligned one or a list's row.
-  private static func isAlignedOrRowFrame(_ modifier: RemoteModifierElement) -> Bool {
-    if case .frame(.fill?, _, _, let placing) = modifier, placing != .center { return true }
-    return isAlignedFrame(modifier)
   }
 
   /// What a description says of its view; a component says each once.

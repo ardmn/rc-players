@@ -145,6 +145,8 @@ private func flexibleMembers<View: RemoteView>(ofBodyOf view: View, alongWidth: 
 package struct SeveralChildrenSearch {
   /// A type that holds itself, or stands in several branches, has nothing new the second time.
   private var seenTypes: Set<ObjectIdentifier> = []
+  /// More than a body names. A generic view that holds itself with another argument has no end.
+  private static let mostTypes = 100
 
   static func mayFindSeveral(in type: any RemoteStackContent.Type) -> Bool {
     var search = SeveralChildrenSearch()
@@ -152,6 +154,7 @@ package struct SeveralChildrenSearch {
   }
 
   mutating func mayFindSeveral<Content: RemoteStackContent>(in type: Content.Type) -> Bool {
+    guard seenTypes.count < Self.mostTypes else { return true }
     guard seenTypes.insert(ObjectIdentifier(type)).inserted else { return false }
     if let primitive = type as? any RemotePrimitive.Type { return primitive.mayBeSeveral(&self) }
     guard let view = type as? any RemoteView.Type else { return true }

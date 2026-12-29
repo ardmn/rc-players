@@ -65,6 +65,9 @@ package final class RemoteWriter {
 
   /// The modifiers the next built-in view applies, outermost first.
   var pendingModifiers: [RemoteModifierElement] = []
+  /// Whether the next stack is put in a box that centres it, and its descriptions are not yet reduced
+  /// to those of one component.
+  var isCentringNextStack = false
   /// The layouts enclosing the view being written, innermost last.
   private var parents: [OpenComponent] = []
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
