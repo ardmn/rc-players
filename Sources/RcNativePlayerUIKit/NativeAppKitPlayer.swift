@@ -2681,12 +2681,13 @@ private final class NativeMacSemanticNode {
 }
 
 extension NSView {
-  /// Adds `subviews(self)`, the lowest first, and then what belongs into each of them: AppKit works
-  /// through a whole subtree each time it is added to a view, so each comes while it is empty.
-  func addFromTheTopDown(_ subviews: (NSView) -> [NSView]) {
-    for view in subviews(self) {
-      addSubview(view)
-      view.addFromTheTopDown(subviews)
+  /// Adds each child, the lowest first, and only then what belongs into it: AppKit works through
+  /// a whole subtree each time it is added to a view.
+  /// - Parameter fill: Adds a child's own views and returns the children to add above them.
+  func addFromTheTopDown<View: NSView>(_ children: [View], fill: (View) -> [View]) {
+    for child in children {
+      addSubview(child)
+      child.addFromTheTopDown(fill(child), fill: fill)
     }
   }
 }
@@ -2831,12 +2832,16 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// Puts the views of a new tree into each other. The creator of the tree calls it once, on the
   /// top component.
   func addSubviewsFromTheTopDown() {
-    addFromTheTopDown { view in
-      guard let component = view as? NativeMacComponentView else { return [] }
-      let ownViews: [NSView] = component.labels + component.imageViews
-      return [component.inputView, component.canvas].compactMap { $0 } + ownViews
-        + component.componentChildren
-    }
+    addFromTheTopDown(addOwnViews()) { $0.addOwnViews() }
+  }
+
+  /// Adds what this component shows itself, and returns the components that stand above it.
+  private func addOwnViews() -> [NativeMacComponentView] {
+    if let inputView { addSubview(inputView) }
+    if let canvas { addSubview(canvas) }
+    labels.forEach(addSubview)
+    imageViews.forEach(addSubview)
+    return componentChildren
   }
 
   /// Whether `next` can be applied to this view in place rather than by building a new one.

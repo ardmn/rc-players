@@ -8,12 +8,14 @@
   /// The order of the player's views: a parent before what is inside it, siblings as the document
   /// has them.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitViewOrderTests {
-    /// One level, one inside another, and far deeper than both.
-    nonisolated private static let nestingLevels = [1, 2, 30]
+    nonisolated private static let farDeeperThanAScreen = 30
+    nonisolated private static let nestingLevels = [1, 2, farDeeperThanAScreen]
 
     /// A component with views of its own beside its children.
     enum Holder: CaseIterable {
       case canvas, boxWithDrawing, imageWithDrawing, textWithDrawing, textInputWithDrawing
+
+      private static let componentID = 250
 
       private var kind: WrapperKind {
         switch self {
@@ -26,7 +28,9 @@
       }
 
       @MainActor func open() throws -> BuiltTree {
-        let (holderID, firstChildID, secondChildID) = (250, 300, 400)
+        let (holderID, firstChildID, secondChildID) = (
+          Self.componentID, Self.componentID + 100, Self.componentID + 200
+        )
         let side = WrapperScene.parentSide
         let size = WrapperModifier.size(width: side, height: side)
         let children = [firstChildID, secondChildID].map {
@@ -61,7 +65,7 @@
       }
       let top = NotingView(levels: levels)
 
-      top.addFromTheTopDown { ($0 as? NotingView)?.inside ?? [] }
+      top.addFromTheTopDown(top.inside) { $0.inside }
 
       for view in top.nested {
         #expect(view.subviews == view.inside)
@@ -87,7 +91,6 @@
       let (keptBefore, replacedBefore) = (try views(around), try views([Scene.drawingBox]))
 
       try player.press(component: Scene.button)
-      player.layout()
 
       #expect(zip(try views(around), keptBefore).allSatisfy { $0 === $1 })
       #expect(zip(try views([Scene.drawingBox]), replacedBefore).allSatisfy { $0 !== $1 })

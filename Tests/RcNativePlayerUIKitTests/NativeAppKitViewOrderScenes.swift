@@ -36,11 +36,6 @@
       nativeComponentAccessibilityIdentifier(componentID: componentID)
     }
 
-    static func isComponent(_ view: NSView) -> Bool {
-      let anyID = 0
-      return view.accessibilityIdentifier().hasPrefix(component(anyID).dropLast())
-    }
-
     static func indented(_ lines: [String]) -> [String] { lines.map { "  " + $0 } }
 
     static func of(_ view: NSView) -> [String] {
@@ -98,7 +93,10 @@
       case .opening: try .opening(WrapperDocument(items: [shown]))
       case .anotherDocument:
         try .loading(WrapperDocument(items: [other]), after: WrapperDocument(items: [shown]))
-      case .changeOfStateLayoutBranch: try .changingBranch(from: shown, to: other)
+      case .changeOfStateLayoutBranch:
+        try .changingBranch(
+          from: NestedTexts(levels: levels, firstID: Self.shown),
+          to: NestedTexts(levels: levels, firstID: Self.other))
       case .pressThatReplacesChildren:
         try .replacingChildren(with: NestedTexts(levels: levels, firstID: Self.shown))
       }
@@ -116,8 +114,8 @@
       _ document: WrapperDocument, after first: WrapperDocument
     ) throws -> BuiltTree {
       let host = NativeMacRepresentableHost()
-      for data in [first.wireData, document.wireData] {
-        host.load(data: data, policy: .compatible, executionLimits: .init())
+      for documentBytes in [first.wireData, document.wireData] {
+        host.load(data: documentBytes, policy: .compatible, executionLimits: .init())
       }
 
       let player = try #require(host.subviews.last)
@@ -127,16 +125,22 @@
     }
 
     fileprivate static func changingBranch(
-      from shown: WrapperItem, to other: WrapperItem
+      from shown: NestedTexts, to other: NestedTexts
     ) throws -> BuiltTree {
       let (write, back) = WrapperScene.switchingState
       let state = WrapperItem.node(
-        .state, componentID: WrapperScene.state, [], [shown, other])
+        .state, componentID: WrapperScene.state, [], [shown.item, other.item])
       let document = WrapperScene.document([state], write: write, back: back)
       let player = try WrapperPlayer(document)
+      let firstTree = player.newestTree
 
       try player.press(component: WrapperScene.toggle)
 
+      try #require(player.newestTree !== firstTree)
+      let hidden = try [shown, other].map {
+        try #require(player.newestTree.componentView(withID: $0.boxID(0))).isHidden
+      }
+      try #require(hidden == [true, false])
       return BuiltTree(
         root: player.newestTree, expectedOutline: ViewOutline.expected(root: document.items))
     }
@@ -145,7 +149,6 @@
       let player = try WrapperPlayer(StartedDrawingDocument.document(nested))
 
       try player.press(component: StartedDrawingDocument.button)
-      player.layout()
 
       return BuiltTree(
         root: player.newestTree,
