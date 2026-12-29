@@ -74,12 +74,13 @@ public struct RemoteAppleTheme: Sendable {
     get { palette.surfaces.values.separatorThickness }
     set { surfaces.separatorThickness = newValue }
   }
-  /// The track of a progress view and a gauge.
+  /// The track of a progress view and a gauge, and of a disabled switch that is off.
   public var fill: RemoteColor {
     get { palette.surfaces.values.fill }
     set { surfaces.fill = newValue }
   }
-  /// A segmented control's background and a disabled button's.
+  /// A segmented control's background, a disabled button's and the track of a disabled switch that
+  /// is on.
   public var tertiaryFill: RemoteColor {
     get { palette.surfaces.values.tertiaryFill }
     set { surfaces.tertiaryFill = newValue }
@@ -176,6 +177,7 @@ public struct RemoteAppleTheme: Sendable {
       // Drawn over the fill.
       stepperDivider: .adaptive(
         light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
+      selectedSegment: .adaptive(light: .white, dark: .hex(0x5A5A5F)),
       destructive: .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245))))
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget

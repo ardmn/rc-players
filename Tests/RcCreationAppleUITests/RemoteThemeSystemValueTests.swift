@@ -24,6 +24,7 @@ import Testing
       MeasuredPixel(field: .destructive, light: 0xFF383C, dark: 0xFF4245),
       MeasuredPixel(field: .toggleOff, light: 0xC5C5C7, dark: 0x464649, byteStep: 1),
       MeasuredPixel(field: .stepperFill, light: 0xEEEEEF, dark: 0x121213),
+      MeasuredPixel(field: .selectedSegment, light: 0xFFFFFF, dark: 0x5A5A5F),
       MeasuredPixel(
         field: .separator, light: 0xE8E8E8, dark: 0x38383B, byteStep: 1,
         background: (0xFFFFFF, 0x1C1C1E)),
@@ -78,7 +79,7 @@ import Testing
     #expect(
       Set(changing) == [
         .accent, .separator, .separatorThickness, .toggleOff, .stepperFill, .stepperDivider,
-        .destructive,
+        .selectedSegment, .destructive,
       ])
   }
 
