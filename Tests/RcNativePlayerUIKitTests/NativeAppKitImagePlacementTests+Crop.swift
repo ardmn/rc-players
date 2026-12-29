@@ -8,7 +8,7 @@
   extension NativeAppKitImagePlacementTests {
     /// A crop cuts itself as it paints; its layer would cut it once more on the screen.
     @Test func aCropIsNotCutByItsLayer() throws {
-      let view = NativeMacImageView(
+      let view = try NativeMacImageView(
         image: try picture(.landscape), draw: drawCommand(.crop), alpha: 1)
 
       view.place(in: CGRect(x: 0, y: 0, width: 30, height: 30))
@@ -48,7 +48,7 @@
     func aCropKeepsItsSizeInATurnedParent(degrees: CGFloat) throws {
       let side: CGFloat = 50
       let paper = Int(2 * side)
-      let view = NativeMacImageView(
+      let view = try NativeMacImageView(
         image: redPicture(.landscape), draw: drawCommand(.crop), alpha: 1)
       view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
       let context = try bitmapContext(width: paper, height: paper)
@@ -64,7 +64,7 @@
     @Test func aCropInAViewBetweenTwoPixelsIsCutOnlyByTheEdgeOfTheView() throws {
       let box = CGRect(x: 0, y: 0, width: 50, height: 50)
       let shareOfTheFirstPixel: CGFloat = 0.75
-      let view = NativeMacImageView(
+      let view = try NativeMacImageView(
         image: redPicture(.landscape), draw: drawCommand(.crop), alpha: 1)
       view.place(in: box)
       let context = try bitmapContext(width: 60, height: 60)
@@ -95,7 +95,8 @@
     private func paintedSize(
       ofACropOf bitmap: BitmapSize, in box: CGSize, scaledBy scales: CGSize
     ) throws -> CGSize? {
-      let view = NativeMacImageView(image: redPicture(bitmap), draw: drawCommand(.crop), alpha: 1)
+      let view = try NativeMacImageView(
+        image: redPicture(bitmap), draw: drawCommand(.crop), alpha: 1)
       view.place(in: CGRect(origin: .zero, size: box))
       let context = try bitmapContext(
         width: Int((box.width * scales.width).rounded(.up)),
@@ -108,12 +109,13 @@
         .paintedBounds(pixelsPerPoint: 1)?.size
     }
 
-    private func redPicture(_ bitmap: BitmapSize) -> NSImage {
-      NSImage(size: NSSize(width: bitmap.width, height: bitmap.height), flipped: false) { rect in
-        NSColor.red.setFill()
-        rect.fill()
-        return true
-      }
+    /// Made of pixels, as a decoded one: AppKit leaves out the last row of one drawn by a closure.
+    private func redPicture(_ bitmap: BitmapSize) throws -> NSImage {
+      let size = CGSize(width: bitmap.width, height: bitmap.height)
+      let context = try bitmapContext(width: Int(bitmap.width), height: Int(bitmap.height))
+      context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+      context.fill(CGRect(origin: .zero, size: size))
+      return try NSImage(cgImage: #require(context.makeImage()), size: size)
     }
 
     private func bitmapContext(width: Int, height: Int) throws -> CGContext {
