@@ -131,14 +131,14 @@ func flexibleMembers(_ content: some RemoteStackContent, alongWidth: Bool) -> Fl
 }
 
 /// The body is read before its states are installed, so what it holds does not tell how many
-/// children it will write; its type does.
+/// children it will write; the view's type does.
 private func flexibleMembers<View: RemoteView>(ofBodyOf view: View, alongWidth: Bool)
   -> FlexibleMembers
 {
   let members = flexibleMembers(view.body, alongWidth: alongWidth)
   return FlexibleMembers(
     weighted: members.weighted, sharing: members.sharing,
-    children: .ofType(View.Body.self))
+    children: .ofType(View.self))
 }
 
 /// A look through the types of a stack's content for one that may write more than one child.
@@ -157,6 +157,7 @@ package struct SeveralChildrenSearch {
     guard seenTypes.count < Self.mostTypes else { return true }
     guard seenTypes.insert(ObjectIdentifier(type)).inserted else { return false }
     if let primitive = type as? any RemotePrimitive.Type { return primitive.mayBeSeveral(&self) }
+    if let maker = type as? any RemoteStateInstallingBody.Type { return maker.mayBeSeveral(&self) }
     guard let view = type as? any RemoteView.Type else { return true }
 
     return mayFindSeveral(inBodyOf: view)
@@ -180,8 +181,10 @@ extension AnyRemoteView {
   package static func mayBeSeveral(_ search: inout SeveralChildrenSearch) -> Bool { true }
 }
 
-extension RemoteViewModifierContent {
-  package static func mayBeSeveral(_ search: inout SeveralChildrenSearch) -> Bool { true }
+extension RemoteModifiedByViewModifier {
+  static func mayBeSeveral(_ search: inout SeveralChildrenSearch) -> Bool {
+    search.mayFindSeveral(in: Content.self) || search.mayFindSeveral(in: Modifier.Body.self)
+  }
 }
 
 extension RemoteStyledButton {

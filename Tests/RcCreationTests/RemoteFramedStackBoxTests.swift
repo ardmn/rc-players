@@ -32,6 +32,8 @@ import Testing
     FramedContent("a button, whose style makes any view") {
       RemoteButton(action: .host(id: 1)) { RemoteText("a") }
     },
+    FramedContent("two with a view modifier") { OwnPair().modifier(OwnPadding()) },
+    FramedContent("a view modifier that adds one") { Own().modifier(OwnBadge()) },
     FramedContent("two, weighted") { OwnPair().flexWeight(1) },
     FramedContent("a text and a background around nothing") {
       RemoteText("a")
@@ -63,6 +65,10 @@ import Testing
       if !isShown { RemoteText("b") }
     },
     FramedContent("a view") { Own() },
+    FramedContent("a view with a view modifier") { Own().modifier(OwnPadding()) },
+    FramedContent("a view with two view modifiers") {
+      Own().modifier(OwnPadding()).modifier(OwnPadding())
+    },
     FramedContent("a view of a view") { OwnContent { Own() } },
     FramedContent("a view of a modified one") { OwnContent { Own().padding(1).tint(.black) } },
     FramedContent("a view of either of two") { OwnEither(isFirst: true) },
@@ -126,6 +132,17 @@ struct FramedContent: CustomTestStringConvertible, Sendable {
 
 private struct Own: RemoteView {
   var body: some RemoteView { RemoteText("a") }
+}
+
+private struct OwnPadding: RemoteViewModifier {
+  func body(content: Content) -> some RemoteView { content.padding(1) }
+}
+
+private struct OwnBadge: RemoteViewModifier {
+  @RemoteViewBuilder func body(content: Content) -> some RemoteView {
+    content
+    RemoteText("1")
+  }
 }
 
 private struct OwnPair: RemoteView {

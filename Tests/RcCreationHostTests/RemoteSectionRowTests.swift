@@ -90,6 +90,15 @@
       #expect(box.minX == Self.rowInset)
     }
 
+    /// A column's own alignment is for its children and not for the column in the row.
+    @Test func aTrailingColumnOfOneStartsAtTheRowsInset() throws {
+      let row = RemoteVStack(alignment: .trailing, spacing: 4) { child }.frame(height: 50)
+
+      let box = try #require(try picture(of: row).bounds(of: .red))
+
+      #expect(box.minX == Self.rowInset)
+    }
+
     @Test func aRowWithASpacerReachesBothInsets() throws {
       let row = RemoteHStack {
         child
@@ -194,6 +203,42 @@
       #expect(row.role == NSAccessibility.Role.button.rawValue)
       #expect(row.stateValue == "3 unread")
       #expect(row.events == [1])
+    }
+
+    enum ButtonFrame: CaseIterable { case none, centred, leading, ofItsLabel }
+
+    struct LabelWithAGesture: RemoteView {
+      let isDescribedOutside: Bool
+
+      var body: some RemoteView {
+        if isDescribedOutside {
+          RemoteText("Inbox").onTapGesture(.host(id: 2)).accessibilityLabel("Mail")
+        } else {
+          RemoteText("Inbox").accessibilityLabel("Mail").onTapGesture(.host(id: 2))
+        }
+      }
+    }
+
+    /// Whatever frames the button, the words of a label with its own gesture are read once.
+    @Test(arguments: ButtonFrame.allCases, [false, true])
+    func aButtonRowReadsALabelWithItsOwnGestureOnce(
+      frame: ButtonFrame, isDescribedOutside: Bool
+    ) throws {
+      let label = LabelWithAGesture(isDescribedOutside: isDescribedOutside)
+      let player = try LivePlayer {
+        RemoteSection {
+          switch frame {
+          case .none: RemoteButton(action: .host(id: 1)) { label }
+          case .centred: RemoteButton(action: .host(id: 1)) { label }.frame(width: 100)
+          case .leading:
+            RemoteButton(action: .host(id: 1)) { label }.frame(width: 100, alignment: .leading)
+          case .ofItsLabel: RemoteButton(action: .host(id: 1)) { label.frame(width: 100) }
+          }
+        }
+      }
+      defer { player.close() }
+
+      #expect(player.pressedElements().map(\.label) == ["Mail, Inbox"])
     }
 
     /// Whatever the width of its label, a press runs the gesture around the button too, once.

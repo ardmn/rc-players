@@ -39,6 +39,15 @@ import Testing
     #expect(centred == leading)
   }
 
+  @Test func aColumnWithoutAGapIsCentredWithoutABox() throws {
+    func column(_ distribution: RemoteVerticalDistribution?) -> some RemoteView {
+      RemoteVStack(spacing: 0, distribution: distribution) { Self.squares }
+        .frame(height: Self.length)
+    }
+
+    #expect(try Self.boxCount(column(nil)) == Self.boxCount(column(.top)))
+  }
+
   /// The aligned frame places the stack at its own size, which a frame outside it does not change.
   @Test func aFrameOutsideAnAlignedOneDoesNotCentreTheStack() throws {
     func framed(_ distribution: RemoteHorizontalDistribution?) -> some RemoteView {

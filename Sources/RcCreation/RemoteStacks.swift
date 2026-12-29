@@ -162,7 +162,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
     guard isAtAnEdge || spacedBy != 0, members.children.mayBeSeveral else {
       return try writeRow(
-        .center, across: isAtAnEdge ? writer.waitingFramePlacing.vertical : alignment)
+        .center, across: isAtAnEdge ? .center : alignment)
     }
 
     try writer.inCentringBox { () throws(RemoteEncodingError) in
