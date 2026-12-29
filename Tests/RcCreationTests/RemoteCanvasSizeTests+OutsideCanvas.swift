@@ -31,6 +31,9 @@ extension RemoteCanvasSizeTests {
     let actions: [(RemoteFloat) -> RemoteAction] = [
       { width in .set(count, to: RemoteInt(truncating: RemoteFloat(Float.infinity) + width)) },
       { width in
+        .set(count, to: RemoteInt(truncating: RemoteFloat(Float.infinity) + width) + 1)
+      },
+      { width in
         .set(level, to: RemoteFloat(RemoteInt(truncating: RemoteFloat(Float.infinity) + width)))
       },
     ]
