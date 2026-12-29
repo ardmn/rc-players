@@ -404,14 +404,16 @@ extension RemoteView {
 
   /// `length` points on every edge, or the theme's `defaultPadding` unless given.
   public func padding(_ length: RemoteFloat? = nil) -> RemoteModifiedContent<Self> {
-    padding(.all, length)
+    guard let length else { return modifier(.themePadding(.all)) }
+    return modifier(.padding(RemoteEdgeInsets(.all, length)))
   }
 
   /// `length` points on the given edges, or the theme's `defaultPadding` unless given.
   public func padding(
     _ edges: RemoteEdgeSet, _ length: RemoteFloat? = nil
   ) -> RemoteModifiedContent<Self> {
-    modifier(length.map { .padding(RemoteEdgeInsets(edges, $0)) } ?? .themePadding(edges))
+    guard let length else { return modifier(.themePadding(edges)) }
+    return modifier(.padding(RemoteEdgeInsets(edges, length)))
   }
 
   /// Each edge's own inset. Leading is the left edge: the wire's padding is not mirrored for a
@@ -525,7 +527,8 @@ extension RemoteView {
 
 extension RemoteEdgeInsets {
   /// `length` on `edges`, and none on the others.
-  init(_ edges: RemoteEdgeSet, _ length: RemoteFloat) {
+  // Inlined, as `padding` runs it for each view it is written on.
+  @inline(__always) init(_ edges: RemoteEdgeSet, _ length: RemoteFloat) {
     func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length : 0 }
     self.init(
       top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),
