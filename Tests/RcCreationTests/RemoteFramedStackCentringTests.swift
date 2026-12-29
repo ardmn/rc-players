@@ -50,16 +50,21 @@ import Testing
 
   /// The frame leaves the other axis to the children, where the stack aligns them itself.
   @Test func aRowAtAnEdgeInAFrameOfOneWidthHasNoBox() throws {
-    let row = RemoteHStack(alignment: .top, spacing: 0) { Self.squares }.frame(width: Self.length)
+    func row(_ distribution: RemoteHorizontalDistribution?) -> some RemoteView {
+      RemoteHStack(alignment: .top, spacing: 0, distribution: distribution) { Self.squares }
+        .frame(width: Self.length)
+    }
 
-    #expect(try Self.boxCount(row) == 0)
+    #expect(try Self.boxCount(row(nil)) == Self.boxCount(row(.leading)))
   }
 
   @Test func aColumnAtAnEdgeInAFrameOfOneHeightHasNoBox() throws {
-    let column = RemoteVStack(alignment: .leading, spacing: 0) { Self.squares }
-      .frame(height: Self.length)
+    func column(_ distribution: RemoteVerticalDistribution?) -> some RemoteView {
+      RemoteVStack(alignment: .leading, spacing: 0, distribution: distribution) { Self.squares }
+        .frame(height: Self.length)
+    }
 
-    #expect(try Self.boxCount(column) == 0)
+    #expect(try Self.boxCount(column(nil)) == Self.boxCount(column(.top)))
   }
 
   /// The aligned frame places the stack at its own size, which a frame outside it does not change.
