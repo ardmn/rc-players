@@ -29,8 +29,9 @@ extension RemoteWriter {
     return isFramedAcross ? .onBothAxes : .alongTheStack
   }
 
-  /// Puts a stack with gaps in the middle of its frame: the players count a gap after a child that
-  /// fills the stack too, which would move the middle of children the stack centres itself.
+  /// Puts a stack in the middle of its frame as one block, its children on their line. With gaps
+  /// too: the players count one after a child that fills the stack, which would move the middle of
+  /// children the stack centres itself.
   ///
   /// The box is the view, with all of its modifiers in their order; the stack in it has none.
   func inCentringBox(_ writeStack: () throws(RemoteEncodingError) -> Void)

@@ -30,7 +30,7 @@ import Testing
     }
   }
 
-  /// Each box is a level of the player's nesting limit, so only a gap is worth one.
+  /// Each box is two levels of the player's nesting limit, so these rows do without one.
   @Test(arguments: RowWithoutAGap.allCases)
   func aRowWithoutAGapIsCentredWithoutABox(row: RowWithoutAGap) throws {
     let centred = try Self.boxCount(row.view(nil))

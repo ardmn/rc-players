@@ -143,7 +143,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let writtenSpacing = spacing ?? 0
     let spacedBy = weighted ? 0 : try writer.pixels(writtenSpacing)
     func writeRow(
-      _ distribution: RemoteHorizontalDistribution
+      _ distribution: RemoteHorizontalDistribution, across alignment: RemoteVerticalAlignment
     ) throws(RemoteEncodingError) {
       let layout = RowLayout(
         componentId: componentID, animationId: IdEncoding.noId,
@@ -155,17 +155,18 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         spacesAutomatically: spacesAutomatically)
     }
     guard distribution == nil, let frame = writer.centringFrame(alongWidth: true) else {
-      return try writeRow(distribution ?? .leading)
+      return try writeRow(distribution ?? .leading, across: alignment)
     }
-    // Without a gap the stack centres its children itself, but across it they stand at its edge: in
-    // a frame that sets that axis too only a box centres them as SwiftUI does.
+    // The stack centres one child itself, and several without a gap between them. At its edge they
+    // keep one line, which in a frame that sets that axis too only a box centres.
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard isAtAnEdge || spacedBy != 0 && members.children.mayBeSeveral else {
-      return try writeRow(.center)
+    guard members.children.mayBeSeveral, isAtAnEdge || spacedBy != 0 else {
+      return try writeRow(
+        .center, across: isAtAnEdge ? writer.waitingFramePlacing.vertical : alignment)
     }
 
     try writer.inCentringBox { () throws(RemoteEncodingError) in
-      try writeRow(.leading)
+      try writeRow(.leading, across: alignment)
     }
   }
 }
@@ -200,7 +201,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     let members = flexibleMembers(content, alongWidth: false)
     let spacedBy = try writer.pixels(spacing)
     func writeColumn(
-      _ distribution: RemoteVerticalDistribution
+      _ distribution: RemoteVerticalDistribution, across alignment: RemoteHorizontalAlignment
     ) throws(RemoteEncodingError) {
       let layout = ColumnLayout(
         componentId: componentID, animationId: IdEncoding.noId,
@@ -210,17 +211,18 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
         .columnLayout(layout), kind: .verticalStack, content: content, flexibleMembers: members)
     }
     guard distribution == nil, let frame = writer.centringFrame(alongWidth: false) else {
-      return try writeColumn(distribution ?? .top)
+      return try writeColumn(distribution ?? .top, across: alignment)
     }
-    // Without a gap the stack centres its children itself, but across it they stand at its edge: in
-    // a frame that sets that axis too only a box centres them as SwiftUI does.
+    // The stack centres one child itself, and several without a gap between them. At its edge they
+    // keep one line, which in a frame that sets that axis too only a box centres.
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard isAtAnEdge || spacedBy != 0 && members.children.mayBeSeveral else {
-      return try writeColumn(.center)
+    guard members.children.mayBeSeveral, isAtAnEdge || spacedBy != 0 else {
+      return try writeColumn(
+        .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
     }
 
     try writer.inCentringBox { () throws(RemoteEncodingError) in
-      try writeColumn(.top)
+      try writeColumn(.top, across: alignment)
     }
   }
 }

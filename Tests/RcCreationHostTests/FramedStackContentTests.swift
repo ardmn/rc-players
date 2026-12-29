@@ -184,6 +184,26 @@
       }
     }
 
+    /// One child needs no box in a frame of both lengths either, at whichever edge the stack aligns.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, CrossAlignment.allCases)
+    func aSquareInManyStacksFramedOnBothAxesIsCentred(
+      direction: StackDirection, alignment: CrossAlignment
+    ) throws {
+      let stack = StackPair(direction: direction, alignment: alignment)
+      let frame = StackFrame.widthAndHeight
+      let nested = (1...OneChild.view.depth).reduce(AnyRemoteView(Paint.red.remoteChild)) {
+        inner, _ in AnyRemoteView(frame.remote(stack.remote { inner }))
+      }
+
+      let ours = try remotePicture { nested }
+
+      let expected = try swiftUIPicture {
+        frame.swiftUI(stack.swiftUI { Paint.red.swiftUIChild }, horizontal: .center)
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
     /// The outer frame is a box already, so the length it sets asks for no other one.
     @available(macOS 13, *)
     @Test func aSquareInManyRowsWithTwoFramesIsReadable() throws {

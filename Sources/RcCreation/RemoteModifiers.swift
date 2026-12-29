@@ -229,8 +229,8 @@ enum RemoteModifierElement: Sendable {
   }
 
   /// A frame with an `alignment` is a box around the view, which places the view in it. One without
-  /// is a box only around such a frame, a rounded background, a stack with gaps that it centres or,
-  /// as a list's row, a view with a width of its own, and places it as its role says.
+  /// is a box only around such a frame, a rounded background, a stack whose children it centres as
+  /// one block or, as a list's row, a view with a width of its own, and places it as its role says.
   case frame(
     width: Length?, height: Length?, alignment: RemoteAlignment? = nil, role: FrameRole = .view)
   /// The least length the view takes on each axis, in points, even when offered less; `nil`
