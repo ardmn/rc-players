@@ -108,6 +108,34 @@
       }
     }
 
+    /// A picture drawn inside an image component can name its bitmap by a variable.
+    @Test func anUpdatedViewShowsItsNewPictureInItsPlace() throws {
+      let box = CGRect(x: 0, y: 0, width: 60, height: 60)
+      let (portrait, square) = (try picture(.portrait), try picture(.square))
+      let view = NativeMacImageView(
+        image: try picture(.landscape), draw: drawCommand(.fit), alpha: 1)
+      let window = NSWindow(
+        contentRect: box, styleMask: .borderless, backing: .buffered, defer: true)
+      window.isReleasedWhenClosed = false
+      window.contentView?.addSubview(view)
+      view.place(in: box)
+      view.displayIfNeeded()
+
+      view.update(image: portrait, draw: drawCommand(.fit), alpha: 1)
+      view.place(in: box)
+      view.displayIfNeeded()
+      let portraitPlace = view.frame
+      let portraitContents = try shownBitmap(of: view)
+      view.update(image: square, draw: drawCommand(.none), alpha: 1)
+      view.place(in: box)
+      view.displayIfNeeded()
+
+      #expect(portraitPlace == CGRect(x: 10, y: 0, width: 40, height: 60))
+      #expect(portraitContents == .portrait)
+      #expect(view.frame == CGRect(x: 14, y: 14, width: 32, height: 32))
+      #expect(try shownBitmap(of: view) == .square)
+    }
+
     @Test(arguments: ImageScale.allCases)
     func aNewAlphaLeavesThePictureInItsPlace(scale: ImageScale) throws {
       let places = try ImagePlacementScene(
@@ -133,6 +161,53 @@
       let element = try image(in: player)
 
       #expect(element.accessibilityRole() == .image)
+    }
+
+    @Test func aPicturesNameFollowsItsCommand() throws {
+      let picture = try picture(.landscape)
+      let (first, second) = (
+        drawCommand(.fit, of: 1, described: "Mountains"),
+        drawCommand(.fit, of: 2, described: "Sea")
+      )
+      let view = NativeMacImageView(image: picture, draw: first, alpha: 1)
+
+      let firstNames = [view.accessibilityIdentifier(), view.accessibilityLabel()]
+      view.update(image: picture, draw: second, alpha: 1)
+      let secondNames = [view.accessibilityIdentifier(), view.accessibilityLabel()]
+      view.update(image: picture, draw: drawCommand(.fit), alpha: 1)
+
+      #expect(firstNames == ["rc-native-image-1", "Mountains"])
+      #expect(secondNames == ["rc-native-image-2", "Sea"])
+      #expect(!view.isAccessibilityElement())
+    }
+
+    private func picture(_ size: BitmapSize) throws -> NSImage {
+      let context = try #require(
+        CGContext(
+          data: nil, width: size.width, height: size.height, bitsPerComponent: 8, bytesPerRow: 0,
+          space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      return NSImage(
+        cgImage: try #require(context.makeImage()),
+        size: NSSize(width: size.width, height: size.height))
+    }
+
+    private func drawCommand(
+      _ scale: ImageScale, of imageID: Int = 1, described description: String? = nil
+    ) -> NativeSwiftImageDrawSnapshot {
+      NativeSwiftImageDrawSnapshot(
+        imageID: imageID, sourceLeft: 0, sourceTop: 0, sourceRight: 0, sourceBottom: 0,
+        destinationLeft: 0, destinationTop: 0, destinationRight: 0, destinationBottom: 0,
+        scaleType: scale.rawValue, scaleFactor: 1, contentDescription: description,
+        sourceIsWholeBitmap: true)
+    }
+
+    /// The size of the bitmap that `view`'s layer holds.
+    private func shownBitmap(of view: NSView) throws -> BitmapSize {
+      let contents = try #require(view.layer?.contents as CFTypeRef?)
+      try #require(CFGetTypeID(contents) == CGImage.typeID)
+      let bitmap = unsafeDowncast(contents, to: CGImage.self)
+      return BitmapSize(width: bitmap.width, height: bitmap.height)
     }
 
     /// The accessibility element with the image's label.
