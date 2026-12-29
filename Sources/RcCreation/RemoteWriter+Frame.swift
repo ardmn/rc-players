@@ -119,8 +119,9 @@ extension RemoteWriter {
     let labelsFrame = label[..<(shownEnd ?? labelsView)]
     let row = button.filter(belongsToRow) + labelsFrame.filter(describesView)
     let look = button.filter { !belongsToRow($0) } + labelsFrame.filter { !describesView($0) }
-    // A view in an aligned frame is an element of its own, with its own description.
-    let ownElement = label.firstIndex(where: isAlignedFrame) ?? label.endIndex
+    // A view in an aligned frame is an element of its own, with its own description, and so is each
+    // plain frame around that one.
+    let ownElement = label.contains(where: isAlignedFrame) ? labelsView : label.endIndex
     let labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex..<ownElement])
     return (Array(row), look + labelsContent + label[ownElement...])
   }

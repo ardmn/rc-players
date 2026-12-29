@@ -1,6 +1,7 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  import CoreGraphics
+  import AppKit
   import RcCreation
+  import RcCreationAppleUI
   import RcNativePlayerUIKit
   import Testing
 
@@ -25,6 +26,52 @@
       let element = try #require(centred.first { $0.label.contains(Self.outerLabel) })
       #expect(element.stateValue == Self.innerValue)
       #expect(element.events.sorted() == [Self.innerAction, Self.outerAction])
+    }
+
+    /// The frames around a view in a button's label, the innermost first.
+    enum DetailFrames: CaseIterable {
+      case aligned, twoAligned, plainAroundAligned
+    }
+
+    /// `.contain` leaves the views of a button's label elements of their own beside the row's.
+    @Test(arguments: DetailFrames.allCases)
+    func aFramedViewInARowButtonsLabelKeepsItsWordsAndItsAction(frames: DetailFrames) throws {
+      let (rowAction, rowLabel, rowValue) = (3, "Row", "3")
+      let player = try LivePlayer {
+        RemoteSection {
+          RemoteButton(action: .host(id: rowAction)) { framedDetail(frames) }
+            .accessibilityLabel(RemoteString(rowLabel)).accessibilityValue(RemoteString(rowValue))
+            .accessibilityElement(children: .contain)
+        }
+      }
+      defer { player.close() }
+
+      let found = player.pressedElements()
+
+      let detail = try #require(found.first { $0.events == [Self.innerAction] }, "\(found)")
+      #expect(detail.label == Self.outerLabel)
+      #expect(detail.stateValue == Self.innerValue)
+      #expect(detail.role == NSAccessibility.Role.checkBox.rawValue)
+      let row = try #require(found.first { $0.events == [rowAction] }, "\(found)")
+      #expect(row.label == rowLabel)
+      #expect(row.stateValue == rowValue)
+    }
+
+    @RemoteViewBuilder private func framedDetail(_ frames: DetailFrames) -> some RemoteView {
+      let square = RemoteColor.red.frame(width: 20, height: 20)
+      let alignedSquare = square.frame(width: 60, height: 40, alignment: .leading)
+      switch frames {
+      case .aligned: detail(square).frame(width: 100, height: 60, alignment: .leading)
+      case .twoAligned: detail(alignedSquare).frame(width: 100, height: 60, alignment: .trailing)
+      case .plainAroundAligned: detail(alignedSquare).frame(width: 100, height: 60)
+      }
+    }
+
+    private func detail(_ view: some RemoteView) -> some RemoteView {
+      view.accessibilityRole(.toggle)
+        .accessibilityValue(RemoteString(Self.innerValue))
+        .accessibilityLabel(RemoteString(Self.outerLabel))
+        .onTapGesture(.host(id: Self.innerAction))
     }
 
     /// Pressed as far as the stack is without the box, also in the padding outside its gesture.
