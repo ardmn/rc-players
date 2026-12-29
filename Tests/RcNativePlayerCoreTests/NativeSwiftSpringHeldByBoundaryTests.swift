@@ -400,18 +400,18 @@ extension NativeSwiftAnimationResolutionTests {
     ThrownSpring(
       stiffness: 100, damping: 2, boundaryMode: .upper, start: 0.5,
       frames: [SpringFrame(0, target: 1e14, 0.5), SpringFrame(0x1p-22, target: 1e14, 0.512504)]),
-    // Thousands of bounces in one frame, each like the last.
+    // 690 to 850 bounces in one frame, each like the last.
     ThrownSpring(
       stiffness: 1600, damping: 0, boundaryMode: .upper, start: 0,
-      frames: [SpringFrame(0, target: 100_000, 0), SpringFrame(0.25, target: 100_000, 0.004371)]),
+      frames: [SpringFrame(0, target: 100_000, 0), SpringFrame(0.1875, target: 100_000, 0.903288)]),
     ThrownSpring(
       stiffness: 100, damping: 0, boundaryMode: .upper, start: 0,
-      frames: [SpringFrame(0, target: 1e10, 0), SpringFrame(0.015625, target: 1e10, 0.295344)]),
+      frames: [SpringFrame(0, target: 1e10, 0), SpringFrame(0x1p-9, target: 1e10, 0.868751)]),
     ThrownSpring(
       stiffness: 1600, damping: 0, boundaryMode: .upper, start: 0,
       frames: [
-        SpringFrame(0, target: heldTarget, 0), SpringFrame(75, target: heldTarget, 0.076283),
-        SpringFrame(75.015625, target: heldTarget, 0.042368),
+        SpringFrame(0, target: heldTarget, 0), SpringFrame(60, target: heldTarget, 0.044945),
+        SpringFrame(60.015625, target: heldTarget, 0.453649),
       ]),
     // It meets the lower boundary, which the far target does not hide: `50 * t * t - 8 * t + 0.18`.
     ThrownSpring(
