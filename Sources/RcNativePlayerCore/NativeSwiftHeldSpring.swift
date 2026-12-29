@@ -70,12 +70,11 @@ struct NativeSwiftHeldSpring {
   private func nextBounce(from start: State, within limit: Double) -> (
     state: State, seconds: Double
   ) {
-    let turn = self.turn(of: start)
-    let isThrownAcross = passesOtherBoundary(start, until: turn)
-    let wall = isThrownAcross ? 1 - boundary : boundary
+    let turnBeyond = turnBeyondOtherBoundary(of: start)
+    let wall = turnBeyond == nil ? boundary : 1 - boundary
     // It meets the wall once between these two times: past it, it stays past it until `late`.
-    var early = isThrownAcross ? 0 : min(max(turn, 0), limit)
-    var late = min(isThrownAcross ? turn : max(turn, 0) + longestWayBack, limit)
+    var early = 0.0
+    var late = min(turnBeyond ?? longestWay, limit)
     var isLateBeyondWall = false
 
     var seconds = min(max(way(to: wall, from: start), early), late)
@@ -114,21 +113,21 @@ struct NativeSwiftHeldSpring {
   /// less than the smallest one.
   private static let mostSteps = 2_200
 
-  /// From a turn the spring needs less than this to its target, which is beyond the boundary.
-  private var longestWayBack: Double { isSwinging ? .pi / frequency : .infinity }
+  /// The spring is beyond its target after half a swing, wherever it started before it.
+  private var longestWay: Double { isSwinging ? .pi / frequency : .infinity }
 
   /// A spring that goes less far beyond the other boundary only touches it: the rounding of many
   /// bounces may take it that far.
   private static let touch = 1e-9
 
-  /// Whether the spring goes so far back that it meets the boundary at the other side.
-  private func passesOtherBoundary(_ state: State, until turn: Double) -> Bool {
+  /// When the spring turns, if it goes so far back that it meets the boundary at the other side.
+  private func turnBeyondOtherBoundary(of state: State) -> Double? {
     // Mostly its energy tells that it is too slow.
-    guard boundaryMode == .lowerAndUpper, turn > 0, energy(of: state) > energy(at: 1) else {
-      return false
-    }
+    guard boundaryMode == .lowerAndUpper, energy(of: state) > energy(at: 1) else { return nil }
+    let turn = turn(of: state)
+    guard turn > 0 else { return nil }
     let farthest = flight(from: state, for: turn).position
-    return boundary == 1 ? farthest < -Self.touch : farthest > 1 + Self.touch
+    return (boundary == 1 ? farthest < -Self.touch : farthest > 1 + Self.touch) ? turn : nil
   }
 
   /// Twice the energy that the spring has over the one at its boundary. Measured from there, as a
@@ -205,9 +204,11 @@ struct NativeSwiftHeldSpring {
     let acceleration = acceleration(of: state)
     let time = way(to: wall, from: state, acceleration: acceleration)
     // A growth moves the spring by a sixth of `time` cubed, an acceleration by half of its square.
-    return way(
-      to: wall, from: state,
-      acceleration: acceleration + growth(of: acceleration, at: state) * time / 3)
+    let change = growth(of: acceleration, at: state) * time / 3
+    // Over a longer time the growth itself changes too much to be of use.
+    guard abs(change) <= 3 * abs(acceleration) else { return time }
+
+    return way(to: wall, from: state, acceleration: acceleration + change)
   }
 
   private func way(to wall: Double, from state: State, acceleration: Double) -> Double {
@@ -222,7 +223,7 @@ struct NativeSwiftHeldSpring {
 
   /// The equation's solution where no boundary is met.
   private func flight(from start: State, for seconds: Double) -> State {
-    // Here the parts of a damped solution would cancel each other and leave no digits of the way.
+    // Here the parts of the solution would cancel each other and leave no digits of the way.
     if seconds < shortStep { return series(from: start, for: seconds) }
 
     // What is left of the start, or, as a far target hides a small way, first what is lost of it.
@@ -232,11 +233,12 @@ struct NativeSwiftHeldSpring {
     let ofVelocity: Double
     let rise: Double
     if isSwinging {
-      let (sine, halfSine) = (sin(frequency * seconds), sin(frequency * seconds / 2))
-      let cosineLoss = 2 * halfSine * halfSine
-      let loss = exp(-decay * seconds)
-      let swing = (isMostlyLost ? loss : expm1(-decay * seconds)) - loss * cosineLoss
-      rise = loss * sine / frequency
+      let half = frequency * seconds / 2
+      let (halfSine, halfCosine) = (sin(half), cos(half))
+      let left = part(-decay * seconds)
+      let loss = isMostlyLost ? left : 1 + left
+      let swing = left - 2 * loss * halfSine * halfSine
+      rise = 2 * loss * halfSine * halfCosine / frequency
       ofDisplacement = swing + decay * rise
       ofVelocity = swing - decay * rise
     } else if frequency > 0 {
