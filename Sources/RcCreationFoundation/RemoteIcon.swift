@@ -47,7 +47,7 @@ public struct RemoteIcon: RemoteView {
     return RemoteEnvironmentReader { environment in
       icon.canvas(
         color: icon.color ?? environment.foregroundStyle,
-        size: icon.sizeOrNaN.isNaN ? environment.baseTheme.iconSize : icon.sizeOrNaN)
+        size: icon.sizeOrNaN.isNaN ? environment.nearestIconSize : icon.sizeOrNaN)
     }
   }
 

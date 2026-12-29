@@ -65,9 +65,10 @@ public struct RemoteBaseTheme: Sendable {
 /// theme. A design system's theme has values of its own on the base ones.
 package protocol NearestTheme: AnyObject, Sendable {
   var base: RemoteBaseTheme { get }
-  // Every text reads one of these; `base` would copy all values for it.
+  // Every text or icon reads one of these; `base` would copy all values for it.
   var label: RemoteColor { get }
   var accent: RemoteColor { get }
+  var iconSize: Double { get }
 
   /// The same theme on other base values.
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme
@@ -81,6 +82,7 @@ private final class NearestBaseTheme: NearestTheme {
 
   var label: RemoteColor { base.label }
   var accent: RemoteColor { base.accent }
+  var iconSize: Double { base.iconSize }
 
   func replacingBase(_ base: RemoteBaseTheme) -> any NearestTheme { NearestBaseTheme(base) }
 }
@@ -90,5 +92,10 @@ extension RemoteEnvironmentValues {
   public var baseTheme: RemoteBaseTheme {
     get { nearestTheme?.base ?? .iOS18 }
     set { nearestTheme = nearestTheme?.replacingBase(newValue) ?? NearestBaseTheme(newValue) }
+  }
+
+  /// `baseTheme.iconSize` without a copy of the other values.
+  package var nearestIconSize: Double {
+    nearestTheme?.iconSize ?? RemoteBaseTheme.iOS18.iconSize
   }
 }

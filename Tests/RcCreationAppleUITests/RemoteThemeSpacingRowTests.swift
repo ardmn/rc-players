@@ -105,6 +105,19 @@ import Testing
     #expect(distances == [Self.outerSpacing, Self.themesSpacing])
   }
 
+  @Test func aRowKeepsTheGapOfTheViewsAfterAPlainButtonThatMayBeAbsent() throws {
+    let distances = try distances {
+      RemoteHStack {
+        Member.buttonShownWhilePlaying.view
+        Reader.square()
+        Reader.square()
+      }
+      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+    }
+
+    #expect(distances.last == Self.themesSpacing)
+  }
+
   @Test func aSpacerTakesTheValueSetOnItself() throws {
     let themed = RemoteHStack(spacing: 0) {
       Reader.square()
@@ -194,7 +207,7 @@ import Testing
   enum Member: CaseIterable {
     case square, text, spacer, emptyZStack, rowOfASpacer, columnOfASpacer, squareAndSpacer
     case hiddenSquare, goneSquare, squareShownWhilePlaying, button, paddedSquare, twoInForEach
-    case squareAsWideAsAGap
+    case squareAsWideAsAGap, buttonShownWhilePlaying
 
     @RemoteViewBuilder var view: some RemoteView {
       let square = SpacingReader.square()
@@ -213,6 +226,9 @@ import Testing
       case .squareShownWhilePlaying:
         square.visible(if: RemoteBool(RemoteVariable("isShown", default: true)))
       case .button: RemoteButton(action: .host("open")) { square }.buttonStyle(.plain)
+      case .buttonShownWhilePlaying:
+        RemoteButton(action: .host("open")) { square }.buttonStyle(.plain)
+          .visible(if: RemoteBool(RemoteVariable("isShown", default: true)))
       case .paddedSquare: square.padding(.leading, 2)
       case .twoInForEach: RemoteForEach(0..<2) { _ in SpacingReader.square() }
       case .squareAsWideAsAGap:
@@ -221,6 +237,24 @@ import Testing
           height: SpacingReader.squareSide)
       }
     }
+  }
+
+  /// As SwiftUI's modifiers, each around what is before it.
+  @Test func aSpacersLengthIsInsideItsPadding() throws {
+    let (length, padding) = (Float(4), Float(5))
+    let row = RemoteHStack(spacing: 0) {
+      RemoteSpacer(length: RemoteFloat(Double(length))).padding(RemoteFloat(Double(padding)))
+    }
+
+    let spacer = try ThemeSession { row }.root(in: .light).allNodes.first {
+      $0.widthValue == length
+    }
+
+    #expect(
+      spacer?.layoutModifiers == [
+        .padding(left: padding, top: padding, right: padding, bottom: padding),
+        .dimension(horizontal: true, type: NativeSwiftDimensionType.exact, value: length),
+      ])
   }
 
   /// The members decide where a gap stands, the theme only how wide it is.
