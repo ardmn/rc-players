@@ -64,7 +64,10 @@
       }
       let top = NotingView(levels: levels)
 
-      top.addFromTheTopDown(top.inside) { $0.inside }
+      top.addFromTheTopDown(top.inside) { child in
+        #expect(child.superview != nil)
+        return child.inside
+      }
 
       for view in top.nested {
         #expect(view.subviews == view.inside)
