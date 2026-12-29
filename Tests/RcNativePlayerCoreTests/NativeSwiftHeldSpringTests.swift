@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import RcNativePlayerCore
@@ -137,18 +138,47 @@ struct NativeSwiftHeldSpringTests {
   /// Released inside its boundaries, it never comes back farther than it started.
   @Test(arguments: [1.007643, 1.773152, 24, 724, 11_422.922054], [0, 1e-9, 4])
   func aReleasedSpringMovesAsWithoutTheOtherBoundary(target: Double, damping: Double) {
-    for seconds in [1.0 / 120, 1.0 / 64, 0.1] {
-      let ends = [NativeSwiftSpringBoundaryMode.upper, .lowerAndUpper].map { boundaryMode in
-        let spring = NativeSwiftHeldSpring(
-          boundaryMode: boundaryMode, target: target, stopThreshold: 0.001, stiffness: 1600,
-          damping: damping)
-        return (0..<64).reduce(Self.atZero) { state, _ in
-          spring.state(after: seconds, from: state) ?? .init(position: 1, velocity: 0)
-        }
-      }
-
-      #expect(abs(ends[0].position - ends[1].position) < Self.digitsTolerance)
+    func positions(within boundaryMode: NativeSwiftSpringBoundaryMode, every seconds: Double)
+      -> [Double]
+    {
+      let spring = NativeSwiftHeldSpring(
+        boundaryMode: boundaryMode, target: target, stopThreshold: 0.001, stiffness: 1600,
+        damping: damping)
+      return sequence(first: Self.atZero) { spring.state(after: seconds, from: $0) }
+        .prefix(65).map(\.position)
     }
+
+    for seconds in [1.0 / 120, 1.0 / 64, 0.1] {
+      let expected = positions(within: .upper, every: seconds)
+      let moved = positions(within: .lowerAndUpper, every: seconds)
+
+      #expect(moved.count == expected.count)
+      #expect(zip(moved, expected).allSatisfy { abs($0 - $1) < Self.digitsTolerance })
+    }
+  }
+
+  /// It hardly slows down at first, as its target is so near: its way back takes half a swing.
+  @Test func aFastSpringWithItsTargetNextToItsBoundaryComesBackAfterHalfASwing() throws {
+    let spring = NativeSwiftHeldSpring(
+      boundaryMode: .upper, target: 1.001, stopThreshold: 0.001, stiffness: 1600, damping: 0)
+
+    let moved = try #require(spring.state(after: 0.1, from: .init(position: 1, velocity: 13_409)))
+
+    // The solution between two bounces, with 50 digits.
+    #expect(abs(moved.position - -252.700077) < Self.digitsTolerance)
+  }
+
+  /// It is back at its boundary after half a swing, 637 times in this frame.
+  @Test func aSpringWithItsTargetAtItsBoundaryBouncesOnceInHalfASwing() throws {
+    let spring = NativeSwiftHeldSpring(
+      boundaryMode: .lower, target: -1e-17, stopThreshold: 0.001, stiffness: 4_000_000, damping: 1)
+
+    let moved = try #require(spring.state(after: 1, from: .init(position: 1, velocity: 0)))
+
+    // The free swing about 0, of which the boundary turns every second half over.
+    let frequency = (4_000_000 - 0.25).squareRoot()
+    let expected = abs(exp(-0.5) * (cos(frequency) + sin(frequency) / (2 * frequency)))
+    #expect(abs(moved.position - expected) < Self.digitsTolerance)
   }
 
   /// Its first target leaves it the speed to come back a hair beyond 0, hundreds of times.

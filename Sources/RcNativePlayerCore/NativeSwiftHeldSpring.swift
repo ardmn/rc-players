@@ -83,13 +83,18 @@ struct NativeSwiftHeldSpring {
     for _ in 0..<Self.mostSteps {
       let state = flight(from: start, for: seconds)
       let isBeyondWall = wall == 0 ? state.position < 0 : state.position > 1
-      if !isBeyondWall, seconds == late {
+      if !isBeyondWall, seconds == limit {
         // It may be a little beyond the other boundary, which it only touches.
         let position = boundaryMode.nearestAllowed(to: state.position)
         return (State(position: position, velocity: state.velocity), seconds)
       }
 
-      if isBeyondWall { (late, isLateBeyondWall) = (seconds, true) } else { early = seconds }
+      // Before the end of the frame it is past the wall at `late`, though the rounding may hide it.
+      if isBeyondWall || seconds == late {
+        (late, isLateBeyondWall) = (seconds, true)
+      } else {
+        early = seconds
+      }
       let step = way(to: wall, from: state)
       velocity = state.velocity
       seconds += step
