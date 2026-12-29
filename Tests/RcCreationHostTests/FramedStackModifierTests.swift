@@ -64,12 +64,18 @@
       direction: StackDirection, unpainted: Unpainted
     ) throws {
       let stack = StackPair(direction: direction).remote { remoteChildren }
-        .background(Paint.blue.remote)
+      let background = Paint.blue.remote
 
-      let without = try remotePicture { direction.framed(stack) }
+      let without = try remotePicture { direction.framed(stack.background(background)) }
 
-      let around = try remotePicture { direction.framed(remote(unpainted, direction, stack)) }
+      let around = try remotePicture {
+        direction.framed(remote(unpainted, direction, stack.background(background)))
+      }
+      let inside = try remotePicture {
+        direction.framed(remote(unpainted, direction, stack).background(background))
+      }
       #expect(placeDifferences(around, without, along: direction) == [])
+      #expect(placeDifferences(inside, without, along: direction) == [])
     }
 
     /// A frame around two views is a frame of each, as in SwiftUI: what the stack does with it does

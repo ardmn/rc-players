@@ -24,6 +24,22 @@ import Testing
     #expect(texts.contains(DescribedStack.outerWords))
     #expect(!texts.contains(DescribedStack.innerWords))
   }
+
+  /// `.contain` leaves the label's views elements of their own beside the row's.
+  @Test func aViewInAnAlignedFrameOfAButtonsLabelKeepsItsDescription() throws {
+    let content = RemoteColor.red.frame(width: 20, height: 20)
+      .accessibilityValue("on").accessibilityLabel("Detail").onTapGesture(.host(id: 1))
+      .frame(width: 100, height: 60, alignment: .leading)
+
+    let texts = try DescribedStack.Surroundings.texts(
+      RemoteSection {
+        RemoteButton(action: .host(id: 3)) { content }
+          .accessibilityLabel("Row").accessibilityValue("3")
+          .accessibilityElement(children: .contain)
+      })
+
+    #expect(Set(texts).isSuperset(of: ["Row", "3", "Detail", "on"]), "\(texts)")
+  }
 }
 
 /// A stack with a tap and a description, whose variable a text in it declares with another default:
@@ -106,7 +122,7 @@ extension DescribedStack {
       }
     }
 
-    private static func texts(_ view: some RemoteView) throws -> [String] {
+    static func texts(_ view: some RemoteView) throws -> [String] {
       let document = RemoteDocument(width: 200, height: 200) { view }
       return try WireDocument.load(from: document.encode()).operations.compactMap { operation in
         if case .textData(let text) = operation { text.text } else { nil }
