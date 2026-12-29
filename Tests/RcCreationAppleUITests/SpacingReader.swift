@@ -68,73 +68,69 @@ enum SpacingReader: Hashable, Sendable {
     RemoteColor.blue.frame(width: squareSide, height: squareSide)
   }
 
-  @RemoteViewBuilder var view: some RemoteView {
-    switch self {
-    case .row: RemoteHStack { Self.twoSquares }
-    case .rowOfThree:
-      RemoteHStack {
-        Self.twoSquares
-        Self.square()
-      }
-    case .spacerInRow: Self.rowAround(RemoteSpacer())
-    case .spacerInColumn: Self.columnAround(RemoteSpacer())
-    case .spacerOutsideStack: RemoteZStack { RemoteSpacer() }
-    case .padding: Self.square().padding()
-    case .leadingPadding: Self.square().padding(.leading)
-    case .nilPadding: Self.square().padding(.vertical, nil)
-    case .icon: RemoteIcon(.heartFill)
-    default: viewWithoutAuthorsParameter
-    }
-  }
-
-  @RemoteViewBuilder private var viewWithoutAuthorsParameter: some RemoteView {
-    let authorsLength = Self.authorsLength
-    switch self {
+  var view: AnyRemoteView {
+    let length = Self.authorsLength
+    return switch self {
+    case .row: AnyRemoteView(RemoteHStack { Self.twoSquares })
+    case .rowOfThree: AnyRemoteView(RemoteHStack { Self.threeSquares })
+    case .spacerInRow: AnyRemoteView(Self.rowAround(RemoteSpacer()))
+    case .spacerInColumn: AnyRemoteView(Self.columnAround(RemoteSpacer()))
+    case .spacerOutsideStack: AnyRemoteView(RemoteZStack { RemoteSpacer() })
+    case .padding: AnyRemoteView(Self.square().padding())
+    case .leadingPadding: AnyRemoteView(Self.square().padding(.leading))
+    case .nilPadding: AnyRemoteView(Self.square().padding(.vertical, nil))
+    case .icon: AnyRemoteView(RemoteIcon(.heartFill))
     case .linearGauge:
-      RemoteGauge(value: 0.5, minimumValueLabel: "0", maximumValueLabel: "1")
-        .gaugeStyle(.linearCapacity)
-    case .label: RemoteLabel("Favourites", symbol: .starFill)
-    case .headlineLabel: RemoteLabel("Favourites", symbol: .starFill).font(.headline)
+      AnyRemoteView(
+        RemoteGauge(value: 0.5, minimumValueLabel: "0", maximumValueLabel: "1")
+          .gaugeStyle(.linearCapacity))
+    case .label: AnyRemoteView(RemoteLabel("Favourites", symbol: .starFill))
+    case .headlineLabel:
+      AnyRemoteView(RemoteLabel("Favourites", symbol: .starFill).font(.headline))
     case .symbolButton:
-      RemoteButton("Favourites", symbol: .starFill, action: .host("open")).buttonStyle(.plain)
+      AnyRemoteView(
+        RemoteButton("Favourites", symbol: .starFill, action: .host("open")).buttonStyle(.plain))
     case .client(let field):
-      RemoteEnvironmentReader { environment in
-        RemoteColor.black.frame(
-          width: RemoteFloat(environment[keyPath: field.path]), height: Self.squareSide)
-      }
-    case .spaceBetweenRow: RemoteHStack(distribution: .spaceBetween) { Self.twoSquares }
-    case .column: RemoteVStack { Self.twoSquares }
-    case .rowWithSpacing: RemoteHStack(spacing: authorsLength) { Self.twoSquares }
-    case .spacerWithMinLength: Self.rowAround(RemoteSpacer(minLength: authorsLength))
-    case .spacerWithLength: Self.rowAround(RemoteSpacer(length: RemoteFloat(authorsLength)))
-    case .paddingWithLength: Self.square().padding(RemoteFloat(authorsLength))
-    case .iconWithSize: RemoteIcon(.heartFill, size: authorsLength)
-    case .iconWithSizeModifier: RemoteIcon(.heartFill).iconSize(authorsLength)
-    default: EmptyRemoteView()
+      AnyRemoteView(
+        RemoteEnvironmentReader { environment in
+          RemoteColor.black.frame(
+            width: RemoteFloat(environment[keyPath: field.path]), height: Self.squareSide)
+        })
+    case .spaceBetweenRow:
+      AnyRemoteView(RemoteHStack(distribution: .spaceBetween) { Self.twoSquares })
+    case .rowWithSpacing: AnyRemoteView(RemoteHStack(spacing: length) { Self.twoSquares })
+    case .column: AnyRemoteView(RemoteVStack { Self.twoSquares })
+    case .spacerWithMinLength: AnyRemoteView(Self.rowAround(RemoteSpacer(minLength: length)))
+    case .spacerWithLength:
+      AnyRemoteView(Self.rowAround(RemoteSpacer(length: RemoteFloat(length))))
+    case .paddingWithLength: AnyRemoteView(Self.square().padding(RemoteFloat(length)))
+    case .iconWithSize: AnyRemoteView(RemoteIcon(.heartFill, size: length))
+    case .iconWithSizeModifier: AnyRemoteView(RemoteIcon(.heartFill).iconSize(length))
     }
   }
 
-  /// The same tree with `spacing` written by its author.
-  @RemoteViewBuilder func authored(_ spacing: ExpectedSpacing) -> some RemoteView {
+  /// The same tree with `spacing` written by its author; the view itself where it takes no length
+  /// of the theme or is compared by boxes.
+  func authored(_ spacing: ExpectedSpacing) -> AnyRemoteView {
     let gap = spacing[.stackSpacing]
     let inset = RemoteFloat(spacing[.defaultPadding])
-    switch self {
-    case .row: RemoteHStack(spacing: gap) { Self.twoSquares }
-    case .rowOfThree:
-      RemoteHStack(spacing: gap) {
-        Self.twoSquares
-        Self.square()
-      }
-    case .spacerInRow: Self.rowAround(RemoteSpacer(minLength: gap))
-    case .spacerInColumn: Self.columnAround(RemoteSpacer(minLength: gap))
-    case .spacerOutsideStack: RemoteZStack { RemoteSpacer(minLength: gap) }
-    case .padding: Self.square().padding(inset)
-    case .leadingPadding: Self.square().padding(.leading, inset)
-    case .nilPadding: Self.square().padding(.vertical, inset)
-    case .icon: RemoteIcon(.heartFill, size: spacing[.iconSize])
+    return switch self {
+    case .row: AnyRemoteView(RemoteHStack(spacing: gap) { Self.twoSquares })
+    case .rowOfThree: AnyRemoteView(RemoteHStack(spacing: gap) { Self.threeSquares })
+    case .spacerInRow: AnyRemoteView(Self.rowAround(RemoteSpacer(minLength: gap)))
+    case .spacerInColumn: AnyRemoteView(Self.columnAround(RemoteSpacer(minLength: gap)))
+    case .spacerOutsideStack: AnyRemoteView(RemoteZStack { RemoteSpacer(minLength: gap) })
+    case .padding: AnyRemoteView(Self.square().padding(inset))
+    case .leadingPadding: AnyRemoteView(Self.square().padding(.leading, inset))
+    case .nilPadding: AnyRemoteView(Self.square().padding(.vertical, inset))
+    case .icon: AnyRemoteView(RemoteIcon(.heartFill, size: spacing[.iconSize]))
     case .client(let field):
-      RemoteColor.black.frame(width: RemoteFloat(spacing[field]), height: Self.squareSide)
-    default: view
+      AnyRemoteView(
+        RemoteColor.black.frame(width: RemoteFloat(spacing[field]), height: Self.squareSide))
+    case .linearGauge, .label, .headlineLabel, .symbolButton, .spaceBetweenRow, .rowWithSpacing,
+      .column, .spacerWithMinLength, .spacerWithLength, .paddingWithLength, .iconWithSize,
+      .iconWithSizeModifier:
+      view
     }
   }
 
@@ -154,6 +150,11 @@ enum SpacingReader: Hashable, Sendable {
 
   @RemoteViewBuilder private static var twoSquares: some RemoteView {
     square()
+    square()
+  }
+
+  @RemoteViewBuilder private static var threeSquares: some RemoteView {
+    twoSquares
     square()
   }
 

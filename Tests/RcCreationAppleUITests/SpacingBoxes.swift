@@ -32,7 +32,7 @@ struct SpacingBoxes: Equatable, CustomStringConvertible {
 }
 
 extension NativeSwiftNodeSnapshot {
-  private var isPainted: Bool { shownNodes.contains { !$0.paintedColors.isEmpty } }
+  var isPainted: Bool { shownNodes.contains { !$0.paintedColors.isEmpty } }
 
   /// The width this box takes at least: its own, or the minimum of a flexible one.
   private var leastWidth: Float {
@@ -60,12 +60,9 @@ extension NativeSwiftNodeSnapshot {
 
 /// A view as the document a developer encodes.
 enum SpacingDocument {
-  static func bytes(
-    _ view: some RemoteView, displayScale: Double = 1
-  ) throws(RemoteEncodingError) -> [UInt8] {
-    try RemoteDocument(
-      width: ThemeSession.documentWidth, height: ThemeSession.documentHeight,
-      displayScale: displayScale
-    ) { view }.encode()
+  static func bytes(_ view: some RemoteView) throws(RemoteEncodingError) -> [UInt8] {
+    try RemoteDocument(width: ThemeSession.documentWidth, height: ThemeSession.documentHeight) {
+      view
+    }.encode()
   }
 }

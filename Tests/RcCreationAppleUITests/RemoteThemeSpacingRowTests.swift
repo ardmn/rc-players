@@ -8,7 +8,7 @@ import Testing
 @Suite struct RemoteThemeSpacingRowTests {
   private static let themesSpacing = 24.5
   private static let outerSpacing = 3.0
-  private static let systemSpacing = 8.0
+  fileprivate static let systemSpacing = 8.0
   private static let authorsSpacing = 11.0
 
   private typealias Reader = SpacingReader
@@ -152,6 +152,7 @@ import Testing
   enum Member: CaseIterable {
     case square, text, spacer, emptyZStack, rowOfASpacer, columnOfASpacer, squareAndSpacer
     case hiddenSquare, goneSquare, squareShownWhilePlaying, button, paddedSquare, twoInForEach
+    case squareAsWideAsAGap
 
     @RemoteViewBuilder var view: some RemoteView {
       let square = SpacingReader.square()
@@ -172,6 +173,10 @@ import Testing
       case .button: RemoteButton(action: .host("open")) { square }.buttonStyle(.plain)
       case .paddedSquare: square.padding(.leading, 2)
       case .twoInForEach: RemoteForEach(0..<2) { _ in SpacingReader.square() }
+      case .squareAsWideAsAGap:
+        RemoteColor.blue.frame(
+          width: RemoteFloat(RemoteThemeSpacingRowTests.systemSpacing),
+          height: SpacingReader.squareSide)
       }
     }
   }
@@ -186,15 +191,24 @@ import Testing
       SpacingReader.square()
     }
 
-    let withoutTheme = try gapCount(row, gap: Self.systemSpacing)
-    let themed = try gapCount(
-      row.environment(\.baseTheme.stackSpacing, Self.themesSpacing), gap: Self.themesSpacing)
+    let withoutTheme = try boxes(of: row, gap: Self.systemSpacing)
+    let themed = try boxes(
+      of: row.environment(\.baseTheme.stackSpacing, Self.themesSpacing), gap: Self.themesSpacing)
 
     #expect(themed == withoutTheme)
   }
 
-  /// How many boxes as wide as `gap` stand in the row; no member is as wide as a gap.
-  private func gapCount(_ row: some RemoteView, gap: Double) throws -> Int {
-    try ThemeSession { row }.root(in: .light).allNodes.count { $0.widthValue == Float(gap) }
+  /// A box of a row: a gap, or anything else by its width and colours.
+  private enum RowBox: Equatable {
+    case gap
+    case member(width: Float, colors: [UInt32])
+  }
+
+  /// The row's boxes in order. Only an unpainted box is a gap, so a square as wide is not.
+  private func boxes(of row: some RemoteView, gap: Double) throws -> [RowBox] {
+    try ThemeSession { row }.root(in: .light).allNodes.map { node in
+      !node.isPainted && node.widthValue == Float(gap)
+        ? .gap : .member(width: node.widthValue, colors: node.paintedColors)
+    }
   }
 }

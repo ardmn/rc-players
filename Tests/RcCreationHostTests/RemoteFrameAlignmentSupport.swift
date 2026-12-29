@@ -47,6 +47,7 @@
     var maxX = -1
     var maxY = -1
     var rows = [Bool](repeating: false, count: FrameCanvas.pixelHeight)
+    var columns = [Bool](repeating: false, count: FrameCanvas.pixelWidth)
   }
 
   /// A rendered scene, scanned once for each paint's pixels.
@@ -95,6 +96,7 @@
               if y < painted[paint].minY { painted[paint].minY = y }
               painted[paint].maxY = y
               painted[paint].rows[y] = true
+              painted[paint].columns[x] = true
             }
             offset += Self.bytesPerPixel
             x += 1
@@ -122,6 +124,17 @@
     func bands(of paint: Paint) -> Int {
       let rows = pixels(of: paint).rows
       return rows.indices.filter { rows[$0] && ($0 == 0 || !rows[$0 - 1]) }.count
+    }
+
+    /// The horizontal extents, in points and from left to right, of `paint`'s parts that an empty
+    /// column separates, such as letters of a line.
+    func columnExtents(of paint: Paint) -> [ClosedRange<Double>] {
+      let columns = pixels(of: paint).columns
+      let starts = columns.indices.filter { columns[$0] && ($0 == 0 || !columns[$0 - 1]) }
+      return starts.map { start in
+        let end = columns[start...].firstIndex(of: false) ?? columns.endIndex
+        return Double(start) / FrameCanvas.pixelsPerPoint...Double(end) / FrameCanvas.pixelsPerPoint
+      }
     }
   }
 

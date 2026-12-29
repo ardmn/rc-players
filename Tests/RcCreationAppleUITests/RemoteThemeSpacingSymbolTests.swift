@@ -122,6 +122,22 @@ import Testing
         == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
   }
 
+  @Test func anIconInitializedWithANaNSizeIsTheThemes() throws {
+    let icon = RemoteIcon(.heartFill, size: .nan)
+
+    #expect(
+      try SpacingDocument.bytes(icon.environment(\.baseTheme.iconSize, Self.themesIconSize))
+        == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
+  }
+
+  @Test func anIconSizeModifierOfNaNIsTheThemes() throws {
+    let icon = RemoteIcon(.heartFill, size: Self.authorsIconSize).iconSize(.nan)
+
+    #expect(
+      try SpacingDocument.bytes(icon.environment(\.baseTheme.iconSize, Self.themesIconSize))
+        == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
+  }
+
   @Test func theFontDoesNotChangeAnIcon() throws {
     let icon = RemoteIcon(.heartFill).environment(\.baseTheme.iconSize, Self.themesIconSize)
 
