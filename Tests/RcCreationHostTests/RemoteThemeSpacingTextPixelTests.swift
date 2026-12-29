@@ -170,10 +170,10 @@
           abs(gauge.distance - expected) <= FrameCanvas.boxTolerance,
           "\(gauge.distance) apart, expected \(expected)")
       } when: {
+        // The spacer gives up what the frame lacks, and no more.
         stackSpacing > 0
+          && abs(expected - Self.missingWidth - gauge.distance) <= Self.twoEdgesTolerance
       }
-      // The spacer gives up what the frame lacks, and no more.
-      #expect(gauge.distance >= expected - Self.missingWidth - Self.twoEdgesTolerance)
     }
 
     @Test(arguments: lengths)
