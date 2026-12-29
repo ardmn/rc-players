@@ -91,8 +91,6 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
   enum Measurement: Hashable, Sendable {
     /// One axis of the size of the canvas being drawn, in points.
     case canvasSize(RemoteCanvasAxis)
-    /// The same, in pixels: what the writer scales a size to.
-    case canvasPixels(RemoteCanvasAxis)
     /// A scroll view's offset or how far it can scroll, in points.
     case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
   }
@@ -209,7 +207,7 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
 extension RemoteFloat.Node {
   var readsCanvasSize: Bool {
     switch self {
-    case .measured(.canvasSize), .measured(.canvasPixels): true
+    case .measured(.canvasSize): true
     // A state reads its storage, a constant declared before the body.
     case .constant, .variable, .declared, .measured(.scroll), .state: false
     case .integerView(let integer): integer.readsCanvasSize
