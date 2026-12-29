@@ -29,14 +29,11 @@ extension RemoteWriter {
     return isFramedAcross ? .onBothAxes : .alongTheStack
   }
 
-  /// Writes a stack with gaps in a box that puts it in the middle of its frame on this axis. The
-  /// frame and all outside it are the box's, and what stands inside is the stack's.
+  /// Puts a stack with gaps in the middle of its frame: the players count a gap after a child that
+  /// fills the stack too, which would move the middle of children the stack centres itself.
   ///
-  /// A reader and a finger find one view there, so a stack that is pressed, described, hidden or
-  /// moved in depth inside its frame leaves the box all of its modifiers.
-  ///
-  /// The players count a gap after a child that fills the stack too, which would move the middle of
-  /// children the stack centres itself.
+  /// The box has the frame and all outside it, the stack what stands inside. Something inside that
+  /// acts on the whole view gives the box everything, so that a reader and a finger find one view.
   func inCentringBox(_ writeStack: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
