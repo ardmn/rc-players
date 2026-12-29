@@ -111,6 +111,15 @@ public sealed interface RemoteModifierOperation {
     val notchMaximum: Float,
     val notches: Int,
   ) : RemoteModifierOperation
+
+  /**
+   * LOCAL PATCH (rc-players): a vendor's operation on a component; see
+   * [RemoteWriter.extensionOperation].
+   */
+  public data class Extension(
+    val operation: RcExtensionOperation,
+    val reads: Set<Int> = emptySet(),
+  ) : RemoteModifierOperation
 }
 
 public sealed interface RemoteLayerAttribute {

@@ -91,16 +91,22 @@ public class RcDataSources(
     val hold: RcDataHold? = null,
     /** Steps from [path] to what is in a whole part, but was answered after it was written. */
     val answered: Set<List<RcDataStep>> = emptySet(),
+    /** Which of the changes that [RcDataHold.again] works out this is. */
+    val index: Int = 0,
   ) {
     val path: List<RcDataStep>
       get() = change.path
 
     fun at(path: List<RcDataStep>) =
       when (change) {
-        is RcDataChange.Set -> LocalWrite(change.copy(path = path), hold)
-        is RcDataChange.Put -> LocalWrite(RcDataChange.Put(path, change.bytes), hold, answered)
+        is RcDataChange.Set -> LocalWrite(change.copy(path = path), hold, index = index)
+        is RcDataChange.Put ->
+          LocalWrite(RcDataChange.Put(path, change.bytes), hold, answered, index)
         else -> this
       }
+
+    /** This with what it changes to worked out again, where it is. */
+    fun of(change: RcDataChange) = LocalWrite(change, hold, answered, index).at(path)
 
     /** This without what it has at each of [paths] that is in it. */
     fun except(paths: Set<List<RcDataStep>>): LocalWrite {
@@ -108,7 +114,7 @@ public class RcDataSources(
         paths
           .filter { it.size > path.size && it.take(path.size) == path }
           .map { it.drop(path.size) }
-      return if (inside.isEmpty()) this else LocalWrite(change, hold, answered + inside)
+      return if (inside.isEmpty()) this else LocalWrite(change, hold, answered + inside, index)
     }
   }
 
@@ -240,19 +246,52 @@ public class RcDataSources(
     require(change is RcDataChange.Set || change is RcDataChange.Put) { "$change can't be held" }
     val current = held[source]
     val hold = RcDataHold(this, source)
-    val write = LocalWrite(change, hold).at(by)
     val last = current?.writes?.lastOrNull()
     if (current != null && last != null && last.hold == null && last.change == change) {
-      held[source] = current.with(current.writes.dropLast(1) + write)
+      held[source] = current.with(current.writes.dropLast(1) + LocalWrite(change, hold).at(by))
       return hold
     }
+    return hold.takeIf { show(source, change, LocalWrite(change, hold).at(by)) }
+  }
+
+  /**
+   * As the other [hold], for [changes] made together that follow from the data: [again] works them
+   * out from what they are made over, each time that is another value. They are in the order of
+   * [changes], and one is null to stay as it is. [by] has the path of each, as in the other.
+   *
+   * That is wrong for data with the outcome in it already, where a count would go up twice. So say
+   * with [RcDataHold.mayBeIn] from when it may be: from then on they stay as they last were.
+   */
+  public fun hold(
+    source: String,
+    changes: List<RcDataChange>,
+    by: List<List<RcDataStep>> = changes.map { it.path },
+    again: (RcDataNode) -> List<RcDataChange?>,
+  ): RcDataHold? {
+    val hold = RcDataHold(this, source, again)
+    val shown = changes.mapIndexed { index, change ->
+      require(change is RcDataChange.Set || change is RcDataChange.Put) { "$change can't be held" }
+      show(source, change, LocalWrite(change, hold, index = index).at(by[index]))
+    }
+    return hold.takeIf { true in shown }
+  }
+
+  /** Shows [write], which is [change] by another path; false when there is no place for it. */
+  private fun show(source: String, change: RcDataChange, write: LocalWrite): Boolean {
+    val current = held[source]
     val declaration = declared[source]
     val base = current?.node ?: declaration?.let(::data)
-    val next = base?.withPart(change) ?: return null
+    val next = base?.withPart(change) ?: return false
     if (current != null && current.bytes == null)
       held[source] = current.with(current.writes + write)
-    else write(declaration ?: return null, write, next)
-    return hold
+    else write(declaration ?: return false, write, next)
+    return true
+  }
+
+  /** Works out again what [hold] shows. */
+  internal fun showAgain(hold: RcDataHold) {
+    val current = held[hold.source] ?: return
+    if (current.writes.any { it.hold === hold }) held[hold.source] = current.with(current.writes)
   }
 
   /**
@@ -309,15 +348,30 @@ public class RcDataSources(
     revision: RcDataRevision?,
     writtenOver: ByteArray? = null,
     former: Set<Long> = emptySet(),
-  ) =
-    Held(
-      writes.fold(given) { node, write -> node?.let { over(it, write, given) } },
+  ): Held {
+    var node = given
+    var hold: RcDataHold? = null
+    var changes: List<RcDataChange?>? = null
+    val made = writes.map { write ->
+      if (write.hold !== hold) {
+        hold = write.hold
+        // Those made together all follow from what the first of them is made over.
+        val again = hold?.again?.takeIf { hold?.mayRunOver(revision) == true }
+        changes = node?.let { again?.invoke(it) }
+      }
+      val now = changes?.get(write.index)?.let(write::of) ?: write
+      node = node?.let { over(it, now, given) }
+      now
+    }
+    return Held(
+      node,
       writtenOver = writtenOver,
       revision = revision,
       given = given,
-      writes = writes,
+      writes = made,
       former = former,
     )
+  }
 
   /** [node] with [write] made over it, but for what was answered since, which is as in [given]. */
   private fun over(node: RcDataNode, write: LocalWrite, given: RcDataNode?): RcDataNode {
@@ -406,9 +460,34 @@ public class RcDataSources(
 /** What [RcDataSources.hold] shows. To be used where the sources are: on the main thread. */
 @ExperimentalRcStructuredData
 public class RcDataHold
-internal constructor(private val sources: RcDataSources, internal val source: String) {
+internal constructor(
+  private val sources: RcDataSources,
+  internal val source: String,
+  /** Works out the changes from what they are made over; null when they stay as they are. */
+  internal val again: ((RcDataNode) -> List<RcDataChange?>)? = null,
+) {
   internal var after: RcDataRevision? = null
     private set
+
+  /** Whether data may have the outcome in it, and up to where it is known not to. */
+  private var asked = false
+  private var without: RcDataRevision? = null
+
+  /**
+   * From now on the data may have the outcome in it already, all but what is at the revision
+   * [without] or before it. Null when that isn't known of any.
+   */
+  public fun mayBeIn(without: RcDataRevision?) {
+    asked = true
+    this.without = without
+    if (without != null) sources.showAgain(this)
+  }
+
+  internal fun mayRunOver(revision: RcDataRevision?): Boolean =
+    !asked ||
+      without.let {
+        it != null && it.feed == revision?.feed && revision.revision <= it.revision
+      }
 
   /**
    * Shows what updates made of the data again, at once, or with the update that brings it to the
@@ -573,6 +652,25 @@ public fun RcPlayerState.dataScalar(id: Int, type: RcDataType): RcDataScalar =
     else -> RcDataScalar.Integer(integer(id) ?: 0)
   }
 
+/** Sets the value [operation] declares to what [part], the part of the data it reads, has. */
+@ExperimentalRcStructuredData
+public fun RcExtensionValues.setData(operation: RcDataValue, part: RcDataNode?) {
+  val value = part.readOr(operation.fallback, operation.type)
+  when (operation.type) {
+    RcDataType.Text -> setText(operation.id, (value as? RcDataScalar.Text)?.value.orEmpty())
+    RcDataType.Float -> setFloat(operation.id, (value as? RcDataScalar.Float)?.value ?: 0f)
+    else ->
+      setInteger(
+        operation.id,
+        when (value) {
+          is RcDataScalar.Integer -> value.value
+          is RcDataScalar.Boolean -> if (value.value) 1 else 0
+          else -> 0
+        },
+      )
+  }
+}
+
 private class RcDataSession(
   document: RcDocument,
   private val data: RcDataSources,
@@ -583,21 +681,7 @@ private class RcDataSession(
   override fun evaluate(operation: RcExtensionOperation, values: RcExtensionValues) {
     if (operation !is RcDataValue) return
     val part = parts[operation.refId]
-    val value = part?.node(data.data(part.declaration)).readOr(operation.fallback, operation.type)
-    when (operation.type) {
-      RcDataType.Text ->
-        values.setText(operation.id, (value as? RcDataScalar.Text)?.value.orEmpty())
-      RcDataType.Float -> values.setFloat(operation.id, (value as? RcDataScalar.Float)?.value ?: 0f)
-      else ->
-        values.setInteger(
-          operation.id,
-          when (value) {
-            is RcDataScalar.Integer -> value.value
-            is RcDataScalar.Boolean -> if (value.value) 1 else 0
-            else -> 0
-          },
-        )
-    }
+    values.setData(operation, part?.node(data.data(part.declaration)))
   }
 
   override fun perform(operation: RcExtensionOperation, values: RcExtensionValues) {

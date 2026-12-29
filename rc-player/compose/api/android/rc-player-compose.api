@@ -297,12 +297,23 @@ public final class ee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope$De
 	public static fun getSize-NH-jbRc (Lee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope;)J
 }
 
+public abstract interface class ee/schimke/composeai/rcplayer/compose/RcExtensionPlacement {
+	public abstract fun getBounds ()Landroidx/compose/ui/geometry/Rect;
+	public abstract fun getComponentId ()I
+	public abstract fun getOperations ()Ljava/util/List;
+	public abstract fun getVisible ()Landroidx/compose/ui/geometry/Rect;
+	public abstract fun getWindow-NH-jbRc ()J
+}
+
 public abstract interface class ee/schimke/composeai/rcplayer/compose/RcExtensionSession {
 	public fun dispose ()V
 	public fun draw (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope;)V
 	public fun endPass (I)V
 	public fun evaluate (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public fun getTracksPlacement ()Z
 	public fun perform (Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public fun placed (Lee/schimke/composeai/rcplayer/compose/RcExtensionPlacement;)V
+	public fun removed (Lee/schimke/composeai/rcplayer/compose/RcExtensionPlacement;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcExtensionSession$DefaultImpls {
@@ -310,7 +321,10 @@ public final class ee/schimke/composeai/rcplayer/compose/RcExtensionSession$Defa
 	public static fun draw (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/compose/RcExtensionDrawScope;)V
 	public static fun endPass (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;I)V
 	public static fun evaluate (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public static fun getTracksPlacement (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;)Z
 	public static fun perform (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/protocol/RcExtensionOperation;Lee/schimke/composeai/rcplayer/runtime/RcExtensionValues;)V
+	public static fun placed (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/compose/RcExtensionPlacement;)V
+	public static fun removed (Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;Lee/schimke/composeai/rcplayer/compose/RcExtensionPlacement;)V
 }
 
 public final class ee/schimke/composeai/rcplayer/compose/RcFontAxis {

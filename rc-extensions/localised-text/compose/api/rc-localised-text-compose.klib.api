@@ -1,0 +1,77 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-localised-text-compose>
+abstract interface ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter { // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter|null[0]
+    open val timeZone // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.timeZone|{}timeZone[0]
+        open fun <get-timeZone>(): kotlin/String? // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.timeZone.<get-timeZone>|<get-timeZone>(){}[0]
+
+    abstract fun dateTime(kotlin/Long, ee.schimke.composeai.rclocalised/RcTimeFormat, kotlin/String?): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.dateTime|dateTime(kotlin.Long;ee.schimke.composeai.rclocalised.RcTimeFormat;kotlin.String?){}[0]
+    abstract fun duration(kotlin.collections/List<ee.schimke.composeai.rclocalised.compose/RcDurationPart>, ee.schimke.composeai.rclocalised/RcTextWidth): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.duration|duration(kotlin.collections.List<ee.schimke.composeai.rclocalised.compose.RcDurationPart>;ee.schimke.composeai.rclocalised.RcTextWidth){}[0]
+    abstract fun number(kotlin/Double, ee.schimke.composeai.rclocalised/RcNumberFormat, kotlin/String?, ee.schimke.composeai.rclocalised/RcTextWidth): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.number|number(kotlin.Double;ee.schimke.composeai.rclocalised.RcNumberFormat;kotlin.String?;ee.schimke.composeai.rclocalised.RcTextWidth){}[0]
+    abstract fun relativeTime(kotlin/Long, ee.schimke.composeai.rclocalised/RcTimeUnit, ee.schimke.composeai.rclocalised/RcTextWidth): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.relativeTime|relativeTime(kotlin.Long;ee.schimke.composeai.rclocalised.RcTimeUnit;ee.schimke.composeai.rclocalised.RcTextWidth){}[0]
+    abstract fun timeRange(kotlin/Long, kotlin/Long, ee.schimke.composeai.rclocalised/RcTimeFields, kotlin/String?): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter.timeRange|timeRange(kotlin.Long;kotlin.Long;ee.schimke.composeai.rclocalised.RcTimeFields;kotlin.String?){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised.compose/RcDurationPart { // ee.schimke.composeai.rclocalised.compose/RcDurationPart|null[0]
+    constructor <init>(kotlin/Long, ee.schimke.composeai.rclocalised/RcTimeUnit) // ee.schimke.composeai.rclocalised.compose/RcDurationPart.<init>|<init>(kotlin.Long;ee.schimke.composeai.rclocalised.RcTimeUnit){}[0]
+
+    final val amount // ee.schimke.composeai.rclocalised.compose/RcDurationPart.amount|{}amount[0]
+        final fun <get-amount>(): kotlin/Long // ee.schimke.composeai.rclocalised.compose/RcDurationPart.amount.<get-amount>|<get-amount>(){}[0]
+    final val unit // ee.schimke.composeai.rclocalised.compose/RcDurationPart.unit|{}unit[0]
+        final fun <get-unit>(): ee.schimke.composeai.rclocalised/RcTimeUnit // ee.schimke.composeai.rclocalised.compose/RcDurationPart.unit.<get-unit>|<get-unit>(){}[0]
+
+    final fun component1(): kotlin/Long // ee.schimke.composeai.rclocalised.compose/RcDurationPart.component1|component1(){}[0]
+    final fun component2(): ee.schimke.composeai.rclocalised/RcTimeUnit // ee.schimke.composeai.rclocalised.compose/RcDurationPart.component2|component2(){}[0]
+    final fun copy(kotlin/Long = ..., ee.schimke.composeai.rclocalised/RcTimeUnit = ...): ee.schimke.composeai.rclocalised.compose/RcDurationPart // ee.schimke.composeai.rclocalised.compose/RcDurationPart.copy|copy(kotlin.Long;ee.schimke.composeai.rclocalised.RcTimeUnit){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised.compose/RcDurationPart.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised.compose/RcDurationPart.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcDurationPart.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised.compose/RcLocaleSettings { // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ..., kotlin/Boolean? = ...) // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.<init>|<init>(kotlin.String;kotlin.String?;kotlin.Boolean?){}[0]
+
+    final val hour24 // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.hour24|{}hour24[0]
+        final fun <get-hour24>(): kotlin/Boolean? // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.hour24.<get-hour24>|<get-hour24>(){}[0]
+    final val language // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.language|{}language[0]
+        final fun <get-language>(): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.language.<get-language>|<get-language>(){}[0]
+    final val timeZone // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.timeZone|{}timeZone[0]
+        final fun <get-timeZone>(): kotlin/String? // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.timeZone.<get-timeZone>|<get-timeZone>(){}[0]
+
+    final fun component1(): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean? // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ..., kotlin/Boolean? = ...): ee.schimke.composeai.rclocalised.compose/RcLocaleSettings // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.copy|copy(kotlin.String;kotlin.String?;kotlin.Boolean?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // ee.schimke.composeai.rclocalised.compose/RcLocaleSettings.toString|toString(){}[0]
+}
+
+final class ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension : ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension|null[0]
+    constructor <init>(ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter) // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.<init>|<init>(ee.schimke.composeai.rclocalised.compose.RcLocaleFormatter){}[0]
+
+    final val wire // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.wire|{}wire[0]
+        final fun <get-wire>(): ee.schimke.composeai.rclocalised/RcLocalisedText // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.wire.<get-wire>|<get-wire>(){}[0]
+
+    final var formatter // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.formatter|{}formatter[0]
+        final fun <get-formatter>(): ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.formatter.<get-formatter>|<get-formatter>(){}[0]
+        final fun <set-formatter>(ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter) // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.formatter.<set-formatter>|<set-formatter>(ee.schimke.composeai.rclocalised.compose.RcLocaleFormatter){}[0]
+
+    final fun createSession(ee.schimke.composeai.rcplayer.protocol/RcDocument, ee.schimke.composeai.rcplayer.runtime/RcPlayerState): ee.schimke.composeai.rcplayer.compose/RcExtensionSession // ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension.createSession|createSession(ee.schimke.composeai.rcplayer.protocol.RcDocument;ee.schimke.composeai.rcplayer.runtime.RcPlayerState){}[0]
+}
+
+final val ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcDurationPart$stableprop // ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcDurationPart$stableprop|#static{}ee_schimke_composeai_rclocalised_compose_RcDurationPart$stableprop[0]
+final val ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocaleSettings$stableprop // ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocaleSettings$stableprop|#static{}ee_schimke_composeai_rclocalised_compose_RcLocaleSettings$stableprop[0]
+final val ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocalisedTextExtension$stableprop // ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocalisedTextExtension$stableprop|#static{}ee_schimke_composeai_rclocalised_compose_RcLocalisedTextExtension$stableprop[0]
+
+final fun ee.schimke.composeai.rclocalised.compose/currentLocaleSettings(androidx.compose.runtime/Composer?, kotlin/Int): ee.schimke.composeai.rclocalised.compose/RcLocaleSettings // ee.schimke.composeai.rclocalised.compose/currentLocaleSettings|currentLocaleSettings(androidx.compose.runtime.Composer?;kotlin.Int){}[0]
+final fun ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcDurationPart$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcDurationPart$stableprop_getter|ee_schimke_composeai_rclocalised_compose_RcDurationPart$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocaleSettings$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocaleSettings$stableprop_getter|ee_schimke_composeai_rclocalised_compose_RcLocaleSettings$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocalisedTextExtension$stableprop_getter(): kotlin/Int // ee.schimke.composeai.rclocalised.compose/ee_schimke_composeai_rclocalised_compose_RcLocalisedTextExtension$stableprop_getter|ee_schimke_composeai_rclocalised_compose_RcLocalisedTextExtension$stableprop_getter(){}[0]
+final fun ee.schimke.composeai.rclocalised.compose/platformLocaleFormatter(ee.schimke.composeai.rclocalised.compose/RcLocaleSettings): ee.schimke.composeai.rclocalised.compose/RcLocaleFormatter // ee.schimke.composeai.rclocalised.compose/platformLocaleFormatter|platformLocaleFormatter(ee.schimke.composeai.rclocalised.compose.RcLocaleSettings){}[0]
+final fun ee.schimke.composeai.rclocalised.compose/rememberRcLocalisedText(ee.schimke.composeai.rclocalised.compose/RcLocaleSettings?, androidx.compose.runtime/Composer?, kotlin/Int, kotlin/Int): ee.schimke.composeai.rclocalised.compose/RcLocalisedTextExtension // ee.schimke.composeai.rclocalised.compose/rememberRcLocalisedText|rememberRcLocalisedText(ee.schimke.composeai.rclocalised.compose.RcLocaleSettings?;androidx.compose.runtime.Composer?;kotlin.Int;kotlin.Int){}[0]

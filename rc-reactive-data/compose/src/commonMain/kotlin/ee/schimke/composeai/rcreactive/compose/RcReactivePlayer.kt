@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import ee.schimke.composeai.rcdata.RcDataChange
 import ee.schimke.composeai.rcdata.RcDataEvent
 import ee.schimke.composeai.rcdata.RcDataMessage
+import ee.schimke.composeai.rcdata.RcDataNode
 import ee.schimke.composeai.rcdata.RcDataPart
 import ee.schimke.composeai.rcdata.RcDataParts
 import ee.schimke.composeai.rcdata.RcDataScalar
@@ -49,9 +50,10 @@ public data class RcReactiveStatus(
  *
  * What the document writes to [sources] shows at once and stays, whatever comes meanwhile, until
  * the creator has answered and its outcome is here. A refused one goes back. The document's
- * optimistic updates ([RcOptimisticUpdate]) say themselves what to show meanwhile; any other action
- * writes nothing by itself, and [expect] says what it should be shown to have done, in its own
- * source. What was asked while there was no connection is sent with the next one.
+ * optimistic updates ([RcOptimisticUpdate]) say themselves what to show meanwhile, and are made
+ * again over what others change until the creator takes them; any other action writes nothing by
+ * itself, and [expect] says what it should be shown to have done, in its own source. What was asked
+ * while there was no connection is sent with the next one.
  *
  * The creator has to have `RcReactiveFeeds`: nothing else answers.
  */
@@ -63,9 +65,16 @@ public class RcReactivePlayer(
 ) {
   private class Pending(
     val message: RcDataMessage,
+    val source: String,
     val holds: List<RcDataHold>,
     val unwind: (reason: String) -> Unit,
-  )
+  ) {
+    /** Whether an earlier connection was asked, so that it may have been made already. */
+    var askedBefore = false
+    var asked = false
+    /** The feed that was held when it was first asked for. */
+    var feed: Long? = null
+  }
 
   private val pending = LinkedHashMap<Long, Pending>()
   private var made = 0L
@@ -92,19 +101,22 @@ public class RcReactivePlayer(
 
   /**
    * Asks for what [event] says, and shows [shown] of its source until there is an answer. When that
-   * is a refusal, [unwind] is told why, with [shown] undone.
+   * is a refusal, [unwind] is told why, with [shown] undone. [again] works out [shown] from other
+   * data, where it follows from it.
    */
   private fun mutate(
     event: RcDataEvent,
     shown: List<RcDataChange>,
+    again: ((RcDataNode) -> List<RcDataChange?>)? = null,
     unwind: (reason: String) -> Unit = {},
   ) {
     // Before anything is shown, as that may move the row this is about.
     val message = event.toMessage().keyed()
     // By its key what is held stays with its row, though the whole list comes anew.
-    val holds = shown.mapNotNull {
-      sources.hold(event.source, it, by = keyed(event.source, it.path))
-    }
+    val by = shown.map { keyed(event.source, it.path) }
+    val holds =
+      if (again != null) listOfNotNull(sources.hold(event.source, shown, by, again))
+      else shown.zip(by).mapNotNull { (change, path) -> sources.hold(event.source, change, path) }
     if (pending.size >= RcReactiveData.MAX_PENDING) {
       holds.forEach { it.release() }
       status = status.copy(refused = "Too many at once")
@@ -112,7 +124,7 @@ public class RcReactivePlayer(
       return
     }
     val number = ++made
-    pending[number] = Pending(message, holds, unwind)
+    pending[number] = Pending(message, event.source, holds, unwind)
     status = status.copy(pending = pending.size)
     ask(number)
   }
@@ -149,8 +161,20 @@ public class RcReactivePlayer(
   }
 
   private fun ask(number: Long) {
-    val message = pending.getValue(number).message
-    send?.invoke(RcReactiveRequest.Mutate(number, pending.keys.first(), message))
+    val send = send ?: return
+    val asked = pending.getValue(number)
+    if (!asked.asked) asked.feed = sources.revisions[asked.source]?.feed
+    asked.asked = true
+    send(RcReactiveRequest.Mutate(number, pending.keys.first(), asked.message))
+  }
+
+  /** What was asked for may be made by now, and the word of it lost with the connection. */
+  private fun disconnected() {
+    for (asked in pending.values) {
+      if (!asked.asked) continue
+      asked.askedBefore = true
+      asked.holds.forEach { it.mayBeIn(null) }
+    }
   }
 
   private fun take(reply: RcReactiveReply) {
@@ -158,6 +182,12 @@ public class RcReactivePlayer(
       is RcReactiveReply.Status -> {
         lists = reply.lists
         status = status.copy(connected = reply.live)
+      }
+      is RcReactiveReply.Taken -> {
+        val taken = pending[reply.number] ?: return
+        // A creator that started again doesn't know what the last one made.
+        val known = !taken.askedBefore || taken.feed == reply.revision?.feed
+        taken.holds.forEach { it.mayBeIn(reply.revision.takeIf { known }) }
       }
       is RcReactiveReply.Answer -> {
         val answered = pending.remove(reply.number) ?: return
@@ -185,15 +215,19 @@ public class RcReactivePlayer(
 
   private inner class Session(document: RcDocument) : RcExtensionSession {
     private val parts = RcDataParts().also { document.operations.forEach(it::add) }
+    private val workings = RcWorkings(document, parts)
 
     override fun perform(operation: RcExtensionOperation, values: RcExtensionValues) {
       if (operation !is RcOptimisticUpdate) return
       val part = parts[operation.refId] ?: return
       // All are read before the first is shown, as one may be worked out from another.
-      val shown =
-        operation.changes.mapNotNull {
-          change(operation, part, it, values)?.keyed(part.source)
+      val made =
+        operation.changes.mapNotNull { change ->
+          change(operation, part, change, values)?.let {
+            it.keyed(part.source) to again(part.source, change, it, values)
+          }
         }
+      val shown = made.map { it.first }
       // The host may answer when the rows have moved, or this document has given way to another.
       val unwind =
         operation.unwind.mapNotNull { unwound ->
@@ -201,9 +235,34 @@ public class RcReactivePlayer(
           Unwind(change, keyed(part.source, change.path), isReason = unwound.valueId == null)
         }
       val held = part.node(sources.data(part.source))
-      mutate(RcDataEvent.Action(operation.name, part.source, part.path, held), shown) { reason ->
+      mutate(
+        RcDataEvent.Action(operation.name, part.source, part.path, held),
+        shown,
+        again = { data -> made.map { (_, again) -> again?.invoke(data) } },
+      ) { reason ->
         unwind.forEach { sources.write(part.source, it.told(reason)) }
       }
+    }
+
+    /** How [made], which is [change] now, follows from the data; null when it doesn't. */
+    private fun again(
+      source: String,
+      change: RcOptimisticUpdate.Change,
+      made: RcDataChange,
+      values: RcExtensionValues,
+    ): ((RcDataNode) -> RcDataChange?)? {
+      val valueId = change.valueId ?: return null
+      val type = change.type
+      if (type == null) {
+        val from = parts[valueId]?.takeIf { it.source == source } ?: return null
+        val path = keyed(source, from.path)
+        return { data -> data.get(path)?.let { RcDataChange.Put(made.path, it.encode()) } }
+      }
+      val value =
+        workings.of(valueId, type, source, sources.data(source), values.state) {
+          keyed(source, it)
+        } ?: return null
+      return { data -> RcDataChange.Set(made.path, value(data)) }
     }
 
     /** What [change] comes to now; null when it has nothing to change, or to change it to. */
@@ -243,6 +302,7 @@ public class RcReactivePlayer(
 
     override fun connect(send: (payload: ByteArray) -> Unit): RcExtensionConnection {
       val tell = { request: RcReactiveRequest -> send(request.encode()) }
+      disconnected()
       this@RcReactivePlayer.send = tell
       tell(RcReactiveRequest.Hello(client))
       pending.keys.toList().forEach(::ask)
@@ -260,6 +320,7 @@ public class RcReactivePlayer(
         override fun close() {
           if (this@RcReactivePlayer.send !== tell) return
           this@RcReactivePlayer.send = null
+          disconnected()
           status = status.copy(connected = false)
         }
       }

@@ -133,6 +133,8 @@ val RcRowsTest by testSuite {
   for (reply in
     listOf(
       RcReactiveReply.Status(true),
+      RcReactiveReply.Taken(5, null),
+      RcReactiveReply.Taken(6, RcDataRevision(-1, 7)),
       RcReactiveReply.Answer(5, "Closed", null),
       RcReactiveReply.Answer(6, null, RcDataRevision(-1, 8)),
     )) {

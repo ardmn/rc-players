@@ -1,0 +1,9 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, macosArm64, wasmJs]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <ee.schimke.composeai:rc-part-visibility-creation>
+final fun (ee.schimke.composeai.rccreation.compose.modifier/RemoteModifier).ee.schimke.composeai.rcvisibility.creation/reportVisibility(kotlin/String, ee.schimke.composeai.rccreation.compose.state/RemoteString? = ..., kotlin/Float = ..., kotlin.time/Duration = ...): ee.schimke.composeai.rccreation.compose.modifier/RemoteModifier // ee.schimke.composeai.rcvisibility.creation/reportVisibility|reportVisibility@ee.schimke.composeai.rccreation.compose.modifier.RemoteModifier(kotlin.String;ee.schimke.composeai.rccreation.compose.state.RemoteString?;kotlin.Float;kotlin.time.Duration){}[0]

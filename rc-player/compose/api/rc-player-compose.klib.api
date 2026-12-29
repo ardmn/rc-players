@@ -96,12 +96,30 @@ abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope { 
     abstract fun bitmap(kotlin/Int): androidx.compose.ui.graphics/ImageBitmap? // ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope.bitmap|bitmap(kotlin.Int){}[0]
 }
 
+abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement { // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement|null[0]
+    abstract val bounds // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.bounds|{}bounds[0]
+        abstract fun <get-bounds>(): androidx.compose.ui.geometry/Rect // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.bounds.<get-bounds>|<get-bounds>(){}[0]
+    abstract val componentId // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.componentId|{}componentId[0]
+        abstract fun <get-componentId>(): kotlin/Int // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.componentId.<get-componentId>|<get-componentId>(){}[0]
+    abstract val operations // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.operations|{}operations[0]
+        abstract fun <get-operations>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation> // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.operations.<get-operations>|<get-operations>(){}[0]
+    abstract val visible // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.visible|{}visible[0]
+        abstract fun <get-visible>(): androidx.compose.ui.geometry/Rect // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.visible.<get-visible>|<get-visible>(){}[0]
+    abstract val window // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.window|{}window[0]
+        abstract fun <get-window>(): androidx.compose.ui.geometry/Size // ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement.window.<get-window>|<get-window>(){}[0]
+}
+
 abstract interface ee.schimke.composeai.rcplayer.compose/RcExtensionSession { // ee.schimke.composeai.rcplayer.compose/RcExtensionSession|null[0]
+    open val tracksPlacement // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.tracksPlacement|{}tracksPlacement[0]
+        open fun <get-tracksPlacement>(): kotlin/Boolean // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.tracksPlacement.<get-tracksPlacement>|<get-tracksPlacement>(){}[0]
+
     open fun dispose() // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.dispose|dispose(){}[0]
     open fun draw(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.compose/RcExtensionDrawScope) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.draw|draw(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.compose.RcExtensionDrawScope){}[0]
     open fun endPass(kotlin/Int) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.endPass|endPass(kotlin.Int){}[0]
     open fun evaluate(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.runtime/RcExtensionValues) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.evaluate|evaluate(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.runtime.RcExtensionValues){}[0]
     open fun perform(ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation, ee.schimke.composeai.rcplayer.runtime/RcExtensionValues) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.perform|perform(ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation;ee.schimke.composeai.rcplayer.runtime.RcExtensionValues){}[0]
+    open fun placed(ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.placed|placed(ee.schimke.composeai.rcplayer.compose.RcExtensionPlacement){}[0]
+    open fun removed(ee.schimke.composeai.rcplayer.compose/RcExtensionPlacement) // ee.schimke.composeai.rcplayer.compose/RcExtensionSession.removed|removed(ee.schimke.composeai.rcplayer.compose.RcExtensionPlacement){}[0]
 }
 
 abstract interface ee.schimke.composeai.rcplayer.compose/RcPlayerExtension { // ee.schimke.composeai.rcplayer.compose/RcPlayerExtension|null[0]

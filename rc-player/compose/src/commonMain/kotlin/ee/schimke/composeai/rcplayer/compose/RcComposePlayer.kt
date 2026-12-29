@@ -943,7 +943,13 @@ internal fun RcComposePlayerResolved(
     if (latestOnStateChanged != null) {
       SideEffect { latestOnStateChanged?.invoke(state) }
     }
-    Canvas(redrawModifier.defaultMinSize(documentSize.width, documentSize.height)) {
+    val placementModifier =
+      extensionSessions?.let { reportExtensionPlacement(linkedDocument.operations, it) } ?: Modifier
+    Canvas(
+      redrawModifier
+        .defaultMinSize(documentSize.width, documentSize.height)
+        .then(placementModifier),
+    ) {
       val width = document.header.width.coerceAtLeast(1)
       val height = document.header.height.coerceAtLeast(1)
       val rootTransform =

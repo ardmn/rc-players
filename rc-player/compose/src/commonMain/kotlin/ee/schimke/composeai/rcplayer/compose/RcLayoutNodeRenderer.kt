@@ -469,6 +469,10 @@ internal fun RenderLayoutNodeContent(
         )
         .reportComponentCoordinates(node.componentId, componentCoordinates)
         .then(reportClickAction(node, state, componentCoordinates, collapse))
+        .then(
+          if (extensionSessions == null || geometryProbe != null) Modifier
+          else reportExtensionPlacement(node, extensionSessions, collapse, shownVisibility),
+        )
     val flatChildren = node.flatContainerChildren()
     val plainComponents = LocalRcPlainComponents.current
     val flatten =

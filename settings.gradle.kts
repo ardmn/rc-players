@@ -251,6 +251,89 @@ include(":rc-extension-expansion")
 
 project(":rc-extension-expansion").projectDir = file("rc-extensions/expansion")
 
+// An extension's operations written as built-in ones, for a player without the extension: what the
+// extensions' `edit` modules share. Not published. See docs/design/RC_EXTENSION_LOWERING.md.
+include(":rc-extension-lowering")
+
+project(":rc-extension-lowering").projectDir = file("rc-extensions/lowering")
+
+// Which parts of a document were on the screen, and for how long, as an extension: its operation, a
+// modifier that writes it, and the player's half. Published. See docs/design/RC_PART_VISIBILITY.md.
+include(":rc-part-visibility")
+
+project(":rc-part-visibility").projectDir = file("rc-extensions/part-visibility/core")
+
+include(":rc-part-visibility-edit")
+
+project(":rc-part-visibility-edit").projectDir = file("rc-extensions/part-visibility/edit")
+
+include(":rc-part-visibility-creation")
+
+project(":rc-part-visibility-creation").projectDir = file("rc-extensions/part-visibility/creation")
+
+include(":rc-part-visibility-compose")
+
+project(":rc-part-visibility-compose").projectDir = file("rc-extensions/part-visibility/compose")
+
+// Graphs of readings over time, as an AndroidX OEM extension: the operations, a recorder over the
+// creation library, a player, and a sample. Published, except the sample. See
+// docs/design/RC_TIME_SERIES.md.
+include(":rc-time-series")
+
+project(":rc-time-series").projectDir = file("rc-extensions/time-series/core")
+
+include(":rc-time-series-edit")
+
+project(":rc-time-series-edit").projectDir = file("rc-extensions/time-series/edit")
+
+include(":rc-time-series-creation")
+
+project(":rc-time-series-creation").projectDir = file("rc-extensions/time-series/creation")
+
+include(":rc-time-series-compose")
+
+project(":rc-time-series-compose").projectDir = file("rc-extensions/time-series/compose")
+
+include(":rc-time-series-sample")
+
+project(":rc-time-series-sample").projectDir = file("rc-extensions/time-series/sample")
+
+// Cameras and videos in a document, as an AndroidX OEM extension: the operations, creation and the
+// player's half. An experiment, published. See docs/design/RC_LIVE_MEDIA.md.
+include(":rc-live-media")
+
+project(":rc-live-media").projectDir = file("rc-extensions/live-media/core")
+
+include(":rc-live-media-edit")
+
+project(":rc-live-media-edit").projectDir = file("rc-extensions/live-media/edit")
+
+include(":rc-live-media-creation")
+
+project(":rc-live-media-creation").projectDir = file("rc-extensions/live-media/creation")
+
+include(":rc-live-media-compose")
+
+project(":rc-live-media-compose").projectDir = file("rc-extensions/live-media/compose")
+
+// Text in the reader's language, made on the player: times, durations, numbers with units, plurals.
+// Published. See docs/design/RC_LOCALISED_TEXT.md.
+include(":rc-localised-text")
+
+project(":rc-localised-text").projectDir = file("rc-extensions/localised-text/core")
+
+include(":rc-localised-text-edit")
+
+project(":rc-localised-text-edit").projectDir = file("rc-extensions/localised-text/edit")
+
+include(":rc-localised-text-creation")
+
+project(":rc-localised-text-creation").projectDir = file("rc-extensions/localised-text/creation")
+
+include(":rc-localised-text-compose")
+
+project(":rc-localised-text-compose").projectDir = file("rc-extensions/localised-text/compose")
+
 // Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
 // extension: the operations and the binder, a recorder over the creation library, a player, and a
 // sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.
