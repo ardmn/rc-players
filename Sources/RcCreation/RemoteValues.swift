@@ -85,6 +85,30 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     indirect case state(RemoteStateSlot)
     indirect case unary(Operator, Node)
     indirect case binary(Operator, Node, Node)
+
+    /// Written out because Swift's own version asks for the cases one after another, which made a
+    /// comparison of expressions a fifth slower.
+    static func == (lhs: Node, rhs: Node) -> Bool {
+      if case .constant(let left) = lhs {
+        if case .constant(let right) = rhs { return left == right }
+        return false
+      }
+      return switch (lhs, rhs) {
+      case (.binary(let operation, let left, let right), .binary(let other, let left2, let right2)):
+        operation == other && left == left2 && right == right2
+      case (.unary(let operation, let operand), .unary(let other, let operand2)):
+        operation == other && operand == operand2
+      case (.variable(let name, let value), .variable(let name2, let value2)):
+        name == name2 && value == value2
+      case (.declared(let id), .declared(let id2)): id == id2
+      case (.measured(let length), .measured(let length2)): length == length2
+      case (.integerView(let integer), .integerView(let integer2)): integer == integer2
+      case (.state(let slot), .state(let slot2)): slot == slot2
+      case (.constant, _), (.variable, _), (.declared, _), (.measured, _), (.integerView, _),
+        (.state, _), (.unary, _), (.binary, _):
+        false
+      }
+    }
   }
 
   /// A length the player measures.
