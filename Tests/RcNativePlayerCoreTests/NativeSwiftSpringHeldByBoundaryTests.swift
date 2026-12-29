@@ -295,6 +295,8 @@ extension NativeSwiftAnimationResolutionTests {
     let position = runtime.evaluate(target: Self.heldTarget, at: 64)
 
     #expect(position == Self.boundary)
+    #expect(runtime.evaluate(target: Self.heldTarget, at: 64.016) == Self.boundary)
+    #expect(!runtime.isAnimating(at: 64.016))
   }
 
   /// Its acceleration is 100 a second squared, all the way: `50 * t * t`.
@@ -326,7 +328,7 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(runtime.isAnimating(at: frameSeconds))
   }
 
-  /// A spring thrown so hard that it meets its boundaries within one sub-step, or many times.
+  /// A spring thrown so hard that it meets its boundaries within one frame, or many times.
   struct ThrownSpring: Sendable {
     let stiffness: Float
     let damping: Float
@@ -398,6 +400,47 @@ extension NativeSwiftAnimationResolutionTests {
     ThrownSpring(
       stiffness: 100, damping: 2, boundaryMode: .upper, start: 0.5,
       frames: [SpringFrame(0, target: 1e14, 0.5), SpringFrame(0x1p-22, target: 1e14, 0.512504)]),
+    // Thousands of bounces in one frame, each like the last.
+    ThrownSpring(
+      stiffness: 1600, damping: 0, boundaryMode: .upper, start: 0,
+      frames: [SpringFrame(0, target: 100_000, 0), SpringFrame(0.25, target: 100_000, 0.004371)]),
+    ThrownSpring(
+      stiffness: 100, damping: 0, boundaryMode: .upper, start: 0,
+      frames: [SpringFrame(0, target: 1e10, 0), SpringFrame(0.015625, target: 1e10, 0.295344)]),
+    ThrownSpring(
+      stiffness: 1600, damping: 0, boundaryMode: .upper, start: 0,
+      frames: [
+        SpringFrame(0, target: heldTarget, 0), SpringFrame(75, target: heldTarget, 0.076283),
+        SpringFrame(75.015625, target: heldTarget, 0.042368),
+      ]),
+    // It meets the lower boundary, which the far target does not hide: `50 * t * t - 8 * t + 0.18`.
+    ThrownSpring(
+      stiffness: 1e-16, damping: 0, boundaryMode: .lowerAndUpper, start: 0.5,
+      frames: [
+        SpringFrame(0, target: -1e18, 0.5), SpringFrame(0.08, target: -1e18, 0.18),
+        SpringFrame(0.16, target: 1e18, 0.42),
+      ]),
+    // So weak that it moves by its acceleration of 64 a second squared alone.
+    ThrownSpring(
+      stiffness: 0x1p-100, damping: 0x1p-49, boundaryMode: .upper, start: 0,
+      frames: [
+        SpringFrame(0, target: 0x1p106, 0), SpringFrame(0.015625, target: 0x1p106, 0.007813),
+        SpringFrame(0.03125, target: 0x1p106, 0.03125),
+        SpringFrame(0.125, target: 0x1p106, 0.5),
+      ]),
+    // The way behind it hides what is left of it.
+    ThrownSpring(
+      stiffness: 100, damping: 20, boundaryMode: .upper, start: -1e18,
+      frames: [
+        SpringFrame(0, target: heldTarget, -1e18), SpringFrame(4.5, target: heldTarget, -0.116758),
+      ]),
+    // It rests long before the end of the frame, however short its bounces are.
+    ThrownSpring(
+      stiffness: 0x1p120, damping: 0x1.8p61, boundaryMode: .upper, start: 0,
+      frames: [
+        SpringFrame(0, target: heldTarget, 0), SpringFrame(128, target: heldTarget, 1),
+        SpringFrame(128.015625, target: 0.5, 1),
+      ]),
     // From outside it is mirrored at both boundaries: 3 is 1, its place of rest, and 4 is 0.
     ThrownSpring(
       stiffness: 1, damping: 1, boundaryMode: .lowerAndUpper, start: 3,
@@ -419,18 +462,39 @@ extension NativeSwiftAnimationResolutionTests {
     Self.expect(runtime, follows: spring.frames, tolerance: Self.digitsTolerance)
   }
 
-  /// Mirrored an odd number of times it moves the other way.
-  @Test(arguments: [-0.5: 0.421453, -2.25: 0.176404, 2.25: 0.3731])
-  func aSpringOutsideItsBoundariesIsMirroredWithItsVelocity(
-    position: Double, expected: Double
-  ) throws {
-    let spring = NativeSwiftHeldSpring(
-      boundaryMode: .lowerAndUpper, target: 1.5, stopThreshold: 0.001, stiffness: 100, damping: 1)
+  /// Between two bounces it has too little energy left to go beyond the threshold. It rests then, and
+  /// its clock stands until the next target.
+  @Test(arguments: [Float(1) / 64, 0.25])
+  func aHeldSpringThatRestsBetweenBouncesStartsWithANewTarget(laterSeconds: Float) throws {
+    let (framesPerSecond, restingFrame): (Float, Int) = (64, 116)
+    let runtime = try SpringDescription(stiffness: 100, damping: 6, boundaryMode: .upper)
+      .runtime(startingAt: 0, target: 1.5)
+    for frame in 1...restingFrame {
+      _ = runtime.evaluate(target: 1.5, at: Float(frame) / framesPerSecond)
+    }
 
-    let moved = try #require(
-      spring.state(after: 0.02, from: .init(position: position, velocity: 5)))
+    let position = runtime.evaluate(
+      target: 0, at: Float(restingFrame) / framesPerSecond + laterSeconds)
 
-    #expect(abs(moved.position - expected) < Double(Self.digitsTolerance))
+    #expect(position == Self.boundary)
+  }
+
+  /// A frame in whose time it comes to rest gives what short frames do.
+  @Test(arguments: [Float(0.1), 0.5, 1, 1.2], [Float(0.25), 0.5, 1, 2, 4])
+  func aHeldSpringRestsInOneFrameAsInMany(dampingRatio: Float, seconds: Float) throws {
+    let frames = 256
+    let description = SpringDescription(
+      stiffness: 1600, damping: 80 * dampingRatio, boundaryMode: .upper)
+    let inOneFrame = try description.runtime(startingAt: 0, target: Self.heldTarget)
+    let inMany = try description.runtime(startingAt: 0, target: Self.heldTarget)
+    let position = inOneFrame.evaluate(target: Self.heldTarget, at: seconds)
+
+    for frame in 1...frames {
+      _ = inMany.evaluate(target: Self.heldTarget, at: seconds * Float(frame) / Float(frames))
+    }
+
+    let expected = inMany.evaluate(target: Self.heldTarget, at: seconds)
+    #expect(abs(position - expected) < Self.digitsTolerance)
   }
 
   /// Without damping it never rests, and comes back to where it started, never farther.
@@ -461,7 +525,7 @@ extension NativeSwiftAnimationResolutionTests {
       tolerance: Self.digitsTolerance)
   }
 
-  /// Its first target was so far that one sub-step takes the spring from boundary to boundary.
+  /// Its first target was so far that it takes the spring from boundary to boundary in one frame.
   @Test func aFastSpringStaysBetweenItsBoundaries() throws {
     let (farTarget, target, throwSeconds): (Float, Float, Float) = (2000, -10, 0.008)
     let runtime = try SpringDescription(stiffness: 1400, damping: 6, boundaryMode: .lowerAndUpper)

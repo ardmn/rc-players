@@ -20,13 +20,16 @@ struct NativeSwiftHeldSpring {
   /// Of the swing, in radians a second; without one, how much the two rates of the way to the target
   /// differ from `decay`.
   private let frequency: Double
+  /// The rate at which its slowest part dies away.
+  private let slowRate: Double
   private let boundary: Double
+  /// With no more the spring cannot go farther than the threshold back from its boundary.
+  private var restEnergy: Double { energy(at: stopThreshold) }
   /// A small part of the time in which the acceleration changes.
   private let shortStep: Double
 
-  /// One frame ends after this many bounces, which only a very stiff spring meets in a long pause.
-  /// It goes on bouncing from there in the next one.
-  private static let mostBounces = 1_000
+  /// After so many bounces in one frame all others are taken to be like the last one.
+  private static let differentBounces = 1_000
 
   init(
     boundaryMode: NativeSwiftSpringBoundaryMode, target: Double, stopThreshold: Double,
@@ -40,6 +43,7 @@ struct NativeSwiftHeldSpring {
     let square = stiffness - decay * decay
     isSwinging = square > 0
     frequency = abs(square).squareRoot()
+    slowRate = isSwinging ? decay : stiffness / (decay + frequency)
     boundary = boundaryMode.nearestAllowed(to: target)
     shortStep = 1e-3 / (stiffness.squareRoot() + decay)
   }
@@ -47,15 +51,38 @@ struct NativeSwiftHeldSpring {
   /// The spring `seconds` after `start`; nil once it rests at its boundary.
   func state(after seconds: Double, from start: State) -> State? {
     var state = placedInside(start)
+    if comesToRest(state, within: seconds) { return nil }
+
     var left = seconds
-    for _ in 0..<Self.mostBounces {
-      if isAtRest(state) { return nil }
+    // As it left its boundary for the last time.
+    var lastStart: (velocity: Double, left: Double)?
+    for count in 1...2 * Self.differentBounces {
       let bounce = nextBounce(from: state, within: left)
       state = bounce.state
       left -= bounce.seconds
       if left <= 0 { break }
+      if comesToRest(state, within: left) { return nil }
+      guard state.position == boundary else { continue }
+
+      if let lastStart, decay == 0 || count >= Self.differentBounces {
+        skipRounds(of: &state, left: &left, since: lastStart)
+      }
+      lastStart = (state.velocity, left)
     }
-    return state
+    return energy(of: state) <= restEnergy ? nil : state
+  }
+
+  /// Takes all whole rounds, from the boundary and back to it, at once: each is as long as the last
+  /// one and loses the same part of the velocity, which without damping is none.
+  private func skipRounds(
+    of state: inout State, left: inout Double, since start: (velocity: Double, left: Double)
+  ) {
+    let round = start.left - left
+    guard round > 0 else { return }
+
+    let rounds = (left / round).rounded(.down)
+    left -= rounds * round
+    if decay > 0 { state.velocity *= pow(min(state.velocity / start.velocity, 1), rounds) }
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
@@ -72,6 +99,7 @@ struct NativeSwiftHeldSpring {
 
     var seconds = min(max(way(to: wall, from: start), early), late)
     var velocity = start.velocity
+    var lastStep = Double.infinity
     for _ in 0..<Self.mostSteps {
       let state = flight(from: start, for: seconds)
       let isBeyondWall = !boundaryMode.allows(state.position)
@@ -79,13 +107,18 @@ struct NativeSwiftHeldSpring {
 
       if isBeyondWall { (late, isLateBeyondWall) = (seconds, true) } else { early = seconds }
       let step = way(to: wall, from: state)
-      velocity = self.velocity(of: state, after: step)
+      velocity = state.velocity
       seconds += step
       // A wall that it meets after the end of the frame is for the next one.
-      if abs(step) < shortStep, isLateBeyondWall || seconds <= late { break }
-      if !(seconds > early && seconds < late) {
+      if abs(step) < shortStep, isLateBeyondWall || seconds <= late {
+        velocity = self.velocity(of: state, after: step)
+        break
+      }
+      // Steps that do not shrink fast come from a formula that does not hold there.
+      if !(seconds > early && seconds < late && abs(step) < lastStep / 2) {
         seconds = isLateBeyondWall ? early + (late - early) / 2 : late
       }
+      lastStep = abs(step)
     }
     return (State(position: wall, velocity: -velocity), min(max(seconds, early), late))
   }
@@ -99,19 +132,28 @@ struct NativeSwiftHeldSpring {
   /// Whether the spring goes so far back that it meets the boundary at the other side.
   private func passesOtherBoundary(_ state: State, until turn: Double) -> Bool {
     guard boundaryMode == .lowerAndUpper, turn > 0 else { return false }
-    let displacement = state.position - target
-    let reach = displacement * displacement + state.velocity * state.velocity / stiffness
-    let other = 1 - boundary - target
-    return reach > other * other && !boundaryMode.allows(flight(from: state, for: turn).position)
+    return !boundaryMode.allows(flight(from: state, for: turn).position)
   }
 
-  /// Whether the spring cannot go farther than the threshold back from its boundary. Measured from
-  /// there, as a far target hides such a distance.
-  private func isAtRest(_ state: State) -> Bool {
-    let held = abs(target - boundary)
-    let left = abs(state.position - boundary)
-    return stiffness * left * (2 * held + left) + state.velocity * state.velocity
-      <= stiffness * stopThreshold * (2 * held + stopThreshold)
+  /// Twice the energy that the spring has over the one at its boundary. Measured from there, as a
+  /// far target hides a small distance.
+  private func energy(of state: State) -> Double {
+    energy(at: abs(state.position - boundary)) + state.velocity * state.velocity
+  }
+
+  private func energy(at distance: Double) -> Double {
+    stiffness * distance * (2 * abs(target - boundary) + distance)
+  }
+
+  /// Whether the spring rests in `seconds` at the latest, known without its bounces until then.
+  private func comesToRest(_ state: State, within seconds: Double) -> Bool {
+    let energy = energy(of: state)
+    guard energy > restEnergy else { return true }
+
+    // Without bounces its energy dies away at twice the slowest rate, and with them no slower: only
+    // half of that is counted on, and not from the start.
+    let lost = slowRate * seconds - 1
+    return lost > 0 && energy * exp(-lost) <= restEnergy
   }
 
   /// A place within the boundaries for a spring that starts outside: mirrored at them.
@@ -175,40 +217,46 @@ struct NativeSwiftHeldSpring {
       ? (velocity - state.velocity) / acceleration : 2 * distance / (state.velocity + velocity)
   }
 
-  /// The equation's solution where no boundary is met. It adds the change to the position: a far
-  /// target hides a small one.
+  /// The equation's solution where no boundary is met.
   private func flight(from start: State, for seconds: Double) -> State {
-    // What is added for each unit of displacement, less that of `velocityChange`, and of velocity.
-    let displacementChange: Double
-    let velocityChange: Double
+    // Here the parts of the solution would cancel each other and leave no digits of the way.
+    if seconds < shortStep {
+      let acceleration = acceleration(of: start)
+      let growth = growth(of: acceleration, at: start)
+      let meanVelocity = start.velocity + (acceleration + growth * seconds / 3) * seconds / 2
+      return State(
+        position: start.position + meanVelocity * seconds,
+        velocity: velocity(of: start, after: seconds))
+    }
+
+    // What is left of the start, or, as a far target hides a small way, first what is lost of it.
+    let isMostlyLost = slowRate * seconds > 1
+    func part(_ exponent: Double) -> Double { isMostlyLost ? exp(exponent) : expm1(exponent) }
+    let ofDisplacement: Double
+    let ofVelocity: Double
     let rise: Double
     if isSwinging {
       let (sine, cosine) = (sin(frequency * seconds), cos(frequency * seconds))
-      let lossChange = expm1(-decay * seconds)
-      let loss = 1 + lossChange
-      let cosineChange = cosine > 0 ? -sine * sine / (1 + cosine) : cosine - 1
-      let change = lossChange + loss * cosineChange
+      let loss = exp(-decay * seconds)
+      let swing = isMostlyLost ? loss * cosine : expm1(-decay * seconds) + loss * (cosine - 1)
       rise = loss * sine / frequency
-      displacementChange = change + decay * rise
-      velocityChange = change - decay * rise
+      ofDisplacement = swing + decay * rise
+      ofVelocity = swing - decay * rise
     } else if frequency > 0 {
-      let slowRate = stiffness / (decay + frequency)
-      let slow = expm1(-slowRate * seconds)
-      let fast = expm1(-(decay + frequency) * seconds)
-      rise = (slow - fast) / (2 * frequency)
-      // Not from `rise`: for a weak spring the parts of `fast` would hide those of `slow`.
-      let share = slowRate / (2 * frequency)
-      displacementChange = slow + (slow - fast) * share
-      velocityChange = fast - (slow - fast) * share
+      // The difference of the two parts, which without this form would be lost near the least damping.
+      rise = -exp(-slowRate * seconds) * expm1(-2 * frequency * seconds) / (2 * frequency)
+      ofDisplacement = part(-slowRate * seconds) + slowRate * rise
+      ofVelocity = part(-(decay + frequency) * seconds) - slowRate * rise
     } else {
-      let change = expm1(-decay * seconds)
+      let loss = part(-decay * seconds)
       rise = seconds * exp(-decay * seconds)
-      displacementChange = change + decay * rise
-      velocityChange = change - decay * rise
+      ofDisplacement = loss + decay * rise
+      ofVelocity = loss - decay * rise
     }
     let displacement = start.position - target
+    let (position, velocity) = isMostlyLost ? (target, 0) : (start.position, start.velocity)
     return State(
-      position: start.position + displacementChange * displacement + rise * start.velocity,
-      velocity: start.velocity - stiffness * rise * displacement + velocityChange * start.velocity)
+      position: position + ofDisplacement * displacement + rise * start.velocity,
+      velocity: velocity - stiffness * rise * displacement + ofVelocity * start.velocity)
   }
 }
