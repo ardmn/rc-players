@@ -24,7 +24,7 @@ public struct RemoteEnvironmentValues: Sendable {
   // application's own copy of the dictionary's code can take the place of the library's faster one.
   @usableFromInline var values: [ObjectIdentifier: any Sendable] = [:]
   /// The nearest theme's base values, or `nil` outside any theme.
-  var nearestBaseTheme: RemoteBaseTheme?
+  package internal(set) var nearestBaseTheme: ThemeReference<RemoteBaseTheme>?
 
   public init() {}
 
@@ -63,7 +63,7 @@ extension RemoteEnvironmentValues {
   /// value read back is always a concrete colour.
   public var foregroundStyle: RemoteColor {
     get {
-      self[set: ForegroundStyleKey.self] ?? nearestBaseTheme?.label
+      self[set: ForegroundStyleKey.self] ?? nearestBaseTheme?.theme.label
         ?? ForegroundStyleKey.defaultValue
     }
     set { self[ForegroundStyleKey.self] = newValue.resolved(against: foregroundStyle) }
@@ -71,7 +71,7 @@ extension RemoteEnvironmentValues {
 
   /// The accent colour controls take, as SwiftUI's `tint`: the one set around them, or the theme's.
   public var tint: RemoteColor {
-    get { self[set: TintKey.self] ?? nearestBaseTheme?.accent ?? TintKey.defaultValue }
+    get { self[set: TintKey.self] ?? nearestBaseTheme?.theme.accent ?? TintKey.defaultValue }
     set { self[TintKey.self] = newValue }
   }
 }

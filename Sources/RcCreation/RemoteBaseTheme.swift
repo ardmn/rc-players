@@ -5,45 +5,25 @@
 /// SettingsScreen().environment(\.baseTheme.accent, .systemIndigo)
 /// ```
 public struct RemoteBaseTheme: Sendable {
-  private struct Values: Sendable {
-    var label: RemoteColor
-    var accent: RemoteColor
-    var dividerColor: RemoteColor
-    var dividerThickness = 0.5
-    var own = RemoteEnvironmentValues()
+  /// Text and icons outside any `foregroundStyle`. A hierarchical style set here is the label it
+  /// replaces, dimmed.
+  public var label: RemoteColor {
+    didSet { label = label.resolved(against: oldValue) }
   }
-
-  /// The values, behind one reference: every view copies its environment, and few change a theme.
-  private var shared: SharedThemeValues<Values>
+  /// The accent of controls outside any `tint`.
+  public var accent: RemoteColor
+  /// A `RemoteDivider` that names no colour.
+  public var dividerColor: RemoteColor
+  /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
+  public var dividerThickness = 0.5
+  private var ownValues = RemoteEnvironmentValues()
 
   package init(
     label: RemoteColor = .label, accent: RemoteColor, dividerColor: RemoteColor = .separator
   ) {
-    shared = SharedThemeValues(
-      Values(
-        label: label.resolved(against: .label), accent: accent, dividerColor: dividerColor))
-  }
-
-  /// Text and icons outside any `foregroundStyle`. A hierarchical style set here is the label it
-  /// replaces, dimmed.
-  public var label: RemoteColor {
-    get { shared.values.label }
-    set { shared.values.label = newValue.resolved(against: label) }
-  }
-  /// The accent of controls outside any `tint`.
-  public var accent: RemoteColor {
-    get { shared.values.accent }
-    set { shared.values.accent = newValue }
-  }
-  /// A `RemoteDivider` that names no colour.
-  public var dividerColor: RemoteColor {
-    get { shared.values.dividerColor }
-    set { shared.values.dividerColor = newValue }
-  }
-  /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
-  public var dividerThickness: Double {
-    get { shared.values.dividerThickness }
-    set { shared.values.dividerThickness = newValue }
+    self.label = label.resolved(against: .label)
+    self.accent = accent
+    self.dividerColor = dividerColor
   }
 
   /// A value of your own, which changes with the theme as the built-in ones do:
@@ -57,8 +37,8 @@ public struct RemoteBaseTheme: Sendable {
   /// }
   /// ```
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { shared.values.own[key] }
-    set { shared.values.own[key] = newValue }
+    get { ownValues[key] }
+    set { ownValues[key] = newValue }
   }
 
   /// iOS 18 and earlier.
@@ -69,36 +49,17 @@ public struct RemoteBaseTheme: Sendable {
     accent: .adaptive(light: .hex(0x0088FF), dark: .hex(0x0091FF)))
 }
 
-/// A theme's values behind one reference, which copies of the theme share until one is changed.
-@usableFromInline
-package struct SharedThemeValues<Values: Sendable>: Sendable {
-  /// Written only while a single theme refers to it, so no other thread can be reading it.
-  @usableFromInline
-  final class Storage: @unchecked Sendable {
-    @usableFromInline var values: Values
+/// A theme as the environment holds it: every view copies its environment, and few change a theme.
+package final class ThemeReference<Theme: Sendable>: Sendable {
+  package let theme: Theme
 
-    @inlinable
-    init(_ values: Values) { self.values = values }
-  }
-
-  @usableFromInline var storage: Storage
-
-  @inlinable
-  package init(_ values: Values) { storage = Storage(values) }
-
-  @inlinable package var values: Values {
-    get { storage.values }
-    _modify {
-      if !isKnownUniquelyReferenced(&storage) { storage = Storage(storage.values) }
-      yield &storage.values
-    }
-  }
+  package init(_ theme: Theme) { self.theme = theme }
 }
 
 extension RemoteEnvironmentValues {
   /// The base values of the nearest theme around this view.
   public var baseTheme: RemoteBaseTheme {
-    get { nearestBaseTheme ?? .iOS18 }
-    set { nearestBaseTheme = newValue }
+    get { nearestBaseTheme?.theme ?? .iOS18 }
+    set { nearestBaseTheme = ThemeReference(newValue) }
   }
 }
