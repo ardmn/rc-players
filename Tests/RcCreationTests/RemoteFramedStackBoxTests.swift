@@ -32,6 +32,7 @@ import Testing
       OwnFramedColumn()
     },
     FramedContent("a view modifier that adds one") { Own().modifier(OwnBadge()) },
+    FramedContent("two, weighted") { OwnPair().flexWeight(1) },
     FramedContent("a text and a background around nothing") {
       RemoteText("a")
       EmptyRemoteView().background(.black, in: .roundedRectangle(cornerRadius: 4))

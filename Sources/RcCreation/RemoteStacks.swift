@@ -193,9 +193,6 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     let componentID = writer.newComponentID()
     let spacedBy = try writer.pixels(spacing)
-    let members = flexibleMembers(content, alongWidth: false)
-    // With a gap a filled column keeps its own place, which needs no box: it has no free room.
-    let isFilledWithGaps = spacedBy != 0 && members.weighted > 0 && members.sharing > 0
     func column(
       _ distribution: RemoteVerticalDistribution, across alignment: RemoteHorizontalAlignment
     ) -> WireOperation {
@@ -209,15 +206,12 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     var layoutInBox: WireOperation?
     if distribution == nil, let frame = writer.centringFrame(alongWidth: false) {
       let isAtAnEdge = alignment != .center && frame == .onBothAxes
-      if isAtAnEdge || !isFilledWithGaps {
-        if isAtAnEdge || spacedBy != 0 { layoutInBox = layout }
-        layout = column(
-          .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
-      }
+      if isAtAnEdge || spacedBy != 0 { layoutInBox = layout }
+      layout = column(
+        .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
     }
     try writer.writeLayout(
-      layout, kind: .verticalStack, content: content, layoutInBox: layoutInBox,
-      flexibleMembers: members)
+      layout, kind: .verticalStack, content: content, layoutInBox: layoutInBox)
   }
 }
 
