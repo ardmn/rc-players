@@ -75,134 +75,6 @@
       #expect(painted.difference(from: places) == nil)
     }
 
-    @Test func aHostThatLoadsAnotherImageDrawsItInItsPlace() throws {
-      let host = NativeMacRepresentableHost()
-      for (step, scene) in ImagePlacementScene.reloads.enumerated() {
-        let places = try placesOnPixels(scene)
-        let player = RemoteComposeNativePlayerRepresentable(
-          data: try ImagePlacementDocument.data(scene))
-        host.load(
-          data: player.data, policy: player.compatibilityPolicy,
-          executionLimits: player.executionLimits)
-
-        let painted = try PlacementWindow.pixels(of: host)
-
-        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
-      }
-    }
-
-    @Test(arguments: ImageScale.allCases)
-    func aResizedPictureIsScaledAgain(scale: ImageScale) throws {
-      let player = try NativeAppKitWindowController.makeView(
-        data: ImagePlacementDocument.filling(.landscape, scale))
-      for (step, content) in ImagePlacementScene.resizes.enumerated() {
-        let scene = ImagePlacementScene(
-          surroundings: .exact(content), scale: scale,
-          bitmaps: [.landscape])
-        let places = try placesOnPixels(scene)
-
-        let painted = try PlacementWindow.pixels(
-          of: player, width: content.width + 2 * ImagePlacementDocument.inset,
-          height: content.height + 2 * ImagePlacementDocument.inset)
-
-        #expect(painted.difference(from: places) == nil, "step \(step): \(scene.testDescription)")
-      }
-    }
-
-    /// A picture drawn inside an image component can name its bitmap by a variable.
-    @Test func anUpdatedViewShowsItsNewPictureInItsPlace() throws {
-      let box = CGRect(x: 0, y: 0, width: 60, height: 60)
-      let (portrait, square) = (try picture(.portrait), try picture(.square))
-      let view = NativeMacImageView(
-        image: try picture(.landscape), draw: drawCommand(.fit), alpha: 1)
-      let window = OffscreenWindow()
-      window.contentView?.addSubview(view)
-      view.place(in: box)
-      view.displayIfNeeded()
-
-      view.update(image: portrait, draw: drawCommand(.fit), alpha: 1)
-      view.place(in: box)
-      view.displayIfNeeded()
-      let portraitPlace = view.frame
-      let portraitContents = try shownBitmap(of: view)
-      view.update(image: square, draw: drawCommand(.none), alpha: 1)
-      view.place(in: box)
-      view.displayIfNeeded()
-
-      #expect(portraitPlace == CGRect(x: 10, y: 0, width: 40, height: 60))
-      #expect(portraitContents == .portrait)
-      #expect(view.frame == CGRect(x: 14, y: 14, width: 32, height: 32))
-      #expect(try shownBitmap(of: view) == .square)
-    }
-
-    /// A crop is painted and any other picture is its layer's, in the same view.
-    @Test func aPictureThatBecomesACropAndBackIsShownEachTime() throws {
-      let surroundings = ImageSurroundings.exact(.square)
-      let fit = ImagePlacementScene(
-        surroundings: surroundings, scale: .fit, bitmaps: [.landscape])
-      let host = NativeMacRepresentableHost()
-      let document = RemoteComposeNativePlayerRepresentable(
-        data: try ImagePlacementDocument.data(fit))
-      host.load(
-        data: document.data, policy: document.compatibilityPolicy,
-        executionLimits: document.executionLimits)
-      _ = try PlacementWindow.pixels(of: host)
-      let view = try #require(imageView(in: host))
-
-      for scale in [ImageScale.crop, .fit, .crop] {
-        view.update(image: view.image, draw: drawCommand(scale), alpha: 1)
-        view.superview?.needsLayout = true
-        let painted = try PlacementWindow.pixels(of: host)
-
-        let scene = ImagePlacementScene(
-          surroundings: surroundings, scale: scale, bitmaps: [.landscape])
-        #expect(painted.difference(from: try scene.places()) == nil, "\(scale)")
-      }
-    }
-
-    /// The layer cuts its picture: a box of another size does not need the bitmap again.
-    @Test func anotherPartOfThePictureIsNotDrawnAgain() throws {
-      let picture = CountedPicture(.landscape)
-      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
-      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
-      window.contentView?.addSubview(view)
-      view.place(in: CGRect(x: 0, y: 0, width: 60, height: 20))
-      view.layer?.displayIfNeeded()
-      let firstCount = picture.drawCount
-
-      view.place(in: CGRect(x: 0, y: 0, width: 30, height: 20))
-      view.layer?.displayIfNeeded()
-
-      #expect(firstCount == 1)
-      #expect(picture.drawCount == firstCount)
-      #expect(
-        view.layer?.contentsRect == CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5))
-    }
-
-    /// A crop is painted for its box, and the layer then shows all of what is painted.
-    @Test func aCropIsDrawnForEachBox() throws {
-      let picture = CountedPicture(.landscape)
-      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
-      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
-      window.contentView?.addSubview(view)
-      let (wide, narrow) = (
-        CGRect(x: 0, y: 0, width: 60, height: 20), CGRect(x: 0, y: 0, width: 30, height: 20)
-      )
-      view.place(in: wide)
-      view.layer?.displayIfNeeded()
-
-      view.update(image: picture.image, draw: drawCommand(.crop), alpha: 1)
-      view.place(in: wide)
-      view.layer?.displayIfNeeded()
-      let countAsACrop = picture.drawCount
-      view.place(in: narrow)
-      view.layer?.displayIfNeeded()
-
-      #expect(countAsACrop == 2)
-      #expect(picture.drawCount == 3)
-      #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
-    }
-
     /// A picture one point larger than its box loses its last row and column, not its first.
     @Test func aPictureThatIsCutOnOneSideShowsItsTopLeft() throws {
       let view = NativeMacImageView(image: try picture(.odd), draw: drawCommand(.none), alpha: 1)
@@ -228,22 +100,6 @@
       let painted = try PlacementPixels(
         #require(NSBitmapImageRep(data: png)?.cgImage), edgeSmoothing: .none)
       #expect(painted.difference(from: try placesOnPixels(scene)) == nil)
-    }
-
-    @Test(arguments: ImageScale.allCases)
-    func aNewAlphaLeavesThePictureInItsPlace(scale: ImageScale) throws {
-      let places = try placesOnPixels(
-        ImagePlacementScene(
-          surroundings: .exact(.square), scale: scale, bitmaps: [.landscape]))
-      let player = try NativeAppKitWindowController.makeView(
-        data: ImagePlacementDocument.fading(.landscape, scale))
-      let opaque = try PlacementWindow.pixels(of: player)
-
-      #expect(try image(in: player).accessibilityPerformPress())
-      let faded = try PlacementWindow.pixels(of: player)
-
-      #expect(opaque.difference(from: places) == nil)
-      #expect(faded.difference(from: places, alpha: ImagePlacementDocument.fadedAlpha) == nil)
     }
 
     @Test(arguments: ImageScale.allCases)
@@ -277,7 +133,7 @@
 
     /// Where the pictures of `scene` belong: a crop, and one that is not scaled, are a whole number
     /// of points long and from their box, `((int) width - dw) / 2` of ImageScaling.java:175.
-    private func placesOnPixels(_ scene: ImagePlacementScene) throws -> [ImagePlace] {
+    func placesOnPixels(_ scene: ImagePlacementScene) throws -> [ImagePlace] {
       try scene.places().map { place in
         let bitmapSize = CGSize(width: place.bitmap.width, height: place.bitmap.height)
         guard scene.scale == .crop || place.picture.size == bitmapSize else { return place }
@@ -329,88 +185,6 @@
       try #require(
         (player.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
           .first { $0.accessibilityLabel() == ImagePlacementDocument.label })
-    }
-  }
-
-  /// A picture that counts how often it is drawn.
-  @MainActor final class CountedPicture {
-    private(set) var drawCount = 0
-    private(set) lazy var image: NSImage = {
-      let image = NSImage(size: size, flipped: false) { [unowned self] rect in
-        MainActor.assumeIsolated { drawCount += 1 }
-        NSColor.red.setFill()
-        rect.fill()
-        return true
-      }
-      image.cacheMode = .never
-      return image
-    }()
-    private let size: NSSize
-
-    init(_ bitmap: BitmapSize) { size = NSSize(width: bitmap.width, height: bitmap.height) }
-  }
-
-  /// Deferred and never shown, so WindowServer has none.
-  final class OffscreenWindow: NSWindow {
-    private let pixelsPerPoint: CGFloat
-
-    init(contentSize: CGSize = .zero, pixelsPerPoint: CGFloat = 1) {
-      self.pixelsPerPoint = pixelsPerPoint
-      super.init(
-        contentRect: CGRect(origin: .zero, size: contentSize), styleMask: .borderless,
-        backing: .buffered, defer: true)
-      isReleasedWhenClosed = false
-    }
-
-    override var backingScaleFactor: CGFloat { pixelsPerPoint }
-  }
-
-  /// The one window every scene is drawn in.
-  @MainActor enum PlacementWindow {
-    private static let window = OffscreenWindow()
-
-    /// What `player` paints at `width`×`height`, one pixel a point.
-    static func pixels(
-      of player: NSView, width: Int = ImagePlacementDocument.side,
-      height: Int = ImagePlacementDocument.side
-    ) throws -> PlacementPixels {
-      let size = CGSize(width: width, height: height)
-      return try pixels(of: player, sized: size, shown: CGRect(origin: .zero, size: size))
-    }
-
-    /// The part of the document `page` shows. A document has its own size in a view of any size, so
-    /// it is the bitmap that has more pixels a point.
-    /// Only a picture that is painted, a crop, has smoothed edges.
-    static func pixels(
-      of player: NSView, on page: PageScale, edgeSmoothing: EdgeSmoothing
-    ) throws -> PlacementPixels {
-      let document = CGFloat(ImagePlacementDocument.side)
-      let shown = CGFloat(page.side)
-      return try pixels(
-        of: player, sized: CGSize(width: document, height: document),
-        shown: CGRect(
-          x: 0, y: player.isFlipped ? 0 : document - shown, width: shown, height: shown),
-        pixelsPerPoint: page.pixelsPerPoint, edgeSmoothing: edgeSmoothing)
-    }
-
-    private static func pixels(
-      of player: NSView, sized size: CGSize, shown: CGRect, pixelsPerPoint: Int = 1,
-      edgeSmoothing: EdgeSmoothing = .none
-    ) throws -> PlacementPixels {
-      window.setContentSize(size)
-      window.contentView = player
-      defer { window.contentView = nil }
-      player.frame = CGRect(origin: .zero, size: size)
-      player.layoutSubtreeIfNeeded()
-      let bitmap = try #require(
-        NSBitmapImageRep(
-          bitmapDataPlanes: nil, pixelsWide: Int(shown.width) * pixelsPerPoint,
-          pixelsHigh: Int(shown.height) * pixelsPerPoint,
-          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-          colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
-      bitmap.size = shown.size
-      player.cacheDisplay(in: shown, to: bitmap)
-      return try PlacementPixels(#require(bitmap.cgImage), edgeSmoothing: edgeSmoothing)
     }
   }
 #endif
