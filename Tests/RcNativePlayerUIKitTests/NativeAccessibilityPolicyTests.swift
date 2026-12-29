@@ -150,6 +150,21 @@ import Testing
     #expect(row.resolvedSemanticLabel == "Mail, Inbox")
   }
 
+  /// "Adults, 2, Children" would leave the second number out.
+  @Test(arguments: [NativeAccessibilityMode.merge, .clearAndSet])
+  func aMergingNodeReadsTheSameNumberOfEachGroupInIt(mode: NativeAccessibilityMode) {
+    let groups = ["Adults", "Children"].enumerated().map { index, name in
+      TestSemanticNode(
+        semanticComponentID: index + 2,
+        semanticDescriptor: descriptor(nil, mode: mode, label: name, text: "2"))
+    }
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
+      semanticChildren: groups)
+
+    #expect(row.resolvedSemanticLabel == "Adults, 2, Children, 2")
+  }
+
   @Test func clearAndSetHidesDescendantLabels() {
     let image = TestSemanticNode(
       semanticComponentID: 1,

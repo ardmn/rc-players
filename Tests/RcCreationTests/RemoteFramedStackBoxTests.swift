@@ -36,6 +36,9 @@ import Testing
     FramedContent("two with the same view modifier twice") {
       OwnPair().modifier(OwnPadding()).modifier(OwnPadding())
     },
+    FramedContent("two with a view modifier that holds itself") {
+      OwnPair().modifier(OwnPaddings(depth: 1))
+    },
     FramedContent("a view modifier that adds one") { Own().modifier(OwnBadge()) },
     FramedContent("two, weighted") { OwnPair().flexWeight(1) },
     FramedContent("a text and a background around nothing") {
@@ -71,6 +74,12 @@ import Testing
     FramedContent("a view with a view modifier") { Own().modifier(OwnPadding()) },
     FramedContent("a view with two view modifiers") {
       Own().modifier(OwnPadding()).modifier(OwnPadding())
+    },
+    FramedContent("a view with a view modifier that holds itself") {
+      Own().modifier(OwnPaddings(depth: 1))
+    },
+    FramedContent("a view with a view modifier 32 times") {
+      Own().modifier(Twice(Twice(Twice(Twice(Twice(OwnPadding()))))))
     },
     FramedContent("two in a stack of their view modifier") { OwnPair().modifier(OwnLayers()) },
     FramedContent("a view of a view") { OwnContent { Own() } },
@@ -153,6 +162,25 @@ private struct Own: RemoteView {
 
 private struct OwnPadding: RemoteViewModifier {
   func body(content: Content) -> some RemoteView { content.padding(1) }
+}
+
+/// Holds itself `depth` times.
+private struct OwnPaddings: RemoteViewModifier {
+  let depth: Int
+
+  @RemoteViewBuilder func body(content: Content)
+    -> RemoteConditionalContent<RemoteModifiedByViewModifier<Content, OwnPaddings>, Content>
+  {
+    if depth > 0 { content.modifier(OwnPaddings(depth: depth - 1)) } else { content }
+  }
+}
+
+private struct Twice<Modifier: RemoteViewModifier>: RemoteViewModifier {
+  let modifier: Modifier
+
+  init(_ modifier: Modifier) { self.modifier = modifier }
+
+  func body(content: Content) -> some RemoteView { content.modifier(modifier).modifier(modifier) }
 }
 
 private struct OwnColumn: RemoteViewModifier {

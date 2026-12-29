@@ -60,8 +60,8 @@ extension RemoteModifiedByViewModifier: RemoteStateInstallingBody {
 /// A view whose `body` comes from a value that owns state as a view does, which the writer
 /// installs before making the body: a view modifier.
 protocol RemoteStateInstallingBody {
-  /// Whether it may write more than one child of a stack.
-  static func mayBeSeveral(_ search: inout SeveralChildrenSearch) -> Bool
+  /// How many children of a stack it may write.
+  static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType
 
   func body(installingStatesBy writer: RemoteWriter) throws(RemoteEncodingError)
     -> any RemoteStackContent

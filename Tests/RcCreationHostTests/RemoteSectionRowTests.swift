@@ -219,21 +219,30 @@
       }
     }
 
-    /// Whatever frames the button, the words of a label with its own gesture are read once.
-    @Test(arguments: ButtonFrame.allCases, [false, true])
-    func aButtonRowReadsALabelWithItsOwnGestureOnce(
-      frame: ButtonFrame, isDescribedOutside: Bool
-    ) throws {
-      let label = LabelWithAGesture(isDescribedOutside: isDescribedOutside)
-      let shown = RemoteVariable("shown", default: RemoteVisibility.visible)
+    enum LabelVisibility: CaseIterable { case notSet, visible, fromAVariable }
 
-      for labels in [
-        try labelsRead(ofRowWith: label, frame),
-        try labelsRead(ofRowWith: label.visibility(.visible), frame),
-        try labelsRead(ofRowWith: label.visibility(shown), frame),
-      ] {
-        #expect(labels == ["Mail, Inbox"])
-      }
+    private nonisolated static let labelForms = [false, true].flatMap { isDescribedOutside in
+      LabelVisibility.allCases.map { (isDescribedOutside: isDescribedOutside, visibility: $0) }
+    }
+
+    /// Whatever frames the button, the words of a label with its own gesture are read once.
+    @Test(arguments: ButtonFrame.allCases, labelForms)
+    func aButtonRowReadsALabelWithItsOwnGestureOnce(
+      frame: ButtonFrame, form: (isDescribedOutside: Bool, visibility: LabelVisibility)
+    ) throws {
+      let label = LabelWithAGesture(isDescribedOutside: form.isDescribedOutside)
+
+      let labels =
+        switch form.visibility {
+        case .notSet: try labelsRead(ofRowWith: label, frame)
+        case .visible: try labelsRead(ofRowWith: label.visibility(.visible), frame)
+        case .fromAVariable:
+          try labelsRead(
+            ofRowWith: label.visibility(
+              RemoteVariable("shown", default: RemoteVisibility.visible)), frame)
+        }
+
+      #expect(labels == ["Mail, Inbox"])
     }
 
     private func labelsRead(ofRowWith label: some RemoteView, _ frame: ButtonFrame) throws
