@@ -135,16 +135,6 @@ package final class RemoteWriter {
     return value
   }
 
-  /// `points` in pixels: a constant is scaled here, anything computed by the document.
-  func pixels(_ points: RemoteFloat) -> RemoteFloat {
-    // A canvas's size is pixels to begin with.
-    if case .measured(.canvasSize(let axis)) = points.node {
-      return RemoteFloat(node: .measured(.canvasPixels(axis)))
-    }
-    if displayScale == 1 { return points }
-    return points * RemoteFloat(displayScale)
-  }
-
   // MARK: - Declarations
 
   /// The NaN word that refers to the value with `id`.
@@ -184,9 +174,20 @@ package final class RemoteWriter {
     return Self.reference(try floatID(value.node))
   }
 
-  /// `value` in pixels, as a wire word.
-  func pixelWord(_ value: RemoteFloat) throws(RemoteEncodingError) -> Float {
-    try floatWord(pixels(value))
+  /// `points` in pixels, as a wire word: a constant is scaled here, anything computed by the
+  /// document.
+  func pixelWord(_ points: RemoteFloat) throws(RemoteEncodingError) -> Float {
+    // A canvas's size is pixels to begin with.
+    if case .measured(.canvasSize(let axis)) = points.node {
+      return Self.reference(try canvasSizeID(axis))
+    }
+    return try floatWord(displayScale == 1 ? points : points * RemoteFloat(displayScale))
+  }
+
+  /// The id of one axis of the size of the canvas being drawn, in pixels.
+  private func canvasSizeID(_ axis: RemoteCanvasAxis) throws(RemoteEncodingError) -> Int32 {
+    guard let canvasSize else { throw RemoteEncodingError.canvasSizeOutsideCanvas }
+    return axis == .width ? canvasSize.width : canvasSize.height
   }
 
   /// The id of a float holding `node`, for a field that takes an id rather than a word.
@@ -201,7 +202,7 @@ package final class RemoteWriter {
       return declared
     case .state(let slot):
       return try stateID(slot)
-    case .measured(.canvasSize), .measured(.canvasPixels):
+    case .measured(.canvasSize):
       throw RemoteEncodingError.canvasSizeOutsideCanvas
     case .measured(.scroll(let position, let value)):
       let pixels = RemoteFloat.Node.declared(scrollIDs(position).id(value))
@@ -264,14 +265,10 @@ package final class RemoteWriter {
   private func resolvingCanvasSize(_ node: RemoteFloat.Node) throws(RemoteEncodingError)
     -> RemoteFloat.Node
   {
-    func axisID(_ axis: RemoteCanvasAxis) throws(RemoteEncodingError) -> Int32 {
-      guard let canvasSize else { throw RemoteEncodingError.canvasSizeOutsideCanvas }
-      return axis == .width ? canvasSize.width : canvasSize.height
-    }
     switch node {
-    case .measured(.canvasPixels(let axis)): return .declared(try axisID(axis))
     case .measured(.canvasSize(let axis)):
-      return .binary(.divide, .declared(try axisID(axis)), .constant(BitExactFloat(displayScale)))
+      return .binary(
+        .divide, .declared(try canvasSizeID(axis)), .constant(BitExactFloat(displayScale)))
     case .constant, .variable, .declared, .measured(.scroll), .state: return node
     case .integerView(let integer): return .integerView(try resolvingCanvasSize(integer))
     case .unary(let operation, let operand):

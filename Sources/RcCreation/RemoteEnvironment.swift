@@ -20,18 +20,21 @@ public protocol RemoteEnvironmentKey {
 
 /// The values a view's surroundings set, by key.
 public struct RemoteEnvironmentValues: Sendable {
-  private var values = RemoteKeyedValues()
+  // Inlined with what reads it: a call for any key type costs as much as the lookup.
+  @usableFromInline var values = RemoteKeyedValues()
   /// The nearest theme's base values, or `nil` outside any theme.
   var nearestBaseTheme: RemoteBaseTheme?
 
   public init() {}
 
+  @inlinable
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
     get { self[set: key] ?? Key.defaultValue }
     set { values.set(newValue, for: key) }
   }
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
+  @inlinable
   subscript<Key: RemoteEnvironmentKey>(set key: Key.Type) -> Key.Value? {
     get { values[key] }
     set { values[key] = newValue }
@@ -39,10 +42,14 @@ public struct RemoteEnvironmentValues: Sendable {
 }
 
 /// Values of any type, each under the type of its key.
+@usableFromInline
 struct RemoteKeyedValues: Sendable {
-  private var values: [ObjectIdentifier: any Sendable] = [:]
+  @usableFromInline var values: [ObjectIdentifier: any Sendable] = [:]
+
+  @inlinable init() {}
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
+  @inlinable
   subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value? {
     get {
       // Without a value there is nothing to cast: a cast of `nil` is slow, and gives an optional
@@ -54,6 +61,7 @@ struct RemoteKeyedValues: Sendable {
   }
 
   /// Sets a value that is there: as an optional it would be stored through a slow cast.
+  @inlinable
   mutating func set<Key: RemoteEnvironmentKey>(_ value: Key.Value, for key: Key.Type) {
     values[ObjectIdentifier(key)] = value
   }
@@ -103,6 +111,12 @@ public struct RemoteEnvironmentContent<Content: RemoteView>: RemoteView, RemoteP
   let content: Content
   let transform: @Sendable (inout RemoteEnvironmentValues) -> Void
 
+  @usableFromInline
+  init(content: Content, transform: @escaping @Sendable (inout RemoteEnvironmentValues) -> Void) {
+    self.content = content
+    self.transform = transform
+  }
+
   package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
     try writer.withEnvironment(transform) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -110,11 +124,21 @@ public struct RemoteEnvironmentContent<Content: RemoteView>: RemoteView, RemoteP
   }
 }
 
+// Asked directly: as a wrapper it is found only after a cast that fails.
+extension RemoteEnvironmentContent: RemoteFlexWeightReporting {
+  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
+    RcCreation.flexibleMembers(content, alongWidth: alongWidth)
+  }
+}
+
 extension RemoteView {
   /// Sets an environment value for this view and everything inside it.
+  @inlinable
   public func environment<Value: Sendable>(
     _ keyPath: WritableKeyPath<RemoteEnvironmentValues, Value> & Sendable, _ value: Value
   ) -> RemoteEnvironmentContent<Self> {
+    // Inlined, a key path written at the call becomes a direct access; one passed as a value costs
+    // several times more.
     RemoteEnvironmentContent(content: self) { $0[keyPath: keyPath] = value }
   }
 
