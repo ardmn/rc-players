@@ -171,7 +171,8 @@ public struct RemoteAppleTheme: Sendable {
         light: .hex(0x3C3C43, opacity: 0.12), dark: .hex(0x545458, opacity: 0.5)),
       separatorThickness: 1),
     controls: Controls(
-      toggleOff: .tertiaryLabel,
+      toggleOff: .adaptive(
+        light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
       stepperFill: .adaptive(
         light: .hex(0x3A3A46, opacity: 0.086), dark: .hex(0xE5E5F2, opacity: 0.078)),
       // The line and the selected segment are drawn over their control's fill.
