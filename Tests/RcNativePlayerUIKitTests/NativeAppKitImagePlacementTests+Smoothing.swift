@@ -95,6 +95,16 @@
       #expect(view.layer?.minificationFilter == .linear)
     }
 
+    /// Only a small part of it shows, but each of its pixels does as it is.
+    @Test func aPictureOfItsOwnSizeInASmallBoxIsNotReduced() {
+      let picture = NSImage(size: NSSize(width: 100, height: 100))
+      let view = NativeMacImageView(image: picture, draw: drawCommand(.none), alpha: 1)
+
+      view.place(in: CGRect(x: 0, y: 0, width: 20, height: 20))
+
+      #expect(view.layer?.minificationFilter == .linear)
+    }
+
     private static let boxOfAReducedPicture = CGRect(x: 0, y: 0, width: 100, height: 100)
   }
 #endif
