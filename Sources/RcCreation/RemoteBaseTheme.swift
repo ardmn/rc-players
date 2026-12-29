@@ -95,7 +95,7 @@ public struct RemoteBaseTheme: Sendable {
   /// ```
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
     get { shared.values.own[key] ?? Key.defaultValue }
-    set { shared.values.own[key] = newValue }
+    set { shared.values.own.set(newValue, for: key) }
   }
 
   /// iOS 18 and earlier.

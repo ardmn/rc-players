@@ -28,7 +28,7 @@ public struct RemoteEnvironmentValues: Sendable {
 
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
     get { self[set: key] ?? Key.defaultValue }
-    set { values[key] = newValue }
+    set { values.set(newValue, for: key) }
   }
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
@@ -51,6 +51,11 @@ struct RemoteKeyedValues: Sendable {
       return storedValue as? Key.Value
     }
     set { values[ObjectIdentifier(key)] = newValue }
+  }
+
+  /// Sets a value that is there: as an optional it would be stored through a slow cast.
+  mutating func set<Key: RemoteEnvironmentKey>(_ value: Key.Value, for key: Key.Type) {
+    values[ObjectIdentifier(key)] = value
   }
 }
 
