@@ -472,9 +472,9 @@ final class NativeSwiftFloatAnimationRuntime {
     let spring = NativeSwiftHeldSpring(
       boundaryMode: springBoundaryMode, target: springTarget, stopThreshold: springStopThreshold,
       stiffness: stiffness, damping: springDamping)
-    let start = NativeSwiftHeldSpring.State(position: springPosition, velocity: springVelocity)
+    let start = SpringState(position: springPosition, velocity: springVelocity)
     if let end = spring.state(after: seconds, from: start) {
-      (springPosition, springVelocity) = (end.position, end.velocity)
+      moveSpring(to: end)
     } else {
       settleSpring(at: springBoundaryMode.nearestAllowed(to: springTarget))
     }
@@ -556,18 +556,7 @@ final class NativeSwiftFloatAnimationRuntime {
     springVelocity = displacement == 0 ? 0 : -rate * displacement
   }
 
-  private struct SpringState {
-    var position: Double
-    var velocity: Double
-
-    /// Turns the spring back at a boundary it has passed, by as much as it is beyond it.
-    mutating func mirror(at boundaries: NativeSwiftSpringBoundaryMode) {
-      guard !boundaries.allows(position) else { return }
-
-      if boundaries.includesLower, position < 0 { (position, velocity) = (-position, -velocity) }
-      if boundaries.includesUpper, position > 1 { (position, velocity) = (2 - position, -velocity) }
-    }
-  }
+  private typealias SpringState = NativeSwiftHeldSpring.State
 
   /// What some time does to any state of the spring: a matrix, as the equation is linear.
   private struct SpringMotion {
@@ -748,5 +737,15 @@ struct NativeSwiftMonotonicCurve {
       - h * tangents[index + 1] * x2 - 2 * h * tangents[index] * x2
       + h * tangents[index] * x
     return Float(value)
+  }
+}
+
+extension NativeSwiftHeldSpring.State {
+  /// Turns the spring back at a boundary it has passed, by as much as it is beyond it.
+  fileprivate mutating func mirror(at boundaries: NativeSwiftSpringBoundaryMode) {
+    guard !boundaries.allows(position) else { return }
+
+    if boundaries.includesLower, position < 0 { (position, velocity) = (-position, -velocity) }
+    if boundaries.includesUpper, position > 1 { (position, velocity) = (2 - position, -velocity) }
   }
 }
