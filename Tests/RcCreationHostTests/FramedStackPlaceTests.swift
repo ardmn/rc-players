@@ -50,6 +50,23 @@
       #expect(placeDifferences(ours, expected) == [])
     }
 
+    /// The usual spacing of a column, at each edge across the stack.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, CrossAlignment.allCases)
+    func aStackWithoutAGapStandsInTheMiddleOfBothLengths(
+      direction: StackDirection, alignment: CrossAlignment
+    ) throws {
+      let stack = StackPair(direction: direction, alignment: alignment, spacing: 0)
+      let ours = try remotePicture {
+        StackFrame.widthAndHeight.remote(stack.remote { remoteChildren })
+      }
+
+      let expected = try swiftUIPicture {
+        StackFrame.widthAndHeight.swiftUI(stack.swiftUI { swiftUIChildren }, horizontal: .center)
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
     @RemoteViewBuilder private func remote(
       _ place: Place, _ direction: StackDirection
     ) -> some RemoteView {
