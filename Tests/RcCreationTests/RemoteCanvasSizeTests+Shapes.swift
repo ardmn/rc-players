@@ -5,22 +5,21 @@ import Testing
 
 extension RemoteCanvasSizeTests {
   /// Shapes that read the size in one place only.
-  @Test(
-    arguments: [
-      { @Sendable width in .line(from: RemotePoint(x: 0, y: 0), to: RemotePoint(x: width, y: 0)) },
-      { @Sendable width in
-        .arc(center: RemotePoint(x: 0, y: 0), radius: 1, startAngle: width, sweep: 1)
-      },
-      { @Sendable width in
-        .arc(center: RemotePoint(x: 0, y: 0), radius: 1, startAngle: 0, sweep: width)
-      },
-    ] as [@Sendable (RemoteFloat) -> RemoteDrawShape])
-  func aSizeReadInOnePlaceOfAShapeIsWritten(
-    shape: @Sendable (RemoteFloat) -> RemoteDrawShape
-  ) throws {
+  @Test(arguments: [
+    MadeOfWidth<RemoteDrawShape>("the end of a line") {
+      .line(from: RemotePoint(x: 0, y: 0), to: RemotePoint(x: $0, y: 0))
+    },
+    MadeOfWidth<RemoteDrawShape>("the start of an arc") {
+      .arc(center: RemotePoint(x: 0, y: 0), radius: 1, startAngle: $0, sweep: 1)
+    },
+    MadeOfWidth<RemoteDrawShape>("the sweep of an arc") {
+      .arc(center: RemotePoint(x: 0, y: 0), radius: 1, startAngle: 0, sweep: $0)
+    },
+  ])
+  func aSizeReadInOnePlaceOfAShapeIsWritten(shape: MadeOfWidth<RemoteDrawShape>) throws {
     let document = Self.document {
       RemoteCanvas { context, size in
-        context.stroke(shape(size.width), with: .red, lineWidth: 1)
+        context.stroke(shape.value(size.width), with: .red, lineWidth: 1)
       }
     }
 

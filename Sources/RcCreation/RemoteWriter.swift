@@ -190,7 +190,7 @@ package final class RemoteWriter {
   func floatID(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> Int32 {
     // A canvas size is this canvas's: resolved before the cache, so another canvas's expression
     // is never reused for it.
-    try resolvedFloatID(try resolved(node))
+    try resolvedFloatID(node.readsCanvasSize ? try resolvingCanvasSize(node) : node)
   }
 
   /// The id of a float holding `node`, which reads no canvas size; nor does anything inside it.
@@ -258,14 +258,6 @@ package final class RemoteWriter {
       try appendRPN(rhs, to: &words)
       words.append(Self.operatorWord(operation))
     }
-  }
-
-  private func resolved(_ node: RemoteFloat.Node) throws(RemoteEncodingError) -> RemoteFloat.Node {
-    node.readsCanvasSize ? try resolvingCanvasSize(node) : node
-  }
-
-  private func resolved(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> RemoteInt.Node {
-    node.readsCanvasSize ? try resolvingCanvasSize(node) : node
   }
 
   /// `node` with the canvas being drawn's size in place of each read of it: its
@@ -355,7 +347,7 @@ package final class RemoteWriter {
 
   /// The id of an integer holding `node`: a constant, a variable, or an `IntegerExpression`.
   func intID(_ node: RemoteInt.Node) throws(RemoteEncodingError) -> Int32 {
-    try resolvedIntID(try resolved(node))
+    try resolvedIntID(node.readsCanvasSize ? try resolvingCanvasSize(node) : node)
   }
 
   /// The id of an integer holding `node`, which reads no canvas size; nor does anything inside it.
@@ -1476,10 +1468,9 @@ package final class RemoteWriter {
     case .unary, .binary: return try floatID(node)
     default:
       if let id = floatReferenceExpressionIDs[node] { return id }
-      var words: [Float] = []
-      try appendRPN(try resolved(node), to: &words)
+      let word = Self.reference(try floatID(node))
       let id = newDataID()
-      declare(.floatExpression(FloatExpression(id: id, expression: words)))
+      declare(.floatExpression(FloatExpression(id: id, expression: [word])))
       floatReferenceExpressionIDs[node] = id
       return id
     }
@@ -1494,9 +1485,7 @@ package final class RemoteWriter {
     case .unary, .binary: return try intID(node)
     default:
       if let id = intReferenceExpressionIDs[node] { return id }
-      var words: [(value: Int32, isReference: Bool)] = []
-      try appendIntegerRPN(try resolved(node), to: &words)
-      let id = declareIntegerWords(words)
+      let id = declareIntegerWords([(try intID(node), true)])
       intReferenceExpressionIDs[node] = id
       return id
     }
