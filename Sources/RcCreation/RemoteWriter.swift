@@ -78,11 +78,11 @@ package final class RemoteWriter {
     var automaticGap: Float?
     /// Whether it or a component around it is such a row, so that its children's edges matter.
     var isInAutomaticRow = false
-    /// The edges of the children written so far.
-    var childEdges: [RemoteSpacingEdges] = []
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
     /// outermost box applies every modifier to them, as on a view without boxes.
     var isAlignedFrame = false
+    /// The edges of the children written so far.
+    var childEdges: [RemoteSpacingEdges] = []
     /// How many of the outermost waiting modifiers belong to the button whose label is written.
     var buttonModifiers = 0
   }

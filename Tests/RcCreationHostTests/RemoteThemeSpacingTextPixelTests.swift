@@ -116,6 +116,8 @@
     /// How much a narrow gauge lacks for two letters and the gap: less than a letter's width, so
     /// that the second one still begins inside it.
     private static let missingWidth = 4.0
+    /// A distance between two letters is off by the rounding of both.
+    private static let twoEdgesTolerance = 2 * FrameCanvas.boxTolerance
     /// The most a letter's ink stands inside its box, less than any other length here.
     private static let largestLetterInset = 2.0
 
@@ -170,6 +172,8 @@
       } when: {
         stackSpacing > 0
       }
+      // The spacer gives up what the frame lacks, and no more.
+      #expect(gauge.distance >= expected - Self.missingWidth - Self.twoEdgesTolerance)
     }
 
     @Test(arguments: lengths)
@@ -177,8 +181,8 @@
       let gauge = try drawnGauge(width: Self.wideWidth, stackSpacing: stackSpacing)
 
       #expect(gauge.box.width == CGFloat(Self.wideWidth))
-      #expect(gauge.minimum.lowerBound - gauge.box.minX <= Self.largestLetterInset)
-      #expect(gauge.box.maxX - gauge.maximum.upperBound <= Self.largestLetterInset)
+      #expect((0...Self.largestLetterInset).contains(gauge.minimum.lowerBound - gauge.box.minX))
+      #expect((0...Self.largestLetterInset).contains(gauge.box.maxX - gauge.maximum.upperBound))
     }
   }
 #endif
