@@ -11,7 +11,16 @@ private struct RatingKey: RemoteEnvironmentKey {
   static let defaultValue = RatingMetrics()
 }
 
+/// The most stars a client shows, or `nil` for all of them.
+private struct StarLimitKey: RemoteEnvironmentKey {
+  static let defaultValue: Int? = 5
+}
+
 extension RemoteBaseTheme {
+  fileprivate var starLimit: Int? {
+    get { self[StarLimitKey.self] }
+    set { self[StarLimitKey.self] = newValue }
+  }
   fileprivate var rating: RatingMetrics {
     get { self[RatingKey.self] }
     set { self[RatingKey.self] = newValue }
@@ -60,6 +69,19 @@ private struct Rating: RemoteView {
   func aThemeThatSetsNoClientsValueGivesItsDefault(system: SystemTheme) throws {
     #expect(try sizes(Rating()) == [Self.defaultStarSize])
     #expect(try sizes(Rating().appleTheme(system.theme)) == [Self.defaultStarSize])
+  }
+
+  @Test func anOptionalClientsValueHasItsDefaultUntilItIsSet() {
+    let environment = RemoteEnvironmentValues()
+    var unlimited = environment
+    unlimited[StarLimitKey.self] = nil
+    var unlimitedTheme = environment.baseTheme
+    unlimitedTheme.starLimit = nil
+
+    #expect(environment[StarLimitKey.self] == StarLimitKey.defaultValue)
+    #expect(environment.baseTheme.starLimit == StarLimitKey.defaultValue)
+    #expect(unlimited[StarLimitKey.self] == nil)
+    #expect(unlimitedTheme.starLimit == nil)
   }
 
   @Test func aClientsThemeChangesItsComponentToo() throws {

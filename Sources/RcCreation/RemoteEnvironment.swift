@@ -33,7 +33,12 @@ public struct RemoteEnvironmentValues: Sendable {
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
   subscript<Key: RemoteEnvironmentKey>(set key: Key.Type) -> Key.Value? {
-    get { values[ObjectIdentifier(key)] as? Key.Value }
+    get {
+      // Without a value there is nothing to cast: a cast of `nil` is slow, and gives an optional
+      // `Key.Value` instead of its default.
+      guard let value = values[ObjectIdentifier(key)] else { return nil }
+      return value as? Key.Value
+    }
     set { values[ObjectIdentifier(key)] = newValue }
   }
 }

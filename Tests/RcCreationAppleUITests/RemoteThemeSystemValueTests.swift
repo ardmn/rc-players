@@ -59,6 +59,26 @@ import Testing
     #expect(pixel.distance(to: measured) <= 1, "\(String(pixel.rgb, radix: 16))")
   }
 
+  /// A selected segment of iOS 27.2: white in light; in dark C1C1CC at 46.7 % together with the
+  /// control's fill, so what lies behind the control shows through.
+  @Test(arguments: [
+    (ThemeAppearance.light, UInt32(0xFFFFFF), UInt32(0xFFFFFF)),
+    (.dark, 0x000000, 0x5A5A5F), (.dark, 0xFFFFFF, 0xE2E2E7),
+  ])
+  func theSelectedSegmentOfIOS27IsTheMeasuredPixel(
+    appearance: ThemeAppearance, background: UInt32, measured: UInt32
+  ) throws {
+    let session = try ThemeSession { ThemeReader.segments.view.appleTheme(.iOS27) }
+
+    let layers = try session.shownNodes(in: appearance).compactMap(\.backgroundARGB)
+      .filter(ThemePainting.isVisible)
+    try #require(layers.count == 2, "the fill and the selected segment")
+    let fill = ScreenColor(layers[0], overRGB: background)
+    let selected = ScreenColor(layers[1], overRGB: fill.rgb)
+
+    #expect(selected.distance(to: measured) <= 1, "\(String(selected.rgb, radix: 16))")
+  }
+
   @Test func onlyTheMeasuredDifferencesOfIOS27ChangeTheDrawing() throws {
     var iOS27Environment = RemoteEnvironmentValues()
     iOS27Environment.appleTheme = .iOS27
@@ -78,7 +98,7 @@ import Testing
     #expect(
       Set(changing) == [
         .accent, .separator, .separatorThickness, .toggleOff, .stepperFill, .stepperDivider,
-        .destructive,
+        .selectedSegment, .destructive,
       ])
   }
 

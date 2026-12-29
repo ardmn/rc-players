@@ -99,7 +99,7 @@ struct ExpectedTheme: Sendable {
     destructive: .pair(0xFF3B30, dark: 0xFF453A),
     onAccent: .white())
 
-  /// iOS 27.2 on an iPhone 17, measured: the seven values that differ from ``iOS18``.
+  /// iOS 27.2 on an iPhone 17, measured: the eight values that differ from ``iOS18``.
   static let iOS27: ExpectedTheme = {
     var theme = iOS18
     theme.accent = .pair(0x0088FF, dark: 0x0091FF)
@@ -109,6 +109,8 @@ struct ExpectedTheme: Sendable {
     theme.stepperFill = .pair(0x3A3A46, 0.086, dark: 0xE5E5F2, 0.078)
     // What makes the measured B9B9BC and 535356 on the stepper's own fill.
     theme.stepperDivider = .pair(0x3C3C43, 0.298, dark: 0xEBEBF5, 0.298)
+    // What makes the measured 5A5A5F on the control's own fill.
+    theme.selectedSegment = .pair(0xFFFFFF, dark: 0xEBEBF5, 0.298)
     theme.destructive = .pair(0xFF383C, dark: 0xFF4245)
     return theme
   }()
