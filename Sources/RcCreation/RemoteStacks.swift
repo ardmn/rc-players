@@ -228,8 +228,8 @@ public struct RemoteSpacer: RemoteView, RemotePrimitive, RemoteFlexWeightReporti
   public init() { self.init(minLength: nil) }
 
   /// Flexible space, at least `minLength` points (the theme's `stackSpacing` when `nil`) along its
-  /// stack (both axes outside one) unless an exact `frame` fixes the axis or the stack has another flexible
-  /// child. A negative or non-finite `minLength` makes `encode()` throw.
+  /// stack (both axes outside one) unless an exact `frame` fixes the axis or the stack has another
+  /// flexible child. A negative or non-finite `minLength` makes `encode()` throw.
   public init(minLength: Double?) {
     length = .flexible(minimum: minLength)
   }
