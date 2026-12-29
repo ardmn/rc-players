@@ -32,31 +32,15 @@ extension RemoteWriter {
   /// Puts a stack with gaps in the middle of its frame: the players count a gap after a child that
   /// fills the stack too, which would move the middle of children the stack centres itself.
   ///
-  /// The box has the frame and all outside it, the stack what stands inside. Something inside that
-  /// acts on the whole view gives the box everything, so that a reader and a finger find one view.
+  /// The box is the view, with all of its modifiers in their order; the stack in it has none.
   func inCentringBox(_ writeStack: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
     try inAlignedFrames(isImage: false) { () throws(RemoteEncodingError) in
-      let waiting = pendingModifiers
-      guard let frame = waiting.lastIndex(where: Self.isFrame) else { return try writeStack() }
-
-      let inner = waiting[(frame + 1)...]
-      let stacks = inner.contains(where: Self.actsOnWholeView) ? [] : inner
-      defer { pendingModifiers = waiting }
-      pendingModifiers = Array(waiting.dropLast(stacks.count))
       try writeComponent(
-        .boxLayout(box(at: waitingFramePlacing)), kind: .wrapper, framedModifiers: waiting
-      ) { () throws(RemoteEncodingError) in
-        pendingModifiers = Array(stacks)
-        try writeStack()
-      }
+        .boxLayout(box(at: waitingFramePlacing)), kind: .wrapper,
+        framedModifiers: pendingModifiers, body: writeStack)
     }
-  }
-
-  private static func actsOnWholeView(_ modifier: RemoteModifierElement) -> Bool {
-    if case .zIndex = modifier { return true }
-    return isTap(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with

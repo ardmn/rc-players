@@ -29,8 +29,8 @@
       #expect(placeDifferences(ours, expected) == [])
     }
 
-    /// A stack without gaps is itself as large as its frame, so a background inside the frame covers
-    /// the frame; SwiftUI's covers the children only.
+    /// A stack and its frame are one component, so a background inside the frame covers the frame;
+    /// SwiftUI's covers the children only.
     @available(macOS 13, *)
     @Test(arguments: StackDirection.allCases, [0, FramedStackSize.spacing])
     func aFramedStackIsCentredWithABackgroundInsideTheFrame(
@@ -46,11 +46,7 @@
         direction.framed(stack.swiftUI { swiftUIChildren }.background(Paint.blue.swiftUI))
       }
       #expect(placeDifferences(ours, expected, of: [.red, .green]) == [])
-      withKnownIssue {
-        #expect(placeDifferences(ours, expected, of: [.blue]) == [])
-      } when: {
-        spacing == 0
-      }
+      withKnownIssue { #expect(placeDifferences(ours, expected, of: [.blue]) == []) }
     }
 
     /// A frame around two views is a frame of each, as in SwiftUI: what the stack does with it does
