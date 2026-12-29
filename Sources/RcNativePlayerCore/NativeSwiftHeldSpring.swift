@@ -3,7 +3,7 @@ import Foundation
 /// A spring whose target is beyond a boundary, which it is thrown back from until it rests there.
 ///
 /// Between two bounces it moves as the spring's equation says, solved in closed form, so the length of
-/// a frame leaves no error. Of a frame with more than a thousand bounces it plays only the first ones.
+/// a frame leaves no error.
 struct NativeSwiftHeldSpring {
   struct State {
     var position: Double
@@ -28,8 +28,8 @@ struct NativeSwiftHeldSpring {
   /// A small part of the time in which the acceleration changes.
   private let shortStep: Double
 
-  /// It limits the work of one frame. A spring that bounces more often is then behind its time, and
-  /// goes on from there in the next frame.
+  /// It limits the work of one frame. A spring that bounces more often is taken as at rest; without
+  /// damping, which never rests, it is left at the last of these bounces.
   private static let mostBounces = 1_000
 
   init(
@@ -54,23 +54,25 @@ struct NativeSwiftHeldSpring {
     var state = placedInside(start)
     if comesToRest(state, within: seconds) { return nil }
 
+    let canPassOther = canPassOtherBoundary(state)
     var left = seconds
-    for _ in 0...Self.mostBounces {
-      let bounce = nextBounce(from: state, within: left)
+    for bounces in 0...Self.mostBounces {
+      let bounce = nextBounce(from: state, within: left, canPassOther: canPassOther)
+      if bounces == Self.mostBounces, bounce.seconds < left { break }
       state = bounce.state
       left -= bounce.seconds
       if comesToRest(state, within: left) { return nil }
       if left <= 0 { return state }
     }
-    return state
+    return decay > 0 ? nil : state
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
-  private func nextBounce(from start: State, within limit: Double) -> (
+  private func nextBounce(from start: State, within limit: Double, canPassOther: Bool) -> (
     state: State, seconds: Double
   ) {
     let turn = self.turn(of: start)
-    let isThrownAcross = passesOtherBoundary(start, until: turn)
+    let isThrownAcross = canPassOther && passesOtherBoundary(start, until: turn)
     let wall = isThrownAcross ? 1 - boundary : boundary
     // It meets the wall once between these two times: past it, it stays past it until `late`.
     var early = isThrownAcross ? 0 : min(max(turn, 0), limit)
@@ -112,13 +114,20 @@ struct NativeSwiftHeldSpring {
   /// From a turn the spring needs less than this to its target, which is beyond the boundary.
   private var longestWayBack: Double { isSwinging ? .pi / frequency : .infinity }
 
+  /// Whether the spring is fast enough to go back beyond the other boundary. It gets no energy, so
+  /// what is too slow stays too slow.
+  private func canPassOtherBoundary(_ state: State) -> Bool {
+    guard boundaryMode == .lowerAndUpper else { return false }
+    let distance = abs(state.position - boundary)
+    let wayToOther = abs(state.position - (1 - boundary))
+    // The energy it lacks to be there, which a difference of two energies would round away.
+    let lacking = stiffness * wayToOther * (2 * abs(target - boundary) + 1 + distance)
+    return state.velocity * state.velocity > lacking
+  }
+
   /// Whether the spring goes so far back that it meets the boundary at the other side.
   private func passesOtherBoundary(_ state: State, until turn: Double) -> Bool {
-    let wayAcross = 1.0
-    guard boundaryMode == .lowerAndUpper, turn > 0, energy(of: state) > energy(at: wayAcross) else {
-      return false
-    }
-    return !boundaryMode.allows(flight(from: state, for: turn).position)
+    turn > 0 && !boundaryMode.allows(flight(from: state, for: turn).position)
   }
 
   /// Twice the energy that the spring has over the one at its boundary. Measured from there, as a
