@@ -170,7 +170,7 @@ public struct RemoteText: RemoteView, RemotePrimitive {
         RemoteFloat(node: .declared(RemoteContextIds.idFontSize))
         / (RemoteFloat(node: .declared(RemoteContextIds.idDensity))
           * RemoteFloat(RemoteFont.playerBaseFontSize))
-      fontSize = try writer.floatWord(writer.pixels(RemoteFloat(points)) * scale)
+      fontSize = try writer.floatWord(RemoteFloat(writer.pixels(points)) * scale)
     }
     var textAlign = environment.multilineTextAlignment.wire
     let colorWord: Int32
