@@ -203,13 +203,50 @@
       #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
-    /// Without it a layer skips pixels of a picture that it makes much smaller.
-    @Test func aReducedPictureIsSmoothed() throws {
+    /// The filters of an `NSImageView` with its own scaling on macOS 27, which changes them where a
+    /// pixel of the screen stands for more than two of the picture.
+    @Test(
+      arguments: [
+        (pixelsPerPoint: 1, bitmap: BitmapSize(width: 200, height: 200), filter: .linear),
+        (1, BitmapSize(width: 201, height: 201), .trilinear),
+        (2, BitmapSize(width: 400, height: 400), .linear),
+        (2, BitmapSize(width: 401, height: 401), .trilinear),
+        // The larger reduction counts.
+        (2, BitmapSize(width: 401, height: 300), .trilinear),
+        (2, BitmapSize(width: 300, height: 401), .trilinear),
+      ] as [(pixelsPerPoint: CGFloat, bitmap: BitmapSize, filter: CALayerContentsFilter)])
+    func aReducedPictureIsSmoothedAsAnImageViewsIs(
+      reduced: (pixelsPerPoint: CGFloat, bitmap: BitmapSize, filter: CALayerContentsFilter)
+    ) throws {
       let view = NativeMacImageView(
-        image: try picture(.landscape), draw: drawCommand(.fit), alpha: 1)
+        image: try picture(reduced.bitmap), draw: drawCommand(.fillBounds), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: reduced.pixelsPerPoint)
+      window.contentView?.addSubview(view)
 
-      #expect(view.layer?.minificationFilter == .trilinear)
+      view.place(in: Self.boxOfAReducedPicture)
+
+      #expect(view.layer?.minificationFilter == reduced.filter)
     }
+
+    @Test func theSmoothingFollowsTheScreenAndThePicture() throws {
+      let (small, large) = (BitmapSize(width: 90, height: 90), BitmapSize(width: 300, height: 300))
+      let view = NativeMacImageView(image: try picture(large), draw: drawCommand(.fit), alpha: 1)
+      let windows = [1, 2].map { OffscreenWindow(pixelsPerPoint: $0) }
+      view.place(in: Self.boxOfAReducedPicture)
+
+      let onScreens = windows.map { window in
+        window.contentView?.addSubview(view)
+        return view.layer?.minificationFilter
+      }
+      windows.first?.contentView?.addSubview(view)
+      view.update(image: try picture(small), draw: drawCommand(.fit), alpha: 1)
+      view.place(in: Self.boxOfAReducedPicture)
+
+      #expect(onScreens == [.trilinear, .linear])
+      #expect(view.layer?.minificationFilter == .linear)
+    }
+
+    private static let boxOfAReducedPicture = CGRect(x: 0, y: 0, width: 100, height: 100)
 
     /// Lengths of a box and of a picture as large as it is drawn, and the picture's offset from the
     /// box: the whole number nearest to the middle, and between two the one nearer to zero.
@@ -382,16 +419,20 @@
       #expect(!view.isAccessibilityElement())
     }
 
-    /// Where the pictures of `scene` belong: one that is not scaled is a whole number of points from
-    /// its box, `((int) width - dw) / 2` of ImageScaling.java:175.
+    /// Where the pictures of `scene` belong: a crop, and one that is not scaled, are a whole number
+    /// of points long and from their box, `((int) width - dw) / 2` of ImageScaling.java:175.
     private func placesOnPixels(_ scene: ImagePlacementScene) throws -> [ImagePlace] {
       try scene.places().map { place in
         let bitmapSize = CGSize(width: place.bitmap.width, height: place.bitmap.height)
-        guard place.picture.size == bitmapSize else { return place }
+        guard scene.scale == .crop || place.picture.size == bitmapSize else { return place }
+        // A whole length that `Double` holds a little less of stays whole.
+        let width = Int(place.picture.width + 0.001)
+        let height = Int(place.picture.height + 0.001)
         var whole = place
-        whole.picture.origin = CGPoint(
-          x: place.box.minX + CGFloat((Int(place.box.width) - place.bitmap.width) / 2),
-          y: place.box.minY + CGFloat((Int(place.box.height) - place.bitmap.height) / 2))
+        whole.picture = CGRect(
+          x: place.box.minX + CGFloat((Int(place.box.width) - width) / 2),
+          y: place.box.minY + CGFloat((Int(place.box.height) - height) / 2),
+          width: CGFloat(width), height: CGFloat(height))
         return whole
       }
     }
@@ -457,12 +498,17 @@
 
   /// Deferred and never shown, so WindowServer has none.
   private final class OffscreenWindow: NSWindow {
-    init(contentSize: CGSize = .zero) {
+    private let pixelsPerPoint: CGFloat
+
+    init(contentSize: CGSize = .zero, pixelsPerPoint: CGFloat = 1) {
+      self.pixelsPerPoint = pixelsPerPoint
       super.init(
         contentRect: CGRect(origin: .zero, size: contentSize), styleMask: .borderless,
         backing: .buffered, defer: true)
       isReleasedWhenClosed = false
     }
+
+    override var backingScaleFactor: CGFloat { pixelsPerPoint }
   }
 
   /// The one window every scene is drawn in.

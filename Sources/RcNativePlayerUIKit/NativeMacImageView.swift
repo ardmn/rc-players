@@ -23,8 +23,6 @@
       wantsLayer = true
       layerContentsRedrawPolicy = .onSetNeedsDisplay
       layerContentsPlacement = .scaleAxesIndependently
-      // A layer skips pixels of a picture that it makes much smaller, unless told otherwise.
-      layer?.minificationFilter = .trilinear
       setAccessibilityRole(.image)
       show(alpha: alpha)
       describe(draw)
@@ -43,16 +41,42 @@
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
+      guard let context = NSGraphicsContext.current?.cgContext else { return }
+
       // A view may paint outside its bounds unless it cuts what it paints.
       bounds.clip()
       image.draw(
-        in: picture, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
-        hints: nil)
+        in: wholePixels(in: context), from: .zero, operation: .sourceOver, fraction: 1,
+        respectFlipped: true, hints: nil)
+    }
+
+    /// Where a crop is painted: whole pixels of `context` from the corner, and as many long. Quartz
+    /// takes longer for a picture that ends between two pixels.
+    private func wholePixels(in context: CGContext) -> CGRect {
+      let corner = context.convertToDeviceSpace(bounds.origin)
+      let start = context.convertToUserSpace(
+        CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
+      let room = context.convertToDeviceSpace(bounds).insetBy(
+        dx: -Self.roomRounding, dy: -Self.roomRounding)
+      let place = NativeImageGeometry.destination(
+        source: CGRect(origin: .zero, size: image.size),
+        destination: CGRect(origin: .zero, size: room.size), scaleType: drawCommand.scaleType,
+        scaleFactor: 1)
+      let pixel = bounds.width / context.convertToDeviceSpace(bounds).width
+      return CGRect(
+        x: start.x + place.minX * pixel, y: start.y + place.minY * pixel,
+        width: place.width * pixel, height: place.height * pixel)
     }
 
     override func updateLayer() {
       // Drawing the window into a bitmap would convert an `NSImage` anew each time.
       layer?.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    }
+
+    /// AppKit calls it for another screen scale and when the view comes into a window.
+    override func viewDidChangeBackingProperties() {
+      super.viewDidChangeBackingProperties()
+      chooseFilter()
     }
 
     /// Shows another picture or command; the component's next layout puts it in its place.
@@ -93,7 +117,19 @@
         isPainted
         ? CGRect(x: 0, y: 0, width: 1, height: 1) : NativeImageGeometry.part(of: whole, in: shown)
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
+      chooseFilter()
     }
+
+    /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
+    /// than twice smaller, and with it a picture that is reduced less is blurred.
+    private func chooseFilter() {
+      let pixels = convertToBacking(picture.size)
+      let reduction = max(image.size.width / pixels.width, image.size.height / pixels.height)
+      layer?.minificationFilter = reduction > Self.reductionThatSkipsPixels ? .trilinear : .linear
+    }
+
+    /// Linear smoothing mixes two pixels of the picture along each axis.
+    private static let reductionThatSkipsPixels: CGFloat = 2
 
     /// The box to scale the picture to. As wide or as high as the picture but for rounding, it is taken
     /// to be exactly so: the scale would carry the difference to the other side, many times larger.
