@@ -137,44 +137,67 @@ private func flexibleMembers<View: RemoteView>(ofBodyOf view: View, alongWidth: 
 
 /// A look through the types of a stack's content for one that may write more than one child.
 package struct StackChildrenSearch {
-  /// In the body of a view modifier the answer depends on the view it is put around.
-  private struct Question: Hashable {
+  /// The same type shows another view in the body of another view modifier.
+  private struct Place: Hashable {
     let type: ObjectIdentifier
-    let isAroundSeveral: Bool
+    let modifier: ObjectIdentifier?
   }
 
-  private var answers: [Question: Bool] = [:]
-  /// Whether the view may be several around which the view modifier stands whose body is looked
-  /// through. That of the modifier this stack is in is not known here.
-  fileprivate var isAroundSeveral = true
+  private struct ModifiedView {
+    let type: any RemoteStackContent.Type
+    /// The view modifier in whose body it is modified.
+    let modifier: ObjectIdentifier?
+  }
+
+  private var visited: Set<Place> = []
+  /// The view modifier whose body is looked through, none in the content of the stack itself.
+  private var modifier: ObjectIdentifier?
+  private var modifiedViews: [ObjectIdentifier: [ModifiedView]] = [:]
+  private var modifiersThatShowTheirViews: Set<ObjectIdentifier> = []
   /// More than a body names. A generic view that holds itself with another argument has no end.
-  private static let mostTypes = 100
+  private static let mostPlaces = 100
 
   static func mayFindSeveral(in type: any RemoteStackContent.Type) -> Bool {
     var search = StackChildrenSearch()
     return search.mayFindSeveral(in: type)
   }
 
+  /// Finds nothing in a place it has visited: one that may be several has ended the whole search.
   mutating func mayFindSeveral<Content: RemoteStackContent>(in type: Content.Type) -> Bool {
-    let question = Question(type: ObjectIdentifier(type), isAroundSeveral: isAroundSeveral)
-    if let known = answers[question] { return known }
-    guard answers.count < Self.mostTypes else { return true }
+    let place = Place(type: ObjectIdentifier(type), modifier: modifier)
+    if visited.contains(place) { return false }
+    guard visited.count < Self.mostPlaces else { return true }
 
-    // A type inside itself has nothing new to add.
-    answers[question] = false
-    let answer = lookThrough(type)
-    answers[question] = answer
-    return answer
+    visited.insert(place)
+    return lookThrough(type)
   }
 
-  /// Looks through the body of a view modifier.
-  mutating func mayFindSeveral<Body: RemoteView>(
-    inBody body: Body.Type, aroundSeveral: Bool
+  /// Looks through the body of a view modifier, and through `content` once that body shows it.
+  mutating func mayFindSeveral<Content: RemoteView, Modifier: RemoteViewModifier>(
+    in content: Content.Type, modifiedBy _: Modifier.Type
   ) -> Bool {
-    let outer = isAroundSeveral
-    defer { isAroundSeveral = outer }
-    isAroundSeveral = aroundSeveral
-    return mayFindSeveral(in: body)
+    let id = ObjectIdentifier(Modifier.self)
+    let view = ModifiedView(type: content, modifier: modifier)
+    modifiedViews[id, default: []].append(view)
+    if modifiersThatShowTheirViews.contains(id) { return mayFindSeveral(in: view) }
+    return mayFindSeveral(in: ModifiedView(type: Modifier.Body.self, modifier: id))
+  }
+
+  /// Looks through the views the current modifier is put around.
+  fileprivate mutating func mayFindSeveralInModifiedViews() -> Bool {
+    // The stack is in the body of this modifier itself, and any view may be there.
+    guard let modifier else { return true }
+
+    modifiersThatShowTheirViews.insert(modifier)
+    for view in modifiedViews[modifier, default: []] where mayFindSeveral(in: view) { return true }
+    return false
+  }
+
+  private mutating func mayFindSeveral(in view: ModifiedView) -> Bool {
+    let outer = modifier
+    defer { modifier = outer }
+    modifier = view.modifier
+    return mayFindSeveral(in: view.type)
   }
 
   private mutating func lookThrough<Content: RemoteStackContent>(_ type: Content.Type) -> Bool {
@@ -211,14 +234,13 @@ extension AnyRemoteView {
 
 extension RemoteModifiedByViewModifier {
   static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    let isAroundSeveral = search.mayFindSeveral(in: Content.self)
-    return search.mayFindSeveral(inBody: Modifier.Body.self, aroundSeveral: isAroundSeveral)
+    search.mayFindSeveral(in: Content.self, modifiedBy: Modifier.self)
   }
 }
 
 extension RemoteViewModifierContent {
   package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
-    search.isAroundSeveral
+    search.mayFindSeveralInModifiedViews()
   }
 }
 

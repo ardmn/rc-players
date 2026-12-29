@@ -42,6 +42,7 @@ import Testing
     FramedContent("a view modifier that puts itself around two") {
       Own().modifier(OwnReplacement(depth: 1))
     },
+    FramedContent("a view of two that is also hidden in a stack") { OwnTwig(isHidden: false) },
     FramedContent("a view modifier that adds one") { Own().modifier(OwnBadge()) },
     FramedContent("two, weighted") { OwnPair().flexWeight(1) },
     FramedContent("a text and a background around nothing") {
@@ -87,6 +88,9 @@ import Testing
     FramedContent("two in a stack of a view modifier that holds itself") {
       OwnPair().modifier(OwnGroup(depth: 1))
     },
+    FramedContent("a view of itself with another argument, in a stack of its view modifier") {
+      OwnGenericTree<Int>(depth: 1).modifier(OwnLayers())
+    },
     FramedContent("two in a stack of their view modifier") { OwnPair().modifier(OwnLayers()) },
     FramedContent("a view of a view") { OwnContent { Own() } },
     FramedContent("a view of a modified one") { OwnContent { Own().padding(1).tint(.black) } },
@@ -126,6 +130,17 @@ import Testing
   @Test func anUnknownModifiedViewIsCentredByABox() throws {
     func boxCount(_ distribution: RemoteVerticalDistribution?) throws -> Int {
       try FramedContent.boxCount(of: OwnPair().modifier(OwnColumn(distribution: distribution)))
+    }
+
+    #expect(try boxCount(nil) == boxCount(.top) + 1)
+  }
+
+  /// Also where the same view modifier is put around a view in it.
+  @Test func anUnknownViewOfAModifierThatHoldsItselfIsCentredByABox() throws {
+    func boxCount(_ distribution: RemoteVerticalDistribution?) throws -> Int {
+      try FramedContent.boxCount(
+        of: OwnPair().modifier(OwnColumns(depth: 0, distribution: distribution))
+          .frame(height: 100))
     }
 
     #expect(try boxCount(nil) == boxCount(.top) + 1)
@@ -222,6 +237,25 @@ private struct OwnColumn: RemoteViewModifier {
   }
 }
 
+private struct OwnColumns: RemoteViewModifier {
+  let depth: Int
+  let distribution: RemoteVerticalDistribution?
+
+  func body(content: Content)
+    -> RemoteVStack<
+      RemoteConditionalContent<RemoteModifiedByViewModifier<Content, OwnColumns>, Content>
+    >
+  {
+    RemoteVStack(spacing: 4, distribution: distribution) {
+      if depth > 0 {
+        content.modifier(OwnColumns(depth: depth - 1, distribution: distribution))
+      } else {
+        content
+      }
+    }
+  }
+}
+
 private struct OwnLayers: RemoteViewModifier {
   func body(content: Content) -> some RemoteView { RemoteZStack { content } }
 }
@@ -279,6 +313,29 @@ private struct OwnTreeOfPairs: RemoteView {
 
   var body: RemoteConditionalContent<OwnTreeOfPairs, OwnPair> {
     if depth > 0 { OwnTreeOfPairs(depth: depth - 1) } else { OwnPair() }
+  }
+}
+
+/// `OwnBranch` and `OwnBranches` hold each other, and one is met inside the other first.
+private struct OwnTwig: RemoteView {
+  let isHidden: Bool
+
+  var body: some RemoteView {
+    if isHidden { OwnBranches(depth: 0).modifier(OwnLayers()) } else { OwnBranch(depth: 0) }
+  }
+}
+
+private struct OwnBranch: RemoteView {
+  let depth: Int
+
+  var body: OwnBranches { OwnBranches(depth: depth) }
+}
+
+private struct OwnBranches: RemoteView {
+  let depth: Int
+
+  var body: RemoteConditionalContent<OwnBranch, OwnPair> {
+    if depth > 0 { OwnBranch(depth: depth - 1) } else { OwnPair() }
   }
 }
 
