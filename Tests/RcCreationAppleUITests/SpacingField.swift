@@ -35,12 +35,15 @@ enum SpacingField: String, CaseIterable, Sendable {
     }
   }
 
+  private static let lengthWithAFraction = 24.5
+  private static let largerThanAnySystemIcon = 50.0
+
   /// Values no theme of the library has. A gap and a padding may be 0; a symbol's side may not.
   var themeValues: [Double] {
     switch self {
-    case .stackSpacing, .defaultPadding, .labelIconSpacing: [0, 3, 24.5]
+    case .stackSpacing, .defaultPadding, .labelIconSpacing: [0, 3, Self.lengthWithAFraction]
     case .labelIconScale: [0.5, 2, 3]
-    case .iconSize: [3, 24.5, 50]
+    case .iconSize: [3, Self.lengthWithAFraction, Self.largerThanAnySystemIcon]
     }
   }
 }

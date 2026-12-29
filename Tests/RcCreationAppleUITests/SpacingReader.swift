@@ -65,7 +65,7 @@ enum SpacingReader: Hashable, Sendable {
   }
 
   static func square() -> some RemoteView {
-    RemoteColor.hex(0x3366CC).frame(width: squareSide, height: squareSide)
+    RemoteColor.blue.frame(width: squareSide, height: squareSide)
   }
 
   @RemoteViewBuilder var view: some RemoteView {

@@ -11,6 +11,8 @@ import Testing
   private static let authorsIconSize = 11.0
   private static let systemSpacing = 8.0
   private static let systemScale = 1.2
+  /// Sides are read to a thousandth of a point.
+  private static let ratioTolerance = 0.001
 
   /// A font and its point size at the default text size (Apple HIG, Typography).
   struct SizedFont: CustomTestStringConvertible {
@@ -87,7 +89,7 @@ import Testing
     let sides = zip(themed.symbolSides, withoutTheme.symbolSides)
     #expect(themed.symbolSides.count == 2)
     for (themedSide, side) in sides {
-      #expect(abs(themedSide / side - Self.themesScale / Self.systemScale) < 0.001)
+      #expect(abs(themedSide / side - Self.themesScale / Self.systemScale) < Self.ratioTolerance)
     }
   }
 
