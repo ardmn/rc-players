@@ -52,7 +52,7 @@ public struct RemoteBaseTheme: Sendable {
     set { shared.values.dividerThickness = newValue }
   }
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points. The
-  /// views of a `RemoteVStack` that names none touch.
+  /// views of a `RemoteVStack` that names none touch. `encode()` refuses a negative one.
   public var stackSpacing: Double {
     get { shared.values.stackSpacing }
     set { shared.values.stackSpacing = newValue }
