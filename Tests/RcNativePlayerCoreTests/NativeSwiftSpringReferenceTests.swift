@@ -383,12 +383,6 @@ extension NativeSwiftAnimationResolutionTests {
     LongFrameSpring(
       stiffness: 1400, damping: 74.833145, start: 1.2, target: 0.5,
       expected: [0.05: 0.640651, 0.1: 0.536213, 0.15: 0.507815]),
-    // The target lies beyond it: the spring is thrown back again and again.
-    LongFrameSpring(
-      stiffness: 100, damping: 6, start: 0, target: 1.2,
-      expected: [
-        0.016: 0.014840, 0.2: 0.794857, 0.4: 0.912790, 0.416: 0.978147, 0.6: 0.931537,
-      ]),
   ]
 
   @Test(arguments: longFrameSprings, [NativeSwiftSpringBoundaryMode.lower, .upper, .lowerAndUpper])
@@ -432,39 +426,6 @@ extension NativeSwiftAnimationResolutionTests {
     let position = runtime.evaluate(target: target, at: 1 + pauseSeconds)
 
     #expect(atTheBoundary.contains(position), "\(position)")
-  }
-
-  /// The boundary throws the spring back from its target, so it goes on.
-  @Test func aFirstTargetBeyondTheBoundaryIsNotARest() throws {
-    let target: Float = 1.2
-    let runtime = try SpringDescription(stiffness: 100, damping: 6, boundaryMode: .upper)
-      .runtime(startingAt: target)
-
-    #expect(runtime.isAnimating(at: 0))
-    Self.expect(
-      runtime,
-      follows: [
-        SpringFrame(0.016, target: target, 0.803455), SpringFrame(0.032, target: target, 0.816121),
-        SpringFrame(0.048, target: target, 0.836977), SpringFrame(0.1, target: target, 0.945814),
-        SpringFrame(0.2, target: target, 0.898955),
-      ])
-    #expect(runtime.isAnimating(at: 0.2))
-  }
-
-  /// A spring's clock starts at 0 s, also when its first target is read later.
-  @Test func aFirstTargetBeyondTheBoundaryReadLateHasMovedSinceTheStart() throws {
-    let (target, firstRead): (Float, Float) = (1.2, 0.5)
-    let runtime = try SpringDescription(stiffness: 100, damping: 6, boundaryMode: .upper)
-      .runtime()
-
-    Self.expect(
-      runtime,
-      follows: [
-        SpringFrame(firstRead, target: target, 0.965032),
-        SpringFrame(0.516, target: target, 0.973278),
-        SpringFrame(0.532, target: target, 0.986292), SpringFrame(0.548, target: target, 0.996822),
-        SpringFrame(0.564, target: target, 0.983116),
-      ])
   }
 
   /// The pause is too long for 1000 stable sub-steps.

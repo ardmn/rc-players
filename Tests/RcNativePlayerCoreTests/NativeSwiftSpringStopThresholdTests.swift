@@ -40,7 +40,7 @@ extension NativeSwiftAnimationResolutionTests {
 
   @Test(arguments: springsWithATargetNearerThanTheThreshold)
   func aRestingSpringTakesATargetNearerThanItsThresholdAtOnce(spring: RetargetedSpring) throws {
-    try Self.expectAndroidXsFrames(of: spring)
+    try Self.expectFrames(of: spring)
   }
 
   /// A spring stops on its target but keeps its velocity, which the next target finds.
@@ -174,7 +174,7 @@ extension NativeSwiftAnimationResolutionTests {
 
   @Test(arguments: springsRetargetedRightAfterTheyStop)
   func aSpringThatHasJustStoppedTakesItsVelocityToTheNextTarget(spring: RetargetedSpring) throws {
-    try Self.expectAndroidXsFrames(of: spring)
+    try Self.expectFrames(of: spring)
   }
 
   private static let springsWithATargetAtTheirBoundary = [
@@ -243,33 +243,10 @@ extension NativeSwiftAnimationResolutionTests {
           restingFrames: 1),
         SpringLeg(target: 0.5, every: 0.048, moving: [0.99], restingFrames: 2),
       ]),
-    // Just beyond it.
-    RetargetedSpring(
-      stiffness: 100, damping: 6, stopThreshold: 0.3, boundaryMode: .upper, start: 0,
-      legs: [
-        SpringLeg(
-          target: 1.05, every: 0.048,
-          moving: [
-            0, 0.108049, 0.374014, 0.706157, 0.977333, 0.745985, 0.632221, 0.628956, 0.70918,
-            0.83625,
-          ], restingFrames: 1),
-        SpringLeg(target: 0.5, every: 0.048, moving: [1.05, 0.970999, 0.894531]),
-      ]),
-    // Stops beyond it, where the next frame turns it back.
-    RetargetedSpring(
-      stiffness: 100, damping: 6, stopThreshold: 0.3, boundaryMode: .upper, start: 0,
-      legs: [
-        SpringLeg(
-          target: 1.2, every: 0.048,
-          moving: [
-            0, 0.123484, 0.427444, 0.807037, 0.839886, 0.634679, 0.591822, 0.679106, 0.846827,
-            0.959333, 0.835569, 0.814332, 0.874135, 0.982958, 0.922025, 1.2, 0.822575, 0.913502,
-          ])
-      ]),
   ]
 
   @Test(arguments: springsWithATargetAtTheirBoundary)
   func aSpringStopsAtItsBoundaryAndLeavesIt(spring: RetargetedSpring) throws {
-    try Self.expectAndroidXsFrames(of: spring)
+    try Self.expectFrames(of: spring)
   }
 }

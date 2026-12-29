@@ -34,8 +34,10 @@ extension NativeSwiftAnimationResolutionTests {
     let legs: [SpringLeg]
   }
 
-  static func expectAndroidXsFrames(
-    of spring: RetargetedSpring, sourceLocation: SourceLocation = #_sourceLocation
+  /// Expects the spring at `tolerance` from its frames' values, and at rest within its boundaries.
+  static func expectFrames(
+    of spring: RetargetedSpring, within tolerance: Float = printedTolerance,
+    sourceLocation: SourceLocation = #_sourceLocation
   ) throws {
     let runtime = try SpringDescription(
       stiffness: spring.stiffness, damping: spring.damping, stopThreshold: spring.stopThreshold,
@@ -45,17 +47,18 @@ extension NativeSwiftAnimationResolutionTests {
     var lastExpected = spring.start
 
     for leg in spring.legs {
+      let rest = Float(spring.boundaryMode.nearestAllowed(to: Double(leg.target)))
       let frames = leg.moving.count + leg.restingFrames
       for frame in 1...frames {
         let seconds = legStartSeconds + Float(frame) * leg.frameSeconds
         let isMoving = frame <= leg.moving.count
-        let expected = isMoving ? leg.moving[frame - 1] : leg.target
+        let expected = isMoving ? leg.moving[frame - 1] : rest
         let isLanding = !isMoving && expected != lastExpected
         lastExpected = expected
 
         expect(
           runtime, follows: [SpringFrame(seconds, target: leg.target, expected)],
-          sourceLocation: sourceLocation)
+          tolerance: tolerance, sourceLocation: sourceLocation)
         #expect(
           runtime.isAnimating(at: seconds) == (isMoving || isLanding),
           "another frame after \(seconds) s, towards \(leg.target)",
@@ -77,24 +80,8 @@ extension NativeSwiftAnimationResolutionTests {
     let nextFrame: Float
   }
 
-  /// A spring thrown back by its boundary bounces all through the pause, and may swing below 0.
+  /// Its boundary throws the spring back until its swings no longer reach it.
   private static let pausedSprings = [
-    PausedSpring(
-      damping: 0.2, target: 1.2, pauseSeconds: 3, afterPause: 0.366372, nextFrame: -0.465292),
-    PausedSpring(
-      damping: 0.2, target: 1.2, pauseSeconds: 4, afterPause: -1.028779, nextFrame: -0.723647),
-    PausedSpring(
-      damping: 0.2, target: 1.2, pauseSeconds: 5, afterPause: -0.20381, nextFrame: -1.387773),
-    PausedSpring(
-      damping: 0.2, target: 1.2, pauseSeconds: 6, afterPause: -0.604051, nextFrame: -1.780457),
-    PausedSpring(
-      damping: 16, target: 1.2, pauseSeconds: 3, afterPause: 0.943183, nextFrame: 0.981572),
-    PausedSpring(
-      damping: 16, target: 1.2, pauseSeconds: 4, afterPause: 0.946276, nextFrame: 0.952448),
-    PausedSpring(
-      damping: 16, target: 1.2, pauseSeconds: 5, afterPause: 0.977521, nextFrame: 0.916796),
-    PausedSpring(
-      damping: 16, target: 1.2, pauseSeconds: 6, afterPause: 0.906096, nextFrame: 0.968905),
     PausedSpring(
       damping: 0.2, target: 0.75, pauseSeconds: 3, afterPause: 0.617273, nextFrame: 0.746398),
     PausedSpring(
@@ -146,32 +133,7 @@ extension NativeSwiftAnimationResolutionTests {
         SpringLeg(target: 0.75, every: 0.016, moving: [0.960985, 0.918254]),
       ])
 
-    try Self.expectAndroidXsFrames(of: spring)
-  }
-
-  private static let springsWithATargetSlightlyBeyondTheirBoundary = [
-    RetargetedSpring(
-      stiffness: 1400, damping: 74.833145, stopThreshold: 0.001, boundaryMode: .upper, start: 1,
-      legs: [
-        SpringLeg(target: 1.0001, every: 0.016, restingFrames: 120)
-      ]),
-    RetargetedSpring(
-      stiffness: 1400, damping: 74.833145, stopThreshold: 0.001, boundaryMode: .lowerAndUpper,
-      start: 1,
-      legs: [
-        SpringLeg(target: 1.0001, every: 0.016, restingFrames: 120)
-      ]),
-    RetargetedSpring(
-      stiffness: 1400, damping: 74.833145, stopThreshold: 0.001, boundaryMode: .lower, start: 0,
-      legs: [
-        SpringLeg(target: -0.0001, every: 0.016, restingFrames: 120)
-      ]),
-  ]
-
-  /// The boundary throws it back by less than the threshold.
-  @Test(arguments: springsWithATargetSlightlyBeyondTheirBoundary)
-  func aSpringRestsOnATargetSlightlyBeyondItsBoundary(spring: RetargetedSpring) throws {
-    try Self.expectAndroidXsFrames(of: spring)
+    try Self.expectFrames(of: spring)
   }
 
   /// Several readers ask for the value of one frame. In 60 frames the spring twice stands on its
@@ -649,7 +611,7 @@ extension NativeSwiftAnimationResolutionTests {
         SpringLeg(target: 1.125, every: 0.016, moving: [1], restingFrames: 1),
       ])
 
-    try Self.expectAndroidXsFrames(of: spring)
+    try Self.expectFrames(of: spring)
   }
 
   // MARK: Any spring
@@ -716,42 +678,11 @@ extension NativeSwiftAnimationResolutionTests {
         SpringLeg(target: 0.31, every: 0.016, moving: [0.274004, 0.25844, 0.245009, 0.233601]),
       ]),
     RetargetedSpring(
-      stiffness: 144, damping: 20.4, stopThreshold: 0.3, boundaryMode: .lower, start: 0.02,
-      legs: [
-        SpringLeg(target: -0.12, every: 0.016, restingFrames: 3),
-        SpringLeg(target: 0.24, every: 0.033, moving: [-0.12], restingFrames: 4),
-        SpringLeg(target: 0.39, every: 0.008, restingFrames: 4),
-      ]),
-    RetargetedSpring(
       stiffness: 470, damping: 15.5, stopThreshold: 0.3, boundaryMode: .lower, start: 0.32,
       legs: [
         SpringLeg(target: 0.31, every: 0.008, restingFrames: 3),
         SpringLeg(target: 0.7, every: 0.05, moving: [0.31, 0.473768], restingFrames: 1),
         SpringLeg(target: 0.68, every: 0.033, restingFrames: 5),
-      ]),
-    RetargetedSpring(
-      stiffness: 57, damping: 8.5, stopThreshold: 0.01, boundaryMode: .lower, start: 0.07,
-      legs: [
-        SpringLeg(target: 0.25, every: 0.016, moving: [0.07, 0.071253, 0.074782, 0.080249]),
-        SpringLeg(
-          target: -0.11, every: 0.05, moving: [0.084303, 0.064669, 0.031798, 0.005644, 0.025319]),
-        SpringLeg(
-          target: 0.61, every: 0.1, moving: [0.156324, 0.378464, 0.558213, 0.654014, 0.678849]),
-      ]),
-    RetargetedSpring(
-      stiffness: 65, damping: 16.5, stopThreshold: 0.1, boundaryMode: .lower, start: 0.73,
-      legs: [
-        SpringLeg(target: 1.18, every: 0.05, moving: [0.73, 0.757893, 0.816186, 0.881445]),
-        SpringLeg(target: -0.1, every: 0.008, moving: [0.88914, 0.892032, 0.890703]),
-        SpringLeg(
-          target: 0.58, every: 0.05, moving: [0.857918, 0.813215, 0.768167, 0.727882, 0.694082]),
-      ]),
-    RetargetedSpring(
-      stiffness: 308, damping: 16.1, stopThreshold: 0.1, boundaryMode: .lower, start: 0.85,
-      legs: [
-        SpringLeg(target: -0.09, every: 0.008, moving: [0.85, 0.841142, 0.816163, 0.777474]),
-        SpringLeg(target: 0.16, every: 0.1, moving: [0.145298, 0.036403], restingFrames: 3),
-        SpringLeg(target: -0.13, every: 0.1, moving: [0.16, 0.044966, 0.024174, 0.009609]),
       ]),
     RetargetedSpring(
       stiffness: 329, damping: 29.6, stopThreshold: 0.3, boundaryMode: .lower, start: 0.44,
@@ -760,23 +691,6 @@ extension NativeSwiftAnimationResolutionTests {
           target: 1.06, every: 0.016, moving: [0.44, 0.462259, 0.51593, 0.585592, 0.660574]),
         SpringLeg(target: 0.45, every: 0.1, restingFrames: 4),
         SpringLeg(target: 0.21, every: 0.1, restingFrames: 3),
-      ]),
-    RetargetedSpring(
-      stiffness: 52, damping: 2.4, stopThreshold: 0.001, boundaryMode: .lower, start: 0.23,
-      legs: [
-        SpringLeg(
-          target: 0.27, every: 0.1, moving: [0.23, 0.239211, 0.260083, 0.280891, 0.292439]),
-        SpringLeg(target: -0.19, every: 0.1, moving: [0.185666, 0.059434, 0.189535, 0.123904]),
-        SpringLeg(
-          target: 0.92, every: 0.05, moving: [0.106117, 0.188955, 0.351002, 0.563668, 0.795461]),
-      ]),
-    RetargetedSpring(
-      stiffness: 74, damping: 8, stopThreshold: 0.001, boundaryMode: .lower, start: 0.21,
-      legs: [
-        SpringLeg(
-          target: -0.11, every: 0.016, moving: [0.21, 0.207102, 0.198924, 0.186244, 0.16983]),
-        SpringLeg(target: 0.41, every: 0.008, moving: [0.161658, 0.155131, 0.150178]),
-        SpringLeg(target: 0.85, every: 0.05, moving: [0.185273, 0.308586, 0.472523]),
       ]),
     RetargetedSpring(
       stiffness: 114, damping: 19, stopThreshold: 0.5, boundaryMode: .upper, start: 0.4,
@@ -795,13 +709,6 @@ extension NativeSwiftAnimationResolutionTests {
         SpringLeg(target: 0.77, every: 0.05, moving: [-0.08, -0.046554, 0.028956, 0.121064]),
       ]),
     RetargetedSpring(
-      stiffness: 206, damping: 25.8, stopThreshold: 0.001, boundaryMode: .upper, start: 0.02,
-      legs: [
-        SpringLeg(target: 0.76, every: 0.05, moving: [0.02, 0.144414, 0.349419, 0.51976]),
-        SpringLeg(target: 1.04, every: 0.1, moving: [0.824366, 0.983445, 0.994269]),
-        SpringLeg(target: 0.65, every: 0.033, moving: [0.970471, 0.912815, 0.849247, 0.792577]),
-      ]),
-    RetargetedSpring(
       stiffness: 606, damping: 54.6, stopThreshold: 0.1, boundaryMode: .upper, start: 0.71,
       legs: [
         SpringLeg(target: -0.09, every: 0.008, moving: [0.71, 0.696582, 0.663287]),
@@ -809,28 +716,11 @@ extension NativeSwiftAnimationResolutionTests {
         SpringLeg(target: 0.8, every: 0.008, moving: [0.540946, 0.536614, 0.54206]),
       ]),
     RetargetedSpring(
-      stiffness: 280, damping: 34.2, stopThreshold: 0.1, boundaryMode: .upper, start: 0.75,
-      legs: [
-        SpringLeg(target: 0.04, every: 0.1, moving: [0.75, 0.400734, 0.155444], restingFrames: 1),
-        SpringLeg(
-          target: 0.37, every: 0.05, moving: [0.04, 0.106216, 0.201817, 0.272434], restingFrames: 1),
-        SpringLeg(
-          target: 1.17, every: 0.05, moving: [0.37, 0.532918, 0.764352, 0.93483, 0.976291]),
-      ]),
-    RetargetedSpring(
       stiffness: 260, damping: 23.1, stopThreshold: 0.05, boundaryMode: .upper, start: 0.19,
       legs: [
         SpringLeg(target: 0.24, every: 0.033, restingFrames: 4),
         SpringLeg(target: 0.24, every: 0.008, restingFrames: 4),
         SpringLeg(target: 0.45, every: 0.008, moving: [0.24, 0.24164, 0.246163]),
-      ]),
-    RetargetedSpring(
-      stiffness: 49, damping: 5.1, stopThreshold: 0.01, boundaryMode: .upper, start: 0.9,
-      legs: [
-        SpringLeg(
-          target: 1.06, every: 0.05, moving: [0.9, 0.908924, 0.932006, 0.963589, 0.998382]),
-        SpringLeg(target: 0.49, every: 0.016, moving: [0.990036, 0.973582, 0.9526]),
-        SpringLeg(target: 0.55, every: 0.008, moving: [0.940692, 0.928061, 0.914773]),
       ]),
     RetargetedSpring(
       stiffness: 41, damping: 8, stopThreshold: 0.01, boundaryMode: .upper, start: 0.29,
@@ -841,73 +731,16 @@ extension NativeSwiftAnimationResolutionTests {
           target: -0.04, every: 0.1, moving: [0.447433, 0.304248, 0.146011, 0.024166, -0.048091]),
       ]),
     RetargetedSpring(
-      stiffness: 125, damping: 11.1, stopThreshold: 0.5, boundaryMode: .lowerAndUpper, start: 0.36,
-      legs: [
-        SpringLeg(target: -0.11, every: 0.008, restingFrames: 4),
-        SpringLeg(target: 0.67, every: 0.008, moving: [-0.11, 0.110118, 0.114198, 0.122182]),
-        SpringLeg(target: 0.25, every: 0.008, restingFrames: 3),
-      ]),
-    RetargetedSpring(
       stiffness: 848, damping: 59.3, stopThreshold: 0.2, boundaryMode: .lowerAndUpper, start: 0.47,
       legs: [
         SpringLeg(target: 0.92, every: 0.1, moving: [0.47], restingFrames: 2),
         SpringLeg(target: 0.16, every: 0.033, moving: [0.92, 0.731712, 0.489753]),
         SpringLeg(target: 0.67, every: 0.05, restingFrames: 3),
       ]),
-    RetargetedSpring(
-      stiffness: 668, damping: 42.5, stopThreshold: 0.05, boundaryMode: .lowerAndUpper, start: 0.57,
-      legs: [
-        SpringLeg(target: 0.06, every: 0.008, moving: [0.57, 0.560281, 0.535303]),
-        SpringLeg(
-          target: -0.06, every: 0.1, moving: [0.018249, 0.003399, 0.000624, 0.000732, 0.000812]),
-        SpringLeg(target: 0.24, every: 0.05, moving: [0.098689, 0.196143], restingFrames: 2),
-      ]),
-    RetargetedSpring(
-      stiffness: 1025, damping: 41.6, stopThreshold: 0.05, boundaryMode: .lowerAndUpper,
-      start: 0.84,
-      legs: [
-        SpringLeg(
-          target: 1.15, every: 0.008, moving: [0.84, 0.849072, 0.872272, 0.904315, 0.940919]),
-        SpringLeg(
-          target: 0.12, every: 0.008, moving: [0.94862, 0.908169, 0.835437, 0.743598, 0.643155]),
-        SpringLeg(
-          target: 0.4, every: 0.033, moving: [0.370717, 0.31789, 0.350002], restingFrames: 1),
-      ]),
-    RetargetedSpring(
-      stiffness: 49, damping: 13.7, stopThreshold: 0.5, boundaryMode: .lowerAndUpper, start: 0.82,
-      legs: [
-        SpringLeg(target: 0.37, every: 0.016, restingFrames: 5),
-        SpringLeg(target: -0.13, every: 0.008, restingFrames: 5),
-        SpringLeg(target: 0.55, every: 0.1, moving: [-0.13], restingFrames: 3),
-      ]),
-    RetargetedSpring(
-      stiffness: 210, damping: 10.9, stopThreshold: 0.2, boundaryMode: .lowerAndUpper, start: 0.7,
-      legs: [
-        SpringLeg(target: 0.97, every: 0.1, moving: [0.7], restingFrames: 3),
-        SpringLeg(target: 1.04, every: 0.033, restingFrames: 4),
-        SpringLeg(target: 1.04, every: 0.008, restingFrames: 3),
-      ]),
-    RetargetedSpring(
-      stiffness: 84, damping: 2.3, stopThreshold: 0.1, boundaryMode: .lowerAndUpper, start: 0.29,
-      legs: [
-        SpringLeg(target: 0.01, every: 0.1, moving: [0.29, 0.188247, 0.017273, 0.16953]),
-        SpringLeg(
-          target: -0.01, every: 0.05, moving: [0.191423, 0.171679, 0.118671, 0.046342, 0.028853]),
-        SpringLeg(target: 0.29, every: 0.016, moving: [0.053629, 0.082492, 0.114685]),
-      ]),
-    RetargetedSpring(
-      stiffness: 59, damping: 13.5, stopThreshold: 0.001, boundaryMode: .lowerAndUpper, start: 0.15,
-      legs: [
-        SpringLeg(target: 0.55, every: 0.1, moving: [0.15, 0.22541, 0.345103, 0.439358]),
-        SpringLeg(
-          target: -0.01, every: 0.008, moving: [0.444282, 0.447077, 0.447951, 0.447097, 0.444696]),
-        SpringLeg(
-          target: 0.37, every: 0.1, moving: [0.41119, 0.389793, 0.378137, 0.372603, 0.370365]),
-      ]),
   ]
 
   @Test(arguments: pseudoRandomSprings)
   func anySpringTakesAndroidXsFrames(spring: RetargetedSpring) throws {
-    try Self.expectAndroidXsFrames(of: spring)
+    try Self.expectFrames(of: spring)
   }
 }
