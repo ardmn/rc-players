@@ -124,6 +124,28 @@ extension NativeSwiftAnimationResolutionTests {
       ])
   }
 
+  /// Steps of the pause are taken many at once, but never past a turn at the boundary, nor past the
+  /// last one. The places are printed by AndroidX's `SpringStopEngine`.
+  @Test(arguments: [
+    RetargetedSpring(
+      stiffness: 900, damping: 0.05, stopThreshold: 0.001, boundaryMode: .lower, start: 0.5,
+      legs: [
+        SpringLeg(target: 0, every: 0.05, moving: [0.035787]),
+        SpringLeg(target: 0.75, every: 8, moving: [0.266882]),
+        SpringLeg(target: 0.75, every: 0.016, moving: [0.387088]),
+      ]),
+    RetargetedSpring(
+      stiffness: 1600, damping: 0.1, stopThreshold: 0.001, boundaryMode: .lowerAndUpper, start: 0,
+      legs: [
+        SpringLeg(target: 1, every: 0.5, moving: [0.599735]),
+        SpringLeg(target: 0, every: 0.5, moving: [0.993254]),
+        SpringLeg(target: 0, every: 0.016, moving: [0.749113]),
+      ]),
+  ])
+  func aNewTargetBeforeAPauseTurnsAtItsBoundaries(spring: RetargetedSpring) throws {
+    try Self.expectFrames(of: spring)
+  }
+
   // MARK: Targets beyond the boundary
 
   /// The boundary turns the spring in the time before the new target, which finds it moving: the

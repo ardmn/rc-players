@@ -55,7 +55,7 @@ struct NativeSwiftHeldSpring {
       left -= bounce.seconds
       if left <= 0 { break }
     }
-    return isAtRest(state) ? nil : state
+    return state
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.

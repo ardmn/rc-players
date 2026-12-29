@@ -387,6 +387,17 @@ extension NativeSwiftAnimationResolutionTests {
         SpringFrame(0.032, target: 5000, 0.793281), SpringFrame(0.048, target: 5000, 0.914682),
         SpringFrame(0.064, target: 5000, 0.952725), SpringFrame(0.08, target: 5000, 0.981253),
       ]),
+    // Hundreds of bounces before the first frame.
+    ThrownSpring(
+      stiffness: 3600, damping: 2, boundaryMode: .upper, start: 0.5,
+      frames: [
+        SpringFrame(0, target: 10, 0.5), SpringFrame(2, target: 10, 0.978568),
+        SpringFrame(2.016, target: 10, 0.968948),
+      ]),
+    // In so short a time the cosine of its swing is 1 but for the last digits.
+    ThrownSpring(
+      stiffness: 100, damping: 2, boundaryMode: .upper, start: 0.5,
+      frames: [SpringFrame(0, target: 1e14, 0.5), SpringFrame(0x1p-22, target: 1e14, 0.512504)]),
     // From outside it is mirrored at both boundaries: 3 is 1, its place of rest, and 4 is 0.
     ThrownSpring(
       stiffness: 1, damping: 1, boundaryMode: .lowerAndUpper, start: 3,
