@@ -10,10 +10,11 @@ import Testing
     var copy = theme
 
     copy.values[0] = 3
-    let ownStorage = ObjectIdentifier(copy.storage)
+    // Weak, as a second owner would make the next change copy.
+    weak var ownStorage = copy.storage
     copy.values[1] = 4
 
-    #expect(ObjectIdentifier(copy.storage) == ownStorage)
+    #expect(copy.storage === ownStorage)
     #expect(copy.values == [3, 4])
     #expect(theme.values == [1, 2])
   }
