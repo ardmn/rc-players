@@ -103,13 +103,6 @@ public struct RemoteEnvironmentContent<Content: RemoteView>: RemoteView, RemoteP
   }
 }
 
-// Asked directly: as a wrapper it is found only after a cast that fails.
-extension RemoteEnvironmentContent: RemoteFlexWeightReporting {
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
-    RcCreation.flexibleMembers(content, alongWidth: alongWidth)
-  }
-}
-
 extension RemoteView {
   /// Sets an environment value for this view and everything inside it.
   @inlinable
