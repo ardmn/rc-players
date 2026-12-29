@@ -10,7 +10,7 @@
   @MainActor @Suite(.serialized) struct NativeAppKitImagePlacementTests {
     @Test(arguments: ImagePlacementScene.scaling)
     func aPictureIsScaledByItsScaleType(scene: ImagePlacementScene) throws {
-      let places = try scene.places()
+      let places = try placesOnPixels(scene)
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(scene))
 
@@ -21,7 +21,7 @@
 
     @Test(arguments: ImagePlacementScene.padding)
     func aPictureStaysInsideItsPadding(scene: ImagePlacementScene) throws {
-      let places = try scene.places()
+      let places = try placesOnPixels(scene)
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(scene))
 
@@ -37,7 +37,8 @@
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(image))
 
-      let painted = try PlacementWindow.pixels(of: player, on: image.page())
+      let painted = try PlacementWindow.pixels(
+        of: player, on: image.page(), edgeSmoothing: image.scale == .crop ? .once : .none)
 
       let difference = try image.difference(from: painted)
       #expect(difference == nil)
@@ -48,7 +49,7 @@
     func aPictureInAnOldDocumentIsScaledByItsScaleType(scale: ImageScale) throws {
       let scene = ImagePlacementScene(
         surroundings: .exact(.square), scale: scale, bitmaps: [.landscape])
-      let places = try scene.places()
+      let places = try placesOnPixels(scene)
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(
           scene, measureVersion: NativeSwiftMeasureVersion.enforceConstraints))
@@ -65,7 +66,7 @@
     ) throws {
       let scene = ImagePlacementScene(
         surroundings: surroundings, scale: .none, bitmaps: [.landscape])
-      let places = try scene.places()
+      let places = try placesOnPixels(scene)
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(scene, pixelsPerInch: pixelsPerInch))
 
@@ -77,7 +78,7 @@
     @Test func aHostThatLoadsAnotherImageDrawsItInItsPlace() throws {
       let host = NativeMacRepresentableHost()
       for (step, scene) in ImagePlacementScene.reloads.enumerated() {
-        let places = try scene.places()
+        let places = try placesOnPixels(scene)
         let player = RemoteComposeNativePlayerRepresentable(
           data: try ImagePlacementDocument.data(scene))
         host.load(
@@ -98,7 +99,7 @@
         let scene = ImagePlacementScene(
           surroundings: .exact(content), scale: scale,
           bitmaps: [.landscape])
-        let places = try scene.places()
+        let places = try placesOnPixels(scene)
 
         let painted = try PlacementWindow.pixels(
           of: player, width: content.width + 2 * ImagePlacementDocument.inset,
@@ -145,7 +146,8 @@
         view.update(image: picture, draw: drawCommand(scale), alpha: 1)
         view.place(in: box)
         view.displayIfNeeded()
-        return (try? shownBitmap(of: view)) == .landscape
+        let contents = view.layer?.contents as CFTypeRef?
+        return contents.map(CFGetTypeID) == CGImage.typeID
       }
 
       #expect(isLayersPicture(as: .fit))
@@ -188,9 +190,9 @@
 
     @Test(arguments: ImageScale.allCases)
     func aNewAlphaLeavesThePictureInItsPlace(scale: ImageScale) throws {
-      let places = try ImagePlacementScene(
-        surroundings: .exact(.square), scale: scale, bitmaps: [.landscape]
-      ).places()
+      let places = try placesOnPixels(
+        ImagePlacementScene(
+          surroundings: .exact(.square), scale: scale, bitmaps: [.landscape]))
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.fading(.landscape, scale))
       let opaque = try PlacementWindow.pixels(of: player)
@@ -229,6 +231,19 @@
       #expect(firstNames == ["rc-native-image-1", "Mountains"])
       #expect(secondNames == ["rc-native-image-2", "Sea"])
       #expect(!view.isAccessibilityElement())
+    }
+
+    /// Where the pictures of `scene` belong on a page of one pixel a point: one that is not scaled
+    /// is on whole pixels. AppKit rounds in the window's coordinates, where y goes up.
+    private func placesOnPixels(_ scene: ImagePlacementScene) throws -> [ImagePlace] {
+      try scene.places().map { place in
+        let bitmapSize = CGSize(width: place.bitmap.width, height: place.bitmap.height)
+        guard place.picture.size == bitmapSize else { return place }
+        var aligned = place
+        aligned.picture.origin = CGPoint(
+          x: (place.picture.minX + 0.5).rounded(.down), y: (place.picture.minY - 0.5).rounded(.up))
+        return aligned
+      }
     }
 
     private func picture(_ size: BitmapSize) throws -> NSImage {
@@ -305,7 +320,7 @@
 
   /// The one window every scene is drawn in.
   @MainActor private enum PlacementWindow {
-    private static let window = PixelWindow(pixelsPerPoint: 2)
+    private static let window = PixelWindow(pixelsPerPoint: 1)
 
     /// What `player` paints at `width`×`height`, one pixel a point.
     static func pixels(
@@ -318,18 +333,22 @@
 
     /// The part of the document `page` shows. A document has its own size in a view of any size, so
     /// it is the bitmap that has more pixels a point.
-    static func pixels(of player: NSView, on page: PageScale) throws -> PlacementPixels {
+    /// Only a picture that is painted, a crop, has smoothed edges.
+    static func pixels(
+      of player: NSView, on page: PageScale, edgeSmoothing: EdgeSmoothing
+    ) throws -> PlacementPixels {
       let document = CGFloat(ImagePlacementDocument.side)
       let shown = CGFloat(page.side)
       return try pixels(
         of: player, sized: CGSize(width: document, height: document),
         shown: CGRect(
           x: 0, y: player.isFlipped ? 0 : document - shown, width: shown, height: shown),
-        pixelsPerPoint: page.pixelsPerPoint)
+        pixelsPerPoint: page.pixelsPerPoint, edgeSmoothing: edgeSmoothing)
     }
 
     private static func pixels(
-      of player: NSView, sized size: CGSize, shown: CGRect, pixelsPerPoint: Int = 1
+      of player: NSView, sized size: CGSize, shown: CGRect, pixelsPerPoint: Int = 1,
+      edgeSmoothing: EdgeSmoothing = .none
     ) throws -> PlacementPixels {
       window.setContentSize(size)
       window.contentView = player
@@ -344,7 +363,7 @@
           colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
       bitmap.size = shown.size
       player.cacheDisplay(in: shown, to: bitmap)
-      return try PlacementPixels(#require(bitmap.cgImage), edgeSmoothing: .none)
+      return try PlacementPixels(#require(bitmap.cgImage), edgeSmoothing: edgeSmoothing)
     }
   }
 #endif

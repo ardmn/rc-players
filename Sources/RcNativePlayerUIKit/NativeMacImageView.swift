@@ -45,6 +45,8 @@
       let whole = CGRect(
         x: -part.minX * size.width, y: -part.minY * size.height, width: size.width,
         height: size.height)
+      // A view may paint outside its bounds unless it cuts what it paints.
+      bounds.clip()
       image.draw(
         in: whole, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
         hints: nil)

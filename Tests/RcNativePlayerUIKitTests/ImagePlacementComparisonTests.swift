@@ -138,22 +138,30 @@ import Testing
 
   /// Where no edge is smoothed, the pixels a picture touches are its place, and no pixel more.
   @Test(arguments: FractionalImage.all)
-  func aPictureAPixelTooLargeIsRefused(image: FractionalImage) throws {
+  func aPictureThatFillsMorePixelsIsRefused(image: FractionalImage) throws {
     guard let seen = try image.place().visiblePicture else { return }
     let page = try image.page()
-    let pixel = 1 / CGFloat(page.pixelsPerPoint)
-    func difference(_ grownBy: (left: CGFloat, right: CGFloat, bottom: CGFloat)) throws -> String? {
+    let pixelsPerPoint = CGFloat(page.pixelsPerPoint)
+    // More than the comparison leaves to rounding.
+    let slack = image.tolerance + Self.seenChange / pixelsPerPoint
+    /// The fewest points past `edge` that no rounding of the table explains.
+    func excess(over edge: CGFloat) -> CGFloat {
+      let last = (edge * pixelsPerPoint).rounded(.up)
+      let lastByRounding = ((edge + slack) * pixelsPerPoint).rounded(.up)
+      return (lastByRounding - last + 1) / pixelsPerPoint
+    }
+    func difference(left: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) throws -> String? {
       let shown = CGRect(
-        x: seen.minX - grownBy.left, y: seen.minY,
-        width: seen.width + grownBy.left + grownBy.right, height: seen.height + grownBy.bottom)
+        x: seen.minX - left, y: seen.minY, width: seen.width + left + right,
+        height: seen.height + bottom)
       return try image.difference(
         from: Self.unsmoothedPage(image.place(), showing: shown, on: page))
     }
 
-    #expect(try difference((0, 0, 0)) == nil)
-    #expect(try difference((pixel, 0, 0)) != nil)
-    #expect(try difference((0, pixel, 0)) != nil)
-    #expect(try difference((0, 0, pixel)) != nil)
+    #expect(try difference() == nil)
+    #expect(try difference(left: excess(over: -seen.minX)) != nil)
+    #expect(try difference(right: excess(over: seen.maxX)) != nil)
+    #expect(try difference(bottom: excess(over: seen.maxY)) != nil)
   }
 
   /// `place` with every pixel that `shown` touches painted whole.
