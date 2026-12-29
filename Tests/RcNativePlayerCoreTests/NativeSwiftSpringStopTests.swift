@@ -3,8 +3,8 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// When and where a spring stops. Expected values: printed by AndroidX 81a15b38f0c7,
-/// `FloatExpression` and `SpringStopEngine`.
+/// Frames of springs up to their stop. Expected values: AndroidX 81a15b38f0c7, printed by
+/// `FloatExpression` and `SpringStopEngine`, or the spring's equation where a test says so.
 extension NativeSwiftAnimationResolutionTests {
   /// Several readers ask for the value of one frame. In 60 frames the spring comes to rest at its
   /// boundary, where the next frame depends on whether this one moved it.

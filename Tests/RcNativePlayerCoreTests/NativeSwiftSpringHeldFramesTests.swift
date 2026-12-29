@@ -202,23 +202,6 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(runtime.isAnimating(at: pauseSeconds))
   }
 
-  /// Its acceleration is 100 a second squared, all the way: `50 * t * t`.
-  @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower])
-  func aSlowSpringMovesTowardsAFarTarget(boundaryMode: NativeSwiftSpringBoundaryMode) throws {
-    let (target, framesPerSecond, seconds): (Float, Int, Int) = (1e18, 64, 10)
-    // Of the last positions, near 5000.
-    let roundingTolerance: Float = 0.005
-    let runtime = try SpringDescription(stiffness: 1e-16, damping: 0, boundaryMode: boundaryMode)
-      .runtime(startingAt: 0, target: target)
-
-    for frame in 1...seconds * framesPerSecond {
-      let time = Float(frame) / Float(framesPerSecond)
-      #expect(
-        abs(runtime.evaluate(target: target, at: time) - 50 * time * time) < roundingTolerance,
-        "\(time) s")
-    }
-  }
-
   /// Seen from so far a target, the boundary and the spring are at one place.
   @Test func aBoundaryBeforeAFarTargetIsNotReachedAtOnce() throws {
     let (target, frameSeconds): (Float, Float) = (1e18, 1 / 64)

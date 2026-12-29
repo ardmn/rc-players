@@ -3,8 +3,10 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// How a spring turns at its boundaries. Expected values: AndroidX 81a15b38f0c7, `SpringStopEngineTest`
-/// and numbers printed by `SpringStopEngine` and `FloatExpression`.
+/// How a spring turns at its boundaries.
+///
+/// Expected values: AndroidX 81a15b38f0c7, printed by
+/// `FloatExpression` and `SpringStopEngine`, or the spring's equation where a test says so.
 extension NativeSwiftAnimationResolutionTests {
   struct BoundedSpring: Sendable {
     let mode: NativeSwiftSpringBoundaryMode

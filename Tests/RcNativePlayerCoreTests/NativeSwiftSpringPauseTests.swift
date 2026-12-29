@@ -3,8 +3,10 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// A spring whose document is not drawn for a while. Expected values: printed by
-/// AndroidX 81a15b38f0c7, `FloatExpression` and `SpringStopEngine`.
+/// Springs whose document is not drawn for a while.
+///
+/// Expected values: AndroidX 81a15b38f0c7, printed by
+/// `FloatExpression` and `SpringStopEngine`, or the spring's equation where a test says so.
 extension NativeSwiftAnimationResolutionTests {
   /// A spring of stiffness 1600 that leaves 0 at 0 s, below an upper boundary.
   struct PausedSpring: Sendable {

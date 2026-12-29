@@ -3,7 +3,7 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// Frames in which a held spring bounces more often than is worked out one by one. Expected values:
+/// Frames in which a held spring bounces, also more often than is worked out one by one. Expected values:
 /// `HeldMotion`, a solution of the spring's equation of its own, checked here against 60 digits.
 struct NativeSwiftHeldSpringLongFrameTests {
   private typealias State = NativeSwiftHeldSpring.State
