@@ -174,10 +174,10 @@ public struct RemoteAppleTheme: Sendable {
       toggleOff: .tertiaryLabel,
       stepperFill: .adaptive(
         light: .hex(0x3A3A46, opacity: 0.086), dark: .hex(0xE5E5F2, opacity: 0.078)),
-      // Drawn over the fill.
+      // The line and the selected segment are drawn over their control's fill.
       stepperDivider: .adaptive(
         light: .hex(0x3C3C43, opacity: 0.298), dark: .hex(0xEBEBF5, opacity: 0.298)),
-      selectedSegment: .adaptive(light: .white, dark: .hex(0x5A5A5F)),
+      selectedSegment: .adaptive(light: .white, dark: .hex(0xEBEBF5, opacity: 0.298)),
       destructive: .adaptive(light: .hex(0xFF383C), dark: .hex(0xFF4245))))
 
   /// White on a clear background at decreasing opacities: how WidgetKit draws an accessory widget

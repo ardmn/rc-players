@@ -57,6 +57,18 @@ import Testing
     }
   }
 
+  /// White at half opacity, measured with the tracks above; over black it is the grey 808080.
+  @Test(arguments: [ThemeReader.switchOff, .switchOn])
+  func aDisabledSwitchOfIOS27HasTheMeasuredKnob(control: ThemeReader) throws {
+    let session = try ThemeSession { control.view.disabled().appleTheme(.iOS27) }
+    let colors = try session.colors(in: .dark)
+
+    withKnownIssue("A disabled switch is not its enabled look at half opacity; tracked separately")
+    {
+      #expect(colors.contains(ExpectedColor.white(0.502).dark.argb))
+    }
+  }
+
   /// The colours of a disabled `control` on a plain screen.
   private func screenPixels(
     of control: ThemeReader, in appearance: ThemeAppearance, system: SystemTheme
