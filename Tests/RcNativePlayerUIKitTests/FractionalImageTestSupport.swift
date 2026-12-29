@@ -211,10 +211,15 @@ struct FractionalImage: CustomTestStringConvertible {
     return [[padded, filling], [filling, padded]]
   }()
 
-  /// The share of a share of 100 points, or of the 120 that the document leaves, where a picture of
-  /// its own size starts by AndroidX: from the corner of the document.
+  /// The share of a square, or of the 120 points that the document leaves, where a picture of its
+  /// own size starts by AndroidX: from the corner of the document.
   static let unscaledStarts: [(frames: [[ImageModifier]], bitmap: BitmapSize, start: CGPoint)] = [
     ([share(0.7)], .landscape, CGPoint(x: 32, y: 42)),
+    ([share(0.66666)], .landscape, CGPoint(x: 29, y: 39)),
+    (
+      [square(90), share(0.7) + [.padding(0.2, 0), .padding(0.8, 0)]], .landscape,
+      CGPoint(x: 22, y: 32)
+    ),
     ([square(100), share(0.7), share(0.9)], .odd, CGPoint(x: 36, y: 36)),
     ([square(100), share(0.9), share(0.7)], .odd, CGPoint(x: 36, y: 36)),
     ([square(100), share(0.9), share(0.9)], .odd, CGPoint(x: 45, y: 45)),

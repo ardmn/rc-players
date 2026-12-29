@@ -217,8 +217,8 @@
       [(room: CGFloat, length: CGFloat, offset: CGFloat)] = [
         (77, 32, 22), (76, 32, 22), (32.75, 32, 0), (33.5, 32, 0), (35.9, 32, 1), (31, 32, 0),
         (31.5, 33, -1), (29, 32, -1), (20, 32, -6),
-        // 0.7 of 90 points less paddings of 0.2 and 0.8, which is 62.
-        (61.99999998509884, 60, 1), (61.99, 60, 0),
+        // A length of the document's own, however near to a whole one, is not that one.
+        (61.99951171875, 60, 0), (62, 60, 1),
       ]
 
     /// Between two pixels each of the picture's own would be a mixture of two.

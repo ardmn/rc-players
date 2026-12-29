@@ -99,15 +99,18 @@
     /// it: half a point more would mix each two pixels of a picture that is not scaled.
     private static func origin(ofUnscaled size: CGSize, in box: CGRect) -> CGPoint {
       func offset(_ room: CGFloat, _ length: CGFloat) -> CGFloat {
-        (((room + roundingLoss).rounded(.down) - length) / 2).rounded(.towardZero)
+        (((room + roundingLoss(in: room)).rounded(.down) - length) / 2).rounded(.towardZero)
       }
       return CGPoint(
         x: box.minX + offset(box.width, size.width), y: box.minY + offset(box.height, size.height))
     }
 
-    /// More than the rounding of shares and paddings takes from a whole number of points: 0.7 of 120
-    /// comes out a little below 84.
-    private static let roundingLoss: CGFloat = 1 / 1024
+    /// What a whole number of points may lack after shares and paddings. A document keeps them as
+    /// `Float`, so 0.7 of 120 comes out a little below 84: two steps of a `Float` are enough for
+    /// that, and a length that the document gives as a fraction stays one.
+    private static func roundingLoss(in length: CGFloat) -> CGFloat {
+      2 * CGFloat(Float(length).ulp)
+    }
 
     private func show(alpha: Float) {
       let opacity = CGFloat(min(max(alpha, 0), 1))
