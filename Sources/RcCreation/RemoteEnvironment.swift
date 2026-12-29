@@ -1,6 +1,6 @@
-/// A value views read from their surroundings, as SwiftUI's `EnvironmentKey`. Views
-/// below a ``RemoteView/environment(_:_:)`` modifier see the value it sets. A value that should
-/// change with the theme goes into ``RemoteBaseTheme`` under its key instead.
+/// A value views read from their surroundings, as SwiftUI's `EnvironmentKey`. Views below a
+/// ``RemoteView/environment(_:_:)`` modifier see the value it sets. A value that should change with
+/// the theme goes into ``RemoteBaseTheme`` under its key instead.
 ///
 /// ```swift
 /// struct AccentKey: RemoteEnvironmentKey {
@@ -36,8 +36,8 @@ public struct RemoteEnvironmentValues: Sendable {
     get {
       // Without a value there is nothing to cast: a cast of `nil` is slow, and gives an optional
       // `Key.Value` instead of its default.
-      guard let value = values[ObjectIdentifier(key)] else { return nil }
-      return value as? Key.Value
+      guard let storedValue = values[ObjectIdentifier(key)] else { return nil }
+      return storedValue as? Key.Value
     }
     set { values[ObjectIdentifier(key)] = newValue }
   }
