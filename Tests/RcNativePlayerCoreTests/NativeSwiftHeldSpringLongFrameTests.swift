@@ -31,6 +31,11 @@ struct NativeSwiftHeldSpringLongFrameTests {
         hasFarBoundary: boundaryMode == .lowerAndUpper, away: away, speed: speed)
     }
 
+    /// The speed of an undamped spring at `away`, let go at `height`.
+    func speed(at away: Double, afterRestAt height: Double) -> Double {
+      (stiffness * (height - away) * (2 * targetBeyond + height + away)).squareRoot()
+    }
+
     /// The motion the player shows after `seconds`, or nil at rest.
     func shown(after seconds: Double, from motion: HeldMotion) -> HeldMotion? {
       let direction: Double = isHeldAbove ? -1 : 1
@@ -47,13 +52,15 @@ struct NativeSwiftHeldSpringLongFrameTests {
     }
   }
 
+  private static let sides: [(NativeSwiftSpringBoundaryMode, Bool)] = [
+    (.upper, true), (.lower, false), (.lowerAndUpper, true), (.lowerAndUpper, false),
+  ]
+  private static let stiffnesses: [Double] = [100, 1600, 10_000]
+
   private static func springs(targetsBeyond: [Double], dampingRatios: [Double]) -> [HeldSpring] {
-    let sides: [(NativeSwiftSpringBoundaryMode, Bool)] = [
-      (.upper, true), (.lower, false), (.lowerAndUpper, true), (.lowerAndUpper, false),
-    ]
-    return sides.flatMap { boundaryMode, isHeldAbove in
+    sides.flatMap { boundaryMode, isHeldAbove in
       targetsBeyond.flatMap { targetBeyond in
-        [100, 1600, 10_000].flatMap { stiffness in
+        stiffnesses.flatMap { stiffness in
           dampingRatios.map {
             HeldSpring(
               boundaryMode: boundaryMode, isHeldAbove: isHeldAbove, targetBeyond: targetBeyond,
@@ -219,16 +226,45 @@ struct NativeSwiftHeldSpringLongFrameTests {
     }
   }
 
-  @Test(arguments: dampedSprings, [0.001, 0.02, 0.2])
-  func aDampedSpringRestsInOneFrameThatOutlastsItsMotion(
-    spring: HeldSpring, stopThreshold: Double
-  ) {
-    let start = spring.released
-    let latest = 1.5 * start.secondsToRest(within: stopThreshold)
-    var spring = spring
-    spring.stopThreshold = stopThreshold
+  /// Also a target so near that the spring only touches it.
+  private static let motions = [0.0001, 0.02, 50, farTarget].flatMap { targetBeyond in
+    [0.01, 0.05, 0.075, 0.2, 0.5, 1].map {
+      HeldSpring(
+        boundaryMode: .upper, isHeldAbove: true, targetBeyond: targetBeyond, stiffness: 1,
+        dampingRatio: $0)
+    }
+  }
 
-    #expect(spring.shown(after: latest, from: start) == nil)
+  @Test(arguments: motions, [0.001, 0.02, 0.2])
+  func aDampedSpringRestsInOneFrameThatOutlastsItsMotion(
+    motion: HeldSpring, stopThreshold: Double
+  ) {
+    // Each start has the energy of the first, so none rises to the other boundary.
+    let halfway = 0.5
+    let speed = motion.speed(at: halfway, afterRestAt: 1)
+    let starts = [
+      (1, 0), (halfway, speed), (halfway, -speed), (0, motion.speed(at: 0, afterRestAt: 1)),
+    ]
+    for (away, speed) in starts {
+      let secondsToRest = motion.motion(away: away, speed: speed).secondsToRest(
+        within: stopThreshold)
+
+      // A stiffer spring makes the same motion, faster by the root of its stiffness.
+      for (boundaryMode, isHeldAbove) in Self.sides {
+        for stiffness in Self.stiffnesses {
+          let spring = HeldSpring(
+            boundaryMode: boundaryMode, isHeldAbove: isHeldAbove,
+            targetBeyond: motion.targetBeyond, stiffness: stiffness,
+            dampingRatio: motion.dampingRatio, stopThreshold: stopThreshold)
+          let pace = stiffness.squareRoot()
+
+          let shown = spring.shown(
+            after: 1.5 * secondsToRest / pace,
+            from: spring.motion(away: away, speed: speed * pace))
+          #expect(shown == nil, "\(spring) from \(away) at \(speed * pace)")
+        }
+      }
+    }
   }
 
   /// The frame ends within its tenth flight, at whose turn damping has hardly slowed it yet.

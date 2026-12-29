@@ -94,7 +94,8 @@ struct NativeSwiftHeldSpring {
   private func isRestKnown(
     of state: State, after seconds: Double, inFlightsOf longest: Double
   ) -> Bool {
-    excessEnergy(of: state, after: seconds) > 0
+    // Damping takes the most of a velocity that never falls.
+    energy(of: state) * exp(-4 * decay * seconds) > restEnergy
       || excessEnergy(of: state, after: seconds - longest) <= 0
   }
 
