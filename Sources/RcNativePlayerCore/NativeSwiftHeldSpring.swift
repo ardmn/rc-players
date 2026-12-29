@@ -26,7 +26,7 @@ struct NativeSwiftHeldSpring {
 
   /// One frame ends after this many bounces, which only a very stiff spring meets in a long pause.
   /// It goes on bouncing from there in the next one.
-  private static let mostBounces = 10_000
+  private static let mostBounces = 1_000
 
   init(
     boundaryMode: NativeSwiftSpringBoundaryMode, target: Double, stopThreshold: Double,
@@ -65,7 +65,7 @@ struct NativeSwiftHeldSpring {
     let turn = self.turn(of: start)
     let isThrownAcross = passesOtherBoundary(start, until: turn)
     let wall = isThrownAcross ? 1 - boundary : boundary
-    // Between these two times the spring goes one way only, so it meets the wall once.
+    // It meets the wall once between these two times: past it, it stays past it until `late`.
     var early = isThrownAcross ? 0 : min(max(turn, 0), limit)
     var late = min(isThrownAcross ? turn : max(turn, 0) + longestWayBack, limit)
     var isLateBeyondWall = false
@@ -81,7 +81,8 @@ struct NativeSwiftHeldSpring {
       let step = way(to: wall, from: state)
       velocity = self.velocity(of: state, after: step)
       seconds += step
-      if abs(step) < shortStep { break }
+      // A wall that it meets after the end of the frame is for the next one.
+      if abs(step) < shortStep, isLateBeyondWall || seconds <= late { break }
       if !(seconds > early && seconds < late) {
         seconds = isLateBeyondWall ? early + (late - early) / 2 : late
       }

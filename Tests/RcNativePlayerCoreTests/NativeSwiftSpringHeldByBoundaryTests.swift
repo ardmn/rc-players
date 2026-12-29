@@ -365,6 +365,28 @@ extension NativeSwiftAnimationResolutionTests {
         SpringFrame(0, target: 1e6, 0), SpringFrame(0.00002, target: 1e6, 0.28),
         SpringFrame(0.00072, target: -10, 0.120086),
       ]),
+    // Its first frame ends 0.1 ms before it meets the boundary.
+    ThrownSpring(
+      stiffness: 100, damping: 0, boundaryMode: .upper, start: 0,
+      frames: [
+        SpringFrame(0, target: 26, 0), SpringFrame(0.02775, target: 26, 0.994674),
+        SpringFrame(0.04375, target: 26, 0.183856),
+      ]),
+    // The least damping without a swing.
+    ThrownSpring(
+      stiffness: 100, damping: 20, boundaryMode: .upper, start: 0,
+      frames: [
+        SpringFrame(0, target: heldTarget, 0), SpringFrame(0.0625, target: heldTarget, 0.15624),
+        SpringFrame(0.125, target: heldTarget, 0.426437),
+      ]),
+    // 20 to 71 bounces in each frame, whose errors would add up.
+    ThrownSpring(
+      stiffness: 1400, damping: 60, boundaryMode: .upper, start: 0.2,
+      frames: [
+        SpringFrame(0, target: 5000, 0.2), SpringFrame(0.016, target: 5000, 0.716934),
+        SpringFrame(0.032, target: 5000, 0.793281), SpringFrame(0.048, target: 5000, 0.914682),
+        SpringFrame(0.064, target: 5000, 0.952725), SpringFrame(0.08, target: 5000, 0.981253),
+      ]),
     // From outside it is mirrored at both boundaries: 3 is 1, its place of rest, and 4 is 0.
     ThrownSpring(
       stiffness: 1, damping: 1, boundaryMode: .lowerAndUpper, start: 3,
@@ -384,6 +406,20 @@ extension NativeSwiftAnimationResolutionTests {
     ).runtime(startingAt: spring.start)
 
     Self.expect(runtime, follows: spring.frames, tolerance: Self.digitsTolerance)
+  }
+
+  /// Mirrored an odd number of times it moves the other way.
+  @Test(arguments: [-0.5: 0.421453, -2.25: 0.176404, 2.25: 0.3731])
+  func aSpringOutsideItsBoundariesIsMirroredWithItsVelocity(
+    position: Double, expected: Double
+  ) throws {
+    let spring = NativeSwiftHeldSpring(
+      boundaryMode: .lowerAndUpper, target: 1.5, stopThreshold: 0.001, stiffness: 100, damping: 1)
+
+    let moved = try #require(
+      spring.state(after: 0.02, from: .init(position: position, velocity: 5)))
+
+    #expect(abs(moved.position - expected) < Double(Self.digitsTolerance))
   }
 
   /// Without damping it never rests, and comes back to where it started, never farther.
