@@ -168,6 +168,27 @@
       #expect(placeDifferences(ours, expected) == [])
     }
 
+    /// The weight of a spacer that is gone takes none of the frame's room.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aSpacerThatIsGoneLeavesTheOthersCentred(direction: StackDirection) throws {
+      let stack = StackPair(direction: direction)
+
+      let ours = try remotePicture {
+        direction.framed(
+          stack.remote {
+            Paint.red.remoteChild
+            RemoteSpacer().visibility(.gone)
+            Paint.green.remoteChild
+          })
+      }
+
+      let expected = try swiftUIPicture {
+        direction.framed(stack.swiftUI { swiftUIChildren })
+      }
+      #expect(placeDifferences(ours, expected) == [])
+    }
+
     @available(macOS 13, *)
     @Test func aRowWithSwiftUIsOwnSpacingIsCentred() throws {
       let ours = try remotePicture {
