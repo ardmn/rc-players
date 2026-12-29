@@ -219,6 +219,18 @@ struct NativeSwiftHeldSpringLongFrameTests {
     }
   }
 
+  @Test(arguments: dampedSprings, [0.001, 0.02, 0.2])
+  func aDampedSpringRestsInOneFrameThatOutlastsItsMotion(
+    spring: HeldSpring, stopThreshold: Double
+  ) {
+    let start = spring.released
+    let latest = 1.5 * start.secondsToRest(within: stopThreshold)
+    var spring = spring
+    spring.stopThreshold = stopThreshold
+
+    #expect(spring.shown(after: latest, from: start) == nil)
+  }
+
   /// The frame ends within its tenth flight, at whose turn damping has hardly slowed it yet.
   @Test(arguments: [(stiffness: 3600.0, frame: 1.0 / 60), (stiffness: 0.0625, frame: 4.0)])
   func aSpringDoesNotRestBeforeItsLastFlightEnds(stiffness: Double, frame: Double) throws {

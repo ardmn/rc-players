@@ -68,7 +68,11 @@ struct NativeSwiftHeldSpring {
       if left <= 0 { return state }
       // The flights that may still be worked out would not reach the end of the frame.
       longest = isShorterThanLast ? bounce.seconds : longestWay
-      if longest * Double(Self.mostBounces + 1 - flights) < left { break }
+      if longest * Double(Self.mostBounces + 1 - flights) < left,
+        isRestKnown(of: state, after: left, inFlightsOf: longest)
+      {
+        break
+      }
     }
     return slowed(state, by: left, inFlightsOf: longest)
   }
@@ -76,16 +80,32 @@ struct NativeSwiftHeldSpring {
   /// The spring at its boundary after `seconds` of bounces that are left out, none longer than
   /// `longest`; nil if it rests by then.
   private func slowed(_ state: State, by seconds: Double, inFlightsOf longest: Double) -> State? {
-    // In a low flight damping takes a third of what it takes of a steady velocity, in a high one more.
-    func share(leftAfter seconds: Double) -> Double { exp(-4 * decay * seconds / 3) }
-    // It takes little near the turn of a flight, so the last one may have lost nothing yet.
+    // Damping takes little near the turn of a flight, so the last one may have lost nothing yet.
     let ended = max(seconds - longest, 0)
-    let excess = energy(of: state) * share(leftAfter: ended) - restEnergy
+    let excess = excessEnergy(of: state, after: ended)
     guard excess > 0 else { return nil }
 
     // So the last flight alone does not bring it to rest, in this frame or the next.
-    let speed = (restEnergy + excess * share(leftAfter: seconds - ended)).squareRoot()
+    let speed = (restEnergy + excess * shareOfEnergy(leftAfter: seconds - ended)).squareRoot()
     return State(position: boundary, velocity: boundary == 1 ? -speed : speed)
+  }
+
+  /// Whether the spring rests by then, or still moves, wherever it is in its last flight.
+  private func isRestKnown(
+    of state: State, after seconds: Double, inFlightsOf longest: Double
+  ) -> Bool {
+    excessEnergy(of: state, after: seconds) > 0
+      || excessEnergy(of: state, after: seconds - longest) <= 0
+  }
+
+  /// The energy above that of rest after `seconds` of bounces.
+  private func excessEnergy(of state: State, after seconds: Double) -> Double {
+    energy(of: state) * shareOfEnergy(leftAfter: seconds) - restEnergy
+  }
+
+  /// In a low flight damping takes a third of what it takes of a steady velocity, in a high one more.
+  private func shareOfEnergy(leftAfter seconds: Double) -> Double {
+    exp(-4 * decay * seconds / 3)
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
