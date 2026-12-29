@@ -38,7 +38,7 @@
     override var wantsUpdateLayer: Bool { !isPainted }
 
     /// The part of a layer's picture is counted from the top.
-    override var isFlipped: Bool { true }
+    nonisolated override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
       guard let context = NSGraphicsContext.current?.cgContext else { return }
