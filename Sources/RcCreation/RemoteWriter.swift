@@ -73,10 +73,10 @@ package final class RemoteWriter {
   /// A component whose children are being written.
   private struct OpenComponent {
     let kind: ParentKind
-    /// The gap that a row puts between its children by itself, in pixels: of the theme around the
+    /// The gap that a row puts between its children by itself, in points: of the theme around the
     /// row, not around a child. `nil` where there is none.
     var automaticGap: Float?
-    /// Whether it or a component around it is such a row, so that its children's edges matter.
+    /// Whether it or a component around it has such a gap, so that its children's edges matter.
     var isInAutomaticRow = false
     /// Whether it is the box of an aligned frame. The view in it then reports its own sides, and the
     /// outermost box applies every modifier to them, as on a view without boxes.
@@ -609,7 +609,7 @@ package final class RemoteWriter {
     let closed = parents.removeLast()
     emit(.containerEnd(ContainerEnd()))
     emit(.containerEnd(ContainerEnd()))
-    addChild(
+    try addChild(
       // `saved` leaves out the row's gap padding, which is not the author's.
       edges: .spacingEdges(
         of: kind, childEdges: closed.childEdges,
@@ -622,8 +622,9 @@ package final class RemoteWriter {
   private func open(
     _ kind: ParentKind, spacesAutomatically: Bool, isAlignedFrame: Bool
   ) throws(RemoteEncodingError) {
-    let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
-    let automaticGap: Float? = spacesAutomatically ? try pixels(try stackSpacing()) : nil
+    let spacing = spacesAutomatically ? try stackSpacing() : 0
+    let automaticGap = spacing > 0 ? Float(spacing) : nil
+    let isInAutomaticRow = automaticGap != nil || parents.last?.isInAutomaticRow == true
     parents.append(
       OpenComponent(
         kind: kind, automaticGap: automaticGap, isInAutomaticRow: isInAutomaticRow,
@@ -634,7 +635,9 @@ package final class RemoteWriter {
   /// `bodyIndex`, where that child starts, when SwiftUI would space it from the one before.
   /// Not inlined, as every stack around a view would keep its variables on the stack.
   @inline(never)
-  private func addChild(edges: @autoclosure () -> RemoteSpacingEdges, startingAt bodyIndex: Int) {
+  private func addChild(edges: @autoclosure () -> RemoteSpacingEdges, startingAt bodyIndex: Int)
+    throws(RemoteEncodingError)
+  {
     guard let row = parents.indices.last, parents[row].isInAutomaticRow else { return }
     let edges = edges()
     // A stack looks past a child that is no view; the writer's box counts it, as one of its states.
@@ -642,7 +645,7 @@ package final class RemoteWriter {
     let previous = parents[row].childEdges.last
     parents[row].childEdges.append(edges)
     // A side that may be anything else takes no gap: a box could not follow it while playing.
-    guard let gap = parents[row].automaticGap, gap > 0, previous?.trailing.isAlwaysSpaced == true,
+    guard let gap = parents[row].automaticGap, previous?.trailing.isAlwaysSpaced == true,
       edges.leading.isAlwaysSpaced
     else { return }
 
@@ -650,7 +653,8 @@ package final class RemoteWriter {
     let box = BoxLayout(
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: BoxLayout.start, verticalPositioning: BoxLayout.top)
-    let width = WidthModifierOperation(type: WidthModifierOperation.exact, value: gap)
+    let width = WidthModifierOperation(
+      type: WidthModifierOperation.exact, value: try Self.finite(gap * displayScale))
     body.insert(
       contentsOf: [
         .boxLayout(box), .widthModifierOperation(width),
@@ -681,7 +685,7 @@ package final class RemoteWriter {
     parents[stack].automaticGap = automaticGap
     parents[stack].buttonModifiers = buttonModifiers
 
-    addChild(
+    try addChild(
       edges: .spacingEdges(
         of: .horizontalStack, childEdges: labelEdges, modifiedBy: childModifiers(pendingModifiers)),
       startingAt: bodyIndex)
@@ -1080,7 +1084,7 @@ package final class RemoteWriter {
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
       emit(.containerEnd(ContainerEnd()))
-      addChild(
+      try addChild(
         edges: .spacingEdges(of: .leaf, childEdges: [], modifiedBy: childModifiers(saved)),
         startingAt: bodyIndex)
     }

@@ -61,6 +61,31 @@ import Testing
     #expect(try SpacingDocument.bytes(themed) == SpacingDocument.bytes(authored))
   }
 
+  @Test func aRowWithoutASpacingLeavesTheGapOfTheRowAroundIt() throws {
+    let distances = try distances {
+      RemoteHStack {
+        Reader.square()
+        RemoteHStack {
+          Reader.square()
+          Reader.square()
+        }
+        .environment(\.baseTheme.stackSpacing, 0)
+      }
+      .environment(\.baseTheme.stackSpacing, Self.themesSpacing)
+    }
+
+    #expect(distances == [Self.themesSpacing, 0])
+  }
+
+  /// 8 points at this scale are more pixels than a `Float` holds.
+  @Test func aRowWithNothingToSpaceEncodesAtAnyScale() throws {
+    let document = RemoteDocument(width: 1e-38, height: 1e-38, displayScale: 1e38) {
+      RemoteHStack {}
+    }
+
+    #expect(throws: Never.self) { try document.encode() }
+  }
+
   @Test func aRowInsideARowTakesItsOwnTheme() throws {
     let distances = try distances {
       RemoteHStack {
