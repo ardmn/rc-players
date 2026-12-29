@@ -79,6 +79,10 @@ struct HeldMotion {
   /// Moves it to its next bounce and returns the time this took.
   @discardableResult
   mutating func bounce() -> Double {
+    bounce(at: meeting)
+  }
+
+  private mutating func bounce(at meeting: (seconds: Double, atFarBoundary: Bool)) -> Double {
     let (seconds, atFarBoundary) = meeting
     speed = -free(for: seconds).speed
     away = atFarBoundary ? 1 : 0
@@ -91,10 +95,9 @@ struct HeldMotion {
   func played(for seconds: Double, until restHeight: Double = 0) -> HeldMotion {
     var (motion, left) = (self, seconds)
     while motion.height > restHeight {
-      let next = motion.secondsToBounce
-      guard next <= left else { return motion.free(for: left) }
-      motion.bounce()
-      left -= next
+      let next = motion.meeting
+      guard next.seconds <= left else { return motion.free(for: left) }
+      left -= motion.bounce(at: next)
     }
     return motion
   }

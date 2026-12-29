@@ -178,7 +178,7 @@ struct NativeSwiftHeldSpringTests {
     #expect((0..<1e-17).contains(moved.position))
   }
 
-  /// Damping takes a third of its speed in half a second, however many bounces that is.
+  /// Its bounces are too many to be worked out, and it has not come to rest.
   @Test(arguments: [NativeSwiftSpringBoundaryMode.upper, .lowerAndUpper])
   func aDampedSpringWithTooManyBouncesInAFrameMovesOn(
     boundaryMode: NativeSwiftSpringBoundaryMode

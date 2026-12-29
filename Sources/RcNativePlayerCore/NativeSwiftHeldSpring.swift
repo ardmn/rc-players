@@ -57,14 +57,17 @@ struct NativeSwiftHeldSpring {
     var left = seconds
     // After the last bounce it may still fly to the end of the frame.
     for flights in 1...Self.mostBounces + 1 {
+      // Off its boundary no flight is longer than the one before; any other may be, as damping slows
+      // it on its way from one boundary to the other.
+      let isShorterThanLast = flights > 1 && !mayReachOtherBoundary(state)
       let bounce = nextBounce(from: state, within: left)
       state = bounce.state
       left -= bounce.seconds
       if comesToRest(state, within: left) { return nil }
       if left <= 0 { return state }
-      // The first flight may start anywhere. The next is a whole one, and none after it is longer:
-      // the flights that may still be worked out would not reach the end of the frame.
-      if flights > 1, bounce.seconds * Double(Self.mostBounces + 1 - flights) < left { break }
+      // The flights that may still be worked out would not reach the end of the frame.
+      let longest = isShorterThanLast ? bounce.seconds : longestWay
+      if longest * Double(Self.mostBounces + 1 - flights) < left { break }
     }
     return slowed(state, by: left)
   }
@@ -72,9 +75,10 @@ struct NativeSwiftHeldSpring {
   /// The spring at its boundary after `seconds` of bounces that are left out; nil if it rests by then.
   private func slowed(_ state: State, by seconds: Double) -> State? {
     // In a low flight damping takes a third of what it takes of a steady velocity, in a high one more.
-    let velocity = state.velocity * exp(-2 * decay * seconds / 3)
-    let slowed = State(position: state.position, velocity: velocity)
-    return energy(of: slowed) > restEnergy ? slowed : nil
+    let speed = energy(of: state).squareRoot() * exp(-2 * decay * seconds / 3)
+    guard speed * speed > restEnergy else { return nil }
+
+    return State(position: boundary, velocity: boundary == 1 ? -speed : speed)
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
@@ -139,11 +143,15 @@ struct NativeSwiftHeldSpring {
   /// When the spring turns, if it goes so far back that it meets the boundary at the other side.
   private func turnBeyondOtherBoundary(of state: State) -> Double? {
     // Mostly its energy tells that it is too slow.
-    guard boundaryMode == .lowerAndUpper, energy(of: state) > energy(at: 1) else { return nil }
+    guard mayReachOtherBoundary(state) else { return nil }
     let turn = turn(of: state)
     guard turn > 0 else { return nil }
     let farthest = flight(from: state, for: turn).position
     return (boundary == 1 ? farthest < -Self.touch : farthest > 1 + Self.touch) ? turn : nil
+  }
+
+  private func mayReachOtherBoundary(_ state: State) -> Bool {
+    boundaryMode == .lowerAndUpper && energy(of: state) > energy(at: 1)
   }
 
   /// Twice the energy that the spring has over the one at its boundary. Measured from there, as a

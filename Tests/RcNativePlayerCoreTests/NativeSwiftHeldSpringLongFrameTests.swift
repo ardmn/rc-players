@@ -99,19 +99,36 @@ struct NativeSwiftHeldSpringLongFrameTests {
   /// Each frame ends in the first quarter of a flight, so that eight bounces take less than 8 flights.
   @Test(arguments: allSprings)
   func upToEightBouncesInAFrameFollowTheEquation(spring: HeldSpring) throws {
+    try expectTheEquation(of: spring, from: spring.released)
+  }
+
+  /// The slower it is, the longer each way between the boundaries takes.
+  @Test(arguments: [0.05, 0.5, 1], [300.0, 800, 900, 3000, -300, -800, -900, -3000])
+  func aSpringSlowedBetweenBothBoundariesFollowsTheEquation(
+    dampingRatio: Double, speed: Double
+  ) throws {
+    for isHeldAbove in [true, false] {
+      let spring = HeldSpring(
+        boundaryMode: .lowerAndUpper, isHeldAbove: isHeldAbove, targetBeyond: 0.5,
+        stiffness: 1600, dampingRatio: dampingRatio)
+      try expectTheEquation(of: spring, from: spring.motion(away: 0.5, speed: speed))
+    }
+  }
+
+  private func expectTheEquation(of spring: HeldSpring, from start: HeldMotion) throws {
     var spring = spring
     spring.stopThreshold = 1e-9
-    var (motion, seconds) = (spring.released, 0.0)
+    var (motion, seconds) = (start, 0.0)
 
     for bounces in 1...8 {
       seconds += motion.bounce()
       let frame = seconds + motion.secondsToBounce / 4
-      let expected = spring.released.played(for: frame)
+      let expected = start.played(for: frame)
       guard expected.height > spring.stopThreshold else { return }
 
-      let shown = try #require(spring.shown(after: frame, from: spring.released))
+      let shown = try #require(spring.shown(after: frame, from: start))
       #expect(abs(shown.away - expected.away) < Self.tolerance, "\(bounces) bounces")
-      #expect(abs(shown.speed - expected.speed) < Self.tolerance * spring.released.topSpeed)
+      #expect(abs(shown.speed - expected.speed) < Self.tolerance * start.topSpeed)
     }
   }
 
@@ -147,15 +164,16 @@ struct NativeSwiftHeldSpringLongFrameTests {
     }
   }
 
-  /// Thrown from boundary to boundary, it is shown at the one before its target.
-  @Test(arguments: [0, 0.05], [true, false])
+  /// Thrown from boundary to boundary, it is shown at the one before its target, whichever it met
+  /// first.
+  @Test(arguments: [(0, true), (0, false), (0.05, true), (0.05, false)], [1000.0, -1000])
   func aSpringThrownBetweenBothBoundariesEndsAtItsOwn(
-    dampingRatio: Double, isHeldAbove: Bool
+    held: (dampingRatio: Double, isAbove: Bool), speed: Double
   ) throws {
     let spring = HeldSpring(
-      boundaryMode: .lowerAndUpper, isHeldAbove: isHeldAbove, targetBeyond: 0.5, stiffness: 1600,
-      dampingRatio: dampingRatio)
-    let start = spring.motion(away: 0.5, speed: 1000)
+      boundaryMode: .lowerAndUpper, isHeldAbove: held.isAbove, targetBeyond: 0.5, stiffness: 1600,
+      dampingRatio: held.dampingRatio)
+    let start = spring.motion(away: 0.5, speed: speed)
     let seconds = 0.1
 
     let shown = try #require(spring.shown(after: seconds, from: start))
