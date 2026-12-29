@@ -164,7 +164,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
       return try writeRow(.center)
     }
 
-    try writer.inCentringBox(alongWidth: true) { () throws(RemoteEncodingError) in
+    try writer.inCentringBox { () throws(RemoteEncodingError) in
       try writeRow(.leading)
     }
   }
@@ -219,7 +219,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
       return try writeColumn(.center)
     }
 
-    try writer.inCentringBox(alongWidth: false) { () throws(RemoteEncodingError) in
+    try writer.inCentringBox { () throws(RemoteEncodingError) in
       try writeColumn(.top)
     }
   }

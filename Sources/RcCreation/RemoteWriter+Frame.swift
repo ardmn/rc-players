@@ -29,37 +29,35 @@ extension RemoteWriter {
     return isFramedAcross ? .onBothAxes : .alongTheStack
   }
 
-  /// Writes a stack with gaps in a box that puts it in the middle of its innermost frame on this
-  /// axis. The box is what one component would be to a reader or a finger: it takes the taps, the
-  /// descriptions and the visibility, and leaves the stack its look.
+  /// Writes a stack with gaps in a box that puts it in the middle of its frame on this axis. The
+  /// frame and all outside it are the box's, and what stands inside is the stack's.
+  ///
+  /// A reader and a finger find one view there, so a stack that is pressed, described, hidden or
+  /// moved in depth inside its frame leaves the box all of its modifiers.
   ///
   /// The players count a gap after a child that fills the stack too, which would move the middle of
   /// children the stack centres itself.
-  func inCentringBox(alongWidth: Bool, _ writeStack: () throws(RemoteEncodingError) -> Void)
+  func inCentringBox(_ writeStack: () throws(RemoteEncodingError) -> Void)
     throws(RemoteEncodingError)
   {
     try inAlignedFrames(isImage: false) { () throws(RemoteEncodingError) in
       let waiting = pendingModifiers
-      let setsAxis = { (modifier: RemoteModifierElement) in
-        guard case .frame(let width, let height, _, _) = modifier else { return false }
-        return (alongWidth ? width : height) != nil
-      }
-      guard let frame = waiting.lastIndex(where: setsAxis) else { return try writeStack() }
+      guard let frame = waiting.lastIndex(where: Self.isFrame) else { return try writeStack() }
 
       let inner = waiting[(frame + 1)...]
+      let stacks = inner.contains(where: Self.actsOnWholeView) ? [] : inner
       defer { pendingModifiers = waiting }
-      pendingModifiers = waiting[...frame] + inner.filter(Self.belongsToComponent)
+      pendingModifiers = Array(waiting.dropLast(stacks.count))
       try writeComponent(
-        .boxLayout(box(at: .center)), kind: .wrapper, framedModifiers: waiting
+        .boxLayout(box(at: waitingFramePlacing)), kind: .wrapper, framedModifiers: waiting
       ) { () throws(RemoteEncodingError) in
-        pendingModifiers = inner.filter { !Self.belongsToComponent($0) }
+        pendingModifiers = Array(stacks)
         try writeStack()
       }
     }
   }
 
-  /// Whether a modifier acts on its component as a whole, wherever it stands among the others.
-  private static func belongsToComponent(_ modifier: RemoteModifierElement) -> Bool {
+  private static func actsOnWholeView(_ modifier: RemoteModifierElement) -> Bool {
     if case .zIndex = modifier { return true }
     return isTap(modifier) || describesView(modifier) || RemoteComponentVisibility.sets(modifier)
   }

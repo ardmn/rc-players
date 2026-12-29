@@ -132,6 +132,42 @@
       #expect(red.minX == Self.rowInset)
     }
 
+    /// SwiftUI's background fills the inner frame. Two frames of one view make one component, so ours
+    /// fills the outer one, with and without the box.
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases)
+    func aStackIsCentredInTwoFramesWithABackgroundBetweenThem(direction: StackDirection) throws {
+      let stack = StackPair(direction: direction)
+      let (width, height) = (FramedStackSize.outerWidth, FramedStackSize.outerHeight)
+
+      let ours = try remotePicture {
+        direction.remoteFrame(
+          direction.framed(stack.remote { remoteChildren }).background(Paint.blue.remote),
+          width: RemoteFloat(width), height: RemoteFloat(height))
+      }
+
+      let expected = try swiftUIPicture {
+        direction.swiftUIFrame(
+          direction.framed(stack.swiftUI { swiftUIChildren }).background(Paint.blue.swiftUI),
+          width: width, height: height)
+      }
+      #expect(placeDifferences(ours, expected, of: [.red, .green]) == [])
+      withKnownIssue { #expect(placeDifferences(ours, expected, of: [.blue]) == []) }
+    }
+
+    /// Centred along its height only: across it the row still starts where the list puts it.
+    @Test func aColumnOfAGivenHeightStillStartsAtTheSectionsInset() throws {
+      let row = RemoteVStack(alignment: .leading, spacing: FramedStackSize.spacing) {
+        remoteChildren
+      }
+      .frame(height: RemoteFloat(FramedStackSize.frameHeight))
+
+      let picture = try remotePicture { RemoteSection { row } }
+
+      let red = try #require(picture.bounds(of: .red))
+      #expect(red.minX == Self.rowInset)
+    }
+
     private nonisolated static let childrenWidth =
       FramedStackSize.redWidth + FramedStackSize.spacing + FramedStackSize.greenWidth
 

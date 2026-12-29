@@ -1,4 +1,5 @@
 #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+  import CoreGraphics
   import RcCreation
   import RcNativePlayerUIKit
   import Testing
@@ -24,6 +25,47 @@
       let element = try #require(centred.first { $0.label.contains(Self.outerLabel) })
       #expect(element.stateValue == Self.innerValue)
       #expect(element.events.sorted() == [Self.innerAction, Self.outerAction])
+    }
+
+    /// Pressed as far as the stack is without the box, also in the padding outside its gesture.
+    @Test(arguments: StackDirection.allCases)
+    func aTapInsidePaddingIsTakenWhereItIsWithoutTheBox(direction: StackDirection) throws {
+      let xs = stride(from: 1.0, to: FramedStackSize.frameWidth, by: 10)
+      let points = xs.map { CGPoint(x: $0, y: FramedStackSize.padding + 1) }
+
+      let centred = try points.map {
+        try tapReceivers(at: $0) { paddedTap(direction, isAtStart: false) }
+      }
+      let withoutBox = try points.map {
+        try tapReceivers(at: $0) { paddedTap(direction, isAtStart: true) }
+      }
+
+      #expect(centred == withoutBox)
+      #expect(centred.contains { $0 > 0 })
+    }
+
+    @RemoteViewBuilder private func paddedTap(
+      _ direction: StackDirection, isAtStart: Bool
+    ) -> some RemoteView {
+      switch direction {
+      case .horizontal:
+        paddedTap(
+          RemoteHStack(spacing: FramedStackSize.spacing, distribution: isAtStart ? .leading : nil) {
+            twoTexts
+          }, direction)
+      case .vertical:
+        paddedTap(
+          RemoteVStack(spacing: FramedStackSize.spacing, distribution: isAtStart ? .top : nil) {
+            twoTexts
+          }, direction)
+      }
+    }
+
+    private func paddedTap(_ stack: some RemoteView, _ direction: StackDirection) -> some RemoteView
+    {
+      direction.framed(
+        stack.onTapGesture(.host(id: Self.innerAction))
+          .padding(.horizontal, RemoteFloat(FramedStackSize.padding)))
     }
 
     /// The elements of a stack that a frame centres, or that its distribution keeps at the start.
