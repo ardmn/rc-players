@@ -22,7 +22,7 @@ import Testing
     static let iOS27: [MeasuredPixel] = [
       MeasuredPixel(field: .accent, light: 0x0088FF, dark: 0x0091FF),
       MeasuredPixel(field: .destructive, light: 0xFF383C, dark: 0xFF4245),
-      MeasuredPixel(field: .toggleOff, light: 0xC5C5C7, dark: 0x464649, byteStep: 1),
+      MeasuredPixel(field: .toggleOff, light: 0xC5C5C7, dark: 0x464649),
       MeasuredPixel(field: .stepperFill, light: 0xEEEEEF, dark: 0x121213),
       MeasuredPixel(
         field: .separator, light: 0xE8E8E8, dark: 0x38383B, byteStep: 1,

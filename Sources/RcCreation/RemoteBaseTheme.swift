@@ -49,7 +49,7 @@ public struct RemoteBaseTheme: Sendable {
     get { shared.values.dividerColor }
     set { values.dividerColor = newValue }
   }
-  /// The width of the line of a `RemoteDivider` that names none, in points.
+  /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
   public var dividerThickness: Double {
     get { shared.values.dividerThickness }
     set { values.dividerThickness = newValue }
