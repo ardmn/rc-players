@@ -3,8 +3,11 @@ import RcWireOperations
 extension RemoteWriter {
   /// Where a box that takes the waiting frames places its view: as the innermost width says, which
   /// is the view's own.
-  var waitingFramePlacing: RemoteAlignment {
-    for case .frame(_?, _, _, let role) in pendingModifiers.reversed() { return role.alignment }
+  var waitingFramePlacing: RemoteAlignment { Self.framePlacing(of: pendingModifiers) }
+
+  /// Where the frames in `modifiers` place their view.
+  static func framePlacing(of modifiers: [RemoteModifierElement]) -> RemoteAlignment {
+    for case .frame(_?, _, _, let role) in modifiers.reversed() { return role.alignment }
     return .center
   }
 
