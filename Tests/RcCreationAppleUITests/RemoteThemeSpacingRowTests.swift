@@ -47,6 +47,20 @@ import Testing
     #expect(distances == [Self.themesSpacing])
   }
 
+  @Test func aThemeWithoutASpacingWritesNoGap() throws {
+    let themed = RemoteHStack {
+      Reader.square()
+      Reader.square()
+    }
+    .environment(\.baseTheme.stackSpacing, 0)
+    let authored = RemoteHStack(spacing: 0) {
+      Reader.square()
+      Reader.square()
+    }
+
+    #expect(try SpacingDocument.bytes(themed) == SpacingDocument.bytes(authored))
+  }
+
   @Test func aRowInsideARowTakesItsOwnTheme() throws {
     let distances = try distances {
       RemoteHStack {

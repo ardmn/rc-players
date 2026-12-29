@@ -271,13 +271,6 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
     {
       return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
     }
-    if case .themePadding(let edges) = modifier {
-      let length = RemoteFloat(writer.environment.baseTheme.defaultPadding)
-      let padding = RemoteModifierElement.padding(RemoteEdgeInsets(edges, length))
-      return try writer.withModifier(padding) { () throws(RemoteEncodingError) in
-        try writer.write(content)
-      }
-    }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
     }
@@ -532,7 +525,7 @@ extension RemoteView {
 
 extension RemoteEdgeInsets {
   /// `length` on `edges`, and none on the others.
-  fileprivate init(_ edges: RemoteEdgeSet, _ length: RemoteFloat) {
+  init(_ edges: RemoteEdgeSet, _ length: RemoteFloat) {
     func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length : 0 }
     self.init(
       top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),

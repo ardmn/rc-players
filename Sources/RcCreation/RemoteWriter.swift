@@ -525,7 +525,19 @@ package final class RemoteWriter {
   func withModifier(
     _ modifier: RemoteModifierElement, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
-    try withModifiers([modifier], body)
+    appendPending(modifier)
+    defer { pendingModifiers.removeLast() }
+    try body()
+  }
+
+  /// A padding of the theme gets its length here, where the modifier is written: the views inside
+  /// may have another theme. Not inlined, as every modifier around a view would keep its variables
+  /// on the stack.
+  @inline(never)
+  private func appendPending(_ modifier: RemoteModifierElement) {
+    guard case .themePadding(let edges) = modifier else { return pendingModifiers.append(modifier) }
+    let length = RemoteFloat(environment.baseTheme.defaultPadding)
+    pendingModifiers.append(.padding(RemoteEdgeInsets(edges, length)))
   }
 
   /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
@@ -587,12 +599,8 @@ package final class RemoteWriter {
     let contentID = newComponentID()
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
-    let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
-    let automaticGap: Float? = spacesAutomatically ? try pixels(try stackSpacing()) : nil
-    parents.append(
-      OpenComponent(
-        kind: kind, automaticGap: automaticGap, isInAutomaticRow: isInAutomaticRow,
-        isAlignedFrame: framedModifiers != nil))
+    try open(
+      kind, spacesAutomatically: spacesAutomatically, isAlignedFrame: framedModifiers != nil)
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     if let sharing { stackFlexibleMembers.append(sharing) }
     try writeChildren()
@@ -609,8 +617,23 @@ package final class RemoteWriter {
       startingAt: bodyIndex)
   }
 
+  /// Not inlined, for the reason of `addChild`.
+  @inline(never)
+  private func open(
+    _ kind: ParentKind, spacesAutomatically: Bool, isAlignedFrame: Bool
+  ) throws(RemoteEncodingError) {
+    let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
+    let automaticGap: Float? = spacesAutomatically ? try pixels(try stackSpacing()) : nil
+    parents.append(
+      OpenComponent(
+        kind: kind, automaticGap: automaticGap, isInAutomaticRow: isInAutomaticRow,
+        isAlignedFrame: isAlignedFrame))
+  }
+
   /// Records `edges` as the open component's next child. An automatic row also inserts a gap box at
   /// `bodyIndex`, where that child starts, when SwiftUI would space it from the one before.
+  /// Not inlined, as every stack around a view would keep its variables on the stack.
+  @inline(never)
   private func addChild(edges: @autoclosure () -> RemoteSpacingEdges, startingAt bodyIndex: Int) {
     guard let row = parents.indices.last, parents[row].isInAutomaticRow else { return }
     let edges = edges()
@@ -619,7 +642,7 @@ package final class RemoteWriter {
     let previous = parents[row].childEdges.last
     parents[row].childEdges.append(edges)
     // A side that may be anything else takes no gap: a box could not follow it while playing.
-    guard let gap = parents[row].automaticGap, previous?.trailing.isAlwaysSpaced == true,
+    guard let gap = parents[row].automaticGap, gap > 0, previous?.trailing.isAlwaysSpaced == true,
       edges.leading.isAlwaysSpaced
     else { return }
 
