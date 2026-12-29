@@ -64,11 +64,11 @@ extension RemoteWriter {
   /// - Parameters:
   ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
   ///     sets both axes: it has nothing to align there.
-  ///   - isRowButtonsLabel: Whether the outermost waiting frame is that of a button's label, for
-  ///     which the button acts on its row.
+  ///   - framesInRowButton: How many of the waiting frames are the label's of a button that acts on
+  ///     its row; the outermost of them is the label's own.
   ///   - body: Writes the view, with only its own modifiers waiting.
   func inAlignedFrames(
-    isImage: Bool, isRowButtonsLabel: Bool = false, _ body: () throws(RemoteEncodingError) -> Void
+    isImage: Bool, framesInRowButton: Int = 0, _ body: () throws(RemoteEncodingError) -> Void
   ) throws(RemoteEncodingError) {
     // A plain frame outside an aligned one is a box too: a component keeps only one width.
     guard needsFrameBox,
@@ -83,10 +83,13 @@ extension RemoteWriter {
     }
     defer { pendingModifiers = saved }
 
-    let button = placing == .center ? (row: [], view: inner) : Self.splittingRowButton(inner)
+    let button =
+      placing == .center
+      ? (row: [], view: inner, framesInLabel: framesInRowButton) : Self.splittingRowButton(inner)
+    let waitingFrames = saved.filter(Self.isFrame).count
     let split = Self.splittingAroundFrame(
       outer: Array(saved[..<index]) + button.row, inner: button.view,
-      isRowButtonsLabel: isRowButtonsLabel)
+      isRowButtonsLabel: waitingFrames == framesInRowButton)
     pendingModifiers =
       split.box + [.frame(width: width, height: height)]
       + button.view.compactMap(RemoteComponentVisibility.onEnclosingFrame)
@@ -95,7 +98,7 @@ extension RemoteWriter {
     ) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
-      try inAlignedFrames(isImage: isImage, isRowButtonsLabel: !button.row.isEmpty, body)
+      try inAlignedFrames(isImage: isImage, framesInRowButton: button.framesInLabel, body)
     }
   }
 
@@ -104,8 +107,8 @@ extension RemoteWriter {
   /// and all that is inside the frame of the button's label.
   private static func splittingRowButton(
     _ modifiers: [RemoteModifierElement]
-  ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement]) {
-    guard let action = modifiers.firstIndex(where: isButton) else { return ([], modifiers) }
+  ) -> (row: [RemoteModifierElement], view: [RemoteModifierElement], framesInLabel: Int) {
+    guard let action = modifiers.firstIndex(where: isButton) else { return ([], modifiers, 0) }
 
     let label = modifiers[(action + 1)...]
     let labelsView =
@@ -123,7 +126,7 @@ extension RemoteWriter {
     // plain frame around that one.
     let ownElement = label.contains(where: isAlignedFrame) ? labelsView : label.endIndex
     let labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex..<ownElement])
-    return (Array(row), look + labelsContent + label[ownElement...])
+    return (Array(row), look + labelsContent + label[ownElement...], label.filter(isFrame).count)
   }
 
   private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {

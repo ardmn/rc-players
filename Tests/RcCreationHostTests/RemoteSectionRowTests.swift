@@ -240,18 +240,26 @@
       #expect(rows.map(\.events) == [[1]])
     }
 
-    /// The frame of a label is seen, also when only the player knows it, and its text is not.
-    @Test(arguments: [false, true])
-    func aButtonRowReadsTheValueOfAShownFrameAroundAHiddenView(isVariable: Bool) throws {
+    /// The frame of a label is seen, also when only the player knows it, and its text is not. The
+    /// button's own frames change nothing in that.
+    @Test(arguments: [false, true], [0, 1, 2])
+    func aButtonRowReadsTheValueOfAShownFrameAroundAHiddenView(
+      isVariable: Bool, buttonFrames: Int
+    ) throws {
       let shown = RemoteVariable("shown", default: RemoteVisibility.visible)
       let label = RemoteText("Detail").visibility(.invisible)
         .frame(width: 100, height: 60, alignment: .trailing).accessibilityValue("on")
+      let button = RemoteButton(action: .host(id: 1)) {
+        if isVariable { label.visibility(shown) } else { label.visibility(.visible) }
+      }
+      .accessibilityLabel("Row")
       let player = try LivePlayer {
         RemoteSection {
-          RemoteButton(action: .host(id: 1)) {
-            if isVariable { label.visibility(shown) } else { label.visibility(.visible) }
+          switch buttonFrames {
+          case 0: button
+          case 1: button.frame(width: 140)
+          default: button.frame(width: 140).frame(width: 160)
           }
-          .accessibilityLabel("Row")
         }
       }
       defer { player.close() }
