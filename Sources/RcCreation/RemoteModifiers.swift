@@ -277,7 +277,7 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   }
 }
 
-extension RemoteModifiedContent: RemoteFlexWeightReporting {
+extension RemoteModifiedContent {
   /// An exact frame along the stack fixes the length, so the view shares none of the space, as
   /// SwiftUI's `frame(width:height:)`; a spacer under it still writes its weight.
   package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
