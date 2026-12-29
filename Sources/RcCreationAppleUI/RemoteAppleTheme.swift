@@ -47,98 +47,89 @@ public struct RemoteAppleTheme: Sendable {
   public var base: RemoteBaseTheme
   fileprivate var palette: Palette
 
-  private var surfaces: Surfaces {
-    get { palette.surfaces.values }
-    set { palette.surfaces = SharedThemeValues(newValue) }
-  }
-  private var controls: Controls {
-    get { palette.controls.values }
-    set { palette.controls = SharedThemeValues(newValue) }
-  }
-
   public var secondaryLabel: RemoteColor {
     get { palette.surfaces.values.secondaryLabel }
-    set { surfaces.secondaryLabel = newValue }
+    set { palette.surfaces.values.secondaryLabel = newValue }
   }
   public var tertiaryLabel: RemoteColor {
     get { palette.surfaces.values.tertiaryLabel }
-    set { surfaces.tertiaryLabel = newValue }
+    set { palette.surfaces.values.tertiaryLabel = newValue }
   }
   /// The lines between a list's rows.
   public var separator: RemoteColor {
     get { palette.surfaces.values.separator }
-    set { surfaces.separator = newValue }
+    set { palette.surfaces.values.separator = newValue }
   }
   /// The width of ``separator``'s lines, in points.
   public var separatorThickness: Double {
     get { palette.surfaces.values.separatorThickness }
-    set { surfaces.separatorThickness = newValue }
+    set { palette.surfaces.values.separatorThickness = newValue }
   }
   /// The track of a progress view and a gauge, and of a disabled switch that is off.
   public var fill: RemoteColor {
     get { palette.surfaces.values.fill }
-    set { surfaces.fill = newValue }
+    set { palette.surfaces.values.fill = newValue }
   }
   /// A segmented control's background, a disabled button's and the track of a disabled switch that
   /// is on.
   public var tertiaryFill: RemoteColor {
     get { palette.surfaces.values.tertiaryFill }
-    set { surfaces.tertiaryFill = newValue }
+    set { palette.surfaces.values.tertiaryFill = newValue }
   }
   /// Behind a list's sections.
   public var groupedBackground: RemoteColor {
     get { palette.surfaces.values.groupedBackground }
-    set { surfaces.groupedBackground = newValue }
+    set { palette.surfaces.values.groupedBackground = newValue }
   }
   /// A list section's rows.
   public var groupedRowBackground: RemoteColor {
     get { palette.surfaces.values.groupedRowBackground }
-    set { surfaces.groupedRowBackground = newValue }
+    set { palette.surfaces.values.groupedRowBackground = newValue }
   }
   /// A widget's container background.
   public var widgetBackground: RemoteColor {
     get { palette.surfaces.values.widgetBackground }
-    set { surfaces.widgetBackground = newValue }
+    set { palette.surfaces.values.widgetBackground = newValue }
   }
   /// A switch's on track: green, as iOS draws it, unless changed.
   public var toggleOn: RemoteColor {
     get { palette.controls.values.toggleOn }
-    set { controls.toggleOn = newValue }
+    set { palette.controls.values.toggleOn = newValue }
   }
   /// A switch's off track.
   public var toggleOff: RemoteColor {
     get { palette.controls.values.toggleOff }
-    set { controls.toggleOff = newValue }
+    set { palette.controls.values.toggleOff = newValue }
   }
   /// A switch's knob.
   public var thumb: RemoteColor {
     get { palette.controls.values.thumb }
-    set { controls.thumb = newValue }
+    set { palette.controls.values.thumb = newValue }
   }
   /// Behind a stepper's two buttons.
   public var stepperFill: RemoteColor {
     get { palette.controls.values.stepperFill }
-    set { controls.stepperFill = newValue }
+    set { palette.controls.values.stepperFill = newValue }
   }
   /// The line between a stepper's two buttons.
   public var stepperDivider: RemoteColor {
     get { palette.controls.values.stepperDivider }
-    set { controls.stepperDivider = newValue }
+    set { palette.controls.values.stepperDivider = newValue }
   }
   /// The selected segment of a segmented control.
   public var selectedSegment: RemoteColor {
     get { palette.controls.values.selectedSegment }
-    set { controls.selectedSegment = newValue }
+    set { palette.controls.values.selectedSegment = newValue }
   }
   /// Destructive buttons and badges.
   public var destructive: RemoteColor {
     get { palette.controls.values.destructive }
-    set { controls.destructive = newValue }
+    set { palette.controls.values.destructive = newValue }
   }
   /// Text on an accent-coloured background.
   public var onAccent: RemoteColor {
     get { palette.controls.values.onAccent }
-    set { controls.onAccent = newValue }
+    set { palette.controls.values.onAccent = newValue }
   }
 
   /// `base.label`: the text of controls, and of every view outside any `foregroundStyle`.

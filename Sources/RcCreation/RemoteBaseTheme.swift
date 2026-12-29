@@ -20,10 +20,6 @@ public struct RemoteBaseTheme: Sendable {
 
   /// The values, behind one reference: every view copies its environment, and few change a theme.
   private var shared: SharedThemeValues<Values>
-  private var values: Values {
-    get { shared.values }
-    set { shared = SharedThemeValues(newValue) }
-  }
 
   package init(
     label: RemoteColor = .label, accent: RemoteColor, dividerColor: RemoteColor = .separator
@@ -37,22 +33,22 @@ public struct RemoteBaseTheme: Sendable {
   /// replaces, dimmed.
   public var label: RemoteColor {
     get { shared.values.label }
-    set { values.label = newValue.resolved(against: label) }
+    set { shared.values.label = newValue.resolved(against: label) }
   }
   /// The accent of controls outside any `tint`.
   public var accent: RemoteColor {
     get { shared.values.accent }
-    set { values.accent = newValue }
+    set { shared.values.accent = newValue }
   }
   /// A `RemoteDivider` that names no colour.
   public var dividerColor: RemoteColor {
     get { shared.values.dividerColor }
-    set { values.dividerColor = newValue }
+    set { shared.values.dividerColor = newValue }
   }
   /// The width of the line of a `RemoteDivider` that names none, and of a stepper's, in points.
   public var dividerThickness: Double {
     get { shared.values.dividerThickness }
-    set { values.dividerThickness = newValue }
+    set { shared.values.dividerThickness = newValue }
   }
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points.
   public var stackSpacing: Double {
@@ -92,7 +88,7 @@ public struct RemoteBaseTheme: Sendable {
   /// ```
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
     get { shared.values.own[key] }
-    set { values.own[key] = newValue }
+    set { shared.values.own[key] = newValue }
   }
 
   /// iOS 18 and earlier.
@@ -103,11 +99,30 @@ public struct RemoteBaseTheme: Sendable {
     accent: .adaptive(light: .hex(0x0088FF), dark: .hex(0x0091FF)))
 }
 
-/// A theme's values behind a reference that is replaced, never written to.
-package final class SharedThemeValues<Values: Sendable>: Sendable {
-  package let values: Values
+/// A theme's values behind one reference, which copies of the theme share until one is changed.
+@usableFromInline
+package struct SharedThemeValues<Values: Sendable>: Sendable {
+  /// Written only while a single theme refers to it, so no other thread can be reading it.
+  @usableFromInline
+  final class Storage: @unchecked Sendable {
+    @usableFromInline var values: Values
 
-  package init(_ values: Values) { self.values = values }
+    @inlinable
+    init(_ values: Values) { self.values = values }
+  }
+
+  @usableFromInline var storage: Storage
+
+  @inlinable
+  package init(_ values: Values) { storage = Storage(values) }
+
+  @inlinable package var values: Values {
+    get { storage.values }
+    _modify {
+      if !isKnownUniquelyReferenced(&storage) { storage = Storage(storage.values) }
+      yield &storage.values
+    }
+  }
 }
 
 extension RemoteEnvironmentValues {
