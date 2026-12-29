@@ -63,6 +63,8 @@ package final class RemoteWriter {
     try body()
   }
 
+  /// The styles set around a view whose bodies are being written, outermost first.
+  var stylesBeingDrawn: [ObjectIdentifier] = []
   /// The modifiers the next built-in view applies, outermost first.
   var pendingModifiers: [RemoteModifierElement] = []
   /// The layouts enclosing the view being written, innermost last. Not checked for overlapping use,

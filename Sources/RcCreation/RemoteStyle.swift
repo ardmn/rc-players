@@ -1,0 +1,201 @@
+/// How one kind of control is drawn: a control of your own is a ``RemoteStyledView`` of its
+/// ``RemoteStyleConfiguration``, and its styles draw that:
+///
+/// ```swift
+/// struct RingDialStyle: RemoteStyle {
+///   func makeBody(configuration: DialConfiguration) -> some RemoteView {
+///     configuration.label.background(.red, in: .circle)
+///   }
+/// }
+/// nonisolated extension RemoteView {
+///   func dialStyle(_ style: some RemoteStyle<DialConfiguration>) -> some RemoteView {
+///     controlStyle(style)
+///   }
+/// }
+/// ```
+///
+/// `nonisolated` is for a module whose default isolation is the main actor, as a new Xcode app's.
+public protocol RemoteStyle<StyleConfiguration>: Sendable {
+  associatedtype StyleConfiguration: RemoteStyleConfiguration
+  associatedtype Body: RemoteView
+
+  @RemoteViewBuilder func makeBody(configuration: StyleConfiguration) -> Body
+}
+
+/// What the styles of one kind of control draw.
+public protocol RemoteStyleConfiguration: Sendable {
+  associatedtype BuiltInStyle: RemoteStyle where BuiltInStyle.StyleConfiguration == Self
+
+  /// Draws the control where no view around it sets a style. It draws the configuration
+  /// itself: a ``RemoteStyledView`` in it would be drawn by it again.
+  static var builtInStyle: BuiltInStyle { get }
+}
+
+/// A control drawn by its style: the nearest one set with ``RemoteView/controlStyle(_:)``, else
+/// the built-in one.
+///
+/// Inside a style it is drawn by the next one out, so a style can add to the one around it:
+///
+/// ```swift
+/// struct FramedDialStyle: RemoteStyle {
+///   func makeBody(configuration: DialConfiguration) -> some RemoteView {
+///     RemoteStyledView(configuration).padding(4)
+///   }
+/// }
+/// ```
+public struct RemoteStyledView<Configuration: RemoteStyleConfiguration>: RemoteView,
+  RemotePrimitive
+{
+  public typealias Body = Never
+
+  let configuration: Configuration
+
+  public init(_ configuration: Configuration) { self.configuration = configuration }
+
+  /// Specialized for buttons, as a generic view's `write` is reached without its type.
+  @_specialize(where Configuration == RemoteButtonStyleConfiguration)
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    try writer.writeStyled(configuration)
+  }
+}
+
+/// The built-in style for a control, whatever is set around it: every control's default.
+public struct RemoteAutomaticStyle<StyleConfiguration: RemoteStyleConfiguration>: RemoteStyle {
+  public init() {}
+
+  public func makeBody(configuration: StyleConfiguration) -> some RemoteView {
+    RemoteStyledView(configuration).controlStyle(self)
+  }
+}
+
+extension RemoteView {
+  /// Draws the controls inside this view that `style` is for with it. The modifier of your own
+  /// control calls this, as ``buttonStyle(_:)`` does.
+  public func controlStyle<Style: RemoteStyle>(_ style: Style) -> RemoteEnvironmentContent<Self> {
+    RemoteEnvironmentContent(content: self) {
+      let key = ControlStyleKey<Style.StyleConfiguration>.self
+      $0[key] = NearestStyle(style, inside: $0[key].style)
+    }
+  }
+}
+
+/// A style set around a view. Its identity tells whether it is being drawn.
+private final class SetStyle<Configuration: RemoteStyleConfiguration>: Sendable {
+  /// The view the style draws a control as, with the style's `@RemoteState` installed.
+  let body: @Sendable (Configuration, RemoteWriter) throws(RemoteEncodingError) -> any RemoteView
+  let isPlainButton: Bool
+  /// The style set around the view that sets this one.
+  let enclosing: SetStyle?
+
+  init<Style: RemoteStyle>(_ style: Style, inside enclosing: SetStyle?)
+  where Style.StyleConfiguration == Configuration {
+    body = { configuration, writer throws(RemoteEncodingError) in
+      try writer.installedBody(of: style, for: configuration)
+    }
+    isPlainButton = Style.self == RemotePlainButtonStyle.self
+    self.enclosing = enclosing
+  }
+}
+
+/// The nearest style set for a kind of control: `nil` for the built-in one.
+private struct NearestStyle<Configuration: RemoteStyleConfiguration>: Sendable {
+  var style: SetStyle<Configuration>?
+
+  init() {}
+
+  init<Style: RemoteStyle>(_ style: Style, inside enclosing: SetStyle<Configuration>?)
+  where Style.StyleConfiguration == Configuration {
+    if style is RemoteAutomaticStyle<Configuration> { return }
+    self.style = SetStyle(style, inside: enclosing)
+  }
+}
+
+private struct ControlStyleKey<Configuration: RemoteStyleConfiguration>: RemoteEnvironmentKey {
+  static var defaultValue: NearestStyle<Configuration> { NearestStyle() }
+}
+
+/// A control as its style draws it, ready to write.
+private struct StyledControl {
+  enum Style { case builtIn, setAround }
+
+  let view: AnyRemoteView
+  /// Whether `view` is the label of a plain button.
+  let isPlainButton: Bool
+  let drawnBy: Style
+}
+
+extension RemoteWriter {
+  fileprivate func writeStyled<Configuration: RemoteStyleConfiguration>(
+    _ configuration: Configuration
+  ) throws(RemoteEncodingError) {
+    try write(try enterStyle(of: configuration))
+  }
+
+  /// Recurses for a control in a control, so it is not generic and keeps one small value on the
+  /// stack.
+  private func write(_ control: StyledControl) throws(RemoteEncodingError) {
+    defer { leaveStyle(control.drawnBy) }
+    if control.isPlainButton {
+      try writePlainButton(control.view)
+    } else {
+      try write(control.view.view)
+    }
+  }
+
+  /// What the style of a control draws it as. The style goes on the list of those being drawn last,
+  /// so an error leaves no entry behind.
+  @inline(never)
+  private func enterStyle<Configuration: RemoteStyleConfiguration>(
+    of configuration: Configuration
+  ) throws(RemoteEncodingError) -> StyledControl {
+    let style = nearestStyleNotBeingDrawn(Configuration.self)
+    let isPlainStyle =
+      style?.isPlainButton ?? (Configuration.BuiltInStyle.self == RemotePlainButtonStyle.self)
+    // A row spaces a plain button by the views of its label.
+    let plainLabel =
+      isPlainStyle ? (configuration as? RemoteButtonStyleConfiguration)?.label : nil
+    let view: AnyRemoteView =
+      if let plainLabel {
+        plainLabel
+      } else if let style {
+        AnyRemoteView(try style.body(configuration, self))
+      } else {
+        AnyRemoteView(try installedBody(of: Configuration.builtInStyle, for: configuration))
+      }
+    if let style { stylesBeingDrawn.append(ObjectIdentifier(style)) }
+    return StyledControl(
+      view: view, isPlainButton: plainLabel != nil, drawnBy: style == nil ? .builtIn : .setAround)
+  }
+
+  @inline(never)
+  private func leaveStyle(_ drawnBy: StyledControl.Style) {
+    switch drawnBy {
+    case .builtIn: break
+    case .setAround: stylesBeingDrawn.removeLast()
+    }
+  }
+
+  /// The nearest style set around the control that is not being drawn, so that each step into a
+  /// style leaves one less. Not inlined, as every control around a view would keep its variables
+  /// on the stack.
+  @inline(never)
+  private func nearestStyleNotBeingDrawn<Configuration: RemoteStyleConfiguration>(
+    _: Configuration.Type
+  ) -> SetStyle<Configuration>? {
+    var nearest = environment[ControlStyleKey<Configuration>.self].style
+    while let style = nearest, stylesBeingDrawn.contains(ObjectIdentifier(style)) {
+      nearest = style.enclosing
+    }
+    return nearest
+  }
+
+  /// Not inlined, as every control around a view would keep a copy of its style on the stack.
+  @inline(never)
+  fileprivate func installedBody<Style: RemoteStyle>(
+    of style: Style, for configuration: Style.StyleConfiguration
+  ) throws(RemoteEncodingError) -> Style.Body {
+    var installed = style
+    try installStates(in: &installed)
+    return installed.makeBody(configuration: configuration)
+  }
+}
