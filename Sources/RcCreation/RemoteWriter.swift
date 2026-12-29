@@ -540,15 +540,6 @@ package final class RemoteWriter {
     pendingModifiers.append(.padding(RemoteEdgeInsets(edges, length)))
   }
 
-  /// Runs `body` with `modifiers`, outermost first, applied to the next built-in view it writes.
-  func withModifiers(
-    _ modifiers: [RemoteModifierElement], _ body: () throws(RemoteEncodingError) -> Void
-  ) throws(RemoteEncodingError) {
-    pendingModifiers.append(contentsOf: modifiers)
-    defer { pendingModifiers.removeLast(modifiers.count) }
-    try body()
-  }
-
   /// The root: every view of the document, under `RootLayout`.
   func writeRoot(_ content: any RemoteView) throws(RemoteEncodingError) {
     emit(.rootLayout(RootLayout(componentId: newComponentID())))
@@ -972,14 +963,15 @@ package final class RemoteWriter {
       return .frame(width: width, height: height)
     }
     let axisIsWidth = Self.stackAxisIsWidth(parents.last?.kind)
-    var modifiers: [RemoteModifierElement]
-    switch (axisIsWidth, length) {
-    case (true?, let length?): modifiers = [.frame(width: .exact(length), height: nil)]
-    case (false?, let length?): modifiers = [.frame(width: nil, height: .exact(length))]
-    case (nil, let length?): modifiers = [.frame(width: .exact(length), height: .exact(length))]
-    // A weight, not a frame, which would space it as the author's own frame does.
-    case (_, nil): modifiers = [.flexWeight(1)]
-    }
+    let ownSize: RemoteModifierElement =
+      switch (axisIsWidth, length) {
+      case (true?, let length?): .frame(width: .exact(length), height: nil)
+      case (false?, let length?): .frame(width: nil, height: .exact(length))
+      case (nil, let length?): .frame(width: .exact(length), height: .exact(length))
+      // A weight, not a frame, which would space it as the author's own frame does.
+      case (_, nil): .flexWeight(1)
+      }
+    pendingModifiers.append(ownSize)
     if length == nil {
       // The minimum follows the nearest stack, as SwiftUI's `if` and modifiers add no view.
       let nearestStackAxisIsWidth = Self.stackAxisIsWidth(
@@ -995,12 +987,10 @@ package final class RemoteWriter {
         flexibleMembersInStack: flexibleMembersInStack, exactFrame: exactFrame,
         weightedBoxPadding: axisIsWidth.map(weightedSpacerBoxPadding) ?? 0)
       if minimum.width != nil || minimum.height != nil {
-        modifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
+        pendingModifiers.append(.minimumSize(width: minimum.width, height: minimum.height))
       }
     }
-    try withModifiers(modifiers) { () throws(RemoteEncodingError) in
-      try writeBox(kind: .spacer)
-    }
+    try writeBox(kind: .spacer)
   }
 
   /// A flexible spacer's minimum per axis, in points (`nil`: none). Only a stack's sole flexible

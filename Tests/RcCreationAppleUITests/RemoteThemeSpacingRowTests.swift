@@ -79,7 +79,10 @@ import Testing
 
   /// 8 points at this scale are more pixels than a `Float` holds.
   @Test func aRowWithNothingToSpaceEncodesAtAnyScale() throws {
-    let document = RemoteDocument(width: 1e-38, height: 1e-38, displayScale: 1e38) {
+    let (hugeScale, tinyLength) = (1e38, 1e-38)
+    let document = RemoteDocument(
+      width: tinyLength, height: tinyLength, displayScale: hugeScale
+    ) {
       RemoteHStack {}
     }
 
