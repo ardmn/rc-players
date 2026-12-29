@@ -77,6 +77,17 @@ import Testing
     #expect(try Self.boxCount(framed(nil)) == Self.boxCount(framed(.leading)))
   }
 
+  /// Before the mark of its content a box has only its modifiers, and a stack there is not laid out.
+  @Test func theStackIsInTheContentOfItsBox() throws {
+    let framed = RemoteHStack(spacing: Self.spacing) { Self.squares }.frame(width: Self.length)
+
+    let codes = try Self.operations(framed).map(\.opCode)
+
+    let row = try #require(codes.firstIndex(of: .rowLayout))
+    let box = try #require(codes[..<row].lastIndex(of: .boxLayout))
+    #expect(codes[box..<row].contains(.layoutContent))
+  }
+
   /// A framed column with a gap, between two squares of a row with SwiftUI's own spacing.
   enum Member: CaseIterable {
     case squares, rowsEndingInSpacers, shownWhilePlaying, gone
