@@ -72,10 +72,10 @@
 
       draw(view, in: context)
 
-      // Its last pixel along each axis is past the picture, which is as many whole pixels long.
-      let shownSide = box.width - 1 + shareOfTheFirstPixel
+      // The picture is wider than the view, and as high: its last row of pixels is the view's 50th.
+      let shownHeight = box.height - 1 + shareOfTheFirstPixel
       let alphaRounding: CGFloat = 1
-      #expect(try abs(paintedArea(of: context) - shownSide * shownSide) <= alphaRounding)
+      #expect(try abs(paintedArea(of: context) - box.width * shownHeight) <= alphaRounding)
     }
 
     /// In pixels; one that is half transparent counts as a half.
