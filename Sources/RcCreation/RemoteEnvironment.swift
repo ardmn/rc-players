@@ -20,23 +20,23 @@ public protocol RemoteEnvironmentKey {
 
 /// The values a view's surroundings set, by key.
 public struct RemoteEnvironmentValues: Sendable {
-  // Inlined with what reads it: a call for any key type costs as much as the lookup.
+  // Reading is inlined: a call for any key type costs as much as the lookup. Writing is not: an
+  // application's own copy of the dictionary's code can take the place of the library's faster one.
   @usableFromInline var values: [ObjectIdentifier: any Sendable] = [:]
   /// The nearest theme's base values, or `nil` outside any theme.
   var nearestBaseTheme: RemoteBaseTheme?
 
   public init() {}
 
-  @inlinable
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { self[set: key] ?? Key.defaultValue }
+    @inlinable get { self[set: key] ?? Key.defaultValue }
     set { values[ObjectIdentifier(key)] = newValue }
   }
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
-  @inlinable
+  @usableFromInline
   subscript<Key: RemoteEnvironmentKey>(set key: Key.Type) -> Key.Value? {
-    get {
+    @inlinable get {
       // Without a value there is nothing to cast: a cast of `nil` is slow, and gives an optional
       // `Key.Value` instead of its default.
       guard let storedValue = values[ObjectIdentifier(key)] else { return nil }
