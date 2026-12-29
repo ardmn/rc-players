@@ -64,7 +64,8 @@ extension RemoteWriter {
   /// - Parameters:
   ///   - isImage: Whether the view is an image, which takes the size of an innermost frame that
   ///     sets both axes: it has nothing to align there.
-  ///   - isRowButtonsLabel: Whether the view is the label of a button that acts on its row.
+  ///   - isRowButtonsLabel: Whether the outermost waiting frame is that of a button's label, for
+  ///     which the button acts on its row.
   ///   - body: Writes the view, with only its own modifiers waiting.
   func inAlignedFrames(
     isImage: Bool, isRowButtonsLabel: Bool = false, _ body: () throws(RemoteEncodingError) -> Void
@@ -94,8 +95,7 @@ extension RemoteWriter {
     ) {
       () throws(RemoteEncodingError) in
       pendingModifiers = split.view
-      try inAlignedFrames(
-        isImage: isImage, isRowButtonsLabel: isRowButtonsLabel || !button.row.isEmpty, body)
+      try inAlignedFrames(isImage: isImage, isRowButtonsLabel: !button.row.isEmpty, body)
     }
   }
 

@@ -34,12 +34,15 @@
     }
 
     /// `.contain` leaves the views of a button's label elements of their own beside the row's.
-    @Test(arguments: DetailFrames.allCases)
-    func aFramedViewInARowButtonsLabelKeepsItsWordsAndItsAction(frames: DetailFrames) throws {
+    /// So does one that a variable may hide, while it is shown.
+    @Test(arguments: DetailFrames.allCases, [false, true])
+    func aFramedViewInARowButtonsLabelKeepsItsWordsAndItsAction(
+      frames: DetailFrames, mayHide: Bool
+    ) throws {
       let (rowAction, rowLabel, rowValue) = (3, "Row", "3")
       let player = try LivePlayer {
         RemoteSection {
-          RemoteButton(action: .host(id: rowAction)) { framedDetail(frames) }
+          RemoteButton(action: .host(id: rowAction)) { framedDetail(frames, mayHide: mayHide) }
             .accessibilityLabel(RemoteString(rowLabel)).accessibilityValue(RemoteString(rowValue))
             .accessibilityElement(children: .contain)
         }
@@ -57,13 +60,24 @@
       #expect(row.stateValue == rowValue)
     }
 
-    @RemoteViewBuilder private func framedDetail(_ frames: DetailFrames) -> some RemoteView {
-      let square = RemoteColor.red.frame(width: 20, height: 20)
+    @RemoteViewBuilder private func framedDetail(
+      _ frames: DetailFrames, mayHide: Bool
+    ) -> some RemoteView {
+      let square = square(mayHide: mayHide)
       let alignedSquare = square.frame(width: 60, height: 40, alignment: .leading)
       switch frames {
       case .aligned: detail(square).frame(width: 100, height: 60, alignment: .leading)
       case .twoAligned: detail(alignedSquare).frame(width: 100, height: 60, alignment: .trailing)
       case .plainAroundAligned: detail(alignedSquare).frame(width: 100, height: 60)
+      }
+    }
+
+    @RemoteViewBuilder private func square(mayHide: Bool) -> some RemoteView {
+      let square = RemoteColor.red.frame(width: 20, height: 20)
+      if mayHide {
+        square.visibility(RemoteVariable("shown", default: RemoteVisibility.visible))
+      } else {
+        square
       }
     }
 
