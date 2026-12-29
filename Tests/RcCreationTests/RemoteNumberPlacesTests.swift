@@ -72,6 +72,21 @@ private let secondHalf: Float = 4
     }
   }
 
+  #if RemoteState
+    /// The document stores what a state starts from, and only the playing player knows these.
+    @Test(arguments: [RemoteScrollPosition().offset, RemoteFloat(.hour)])
+    func aStateStartingFromANumberThatChangesInPlayIsRefused(number: RemoteFloat) {
+      let scene = document(StateScene(startingAt: number, place: .padding))
+
+      let error = #expect(throws: RemoteEncodingError.self) { try scene.encode() }
+
+      guard case .unsupportedContent = error else {
+        Issue.record("refused for another reason: \(String(describing: error))")
+        return
+      }
+    }
+  #endif
+
   private func document(_ view: some RemoteView) -> RemoteDocument {
     RemoteDocument(width: 100, height: 100, displayScale: Double(pixelsPerPoint)) { view }
   }
@@ -180,10 +195,13 @@ private struct NumberScene: RemoteView {
 #if RemoteState
   /// A state in its place, above a square that sets it.
   private struct StateScene: RemoteView {
-    @RemoteState private var level: RemoteFloat = 6
+    @RemoteState private var level: RemoteFloat
     let place: NumberPlace
 
-    init(place: NumberPlace) { self.place = place }
+    init(startingAt level: RemoteFloat = 6, place: NumberPlace) {
+      _level = RemoteState(wrappedValue: level)
+      self.place = place
+    }
 
     var body: some RemoteView {
       RemoteVStack {
