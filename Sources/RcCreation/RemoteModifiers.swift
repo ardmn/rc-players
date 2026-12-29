@@ -404,11 +404,11 @@ extension RemoteView {
 
   /// `length` points on every edge, or the theme's `defaultPadding` unless given.
   public func padding(_ length: RemoteFloat? = nil) -> RemoteModifiedContent<Self> {
-    guard let length else { return modifier(.themePadding(.all)) }
-    return modifier(.padding(RemoteEdgeInsets(.all, length)))
+    padding(.all, length)
   }
 
   /// `length` points on the given edges, or the theme's `defaultPadding` unless given.
+  @inline(__always)
   public func padding(
     _ edges: RemoteEdgeSet, _ length: RemoteFloat? = nil
   ) -> RemoteModifiedContent<Self> {

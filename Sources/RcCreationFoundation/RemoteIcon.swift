@@ -80,8 +80,14 @@ public struct RemoteDivider: RemoteView {
   }
 
   let axis: Axis
-  let color: RemoteColor?
-  let thickness: Double?
+  let line: Line
+
+  /// What the theme gives unless set. A type of its own because the search for a view's states
+  /// reads the type of each field, which is slow for an optional.
+  struct Line {
+    let color: RemoteColor?
+    let thickness: Double?
+  }
 
   /// - Parameters:
   ///   - axis: The direction the line runs.
@@ -89,16 +95,15 @@ public struct RemoteDivider: RemoteView {
   ///   - thickness: The line's width in points, or the theme's `dividerThickness` unless given.
   public init(_ axis: Axis = .horizontal, color: RemoteColor? = nil, thickness: Double? = nil) {
     self.axis = axis
-    self.color = color
-    self.thickness = thickness
+    line = Line(color: color, thickness: thickness)
   }
 
   public var body: some RemoteView {
     let divider = self
     return RemoteEnvironmentReader { environment in
       let theme = environment.baseTheme
-      let color = divider.color ?? theme.dividerColor
-      let thickness = RemoteFloat(divider.thickness ?? theme.dividerThickness)
+      let color = divider.line.color ?? theme.dividerColor
+      let thickness = RemoteFloat(divider.line.thickness ?? theme.dividerThickness)
       switch divider.axis {
       case .horizontal: color.frame(maxWidth: .infinity, height: thickness)
       case .vertical: color.frame(width: thickness, maxHeight: .infinity)
