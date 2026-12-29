@@ -1879,7 +1879,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
   /// Active animation time, shared with the UIKit host so both clocks accumulate identically.
   private var timeline = NativeAnimationTimeline()
 
-  override var isFlipped: Bool { true }
+  nonisolated override var isFlipped: Bool { true }
 
   init(
     snapshot: NativeSwiftDocumentSnapshot,
@@ -2129,6 +2129,7 @@ private final class NativeMacDocumentView: NSView, NativeMacInputOwner {
       [weak self] componentID, gesture, sample in
       self?.gesture(gesture, componentID: componentID, sample: sample)
     }
+    component.addSubviewsFromTheTopDown()
     component.layoutContext = layoutContext
     // A StateLayout switching branch rebuilds the whole tree and cross-fades the old one out: the
     // outgoing view is kept frozen on the old branch, so it cannot also be updated in place.
@@ -2759,7 +2760,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
   /// allocation is a separate entry.
   let layoutCache = NativeLayoutSizeCache()
 
-  override var isFlipped: Bool { true }
+  nonisolated override var isFlipped: Bool { true }
 
   /// Takes over the semantic elements of the view it replaces, if there is one, so an element
   /// VoiceOver kept answers for what is displayed.
@@ -2811,13 +2812,22 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       nativeComponentAccessibilityIdentifier(componentID: node.componentId))
     if let custom = node.custom, NativeSwiftInput.configs.contains(custom.config) {
       let input = NativeMacInputView(componentID: Int(node.componentId), snapshot: custom)
-      inputView = input; addSubview(input)
+      inputView = input
     }
+    installGestureRecognizers()
+  }
+
+  /// Adds the views inside this one, from the top down. The creator of a tree calls it once, on the
+  /// top component: AppKit works through a whole subtree each time it is added to a view.
+  func addSubviewsFromTheTopDown() {
+    if let inputView { addSubview(inputView) }
     if let canvas { addSubview(canvas) }
     labels.forEach(addSubview)
     imageViews.forEach(addSubview)
-    componentChildren.forEach(addSubview)
-    installGestureRecognizers()
+    for child in componentChildren {
+      addSubview(child)
+      child.addSubviewsFromTheTopDown()
+    }
   }
 
   /// Whether `next` can be applied to this view in place rather than by building a new one.
@@ -2950,6 +2960,7 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
         replacing: replaced, node: childNode, images: images, fontNames: fontNames,
         conformanceFontName: conformanceFontName, offscreenTargets: offscreenTargets,
         onGesture: onGesture)
+      child.addSubviewsFromTheTopDown()
       child.layoutContext = layoutContext
       next.append(child)
     }
