@@ -223,7 +223,7 @@ struct NativeSwiftHeldSpring {
   /// The equation's solution where no boundary is met.
   private func flight(from start: State, for seconds: Double) -> State {
     // Here the parts of a damped solution would cancel each other and leave no digits of the way.
-    if decay > 0, seconds < shortStep { return series(from: start, for: seconds) }
+    if seconds < shortStep { return series(from: start, for: seconds) }
 
     // What is left of the start, or, as a far target hides a small way, first what is lost of it.
     let isMostlyLost = slowRate * seconds > 1

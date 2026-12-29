@@ -135,14 +135,14 @@ struct NativeSwiftHeldSpringTests {
   }
 
   /// Released inside its boundaries, it never comes back farther than it started.
-  @Test(arguments: [1.007643, 1.773152, 24, 11_422.922054], [0, 1e-9, 4])
+  @Test(arguments: [1.007643, 1.773152, 24, 724, 11_422.922054], [0, 1e-9, 4])
   func aReleasedSpringMovesAsWithoutTheOtherBoundary(target: Double, damping: Double) {
     for seconds in [1.0 / 120, 1.0 / 64, 0.1] {
       let ends = [NativeSwiftSpringBoundaryMode.upper, .lowerAndUpper].map { boundaryMode in
         let spring = NativeSwiftHeldSpring(
           boundaryMode: boundaryMode, target: target, stopThreshold: 0.001, stiffness: 1600,
           damping: damping)
-        return (0..<16).reduce(Self.atZero) { state, _ in
+        return (0..<64).reduce(Self.atZero) { state, _ in
           spring.state(after: seconds, from: state) ?? .init(position: 1, velocity: 0)
         }
       }
@@ -215,6 +215,20 @@ struct NativeSwiftHeldSpringTests {
       spring(to: -1e17).state(after: 1e-18, from: .init(position: 0.6, velocity: 0)))
 
     #expect(spring(to: 1.5).state(after: 1, from: thrown) == nil)
+  }
+
+  /// The damping alone stops it, after a way of its velocity over the damping. Its target is too
+  /// weak to move it in a second.
+  @Test func aStronglyDampedSpringThrownAwayFromItsTargetIsTurnedAtTheOtherBoundary() throws {
+    let (damping, way) = (1e10, 0.75)
+    let start = NativeSwiftHeldSpring.State(position: 0.25, velocity: -way * damping)
+    let spring = NativeSwiftHeldSpring(
+      boundaryMode: .lowerAndUpper, target: 1.5, stopThreshold: 0.001, stiffness: 1,
+      damping: damping)
+
+    let moved = try #require(spring.state(after: 1, from: start))
+
+    #expect(abs(moved.position - (way - start.position)) < Self.digitsTolerance)
   }
 
   /// It meets its boundary after 1e-20 of the pause, then crawls back to it.
