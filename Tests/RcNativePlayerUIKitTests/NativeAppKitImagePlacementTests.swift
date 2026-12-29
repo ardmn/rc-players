@@ -228,12 +228,13 @@
       #expect(view.layer?.minificationFilter == reduced.filter)
     }
 
-    /// As an `NSImageView` in the same parent.
+    /// The smoothing of the same picture in an upright parent, however the turn rounds.
     @Test(
       arguments: [
         (bitmap: BitmapSize(width: 150, height: 150), filter: .linear),
-        (BitmapSize(width: 250, height: 250), .trilinear),
-      ] as [(bitmap: BitmapSize, filter: CALayerContentsFilter)], [CGFloat(15), 44, 45, 90])
+        (BitmapSize(width: 200, height: 200), .linear),
+        (BitmapSize(width: 201, height: 201), .trilinear),
+      ] as [(bitmap: BitmapSize, filter: CALayerContentsFilter)], [CGFloat(10), 44, 45, 60, 90])
     func aTurnedParentLeavesTheSmoothingAsItIs(
       reduced: (bitmap: BitmapSize, filter: CALayerContentsFilter), degrees: CGFloat
     ) throws {
@@ -242,6 +243,29 @@
       let window = OffscreenWindow(pixelsPerPoint: 1)
       let parent = NSView(frame: Self.boxOfAReducedPicture)
       parent.frameRotation = degrees
+      parent.addSubview(view)
+      window.contentView?.addSubview(parent)
+
+      view.place(in: Self.boxOfAReducedPicture)
+
+      #expect(view.layer?.minificationFilter == reduced.filter)
+    }
+
+    @Test(
+      arguments: [
+        (scale: CGSize(width: 1, height: 2), bitmap: BitmapSize(width: 150, height: 300), .linear),
+        (CGSize(width: 2, height: 1), BitmapSize(width: 300, height: 150), .linear),
+        (CGSize(width: 1, height: 2), BitmapSize(width: 300, height: 150), .trilinear),
+        (CGSize(width: 2, height: 1), BitmapSize(width: 150, height: 300), .trilinear),
+      ] as [(scale: CGSize, bitmap: BitmapSize, filter: CALayerContentsFilter)])
+    func eachSideIsSmoothedByItsOwnScale(
+      reduced: (scale: CGSize, bitmap: BitmapSize, filter: CALayerContentsFilter)
+    ) throws {
+      let view = NativeMacImageView(
+        image: try picture(reduced.bitmap), draw: drawCommand(.fillBounds), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      let parent = NSView(frame: Self.boxOfAReducedPicture)
+      parent.scaleUnitSquare(to: reduced.scale)
       parent.addSubview(view)
       window.contentView?.addSubview(parent)
 

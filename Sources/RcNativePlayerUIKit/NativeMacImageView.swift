@@ -126,10 +126,10 @@
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
     private func chooseFilter() {
-      let pixelsPerPoint = Self.length(convertToBacking(Self.pointAlongX))
-      let reduction =
-        max(image.size.width / pictureSize.width, image.size.height / pictureSize.height)
-        / pixelsPerPoint
+      let width = Self.length(convertToBacking(CGSize(width: pictureSize.width, height: 0)))
+      let height = Self.length(convertToBacking(CGSize(width: 0, height: pictureSize.height)))
+      // The last digits of a turned length are off; `Float` rounds them away.
+      let reduction = Float(max(image.size.width / width, image.size.height / height))
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
       layer?.minificationFilter = skipsPixels ? .trilinear : .linear
     }
@@ -140,7 +140,7 @@
     private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 
     /// Linear smoothing mixes two pixels of the picture along each axis.
-    private static let reductionThatSkipsPixels: CGFloat = 2
+    private static let reductionThatSkipsPixels: Float = 2
 
     /// The box to scale the picture to. As wide or as high as the picture but for rounding, it is taken
     /// to be exactly so: the scale would carry the difference to the other side, many times larger.
