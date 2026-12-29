@@ -28,9 +28,9 @@ struct NativeSwiftHeldSpring {
   /// A small part of the time in which the acceleration changes.
   private let shortStep: Double
 
-  /// It limits the work of one frame. A spring that bounces more often is taken as at rest; without
-  /// damping, which never rests, it is left at the last of these bounces.
-  private static let mostBounces = 1_000
+  /// The bounces of one frame that are worked out. Where there are more, each is too short to be seen
+  /// at 60 frames a second, and after a pause nobody saw where the spring was.
+  private static let mostBounces = 8
 
   init(
     boundaryMode: NativeSwiftSpringBoundaryMode, target: Double, stopThreshold: Double,
@@ -55,15 +55,26 @@ struct NativeSwiftHeldSpring {
     if comesToRest(state, within: seconds) { return nil }
 
     var left = seconds
-    for bounces in 0...Self.mostBounces {
+    // After the last bounce it may still fly to the end of the frame.
+    for flights in 1...Self.mostBounces + 1 {
       let bounce = nextBounce(from: state, within: left)
-      if bounces == Self.mostBounces, bounce.seconds < left { break }
       state = bounce.state
       left -= bounce.seconds
       if comesToRest(state, within: left) { return nil }
       if left <= 0 { return state }
+      // The first flight may start anywhere. The next is a whole one, and none after it is longer:
+      // the flights that may still be worked out would not reach the end of the frame.
+      if flights > 1, bounce.seconds * Double(Self.mostBounces + 1 - flights) < left { break }
     }
-    return decay > 0 ? nil : state
+    return slowed(state, by: left)
+  }
+
+  /// The spring at its boundary after `seconds` of bounces that are left out; nil if it rests by then.
+  private func slowed(_ state: State, by seconds: Double) -> State? {
+    // In a low flight damping takes a third of what it takes of a steady velocity, in a high one more.
+    let velocity = state.velocity * exp(-2 * decay * seconds / 3)
+    let slowed = State(position: state.position, velocity: velocity)
+    return energy(of: slowed) > restEnergy ? slowed : nil
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
