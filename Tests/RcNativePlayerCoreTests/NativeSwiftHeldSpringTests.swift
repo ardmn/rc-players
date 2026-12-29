@@ -79,82 +79,45 @@ struct NativeSwiftHeldSpringTests {
     #expect(abs(state.position - expected) < Self.digitsTolerance)
   }
 
-  /// Its target is beyond 1, so far that it bounces more than 1000 times in a frame.
-  struct FarThrownSpring: CustomTestStringConvertible {
-    var boundaries = NativeSwiftSpringBoundaryMode.upper
-    let target: Double
-    let damping: Double
-    let seconds: Double
-
-    var testDescription: String {
-      "\(boundaries) to \(target), damping \(damping), in \(seconds) s"
-    }
+  /// Without damping: it has the energy it starts with at 0.
+  private static func springThrownUp(to target: Double) -> NativeSwiftHeldSpring {
+    NativeSwiftHeldSpring(
+      boundaryMode: .upper, target: target, stopThreshold: 0.001, stiffness: 1600, damping: 0)
   }
 
-  static let farThrownSprings = [
-    FarThrownSpring(target: 100_000, damping: 0, seconds: 0.25),
-    // It loses less in a bounce than a `Double` shows.
-    FarThrownSpring(target: 100_000, damping: 1e-12, seconds: 0.25),
-    FarThrownSpring(target: 1e8, damping: 0.2, seconds: 1.0 / 64),
-    FarThrownSpring(target: 1e6, damping: 4, seconds: 0.5),
-    FarThrownSpring(boundaries: .lowerAndUpper, target: 1e6, damping: 4, seconds: 0.5),
-    FarThrownSpring(target: 1e6, damping: 0, seconds: 1),
-  ]
+  /// The solution between two bounces, with 60 digits. Each target gives 1000 bounces.
+  @Test(arguments: [20_460_000: 0.954156, 20_465_000: 0.536650, 20_490_000: 0.238352])
+  func aFrameOfAThousandBouncesIsPlayedToItsEnd(target: Double, expected: Double) throws {
+    let moved = try #require(
+      Self.springThrownUp(to: target).state(after: 1.0 / 64, from: Self.atZero))
 
-  /// In parts of the frame it bounces less often, so each bounce is worked out.
-  @Test(arguments: farThrownSprings)
-  func aFrameOfManyBouncesLeavesAsMuchEnergyAsItsParts(thrown: FarThrownSpring) throws {
-    let stiffness = 1600.0
+    #expect(abs(moved.position - expected) < Self.digitsTolerance)
+  }
+
+  /// It stops at a bounce, as fast as its energy says.
+  @Test func aFrameOfMoreBouncesIsNotPlayedToItsEnd() throws {
+    let target = 81_920_000.0
+
+    let moved = try #require(
+      Self.springThrownUp(to: target).state(after: 1.0 / 64, from: Self.atZero))
+
+    let speed = (1600 * (2 * target - 1)).squareRoot()
+    #expect(moved.position == 1)
+    #expect(abs(moved.velocity / -speed - 1) < Self.digitsTolerance)
+  }
+
+  /// It is behind its time after each frame, and goes on.
+  @Test func aSpringWithTooManyBouncesInItsFramesComesToRest() {
     let spring = NativeSwiftHeldSpring(
-      boundaryMode: thrown.boundaries, target: thrown.target, stopThreshold: 0.001,
-      stiffness: stiffness, damping: thrown.damping)
-    func energy(of state: NativeSwiftHeldSpring.State) -> Double {
-      state.velocity * state.velocity
-        + stiffness * (1 - state.position) * (2 * (thrown.target - 1) + 1 - state.position)
+      boundaryMode: .upper, target: 1e7, stopThreshold: 0.001, stiffness: 1600, damping: 80)
+    var state: NativeSwiftHeldSpring.State? = Self.atZero
+
+    let framesOfTenSeconds = 640
+    for _ in 0..<framesOfTenSeconds {
+      state = state.flatMap { spring.state(after: 1.0 / 64, from: $0) }
     }
 
-    let whole = try #require(spring.state(after: thrown.seconds, from: Self.atZero))
-
-    let parts = 256
-    let expected = try (0..<parts).reduce(Self.atZero) { state, _ in
-      try #require(spring.state(after: thrown.seconds / Double(parts), from: state))
-    }
-    let oneHundredth = 0.01
-    #expect(abs(energy(of: whole) / energy(of: expected) - 1) < oneHundredth)
-  }
-
-  /// Thrown at a far target it passes both boundaries for a while, then the target comes near.
-  @Test func aSpringThatIsMuchTooFastSlowsDownInAPauseAsItsDampingSays() throws {
-    let (pause, parts) = (0.5, 64)
-    func spring(to target: Double) -> NativeSwiftHeldSpring {
-      NativeSwiftHeldSpring(
-        boundaryMode: .lowerAndUpper, target: target, stopThreshold: 0.001, stiffness: 1600,
-        damping: 40)
-    }
-    let thrown = try #require(spring(to: 1e20).state(after: 2.5e-12, from: Self.atZero))
-
-    let paused = try #require(spring(to: 1.5).state(after: pause, from: thrown))
-
-    let expected = try (0..<parts).reduce(thrown) { state, _ in
-      try #require(spring(to: 1.5).state(after: pause / Double(parts), from: state))
-    }
-    let oneHundredth = 0.01
-    #expect(abs(abs(paused.velocity / expected.velocity) - 1) < oneHundredth)
-  }
-
-  /// First it bounces between both boundaries, later off the upper one alone, and longer there.
-  @Test func aSpringThatNoLongerReachesTheOtherBoundaryIsNotAtRestTooSoon() throws {
-    let (farTarget, target, pause) = (1e8, 1e5, 2.0)
-    // After the pause it goes 0.0419 back from its boundary, worked out bounce by bounce.
-    let threshold = 0.0415
-    func spring(to target: Double) -> NativeSwiftHeldSpring {
-      NativeSwiftHeldSpring(
-        boundaryMode: .lowerAndUpper, target: target, stopThreshold: threshold, stiffness: 1600,
-        damping: 4)
-    }
-    let thrown = try #require(spring(to: farTarget).state(after: 1.0 / 524_288, from: Self.atZero))
-
-    #expect(spring(to: target).state(after: pause, from: thrown) != nil)
+    #expect(state == nil)
   }
 
   /// It crawls away from its target when the target changes, and has time to come back.
