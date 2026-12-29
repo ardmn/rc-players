@@ -95,22 +95,20 @@
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
     }
 
-    /// The middle of `box`, a whole number of points from its corner as ImageScaling.java:172 casts
-    /// it: half a point more would mix each two pixels of a picture that is not scaled.
+    /// The whole number of points from the corner of `box` that is nearest to its middle: half a
+    /// point more would mix each two pixels of a picture that is not scaled.
     private static func origin(ofUnscaled size: CGSize, in box: CGRect) -> CGPoint {
       func offset(_ room: CGFloat, _ length: CGFloat) -> CGFloat {
-        (((room + roundingLoss(in: room)).rounded(.down) - length) / 2).rounded(.towardZero)
+        let middle = (room - length) / 2
+        return copysign((abs(middle) - halfAPoint).rounded(.up), middle)
       }
       return CGPoint(
         x: box.minX + offset(box.width, size.width), y: box.minY + offset(box.height, size.height))
     }
 
-    /// What a whole number of points may lack after shares and paddings. A document keeps them as
-    /// `Float`, so 0.7 of 120 comes out a little below 84: two steps of a `Float` are enough for
-    /// that, and a length that the document gives as a fraction stays one.
-    private static func roundingLoss(in length: CGFloat) -> CGFloat {
-      2 * CGFloat(Float(length).ulp)
-    }
+    /// Between two points the one nearer to zero is taken, as the cast in ImageScaling.java:172
+    /// does. A little over a half, as the rounding of a room may put its middle just past it.
+    private static let halfAPoint: CGFloat = 0.5 + 1 / 1024
 
     private func show(alpha: Float) {
       let opacity = CGFloat(min(max(alpha, 0), 1))

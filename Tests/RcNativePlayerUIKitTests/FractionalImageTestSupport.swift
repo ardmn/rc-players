@@ -215,7 +215,7 @@ struct FractionalImage: CustomTestStringConvertible {
   /// own size starts by AndroidX: from the corner of the document.
   static let unscaledStarts: [(frames: [[ImageModifier]], bitmap: BitmapSize, start: CGPoint)] = [
     ([share(0.7)], .landscape, CGPoint(x: 32, y: 42)),
-    ([share(0.66666)], .landscape, CGPoint(x: 29, y: 39)),
+    ([share(0.9) + [.padding(0, 72)]], .square, CGPoint(x: 22, y: 22)),
     (
       [square(90), share(0.7) + [.padding(0.2, 0), .padding(0.8, 0)]], .landscape,
       CGPoint(x: 22, y: 32)
