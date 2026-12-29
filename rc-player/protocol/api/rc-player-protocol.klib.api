@@ -118,6 +118,8 @@ abstract interface ee.schimke.composeai.rcplayer.protocol/RcWireExtension { // e
         abstract fun <get-codecs>(): kotlin.collections/List<ee.schimke.composeai.rcplayer.protocol/RcOperationCodec<out ee.schimke.composeai.rcplayer.protocol/RcExtensionOperation>> // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.codecs.<get-codecs>|<get-codecs>(){}[0]
     abstract val id // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.id|{}id[0]
         abstract fun <get-id>(): kotlin/String // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.id.<get-id>|<get-id>(){}[0]
+    open val version // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.version|{}version[0]
+        open fun <get-version>(): kotlin/Int // ee.schimke.composeai.rcplayer.protocol/RcWireExtension.version.<get-version>|<get-version>(){}[0]
 }
 
 abstract interface ee.schimke.composeai.rcplayer.protocol/RcWireScanSink { // ee.schimke.composeai.rcplayer.protocol/RcWireScanSink|null[0]

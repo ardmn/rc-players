@@ -45,6 +45,22 @@ public interface RcDataNode {
 
   /** This value, or this part alone, in its own format. */
   public fun encode(): ByteArray
+
+  /**
+   * What [encode] gave of a part like this one, as such a part again; null when this can't hold
+   * one, or the format doesn't tell what the bytes are. Throws [RcDataException] for damaged
+   * [bytes].
+   */
+  public fun decode(bytes: ByteArray): RcDataNode? = null
+
+  /** [decode], for what [encode] gave of one element of this list. */
+  public fun decodeElement(bytes: ByteArray): RcDataNode? = decode(bytes)
+
+  /**
+   * This list with [elements], each one of its own or from [decodeElement]; null when it is no
+   * list.
+   */
+  public fun withElements(elements: List<RcDataNode>): RcDataNode? = null
 }
 
 /** The part at [path], or null when a step of it is missing. */
@@ -104,7 +120,7 @@ internal fun textScalar(text: String, type: RcDataType): RcDataScalar? =
     RcDataType.Presence -> null
   }
 
-private val RcDataScalar.type: RcDataType
+internal val RcDataScalar.type: RcDataType
   get() =
     when (this) {
       is RcDataScalar.Text -> RcDataType.Text

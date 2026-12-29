@@ -267,6 +267,11 @@ internal constructor(
     private var decoded = arrayOfNulls<RcOperation>(expectedOperations)
     private var shapes = LongArray(expectedOperations)
     private var count = 0
+
+    /** How many operations it has so far. */
+    val size: Int
+      get() = count
+
     private var fieldCount = 0
     private var anyShape = false
 

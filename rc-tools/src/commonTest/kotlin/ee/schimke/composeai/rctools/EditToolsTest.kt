@@ -6,11 +6,11 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-private fun texts(document: ByteArray): List<String> =
+internal fun texts(document: ByteArray): List<String> =
   ok("rcawk", "text { print text }", input = document).lines
 
 /** The lines `rccat -q` prints of it, without their indents. */
-private fun shown(document: ByteArray): List<String> =
+internal fun shown(document: ByteArray): List<String> =
   ok("rccat", "-q", input = document).lines.map { it.trim() }
 
 /** What `rcinfo` says it takes from elsewhere. */

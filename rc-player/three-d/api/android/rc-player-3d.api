@@ -99,6 +99,7 @@ public final class ee/schimke/composeai/rcplayer/threed/Rc3DExtension : ee/schim
 	public fun <init> ()V
 	public fun <init> (Lee/schimke/composeai/rcplayer/threed/Rc3DOptions;)V
 	public synthetic fun <init> (Lee/schimke/composeai/rcplayer/threed/Rc3DOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun connect (Lkotlin/jvm/functions/Function1;)Lee/schimke/composeai/rcplayer/compose/RcExtensionConnection;
 	public fun createRewriter (Lee/schimke/composeai/rcplayer/protocol/RcWireExtensions;)Lee/schimke/composeai/rcplayer/runtime/RcDocumentRewriter;
 	public fun createSession (Lee/schimke/composeai/rcplayer/protocol/RcDocument;Lee/schimke/composeai/rcplayer/runtime/RcPlayerState;)Lee/schimke/composeai/rcplayer/compose/RcExtensionSession;
 	public final fun getOptions ()Lee/schimke/composeai/rcplayer/threed/Rc3DOptions;

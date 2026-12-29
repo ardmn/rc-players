@@ -1,5 +1,5 @@
 {
-  "vendorId": "0x5243",
+  "vendorId": "0x5953",
   "namespace": "ee.schimke.composeai.rcdata",
   "prefix": "StructuredData",
   "version": 1,
@@ -50,9 +50,8 @@
     {
       "localId": 4,
       "name": "DataForEach",
-      "description": "Repeats the operations up to DataForEachEnd for each element of a list.",
+      "description": "Repeats the operations up to the ContainerEnd that closes it for each element of a list.",
       "isContainer": true,
-      "closedBy": "DataForEachEnd",
       "fields": [
         {"name": "itemId", "type": "int", "role": "idDef", "description": "The element, as a part"},
         {"name": "indexId", "type": "int", "role": "idDef", "description": "The element's position, an integer; -1 where nothing reads it"},
@@ -60,7 +59,6 @@
         {"name": "key", "type": "DataStep[]", "description": "Where an element's identity is: one step, or none for its position"}
       ]
     },
-    {"localId": 5, "name": "DataForEachEnd", "isContainerEnd": true, "fields": []},
     {
       "localId": 6,
       "name": "DataWrite",

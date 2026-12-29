@@ -5,21 +5,35 @@ into data it treats as opaque. The host replaces the data, and every value read 
 document can also write back into the data, repeat a layout for each element of a list, and hand the
 host a part of the data.
 
-Nothing here is published, and nothing is on by default. The code is in `rc-structured-data/`, and
+Nothing here is published, and nothing is on by default. All of the code is in `rc-structured-data/`
+and `rc-extensions/expansion`: nothing in the players or the creation library knows of it, and it uses
+only what any vendor's extension can ([`RC_OEM_EXTENSIONS.md`](RC_OEM_EXTENSIONS.md)).
 `rc-structured-data/sample` plays one card over all three formats.
+
+Start with [`StructuredData.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/StructuredData.kt),
+a shopping list in one file, and
+[`StreamedData.kt`](../../samples/features/src/main/kotlin/ee/schimke/composeai/rcsamples/StreamedData.kt)
+for data that a server changes.
 
 | A new order from the host | The host adds, renames and keeps items | Three taps in the document |
 | --- | --- | --- |
 | ![Two items](../../renders/structured-data/json-1-order.png) | ![Three items](../../renders/structured-data/json-2-update.png) | ![Quantity 4, and bread packed](../../renders/structured-data/json-3-write-back.png) |
 
+`./gradlew :rc-structured-data-sample:run` opens the card in a desktop window beside its data. The data
+can be edited as JSON, as XML, or as protobuf in its JSON form with the bytes shown below it. An edit
+shows in the card at once, a tap on the card shows in the data, and the other formats take the order
+over.
+
+![The card beside protobuf's JSON form and its bytes](../../renders/structured-data/editor-protobuf.png)
+
 ## What an author writes
 
 ```kotlin
-val order = dataSource<Order>("order", RcJson, MoshiNames)
+val order = rememberDataSource<Order>("order", RcJson, MoshiNames)
 
 RemoteText(order[Order::customer][Customer::name].value)
 
-RemoteForEach(order[Order::items], key = Item::sku) { item, _ ->
+RemoteForEach(order[Order::items], key = Item::sku) { item ->
   val quantity = item[Item::quantity]
   RemoteText(
     quantity.value.toRemoteString(),
@@ -36,12 +50,43 @@ RemoteForEach(order[Order::items], key = Item::sku) { item, _ ->
 that knows its type, and `.value` is an ordinary `RemoteString`, `RemoteInt`, `RemoteFloat` or
 `RemoteBoolean` that every existing API and expression takes.
 
-A loop's content is recorded once, so a state it makes with `remember` is one all the rows share, such
-as which is selected. `rememberItemState(item) { MutableRemoteBoolean(false) }` makes one for each row.
+A part can have a name of its own, so that content reads as it would over the class itself:
+
+```kotlin
+val RemoteData<Item>.title by Item::title
+val RemoteData<Item>.quantity by Item::quantity
+
+RemoteText(item.title) // item[Item::title].value
+```
+
+A string, a number or a boolean is then its value, and an object or a list is still a part, whose own
+fields can be named too: `order.customer.name`. Two classes that have a property of one name need
+their names in two files, or a `@get:JvmName`, as both are `getName(RemoteData)` on the JVM. A `var`
+can be assigned in an action that makes changes ([optimistic updates](RC_REACTIVE_DATA.md)).
+
+A state the loop's content makes, `remember { MutableRemoteBoolean(false) }`, is one for each row,
+such as whether it is open. One made outside the loop is shared by all of them, such as which is
+selected.
 
 `RcDataNames` says where a serializer keeps a property. The sample has one for Moshi's `@Json`, one
 for kotlinx.serialization's `@ProtoNumber` and `@ProtoType`, and one for XML. The card itself is the
 same function for all three. `order.at<String>(".customer.name")` is the untyped form.
+
+A row is known by its key, so it keeps its state when others are added, removed or moved. A type's key
+can be given once, with the names, and every `RemoteForEach` over it that has no `key` of its own uses
+it:
+
+```kotlin
+val order = rememberDataSource<Order>("order", RcJson, MoshiNames.keyedBy(Item::sku))
+
+RemoteForEach(order[Order::items]) { item -> … }
+```
+
+An app whose serializer or annotations already say what a key is can override `RcDataNames.key`
+instead. The key is worked out while recording, so the document has the same `DataForEach` either way.
+Without one a row is known by its position, and its state stays there when the list changes. A property
+called `id` is not taken as a key by itself: common Kotlin can't look for one, and it may not be what
+the list is unique by.
 
 ## What a host writes
 
@@ -58,10 +103,66 @@ RcDataPlayer(card) { event ->
 card.update("order", newJson)
 ```
 
+`RcDataPlayer` is `RcComposePlayer` with an `RcDataExtension` in its `extensions`. A host that plays
+documents another way, or uses several extensions, passes that to the player itself, over an
+`RcDataSources` that holds the data by name. That is how a stream shows data: its versions may add a
+source or change one's initial value. A value the host gave wins over an initial one, and what the
+document wrote to an initial value lasts until a version changes that value.
+`card.update` also takes an `RcDataNode`, so a host whose data is not bytes can supply its own.
+
+### What a document reads
+
+`document.rcDataUse()` lists what a document may do with the data, whatever it is given: the parts it
+reads and as what types, the lists it repeats, what it writes, and the actions it calls and with what. A
+row is any row, so a part is `agenda.talks[].title`. A build checks a document against a schema with it.
+
+## Data that changes over a stream
+
+`RcDataFeeds` is the creator's half, for `rcDocumentHost`:
+
+```kotlin
+val feeds = RcDataFeeds(listOf(RcDataFeed("talks", RcJson, RcJson.parse(json)))) { event ->
+  if (event is RcDataEvent.Write && mayWrite(event)) {
+    feeds.change(event.source, RcDataChange.Set(event.path, event.value))
+  }
+}
+val host = rcDocumentHost(display, options, profile, extensions = listOf(feeds)) { Talks() }
+
+val update = feeds.change("talks", RcDataChange.Put(rcDataPath(".rows[id=c]"), row, before = "a"))
+```
+
+A change names what it changes by path, and a list's element by its key: `Set` a scalar, `Put` a part
+or an element, `Move` or `Remove` an element. A player that reads the extension gets the document once
+and then each change alone. Any other gets the document flattened, by `RcDataFlattener`: the rows
+written out, and each value a constant. A text over 16,384 characters, the most a player puts together,
+is cut there.
+
+A source that only gives whole results finds the changes with `rcJsonChanges`, in `:rc-reactive-data`
+([RC_REACTIVE_DATA.md](RC_REACTIVE_DATA.md)).
+
+**The same update can come another way**, such as a push message: `change` returns it,
+`RcDataUpdate.encode()` is its bytes, and the app hands it to `RcDataSources.apply`. An update says
+which revision it makes and which it is made from, in a feed whose id is random. A player that has that
+revision already passes over it, so what comes both ways is applied once. One that is missing the
+updates before it changes nothing and says so. Over the stream the player then tells the creator what
+it holds, and gets the changes since, or the whole value when the creator no longer keeps them. An app
+that applies one itself asks its own source (`RcDataFeed.since`), or waits for the stream to bring it.
+The document's own version and the data's revision are independent.
+
+**What a player's document did** reaches `onEvent` from either form. In a flattened document a
+`DataHostAction` is the named host action `do ` and its name, whose value is the place,
+`talks.rows[id=c]`, and a `DataWrite` is the action `set talks.rows[id=c].n` with the value, or `setb …`
+with 1 or 0 for a boolean. The feeds read them back, and leave any other host action to the app. A
+player with the extension shows its own write at once; one with the flattened document shows it when
+the creator has made the change. A path from a player is a request, not a permission: check it.
+
+The document may be drawn a frame or more before the first data arrives, with the source's initial
+value or none.
+
 ## The operations
 
-They are an extension of vendor `0x5243` in AndroidX's OEM format (`RcExtendedOpcode`): the byte
-`0xFF`, a 32-bit opcode, then the payload. The vendor id is provisional. The schema is
+They are an extension of vendor `0x5953` in AndroidX's OEM format (`RcExtendedOpcode`): the byte
+`0xFF`, a 32-bit opcode, then the payload. The vendor id ("YS") is provisional. The schema is
 [`structured-data.json`](../../rc-structured-data/core/structured-data.json), in the form AndroidX's
 `remote-generator` takes.
 
@@ -70,12 +171,11 @@ They are an extension of vendor `0x5243` in AndroidX's OEM format (`RcExtendedOp
 | 1 | `DataSource(id, name, format, initial)` | Declares a value the host supplies whole. |
 | 2 | `DataRef(id, parent, steps)` | Names a part of a source, of another part, or of a loop's item. |
 | 3 | `DataValue(id, ref, type, fallback)` | Reads a part into an ordinary text, float or integer. |
-| 4 | `DataForEach(item, index, list, key)` | Repeats the operations up to its end for each element. |
-| 5 | `DataForEachEnd` | Ends it. |
+| 4 | `DataForEach(item, index, list, key)` | A container: repeats the operations up to its `ContainerEnd` for each element. |
 | 6 | `DataWrite(ref, type, value)` | In a handler: writes a value into a part. |
 | 7 | `DataHostAction(name, ref)` | In a handler: hands a part to the host. |
 
-A document that uses them sets AndroidX's `PROFILE_OEM` bit in its header.
+Id 5 is not used. A document that uses them sets AndroidX's `PROFILE_OEM` bit in its header.
 
 ### Paths
 
@@ -117,55 +217,48 @@ list its elements, replace a part and encode itself. A host can add its own.
 
 ## How it plays
 
-`RcDataBinder` turns the document and its data into a plain document, and the existing player plays
-that:
+`RcDataExtension` is an ordinary player extension, and each operation does what the hooks have a
+place for:
 
-- a `DataValue` becomes the constant it reads;
-- a loop's operations are written once for each element, with ids of their own;
-- a write or a host action becomes a named host action the binder recognises.
+- a `DataValue` is a value the extension evaluates: it follows its part's path in the host's data;
+- a `DataWrite` or a `DataHostAction` is an action it performs;
+- a `DataForEach` is a container it expands, by `RcPlayerExtension.createRewriter`.
+
+The rows are the work of `:rc-extension-expansion`, a module that any extension with such a container
+can use, and that is itself made of the player's hooks alone. The player only sees one document after
+another.
 
 `DataForEach` follows Loom's `MacroForEach`, not `Loop`. A `Loop` runs the same operations again while
 painting, with one set of ids, so it can't hold layouts or a state for each row. `MacroForEach` expands
 its body once for each entry of an id list, and gives each expansion its own copy of every id the body
 declares. `DataForEach` does the same, with two differences: the list is a part of the data, which
 changes while the document plays, and an element is known by its key, so it gets the same ids again.
-An id is an element's own when the body declares it, or when nothing outside the body names it. Any
-other id is shared by all the rows.
+In a copy the item is a `DataRef` to that element, so no other operation has to know of loops. An id
+the body doesn't declare is shared by all the rows.
 
-An id keeps its meaning from one bind to the next, and an element keeps its ids by key. So new values
-change only constants, which `RcLiveDocument` takes without rebuilding anything, and an added element
-adds only its own operations. State the document holds itself survives both.
+The extension reads the data from Compose state, and the player follows from there. New values
+change what is evaluated and leave the document as it was. An added, moved or removed element makes
+the next version of the document, which the player continues from the last: a row keeps its place in
+the composition and its state, as does everything outside the list.
 
-Binding, rather than teaching the runtime new operations, was chosen because:
-
-- the runtime, its Swift, TypeScript and Rust counterparts and AndroidX's own player are untouched, and any of them can play
-  what the binder makes;
-- nothing is spent by a document that does not use the operations;
-- a loop needs no new layout, id or state rules inside the player.
-
-It costs work in proportion to the bound document on each update, and an update is a turn behind a
-native one: a write is bound when its event arrives. A list of thousands should be paged by its host.
+Each change walks the lists it has rows for, and one that changes the rows expands the whole document
+again. A list of thousands should be paged by its host.
 
 ## How it is recorded
 
-The creation library is not changed. `RcDataRecorder` hands out names, `RemoteData` makes ordinary
-named values and named host actions with them, and a loop's content is one box with a known component
-id. After the capture, `finish` replaces those names with the operations and moves whatever was
-computed from an item into its loop. AndroidX's own creation library has named values and named host
-actions too; it would need a way to give a loop's box a known component id.
+With `captureCommonRemoteDocument`, as any content is. `RemoteData` makes the operations with the
+creation library's hooks for a vendor's values, actions and containers, and the library places them:
+what is computed from an item is written in its loop, and what isn't, ahead of it. A loop adds no
+component of its own, and its content can have several.
 
 ## Off by default, at each layer
 
-- **Decoding:** `RcDocumentCodec` refuses the document unless a host passes `RcStructuredData`.
-- **Playing:** `RcComposePlayer` never does. `RcDataPlayer` is a separate composable in a separate
-  module.
-- **Recording:** only `captureRemoteDataDocument` offers a data source.
+- **Recording:** a capture refuses the operations unless its profile is one
+  `withVendorExtensions()`.
+- **Decoding and playing:** `RcComposePlayer` leaves out what no installed extension reads, and plays
+  the rest. The data's values are then their types' defaults, and a loop has no rows.
+- **Modules:** only an app that depends on `rc-structured-data` has any of it.
 - **API:** everything is `@ExperimentalRcStructuredData`, an opt-in error.
-
-A vendor's operations have no length in AndroidX's format, so a player that does not know them cannot
-skip them: it refuses the whole document. A sender can put them behind a `Skip` that tests
-`PROFILE_OEM` and has their length, which such a player does pass over; the recorder does not write
-one yet.
 
 ## Checked against AndroidX
 
@@ -190,9 +283,9 @@ it would break a published API for no new ability: the OEM format needed one sma
 
 ## Not done
 
-- A native lowering in the Swift, TypeScript and Rust players. The generator makes the codecs; the
-  binder would be ported.
+- The Swift, TypeScript and Rust players, which have no hooks for a vendor's operations yet. The
+  generator makes the codecs.
+- Native Linux targets for the creator's half.
 - Adding, removing and moving list elements from the document. A host action does it today.
 - Filtering and sorting a list. The host sends the list it wants shown.
-- Several root components in one loop's body: each element is one box.
 - A vendor id of our own, if AndroidX starts assigning them.

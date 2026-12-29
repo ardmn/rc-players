@@ -239,6 +239,9 @@ public struct NativeSwiftNodeSnapshot: Sendable {
   /// `.content` with an empty `componentKind`, but a `CanvasLayout` holding a canvas content sizes
   /// every child to itself, while one without lays its children out as a `BoxLayout` does.
   public let isCanvasContent: Bool
+  /// Whether this is a content wrapper with nothing of its own, whose size no value reads. The same
+  /// in every frame of a document. One with siblings may still be a StateLayout's branch.
+  @_spi(RemoteComposeController) public internal(set) var onlyHoldsChildren = false
   public let componentID: Int
   public let children: [NativeSwiftNodeSnapshot]
   public let commands: [NativeSwiftDrawCommandSnapshot]

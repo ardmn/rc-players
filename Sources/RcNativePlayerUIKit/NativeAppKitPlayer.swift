@@ -2580,6 +2580,8 @@ private extension NativeSwiftNodeSnapshot {
   var paddingBottom: Float { padding.bottom }
   var paddingRight: Float { padding.right }
   var hasBackground: Bool { backgroundARGB != nil }
+  /// Whether all this component holds is a wrapper that adds nothing.
+  var holdsBareWrapper: Bool { children.count == 1 && children[0].onlyHoldsChildren }
   var backgroundColor: Int32 { Int32(bitPattern: backgroundARGB ?? 0) }
 }
 
@@ -2776,7 +2778,8 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     semanticNode = .reading(node)
     self.onGesture = onGesture
     self.offscreenTargets = offscreenTargets
-    componentChildren = node.children.enumerated().map { place, child in
+    let viewed = Self.viewedChildren(of: node, laidOutAs: layoutNode)
+    componentChildren = viewed.enumerated().map { place, child in
       // A new frame has the same children in the same places: only their visibility changes.
       NativeMacComponentView(
         replacing: replaced?.componentChildren.dropFirst(place).first, node: child, images: images,
@@ -2869,11 +2872,42 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
       view.update(image: item.image, draw: item.draw, alpha: item.alpha)
     }
     reconcileChildren(
-      next.children, images: images, fontNames: fontNames,
+      Self.viewedChildren(of: next, laidOutAs: layoutNode), images: images, fontNames: fontNames,
       conformanceFontName: conformanceFontName)
     applyLayerStyle()
     applyVisibility()
     needsLayout = true
+  }
+
+  /// Whether `node`'s only child is a wrapper that gets no view, because it only holds children.
+  /// It keeps its view under a container marquee, which slides it, and in a FitBox measured before
+  /// version 5, which reads the visibility of its direct content only.
+  private static func dropsWrapper(
+    of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
+  ) -> Bool {
+    // The wrapper first: most components have none, and this runs for each of them at each frame.
+    guard node.holdsBareWrapper else { return false }
+    let slidesItsContent = node.marquee != nil && node.kind != .text
+    let readsDirectContent =
+      NativeLayoutEngine.isFitBox(layoutNode)
+      && node.measureVersion < NativeSwiftMeasureVersion.compositional
+    return !slidesItsContent && !readsDirectContent
+  }
+
+  /// The nodes that get a view inside `node`'s.
+  private static func viewedChildren(
+    of node: NativeMacNode, laidOutAs layoutNode: NativeLayoutNode
+  ) -> [NativeMacNode] {
+    guard dropsWrapper(of: node, laidOutAs: layoutNode) else { return node.children }
+    var children = node.children[0].children
+    while children.count == 1, children[0].onlyHoldsChildren { children = children[0].children }
+    return children
+  }
+
+  /// Whether a press at `local` can reach the children: a dropped wrapper stops a press outside
+  /// this view's bounds, as its own view would.
+  private func childrenArePressed(at local: CGPoint) -> Bool {
+    bounds.contains(local) || !Self.dropsWrapper(of: node, laidOutAs: layoutNode)
   }
 
   /// Keeps every child whose component survives (matched by component ID, in document order) and
@@ -3403,8 +3437,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
-      if let hit = child.hitTest(local) { return hit }
+    if childrenArePressed(at: local) {
+      for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
+        if let hit = child.hitTest(local) { return hit }
+      }
     }
     return answersPress(nil, at: local) ? self : nil
   }
@@ -3417,8 +3453,10 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     let local = superview.map { convert(point, from: $0) } ?? point
     guard !isHidden, alphaValue > 0.01, bounds.contains(local) || answersPress(nil, at: local)
     else { return nil }
-    for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
-      if let target = child.pressTarget(at: local, for: kind) { return target }
+    if childrenArePressed(at: local) {
+      for child in childrenInPressOrder(by: { $0.node.zIndex }).reversed() {
+        if let target = child.pressTarget(at: local, for: kind) { return target }
+      }
     }
     return answersPress(kind, at: local) ? node.componentID : nil
   }

@@ -245,6 +245,72 @@ include(":rc-player-edit-stream-js-dist")
 
 project(":rc-player-edit-stream-js-dist").projectDir = file("rc-player/edit-stream-js-dist")
 
+// What an extension can be built on beside the player's hooks, itself built on nothing but them:
+// containers that repeat over what the host holds. Not published. See docs/design/RC_OEM_EXTENSIONS.md.
+include(":rc-extension-expansion")
+
+project(":rc-extension-expansion").projectDir = file("rc-extensions/expansion")
+
+// Which parts of a document were on the screen, and for how long, as an extension: its operation, a
+// modifier that writes it, and the player's half. Not published. See docs/design/RC_PART_VISIBILITY.md.
+include(":rc-part-visibility")
+
+project(":rc-part-visibility").projectDir = file("rc-extensions/part-visibility/core")
+
+include(":rc-part-visibility-creation")
+
+project(":rc-part-visibility-creation").projectDir = file("rc-extensions/part-visibility/creation")
+
+include(":rc-part-visibility-compose")
+
+project(":rc-part-visibility-compose").projectDir = file("rc-extensions/part-visibility/compose")
+
+// Graphs of readings over time, as an AndroidX OEM extension: the operations, a recorder over the
+// creation library, a player, and a sample. Not published. See docs/design/RC_TIME_SERIES.md.
+include(":rc-time-series")
+
+project(":rc-time-series").projectDir = file("rc-extensions/time-series/core")
+
+include(":rc-time-series-creation")
+
+project(":rc-time-series-creation").projectDir = file("rc-extensions/time-series/creation")
+
+include(":rc-time-series-compose")
+
+project(":rc-time-series-compose").projectDir = file("rc-extensions/time-series/compose")
+
+include(":rc-time-series-sample")
+
+project(":rc-time-series-sample").projectDir = file("rc-extensions/time-series/sample")
+
+// Cameras and videos in a document, as an AndroidX OEM extension: the operations, creation and the
+// player's half. An experiment: none of it is published. See docs/design/RC_LIVE_MEDIA.md.
+include(":rc-live-media")
+
+project(":rc-live-media").projectDir = file("rc-extensions/live-media/core")
+
+include(":rc-live-media-creation")
+
+project(":rc-live-media-creation").projectDir = file("rc-extensions/live-media/creation")
+
+include(":rc-live-media-compose")
+
+project(":rc-live-media-compose").projectDir = file("rc-extensions/live-media/compose")
+
+// Text in the reader's language, made on the player: times, durations, numbers with units, plurals.
+// Not published. See docs/design/RC_LOCALISED_TEXT.md.
+include(":rc-localised-text")
+
+project(":rc-localised-text").projectDir = file("rc-extensions/localised-text/core")
+
+include(":rc-localised-text-creation")
+
+project(":rc-localised-text-creation").projectDir = file("rc-extensions/localised-text/creation")
+
+include(":rc-localised-text-compose")
+
+project(":rc-localised-text-compose").projectDir = file("rc-extensions/localised-text/compose")
+
 // Experimental operations that read JSON, protobuf and XML inside a document, as an AndroidX OEM
 // extension: the operations and the binder, a recorder over the creation library, a player, and a
 // sample. None of it is published. See docs/design/RC_STRUCTURED_DATA.md.
@@ -263,6 +329,25 @@ project(":rc-structured-data-compose").projectDir = file("rc-structured-data/com
 include(":rc-structured-data-sample")
 
 project(":rc-structured-data-sample").projectDir = file("rc-structured-data/sample")
+
+// A database's live queries in a document, over structured data: rows as keyed changes, mutations
+// that are pending, answered or refused, and whether it is all connected. It has no operations of its
+// own. None of it is published. See docs/design/RC_REACTIVE_DATA.md.
+include(":rc-reactive-data")
+
+project(":rc-reactive-data").projectDir = file("rc-reactive-data/core")
+
+include(":rc-reactive-data-creation")
+
+project(":rc-reactive-data-creation").projectDir = file("rc-reactive-data/creation")
+
+include(":rc-reactive-data-compose")
+
+project(":rc-reactive-data-compose").projectDir = file("rc-reactive-data/compose")
+
+include(":rc-reactive-data-sample")
+
+project(":rc-reactive-data-sample").projectDir = file("rc-reactive-data/sample")
 
 include(":rc-widget-core")
 
@@ -474,6 +559,11 @@ project(":rc-creation-live-sample").projectDir = file("rc-creation/live-sample")
 include(":rc-creation-extension-sample")
 
 project(":rc-creation-extension-sample").projectDir = file("rc-creation/extension-sample")
+
+// Samples, never published: one file for each new feature, to read on its own and run in a window.
+include(":rc-feature-samples")
+
+project(":rc-feature-samples").projectDir = file("samples/features")
 
 // Unix-style command-line tools for documents and streams, as one native program. Not on Maven.
 include(":rc-tools")

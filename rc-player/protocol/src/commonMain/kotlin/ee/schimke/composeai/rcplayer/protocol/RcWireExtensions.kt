@@ -95,6 +95,15 @@ public interface RcWireExtension {
   /** Stable identifier, also carried by every operation this extension decodes. */
   public val id: String
 
+  /**
+   * Which version of its operations and of its stream messages this reads and writes, from 1. A
+   * version also reads all that an earlier one wrote; a change that breaks that needs another [id].
+   * A document carries no version: a stream's player says its own, so the creator can send it
+   * something else than an operation it does not know.
+   */
+  public val version: Int
+    get() = 1
+
   public val codecs: List<RcOperationCodec<out RcExtensionOperation>>
 }
 

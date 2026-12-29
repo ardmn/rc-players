@@ -549,6 +549,10 @@ val RcStreamSessionTest by testSuite {
           ),
         ),
         Event(RcStreamEvent.HostNamedAction("x", RcStreamValue.None)),
+        RcStreamMessage.ToExtension("com.example.a", byteArrayOf(1, 2)),
+        RcStreamMessage.Extensions(mapOf("com.example.a" to 1, "com.example.b" to 300)),
+        RcStreamMessage.Extensions(emptyMap()),
+        RcStreamMessage.FromExtension("com.example.a", byteArrayOf()),
       )
     for (message in messages) assertEquals(message, RcStreamMessage.decode(message.encode()))
     assertNull(RcStreamMessage.decode(byteArrayOf(0x7f, 1, 2)))

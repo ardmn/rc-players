@@ -189,6 +189,8 @@ kotlinx-coroutines = "1.11.0"
 # `rc-widget/wear-live` content collects with it on Android.
 androidx-lifecycle = "2.11.1"
 kotlinx-datetime = "0.8.0"
+# Formats localised text on a desktop JVM, which has no ICU of its own (`:rc-localised-text-compose`).
+icu4j = "78.3"
 kotlinx-serialization = "1.13.0"
 okio = "3.18.2"
 # The typed JSON binding of the structured data sample (`rc-structured-data/sample`).
@@ -227,6 +229,11 @@ composeai-contracts = "3.52.0"
 # `data-layoutinspector-connector:3.13.0` but `data-fonts-google` is still at 3.12.0. The BOM maps
 # every module to the version it is actually published at for that release.
 composeai-preview-daemon = "3.30.8"
+
+# Room, and the bundled SQLite of the same train: only rc-reactive-data's sample uses them.
+ksp = "2.3.16"
+room3 = "3.0.3"
+sqlite = "2.7.1"
 
 [libraries]
 grpc-api = { module = "io.grpc:grpc-api", version.ref = "grpc" }
@@ -321,6 +328,7 @@ androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
 wear-compose-remote-material3 = { module = "androidx.wear.compose.remote:remote-material3", version.ref = "wear-compose-remote" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+icu4j = { module = "com.ibm.icu:icu4j", version.ref = "icu4j" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-serialization-protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "kotlinx-serialization" }
@@ -358,7 +366,12 @@ test-parameter-injector = { module = "com.google.testparameterinjector:test-para
 # files the test can't differentiate "stale" from "fresh".
 asm = { module = "org.ow2.asm:asm", version = "9.11.1" }
 
+room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
+room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+
 [plugins]
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "androidx-benchmark" }

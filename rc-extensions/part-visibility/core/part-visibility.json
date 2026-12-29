@@ -1,0 +1,19 @@
+{
+  "vendorId": "0x5953",
+  "namespace": "ee.schimke.composeai.rcvisibility",
+  "prefix": "PartVisibility",
+  "version": 1,
+  "operations": [
+    {
+      "localId": 64,
+      "name": "ReportVisibility",
+      "description": "A modifier: tells the host when the component has been seen, and when it leaves.",
+      "fields": [
+        {"name": "partName", "type": "string", "description": "Which part, as the host knows it"},
+        {"name": "valueId", "type": "int", "role": "idRef", "description": "A text that says which one of them, or 0 for none"},
+        {"name": "share", "type": "float", "description": "How much of it has to be visible, 0 (any of it) to 1"},
+        {"name": "afterMillis", "type": "int", "description": "For how long, without a break"}
+      ]
+    }
+  ]
+}

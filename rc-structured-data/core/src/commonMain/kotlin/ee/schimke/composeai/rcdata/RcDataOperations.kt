@@ -1,6 +1,7 @@
 package ee.schimke.composeai.rcdata
 
 import ee.schimke.composeai.rcplayer.protocol.RcExtendedOpcode
+import ee.schimke.composeai.rcplayer.protocol.RcExtensionBody
 import ee.schimke.composeai.rcplayer.protocol.RcExtensionOperation
 import ee.schimke.composeai.rcplayer.protocol.RcOperationCodec
 import ee.schimke.composeai.rcplayer.protocol.RcOperationSpec
@@ -15,9 +16,11 @@ import ee.schimke.composeai.rcplayer.protocol.RcWireWriter
  */
 @ExperimentalRcStructuredData
 public object RcStructuredData : RcWireExtension {
-  public const val VENDOR_ID: Int = 0x5243
+  public const val VENDOR_ID: Int = 0x5953
 
   override val id: String = "ee.schimke.composeai.rcdata"
+
+  override val version: Int = 1
 
   override val codecs: List<RcOperationCodec<out RcDataOperation>> =
     listOf(
@@ -25,7 +28,6 @@ public object RcStructuredData : RcWireExtension {
       DataRefCodec,
       DataValueCodec,
       DataForEachCodec,
-      DataForEachEndCodec,
       DataWriteCodec,
       DataHostActionCodec,
     )
@@ -36,6 +38,11 @@ public object RcStructuredData : RcWireExtension {
 public sealed interface RcDataOperation : RcExtensionOperation {
   override val extensionId: String
     get() = RcStructuredData.id
+
+  override val codec: RcOperationCodec<out RcDataOperation>
+
+  override val opcode: Int
+    get() = codec.spec.opcode
 }
 
 private fun dataOpcode(localId: Int) = RcExtendedOpcode.of(RcStructuredData.VENDOR_ID, localId)
@@ -51,7 +58,11 @@ public class RcDataSource(
   public val format: String,
   public val initial: ByteArray,
 ) : RcDataOperation {
-  override val opcode: Int = dataOpcode(1)
+  override val codec: RcOperationCodec<RcDataSource>
+    get() = DataSourceCodec
+
+  override val declaredIds: Set<Int>
+    get() = setOf(id)
 
   override fun equals(other: Any?): Boolean =
     other is RcDataSource &&
@@ -72,7 +83,11 @@ public class RcDataSource(
 @ExperimentalRcStructuredData
 public data class RcDataRef(val id: Int, val parentId: Int, val steps: List<RcDataStep>) :
   RcDataOperation {
-  override val opcode: Int = dataOpcode(2)
+  override val codec: RcOperationCodec<RcDataRef>
+    get() = DataRefCodec
+
+  override val declaredIds: Set<Int>
+    get() = setOf(id)
 }
 
 /**
@@ -87,14 +102,18 @@ public data class RcDataValue(
   val type: RcDataType,
   val fallback: String,
 ) : RcDataOperation {
-  override val opcode: Int = dataOpcode(3)
+  override val codec: RcOperationCodec<RcDataValue>
+    get() = DataValueCodec
+
+  override val declaredIds: Set<Int>
+    get() = setOf(id)
 }
 
 /**
- * Repeats the operations up to its [RcDataForEachEnd] for each element of the list [listId]. In
- * them [itemId] is the element, as a part, and [indexId] its position, as an integer (or
- * [NoIndex]). [key] is where an element's identity is (one step), so an element keeps its component
- * and its state when the list around it changes; empty when its position is all it has.
+ * Repeats its content, the operations up to its `ContainerEnd`, for each element of the list
+ * [listId]. In them [itemId] is the element, as a part, and [indexId] its position, as an integer
+ * (or [NoIndex]). [key] is where an element's identity is (one step), so an element keeps its
+ * component and its state when the list around it changes; empty when its position is all it has.
  */
 @ExperimentalRcStructuredData
 public data class RcDataForEach(
@@ -103,17 +122,22 @@ public data class RcDataForEach(
   val listId: Int,
   val key: List<RcDataStep>,
 ) : RcDataOperation {
-  override val opcode: Int = dataOpcode(4)
+  override val codec: RcOperationCodec<RcDataForEach>
+    get() = DataForEachCodec
+
+  override val declaredIds: Set<Int>
+    get() = if (indexId == NoIndex) setOf(itemId) else setOf(itemId, indexId)
+
+  override val opensContainer: Boolean
+    get() = true
+
+  /** Nothing: only the host's data says which elements there are ([RcDataExpansion]). */
+  override fun expand(body: RcExtensionBody): Unit = Unit
 
   public companion object {
     /** The [indexId] of a loop whose operations never read an element's position. */
     public const val NoIndex: Int = -1
   }
-}
-
-@ExperimentalRcStructuredData
-public data object RcDataForEachEnd : RcDataOperation {
-  override val opcode: Int = dataOpcode(5)
 }
 
 /**
@@ -122,13 +146,15 @@ public data object RcDataForEachEnd : RcDataOperation {
 @ExperimentalRcStructuredData
 public data class RcDataWrite(val refId: Int, val type: RcDataType, val valueId: Int) :
   RcDataOperation {
-  override val opcode: Int = dataOpcode(6)
+  override val codec: RcOperationCodec<RcDataWrite>
+    get() = DataWriteCodec
 }
 
 /** An action: hands the part [refId], itself structured, to the host under [name]. */
 @ExperimentalRcStructuredData
 public data class RcDataHostAction(val name: String, val refId: Int) : RcDataOperation {
-  override val opcode: Int = dataOpcode(7)
+  override val codec: RcOperationCodec<RcDataHostAction>
+    get() = DataHostActionCodec
 }
 
 private object DataSourceCodec : RcOperationCodec<RcDataSource> {
@@ -136,7 +162,7 @@ private object DataSourceCodec : RcOperationCodec<RcDataSource> {
 
   override fun decode(input: RcWireReader) =
     RcDataSource(
-      input.readInt("id"),
+      input.readDeclaredId("id"),
       input.readUtf8("sourceName", MaxDataTextBytes),
       input.readUtf8("format", MaxDataTextBytes),
       input.readByteArray("initial", MaxDataBytes),
@@ -153,8 +179,13 @@ private object DataSourceCodec : RcOperationCodec<RcDataSource> {
 private object DataRefCodec : RcOperationCodec<RcDataRef> {
   override val spec = RcOperationSpec(dataOpcode(2), "DataRef")
 
+  // A row's key is the data's own, of any length, and a loop that is written out is read back.
   override fun decode(input: RcWireReader) =
-    RcDataRef(input.readInt("id"), input.readInt("parentId"), input.readSteps("steps"))
+    RcDataRef(
+      input.readDeclaredId("id"),
+      input.readId("parentId"),
+      input.readSteps("steps", MaxDataBytes),
+    )
 
   override fun encode(output: RcWireWriter, value: RcDataRef) {
     output.writeInt(value.id)
@@ -168,8 +199,8 @@ private object DataValueCodec : RcOperationCodec<RcDataValue> {
 
   override fun decode(input: RcWireReader) =
     RcDataValue(
-      input.readInt("id"),
-      input.readInt("refId"),
+      input.readDeclaredId("id"),
+      input.readId("refId"),
       input.readType("valueType"),
       input.readUtf8("fallback", MaxDataTextBytes),
     )
@@ -187,9 +218,9 @@ private object DataForEachCodec : RcOperationCodec<RcDataForEach> {
 
   override fun decode(input: RcWireReader) =
     RcDataForEach(
-      input.readInt("itemId"),
-      input.readInt("indexId"),
-      input.readInt("listId"),
+      input.readDeclaredId("itemId"),
+      input.readDeclaredId("indexId"),
+      input.readId("listId"),
       input.readSteps("key").also {
         if (it.size > 1) input.fail("key", "An element's key is one step, not ${it.size}")
       },
@@ -203,26 +234,18 @@ private object DataForEachCodec : RcOperationCodec<RcDataForEach> {
   }
 }
 
-private object DataForEachEndCodec : RcOperationCodec<RcDataForEachEnd> {
-  override val spec = RcOperationSpec(dataOpcode(5), "DataForEachEnd")
-
-  override fun decode(input: RcWireReader) = RcDataForEachEnd
-
-  override fun encode(output: RcWireWriter, value: RcDataForEachEnd) = Unit
-}
-
 private object DataWriteCodec : RcOperationCodec<RcDataWrite> {
   override val spec = RcOperationSpec(dataOpcode(6), "DataWrite")
 
   override fun decode(input: RcWireReader) =
     RcDataWrite(
-      input.readInt("refId"),
+      input.readId("refId"),
       input.readType("valueType").also {
         if (it == RcDataType.Count || it == RcDataType.Presence) {
           input.fail("valueType", "$it cannot be written")
         }
       },
-      input.readInt("valueId"),
+      input.readId("valueId"),
     )
 
   override fun encode(output: RcWireWriter, value: RcDataWrite) {
@@ -236,7 +259,7 @@ private object DataHostActionCodec : RcOperationCodec<RcDataHostAction> {
   override val spec = RcOperationSpec(dataOpcode(7), "DataHostAction")
 
   override fun decode(input: RcWireReader) =
-    RcDataHostAction(input.readUtf8("actionName", MaxDataTextBytes), input.readInt("refId"))
+    RcDataHostAction(input.readUtf8("actionName", MaxDataTextBytes), input.readId("refId"))
 
   override fun encode(output: RcWireWriter, value: RcDataHostAction) {
     output.writeUtf8(value.name)
@@ -244,8 +267,8 @@ private object DataHostActionCodec : RcOperationCodec<RcDataHostAction> {
   }
 }
 
-private const val MaxDataTextBytes = 4_000
-private const val MaxDataBytes = 4 * 1024 * 1024
+internal const val MaxDataTextBytes = 4_000
+internal const val MaxDataBytes = 4 * 1024 * 1024
 private const val MaxSteps = 64
 
 // `DataStep.kind`.
@@ -256,26 +279,30 @@ private const val STEP_KEY = 3
 private const val STEP_ATTRIBUTE = 4
 private const val STEP_ATTRIBUTE_KEY = 5
 
-private fun RcWireReader.readType(field: String): RcDataType {
+internal fun RcWireReader.readType(field: String): RcDataType {
   val wire = readU8(field)
   return RcDataType.entries.firstOrNull { it.wire == wire } ?: fail(field, "Unknown type $wire")
 }
 
-private fun RcWireReader.readSteps(field: String): List<RcDataStep> {
+/** A path, whose names and keys have up to [maxText] bytes: a loop's own is short. */
+internal fun RcWireReader.readSteps(
+  field: String,
+  maxText: Int = MaxDataTextBytes,
+): List<RcDataStep> {
   val count = readU16(field)
   if (count > MaxSteps) fail(field, "A path has 0 to $MaxSteps steps, not $count")
-  return List(count) { readStep(field) }
+  return List(count) { readStep(field, maxText) }
 }
 
-private fun RcWireReader.readStep(field: String): RcDataStep {
+private fun RcWireReader.readStep(field: String, maxText: Int): RcDataStep {
   val kind = readU8(field)
   val encodingWire = readU8(field)
   val encoding =
     RcDataNumberEncoding.entries.firstOrNull { it.wire == encodingWire }
       ?: fail(field, "Unknown number encoding $encodingWire")
   val number = readInt(field)
-  val name = readUtf8(field, MaxDataTextBytes)
-  val value = readUtf8(field, MaxDataTextBytes)
+  val name = readUtf8(field, maxText)
+  val value = readUtf8(field, maxText)
   return when (kind) {
     STEP_NAME -> RcDataStep.Field(name)
     STEP_NUMBER -> RcDataStep.Number(number, encoding)
@@ -291,7 +318,7 @@ private fun RcWireReader.readStep(field: String): RcDataStep {
   }
 }
 
-private fun RcWireWriter.writeSteps(steps: List<RcDataStep>) {
+internal fun RcWireWriter.writeSteps(steps: List<RcDataStep>) {
   require(steps.size <= MaxSteps) { "A path has at most $MaxSteps steps, not ${steps.size}" }
   writeU16(steps.size)
   steps.forEach { step ->

@@ -112,6 +112,8 @@ private constructor(
       is Document -> document(message)
       is Changeset -> changeset(message)
       is End -> end(message)
+      // For the extension's own half, which the player hands it to.
+      is RcStreamMessage.ToExtension -> Update(null, 0, emptyList())
     }
 
   /** The reason the stream [current] came from was ended with, or null while it may continue. */

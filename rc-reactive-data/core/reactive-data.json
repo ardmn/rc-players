@@ -1,0 +1,28 @@
+{
+  "vendorId": "0x5953",
+  "namespace": "ee.schimke.composeai.rcreactive",
+  "prefix": "ReactiveData",
+  "version": 1,
+  "structs": {
+    "OptimisticChange": {
+      "fields": [
+        {"name": "refId", "type": "int", "role": "idRef", "description": "The part that changes, as a DataRef of structured-data.json declares it"},
+        {"name": "valueType", "type": "byte", "description": "0 text, 1 integer, 2 float, 3 boolean, 254 why the action was refused (in unwind only), 255 a whole part"},
+        {"name": "valueId", "type": "int", "role": "idRef", "description": "The value, or for a whole part the DataRef it is taken from, or 0 for the reason"}
+      ]
+    }
+  },
+  "operations": [
+    {
+      "localId": 16,
+      "name": "OptimisticUpdate",
+      "description": "An action: hands a part to the host, and shows changes until the host's outcome is here, or undoes them and makes unwind.",
+      "fields": [
+        {"name": "actionName", "type": "string"},
+        {"name": "refId", "type": "int", "role": "idRef"},
+        {"name": "changes", "type": "OptimisticChange[]"},
+        {"name": "unwind", "type": "OptimisticChange[]"}
+      ]
+    }
+  ]
+}

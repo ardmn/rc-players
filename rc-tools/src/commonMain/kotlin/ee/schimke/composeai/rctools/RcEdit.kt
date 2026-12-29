@@ -69,6 +69,9 @@ private class Edit(
 
 private val EDITS: List<Edit> =
   listOf(
+    Edit("data", "write out the loops and values of structured data, from the files -s names") {
+      it
+    },
     Edit("embed", "put in the files that -e names, which every edit does first") { it },
     Edit("inline", "put embedded documents in place of what loads them") {
       it.inlineEmbeddedDocuments()
@@ -179,7 +182,8 @@ internal val RCEDIT =
     "ed, strip",
     "apply standard edits, such as making a document safe for app widgets on API 36",
     """
-    usage: rcedit [-iv] [-d DENSITY[,FONTSCALE]] [-t THEME] [-e NAME=FILE]… EDIT[,EDIT…] [FILE…]
+    usage: rcedit [-iv] [-d DENSITY[,FONTSCALE]] [-t THEME] [-e NAME=FILE]…
+                  [-s NAME=FILE]… EDIT[,EDIT…] [FILE…]
            rcedit -l
 
       -l  list the edits, and the places that name a set of them, such as appwidget36
@@ -187,6 +191,8 @@ internal val RCEDIT =
       -t  light or dark: the colors to use where a player cannot follow the theme (light)
       -e  put FILE in the document, in place of the image or the font family that rcinfo says it
           takes from elsewhere as NAME; the edit "embed" is this and no more
+      -s  the data for the source NAME of a document that has the structured data operations: they
+          become ordinary ones, before any other edit; the edit "data" is this and no more
       -i  write each file in place
       -v  say on standard error what each edit did
 
@@ -197,7 +203,7 @@ internal val RCEDIT =
       rcedit -i optimize *.rc
     """,
   ) { args ->
-    val options = Options.parse("livd:e:t:", args)
+    val options = Options.parse("livd:e:s:t:", args)
     if ('l' in options) {
       println("Places:")
       for (place in PLACES) {
@@ -229,15 +235,19 @@ internal val RCEDIT =
 /** Makes the edits [asked] for to one file; the status is 1 when its [place] still refuses it. */
 private fun Io.edit(options: Options, asked: List<String>, place: EditPlace?, path: String): Int {
   val fixing = Fixing(display(options['d']), theme(options['t']))
-  val bytes = input(path)
+  var bytes = input(path)
+  val data = files(options, 's')
+  if (data.isNotEmpty() || "data" in asked) {
+    val unused = data.keys - dataSources(path, bytes)
+    if (unused.isNotEmpty()) fail("the document has no source ${unused.joinToString(" ")}")
+    val plain = encode(flattened(path, bytes, data) { fixing.notes += it })
+    if ('v' in options) error("$path: data: ${bytes.size} to ${plain.size} bytes\n")
+    bytes = plain
+  }
   var document = decode(path, bytes)
   // Read as its player will, so that what was written for another player only stays out.
   if (place != null) document = place.target.decode(bytes)
-  val files =
-    options.all('e').associate { pair ->
-      val file = pair.substringAfterLast('=')
-      pair.substringBeforeLast('=', "").ifEmpty { fail("-e takes NAME=FILE") } to input(file)
-    }
+  val files = files(options, 'e')
   val images = document.bitmapUrls + document.fileImages
   val unused = files.keys - images.toSet() - document.fontFamilies.toSet()
   if (unused.isNotEmpty()) fail("the document does not load ${unused.joinToString(" ")}")
@@ -258,7 +268,7 @@ private fun Io.edit(options: Options, asked: List<String>, place: EditPlace?, pa
   fun edit(name: String) =
     EDITS.first { it.name == name }.let { edit -> step(name) { edit.apply(fixing, it) } }
 
-  for (name in asked) {
+  for (name in asked - "data") {
     if (name != place?.name) {
       edit(name)
       continue
@@ -311,6 +321,13 @@ private fun RcDocument.imagesByUrl(paths: Set<String>): RcDocument =
         } else it
       },
   )
+
+/** The files that each [option] names, as NAME=FILE. */
+private fun Io.files(options: Options, option: Char): Map<String, ByteArray> =
+  options.all(option).associate { pair ->
+    val file = pair.substringAfterLast('=')
+    pair.substringBeforeLast('=', "").ifEmpty { fail("-$option takes NAME=FILE") } to input(file)
+  }
 
 private fun theme(text: String?): Int =
   when (text) {

@@ -37,6 +37,7 @@ kotlin {
     // The player's half: Compose UI, which is not published for Linux.
     jvmMain.dependencies { implementation(project(":rc-player-compose")) }
     jvmTest.dependencies {
+      implementation(project(":rc-extension-expansion"))
       implementation(project(":rc-player-embedded"))
       @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
       @Suppress("DEPRECATION") implementation(compose.desktop.uiTestJUnit4)

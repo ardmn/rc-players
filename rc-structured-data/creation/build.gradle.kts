@@ -6,14 +6,14 @@ plugins {
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// `:rc-structured-data-creation` — writes structured data operations with the creation library's
-// own
-// API, over typed properties. Experimental, not published. See docs/design/RC_STRUCTURED_DATA.md.
+// `:rc-structured-data-creation` — writes structured data operations through the creation
+// library's hooks for a vendor's operations, over typed properties. Experimental, not published.
+// See docs/design/RC_STRUCTURED_DATA.md.
 kotlin {
   explicitApi()
   sourceSets.all {
     languageSettings.optIn("ee.schimke.composeai.rcdata.ExperimentalRcStructuredData")
-    languageSettings.optIn("ee.schimke.composeai.rccreation.bridge.ExperimentalRcCreationApi")
+    languageSettings.optIn("ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension")
   }
 
   jvm()

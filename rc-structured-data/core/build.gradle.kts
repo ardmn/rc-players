@@ -7,8 +7,8 @@ plugins {
 
 // `:rc-structured-data` — experimental operations that read JSON, protobuf and XML inside a
 // document, as an AndroidX OEM extension. No Compose: the operations, the paths, the formats and
-// the binder that turns a document and its data into a plain document any player draws. Not
-// published. See docs/design/RC_STRUCTURED_DATA.md.
+// what the player's extension hooks need to follow the data. Not published. See
+// docs/design/RC_STRUCTURED_DATA.md.
 kotlin {
   explicitApi()
   sourceSets.all {
@@ -20,12 +20,15 @@ kotlin {
   iosArm64()
   iosSimulatorArm64()
   macosArm64()
+  // For rc-tools, whose native program flattens a document with structured data.
+  linuxX64()
+  linuxArm64()
 
   @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class) wasmJs { browser() }
 
   sourceSets {
     commonMain.dependencies {
-      api(project(":rc-player-protocol"))
+      api(project(":rc-extension-expansion"))
       implementation(libs.kotlinx.serialization.json)
     }
     commonTest.dependencies { implementation(kotlin("test")) }

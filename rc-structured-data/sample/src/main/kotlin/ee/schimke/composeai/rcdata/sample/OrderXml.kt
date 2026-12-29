@@ -34,17 +34,57 @@ internal fun orderXml(order: Order): String {
   return text.toString()
 }
 
+/** An `<order>`, read with the JDK's own parser. */
+internal fun orderFromXml(bytes: ByteArray): Order {
+  val order = rootElement(bytes)
+  return Order(
+    id = order.text("id"),
+    customer = Customer(order.child("customer").attribute("name")),
+    items = order.children("item").map { it.item() },
+    note = order.children("note").firstOrNull()?.textContent,
+  )
+}
+
 /** One `<item>`, read with the JDK's own parser. */
-internal fun itemFromXml(bytes: ByteArray): Item {
+internal fun itemFromXml(bytes: ByteArray): Item = rootElement(bytes).item()
+
+private fun rootElement(bytes: ByteArray): Element {
   val factory = DocumentBuilderFactory.newInstance()
   factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-  val item = factory.newDocumentBuilder().parse(bytes.inputStream()).documentElement
-  fun Element.text(name: String) = getElementsByTagName(name).item(0).textContent
-  return Item(
-    sku = item.getAttribute("sku"),
-    title = item.text("title"),
-    quantity = item.getAttribute("quantity").toInt(),
-    price = item.text("price").toDouble(),
-    packed = item.getAttribute("packed").toBoolean(),
+  return factory.newDocumentBuilder().parse(bytes.inputStream()).documentElement
+}
+
+private fun Element.item() =
+  Item(
+    sku = attribute("sku"),
+    title = text("title"),
+    quantity = attribute("quantity") { it.toIntOrNull() },
+    price = text("price") { price -> price.toDoubleOrNull()?.takeIf { it.isFinite() } },
+    packed =
+      if (hasAttribute("packed")) attribute("packed") { it.toBooleanStrictOrNull() } else false,
   )
+
+private fun Element.children(name: String): List<Element> =
+  List(childNodes.length) { childNodes.item(it) }
+    .filterIsInstance<Element>()
+    .filter { it.tagName == name }
+
+private fun Element.child(name: String): Element =
+  requireNotNull(children(name).firstOrNull()) { "<$tagName> has no <$name>" }
+
+private fun Element.text(name: String): String = child(name).textContent
+
+private fun <T : Any> Element.text(name: String, read: (String) -> T?): T {
+  val text = text(name).trim()
+  return requireNotNull(read(text)) { "The <$name> of <$tagName> can't be \"$text\"" }
+}
+
+private fun Element.attribute(name: String): String {
+  require(hasAttribute(name)) { "<$tagName> has no $name" }
+  return getAttribute(name)
+}
+
+private fun <T : Any> Element.attribute(name: String, read: (String) -> T?): T {
+  val text = attribute(name)
+  return requireNotNull(read(text)) { "The $name of <$tagName> can't be \"$text\"" }
 }

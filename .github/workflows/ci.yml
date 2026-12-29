@@ -162,6 +162,7 @@ jobs:
               ':(glob,exclude)rc-player/*/src/desktopTest/**' \
               ':(glob,exclude)rc-player/*/src/wasmJsMain/**' \
               ':(glob,exclude)rc-player/*/src/wasmJsTest/**' \
+              rc-extensions/localised-text \
               samples/apple-player \
               samples/macos-player \
               scripts/build-apple-player.sh \
@@ -580,17 +581,31 @@ jobs:
             :rc-player-compose:jvmTest \
             :rc-player-3d:jvmTest \
             :rc-player-3d:compileAndroidMain \
+            :rc-localised-text-compose:compileAndroidMain \
             :rc-player-edit:jvmTest \
             :rc-player-edit-stream:jvmTest \
             :rc-player-edit-stream-grpc:jvmTest \
             :rc-creation-writer:jvmTest \
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
+            :rc-extension-expansion:jvmTest \
+            :rc-part-visibility:jvmTest \
+            :rc-part-visibility-compose:jvmTest \
+            :rc-live-media:jvmTest \
+            :rc-live-media-compose:jvmTest \
             :rc-structured-data:jvmTest \
+            :rc-structured-data-compose:jvmTest \
             :rc-structured-data-sample:test \
+            :rc-time-series:jvmTest \
+            :rc-time-series-sample:test \
+            :rc-reactive-data:jvmTest \
+            :rc-localised-text:jvmTest \
+            :rc-localised-text-compose:jvmTest \
+            :rc-reactive-data-sample:test \
             :rc-creation-bridge:jvmTest \
             :rc-creation-live-sample:jvmTest \
             :rc-creation-extension-sample:jvmTest \
+            :rc-feature-samples:test \
             :rc-tools:jvmTest \
             :rc-creation-compose:compileAndroidMain \
             :rc-creation-compose-ui:compileAndroidMain \
@@ -704,8 +719,21 @@ jobs:
             third_party/remote-creation-writer:jvmTest,linuxX64Test \
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
+            rc-extensions/expansion:jvmTest \
+            rc-extensions/part-visibility/core:jvmTest \
+            rc-extensions/part-visibility/compose:jvmTest \
+            rc-extensions/live-media/core:jvmTest \
+            rc-extensions/live-media/compose:jvmTest \
             rc-structured-data/core:jvmTest \
+            rc-structured-data/compose:jvmTest \
             rc-structured-data/sample:test \
+            rc-extensions/time-series/core:jvmTest \
+            rc-extensions/time-series/sample:test \
+            rc-reactive-data/core:jvmTest \
+            rc-extensions/localised-text/core:jvmTest \
+            rc-extensions/localised-text/compose:jvmTest \
+            rc-reactive-data/sample:test \
+            samples/features:test \
             rc-player/wasm:jvmTest \
             rc-player/compat-tests:test \
             rc-player/metrics:test \
@@ -832,8 +860,17 @@ jobs:
             :rc-creation-bridge:checkKotlinAbi \
             :rc-player-embedded:checkKotlinAbi \
             :rc-player-embedded:compileKotlinWasmJs \
+            :rc-live-media-creation:compileKotlinWasmJs \
+            :rc-live-media-compose:compileKotlinWasmJs \
             :rc-structured-data-creation:compileKotlinWasmJs \
             :rc-structured-data-compose:compileKotlinWasmJs \
+            :rc-part-visibility-creation:compileKotlinWasmJs \
+            :rc-part-visibility-compose:compileKotlinWasmJs \
+            :rc-time-series-creation:compileKotlinWasmJs \
+            :rc-time-series-compose:compileKotlinWasmJs \
+            :rc-reactive-data-creation:compileKotlinWasmJs \
+            :rc-reactive-data-compose:compileKotlinWasmJs \
+            :rc-localised-text-creation:compileKotlinWasmJs \
             :rc-widget-core:checkKotlinAbi \
             :rc-widget-creation:checkKotlinAbi \
             :rc-widget-creation-androidx:checkKotlinAbi \
@@ -854,7 +891,8 @@ jobs:
             :rc-player-runtime:wasmJsBrowserTest \
             :rc-player-compose:wasmJsBrowserTest \
             :rc-player-edit:wasmJsBrowserTest \
-            :rc-player-edit-stream:wasmJsBrowserTest
+            :rc-player-edit-stream:wasmJsBrowserTest \
+            :rc-localised-text-compose:wasmJsBrowserTest
 
       # A test task that resolves to nothing still goes green. See the script's header.
       - name: Assert the wasm browser suites executed
@@ -866,7 +904,8 @@ jobs:
             rc-player/compose:wasmJsBrowserTest \
             rc-player/edit:wasmJsBrowserTest \
             rc-player/edit-stream:wasmJsBrowserTest \
-            rc-widget/core:wasmJsBrowserTest
+            rc-widget/core:wasmJsBrowserTest \
+            rc-extensions/localised-text/compose:wasmJsBrowserTest
 
       # The Wasm distribution and its size ratchet. `wasmPlayerTestDist` also stages the AndroidX
       # generated fixtures next to the bundle, so the browser smoke input is built from the real
@@ -1045,6 +1084,7 @@ jobs:
             :rc-player-runtime:allTests \
             :rc-player-compose:allTests \
             :rc-player-edit:allTests \
+            :rc-localised-text-compose:macosArm64Test \
             :rc-player-protocol:compileTestKotlinIosArm64 \
             :rc-player-protocol:compileTestKotlinIosSimulatorArm64 \
             :rc-player-runtime:compileTestKotlinIosArm64 \
@@ -1067,7 +1107,8 @@ jobs:
             rc-player/protocol:jvmTest,macosArm64Test,iosSimulatorArm64Test,wasmJsBrowserTest \
             rc-player/runtime:jvmTest,macosArm64Test,iosSimulatorArm64Test,wasmJsBrowserTest \
             rc-player/compose:jvmTest,macosArm64Test,iosSimulatorArm64Test,wasmJsBrowserTest \
-            rc-player/edit:jvmTest,macosArm64Test,iosSimulatorArm64Test,wasmJsBrowserTest
+            rc-player/edit:jvmTest,macosArm64Test,iosSimulatorArm64Test,wasmJsBrowserTest \
+            rc-extensions/localised-text/compose:macosArm64Test
 
       - name: Upload player test reports on failure
         if: failure()
@@ -1077,6 +1118,8 @@ jobs:
           path: |
             rc-player/**/build/reports/tests/**
             rc-player/**/build/test-results/**
+            rc-extensions/**/build/reports/tests/**
+            rc-extensions/**/build/test-results/**
           retention-days: 7
 
   # Pure-Swift and native-only checks: none of these depend on `RcComposePlayer.xcframework`, so

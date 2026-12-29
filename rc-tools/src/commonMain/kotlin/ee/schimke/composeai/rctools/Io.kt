@@ -1,9 +1,11 @@
 package ee.schimke.composeai.rctools
 
 import ee.schimke.composeai.rcplayer.editstream.RcStreamRecordingFormat
+import ee.schimke.composeai.rcplayer.protocol.ExperimentalRcWireExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
 import ee.schimke.composeai.rcplayer.protocol.RcDocumentCodec
 import ee.schimke.composeai.rcplayer.protocol.RcWireException
+import ee.schimke.composeai.rcplayer.protocol.RcWireExtensions
 
 /** What ends a tool with a message on stderr and [status]. */
 internal class ToolFailure(message: String, val status: Int = 2) : RuntimeException(message)
@@ -95,14 +97,19 @@ internal fun isRecording(bytes: ByteArray): Boolean {
   return bytes.size >= magic.size && magic.indices.all { bytes[it] == magic[it] }
 }
 
-internal fun decode(name: String, bytes: ByteArray): RcDocument {
+@OptIn(ExperimentalRcWireExtension::class)
+internal fun decode(
+  name: String,
+  bytes: ByteArray,
+  extensions: RcWireExtensions = RcWireExtensions.None,
+): RcDocument {
   val label = if (name == "-") "standard input" else name
   if (bytes.isEmpty()) fail("$label: empty")
   if (isRecording(bytes)) {
     fail("$label: a stream recording, not a document; take a version from it with rctar -x")
   }
   try {
-    return RcDocumentCodec.decode(bytes)
+    return RcDocumentCodec.decode(bytes, extensions)
   } catch (e: RcWireException) {
     fail("$label: ${e.message}")
   } catch (e: IllegalArgumentException) {

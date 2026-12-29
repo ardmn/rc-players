@@ -16,16 +16,22 @@ public object RcXml : RcDataFormat {
   override fun parse(bytes: ByteArray): RcDataNode = parse(bytes.decodeToString())
 
   public fun parse(text: String): RcDataNode {
-    val root = RcXmlParser(text.replace("\r\n", "\n").replace('\r', '\n')).document()
+    val root = parser(text).document()
     return RcXmlElements(root.name, listOf(root))
   }
+
+  /** The elements of [bytes], one after the other; there may be none. */
+  internal fun fragment(bytes: ByteArray): List<RcXmlElement> =
+    parser(bytes.decodeToString()).fragment()
+
+  private fun parser(text: String) = RcXmlParser(text.replace("\r\n", "\n").replace('\r', '\n'))
 }
 
-private sealed interface RcXmlContent
+internal sealed interface RcXmlContent
 
 private class RcXmlText(val text: String) : RcXmlContent
 
-private class RcXmlElement(
+internal class RcXmlElement(
   val name: String,
   val attributes: Map<String, String> = emptyMap(),
   val content: List<RcXmlContent> = emptyList(),
@@ -134,6 +140,17 @@ private class RcXmlElements(val name: String, val found: List<RcXmlElement>) : R
 
   override fun encode(): ByteArray = toString().encodeToByteArray()
 
+  override fun decode(bytes: ByteArray): RcDataNode? =
+    RcXml.fragment(bytes)
+      .takeIf { found -> found.all { it.name == name } }
+      ?.let { RcXmlElements(name, it) }
+
+  override fun decodeElement(bytes: ByteArray): RcDataNode? =
+    (RcXml.parse(bytes) as RcXmlElements).takeIf { it.name == name }
+
+  override fun withElements(elements: List<RcDataNode>): RcDataNode =
+    RcXmlElements(name, elements.flatMap { (it as RcXmlElements).found })
+
   override fun toString(): String = buildString { found.forEach { it.write(this) } }
 }
 
@@ -152,6 +169,8 @@ private class RcXmlAttribute(val value: String) : RcDataNode {
   override fun absent(step: RcDataStep): RcDataNode? = null
 
   override fun encode(): ByteArray = value.encodeToByteArray()
+
+  override fun decode(bytes: ByteArray): RcDataNode = RcXmlAttribute(bytes.decodeToString())
 }
 
 private const val MaxXmlDepth = 256
@@ -171,6 +190,15 @@ private class RcXmlParser(private val text: String) {
     misc()
     if (at != text.length) fail("content after the root element")
     return root
+  }
+
+  /** Elements beside each other, as the content of an element would have them. */
+  fun fragment(): List<RcXmlElement> = buildList {
+    misc()
+    while (at < text.length) {
+      add(element(0))
+      misc()
+    }
   }
 
   /** Space, comments and processing instructions (the XML declaration is one here). */

@@ -82,5 +82,11 @@ private data class RcJsonNode(val json: JsonElement) : RcDataNode {
 
   override fun encode(): ByteArray = json.toString().encodeToByteArray()
 
+  override fun decode(bytes: ByteArray): RcDataNode = RcJson.parse(bytes)
+
+  override fun withElements(elements: List<RcDataNode>): RcDataNode? =
+    if (json !is JsonArray && json !is JsonNull) null
+    else RcJsonNode(JsonArray(elements.map { (it as RcJsonNode).json }))
+
   override fun toString(): String = json.toString()
 }
