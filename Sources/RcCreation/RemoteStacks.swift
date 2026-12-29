@@ -157,10 +157,8 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     guard distribution == nil, let frame = writer.centringFrame(alongWidth: true) else {
       return try writeRow(distribution ?? .leading, across: alignment)
     }
-    // The stack centres one child itself, and several without a gap between them. At its edge they
-    // keep one line, which in a frame that sets that axis too only a box centres.
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard isAtAnEdge || spacedBy != 0, members.children.mayBeSeveral else {
+    guard writer.needsCentringBox(members.children, isAtAnEdge: isAtAnEdge, gap: spacedBy) else {
       return try writeRow(
         .center, across: isAtAnEdge ? .center : alignment)
     }
@@ -213,10 +211,8 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     guard distribution == nil, let frame = writer.centringFrame(alongWidth: false) else {
       return try writeColumn(distribution ?? .top, across: alignment)
     }
-    // The stack centres one child itself, and several without a gap between them. At its edge they
-    // keep one line, which in a frame that sets that axis too only a box centres.
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard isAtAnEdge || spacedBy != 0, members.children.mayBeSeveral else {
+    guard writer.needsCentringBox(members.children, isAtAnEdge: isAtAnEdge, gap: spacedBy) else {
       return try writeColumn(
         .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
     }

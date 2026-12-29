@@ -29,6 +29,23 @@ extension RemoteWriter {
     return isFramedAcross ? .onBothAxes : .alongTheStack
   }
 
+  /// Whether a stack cannot centre its `children` itself, as it does one, and several without a
+  /// `gap`. At its edge they keep one line, which only a box centres.
+  func needsCentringBox(_ children: StackChildren, isAtAnEdge: Bool, gap: Float) -> Bool {
+    guard isAtAnEdge || gap != 0 else { return false }
+
+    switch children {
+    case .none, .one: return false
+    case .several: return true
+    case .ofType(let content):
+      let type = ObjectIdentifier(content)
+      if let known = mayWriteSeveral[type] { return known }
+      let answer = StackChildrenSearch.mayFindSeveral(in: content)
+      mayWriteSeveral[type] = answer
+      return answer
+    }
+  }
+
   /// Puts a stack in the middle of its frame as one block, its children on their line. With gaps
   /// too: the players count one after a child that fills the stack, which would move the middle of
   /// children the stack centres itself.

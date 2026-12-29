@@ -84,6 +84,9 @@ import Testing
     FramedContent("a view with a view modifier 32 times") {
       Own().modifier(Twice(Twice(Twice(Twice(Twice(OwnPadding()))))))
     },
+    FramedContent("two in a stack of a view modifier that holds itself") {
+      OwnPair().modifier(OwnGroup(depth: 1))
+    },
     FramedContent("two in a stack of their view modifier") { OwnPair().modifier(OwnLayers()) },
     FramedContent("a view of a view") { OwnContent { Own() } },
     FramedContent("a view of a modified one") { OwnContent { Own().padding(1).tint(.black) } },
@@ -175,6 +178,18 @@ private struct OwnPaddings: RemoteViewModifier {
     -> RemoteConditionalContent<RemoteModifiedByViewModifier<Content, OwnPaddings>, Content>
   {
     if depth > 0 { content.modifier(OwnPaddings(depth: depth - 1)) } else { content }
+  }
+}
+
+private struct OwnGroup: RemoteViewModifier {
+  let depth: Int
+
+  @RemoteViewBuilder func body(content: Content)
+    -> RemoteConditionalContent<
+      RemoteModifiedByViewModifier<Content, OwnGroup>, RemoteZStack<Content>
+    >
+  {
+    if depth > 0 { content.modifier(OwnGroup(depth: depth - 1)) } else { RemoteZStack { content } }
   }
 }
 

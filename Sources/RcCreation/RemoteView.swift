@@ -49,16 +49,16 @@ extension RemoteView where Body == Never {
 /// Package-internal, so the writer stays out of the public API; a view outside this package is
 /// written through its `body`.
 package protocol RemotePrimitive: RemoteStackContent {
-  /// How many children of a stack content of this type may write.
-  static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType
+  /// Whether content of this type may write more than one child of a stack.
+  static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool
 
   func write(to writer: RemoteWriter) throws(RemoteEncodingError)
 }
 
 extension RemotePrimitive {
   /// A built-in view is one component.
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    .oneAtMost
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    false
   }
 }
 
@@ -93,14 +93,6 @@ enum StackChildren {
   case none, one, several
   /// Only the type of the content is known.
   case ofType(any RemoteStackContent.Type)
-
-  var mayBeSeveral: Bool {
-    switch self {
-    case .none, .one: false
-    case .several: true
-    case .ofType(let content): StackChildrenSearch.mayFindSeveral(in: content)
-    }
-  }
 
   static func + (lhs: Self, rhs: Self) -> Self {
     switch (lhs, rhs) {
@@ -143,122 +135,126 @@ private func flexibleMembers<View: RemoteView>(ofBodyOf view: View, alongWidth: 
     children: .ofType(View.self))
 }
 
-/// The children that content of one type may write; of two answers the greater holds for both.
-package enum StackChildrenOfType: Comparable {
-  case oneAtMost
-  /// As many as the view has around which its view modifier stands.
-  case asModifiedView
-  case several
-}
-
 /// A look through the types of a stack's content for one that may write more than one child.
 package struct StackChildrenSearch {
-  private var answers: [ObjectIdentifier: StackChildrenOfType] = [:]
+  /// In the body of a view modifier the answer depends on the view it is put around.
+  private struct Question: Hashable {
+    let type: ObjectIdentifier
+    let isAroundSeveral: Bool
+  }
+
+  private var answers: [Question: Bool] = [:]
+  /// Whether the view may be several around which the view modifier stands whose body is looked
+  /// through. That of the modifier this stack is in is not known here.
+  fileprivate var isAroundSeveral = true
   /// More than a body names. A generic view that holds itself with another argument has no end.
   private static let mostTypes = 100
 
   static func mayFindSeveral(in type: any RemoteStackContent.Type) -> Bool {
     var search = StackChildrenSearch()
-    // The view around which this stack's modifier stands is not known here.
-    return search.children(of: type) != .oneAtMost
+    return search.mayFindSeveral(in: type)
   }
 
-  /// - Parameter whileOpen: The answer for the type inside itself, which has nothing new to add.
-  mutating func children<Content: RemoteStackContent>(
-    of type: Content.Type, whileOpen: StackChildrenOfType = .oneAtMost
-  ) -> StackChildrenOfType {
-    let id = ObjectIdentifier(type)
-    if let known = answers[id] { return known }
-    guard answers.count < Self.mostTypes else { return .several }
+  mutating func mayFindSeveral<Content: RemoteStackContent>(in type: Content.Type) -> Bool {
+    let question = Question(type: ObjectIdentifier(type), isAroundSeveral: isAroundSeveral)
+    if let known = answers[question] { return known }
+    guard answers.count < Self.mostTypes else { return true }
 
-    answers[id] = whileOpen
-    let children = newChildren(of: type)
-    answers[id] = children
-    return children
+    // A type inside itself has nothing new to add.
+    answers[question] = false
+    let answer = lookThrough(type)
+    answers[question] = answer
+    return answer
   }
 
-  private mutating func newChildren<Content: RemoteStackContent>(of type: Content.Type)
-    -> StackChildrenOfType
-  {
-    if let primitive = type as? any RemotePrimitive.Type { return primitive.children(&self) }
-    if let maker = type as? any RemoteStateInstallingBody.Type { return maker.children(&self) }
-    guard let view = type as? any RemoteView.Type else { return .several }
+  /// Looks through the body of a view modifier.
+  mutating func mayFindSeveral<Body: RemoteView>(
+    inBody body: Body.Type, aroundSeveral: Bool
+  ) -> Bool {
+    let outer = isAroundSeveral
+    defer { isAroundSeveral = outer }
+    isAroundSeveral = aroundSeveral
+    return mayFindSeveral(in: body)
+  }
 
-    return children(ofBodyOf: view)
+  private mutating func lookThrough<Content: RemoteStackContent>(_ type: Content.Type) -> Bool {
+    if let primitive = type as? any RemotePrimitive.Type { return primitive.mayBeSeveral(&self) }
+    if let maker = type as? any RemoteStateInstallingBody.Type { return maker.mayBeSeveral(&self) }
+    guard let view = type as? any RemoteView.Type else { return true }
+
+    return mayFindSeveral(inBodyOf: view)
   }
 
   /// A view of your own is what its body is.
-  private mutating func children<View: RemoteView>(ofBodyOf _: View.Type) -> StackChildrenOfType {
-    children(of: View.Body.self)
+  private mutating func mayFindSeveral<View: RemoteView>(inBodyOf _: View.Type) -> Bool {
+    mayFindSeveral(in: View.Body.self)
   }
 }
 
 extension RemoteTupleView {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    .several
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    true
   }
 }
 
 extension RemoteForEach {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    .several
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    true
   }
 }
 
 extension AnyRemoteView {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    .several
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    true
   }
 }
 
 extension RemoteModifiedByViewModifier {
-  static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    // A modifier inside itself shows at least the view it is put around there.
-    let ofBody = search.children(of: Modifier.Body.self, whileOpen: .asModifiedView)
-    return ofBody == .asModifiedView ? search.children(of: Content.self) : ofBody
+  static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    let isAroundSeveral = search.mayFindSeveral(in: Content.self)
+    return search.mayFindSeveral(inBody: Modifier.Body.self, aroundSeveral: isAroundSeveral)
   }
 }
 
 extension RemoteViewModifierContent {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    .asModifiedView
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    search.isAroundSeveral
   }
 }
 
 extension RemoteStyledButton {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    .several
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    true
   }
 }
 
 extension RemoteConditionalContent {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    let first = search.children(of: First.self)
-    return first == .several ? first : max(first, search.children(of: Second.self))
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    search.mayFindSeveral(in: First.self) || search.mayFindSeveral(in: Second.self)
   }
 }
 
 extension Optional where Wrapped: RemoteStackContent {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    search.children(of: Wrapped.self)
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    search.mayFindSeveral(in: Wrapped.self)
   }
 }
 
 extension RemoteModifiedContent {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    search.children(of: Content.self)
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    search.mayFindSeveral(in: Content.self)
   }
 }
 
 extension RemoteEnvironmentContent {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    search.children(of: Content.self)
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    search.mayFindSeveral(in: Content.self)
   }
 }
 
 extension RemoteEnvironmentReader {
-  package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    search.children(of: Content.self)
+  package static func mayBeSeveral(_ search: inout StackChildrenSearch) -> Bool {
+    search.mayFindSeveral(in: Content.self)
   }
 }
 

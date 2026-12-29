@@ -17,6 +17,9 @@ package final class RemoteWriter {
   private(set) var nextDataID = IdEncoding.startId
   private var nextComponentID: Int32 = 0
 
+  /// Whether content of a type may be several children of a stack, for the types asked about.
+  var mayWriteSeveral: [ObjectIdentifier: Bool] = [:]
+
   private var textIDs: [ByteExactText: Int32] = [:]
   private var floatIDs: [RemoteFloat.Node: Int32] = [:]
   private var stringIDs: [RemoteString.Node: Int32] = [:]
