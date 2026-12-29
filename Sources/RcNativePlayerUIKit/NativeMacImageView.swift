@@ -13,8 +13,8 @@
     private var drawCommand: NativeSwiftImageDrawSnapshot
     /// The box of the last placement; nil once the picture or its command has changed.
     private var placedBox: CGRect?
-    /// Where the whole picture is, in this view, which is the part of it that shows.
-    private var picture = CGRect.zero
+    /// How large the whole picture is, of which this view shows a part.
+    private var pictureSize = CGSize.zero
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
@@ -37,7 +37,7 @@
 
     override var wantsUpdateLayer: Bool { !isPainted }
 
-    /// The part of a layer's picture is counted from the top, as `picture` is.
+    /// The part of a layer's picture is counted from the top.
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -57,17 +57,15 @@
       let start = context.convertToUserSpace(
         CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
       // One scale for both sides keeps the shape of the room where the two of `context` differ.
-      let pixelsPerPoint = abs(context.convertToDeviceSpace(CGSize(width: 1, height: 1)).width)
-      func pixels(_ length: CGFloat) -> CGFloat {
-        let pixels = length * pixelsPerPoint
-        let whole = pixels.rounded()
-        return abs(pixels - whole) <= Self.roomRounding * pixelsPerPoint ? whole : pixels
-      }
+      let point = context.convertToDeviceSpace(CGSize(width: 1, height: 0))
+      let pixelsPerPoint = hypot(point.width, point.height)
       let place = NativeImageGeometry.destination(
         source: CGRect(origin: .zero, size: image.size),
         destination: CGRect(
-          x: 0, y: 0, width: pixels(bounds.width), height: pixels(bounds.height)),
-        scaleType: drawCommand.scaleType, scaleFactor: 1)
+          x: 0, y: 0, width: bounds.width * pixelsPerPoint,
+          height: bounds.height * pixelsPerPoint),
+        scaleType: drawCommand.scaleType, scaleFactor: 1,
+        roomRounding: Self.roomRounding * pixelsPerPoint)
       return CGRect(
         x: start.x + place.minX / pixelsPerPoint, y: start.y + place.minY / pixelsPerPoint,
         width: place.width / pixelsPerPoint, height: place.height / pixelsPerPoint)
@@ -111,7 +109,7 @@
 
       if isPainted, frame.size != shown.size { needsDisplay = true }
       frame = shown
-      picture = whole.offsetBy(dx: -shown.minX, dy: -shown.minY)
+      pictureSize = whole.size
       let layerPart = NativeImageGeometry.part(of: whole, in: shown)
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
       chooseFilter()
@@ -129,7 +127,7 @@
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
     private func chooseFilter() {
-      let pixels = convertToBacking(picture.size)
+      let pixels = convertToBacking(pictureSize)
       let reduction = max(image.size.width / pixels.width, image.size.height / pixels.height)
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
       layer?.minificationFilter = skipsPixels ? .trilinear : .linear

@@ -353,6 +353,9 @@
       (BitmapSize(width: 15, height: 60), CGSize(width: 12.875, height: 51.501)),
       (BitmapSize(width: 100, height: 1), CGSize(width: 110.01, height: 1.1)),
       (BitmapSize(width: 1, height: 100), CGSize(width: 1.1, height: 110.01)),
+      // So near to a whole length that a rounded one would choose the other side.
+      (BitmapSize(width: 80, height: 1), CGSize(width: 100.000244140625, height: 1.25)),
+      (BitmapSize(width: 60, height: 15), CGSize(width: 51.000244140625, height: 12.75)),
     ])
     func aCropFillsTheWholePixelsOfItsBox(bitmap: BitmapSize, box: CGSize) throws {
       let painted = try paintedSize(
@@ -371,32 +374,74 @@
       #expect(painted == CGSize(width: side * scales.width, height: side * scales.height))
     }
 
+    /// A turned square of 50 points keeps its area, but for its smooth edge.
+    @Test(arguments: [CGFloat(44), 45, 46, 90])
+    func aCropKeepsItsSizeInATurnedParent(degrees: CGFloat) throws {
+      let side: CGFloat = 50
+      let paper = Int(2 * side)
+      let view = NativeMacImageView(
+        image: redPicture(.landscape), draw: drawCommand(.crop), alpha: 1)
+      view.place(in: CGRect(x: 0, y: 0, width: side, height: side))
+      let context = try bitmapContext(width: paper, height: paper)
+      context.translateBy(x: side, y: 0)
+      context.rotate(by: degrees * .pi / 180)
+
+      draw(view, in: context)
+
+      #expect(try abs(paintedArea(of: context) - side * side) <= 2 * side)
+    }
+
+    /// In pixels; one that is half transparent counts as a half.
+    private func paintedArea(of context: CGContext) throws -> CGFloat {
+      let bytesPerPixel = context.bitsPerPixel / context.bitsPerComponent
+      let alphaOffset = bytesPerPixel - 1
+      let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+      let alphas = (0..<context.height).flatMap { row in
+        (0..<context.width).map { column in
+          bytes[row * context.bytesPerRow + column * bytesPerPixel + alphaOffset]
+        }
+      }
+      return alphas.reduce(0) { $0 + CGFloat($1) } / CGFloat(UInt8.max)
+    }
+
     /// In pixels, of which a point has `scales` along each axis.
     private func paintedSize(
       ofACropOf bitmap: BitmapSize, in box: CGSize, scaledBy scales: CGSize
     ) throws -> CGSize? {
-      let picture = NSImage(
-        size: NSSize(width: bitmap.width, height: bitmap.height), flipped: false
-      ) { rect in
+      let view = NativeMacImageView(image: redPicture(bitmap), draw: drawCommand(.crop), alpha: 1)
+      view.place(in: CGRect(origin: .zero, size: box))
+      let context = try bitmapContext(
+        width: Int((box.width * scales.width).rounded(.up)),
+        height: Int((box.height * scales.height).rounded(.up)))
+      context.scaleBy(x: scales.width, y: scales.height)
+
+      draw(view, in: context)
+
+      return try PlacementPixels(#require(context.makeImage()), edgeSmoothing: .none)
+        .paintedBounds(pixelsPerPoint: 1)?.size
+    }
+
+    private func redPicture(_ bitmap: BitmapSize) -> NSImage {
+      NSImage(size: NSSize(width: bitmap.width, height: bitmap.height), flipped: false) { rect in
         NSColor.red.setFill()
         rect.fill()
         return true
       }
-      let view = NativeMacImageView(image: picture, draw: drawCommand(.crop), alpha: 1)
-      view.place(in: CGRect(origin: .zero, size: box))
-      let context = try #require(
+    }
+
+    private func bitmapContext(width: Int, height: Int) throws -> CGContext {
+      try #require(
         CGContext(
-          data: nil, width: Int((box.width * scales.width).rounded(.up)),
-          height: Int((box.height * scales.height).rounded(.up)), bitsPerComponent: 8,
-          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+          data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+          space: CGColorSpaceCreateDeviceRGB(),
           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-      context.scaleBy(x: scales.width, y: scales.height)
+    }
+
+    private func draw(_ view: NSView, in context: CGContext) {
       NSGraphicsContext.saveGraphicsState()
       defer { NSGraphicsContext.restoreGraphicsState() }
       NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
       view.draw(view.bounds)
-      return try PlacementPixels(#require(context.makeImage()), edgeSmoothing: .none)
-        .paintedBounds(pixelsPerPoint: 1)?.size
     }
 
     /// A picture one point larger than its box loses its last row and column, not its first.
