@@ -132,6 +132,8 @@ import Testing
       RemoteFloat(wholeLevel), RemoteFloat(wholeLevel + 1),
       level.magnitude, level.sign(), otherName.magnitude,
       level + 1, level - 1, level + 2, otherName + 1, 1 + level, (level + 1).magnitude,
+      RemoteFloat(node: .measured(.canvasSize(.width))),
+      RemoteFloat(node: .measured(.canvasSize(.height))),
     ]
   }
 
@@ -144,6 +146,23 @@ import Testing
       #expect(madeAgain.indices.filter { madeAgain[$0] == number } == [index])
       #expect(madeAgain[index].hashValue == number.hashValue)
     }
+  }
+
+  /// Two documents can give their states the same id.
+  @Test func aStateOfAnotherDocumentIsAnotherNumber() {
+    func state(_ id: Int32, of owner: RemoteStateOwner) -> RemoteFloat {
+      RemoteFloat(
+        node: .state(
+          RemoteStateSlot(
+            wireID: id, owner: owner, declaredAt: "Screen.swift:1", initial: .float(1))))
+    }
+    let (document, otherDocument) = (RemoteStateOwner(), RemoteStateOwner())
+    let level = state(1, of: document)
+
+    #expect(level == state(1, of: document))
+    #expect(level.hashValue == state(1, of: document).hashValue)
+    #expect(level != state(2, of: document))
+    #expect(level != state(1, of: otherDocument))
   }
 
   /// Shapes of the same numbers, so only the kind of shape tells most of them apart.
