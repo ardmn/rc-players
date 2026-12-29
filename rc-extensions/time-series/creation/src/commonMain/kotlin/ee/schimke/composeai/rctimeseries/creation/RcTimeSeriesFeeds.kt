@@ -23,7 +23,8 @@ import kotlinx.coroutines.flow.update
  *
  * It keeps the last [limit] readings of each series. It may be used from any thread.
  *
- * There is no flattened form, so a player without the extension leaves the graphs out.
+ * A player without the extension leaves the graphs out. For one, lower the document with the
+ * readings there are: see docs/design/RC_EXTENSION_LOWERING.md.
  */
 @ExperimentalRcTimeSeries
 public class RcTimeSeriesFeeds(

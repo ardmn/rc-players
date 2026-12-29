@@ -40,7 +40,8 @@ RemoteText("Pause".rs, RemoteModifier.clickable(valueChangeAction(play, !play)))
   meter's. It is text of the document's, so a host can set it like any other.
 - **The still is ordinary content**, laid out under the video. It is seen until there is a picture,
   when the source is lost, and in a player that can't play it. No fallback of the extension's own is
-  needed for that.
+  needed for that. For an app that has no player with the extension but can set pictures itself, there
+  is [an edit](RC_EXTENSION_LOWERING.md#live-media).
 - **Playing is a boolean of the document's.** A pause button is an ordinary action on it, and the
   player keeps it as it keeps any state, also from one version of a stream to the next.
 - **The status and the picture's age are integers**, to choose text by, or show and hide things. The

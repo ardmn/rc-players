@@ -136,6 +136,9 @@ other `RemoteString`. Without one it shows nothing. The operation and its fallba
 `Skip`, and a player reads only one of them. See
 [Players without the extension](RC_OEM_EXTENSIONS.md#players-without-the-extension).
 
+An edit writes the same texts with built-in operations, in one language, where dates and times still
+follow the clock: see [`RC_EXTENSION_LOWERING.md`](RC_EXTENSION_LOWERING.md).
+
 ## On the wire
 
 Vendor id `0x5953`, which all of rc-players' extensions share, with the vendor's numbers `0x20` to

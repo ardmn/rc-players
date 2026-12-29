@@ -65,7 +65,7 @@ Give each player its own: one that two players share takes equal parts of theirs
 `0x4F` are kept for this extension.
 [`part-visibility.json`](../../rc-extensions/part-visibility/core/part-visibility.json) is its schema
 for AndroidX's generator. A player without the extension skips it and plays the document as if it
-weren't there.
+weren't there. [An edit](RC_EXTENSION_LOWERING.md) takes it out, for a player that refuses it.
 
 ## What it doesn't do
 

@@ -606,6 +606,8 @@ jobs:
             :rc-creation-expression:jvmTest \
             :rc-player-embedded:jvmTest \
             :rc-extension-expansion:jvmTest \
+            :rc-extension-lowering:jvmTest \
+            :rc-localised-text-edit:jvmTest \
             :rc-part-visibility:jvmTest \
             :rc-part-visibility-compose:jvmTest \
             :rc-live-media:jvmTest \
@@ -737,6 +739,8 @@ jobs:
             third_party/remote-creation-compose/expression:jvmTest \
             rc-player/embedded:jvmTest \
             rc-extensions/expansion:jvmTest \
+            rc-extensions/lowering:jvmTest \
+            rc-extensions/localised-text/edit:jvmTest \
             rc-extensions/part-visibility/core:jvmTest \
             rc-extensions/part-visibility/compose:jvmTest \
             rc-extensions/live-media/core:jvmTest \
@@ -900,6 +904,10 @@ jobs:
             :rc-reactive-data-creation:compileKotlinWasmJs \
             :rc-reactive-data-compose:compileKotlinWasmJs \
             :rc-localised-text-creation:compileKotlinWasmJs \
+            :rc-localised-text-edit:compileKotlinWasmJs \
+            :rc-time-series-edit:compileKotlinWasmJs \
+            :rc-live-media-edit:compileKotlinWasmJs \
+            :rc-part-visibility-edit:compileKotlinWasmJs \
             :rc-widget-core:checkKotlinAbi \
             :rc-widget-creation:checkKotlinAbi \
             :rc-widget-creation-androidx:checkKotlinAbi \

@@ -68,6 +68,7 @@ kotlin {
     }
     jvmTest.dependencies {
       implementation(project(":rc-localised-text-creation"))
+      implementation(project(":rc-localised-text-edit"))
       @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
       implementation(libs.jetbrains.compose.ui.test)
     }

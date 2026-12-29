@@ -113,6 +113,12 @@ writes the data into a document that has the
 are constants, and what a tap did to the data becomes a named host action, such as `set order.items[id=a].qty`. The same step comes
 first before any other edit, such as `appwidget36`: see [`demos/flatten.sh`](demos/flatten.sh).
 
+**So can one that has an extension.** `rcedit lower card.rc` writes
+[localised text, graphs, live media and part visibility](../docs/design/RC_EXTENSION_LOWERING.md) with
+ordinary operations, and says what will be different. A graph's readings come from a file:
+`rcedit -r temperature=day.csv lower card.rc`. An edit for a place, such as `appwidget36`, does it
+first.
+
 **JSON is AndroidX's, both ways,** so `jq` is the tool for it. `json2rc` runs AndroidX's parser of
 the JSON that a person or a script writes. `rc2json` prints what AndroidX's own operations say of
 themselves:

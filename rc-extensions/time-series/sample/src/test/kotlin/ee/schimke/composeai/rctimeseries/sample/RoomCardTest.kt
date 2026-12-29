@@ -286,7 +286,7 @@ internal fun SkikoComposeUiTest.texts(): List<String> =
     .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
     .filterNot { it.isEmpty() }
 
-private fun SkikoComposeUiTest.evidence(name: String) {
+internal fun SkikoComposeUiTest.evidence(name: String) {
   val directory = File(System.getProperty("rc.time.series.renders") ?: return)
   val image = Image.makeFromBitmap(captureToImage().asSkiaBitmap())
   directory.mkdirs()

@@ -27,6 +27,8 @@ dependencies {
   implementation(project(":rc-time-series-creation"))
   implementation(project(":rc-time-series-compose"))
   @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
+  testImplementation(project(":rc-time-series-edit"))
+  testImplementation(project(":rc-player-edit"))
   testImplementation(kotlin("test"))
   testImplementation(libs.jetbrains.compose.ui.test)
 }

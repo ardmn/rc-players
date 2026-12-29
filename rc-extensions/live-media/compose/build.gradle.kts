@@ -47,6 +47,8 @@ kotlin {
     }
     jvmTest.dependencies {
       implementation(project(":rc-live-media-creation"))
+      implementation(project(":rc-live-media-edit"))
+      implementation(project(":rc-player-edit"))
       implementation(project(":rc-creation-compose-ui"))
       @Suppress("DEPRECATION") implementation(compose.desktop.currentOs)
       implementation(libs.jetbrains.compose.ui.test)

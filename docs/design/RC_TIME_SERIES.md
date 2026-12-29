@@ -102,8 +102,8 @@ Times are written as the difference from the one before, so a reading each minut
 ## What it doesn't do
 
 - **A player without the extension draws no graph**, and its texts of readings are empty, as the last
-  picture shows. There is no flattened form either. A creator that needs one has to make another
-  document.
+  picture shows. An edit makes a document of the readings there are now for such a player: see
+  [`RC_EXTENSION_LOWERING.md`](RC_EXTENSION_LOWERING.md).
 - **Texts are in one form**: `14:05`, `2026-12-28`, or both, in the player's time zone. A reading's
   `epochSecond` is there for an extension that writes them in the reader's language.
 - **Buckets have one length.** Where the clocks change within a graph, those of the other side of the
