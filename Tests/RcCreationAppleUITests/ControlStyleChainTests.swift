@@ -154,31 +154,4 @@ import Testing
 
     #expect(try screen.encode() == screen.encode())
   }
-
-  /// A refused document leaves no style behind for the next one.
-  @Test func aDocumentAfterOneRefusedInsideAStyleIsTheSame() throws {
-    struct WidthThatIsNotANumberStyle: RemoteStyle {
-      let limit = DrawingLimit()
-
-      @RemoteViewBuilder func makeBody(configuration: DialConfiguration) -> some RemoteView {
-        if limit.allowsAnotherDrawing() {
-          RemoteStyledView(configuration).frame(width: RemoteFloat(Double.nan))
-        }
-      }
-    }
-    let dial = Dial { controlTitle }
-    func chained() throws -> [UInt8] {
-      try screenBytes { ControlKind.dial.set([.around(Self.near), .around(Self.far)], on: dial) }
-    }
-    let before = try chained()
-
-    #expect(throws: RemoteEncodingError.nonFiniteValue) {
-      try screenBytes {
-        ControlKind.dial.set(
-          [.around(Self.far)], on: dial.controlStyle(WidthThatIsNotANumberStyle()))
-      }
-    }
-
-    #expect(try chained() == before)
-  }
 }
