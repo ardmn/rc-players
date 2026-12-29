@@ -81,6 +81,7 @@ import Testing
     case .invalidFlexWeight: "invalidFlexWeight"
     case .invalidScrollOffset: "invalidScrollOffset"
     case .invalidSpacerMinLength: "invalidSpacerMinLength"
+    case .invalidStackSpacing: "invalidStackSpacing"
     case .invalidPageCount: "invalidPageCount"
     case .scrollPositionReused: "scrollPositionReused"
     case .invalidNumberFormat: "invalidNumberFormat"
