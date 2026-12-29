@@ -8,9 +8,10 @@ import Testing
   func aStyleDoesNotReachItsOwnLabel(kind: ControlKind) throws {
     let nested = kind.control(label: kind.control(label: controlTitle))
 
-    let styled = try screenBytes { kind.set([.labelOnly(100)], on: nested) }
+    let styled = try screenBytes { kind.set([.labelOnly(MeasuredPadding.far)], on: nested) }
 
-    let written = kind.labelOnly(label: kind.builtIn(label: controlTitle), paddings: [100])
+    let written = kind.labelOnly(
+      label: kind.builtIn(label: controlTitle), paddings: [MeasuredPadding.far])
     #expect(try styled == screenBytes { written })
   }
 
@@ -19,10 +20,13 @@ import Testing
   func aControlInALabelTakesTheStyleAroundTheOneThatDrawsIt(kind: ControlKind) throws {
     let nested = kind.control(label: kind.control(label: controlTitle))
 
-    let styled = try screenBytes { kind.set([.labelOnly(10), .labelOnly(100)], on: nested) }
+    let styled = try screenBytes {
+      kind.set([.labelOnly(MeasuredPadding.near), .labelOnly(MeasuredPadding.far)], on: nested)
+    }
 
-    let inner = kind.labelOnly(label: controlTitle, paddings: [100])
-    #expect(try styled == screenBytes { kind.labelOnly(label: inner, paddings: [10]) })
+    let inner = kind.labelOnly(label: controlTitle, paddings: [MeasuredPadding.far])
+    #expect(
+      try styled == screenBytes { kind.labelOnly(label: inner, paddings: [MeasuredPadding.near]) })
   }
 
   /// A style of another kind stays in force in a label.

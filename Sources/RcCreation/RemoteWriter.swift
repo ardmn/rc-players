@@ -737,9 +737,14 @@ package final class RemoteWriter {
     try writeInOuterBox(alignment: waitingFramePlacing, content: background)
   }
 
+  /// Whether the next component would take the tap of a button around it.
+  var isWritingWholeButtonLabel: Bool {
+    pendingModifiers.contains { if case .tap(_, isButton: true) = $0 { true } else { false } }
+  }
+
   /// `content`, with the modifiers waiting for it (and a row's gap) on a box around it rather than
   /// on it: for a component whose own modifiers would change what it draws, or that a player lays
-  /// out without them (a `StateLayout`). Without modifiers, `content` alone.
+  /// out without them (a `StateLayout`), or a button that has its own tap. Without modifiers, `content` alone.
   func writeInOuterBox(
     alignment: RemoteAlignment = .center, content: some RemoteStackContent
   ) throws(RemoteEncodingError) {

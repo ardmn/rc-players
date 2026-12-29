@@ -27,7 +27,7 @@ struct Dial<Label: RemoteView>: RemoteView {
 /// Counts how often the styles of one document are drawn. Past the limit they draw a text, so a
 /// chain that would never end fails its comparison.
 final class DrawingLimit: @unchecked Sendable {
-  /// Above the 15 of the largest scene, three controls in four styles and a theme's each, and few
+  /// Above the 15 of the largest scene, three controls in four styles and their built-in one, and few
   /// enough for a chain that does not end to fail its comparison before the stack is full.
   private static let mostDrawings = 20
 
@@ -40,6 +40,12 @@ final class DrawingLimit: @unchecked Sendable {
       return drawings <= Self.mostDrawings
     }
   }
+}
+
+/// The paddings of the styles that were measured in SwiftUI.
+enum MeasuredPadding {
+  static let near = 10.0
+  static let far = 100.0
 }
 
 /// One style set on a control, with the padding it adds.

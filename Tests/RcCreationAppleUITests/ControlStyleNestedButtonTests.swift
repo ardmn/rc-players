@@ -46,6 +46,20 @@
       #expect(try probe.texts() == ["Outer 1", "Inner 0"])
     }
 
+    /// A label that is itself a button has no component between the two.
+    @Test(arguments: stylesAround, [ButtonPlace.column, .automaticRow])
+    func aTapOnAButtonThatIsTheWholeLabelRunsItsActionOnly(
+      styles: [ControlStyleLayer], place: ButtonPlace
+    ) throws {
+      let probe = try ControlSessionProbe(
+        RemoteDocument.stateTestScreen { ButtonsOfOneText(styles: styles, place: place) })
+
+      try probe.tapInnermost("Delete")
+
+      #expect(try probe.texts() == ["Delete", "Outer 0", "Middle 0", "Inner 1"])
+      #expect(try probe.controls().count == 3)
+    }
+
     // Expected values: https://developer.apple.com/documentation/swiftui/view/disabled(_:)
     @Test(arguments: stylesAround)
     func aDisabledButtonDisablesTheOneInItsLabel(styles: [ControlStyleLayer]) throws {
@@ -53,6 +67,43 @@
 
       #expect(try probe.controls().isEmpty)
       #expect(try probe.texts() == ["Outer 0", "Inner 0"])
+    }
+  }
+
+  /// The stack that holds the nested buttons; a row with the automatic gap writes a button's label
+  /// on a way of its own.
+  enum ButtonPlace {
+    case column, automaticRow
+  }
+
+  /// Three buttons around one text, each the whole label of the next, with their counts below.
+  private struct ButtonsOfOneText: RemoteView {
+    let styles: [ControlStyleLayer]
+    let place: ButtonPlace
+    @RemoteState private var outerTaps = 0
+    @RemoteState private var middleTaps = 0
+    @RemoteState private var innerTaps = 0
+
+    var body: some RemoteView {
+      RemoteVStack(spacing: 0) {
+        switch place {
+        case .column: buttons
+        case .automaticRow: RemoteHStack { buttons }
+        }
+        RemoteText("Outer \(outerTaps)")
+        RemoteText("Middle \(middleTaps)")
+        RemoteText("Inner \(innerTaps)")
+      }
+    }
+
+    private var buttons: AnyRemoteView {
+      ControlKind.button.set(
+        styles,
+        on: RemoteButton(action: $outerTaps.set(to: outerTaps + 1)) {
+          RemoteButton(action: $middleTaps.set(to: middleTaps + 1)) {
+            RemoteButton("Delete", action: $innerTaps.set(to: innerTaps + 1))
+          }
+        })
     }
   }
 

@@ -28,7 +28,9 @@ import Testing
   /// SwiftUI: a toggle of 31 points in styles of 10 and 100 is 251 wide.
   @Test(arguments: ControlKind.allCases)
   func aStyleDrawsTheControlAsTheStyleAroundDoes(kind: ControlKind) throws {
-    try expect(kind, in: [.around(10), .around(100)], hasPaddings: [100, 10])
+    try expect(
+      kind, in: [.around(MeasuredPadding.near), .around(MeasuredPadding.far)],
+      hasPaddings: [MeasuredPadding.far, MeasuredPadding.near])
   }
 
   /// SwiftUI: 43 wide with styles of 1, 2 and 3.
@@ -49,14 +51,19 @@ import Testing
       let limit: DrawingLimit
 
       @RemoteViewBuilder func makeBody(configuration: DialConfiguration) -> some RemoteView {
-        if limit.allowsAnotherDrawing() { Dial { configuration.label }.padding(10) }
+        if limit.allowsAnotherDrawing() {
+          Dial { configuration.label }.padding(RemoteFloat(MeasuredPadding.near))
+        }
       }
     }
     let dial = Dial { controlTitle }.controlStyle(NewDialStyle(limit: DrawingLimit()))
 
-    let styled = try screenBytes { ControlKind.dial.set([.around(100)], on: dial) }
+    let styled = try screenBytes { ControlKind.dial.set([.around(MeasuredPadding.far)], on: dial) }
 
-    let written = try screenBytes { controlTitle.background(.red).padding(100).padding(10) }
+    let written = try screenBytes {
+      controlTitle.background(.red).padding(RemoteFloat(MeasuredPadding.far)).padding(
+        RemoteFloat(MeasuredPadding.near))
+    }
     #expect(styled == written)
   }
 
@@ -73,13 +80,17 @@ import Testing
   /// SwiftUI: 51 wide with a style of 10.
   @Test(arguments: ControlKind.allCases)
   func aStyleInsideAutomaticIsDrawnOverTheBuiltInLook(kind: ControlKind) throws {
-    try expect(kind, in: [.around(10), .automatic, .around(100)], hasPaddings: [10])
+    try expect(
+      kind, in: [.around(MeasuredPadding.near), .automatic, .around(MeasuredPadding.far)],
+      hasPaddings: [MeasuredPadding.near])
   }
 
   /// SwiftUI: 51 wide in a style of 100.
   @Test(arguments: ControlKind.allCases)
   func automaticInTheBodyOfAStyleLeavesOutTheStylesAround(kind: ControlKind) throws {
-    try expect(kind, in: [.automaticInBody(10), .around(100)], hasPaddings: [10])
+    try expect(
+      kind, in: [.automaticInBody(MeasuredPadding.near), .around(MeasuredPadding.far)],
+      hasPaddings: [MeasuredPadding.near])
   }
 
   /// SwiftUI: 31 wide in a style of 100; the padding is the calling style's own.

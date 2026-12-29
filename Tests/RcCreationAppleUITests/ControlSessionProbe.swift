@@ -30,6 +30,14 @@ struct ControlSessionProbe {
     _ = try session.click(componentID: control.componentID, timeSeconds: 0)
   }
 
+  /// Taps the innermost of the nested controls titled `title`.
+  func tapInnermost(_ title: String) throws {
+    guard let control = try shownControls().last(where: { self.title(of: $0) == title }) else {
+      throw ProbeError.noControl(title: title)
+    }
+    _ = try session.click(componentID: control.componentID, timeSeconds: 0)
+  }
+
   enum ProbeError: Error { case noControl(title: String) }
 
   /// What VoiceOver reads first for `control`: its accessibility label, or the first text inside.
