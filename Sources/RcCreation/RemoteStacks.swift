@@ -160,7 +160,7 @@ public struct RemoteHStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     // The stack centres one child itself, and several without a gap between them. At its edge they
     // keep one line, which in a frame that sets that axis too only a box centres.
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard members.children.mayBeSeveral, isAtAnEdge || spacedBy != 0 else {
+    guard isAtAnEdge || spacedBy != 0, members.children.mayBeSeveral else {
       return try writeRow(
         .center, across: isAtAnEdge ? writer.waitingFramePlacing.vertical : alignment)
     }
@@ -216,7 +216,7 @@ public struct RemoteVStack<Content: RemoteStackContent>: RemoteView, RemotePrimi
     // The stack centres one child itself, and several without a gap between them. At its edge they
     // keep one line, which in a frame that sets that axis too only a box centres.
     let isAtAnEdge = alignment != .center && frame == .onBothAxes
-    guard members.children.mayBeSeveral, isAtAnEdge || spacedBy != 0 else {
+    guard isAtAnEdge || spacedBy != 0, members.children.mayBeSeveral else {
       return try writeColumn(
         .center, across: isAtAnEdge ? writer.waitingFramePlacing.horizontal : alignment)
     }

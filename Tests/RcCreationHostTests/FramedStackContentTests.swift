@@ -190,18 +190,20 @@
     func aSquareInManyStacksFramedOnBothAxesIsCentred(
       direction: StackDirection, alignment: CrossAlignment
     ) throws {
-      let stack = StackPair(direction: direction, alignment: alignment)
-      let frame = StackFrame.widthAndHeight
-      let nested = (1...OneChild.view.depth).reduce(AnyRemoteView(Paint.red.remoteChild)) {
-        inner, _ in AnyRemoteView(frame.remote(stack.remote { inner }))
-      }
+      for spacing in [0, FramedStackSize.spacing] {
+        let stack = StackPair(direction: direction, alignment: alignment, spacing: spacing)
+        let frame = StackFrame.widthAndHeight
+        let nested = (1...OneChild.view.depth).reduce(AnyRemoteView(Paint.red.remoteChild)) {
+          inner, _ in AnyRemoteView(frame.remote(stack.remote { inner }))
+        }
 
-      let ours = try remotePicture { nested }
+        let ours = try remotePicture { nested }
 
-      let expected = try swiftUIPicture {
-        frame.swiftUI(stack.swiftUI { Paint.red.swiftUIChild }, horizontal: .center)
+        let expected = try swiftUIPicture {
+          frame.swiftUI(stack.swiftUI { Paint.red.swiftUIChild }, horizontal: .center)
+        }
+        #expect(placeDifferences(ours, expected) == [], "spacing \(spacing)")
       }
-      #expect(placeDifferences(ours, expected) == [])
     }
 
     /// The outer frame is a box already, so the length it sets asks for no other one.
