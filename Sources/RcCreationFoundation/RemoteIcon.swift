@@ -9,17 +9,19 @@ import RcCreation
 /// An icon is decorative to assistive technologies unless given an `accessibilityLabel`.
 public struct RemoteIcon: RemoteView {
   let symbol: RemoteSymbol
-  var size: Double
+  /// The side of the square it is drawn in, or NaN for the theme's `iconSize`. An optional would
+  /// make each icon 8 bytes larger.
+  private var sizeOrNaN: Double
   /// The icon's own colour, or `nil` for the environment's foreground style.
   var color: RemoteColor?
 
   /// - Parameters:
   ///   - symbol: What to draw.
-  ///   - size: The side of the square it is drawn in, in points. 20 points, SF Symbols' size
-  ///     beside body text, unless given.
+  ///   - size: The side of the square it is drawn in, in points, or the theme's
+  ///     `iconSize` unless given.
   public init(_ symbol: RemoteSymbol, size: Double? = nil) {
     self.symbol = symbol
-    self.size = size ?? 20
+    sizeOrNaN = size ?? .nan
     color = nil
   }
 
@@ -32,18 +34,20 @@ public struct RemoteIcon: RemoteView {
   /// The side of the square the icon is drawn in, in points.
   public func iconSize(_ size: Double) -> RemoteIcon {
     var copy = self
-    copy.size = size
+    copy.sizeOrNaN = size
     return copy
   }
 
   public var body: some RemoteView {
     let icon = self
     return RemoteEnvironmentReader { environment in
-      icon.canvas(color: icon.color ?? environment.foregroundStyle)
+      icon.canvas(
+        color: icon.color ?? environment.foregroundStyle,
+        size: icon.sizeOrNaN.isNaN ? environment.baseTheme.iconSize : icon.sizeOrNaN)
     }
   }
 
-  private func canvas(color: RemoteColor) -> some RemoteView {
+  private func canvas(color: RemoteColor, size: Double) -> some RemoteView {
     let scale = size / symbol.gridSize
     let parts = symbol.parts
     return RemoteCanvas { context, _ in
@@ -123,9 +127,9 @@ public struct RemoteLabel: RemoteView {
   public var body: some RemoteView {
     let label = self
     return RemoteEnvironmentReader { environment in
-      RemoteHStack(alignment: .center, spacing: 8) {
-        // SF Symbols are drawn a little larger than their text's point size.
-        RemoteIcon(label.symbol, size: environment.font.pointSize * 1.2)
+      let theme = environment.baseTheme
+      RemoteHStack(alignment: .center, spacing: theme.labelIconSpacing) {
+        RemoteIcon(label.symbol, size: environment.font.pointSize * theme.labelIconScale)
           .foregroundStyle(environment.iconStyle ?? environment.foregroundStyle)
         RemoteText(label.title)
       }

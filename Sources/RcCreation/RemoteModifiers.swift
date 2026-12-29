@@ -224,6 +224,8 @@ enum RemoteModifierElement: Sendable {
   /// leaves that axis free.
   case minimumSize(width: Double?, height: Double?)
   case padding(RemoteEdgeInsets)
+  /// The theme's `defaultPadding` on these edges.
+  case themePadding(RemoteEdgeSet)
   case background(RemoteColor, RemoteShape)
   case border(RemoteColor, width: Double, cornerRadius: Double)
   case clip(RemoteShape)
@@ -268,6 +270,10 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
       a == b, b == c, c == d, !isSpacer(content)
     {
       return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
+    }
+    if case .themePadding(let edges) = modifier {
+      let length = RemoteFloat(writer.environment.baseTheme.defaultPadding)
+      return try content.padding(edges, length).write(to: writer)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -400,22 +406,16 @@ extension RemoteView {
 
   // MARK: Spacing and position
 
-  /// `length` points on every edge. 16 points, as SwiftUI usually pads, unless given.
+  /// `length` points on every edge, or the theme's `defaultPadding` unless given.
   public func padding(_ length: RemoteFloat? = nil) -> RemoteModifiedContent<Self> {
     padding(.all, length)
   }
 
-  /// `length` points on the given edges.
-  public func padding(_ edges: RemoteEdgeSet, _ length: RemoteFloat? = nil)
-    -> RemoteModifiedContent<
-      Self
-    >
-  {
-    func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length ?? 16 : 0 }
-    return padding(
-      RemoteEdgeInsets(
-        top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),
-        trailing: inset(.trailing)))
+  /// `length` points on the given edges, or the theme's `defaultPadding` unless given.
+  public func padding(
+    _ edges: RemoteEdgeSet, _ length: RemoteFloat? = nil
+  ) -> RemoteModifiedContent<Self> {
+    modifier(length.map { .padding(RemoteEdgeInsets(edges, $0)) } ?? .themePadding(edges))
   }
 
   /// Each edge's own inset. Leading is the left edge: the wire's padding is not mirrored for a
@@ -524,5 +524,15 @@ extension RemoteView {
     -> RemoteModifiedContent<Self>
   {
     modifier(.accessibilityChildren(children))
+  }
+}
+
+extension RemoteEdgeInsets {
+  /// `length` on `edges`, and none on the others.
+  fileprivate init(_ edges: RemoteEdgeSet, _ length: RemoteFloat) {
+    func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length : 0 }
+    self.init(
+      top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),
+      trailing: inset(.trailing))
   }
 }

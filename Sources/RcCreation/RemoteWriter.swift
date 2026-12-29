@@ -75,6 +75,8 @@ package final class RemoteWriter {
     let kind: ParentKind
     /// Whether it is a row that puts SwiftUI's own gaps between its children.
     var spacesAutomatically = false
+    /// The gap such a row writes, in pixels: of the theme around the row, not around a child.
+    var automaticGap: Float = 0
     /// Whether it or a component around it is such a row, so that its children's edges matter.
     var isInAutomaticRow = false
     /// The edges of the children written so far.
@@ -587,10 +589,11 @@ package final class RemoteWriter {
     emit(.layoutContent(LayoutContent(componentId: contentID)))
     try writeDrawBehind(drawBehind.map { [$0] } ?? [], contentID: contentID)
     let isInAutomaticRow = spacesAutomatically || parents.last?.isInAutomaticRow == true
+    let automaticGap = spacesAutomatically ? try pixels(try stackSpacing()) : 0
     parents.append(
       OpenComponent(
-        kind: kind, spacesAutomatically: spacesAutomatically, isInAutomaticRow: isInAutomaticRow,
-        isAlignedFrame: framedModifiers != nil))
+        kind: kind, spacesAutomatically: spacesAutomatically, automaticGap: automaticGap,
+        isInAutomaticRow: isInAutomaticRow, isAlignedFrame: framedModifiers != nil))
     if kind == .horizontalStack { rowGaps.append((try pixels(rowGap), 0)) }
     if let sharing { stackFlexibleMembers.append(sharing) }
     try writeChildren()
@@ -628,8 +631,7 @@ package final class RemoteWriter {
       componentId: newComponentID(), animationId: IdEncoding.noId,
       horizontalPositioning: BoxLayout.start, verticalPositioning: BoxLayout.top)
     let width = WidthModifierOperation(
-      type: WidthModifierOperation.exact,
-      value: try pixels(RemoteSpacingEdges.standardSpacing))
+      type: WidthModifierOperation.exact, value: parents[row].automaticGap)
     body.insert(
       contentsOf: [
         .boxLayout(box), .widthModifierOperation(width),
@@ -925,6 +927,13 @@ package final class RemoteWriter {
     static let absolutePosition: Int32 = 6
     /// `STOP_NOTCHES_SINGLE_EVEN`.
     static let notchesSingleEven: Int32 = 7
+  }
+
+  /// The theme's `stackSpacing`, refused unless it is a length a gap can have.
+  func stackSpacing() throws(RemoteEncodingError) -> Double {
+    let spacing = environment.baseTheme.stackSpacing
+    guard spacing >= 0, spacing.isFinite else { throw .invalidStackSpacing(spacing) }
+    return spacing
   }
 
   /// A spacer: flexible space along the enclosing stack, at least `minLength` points, or a fixed
@@ -1303,6 +1312,7 @@ package final class RemoteWriter {
           .heightInModifierOperation(
             HeightInModifierOperation(min: try pixels(height), max: openMaximum)))
       }
+    case .themePadding: preconditionFailure("a theme's padding is resolved where it is written")
     case .padding(let insets):
       emit(
         .paddingModifierOperation(
