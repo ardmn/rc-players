@@ -65,8 +65,9 @@ package final class RemoteWriter {
 
   /// The modifiers the next built-in view applies, outermost first.
   var pendingModifiers: [RemoteModifierElement] = []
-  /// The layouts enclosing the view being written, innermost last.
-  private var parents: [OpenComponent] = []
+  /// The layouts enclosing the view being written, innermost last. Not checked for overlapping use,
+  /// which no function here has: a component reads it several times.
+  @exclusivity(unchecked) private var parents: [OpenComponent] = []
   /// The size of the canvas being drawn, as the ids of its `ComponentValue`s.
   private var canvasSize: (width: Int32, height: Int32)?
 

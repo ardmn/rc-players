@@ -20,7 +20,7 @@ public protocol RemoteEnvironmentKey {
 
 /// The values a view's surroundings set, by key.
 public struct RemoteEnvironmentValues: Sendable {
-  private var values: [ObjectIdentifier: any Sendable] = [:]
+  private var values = RemoteKeyedValues()
   /// The nearest theme's base values, or `nil` outside any theme.
   var nearestBaseTheme: RemoteBaseTheme?
 
@@ -28,11 +28,22 @@ public struct RemoteEnvironmentValues: Sendable {
 
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
     get { self[set: key] ?? Key.defaultValue }
-    set { values[ObjectIdentifier(key)] = newValue }
+    set { values[key] = newValue }
   }
 
   /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
   subscript<Key: RemoteEnvironmentKey>(set key: Key.Type) -> Key.Value? {
+    get { values[key] }
+    set { values[key] = newValue }
+  }
+}
+
+/// Values of any type, each under the type of its key.
+struct RemoteKeyedValues: Sendable {
+  private var values: [ObjectIdentifier: any Sendable] = [:]
+
+  /// The value set for `key`, or `nil` where none is. Setting `nil` removes it.
+  subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value? {
     get {
       // Without a value there is nothing to cast: a cast of `nil` is slow, and gives an optional
       // `Key.Value` instead of its default.

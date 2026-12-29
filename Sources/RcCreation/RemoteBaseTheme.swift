@@ -6,17 +6,22 @@
 /// SettingsScreen().environment(\.baseTheme.accent, .systemIndigo)
 /// ```
 public struct RemoteBaseTheme: Sendable {
-  private struct Values: Sendable {
-    var label: RemoteColor
-    var accent: RemoteColor
-    var dividerColor: RemoteColor
-    var dividerThickness = 0.5
+  /// Apart from the colours, so that a theme with a changed colour does not copy them.
+  private struct Lengths: Sendable {
     var stackSpacing = 8.0
     var defaultPadding = 16.0
     var labelIconSpacing = 8.0
     var labelIconScale = 1.2
     var iconSize = 20.0
-    var own = RemoteEnvironmentValues()
+  }
+
+  private struct Values: Sendable {
+    var label: RemoteColor
+    var accent: RemoteColor
+    var dividerColor: RemoteColor
+    var dividerThickness = 0.5
+    var lengths = SharedThemeValues(Lengths())
+    var own = RemoteKeyedValues()
   }
 
   /// The values, behind one reference: every view copies its environment, and few change a theme.
@@ -54,28 +59,28 @@ public struct RemoteBaseTheme: Sendable {
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points. The
   /// views of a `RemoteVStack` that names none touch. `encode()` refuses a negative one.
   public var stackSpacing: Double {
-    get { shared.values.stackSpacing }
-    set { shared.values.stackSpacing = newValue }
+    get { shared.values.lengths.values.stackSpacing }
+    set { shared.values.lengths.values.stackSpacing = newValue }
   }
   /// What `padding()` adds without a length, in points.
   public var defaultPadding: Double {
-    get { shared.values.defaultPadding }
-    set { shared.values.defaultPadding = newValue }
+    get { shared.values.lengths.values.defaultPadding }
+    set { shared.values.lengths.values.defaultPadding = newValue }
   }
   /// Between a label's symbol and its title, in points.
   public var labelIconSpacing: Double {
-    get { shared.values.labelIconSpacing }
-    set { shared.values.labelIconSpacing = newValue }
+    get { shared.values.lengths.values.labelIconSpacing }
+    set { shared.values.lengths.values.labelIconSpacing = newValue }
   }
   /// The size of a label's symbol over its font's point size.
   public var labelIconScale: Double {
-    get { shared.values.labelIconScale }
-    set { shared.values.labelIconScale = newValue }
+    get { shared.values.lengths.values.labelIconScale }
+    set { shared.values.lengths.values.labelIconScale = newValue }
   }
   /// The size of an icon that names none, in points.
   public var iconSize: Double {
-    get { shared.values.iconSize }
-    set { shared.values.iconSize = newValue }
+    get { shared.values.lengths.values.iconSize }
+    set { shared.values.lengths.values.iconSize = newValue }
   }
 
   /// A value of your own, which changes with the theme as the built-in ones do:
@@ -89,7 +94,7 @@ public struct RemoteBaseTheme: Sendable {
   /// }
   /// ```
   public subscript<Key: RemoteEnvironmentKey>(key: Key.Type) -> Key.Value {
-    get { shared.values.own[key] }
+    get { shared.values.own[key] ?? Key.defaultValue }
     set { shared.values.own[key] = newValue }
   }
 
@@ -104,10 +109,11 @@ public struct RemoteBaseTheme: Sendable {
 /// A theme's values behind one reference, which copies of the theme share until one is changed.
 @usableFromInline
 package struct SharedThemeValues<Values: Sendable>: Sendable {
-  /// Written only while a single theme refers to it, so no other thread can be reading it.
+  /// Written only while a single theme refers to it, so nothing else can be reading it: a check at
+  /// each access would only cost.
   @usableFromInline
   final class Storage: @unchecked Sendable {
-    @usableFromInline var values: Values
+    @exclusivity(unchecked) @usableFromInline var values: Values
 
     @inlinable
     init(_ values: Values) { self.values = values }
