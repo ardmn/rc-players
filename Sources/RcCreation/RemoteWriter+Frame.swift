@@ -48,7 +48,26 @@ extension RemoteWriter {
     defer { pendingModifiers = saved }
     pendingModifiers[index] = .frame(
       width: width, height: height, alignment: .center, placing: placing)
+    keepOutermostDescriptions(aroundFrameAt: index)
     try body()
+  }
+
+  /// Leaves the outermost description of each kind to the view framed at `index`, as one component
+  /// takes it: a box of the writer's own must not give the view a second one.
+  private func keepOutermostDescriptions(aroundFrameAt index: Int) {
+    let outerBox = pendingModifiers[..<index].lastIndex(where: Self.isAlignedOrRowFrame)
+    let start = outerBox.map { $0 + 1 } ?? 0
+    // A list's row shares the descriptions of its button with the view in it.
+    if let outerBox, !Self.isAlignedFrame(pendingModifiers[outerBox]),
+      pendingModifiers[start...].contains(where: Self.isButton)
+    {
+      return
+    }
+    var described: Set<DescriptionPart> = []
+    let modifiers = pendingModifiers[start...].filter { modifier in
+      Self.descriptionPart(modifier).map { described.insert($0).inserted } ?? true
+    }
+    pendingModifiers.replaceSubrange(start..., with: modifiers)
   }
 
   /// Whether a waiting frame is a box of its own: an aligned one, or a list's row around a view with
@@ -133,11 +152,33 @@ extension RemoteWriter {
     if case .frame = modifier { true } else { false }
   }
 
-  private static func describesView(_ modifier: RemoteModifierElement) -> Bool {
+  private static func isAlignedFrame(_ modifier: RemoteModifierElement) -> Bool {
+    if case .frame(_, _, _?, _) = modifier { true } else { false }
+  }
+
+  /// Whether it is a frame that becomes a box around another: an aligned one or a list's row.
+  private static func isAlignedOrRowFrame(_ modifier: RemoteModifierElement) -> Bool {
+    if case .frame(.fill?, _, _, let placing) = modifier, placing != .center { return true }
+    return isAlignedFrame(modifier)
+  }
+
+  /// What a description says of its view; a component says each once.
+  private enum DescriptionPart {
+    case label, value, role, children
+  }
+
+  private static func descriptionPart(_ modifier: RemoteModifierElement) -> DescriptionPart? {
     switch modifier {
-    case .accessibilityLabel, .accessibilityValue, .accessibilityRole, .accessibilityChildren: true
-    default: false
+    case .accessibilityLabel: .label
+    case .accessibilityValue: .value
+    case .accessibilityRole: .role
+    case .accessibilityChildren: .children
+    default: nil
     }
+  }
+
+  private static func describesView(_ modifier: RemoteModifierElement) -> Bool {
+    descriptionPart(modifier) != nil
   }
 
   private static func isTap(_ modifier: RemoteModifierElement) -> Bool {
@@ -193,11 +234,7 @@ extension RemoteWriter {
   private static func describesSame(_ outer: RemoteModifierElement, _ inner: RemoteModifierElement)
     -> Bool
   {
-    switch (outer, inner) {
-    case (.accessibilityLabel, .accessibilityLabel), (.accessibilityValue, .accessibilityValue),
-      (.accessibilityRole, .accessibilityRole):
-      true
-    default: false
-    }
+    guard let part = descriptionPart(outer), part != .children else { return false }
+    return part == descriptionPart(inner)
   }
 }

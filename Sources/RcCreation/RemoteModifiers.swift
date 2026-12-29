@@ -260,15 +260,22 @@ public struct RemoteModifiedContent<Content: RemoteView>: RemoteView, RemotePrim
   let content: Content
   let modifier: RemoteModifierElement
 
-  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
-    // A rounded background is drawn behind its content, which is a child of the background, so
-    // the background never clips it. A shape with uneven corners still clips, as one radius is
-    // all a `DrawRoundRect` takes.
-    // A spacer has no children to clip, and drawing behind would move its stack sizing off it.
-    if case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
+  /// A rounded background is drawn behind its content, which is a child of the background, so
+  /// the background never clips it. A shape with uneven corners still clips, as one radius is
+  /// all a `DrawRoundRect` takes.
+  /// A spacer has no children to clip, and drawing behind would move its stack sizing off it.
+  private var backgroundBehindContent: (color: RemoteColor, cornerRadius: Double)? {
+    guard
+      case .background(let color, .roundedCorners(let a, let b, let c, let d)) = modifier,
       a == b, b == c, c == d, !isSpacer(content)
-    {
-      return try writer.writeRoundedBackground(color, cornerRadius: a, content: content)
+    else { return nil }
+
+    return (color, a)
+  }
+
+  package func write(to writer: RemoteWriter) throws(RemoteEncodingError) {
+    if let (color, cornerRadius) = backgroundBehindContent {
+      return try writer.writeRoundedBackground(color, cornerRadius: cornerRadius, content: content)
     }
     try writer.withModifier(modifier) { () throws(RemoteEncodingError) in
       try writer.write(content)
@@ -284,11 +291,10 @@ extension RemoteModifiedContent: RemoteFlexWeightReporting {
     switch (modifier, alongWidth) {
     case (.frame(width: .exact?, _, _, _), true), (.frame(_, height: .exact?, _, _), false):
       return FlexibleMembers(weighted: members.weighted, sharing: 0, children: members.children)
-    case (.background(_, .roundedCorners), _):
-      guard case .none = members.children else { return members }
-      // Around nothing it still draws in a box of its own.
-      return .oneFixed
-    default: return members
+    default:
+      guard backgroundBehindContent != nil else { return members }
+      // Its content is in one box, also when there is none.
+      return FlexibleMembers(weighted: members.weighted, sharing: members.sharing, children: .one)
     }
   }
 }

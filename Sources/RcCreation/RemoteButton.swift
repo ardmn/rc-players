@@ -129,13 +129,6 @@ struct RemoteStyledButton: RemoteView, RemotePrimitive {
   }
 }
 
-extension RemoteStyledButton: RemoteFlexWeightReporting {
-  /// Only the style makes its content.
-  package func flexibleMembers(alongWidth: Bool) -> FlexibleMembers {
-    FlexibleMembers(weighted: 0, sharing: 0, children: .several)
-  }
-}
-
 /// What a ``RemoteButtonStyle`` draws: the button's label and role, and whether it is enabled.
 public struct RemoteButtonStyleConfiguration: Sendable {
   /// The button's label, as its author wrote it.

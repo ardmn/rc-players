@@ -133,7 +133,7 @@
       case tapped, ownErasedView, erasedEnvironmentReader
 
       /// How many framed stacks around one another a document can hold. A type that does not tell
-      /// how many children it writes costs each stack one of the players' 256 levels more.
+      /// how many children it writes costs each stack two of the players' 256 levels more.
       var depth: Int {
         switch self {
         case .ownView, .environmentReader: 50

@@ -37,6 +37,11 @@ import Testing
       RemoteText("a")
       EmptyRemoteView().background(.black, in: .roundedRectangle(cornerRadius: 4))
     },
+    FramedContent("a text and a rounded background around two") {
+      RemoteText("a")
+      OwnPair().background(.black, in: .roundedRectangle(cornerRadius: 4))
+    },
+    FramedContent("a view of itself or of two") { OwnTreeOfPairs(depth: 1) },
     FramedContent("a text and a fixed space") {
       RemoteText("a")
       RemoteSpacer(length: 4)
@@ -69,6 +74,15 @@ import Testing
     },
     FramedContent("a switch between pairs") { RemoteSwitch(0, in: 0..<2) { _ in OwnPair() } },
     FramedContent("one, weighted") { Own().flexWeight(1) },
+    FramedContent("a rounded background around two") {
+      OwnPair().background(.black, in: .roundedRectangle(cornerRadius: 4))
+    },
+    FramedContent("a text and an uneven background around nothing") {
+      RemoteText("a")
+      EmptyRemoteView().background(.black, in: unevenCorners)
+    },
+    FramedContent("a view of itself, ended") { OwnTree(depth: 0) },
+    FramedContent("a view of itself") { OwnTree(depth: 3) },
   ]
 
   @Test(arguments: several)
@@ -83,10 +97,33 @@ import Testing
 
   /// The one spoken description is written once, so its `title` is declared beside no other.
   @Test func aStacksDescriptionMayGiveItsChildsVariableAnotherDefault() throws {
-    let row = RemoteHStack(spacing: 4) {
-      RemoteText(RemoteString(RemoteVariable("title", default: "Child")))
+    try Self.checkDescriptions {
+      Self.title
       if !isShown { RemoteText("Detail") }
     }
+  }
+
+  @Test func theDescriptionOfAStackInABoxMayToo() throws {
+    try Self.checkDescriptions {
+      OwnContent {
+        Self.title
+        if !isShown { RemoteText("Detail") }
+      }
+    }
+    try Self.checkDescriptions {
+      Self.title
+      RemoteText("Detail")
+    }
+  }
+
+  private static let title = RemoteText(
+    RemoteString(RemoteVariable("title", default: "Child")))
+
+  /// A row described twice speaks the outer words, with no trace of the inner ones.
+  private static func checkDescriptions<Content: RemoteStackContent>(
+    @RemoteViewBuilder _ content: () -> Content
+  ) throws {
+    let row = RemoteHStack(spacing: 4, content: content)
     .accessibilityLabel(RemoteString(RemoteVariable("title", default: "Inner")))
     .onTapGesture(.host(id: 1))
     .frame(width: 100)
@@ -94,7 +131,13 @@ import Testing
     .onTapGesture(.host(id: 2))
     .accessibilityLabel("Outer")
 
-    #expect(throws: Never.self) { try RemoteDocument(width: 200, height: 200) { row }.encode() }
+    let document = RemoteDocument(width: 200, height: 200) { row }
+    let texts = try WireDocument.load(from: document.encode()).operations.compactMap {
+      if case .textData(let text) = $0 { text.text } else { nil }
+    }
+
+    #expect(texts.contains("Outer"))
+    #expect(!texts.contains("Inner"))
   }
 }
 
@@ -151,6 +194,27 @@ private struct OwnEither: RemoteView {
     if isFirst { RemoteText("a") } else { RemoteColor.black.frame(width: 4, height: 4) }
   }
 }
+
+/// Holds itself `depth` times, then a text.
+private struct OwnTree: RemoteView {
+  let depth: Int
+
+  var body: RemoteConditionalContent<OwnTree, RemoteText> {
+    if depth > 0 { OwnTree(depth: depth - 1) } else { RemoteText("a") }
+  }
+}
+
+private struct OwnTreeOfPairs: RemoteView {
+  let depth: Int
+
+  var body: RemoteConditionalContent<OwnTreeOfPairs, OwnPair> {
+    if depth > 0 { OwnTreeOfPairs(depth: depth - 1) } else { OwnPair() }
+  }
+}
+
+/// A shape whose background clips its content instead of drawing a box behind it.
+private let unevenCorners = RemoteShape.roundedCorners(
+  topLeading: 1, topTrailing: 2, bottomLeading: 3, bottomTrailing: 4)
 
 private struct OwnContent<Content: RemoteView>: RemoteView {
   let content: Content
