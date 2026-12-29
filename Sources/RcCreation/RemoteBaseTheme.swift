@@ -53,27 +53,27 @@ public struct RemoteBaseTheme: Sendable {
   /// Between the views of a row that names no spacing, and the least a spacer takes, in points.
   public var stackSpacing: Double {
     get { shared.values.stackSpacing }
-    set { values.stackSpacing = newValue }
+    set { shared.values.stackSpacing = newValue }
   }
   /// What `padding()` adds without a length, in points.
   public var defaultPadding: Double {
     get { shared.values.defaultPadding }
-    set { values.defaultPadding = newValue }
+    set { shared.values.defaultPadding = newValue }
   }
   /// Between a label's symbol and its title, in points.
   public var labelIconSpacing: Double {
     get { shared.values.labelIconSpacing }
-    set { values.labelIconSpacing = newValue }
+    set { shared.values.labelIconSpacing = newValue }
   }
   /// The size of a label's symbol over its font's point size.
   public var labelIconScale: Double {
     get { shared.values.labelIconScale }
-    set { values.labelIconScale = newValue }
+    set { shared.values.labelIconScale = newValue }
   }
   /// The size of an icon that names none, in points.
   public var iconSize: Double {
     get { shared.values.iconSize }
-    set { values.iconSize = newValue }
+    set { shared.values.iconSize = newValue }
   }
 
   /// A value of your own, which changes with the theme as the built-in ones do:
