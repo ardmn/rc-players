@@ -126,13 +126,14 @@ extension NativeSwiftAnimationResolutionTests {
 
   // MARK: Targets beyond the boundary
 
-  /// The boundary turns the spring in the time before the new target, which finds it moving.
+  /// The boundary turns the spring in the time before the new target, which finds it moving: the
+  /// places are those of the exact motion from 0.8, where a start of 1.2 is mirrored.
   @Test func aNewTargetFindsASpringThatStartedBeyondItsBoundaryMoving() throws {
     let spring = RetargetedSpring(
       stiffness: 100, damping: 6, stopThreshold: 0.001, boundaryMode: .upper, start: 1.2,
       legs: [
-        SpringLeg(target: 0.75, every: 0.12, moving: [0.997455]),
-        SpringLeg(target: 0.75, every: 0.016, moving: [0.960985, 0.918254]),
+        SpringLeg(target: 0.75, every: 0.12, moving: [0.995319]),
+        SpringLeg(target: 0.75, every: 0.016, moving: [0.952894, 0.909410]),
       ])
 
     try Self.expectFrames(of: spring)
@@ -344,6 +345,19 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(abs(Double(shown) / spring.position - 1) < 0.001, "\(shown)")
   }
 
+  /// After ten seconds all but a trace of its way is behind it. AndroidX's values.
+  @Test func aSpringKeepsTheTraceOfAHugeWay() throws {
+    let floatRounding: Float = 0.001
+    let runtime = try SpringDescription(stiffness: 100, damping: 15)
+      .runtime(startingAt: 1e35, target: 0)
+
+    Self.expect(
+      runtime,
+      follows: [
+        SpringFrame(10, target: 0, -388.49136), SpringFrame(10.016, target: 0, -379.23035),
+      ], tolerance: floatRounding)
+  }
+
   /// A frame of it is a single step: by the equation when the damping is huge, else a sub-step.
   struct SingleStepSpring: Sendable {
     let damping: Float
@@ -480,20 +494,23 @@ extension NativeSwiftAnimationResolutionTests {
     let boundaryMode: NativeSwiftSpringBoundaryMode
     let start: Float
     let target: Float
-    /// The boundary it goes on from, and where it comes to rest.
-    let boundary: Double
+    /// The place within the boundaries it goes on from, and where it comes to rest.
+    let firstPlace: Double
     let rest: Float
 
     var testDescription: String { "\(boundaryMode): \(start) to \(target)" }
   }
 
-  /// The first frame puts it on its boundary; from there its slow part is `exp(-k / c * t)`.
+  /// The first frame puts it on its boundary, or mirrors it there if the other one is before its
+  /// target; from then on its slow part is `exp(-k / c * t)`.
   @Test(arguments: [
-    ReturningSpring(boundaryMode: .upper, start: 1.2, target: 0.75, boundary: 1, rest: 0.75),
-    ReturningSpring(boundaryMode: .lower, start: -0.2, target: 0.25, boundary: 0, rest: 0.25),
-    ReturningSpring(boundaryMode: .lowerAndUpper, start: 1.2, target: -0.2, boundary: 1, rest: 0),
-    ReturningSpring(boundaryMode: .lowerAndUpper, start: -0.2, target: 1.2, boundary: 0, rest: 1),
-    ReturningSpring(boundaryMode: .lowerAndUpper, start: 1.2, target: 1, boundary: 1, rest: 1),
+    ReturningSpring(boundaryMode: .upper, start: 1.2, target: 0.75, firstPlace: 1, rest: 0.75),
+    ReturningSpring(boundaryMode: .lower, start: -0.2, target: 0.25, firstPlace: 0, rest: 0.25),
+    ReturningSpring(
+      boundaryMode: .lowerAndUpper, start: 1.2, target: -0.2, firstPlace: 0.8, rest: 0),
+    ReturningSpring(
+      boundaryMode: .lowerAndUpper, start: -0.2, target: 1.2, firstPlace: 0.2, rest: 1),
+    ReturningSpring(boundaryMode: .lowerAndUpper, start: 1.2, target: 1, firstPlace: 1, rest: 1),
   ])
   func aSlowSpringReturnsFromBeyondItsBoundary(spring: ReturningSpring) throws {
     let (frameSeconds, shownFrames, allFrames): (Float, Int, Int) = (0.016, 600, 6000)
@@ -512,7 +529,7 @@ extension NativeSwiftAnimationResolutionTests {
 
     let seconds = Double(frameSeconds) * Double(shownFrames - 1)
     let left = exp(-Double(stiffness / damping) * seconds)
-    let expected = Double(spring.target) + (spring.boundary - Double(spring.target)) * left
+    let expected = Double(spring.target) + (spring.firstPlace - Double(spring.target)) * left
     #expect(abs(Double(shown) - expected) < Self.exactSolutionTolerance)
     #expect(atTheEnd == spring.rest)
     #expect(!runtime.isAnimating(at: Float(allFrames) * frameSeconds))
