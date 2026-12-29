@@ -79,7 +79,8 @@ extension NativeSwiftAnimationResolutionTests {
     }
   }
 
-  /// It would swing for ever; nothing tells where it is after a minute without a frame.
+  /// It would swing for ever; nothing tells where it is after a minute without a frame, so its
+  /// target is our choice.
   @Test func anUndampedSpringIsOnItsTargetAfterAMinutesPause() throws {
     let (pauseSeconds, frameSeconds): (Float, Float) = (60, 0.016)
     let runtime = try SpringDescription(damping: 0).runtime(startingAt: 0, target: 1)
@@ -229,6 +230,7 @@ extension NativeSwiftAnimationResolutionTests {
     let boundaryMode: NativeSwiftSpringBoundaryMode
   }
 
+  /// A spring that is no longer finite takes its next target, the rule of AndroidX CL 4474215.
   @Test(
     arguments: [
       SingleStepSpring(damping: 200, boundaryMode: .upper),

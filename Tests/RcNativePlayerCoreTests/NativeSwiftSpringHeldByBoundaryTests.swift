@@ -3,8 +3,10 @@ import Testing
 
 @testable import RcNativePlayerCore
 
-/// Springs held at a boundary that is before their target. Expected values: the spring's equation solved exactly
-/// from bounce to bounce, where a bounce turns the velocity around and adds none.
+/// Springs held at a boundary that is before their target.
+///
+/// Expected values: the spring's equation solved exactly from bounce to bounce, where a bounce turns
+/// the velocity around and adds none.
 extension NativeSwiftAnimationResolutionTests {
   /// Of stiffness 1600, from 0 towards 1.2 with a boundary at 1.
   static func heldSpring(

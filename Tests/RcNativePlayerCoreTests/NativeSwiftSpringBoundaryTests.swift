@@ -168,7 +168,7 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(atTheBoundary.contains(position), "\(position)")
   }
 
-  /// The pause is too long for 1000 stable sub-steps.
+  /// The pause is too long for 1000 stable sub-steps; by its equation the spring rests long before.
   @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower, .upper, .lowerAndUpper])
   func aMovingSpringIsOnItsTargetAfterALongPause(mode: NativeSwiftSpringBoundaryMode) throws {
     let (movingSeconds, pauseSeconds, target): (Float, Float, Float) = (0.016, 60, 0.75)
