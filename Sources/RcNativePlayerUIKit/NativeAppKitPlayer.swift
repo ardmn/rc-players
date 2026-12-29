@@ -2680,6 +2680,17 @@ private final class NativeMacSemanticNode {
   }
 }
 
+extension NSView {
+  /// Adds `subviews(self)`, the lowest first, and then what belongs into each of them: AppKit works
+  /// through a whole subtree each time it is added to a view, so each comes while it is empty.
+  func addFromTheTopDown(_ subviews: (NSView) -> [NSView]) {
+    for view in subviews(self) {
+      addSubview(view)
+      view.addFromTheTopDown(subviews)
+    }
+  }
+}
+
 /// `NativeLayoutItem` is nonisolated so the shared engine runs in tests without views. This view
 /// only hands itself to the engine from its own main-actor methods, which the `@preconcurrency`
 /// conformance checks at run time — as the UIKit renderer's component view does.
@@ -2817,16 +2828,14 @@ private final class NativeMacComponentView: NSView, NSGestureRecognizerDelegate,
     installGestureRecognizers()
   }
 
-  /// Adds the views inside this one, from the top down. The creator of a tree calls it once, on the
-  /// top component: AppKit works through a whole subtree each time it is added to a view.
+  /// Puts the views of a new tree into each other. The creator of the tree calls it once, on the
+  /// top component.
   func addSubviewsFromTheTopDown() {
-    if let inputView { addSubview(inputView) }
-    if let canvas { addSubview(canvas) }
-    labels.forEach(addSubview)
-    imageViews.forEach(addSubview)
-    for child in componentChildren {
-      addSubview(child)
-      child.addSubviewsFromTheTopDown()
+    addFromTheTopDown { view in
+      guard let component = view as? NativeMacComponentView else { return [] }
+      let ownViews: [NSView] = component.labels + component.imageViews
+      return [component.inputView, component.canvas].compactMap { $0 } + ownViews
+        + component.componentChildren
     }
   }
 

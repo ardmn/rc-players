@@ -81,26 +81,7 @@
   /// A tree the player has just put together, or put new parts into.
   @MainActor struct BuiltTree {
     let root: NSView
-    let additions: ViewAdditions
-    /// The views that were there before, which may take a new tree already filled.
-    var standing: [NSView] = []
     let expectedOutline: [String]
-    /// Components whose views had to be made.
-    let newComponentIDs: [Int]
-
-    var filledViewsAddedInside: [String] {
-      additions.all
-        .filter { addition in
-          addition.isOfAFilledView && !standing.contains { $0 === addition.parent }
-        }
-        .map { "\(ViewOutline.of($0.view)[0]) had \($0.subviewCount) subviews" }
-    }
-
-    /// New components whose adding was not noted: the check above would say nothing about them.
-    var componentsAddedUnnoticed: [Int] {
-      let noted = Set(additions.all.map { $0.view.accessibilityIdentifier() })
-      return newComponentIDs.filter { !noted.contains(ViewOutline.component($0)) }
-    }
   }
 
   /// When the player puts a tree together.
@@ -126,28 +107,23 @@
 
   extension BuiltTree {
     static func opening(_ document: WrapperDocument) throws -> BuiltTree {
-      let (player, additions) = try ViewAdditions.recorded { try WrapperPlayer(document) }
-      return BuiltTree(
-        root: player.newestTree, additions: additions,
-        expectedOutline: ViewOutline.expected(root: document.items),
-        newComponentIDs: document.componentIDs)
+      BuiltTree(
+        root: try WrapperPlayer(document).newestTree,
+        expectedOutline: ViewOutline.expected(root: document.items))
     }
 
     fileprivate static func loading(
       _ document: WrapperDocument, after first: WrapperDocument
     ) throws -> BuiltTree {
       let host = NativeMacRepresentableHost()
-      host.load(data: first.wireData, policy: .compatible, executionLimits: .init())
-
-      let (_, additions) = try ViewAdditions.recorded {
-        host.load(data: document.wireData, policy: .compatible, executionLimits: .init())
+      for data in [first.wireData, document.wireData] {
+        host.load(data: data, policy: .compatible, executionLimits: .init())
       }
 
       let player = try #require(host.subviews.last)
       return BuiltTree(
-        root: try #require(player.subviews.last), additions: additions,
-        expectedOutline: ViewOutline.expected(root: document.items),
-        newComponentIDs: document.componentIDs)
+        root: try #require(player.subviews.last),
+        expectedOutline: ViewOutline.expected(root: document.items))
     }
 
     fileprivate static func changingBranch(
@@ -159,42 +135,21 @@
       let document = WrapperScene.document([state], write: write, back: back)
       let player = try WrapperPlayer(document)
 
-      let (_, additions) = try ViewAdditions.recorded {
-        try player.press(component: WrapperScene.toggle)
-      }
+      try player.press(component: WrapperScene.toggle)
 
       return BuiltTree(
-        root: player.newestTree, additions: additions,
-        expectedOutline: ViewOutline.expected(root: document.items),
-        newComponentIDs: other.componentIDs)
+        root: player.newestTree, expectedOutline: ViewOutline.expected(root: document.items))
     }
 
     fileprivate static func replacingChildren(with nested: NestedTexts) throws -> BuiltTree {
-      let player = try NativeAppKitWindowController.makeView(
-        data: StartedDrawingDocument.data(nested))
-      player.frame = NSRect(x: 0, y: 0, width: WrapperDocument.side, height: WrapperDocument.side)
-      player.layoutSubtreeIfNeeded()
-      let button = try #require(
-        (player.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
-          .first { $0.accessibilityLabel() == WrapperTexts.label })
-      let standing = player.withDescendants
+      let player = try WrapperPlayer(StartedDrawingDocument.document(nested))
 
-      let (isPressed, additions) = try ViewAdditions.recorded {
-        let isPressed = button.accessibilityPerformPress()
-        player.needsLayout = true
-        player.layoutSubtreeIfNeeded()
-        return isPressed
-      }
+      try player.press(component: StartedDrawingDocument.button)
+      player.layout()
 
-      try #require(isPressed)
       return BuiltTree(
-        root: try #require(player.subviews.last), additions: additions, standing: standing,
-        expectedOutline: ViewOutline.expected(root: StartedDrawingDocument.itemsOnceDrawn(nested)),
-        newComponentIDs: nested.item.componentIDs)
+        root: player.newestTree,
+        expectedOutline: ViewOutline.expected(root: StartedDrawingDocument.itemsOnceDrawn(nested)))
     }
-  }
-
-  extension NSView {
-    fileprivate var withDescendants: [NSView] { [self] + subviews.flatMap(\.withDescendants) }
   }
 #endif

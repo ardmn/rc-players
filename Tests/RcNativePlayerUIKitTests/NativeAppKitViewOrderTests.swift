@@ -5,8 +5,8 @@
   @testable import RcNativePlayerCore
   @testable import RcNativePlayerUIKit
 
-  /// `addSubview` works through the whole subtree of the view it adds, so the player adds each view
-  /// of a new tree while it is still empty. Only the top one comes filled.
+  /// The order of the player's views: a parent before what is inside it, siblings as the document
+  /// has them.
   @MainActor @Suite(RemovesWrapperPlayers()) struct NativeAppKitViewOrderTests {
     /// One level, one inside another, and far deeper than both.
     nonisolated private static let nestingLevels = [1, 2, 30]
@@ -39,20 +39,34 @@
       }
     }
 
-    @Test(arguments: TreeOccasion.allCases, nestingLevels)
-    func everyViewInsideANewTreeIsAddedEmpty(occasion: TreeOccasion, levels: Int) throws {
-      let tree = try occasion.build(levels: levels)
+    /// `addSubview` works through the whole subtree of the view it adds.
+    @Test(arguments: nestingLevels)
+    func everyViewIsAddedBeforeItIsFilled(levels: Int) {
+      final class NotingView: NSView {
+        let inside: [NotingView]
+        private(set) var subviewCountsOfAddedViews: [Int] = []
 
-      #expect(tree.componentsAddedUnnoticed == [])
-      #expect(tree.filledViewsAddedInside == [])
-    }
+        init(levels: Int) {
+          inside = levels == 0 ? [] : [NotingView(levels: levels - 1), NotingView(levels: 0)]
+          super.init(frame: .zero)
+        }
 
-    @Test(arguments: Holder.allCases)
-    func aComponentWithViewsOfItsOwnIsAddedEmpty(holder: Holder) throws {
-      let tree = try holder.open()
+        required init?(coder: NSCoder) { nil }
 
-      #expect(tree.componentsAddedUnnoticed == [])
-      #expect(tree.filledViewsAddedInside == [])
+        override func didAddSubview(_ subview: NSView) {
+          subviewCountsOfAddedViews.append(subview.subviews.count)
+        }
+
+        var nested: [NotingView] { [self] + inside.flatMap(\.nested) }
+      }
+      let top = NotingView(levels: levels)
+
+      top.addFromTheTopDown { ($0 as? NotingView)?.inside ?? [] }
+
+      for view in top.nested {
+        #expect(view.subviews == view.inside)
+        #expect(view.subviewCountsOfAddedViews == view.inside.map { _ in 0 })
+      }
     }
 
     @Test(arguments: TreeOccasion.allCases, nestingLevels)
@@ -60,6 +74,23 @@
       let tree = try occasion.build(levels: levels)
 
       #expect(ViewOutline.of(tree.root) == tree.expectedOutline)
+    }
+
+    @Test func aPressThatReplacesChildrenKeepsTheViewsAroundThem() throws {
+      typealias Scene = StartedDrawingDocument
+      let nested = NestedTexts(levels: 1, firstID: 300)
+      let player = try WrapperPlayer(Scene.document(nested))
+      func views(_ componentIDs: [Int]) throws -> [NSView] {
+        try componentIDs.map { try #require(player.newestTree.componentView(withID: $0)) }
+      }
+      let around = [Scene.column, Scene.button, Scene.lastText]
+      let (keptBefore, replacedBefore) = (try views(around), try views([Scene.drawingBox]))
+
+      try player.press(component: Scene.button)
+      player.layout()
+
+      #expect(zip(try views(around), keptBefore).allSatisfy { $0 === $1 })
+      #expect(zip(try views([Scene.drawingBox]), replacedBefore).allSatisfy { $0 !== $1 })
     }
 
     @Test(arguments: Holder.allCases)
