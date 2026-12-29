@@ -93,6 +93,16 @@ public struct RemoteFloat: Hashable, Sendable, ExpressibleByFloatLiteral,
     case canvasSize(RemoteCanvasAxis)
     /// A scroll view's offset or how far it can scroll, in points.
     case scroll(RemoteScrollPosition, RemoteScrollPosition.Value)
+
+    /// Without the case: an axis and a scroll already differ by what they hash.
+    func hash(into hasher: inout Hasher) {
+      switch self {
+      case .canvasSize(let axis): hasher.combine(axis)
+      case .scroll(let position, let value):
+        hasher.combine(position)
+        hasher.combine(value)
+      }
+    }
   }
 
   /// The `FloatExpression` operators this API writes.
