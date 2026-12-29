@@ -1,5 +1,6 @@
-/// The base values that text, dividers and the accent of controls take where a view names none of
-/// its own. Start from a system's theme and change it:
+/// The colours, distances and sizes that text, dividers, rows, spacers, paddings, icons and labels
+/// take where a view names none of its own, and the accent of controls. Start from a system's theme
+/// and change it:
 ///
 /// ```swift
 /// SettingsScreen().environment(\.baseTheme.accent, .systemIndigo)
@@ -50,7 +51,8 @@ public struct RemoteBaseTheme: Sendable {
     get { shared.values.dividerThickness }
     set { shared.values.dividerThickness = newValue }
   }
-  /// Between the views of a row that names no spacing, and the least a spacer takes, in points.
+  /// Between the views of a row that names no spacing, and the least a spacer takes, in points. The
+  /// views of a `RemoteVStack` that names none touch.
   public var stackSpacing: Double {
     get { shared.values.stackSpacing }
     set { shared.values.stackSpacing = newValue }

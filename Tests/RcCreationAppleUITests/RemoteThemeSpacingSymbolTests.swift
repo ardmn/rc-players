@@ -122,20 +122,20 @@ import Testing
         == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
   }
 
-  @Test func anIconInitializedWithANaNSizeIsTheThemes() throws {
-    let icon = RemoteIcon(.heartFill, size: .nan)
+  /// Not a number is no size: neither the theme's nor another one stands in for it.
+  @Test func aSizeThatIsNotANumberIsRefused() {
+    let icon = RemoteIcon(.heartFill, size: Self.authorsIconSize)
+    let label = RemoteLabel("Favourites", symbol: .starFill)
 
-    #expect(
-      try SpacingDocument.bytes(icon.environment(\.baseTheme.iconSize, Self.themesIconSize))
-        == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
-  }
-
-  @Test func anIconSizeModifierOfNaNIsTheThemes() throws {
-    let icon = RemoteIcon(.heartFill, size: Self.authorsIconSize).iconSize(.nan)
-
-    #expect(
-      try SpacingDocument.bytes(icon.environment(\.baseTheme.iconSize, Self.themesIconSize))
-        == SpacingDocument.bytes(RemoteIcon(.heartFill, size: Self.themesIconSize)))
+    #expect(throws: RemoteEncodingError.nonFiniteValue) {
+      try SpacingDocument.bytes(RemoteIcon(.heartFill, size: .nan))
+    }
+    #expect(throws: RemoteEncodingError.nonFiniteValue) {
+      try SpacingDocument.bytes(icon.iconSize(.nan))
+    }
+    #expect(throws: RemoteEncodingError.nonFiniteValue) {
+      try SpacingDocument.bytes(label.environment(\.baseTheme.labelIconScale, .nan))
+    }
   }
 
   @Test func theFontDoesNotChangeAnIcon() throws {

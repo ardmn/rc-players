@@ -8,8 +8,11 @@
   /// Where the AppKit player draws what a theme's lengths place, in points of the picture.
   @MainActor @Suite struct RemoteThemeSpacingPixelTests {
     /// Zero, a whole number and one with a fraction, none of them a system's length.
-    nonisolated static let lengths = [0, 13, 24.5]
-    nonisolated static let iconSizes = [13, 24.5, 50]
+    nonisolated static let lengths = [0, wholeLength, fractionalLength]
+    nonisolated static let iconSizes = [wholeLength, fractionalLength, largeIconSize]
+    private nonisolated static let wholeLength = 13.0
+    private nonisolated static let fractionalLength = 24.5
+    private nonisolated static let largeIconSize = 50.0
     private static let systemStackSpacing = 8.0
     private static let systemPadding = 16.0
     private static let systemIconSize = 20.0

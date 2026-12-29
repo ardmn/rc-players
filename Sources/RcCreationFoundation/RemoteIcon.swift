@@ -17,11 +17,11 @@ public struct RemoteIcon: RemoteView {
 
   /// - Parameters:
   ///   - symbol: What to draw.
-  ///   - size: The side of the square it is drawn in, in points. The theme's `iconSize` when it is
-  ///     `nil` or NaN.
+  ///   - size: The side of the square it is drawn in, in points, or the theme's `iconSize` unless
+  ///     given.
   public init(_ symbol: RemoteSymbol, size: Double? = nil) {
     self.symbol = symbol
-    sizeOrNaN = size ?? .nan
+    sizeOrNaN = size.map(Self.refusingNaN) ?? .nan
     color = nil
   }
 
@@ -31,12 +31,16 @@ public struct RemoteIcon: RemoteView {
     return copy
   }
 
-  /// The side of the square the icon is drawn in, in points; the theme's `iconSize` when it is NaN.
+  /// The side of the square the icon is drawn in, in points.
   public func iconSize(_ size: Double) -> RemoteIcon {
     var copy = self
-    copy.sizeOrNaN = size
+    copy.sizeOrNaN = Self.refusingNaN(size)
     return copy
   }
+
+  /// A size that is not a number is an error of the document, as an infinite one is, and not the
+  /// theme's size.
+  private static func refusingNaN(_ size: Double) -> Double { size.isNaN ? .infinity : size }
 
   public var body: some RemoteView {
     let icon = self

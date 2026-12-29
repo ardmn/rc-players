@@ -9,7 +9,9 @@
   /// points of the picture.
   @MainActor @Suite struct RemoteThemeSpacingTextPixelTests {
     /// Zero, a whole number and one with a fraction, none of them a system's length.
-    nonisolated static let lengths = [0, 13, 24.5]
+    nonisolated static let lengths = [0, wholeLength, fractionalLength]
+    private nonisolated static let wholeLength = 13.0
+    private nonisolated static let fractionalLength = 24.5
     /// Each makes the symbol taller than the title, so the label is as tall as its symbol.
     nonisolated static let labelIconScales = [2, 2.5]
     private static let systemLabelIconSpacing = 8.0
