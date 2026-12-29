@@ -3,7 +3,7 @@ import Foundation
 /// A spring whose target is beyond a boundary, which it is thrown back from until it rests there.
 ///
 /// Between two bounces it moves as the spring's equation says, solved in closed form, so the length of
-/// a frame leaves no error. Of thousands of bounces in one frame most are taken together.
+/// a frame leaves no error, up to a thousand bounces in it.
 struct NativeSwiftHeldSpring {
   struct State {
     var position: Double
@@ -28,10 +28,8 @@ struct NativeSwiftHeldSpring {
   /// A small part of the time in which the acceleration changes.
   private let shortStep: Double
 
-  /// After so many bounces in one frame others are taken together.
-  private static let differentBounces = 1_000
-  /// How much of its velocity the spring may lose in bounces that are taken to be alike.
-  private static let alikeLoss = 1.0 / 32
+  /// Nobody sees where a spring is that bounces more often in one frame: it only slows down then.
+  private static let mostBounces = 1_000
 
   init(
     boundaryMode: NativeSwiftSpringBoundaryMode, target: Double, stopThreshold: Double,
@@ -56,35 +54,26 @@ struct NativeSwiftHeldSpring {
     if comesToRest(state, within: seconds) { return nil }
 
     var left = seconds
-    // Since it left its boundary for the last time.
-    var round: (startVelocity: Double, seconds: Double)?
-    for count in 1...2 * Self.differentBounces {
+    for _ in 0..<Self.mostBounces {
       let bounce = nextBounce(from: state, within: left)
       state = bounce.state
       left -= bounce.seconds
-      round?.seconds += bounce.seconds
-      if left <= 0 { break }
       if comesToRest(state, within: left) { return nil }
-      guard state.position == boundary else { continue }
-
-      if let round, decay == 0 || count >= Self.differentBounces {
-        skipRounds(like: round, of: &state, left: &left)
-      }
-      round = (state.velocity, 0)
+      if left <= 0 { return state }
     }
-    return energy(of: state) <= restEnergy ? nil : state
+    let energy = energy(of: state)
+    let speed = energy.squareRoot() * exp(-loss(from: energy, in: left))
+    return State(position: boundary, velocity: copysign(speed, boundary - target))
   }
 
-  /// Takes whole rounds, from the boundary and back to it, at once: each is as long as `round` and
-  /// loses the same part of the velocity, which without damping is none.
-  private func skipRounds(
-    like round: (startVelocity: Double, seconds: Double), of state: inout State,
-    left: inout Double
-  ) {
-    let loss = decay > 0 ? -log(min(state.velocity / round.startVelocity, 1)) : 0
-    let rounds = min(left / round.seconds, Self.alikeLoss / loss).rounded(.down)
-    left = max(left - rounds * round.seconds, 0)
-    state.velocity *= exp(-loss * rounds)
+  /// How far the speed at the boundary falls in many bounces, as the power of `e` it is divided by: as fast as the
+  /// damping says from one boundary to the other, a third as fast at one, where it is slow half the way.
+  private func loss(from energy: Double, in seconds: Double) -> Double {
+    let most = 2 * decay * seconds
+    guard boundaryMode == .lowerAndUpper else { return most / 3 }
+    let untilItStaysAtOne = max(log(energy / self.energy(at: 1)) / 2, 0)
+    let between = min(untilItStaysAtOne, most)
+    return between + (most - between) / 3
   }
 
   /// The spring as it leaves the next boundary it meets, or at the end of `limit` if that is sooner.
@@ -127,7 +116,8 @@ struct NativeSwiftHeldSpring {
     return (State(position: wall, velocity: -velocity), min(max(seconds, early), late))
   }
 
-  /// Two are enough but for a spring that hardly moves; so many halve any time to nothing.
+  /// Two are enough but for a spring that hardly moves. The largest `Double` halved so many times is
+  /// less than the smallest one.
   private static let mostSteps = 2_200
 
   /// From a turn the spring needs less than this to its target, which is beyond the boundary.
