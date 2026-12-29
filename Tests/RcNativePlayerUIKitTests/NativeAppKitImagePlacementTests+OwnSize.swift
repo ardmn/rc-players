@@ -7,7 +7,7 @@
   /// A picture that is drawn at its own size.
   extension NativeAppKitImagePlacementTests {
     /// Lengths of a box and of a picture as large as it is drawn, and the picture's offset from the
-    /// box: the whole number nearest to the middle, and between two the one nearer to zero.
+    /// box, `((int) width - dw) / 2` of ImageScaling.java:154-156.
     private nonisolated static let unscaledOffsets:
       [(room: CGFloat, length: CGFloat, offset: CGFloat)] = [
         // The middle is a whole point, or between two.
@@ -17,10 +17,10 @@
         (28.99999, 32, -1), (29.00001, 32, -1),
         // 2000 filled by 0.97 less 40, by 0.92 less 48 and by 0.97: 1649 with AndroidX's rounding.
         (1649.000130459312, 32, 808),
-        // The middle is nearer to one of two points.
-        (32.75, 32, 0), (33.5, 32, 1), (35.9, 32, 2), (31.5, 33, -1),
-        // So it is by a thousandth of a point.
-        (28.999, 32, -2), (29.001, 32, -1), (76.999, 32, 22), (77.001, 32, 23),
+        // The fraction of a room does not count.
+        (32.75, 32, 0), (33.5, 32, 0), (35.9, 32, 1), (31.5, 33, -1),
+        // A thousandth of a point is a fraction, not a rounding.
+        (28.999, 32, -2), (29.001, 32, -1), (76.999, 32, 22), (77.001, 32, 22),
       ]
 
     /// Between two pixels each of the picture's own would be a mixture of two.
@@ -31,6 +31,8 @@
       let size = BitmapSize(width: Int(lengths.length), height: Int(lengths.length))
       let box = CGRect(origin: corner, size: CGSize(width: lengths.room, height: lengths.room))
       let view = NativeMacImageView(image: try picture(size), draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      window.contentView?.addSubview(view)
 
       view.place(in: box)
 
@@ -102,9 +104,13 @@
 
       let painted = try PlacementWindow.pixels(of: player).paintedBounds(pixelsPerPoint: 1)
 
-      let firstRow: CGFloat = 20
-      #expect(painted?.minY == firstRow)
-      #expect(painted?.height == CGFloat(bitmap.height))
+      // The room starts 0.2 within a pixel, so the strongest column of the line is that much paler,
+      // and an edge is measured by its strength.
+      let lostStrength: CGFloat = 0.2
+      let channelRounding: CGFloat = 1 / 64
+      let rows = try #require(painted)
+      #expect(abs(rows.minY - 20) <= lostStrength + channelRounding)
+      #expect(abs(rows.maxY - 100) <= lostStrength + channelRounding)
     }
   }
 #endif

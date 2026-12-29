@@ -6,26 +6,29 @@
 
   /// The picture of an image component: the part of it that shows, where its scale type puts it.
   ///
-  /// Its layer holds the picture and cuts it; an `NSImageView` shows only whole pictures. A crop is
-  /// painted instead: a small box then does not keep all of a large picture in memory.
+  /// In a window its layer holds the bitmap and cuts it, so nothing is painted. A bitmap drawing, a
+  /// PDF and a print paint it, on the whole pixels of their own. A crop is painted in a window too:
+  /// a small box then does not keep all of a large picture in memory.
   final class NativeMacImageView: NSView {
-    private(set) var image: NSImage
+    private(set) var image: NSImage { didSet { bitmap = Self.bitmap(of: image) } }
+    /// The bitmap of `image`: finding it anew takes longer than drawing it.
+    private var bitmap: CGImage?
     private var drawCommand: NativeSwiftImageDrawSnapshot
-    /// The box of the last placement; nil once the picture or its command has changed.
-    private var placedBox: CGRect?
-    /// How large the whole picture is, of which this view shows a part.
-    private var pictureSize = CGSize.zero
+    /// The room of the picture, in the parent.
+    private var box = CGRect.zero
+    /// Whether the picture covers a pixel of the screen.
+    private var isOnScreen = false
 
     init(image: NSImage, draw: NativeSwiftImageDrawSnapshot, alpha: Float) {
       self.image = image
+      bitmap = Self.bitmap(of: image)
       drawCommand = draw
       super.init(frame: .zero)
       wantsLayer = true
-      layerContentsRedrawPolicy = .onSetNeedsDisplay
-      layerContentsPlacement = .scaleAxesIndependently
       setAccessibilityRole(.image)
       show(alpha: alpha)
       describe(draw)
+      showPicture()
     }
 
     @available(*, unavailable)
@@ -35,50 +38,46 @@
 
     private var isPainted: Bool { drawCommand.scaleType == NativeSwiftImageScaleType.crop }
 
-    override var wantsUpdateLayer: Bool { !isPainted }
+    /// AppKit asks with a context when it draws into a bitmap, and is to paint there.
+    override var wantsUpdateLayer: Bool { !isPainted && NSGraphicsContext.current == nil }
 
     /// The part of a layer's picture is counted from the top.
     nonisolated override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-      guard let context = NSGraphicsContext.current?.cgContext else { return }
+      guard let context = NSGraphicsContext.current?.cgContext, let bitmap else { return }
 
+      let room = box.offsetBy(dx: -frame.minX, dy: -frame.minY)
+      let corner = context.convertToDeviceSpace(room.origin)
+      // Quartz takes longer for a picture that ends between two pixels.
+      let start = context.convertToUserSpace(CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
+      let place = placeOfWholePicture(
+        pixelsPerPoint: Self.length(context.convertToDeviceSpace(Self.pointAlongX)))
       // A view may paint outside its bounds unless it cuts what it paints.
-      bounds.clip()
-      image.draw(
-        in: wholePixels(in: context), from: .zero, operation: .sourceOver, fraction: 1,
-        respectFlipped: true, hints: nil)
+      room.clip()
+      // Quartz draws a bitmap with its first row at the largest y.
+      context.translateBy(x: start.x + place.minX, y: start.y + place.maxY)
+      context.scaleBy(x: 1, y: -1)
+      context.draw(bitmap, in: CGRect(origin: .zero, size: place.size))
     }
 
-    /// Where a crop is painted: whole pixels of `context` from the corner, and as many long. Quartz
-    /// takes longer for a picture that ends between two pixels.
-    private func wholePixels(in context: CGContext) -> CGRect {
-      let corner = context.convertToDeviceSpace(bounds.origin)
-      let start = context.convertToUserSpace(
-        CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
-      // One scale for both sides keeps the shape of the room where the two of `context` differ.
-      let pixelsPerPoint = Self.length(context.convertToDeviceSpace(Self.pointAlongX))
-      let place = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size),
-        destination: CGRect(
-          x: 0, y: 0, width: bounds.width * pixelsPerPoint,
-          height: bounds.height * pixelsPerPoint),
-        scaleType: drawCommand.scaleType, scaleFactor: 1,
-        roomRounding: Self.roomRounding * pixelsPerPoint)
-      return CGRect(
-        x: start.x + place.minX / pixelsPerPoint, y: start.y + place.minY / pixelsPerPoint,
-        width: place.width / pixelsPerPoint, height: place.height / pixelsPerPoint)
+    override func updateLayer() { layer?.contents = isOnScreen ? bitmap : nil }
+
+    private static func bitmap(of image: NSImage) -> CGImage? {
+      image.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
-    override func updateLayer() {
-      // Drawing the window into a bitmap would convert an `NSImage` anew each time.
-      layer?.contents = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    /// The layer's bitmap is set here and not on demand: a drawing into a bitmap would answer the
+    /// demand with a painted copy, and leave it in the layer.
+    private func showPicture() {
+      layerContentsRedrawPolicy = isPainted ? .onSetNeedsDisplay : .never
+      if isPainted { needsDisplay = true } else { updateLayer() }
     }
 
     /// AppKit calls it for another screen scale and when the view comes into a window.
     override func viewDidChangeBackingProperties() {
       super.viewDidChangeBackingProperties()
-      chooseFilter()
+      putInPlace()
     }
 
     /// Shows another picture or command; the component's next layout puts it in its place.
@@ -86,54 +85,68 @@
       show(alpha: alpha)
       guard self.image !== image || drawCommand != draw else { return }
 
-      let wasPainted = isPainted
-      let isAnotherImage = self.image !== image
-      self.image = image
+      if self.image !== image { self.image = image }
       drawCommand = draw
-      if isAnotherImage || isPainted != wasPainted { needsDisplay = true }
-      placedBox = nil
       describe(draw)
+      showPicture()
+      putInPlace()
     }
 
     /// Puts the picture in `box` by its scale type, cut at its edges.
     func place(in box: CGRect) {
-      guard box != placedBox else { return }
+      guard box != self.box else { return }
 
-      placedBox = box
-      // A crop fills its box, and finds its place there when it is painted.
-      let whole = isPainted ? box : placeOfWholePicture(in: box)
-      let shown = whole.intersection(box)
-      isHidden = shown.isEmpty
-      guard !isHidden else { return }
-
-      if isPainted, frame.size != shown.size { needsDisplay = true }
-      frame = shown
-      pictureSize = whole.size
-      let layerPart = NativeImageGeometry.part(of: whole, in: shown)
-      if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
-      chooseFilter()
+      if isPainted, box.size != self.box.size { needsDisplay = true }
+      self.box = box
+      putInPlace()
     }
 
-    private func placeOfWholePicture(in box: CGRect) -> CGRect {
-      let scaled = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size), destination: room(of: box),
-        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
-        cutsToWholePixels: false)
-      return scaled.size == image.size
-        ? CGRect(origin: Self.origin(ofUnscaled: image.size, in: box), size: image.size) : scaled
+    private func putInPlace() {
+      let pixelsPerPoint = Self.length(convertToBacking(Self.pointAlongX))
+      // A crop fills its box, and finds its place there when it is painted.
+      let whole =
+        isPainted
+        ? box
+        : placeOfWholePicture(pixelsPerPoint: pixelsPerPoint).offsetBy(dx: box.minX, dy: box.minY)
+      let shown = whole.intersection(box)
+      let wasOnScreen = isOnScreen
+      isOnScreen = !shown.isEmpty
+      // What is less than a pixel here may be more in a drawing: the view stays.
+      frame = isOnScreen ? shown : box
+      if isOnScreen != wasOnScreen, !isPainted { updateLayer() }
+      let part = isOnScreen ? NativeImageGeometry.part(of: whole, in: shown) : Self.wholePart
+      if layer?.contentsRect != part { layer?.contentsRect = part }
+      chooseFilter(for: whole.size)
     }
 
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
-    private func chooseFilter() {
-      let width = Self.length(convertToBacking(CGSize(width: pictureSize.width, height: 0)))
-      let height = Self.length(convertToBacking(CGSize(width: 0, height: pictureSize.height)))
+    private func chooseFilter(for size: CGSize) {
+      let width = Self.length(convertToBacking(CGSize(width: size.width, height: 0)))
+      let height = Self.length(convertToBacking(CGSize(width: 0, height: size.height)))
       // The last digits of a turned length are off; `Float` rounds them away.
       let reduction = Float(max(image.size.width / width, image.size.height / height))
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
       layer?.minificationFilter = skipsPixels ? .trilinear : .linear
     }
 
+    /// Where `ImageScaling` puts the picture from the corner of its box, in whole pixels of a screen
+    /// or a drawing.
+    private func placeOfWholePicture(pixelsPerPoint: CGFloat) -> CGRect {
+      func pixels(_ size: CGSize) -> CGRect {
+        CGRect(
+          x: 0, y: 0, width: size.width * pixelsPerPoint, height: size.height * pixelsPerPoint)
+      }
+      let place = NativeImageGeometry.destination(
+        source: pixels(image.size), destination: pixels(box.size),
+        scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
+        roomRounding: Self.roomRounding * pixelsPerPoint)
+      return CGRect(
+        x: place.minX / pixelsPerPoint, y: place.minY / pixelsPerPoint,
+        width: place.width / pixelsPerPoint, height: place.height / pixelsPerPoint)
+    }
+
+    private static let wholePart = CGRect(x: 0, y: 0, width: 1, height: 1)
     /// Turned by a parent it keeps its length, and neither of its sides is the scale.
     private static let pointAlongX = CGSize(width: 1, height: 0)
 
@@ -142,31 +155,6 @@
     /// Linear smoothing mixes two pixels of the picture along each axis.
     private static let reductionThatSkipsPixels: Float = 2
 
-    /// The box to scale the picture to. As wide or as high as the picture but for rounding, it is taken
-    /// to be exactly so: the scale would carry the difference to the other side, many times larger.
-    private func room(of box: CGRect) -> CGRect {
-      func length(_ length: CGFloat, near own: CGFloat) -> CGFloat {
-        abs(length - own) <= Self.roomRounding ? own : length
-      }
-      return CGRect(
-        x: box.minX, y: box.minY, width: length(box.width, near: image.size.width),
-        height: length(box.height, near: image.size.height))
-    }
-
-    /// The whole number of points from the corner of `box` that is nearest to its middle: half a
-    /// point more would mix each two pixels of a picture that is not scaled.
-    private static func origin(ofUnscaled size: CGSize, in box: CGRect) -> CGPoint {
-      func offset(_ room: CGFloat, _ length: CGFloat) -> CGFloat {
-        let middle = (room - length) / 2
-        return copysign((abs(middle) - halfAPoint).rounded(.up), middle)
-      }
-      return CGPoint(
-        x: box.minX + offset(box.width, size.width), y: box.minY + offset(box.height, size.height))
-    }
-
-    /// Between two points the one nearer to zero is taken, as the cast in ImageScaling.java:172
-    /// does. Half of what a room is off reaches its middle.
-    private static let halfAPoint: CGFloat = 0.5 + roomRounding / 2
     /// AndroidX rounds a room to `Float` at each share and padding: below 2048 points by 1/16384 at
     /// most. This is for eight of them.
     private static let roomRounding: CGFloat = 8 / 16_384

@@ -87,7 +87,7 @@
 
         let scene = ImagePlacementScene(
           surroundings: surroundings, scale: scale, bitmaps: [.landscape])
-        #expect(painted.difference(from: try scene.places()) == nil, "\(scale)")
+        #expect(painted.difference(from: try placesOnPixels(scene)) == nil, "\(scale)")
       }
     }
 
@@ -112,26 +112,24 @@
 
     /// A crop is painted for its box, and the layer then shows all of what is painted.
     @Test func aCropIsDrawnForEachBox() throws {
-      let picture = CountedPicture(.landscape)
-      let view = NativeMacImageView(image: picture.image, draw: drawCommand(.none), alpha: 1)
-      let window = OffscreenWindow(contentSize: CGSize(width: 60, height: 60))
-      window.contentView?.addSubview(view)
-      let (wide, narrow) = (
-        CGRect(x: 0, y: 0, width: 60, height: 20), CGRect(x: 0, y: 0, width: 30, height: 20)
-      )
-      view.place(in: wide)
-      view.layer?.displayIfNeeded()
+      let wide = ImageViewPage.Content(
+        box: CGRect(x: 0, y: 0, width: 60, height: 20), bitmap: .landscape, scale: .none)
+      var wideCrop = wide
+      wideCrop.scale = .crop
+      var narrowCrop = wideCrop
+      narrowCrop.box.size.width = 30
+      let page = try ImageViewPage(wide)
 
-      view.update(image: picture.image, draw: drawCommand(.crop), alpha: 1)
-      view.place(in: wide)
-      view.layer?.displayIfNeeded()
-      let countAsACrop = picture.drawCount
-      view.place(in: narrow)
-      view.layer?.displayIfNeeded()
+      try PlacementWindow.showing(page.view) {
+        for content in [wide, wideCrop, narrowCrop] {
+          try page.show(content)
+          let shown = try ImageDrawingOutput.layer.pixels(of: page.view)
 
-      #expect(countAsACrop == 2)
-      #expect(picture.drawCount == 3)
-      #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
+          #expect(shown.difference(from: [content.place(pixelsPerPoint: 1)]) == nil)
+        }
+      }
+
+      #expect(page.imageView.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
     @Test(arguments: ImageScale.allCases)

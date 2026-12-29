@@ -37,10 +37,9 @@
       let player = try NativeAppKitWindowController.makeView(
         data: ImagePlacementDocument.data(image))
 
-      let painted = try PlacementWindow.pixels(
-        of: player, on: image.page(), edgeSmoothing: image.scale == .crop ? .once : .none)
+      let painted = try PlacementWindow.pixels(of: player, on: image.page(), edgeSmoothing: .once)
 
-      let difference = try image.difference(from: painted)
+      let difference = try image.differenceOnWholePixels(from: painted)
       #expect(difference == nil)
     }
 
@@ -78,6 +77,8 @@
     /// A picture one point larger than its box loses its last row and column, not its first.
     @Test func aPictureThatIsCutOnOneSideShowsItsTopLeft() throws {
       let view = NativeMacImageView(image: try picture(.odd), draw: drawCommand(.none), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      window.contentView?.addSubview(view)
 
       view.place(in: CGRect(x: 0, y: 0, width: 30, height: 30))
 
@@ -131,19 +132,10 @@
       #expect(!view.isAccessibilityElement())
     }
 
-    /// Where the pictures of `scene` belong: a crop, and one that is not scaled, are a whole number
-    /// of points long and from their box, `((int) width - dw) / 2` of ImageScaling.java:175.
+    /// Where the pictures of `scene` belong on a page of one pixel a point.
     func placesOnPixels(_ scene: ImagePlacementScene) throws -> [ImagePlace] {
-      try scene.places().map { place in
-        let bitmapSize = CGSize(width: place.bitmap.width, height: place.bitmap.height)
-        guard scene.scale == .crop || place.picture.size == bitmapSize else { return place }
-        let (width, height) = (Int(place.picture.width), Int(place.picture.height))
-        var whole = place
-        whole.picture = CGRect(
-          x: place.box.minX + CGFloat((Int(place.box.width) - width) / 2),
-          y: place.box.minY + CGFloat((Int(place.box.height) - height) / 2),
-          width: CGFloat(width), height: CGFloat(height))
-        return whole
+      try scene.places().map {
+        ImagePlace($0.bitmap, in: $0.box, scene.scale, pixelsPerPoint: 1)
       }
     }
 
