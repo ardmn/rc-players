@@ -265,6 +265,23 @@
       #expect(painted.paintedBounds(pixelsPerPoint: 1) == CGRect(origin: placed.start, size: size))
     }
 
+    /// Its room is as wide as the picture, but for the rounding of a share less a padding.
+    @Test(arguments: [ImageScale.inside, .fit, .fillWidth])
+    func aPictureInARoomOfItsOwnWidthIsOnWholePoints(scale: ImageScale) throws {
+      let bitmap = BitmapSize.landscape
+      let room: [ImageModifier] = [
+        .widthShare(0.7), .height(77), .sidePadding(left: 0, right: 24),
+      ]
+      let image = FractionalImage(frames: [room], bitmap: bitmap, scale: scale)
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.data(image))
+
+      let painted = try PlacementWindow.pixels(of: player)
+
+      let place = CGRect(x: 20, y: 38, width: bitmap.width, height: bitmap.height)
+      #expect(painted.paintedBounds(pixelsPerPoint: 1) == place)
+    }
+
     /// A picture one point larger than its box loses its last row and column, not its first.
     @Test func aPictureThatIsCutOnOneSideShowsItsTopLeft() throws {
       let view = NativeMacImageView(image: try picture(.odd), draw: drawCommand(.none), alpha: 1)

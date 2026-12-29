@@ -79,7 +79,7 @@
         scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
         cutsToWholePixels: false)
       let whole =
-        scaled.size == image.size
+        isOwnSize(scaled.size)
         ? CGRect(origin: Self.origin(ofUnscaled: image.size, in: box), size: image.size) : scaled
       let shown = whole.intersection(box)
       isHidden = shown.isEmpty
@@ -95,6 +95,11 @@
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
     }
 
+    private func isOwnSize(_ size: CGSize) -> Bool {
+      abs(size.width - image.size.width) <= Self.roomRounding
+        && abs(size.height - image.size.height) <= Self.roomRounding
+    }
+
     /// The whole number of points from the corner of `box` that is nearest to its middle: half a
     /// point more would mix each two pixels of a picture that is not scaled.
     private static func origin(ofUnscaled size: CGSize, in box: CGRect) -> CGPoint {
@@ -107,10 +112,11 @@
     }
 
     /// Between two points the one nearer to zero is taken, as the cast in ImageScaling.java:172
-    /// does. The little over a half is for its rooms, which are rounded to `Float` at each share and
-    /// padding: below 2048 points by 1/16384 at most, half of which reaches the middle. It covers
-    /// eight of them.
-    private static let halfAPoint: CGFloat = 0.5 + 8 / 32_768
+    /// does. Half of what a room is off reaches its middle.
+    private static let halfAPoint: CGFloat = 0.5 + roomRounding / 2
+    /// AndroidX rounds a room to `Float` at each share and padding: below 2048 points by 1/16384 at
+    /// most. This is for eight of them.
+    private static let roomRounding: CGFloat = 8 / 16_384
 
     private func show(alpha: Float) {
       let opacity = CGFloat(min(max(alpha, 0), 1))
