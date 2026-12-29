@@ -24,7 +24,8 @@ struct SpacingBoxes: Equatable, CustomStringConvertible {
 
   init(drawnBy node: NativeSwiftNodeSnapshot, hasSymbol: Bool) {
     distances = node.shownNodes.flatMap(\.distancesInRow).map { Self.rounded(Double($0)) }
-    let symbol = hasSymbol ? node.shownNodes.first { !$0.commands.isEmpty } : nil
+    // A symbol is drawn in a canvas: the box has the side, the drawing is inside it.
+    let symbol = hasSymbol ? node.shownNodes.first { $0.kind == .canvas } : nil
     symbolSides =
       symbol.map { [$0.widthValue, $0.heightValue].map { Self.rounded(Double($0)) } } ?? []
   }
