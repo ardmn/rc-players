@@ -118,6 +118,53 @@ import Testing
     #expect(textAtFour + textAtMinusFive == arithmetic.expectedTexts)
   }
 
+  /// Every kind of number, and those that differ from another in one part only.
+  private static func numbersOfEveryKind(
+    scrolledBy position: RemoteScrollPosition, _ otherPosition: RemoteScrollPosition
+  ) -> [RemoteFloat] {
+    let level = RemoteFloat(RemoteVariable("level", default: 1.0))
+    let otherName = RemoteFloat(RemoteVariable("other", default: 1.0))
+    let otherDefault = RemoteFloat(RemoteVariable("level", default: 2.0))
+    let wholeLevel = RemoteInt(truncating: level)
+    return [
+      1, 2, level, otherName, otherDefault, RemoteFloat(.hour), RemoteFloat(.secondOfHour),
+      position.offset, position.maximumOffset, otherPosition.offset,
+      RemoteFloat(wholeLevel), RemoteFloat(wholeLevel + 1),
+      level.magnitude, level.sign(), otherName.magnitude,
+      level + 1, level - 1, level + 2, otherName + 1, 1 + level, (level + 1).magnitude,
+      RemoteFloat(node: .measured(.canvasSize(.width))),
+      RemoteFloat(node: .measured(.canvasSize(.height))),
+    ]
+  }
+
+  @Test func aNumberEqualsOnlyTheOneMadeAlike() {
+    let (position, otherPosition) = (RemoteScrollPosition(), RemoteScrollPosition())
+    let numbers = Self.numbersOfEveryKind(scrolledBy: position, otherPosition)
+    let madeAgain = Self.numbersOfEveryKind(scrolledBy: position, otherPosition)
+
+    for (index, number) in numbers.enumerated() {
+      #expect(madeAgain.indices.filter { madeAgain[$0] == number } == [index])
+      #expect(madeAgain[index].hashValue == number.hashValue)
+    }
+  }
+
+  /// Two documents can give their states the same id.
+  @Test func aStateOfAnotherDocumentIsAnotherNumber() {
+    func state(_ id: Int32, of owner: RemoteStateOwner) -> RemoteFloat {
+      RemoteFloat(
+        node: .state(
+          RemoteStateSlot(
+            wireID: id, owner: owner, declaredAt: "Screen.swift:1", initial: .float(1))))
+    }
+    let (document, otherDocument) = (RemoteStateOwner(), RemoteStateOwner())
+    let level = state(1, of: document)
+
+    #expect(level == state(1, of: document))
+    #expect(level.hashValue == state(1, of: document).hashValue)
+    #expect(level != state(2, of: document))
+    #expect(level != state(1, of: otherDocument))
+  }
+
   /// Shapes of the same numbers, so only the kind of shape tells most of them apart.
   @Test func shapesOfDifferentKindsAreDifferent() {
     let (point, square) = (RemotePoint(x: 1, y: 1), RemoteRect(x: 1, y: 1, width: 1, height: 1))
