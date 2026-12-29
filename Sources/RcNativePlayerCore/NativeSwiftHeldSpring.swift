@@ -84,8 +84,12 @@ struct NativeSwiftHeldSpring {
     var lastStep = Double.infinity
     for _ in 0..<Self.mostSteps {
       let state = flight(from: start, for: seconds)
-      let isBeyondWall = !boundaryMode.allows(state.position)
-      if !isBeyondWall, seconds == late { return (state, seconds) }
+      let isBeyondWall = wall == 0 ? state.position < 0 : state.position > 1
+      if !isBeyondWall, seconds == late {
+        // It may be a little beyond the other boundary, which it only touches.
+        let position = boundaryMode.nearestAllowed(to: state.position)
+        return (State(position: position, velocity: state.velocity), seconds)
+      }
 
       if isBeyondWall { (late, isLateBeyondWall) = (seconds, true) } else { early = seconds }
       let step = way(to: wall, from: state)
@@ -114,12 +118,16 @@ struct NativeSwiftHeldSpring {
   /// From a turn the spring needs less than this to its target, which is beyond the boundary.
   private var longestWayBack: Double { isSwinging ? .pi / frequency : .infinity }
 
+  /// A spring that goes less far beyond the other boundary only touches it: the rounding of many
+  /// bounces may give it that much.
+  private static let touch = 1e-9
+
   /// Whether the spring is fast enough to go back beyond the other boundary. It gets no energy, so
   /// what is too slow stays too slow.
   private func canPassOtherBoundary(_ state: State) -> Bool {
     guard boundaryMode == .lowerAndUpper else { return false }
     let distance = abs(state.position - boundary)
-    let wayToOther = abs(state.position - (1 - boundary))
+    let wayToOther = abs(state.position - (1 - boundary)) + Self.touch
     // The energy it lacks to be there, which a difference of two energies would round away.
     let lacking = stiffness * wayToOther * (2 * abs(target - boundary) + 1 + distance)
     return state.velocity * state.velocity > lacking

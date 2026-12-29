@@ -65,10 +65,14 @@ struct NativeSwiftHeldSpringTests {
   }
 
   /// About 700 times in each frame it is thrown from 0 against its boundary and falls back as far.
-  @Test func anUndampedSpringIsInItsPlaceAfterThousandsOfBounces() throws {
+  @Test(arguments: [NativeSwiftSpringBoundaryMode.upper, .lowerAndUpper])
+  func anUndampedSpringIsInItsPlaceAfterThousandsOfBounces(
+    boundaryMode: NativeSwiftSpringBoundaryMode
+  ) throws {
     let (frame, frames) = (1.0 / 64, 64)
     let spring = NativeSwiftHeldSpring(
-      boundaryMode: .upper, target: 10_000_000, stopThreshold: 0.001, stiffness: 1600, damping: 0)
+      boundaryMode: boundaryMode, target: 10_000_000, stopThreshold: 0.001, stiffness: 1600,
+      damping: 0)
 
     let state = try (0..<frames).reduce(Self.atZero) { state, _ in
       try #require(spring.state(after: frame, from: state))
@@ -130,6 +134,33 @@ struct NativeSwiftHeldSpringTests {
     #expect(abs(moved.position - 0.209330) < Self.digitsTolerance)
   }
 
+  /// Released inside its boundaries, it never comes back farther than it started.
+  @Test(arguments: [1.007643, 1.773152, 24, 11_422.922054], [0, 1e-9, 4])
+  func aReleasedSpringMovesAsWithoutTheOtherBoundary(target: Double, damping: Double) {
+    for seconds in [1.0 / 120, 1.0 / 64, 0.1] {
+      let ends = [NativeSwiftSpringBoundaryMode.upper, .lowerAndUpper].map { boundaryMode in
+        let spring = NativeSwiftHeldSpring(
+          boundaryMode: boundaryMode, target: target, stopThreshold: 0.001, stiffness: 1600,
+          damping: damping)
+        return (0..<16).reduce(Self.atZero) { state, _ in
+          spring.state(after: seconds, from: state) ?? .init(position: 1, velocity: 0)
+        }
+      }
+
+      #expect(abs(ends[0].position - ends[1].position) < Self.digitsTolerance)
+    }
+  }
+
+  /// After one bounce it is back at 0 when the frame ends.
+  @Test func aSpringThatEndsAFrameAtTheOtherBoundaryStaysThere() throws {
+    let spring = NativeSwiftHeldSpring(
+      boundaryMode: .lowerAndUpper, target: 24, stopThreshold: 0.001, stiffness: 1600, damping: 0)
+
+    let moved = try #require(spring.state(after: 0.014484349638223648, from: Self.atZero))
+
+    #expect((0...Self.digitsTolerance).contains(moved.position))
+  }
+
   /// It is at 1e-20 with a speed that takes it to 0, too small beside the energy of its place.
   @Test func aVerySlowSpringIsNotThrownToTheFarBoundary() throws {
     let spring = NativeSwiftHeldSpring(
@@ -138,7 +169,7 @@ struct NativeSwiftHeldSpringTests {
     let moved = try #require(
       spring.state(after: 0.05, from: .init(position: 1e-20, velocity: -1e-17)))
 
-    #expect(moved.position < 1e-17)
+    #expect((0..<1e-17).contains(moved.position))
   }
 
   /// Each bounce takes less of its speed than a `Double` shows.
