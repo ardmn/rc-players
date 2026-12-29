@@ -184,6 +184,9 @@ struct NativeSwiftHeldSpringLongFrameTests {
     #expect(shown.speed > 0)
     #expect(shown.energy <= start.energy * (1 + Self.tolerance))
     #expect(shown.energy >= expected.energy * (1 - Self.energyTolerance))
+    if held.dampingRatio == 0 {
+      #expect(abs(shown.energy / start.energy - 1) < Self.tolerance)
+    }
   }
 
   // MARK: Rest
