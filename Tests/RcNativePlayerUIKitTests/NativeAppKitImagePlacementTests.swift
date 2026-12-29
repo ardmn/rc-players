@@ -228,6 +228,28 @@
       #expect(view.layer?.minificationFilter == reduced.filter)
     }
 
+    /// As an `NSImageView` in the same parent.
+    @Test(
+      arguments: [
+        (bitmap: BitmapSize(width: 150, height: 150), filter: .linear),
+        (BitmapSize(width: 250, height: 250), .trilinear),
+      ] as [(bitmap: BitmapSize, filter: CALayerContentsFilter)], [CGFloat(15), 44, 45, 90])
+    func aTurnedParentLeavesTheSmoothingAsItIs(
+      reduced: (bitmap: BitmapSize, filter: CALayerContentsFilter), degrees: CGFloat
+    ) throws {
+      let view = NativeMacImageView(
+        image: try picture(reduced.bitmap), draw: drawCommand(.fillBounds), alpha: 1)
+      let window = OffscreenWindow(pixelsPerPoint: 1)
+      let parent = NSView(frame: Self.boxOfAReducedPicture)
+      parent.frameRotation = degrees
+      parent.addSubview(view)
+      window.contentView?.addSubview(parent)
+
+      view.place(in: Self.boxOfAReducedPicture)
+
+      #expect(view.layer?.minificationFilter == reduced.filter)
+    }
+
     @Test func theSmoothingFollowsTheScreenAndThePicture() throws {
       let (small, large) = (BitmapSize(width: 90, height: 90), BitmapSize(width: 300, height: 300))
       let view = NativeMacImageView(image: try picture(large), draw: drawCommand(.fit), alpha: 1)

@@ -57,8 +57,7 @@
       let start = context.convertToUserSpace(
         CGPoint(x: corner.x.rounded(), y: corner.y.rounded()))
       // One scale for both sides keeps the shape of the room where the two of `context` differ.
-      let point = context.convertToDeviceSpace(CGSize(width: 1, height: 0))
-      let pixelsPerPoint = hypot(point.width, point.height)
+      let pixelsPerPoint = Self.length(context.convertToDeviceSpace(Self.pointAlongX))
       let place = NativeImageGeometry.destination(
         source: CGRect(origin: .zero, size: image.size),
         destination: CGRect(
@@ -127,11 +126,18 @@
     /// As an `NSImageView`: without `.trilinear` a layer skips pixels of a picture that it makes more
     /// than twice smaller, and with it a picture that is reduced less is blurred.
     private func chooseFilter() {
-      let pixels = convertToBacking(pictureSize)
-      let reduction = max(image.size.width / pixels.width, image.size.height / pixels.height)
+      let pixelsPerPoint = Self.length(convertToBacking(Self.pointAlongX))
+      let reduction =
+        max(image.size.width / pictureSize.width, image.size.height / pictureSize.height)
+        / pixelsPerPoint
       let skipsPixels = !isPainted && reduction > Self.reductionThatSkipsPixels
       layer?.minificationFilter = skipsPixels ? .trilinear : .linear
     }
+
+    /// Turned by a parent it keeps its length, and neither of its sides is the scale.
+    private static let pointAlongX = CGSize(width: 1, height: 0)
+
+    private static func length(_ line: CGSize) -> CGFloat { hypot(line.width, line.height) }
 
     /// Linear smoothing mixes two pixels of the picture along each axis.
     private static let reductionThatSkipsPixels: CGFloat = 2
