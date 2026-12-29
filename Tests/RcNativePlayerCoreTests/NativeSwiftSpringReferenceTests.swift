@@ -556,14 +556,16 @@ extension NativeSwiftAnimationResolutionTests {
     let framesPerSecond = 60
     let runtime = try SpringDescription().runtime(startingAt: 0)
 
+    var position: Float = 0
     let asksForFrames = (1...2 * framesPerSecond).map { frame in
       let seconds = Float(frame) / Float(framesPerSecond)
-      _ = runtime.evaluate(target: 1, at: seconds)
+      position = runtime.evaluate(target: 1, at: seconds)
       return runtime.isAnimating(at: seconds)
     }
 
     #expect(asksForFrames.prefix(framesPerSecond).contains(true))
     #expect(!asksForFrames.dropFirst(framesPerSecond).contains(true))
+    #expect(position == 1)
   }
 
   /// The velocity left under the stop threshold must not add up over the rest.

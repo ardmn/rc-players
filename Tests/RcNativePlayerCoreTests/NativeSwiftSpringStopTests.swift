@@ -47,7 +47,9 @@ extension NativeSwiftAnimationResolutionTests {
     var lastExpected = spring.start
 
     for leg in spring.legs {
-      let rest = Float(spring.boundaryMode.nearestAllowed(to: Double(leg.target)))
+      let lowest: Float = spring.boundaryMode.includesLower ? 0 : -.infinity
+      let highest: Float = spring.boundaryMode.includesUpper ? 1 : .infinity
+      let rest = min(max(leg.target, lowest), highest)
       let frames = leg.moving.count + leg.restingFrames
       for frame in 1...frames {
         let seconds = legStartSeconds + Float(frame) * leg.frameSeconds
@@ -136,8 +138,8 @@ extension NativeSwiftAnimationResolutionTests {
     try Self.expectFrames(of: spring)
   }
 
-  /// Several readers ask for the value of one frame. In 60 frames the spring twice stands on its
-  /// target beyond the boundary, where the next frame depends on whether this one moved it.
+  /// Several readers ask for the value of one frame. In 60 frames the spring comes to rest at its
+  /// boundary, where the next frame depends on whether this one moved it.
   @Test func aFrameReadTwiceAsksForTheNextFrameAsReadOnce() throws {
     let (frames, frameSeconds, target): (Int, Float, Float) = (60, 0.016, 1.2)
     let description = SpringDescription(

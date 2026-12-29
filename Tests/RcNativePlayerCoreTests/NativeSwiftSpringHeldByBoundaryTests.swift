@@ -275,6 +275,69 @@ extension NativeSwiftAnimationResolutionTests {
       tolerance: Self.subStepTolerance)
   }
 
+  /// With almost no damping it still bounces after seconds without a frame.
+  @Test(arguments: [Float(3): Float(0.978072), 4: 0.780020, 5: 0.985267, 6: 0.517752])
+  func aHeldSpringBouncesOnThroughAPause(pauseSeconds: Float, expected: Float) throws {
+    // Of some fifteen bounces a second, each found to a small part of a sub-step.
+    let pauseTolerance: Float = 0.025
+    let runtime = try Self.heldSpring(damping: 0.2)
+
+    Self.expect(
+      runtime, follows: [SpringFrame(pauseSeconds, target: Self.heldTarget, expected)],
+      tolerance: pauseTolerance)
+  }
+
+  /// A minute is so many sub-steps that they are limited; the spring rests after a few seconds.
+  @Test func aHeldSpringIsAtRestAfterAMinute() throws {
+    let runtime = try SpringDescription(stiffness: 400, damping: 4, boundaryMode: .upper)
+      .runtime(startingAt: 0, target: Self.heldTarget)
+
+    let position = runtime.evaluate(target: Self.heldTarget, at: 64)
+
+    #expect(position == Self.boundary)
+  }
+
+  /// Its acceleration is 100 a second squared, all the way: `50 * t * t`.
+  @Test(arguments: [NativeSwiftSpringBoundaryMode.none, .lower])
+  func aSlowSpringMovesTowardsAFarTarget(boundaryMode: NativeSwiftSpringBoundaryMode) throws {
+    let (target, framesPerSecond, seconds): (Float, Int, Int) = (1e18, 64, 10)
+    let runtime = try SpringDescription(stiffness: 1e-16, damping: 0, boundaryMode: boundaryMode)
+      .runtime(startingAt: 0, target: target)
+
+    let positions = (1...seconds * framesPerSecond).map {
+      runtime.evaluate(target: target, at: Float($0) / Float(framesPerSecond))
+    }
+
+    #expect(abs(positions[framesPerSecond - 1] - 50) < Self.subStepTolerance)
+    #expect(abs(positions[seconds * framesPerSecond - 1] - 5000) < Self.subStepTolerance)
+  }
+
+  /// Seen from so far a target, the boundary and the spring are at one place.
+  @Test func aBoundaryBeforeAFarTargetIsNotReachedAtOnce() throws {
+    let (target, frameSeconds): (Float, Float) = (1e18, 1 / 64)
+    let runtime = try SpringDescription(stiffness: 1e-16, damping: 1, boundaryMode: .upper)
+      .runtime(startingAt: 0, target: target)
+
+    Self.expect(
+      runtime, follows: [SpringFrame(frameSeconds, target: target, 0.012144)],
+      tolerance: Self.subStepTolerance)
+    #expect(runtime.isAnimating(at: frameSeconds))
+  }
+
+  /// Its first target was so far that one sub-step takes the spring from boundary to boundary.
+  @Test func aFastSpringStaysBetweenItsBoundaries() throws {
+    let (farTarget, target, throwSeconds): (Float, Float, Float) = (2000, -10, 0.008)
+    let runtime = try SpringDescription(stiffness: 1400, damping: 6, boundaryMode: .lowerAndUpper)
+      .runtime(startingAt: 0, target: farTarget)
+    _ = runtime.evaluate(target: farTarget, at: throwSeconds)
+
+    let positions = (1...100).map {
+      runtime.evaluate(target: target, at: throwSeconds + Float($0) * 0.016)
+    }
+
+    #expect(positions.allSatisfy { (0...Self.boundary).contains($0) }, "\(positions)")
+  }
+
   /// It starts beyond the boundary, which throws it back to 0.8, and it goes on from there. Its clock
   /// starts at 0 s, also when the target is first read later.
   @Test func aFirstTargetBeyondTheBoundaryIsNotARest() throws {
