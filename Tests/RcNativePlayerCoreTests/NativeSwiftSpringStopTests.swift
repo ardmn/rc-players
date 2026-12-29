@@ -199,6 +199,21 @@ extension NativeSwiftAnimationResolutionTests {
     #expect(askedTwice == askedOnce)
   }
 
+  /// A spring at rest keeps its value in the first frame towards a target that is no number.
+  @Test(arguments: [Float.nan, .infinity, -.infinity])
+  func aFrameReadTwiceHasTheSameValue(nonFinite: Float) throws {
+    let frameSeconds: Float = 0.015625
+    let runtime = try SpringDescription().runtime(startingAt: 1, target: 1)
+
+    for (frame, target) in [1, nonFinite, nonFinite, 2, 2, nonFinite, 1].enumerated() {
+      let seconds = Float(frame + 1) * frameSeconds
+      let position = runtime.evaluate(target: target, at: seconds)
+      let samePosition = runtime.evaluate(target: target, at: seconds)
+
+      #expect(samePosition.bitPattern == position.bitPattern, "frame \(frame) towards \(target)")
+    }
+  }
+
   // MARK: Too few sub-steps
 
   struct UnstableSpring: Sendable {

@@ -302,9 +302,11 @@ final class NativeSwiftFloatAnimationRuntime {
 
   func evaluate(target: Float, at time: Float) -> Float {
     if let springStiffness {
-      let isSameFrame = target == lastTarget && time == springLastTime
+      let isSameTarget = target == lastTarget || (target.isNaN && springTarget.isNaN)
+      if isSameTarget, time == springLastTime { return Float(springPosition) }
+
       let lastPosition = lastTarget.isNaN ? .nan : Float(springPosition)
-      if target != lastTarget {
+      if !isSameTarget {
         // The first target, or one after a step towards a NaN or infinite target left the spring
         // non-finite: the spring is at rest there.
         if lastTarget.isNaN || !springIsFinite {
@@ -318,10 +320,8 @@ final class NativeSwiftFloatAnimationRuntime {
       }
       advanceSpring(to: time, stiffness: springStiffness)
       let position = Float(springPosition)
-      if !isSameFrame {
-        // Its first value is no move, unless it is beyond a boundary, which throws it back.
-        springHasMoved = lastPosition.isNaN ? !springIsAtRest : position != lastPosition
-      }
+      // Its first value is no move, unless it is beyond a boundary, which throws it back.
+      springHasMoved = lastPosition.isNaN ? !springIsAtRest : position != lastPosition
       return position
     }
 
