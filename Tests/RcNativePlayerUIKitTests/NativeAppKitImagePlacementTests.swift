@@ -114,9 +114,7 @@
       let (portrait, square) = (try picture(.portrait), try picture(.square))
       let view = NativeMacImageView(
         image: try picture(.landscape), draw: drawCommand(.fit), alpha: 1)
-      let window = NSWindow(
-        contentRect: box, styleMask: .borderless, backing: .buffered, defer: true)
-      window.isReleasedWhenClosed = false
+      let window = PixelWindow(pixelsPerPoint: 2)
       window.contentView?.addSubview(view)
       view.place(in: box)
       view.displayIfNeeded()
@@ -134,6 +132,58 @@
       #expect(portraitContents == .portrait)
       #expect(view.frame == CGRect(x: 14, y: 14, width: 32, height: 32))
       #expect(try shownBitmap(of: view) == .square)
+    }
+
+    /// A crop is painted and any other picture is its layer's, in the same place of the same view.
+    @Test func aPictureThatBecomesACropAndBackIsShownEachTime() throws {
+      let box = CGRect(x: 0, y: 0, width: 60, height: 40)
+      let picture = try picture(.landscape)
+      let view = NativeMacImageView(image: picture, draw: drawCommand(.fit), alpha: 1)
+      let window = PixelWindow(pixelsPerPoint: 2)
+      window.contentView?.addSubview(view)
+      func isLayersPicture(as scale: ImageScale) -> Bool {
+        view.update(image: picture, draw: drawCommand(scale), alpha: 1)
+        view.place(in: box)
+        view.displayIfNeeded()
+        return (try? shownBitmap(of: view)) == .landscape
+      }
+
+      #expect(isLayersPicture(as: .fit))
+      #expect(!isLayersPicture(as: .crop))
+      #expect(isLayersPicture(as: .fit))
+    }
+
+    /// The layer cuts its picture: a box of another size does not need the bitmap again.
+    @Test func anotherPartOfThePictureIsNotDrawnAgain() throws {
+      let view = NativeMacImageView(
+        image: try picture(.landscape), draw: drawCommand(.none), alpha: 1)
+      let window = PixelWindow(pixelsPerPoint: 2)
+      window.contentView?.addSubview(view)
+      view.place(in: CGRect(x: 0, y: 0, width: 30, height: 20))
+      view.displayIfNeeded()
+
+      view.place(in: CGRect(x: 0, y: 0, width: 15, height: 20))
+
+      #expect(!view.needsDisplay)
+      #expect(
+        view.layer?.contentsRect == CGRect(x: 0.375, y: 0.25, width: 0.25, height: 0.5))
+    }
+
+    /// Between two pixels each of the picture's own would be a mixture of two.
+    @Test func aPictureOfItsOwnSizeStandsOnWholePixelsOfItsScreen() throws {
+      let view = NativeMacImageView(
+        image: try picture(.square), draw: drawCommand(.none), alpha: 1)
+      let component = PictureComponent(view, size: CGSize(width: 77, height: 77))
+      func frame(pixelsPerPoint: CGFloat) -> CGRect {
+        let window = PixelWindow(pixelsPerPoint: pixelsPerPoint)
+        window.contentView?.addSubview(component)
+        component.layoutSubtreeIfNeeded()
+        return view.frame
+      }
+
+      #expect(frame(pixelsPerPoint: 2) == CGRect(x: 22.5, y: 22.5, width: 32, height: 32))
+      #expect(frame(pixelsPerPoint: 1) == CGRect(x: 23, y: 23, width: 32, height: 32))
+      #expect(frame(pixelsPerPoint: 2) == CGRect(x: 22.5, y: 22.5, width: 32, height: 32))
     }
 
     @Test(arguments: ImageScale.allCases)
@@ -218,14 +268,44 @@
     }
   }
 
-  /// The one window every scene is drawn in: deferred and never shown, so WindowServer has none.
+  /// Places its picture in all of its bounds, as a component does.
+  private final class PictureComponent: NSView {
+    private let picture: NativeMacImageView
+
+    init(_ picture: NativeMacImageView, size: CGSize) {
+      self.picture = picture
+      super.init(frame: CGRect(origin: .zero, size: size))
+      addSubview(picture)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+      fatalError("not made from an archive")
+    }
+
+    override func layout() {
+      super.layout()
+      picture.place(in: bounds)
+    }
+  }
+
+  /// A window on a screen of so many pixels a point, whatever screen the machine has: deferred and
+  /// never shown, so WindowServer has none.
+  private final class PixelWindow: NSWindow {
+    private let pixelsPerPoint: CGFloat
+
+    init(pixelsPerPoint: CGFloat) {
+      self.pixelsPerPoint = pixelsPerPoint
+      super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+      isReleasedWhenClosed = false
+    }
+
+    override var backingScaleFactor: CGFloat { pixelsPerPoint }
+  }
+
+  /// The one window every scene is drawn in.
   @MainActor private enum PlacementWindow {
-    private static let window: NSWindow = {
-      let window = NSWindow(
-        contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
-      window.isReleasedWhenClosed = false
-      return window
-    }()
+    private static let window = PixelWindow(pixelsPerPoint: 2)
 
     /// What `player` paints at `width`×`height`, one pixel a point.
     static func pixels(

@@ -222,11 +222,15 @@ enum ImagePlacementDocument {
   private static let room = Float(side - 2 * inset)
   private static let tooLargeSide: Float = 200
 
-  /// The document of `scene`.
+  /// The document of `scene`; its PNGs name a resolution only when `pixelsPerInch` is given.
   static func data(
-    _ scene: ImagePlacementScene, measureVersion: Int = NativeSwiftMeasureVersion.compositional
+    _ scene: ImagePlacementScene, pixelsPerInch: Int? = nil,
+    measureVersion: Int = NativeSwiftMeasureVersion.compositional
   ) throws -> Data {
-    try document(scene.bitmaps, measureVersion: measureVersion) { wire in
+    let pngs = try scene.bitmaps.map {
+      try PlacementBitmap.png($0, pixelsPerInch: pixelsPerInch)
+    }
+    return try document(scene.bitmaps, pngs: pngs, measureVersion: measureVersion) { wire in
       guard scene.surroundings == .row else {
         image(0, scene.scale, in: wire) { modifiers(scene.surroundings, in: wire) }
         return
@@ -254,16 +258,6 @@ enum ImagePlacementDocument {
     let png = try PlacementBitmap.png(seenSize, stored: orientation)
     return try document([stored], pngs: [png], measureVersion: measureVersion) { wire in
       image(0, scale, in: wire) { modifiers(surroundings, in: wire) }
-    }
-  }
-
-  /// The document of `scene`, its one image a PNG that names a resolution.
-  static func data(_ scene: ImagePlacementScene, pixelsPerInch: Int) throws -> Data {
-    let pngs = try scene.bitmaps.map {
-      try PlacementBitmap.png($0, pixelsPerInch: pixelsPerInch)
-    }
-    return try document(scene.bitmaps, pngs: pngs) { wire in
-      image(0, scene.scale, in: wire) { modifiers(scene.surroundings, in: wire) }
     }
   }
 

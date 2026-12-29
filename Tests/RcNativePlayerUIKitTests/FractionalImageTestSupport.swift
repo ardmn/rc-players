@@ -91,18 +91,36 @@ struct FractionalImage: CustomTestStringConvertible {
     }
     guard let painted else { return "nothing is painted, expected \(expected)" }
     let rounding = tolerance + Self.channelRounding / pixelsPerPoint
-    // An edge that is not smoothed goes on to the end of its pixel.
-    let outward = rounding + (page.edgeSmoothing == .none ? 1 / pixelsPerPoint : 0)
     let inward = rounding + Self.coverageLostTwice / pixelsPerPoint
     let isInPlace =
-      expected.insetBy(dx: -outward, dy: -outward).contains(painted)
-      && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
+      page.edgeSmoothing == .none
+      ? Self.fillsPixels(painted, of: expected, within: rounding, pixelsPerPoint: pixelsPerPoint)
+      : expected.insetBy(dx: -rounding, dy: -rounding).contains(painted)
+        && painted.insetBy(dx: -inward, dy: -inward).contains(expected)
     guard isInPlace else { return "\(painted) is painted, expected \(expected)" }
     let part = page.pixelsOfPart(
       of: place, pixelsPerPoint: pixelsPerPoint, tolerance: tolerance)
     // The edges alone do not tell which part of its picture a crop shows.
     guard scale != .crop || part.judged > 0 else { return "no pixel tells the part of the picture" }
     return part.wrong == 0 ? nil : "wrong part of the picture: \(part.wrong) px"
+  }
+
+  /// Whether `painted` is every pixel that `expected` touches and no other, where an edge of it may
+  /// be `tolerance` away.
+  private static func fillsPixels(
+    _ painted: CGRect, of expected: CGRect, within tolerance: CGFloat, pixelsPerPoint: CGFloat
+  ) -> Bool {
+    func isWhole(
+      _ edge: CGFloat, from expectedEdge: CGFloat, _ rule: FloatingPointRoundingRule
+    ) -> Bool {
+      let pixel = (edge * pixelsPerPoint).rounded()
+      let first = ((expectedEdge - tolerance) * pixelsPerPoint).rounded(rule)
+      return first...((expectedEdge + tolerance) * pixelsPerPoint).rounded(rule) ~= pixel
+    }
+    return isWhole(painted.minX, from: expected.minX, .down)
+      && isWhole(painted.minY, from: expected.minY, .down)
+      && isWhole(painted.maxX, from: expected.maxX, .up)
+      && isWhole(painted.maxY, from: expected.maxY, .up)
   }
 
   /// The part of a pixel that a few of a channel's 255 steps stand for.

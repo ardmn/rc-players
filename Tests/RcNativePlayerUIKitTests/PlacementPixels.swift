@@ -137,7 +137,7 @@ enum EdgeSmoothing {
   /// `CALayer.render(in:)` on iOS smooths the edge of a layer and that of its contents, which only
   /// meet where the contents are not cut: there the pixel shows the square of the share.
   case twiceWhereUncut
-  /// `CALayer.render(in:)` on the Mac smooths no edge: the whole pixel is painted.
+  /// `NSView.cacheDisplay(in:to:)` smooths no edge of a view: the whole pixel is painted.
   case none
 }
 
@@ -146,7 +146,7 @@ struct PlacementPixels: Equatable {
   let width: Int
   let height: Int
   private let bytes: [UInt8]
-  private(set) var edgeSmoothing = EdgeSmoothing.once
+  var edgeSmoothing = EdgeSmoothing.once
 
   init(_ image: CGImage, edgeSmoothing: EdgeSmoothing) throws {
     try self.init(image)

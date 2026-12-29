@@ -136,6 +136,43 @@ import Testing
     #expect(refusedCount > 0)
   }
 
+  /// Where no edge is smoothed, the pixels a picture touches are its place, and no pixel more.
+  @Test(arguments: FractionalImage.all)
+  func aPictureAPixelTooLargeIsRefused(image: FractionalImage) throws {
+    guard let seen = try image.place().visiblePicture else { return }
+    let page = try image.page()
+    let pixel = 1 / CGFloat(page.pixelsPerPoint)
+    func difference(_ grownBy: (left: CGFloat, right: CGFloat, bottom: CGFloat)) throws -> String? {
+      let shown = CGRect(
+        x: seen.minX - grownBy.left, y: seen.minY,
+        width: seen.width + grownBy.left + grownBy.right, height: seen.height + grownBy.bottom)
+      return try image.difference(
+        from: Self.unsmoothedPage(image.place(), showing: shown, on: page))
+    }
+
+    #expect(try difference((0, 0, 0)) == nil)
+    #expect(try difference((pixel, 0, 0)) != nil)
+    #expect(try difference((0, pixel, 0)) != nil)
+    #expect(try difference((0, 0, pixel)) != nil)
+  }
+
+  /// `place` with every pixel that `shown` touches painted whole.
+  private static func unsmoothedPage(
+    _ place: ImagePlace, showing shown: CGRect, on scale: PageScale
+  ) throws -> PlacementPixels {
+    let pixelsPerPoint = CGFloat(scale.pixelsPerPoint)
+    let pixels = shown.applying(CGAffineTransform(scaleX: pixelsPerPoint, y: pixelsPerPoint))
+      .integral
+    var whole = place
+    whole.box = pixels.applying(
+      CGAffineTransform(scaleX: 1 / pixelsPerPoint, y: 1 / pixelsPerPoint))
+    // The picture goes on past its edges as far as the pixels do.
+    whole.picture = place.picture.union(whole.box)
+    var page = try page([whole], on: scale)
+    page.edgeSmoothing = .none
+    return page
+  }
+
   @Test func aTransparentPictureIsAcceptedAtItsAlphaOnly() throws {
     let places = try Self.cropped.places()
 

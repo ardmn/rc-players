@@ -6,10 +6,6 @@ import Foundation
   import RcNativePlayerCore
 #endif
 
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
-  import AppKit
-#endif
-
 /// Resource limits applied before UIKit or Core Graphics decodes document-controlled bytes.
 public struct RemoteComposeNativeResourceLimits: Equatable, Sendable {
   public var maximumResourceBytes: Int
@@ -219,6 +215,14 @@ private enum NativeUIKitImageScaleType {
 
 /// Where `ImageScaling` puts a bitmap in its destination, for the UIKit and AppKit renderers.
 enum NativeImageGeometry {
+  /// The part of a picture drawn over `whole` that is seen in `shown`, as shares of its width and
+  /// height.
+  static func part(of whole: CGRect, in shown: CGRect) -> CGRect {
+    CGRect(
+      x: (shown.minX - whole.minX) / whole.width, y: (shown.minY - whole.minY) / whole.height,
+      width: shown.width / whole.width, height: shown.height / whole.height)
+  }
+
   /// AndroidX's `ImageScaling.adjustDrawToType` (ImageScaling.java:134-232): sizes and offsets cast
   /// as its `int` math does, in `CGFloat` so a huge value neither traps nor wraps; aspects compared
   /// on the unrounded destination, as its `float` math does. Non-finite input gives `.zero`.
