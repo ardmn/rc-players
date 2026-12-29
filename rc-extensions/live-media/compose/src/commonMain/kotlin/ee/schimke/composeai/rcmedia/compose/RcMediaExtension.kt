@@ -13,10 +13,18 @@ import ee.schimke.composeai.rcmedia.ExperimentalRcLiveMedia
 import ee.schimke.composeai.rcmedia.RcDrawMedia
 import ee.schimke.composeai.rcmedia.RcLiveMedia
 import ee.schimke.composeai.rcmedia.RcMediaAge
+import ee.schimke.composeai.rcmedia.RcMediaCommandAction
+import ee.schimke.composeai.rcmedia.RcMediaCommandEnabled
+import ee.schimke.composeai.rcmedia.RcMediaCustomCommandAction
+import ee.schimke.composeai.rcmedia.RcMediaCustomCommandEnabled
+import ee.schimke.composeai.rcmedia.RcMediaCustomState
+import ee.schimke.composeai.rcmedia.RcMediaProperty
 import ee.schimke.composeai.rcmedia.RcMediaScale
 import ee.schimke.composeai.rcmedia.RcMediaSource
 import ee.schimke.composeai.rcmedia.RcMediaStatus
+import ee.schimke.composeai.rcmedia.RcMediaValue
 import ee.schimke.composeai.rcplayer.compose.RcExtensionDrawScope
+import ee.schimke.composeai.rcplayer.compose.RcExtensionPlacement
 import ee.schimke.composeai.rcplayer.compose.RcExtensionSession
 import ee.schimke.composeai.rcplayer.compose.RcPlayerExtension
 import ee.schimke.composeai.rcplayer.protocol.RcDocument
@@ -51,6 +59,20 @@ private class RcMediaSession(private val players: RcMediaPlayers) : RcExtensionS
     /** The picture it was paused at. Another document may be playing the same source on. */
     var pausedAt: ImageBitmap? = null
 
+    /** Where it is drawn, and whether that is on the screen; null until the player says. */
+    var placements: MutableMap<RcExtensionPlacement, Boolean>? = null
+
+    /** A document drawn without components has no placements: its media plays once it is drawn. */
+    private val onScreen: Boolean
+      get() = placements?.containsValue(true) ?: true
+
+    /** Follows the source while there is one, it is to play and it is on the screen. */
+    fun follow(players: RcMediaPlayers) {
+      val name = source
+      if (name == null || paused || !onScreen) close()
+      else if (follower == null) follower = players.follow(name)
+    }
+
     fun close() {
       follower?.close()
       follower = null
@@ -81,8 +103,76 @@ private class RcMediaSession(private val players: RcMediaPlayers) : RcExtensionS
         val name = source?.name(values.state)
         values.setInteger(operation.ageId, name?.let(players::ageSeconds) ?: -1)
       }
+      is RcMediaCommandEnabled -> {
+        val name = playing(operation.mediaId, values.state)
+        val enabled = name?.let(players::playback)?.isEnabled(operation.command) == true
+        values.setInteger(operation.enabledId, if (enabled) 1 else 0)
+      }
+      is RcMediaCustomCommandEnabled -> {
+        val playback = playing(operation.mediaId, values.state)?.let(players::playback)
+        val enabled = values.state.text(operation.actionId) in playback?.customCommands.orEmpty()
+        values.setInteger(operation.enabledId, if (enabled) 1 else 0)
+      }
+      is RcMediaCustomState -> {
+        val playback = playing(operation.mediaId, values.state)?.let(players::playback)
+        val value = playback?.customState?.get(values.state.text(operation.keyId))
+        values.set(operation.valueId, operation.type, value)
+      }
+      is RcMediaValue -> evaluate(operation, playing(operation.mediaId, values.state), values)
     }
   }
+
+  /** The source of [mediaId], unless this document has it stopped. */
+  private fun playing(mediaId: Int, state: RcPlayerState): String? =
+    sources[mediaId]?.takeIf { it.plays(state) }?.name(state)
+
+  private fun evaluate(operation: RcMediaValue, source: String?, values: RcExtensionValues) {
+    val playback = source?.let(players::playback) ?: RcMediaPlayback.None
+    val id = operation.valueId
+    fun set(value: Boolean) = values.setInteger(id, if (value) 1 else 0)
+    when (operation.property) {
+      RcMediaProperty.PlaybackState -> values.setInteger(id, playback.playbackState.wireValue)
+      RcMediaProperty.ShowPause -> set(!playback.showPlay)
+      RcMediaProperty.Position -> values.setFloat(id, source?.let(players::positionSeconds) ?: 0f)
+      RcMediaProperty.Duration -> values.setFloat(id, playback.duration?.seconds() ?: -1f)
+      RcMediaProperty.BufferedPosition -> values.setFloat(id, playback.bufferedPosition.seconds())
+      RcMediaProperty.SeekBackIncrement -> values.setFloat(id, playback.seekBackIncrement.seconds())
+      RcMediaProperty.SeekForwardIncrement ->
+        values.setFloat(id, playback.seekForwardIncrement.seconds())
+      RcMediaProperty.Speed -> values.setFloat(id, playback.speed)
+      RcMediaProperty.Volume -> values.setFloat(id, playback.volume)
+      RcMediaProperty.ShuffleModeEnabled -> set(playback.shuffleModeEnabled)
+      RcMediaProperty.RepeatMode -> values.setInteger(id, playback.repeatMode.wireValue)
+      RcMediaProperty.Title -> values.setText(id, playback.title)
+      RcMediaProperty.Artist -> values.setText(id, playback.artist)
+    }
+  }
+
+  override fun perform(operation: RcExtensionOperation, values: RcExtensionValues) {
+    when (operation) {
+      is RcMediaCommandAction -> {
+        val source = sourceNow(operation.mediaId, values.state) ?: return
+        players.perform(source, operation.command, operation.value?.let(values.state::resolve))
+      }
+      is RcMediaCustomCommandAction -> {
+        val state = values.state
+        val source = sourceNow(operation.mediaId, state) ?: return
+        val action = state.currentText(operation.actionId) ?: return
+        players.performCustom(source, action) {
+          operation.arguments.associate {
+            state.currentText(it.keyId).orEmpty() to state.customValue(it.valueId, it.type)
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * As [playing], for an action: it runs between frames, when a computed text may not have been
+   * worked out again.
+   */
+  private fun sourceNow(mediaId: Int, state: RcPlayerState): String? =
+    sources[mediaId]?.takeIf { it.plays(state) }?.let { state.currentText(it.sourceId) }
 
   // It starts to play here, once it is drawn, and not as it is evaluated: that is in composition,
   // which may be thrown away.
@@ -108,15 +198,43 @@ private class RcMediaSession(private val players: RcMediaPlayers) : RcExtensionS
       if (!now.paused) {
         now.paused = true
         now.pausedAt = players.picture(name)?.kept()
-        now.close()
+        now.follow(players)
       }
       return now.pausedAt
     }
-    if (now.follower == null)
-      now.follower = players.follow(name).also { if (now.paused) it.again() }
+    val again = now.paused
     now.paused = false
     now.pausedAt = null
+    now.follow(players)
+    if (again) now.follower?.again()
     return players.picture(name)
+  }
+
+  override val tracksPlacement: Boolean
+    get() = true
+
+  override fun placed(placement: RcExtensionPlacement) {
+    place(placement) { it[placement] = !placement.visible.isEmpty }
+  }
+
+  override fun removed(placement: RcExtensionPlacement) {
+    place(placement) { it -= placement }
+  }
+
+  // What comes back on the screen may not be drawn again, so it is followed from here too.
+  private fun place(
+    placement: RcExtensionPlacement,
+    change: (MutableMap<RcExtensionPlacement, Boolean>) -> Unit,
+  ) {
+    for (operation in placement.operations) {
+      if (operation !is RcDrawMedia) continue
+      val media = shown.getOrPut(operation.mediaId) { Shown() }
+      change(
+        media.placements
+          ?: mutableMapOf<RcExtensionPlacement, Boolean>().also { media.placements = it },
+      )
+      media.follow(players)
+    }
   }
 
   override fun dispose() {
@@ -129,7 +247,7 @@ private class RcMediaSession(private val players: RcMediaPlayers) : RcExtensionS
  * This picture, which stays as it is: the provider may put its next one in the same bitmap. One on
  * the GPU can't be changed, nor drawn into another.
  */
-private fun ImageBitmap.kept(): ImageBitmap {
+internal fun ImageBitmap.kept(): ImageBitmap {
   if (config == ImageBitmapConfig.Gpu) return this
   val copy = ImageBitmap(width, height, hasAlpha = hasAlpha, colorSpace = colorSpace)
   Canvas(copy).drawImage(this, Offset.Zero, Paint())

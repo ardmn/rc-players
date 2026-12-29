@@ -21,6 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
@@ -112,6 +113,33 @@ val SamplesTest by testSuite {
       assertEquals(sky, captureToImage().toPixelMap()[700, 20])
       tap("Play")
       shows("Front door", "Live", "Pause")
+    }
+  }
+
+  test("MediaControls pauses, skips and drags through the video") {
+    sample("MediaControls", { MediaControls() }) {
+      shows("Remote Compose in a minute", "Previous", "Back", "Pause", "Forward", "Like")
+      tap("Like")
+      shows("Liked")
+      tap("Pause")
+      shows("Play")
+      tap("Forward")
+      tap("Forward")
+      waitForIdle()
+      val bar = playedTo()
+      assertTrue(bar in 220..300, "20 seconds or a little more of 60 is played, not to $bar")
+      // The card fills the window's width.
+      onRoot().performTouchInput {
+        down(Offset(180f, BAR_Y))
+        moveTo(Offset(400f, BAR_Y))
+      }
+      waitForIdle()
+      assertEquals(400f, playedTo().toFloat(), 4f)
+      onRoot().performTouchInput { moveTo(Offset(540f, BAR_Y)) }
+      waitForIdle()
+      onRoot().performTouchInput { up() }
+      waitForIdle()
+      assertEquals(540f, playedTo().toFloat(), 4f)
     }
   }
 
@@ -225,3 +253,11 @@ private fun SkikoComposeUiTest.texts(): List<String> =
     .map { node -> node.config[SemanticsProperties.Text].joinToString("") }
     // Languages put spaces of many widths between their words, which look alike here.
     .map { it.replace(Regex("[\\u00A0\\u2009\\u202F]"), " ") }
+
+private const val BAR_Y = 210f
+
+/** Where the red of the sample's bar ends. */
+private fun SkikoComposeUiTest.playedTo(): Int {
+  val pixels = captureToImage().toPixelMap()
+  return (0 until pixels.width).count { pixels[it, BAR_Y.toInt()] == Color(0xFFE53935) }
+}
