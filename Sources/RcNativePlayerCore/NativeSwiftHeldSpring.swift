@@ -55,6 +55,7 @@ struct NativeSwiftHeldSpring {
     if comesToRest(state, within: seconds) { return nil }
 
     var left = seconds
+    var longest = longestWay
     // After the last bounce it may still fly to the end of the frame.
     for flights in 1...Self.mostBounces + 1 {
       // Off its boundary no flight is longer than the one before; any other may be, as damping slows
@@ -66,18 +67,22 @@ struct NativeSwiftHeldSpring {
       if comesToRest(state, within: left) { return nil }
       if left <= 0 { return state }
       // The flights that may still be worked out would not reach the end of the frame.
-      let longest = isShorterThanLast ? bounce.seconds : longestWay
+      longest = isShorterThanLast ? bounce.seconds : longestWay
       if longest * Double(Self.mostBounces + 1 - flights) < left { break }
     }
-    return slowed(state, by: left)
+    return slowed(state, by: left, inFlightsOf: longest)
   }
 
-  /// The spring at its boundary after `seconds` of bounces that are left out; nil if it rests by then.
-  private func slowed(_ state: State, by seconds: Double) -> State? {
+  /// The spring at its boundary after `seconds` of bounces that are left out, none longer than
+  /// `longest`; nil if it rests by then.
+  private func slowed(_ state: State, by seconds: Double, inFlightsOf longest: Double) -> State? {
+    let energy = energy(of: state)
     // In a low flight damping takes a third of what it takes of a steady velocity, in a high one more.
-    let speed = energy(of: state).squareRoot() * exp(-2 * decay * seconds / 3)
-    guard speed * speed > restEnergy else { return nil }
+    func share(leftAfter seconds: Double) -> Double { exp(-4 * decay * seconds / 3) }
+    // It takes little near the turn of a flight, so the last one may have lost nothing yet.
+    guard energy * share(leftAfter: max(seconds - longest, 0)) > restEnergy else { return nil }
 
+    let speed = (energy * share(leftAfter: seconds)).squareRoot()
     return State(position: boundary, velocity: boundary == 1 ? -speed : speed)
   }
 
