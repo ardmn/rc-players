@@ -146,21 +146,37 @@ package struct SeveralChildrenSearch {
   /// A type that holds itself, or stands in several branches, has nothing new the second time.
   private var seenTypes: Set<ObjectIdentifier> = []
   /// More than a body names. A generic view that holds itself with another argument has no end.
-  private static let mostTypes = 100
+  private var typesLeft = 100
+  /// Whether the body of a view modifier shows the modified view as it is, not in a stack of its own.
+  fileprivate var findsModifiedView = false
 
   static func mayFindSeveral(in type: any RemoteStackContent.Type) -> Bool {
     var search = SeveralChildrenSearch()
-    return search.mayFindSeveral(in: type)
+    // The view around which this stack's modifier stands is not known here.
+    return search.mayFindSeveral(in: type) || search.findsModifiedView
   }
 
   mutating func mayFindSeveral<Content: RemoteStackContent>(in type: Content.Type) -> Bool {
-    guard seenTypes.count < Self.mostTypes else { return true }
+    guard typesLeft > 0 else { return true }
     guard seenTypes.insert(ObjectIdentifier(type)).inserted else { return false }
+    typesLeft -= 1
     if let primitive = type as? any RemotePrimitive.Type { return primitive.mayBeSeveral(&self) }
     if let maker = type as? any RemoteStateInstallingBody.Type { return maker.mayBeSeveral(&self) }
     guard let view = type as? any RemoteView.Type else { return true }
 
     return mayFindSeveral(inBodyOf: view)
+  }
+
+  /// A modified view is what the modifier's body is. That is looked through by itself: the same
+  /// modifier may stand around another view.
+  fileprivate mutating func mayFindSeveral<Content: RemoteStackContent, Body: RemoteStackContent>(
+    in _: Content.Type, modifiedAs _: Body.Type
+  ) -> Bool {
+    var modified = SeveralChildrenSearch()
+    modified.typesLeft = typesLeft
+    let bodyMayBeSeveral = modified.mayFindSeveral(in: Body.self)
+    typesLeft = modified.typesLeft
+    return bodyMayBeSeveral || modified.findsModifiedView && mayFindSeveral(in: Content.self)
   }
 
   /// A view of your own is what its body is.
@@ -183,7 +199,14 @@ extension AnyRemoteView {
 
 extension RemoteModifiedByViewModifier {
   static func mayBeSeveral(_ search: inout SeveralChildrenSearch) -> Bool {
-    search.mayFindSeveral(in: Content.self) || search.mayFindSeveral(in: Modifier.Body.self)
+    search.mayFindSeveral(in: Content.self, modifiedAs: Modifier.Body.self)
+  }
+}
+
+extension RemoteViewModifierContent {
+  package static func mayBeSeveral(_ search: inout SeveralChildrenSearch) -> Bool {
+    search.findsModifiedView = true
+    return false
   }
 }
 

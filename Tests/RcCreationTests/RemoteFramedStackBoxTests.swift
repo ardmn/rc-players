@@ -33,6 +33,9 @@ import Testing
       RemoteButton(action: .host(id: 1)) { RemoteText("a") }
     },
     FramedContent("two with a view modifier") { OwnPair().modifier(OwnPadding()) },
+    FramedContent("two with the same view modifier twice") {
+      OwnPair().modifier(OwnPadding()).modifier(OwnPadding())
+    },
     FramedContent("a view modifier that adds one") { Own().modifier(OwnBadge()) },
     FramedContent("two, weighted") { OwnPair().flexWeight(1) },
     FramedContent("a text and a background around nothing") {
@@ -69,6 +72,7 @@ import Testing
     FramedContent("a view with two view modifiers") {
       Own().modifier(OwnPadding()).modifier(OwnPadding())
     },
+    FramedContent("two in a stack of their view modifier") { OwnPair().modifier(OwnLayers()) },
     FramedContent("a view of a view") { OwnContent { Own() } },
     FramedContent("a view of a modified one") { OwnContent { Own().padding(1).tint(.black) } },
     FramedContent("a view of either of two") { OwnEither(isFirst: true) },
@@ -102,6 +106,15 @@ import Testing
   func oneChildIsCentredWithoutABox(content: FramedContent) throws {
     #expect(try content.centringBoxCount() == 0)
   }
+
+  /// The stack of a view modifier does not know the view it is put around.
+  @Test func anUnknownModifiedViewIsCentredByABox() throws {
+    func boxCount(_ distribution: RemoteVerticalDistribution?) throws -> Int {
+      try FramedContent.boxCount(of: OwnPair().modifier(OwnColumn(distribution: distribution)))
+    }
+
+    #expect(try boxCount(nil) == boxCount(.top) + 1)
+  }
 }
 
 /// A condition the compiler does not see through.
@@ -118,12 +131,16 @@ struct FramedContent: CustomTestStringConvertible, Sendable {
   ) {
     testDescription = name
     boxCount = { distribution in
-      let document = RemoteDocument(width: 200, height: 200) {
-        RemoteVStack(spacing: 4, distribution: distribution, content: content).frame(height: 100)
-      }
-      return try WireDocument.load(from: document.encode()).operations.count {
-        $0.opCode == .boxLayout
-      }
+      try Self.boxCount(
+        of: RemoteVStack(spacing: 4, distribution: distribution, content: content)
+          .frame(height: 100))
+    }
+  }
+
+  static func boxCount(of view: some RemoteView) throws -> Int {
+    let document = RemoteDocument(width: 200, height: 200) { view }
+    return try WireDocument.load(from: document.encode()).operations.count {
+      $0.opCode == .boxLayout
     }
   }
 
@@ -136,6 +153,21 @@ private struct Own: RemoteView {
 
 private struct OwnPadding: RemoteViewModifier {
   func body(content: Content) -> some RemoteView { content.padding(1) }
+}
+
+private struct OwnColumn: RemoteViewModifier {
+  let distribution: RemoteVerticalDistribution?
+
+  func body(content: Content) -> some RemoteView {
+    RemoteVStack(spacing: 4, distribution: distribution) {
+      RemoteEnvironmentReader { _ in content }
+    }
+    .frame(height: 100)
+  }
+}
+
+private struct OwnLayers: RemoteViewModifier {
+  func body(content: Content) -> some RemoteView { RemoteZStack { content } }
 }
 
 private struct OwnBadge: RemoteViewModifier {

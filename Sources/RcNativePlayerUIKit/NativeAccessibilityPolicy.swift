@@ -178,11 +178,11 @@ extension NativeAccessibilityNode {
   private func forEachEffectiveSemanticLabel(_ body: (String) -> Bool) -> Bool {
     guard isSemanticallyVisible else { return true }
     guard let descriptor = semanticDescriptor else { return forEachSubtreeSemanticLabel(body) }
-    let label =
-      descriptor.mode == .merge
-      ? resolvedSemanticLabel : descriptor.resolvedLabel(descendantLabels: [])
-    if let label, !body(label) { return false }
-    return descriptor.mode != .set || forEachSubtreeSemanticLabel(body)
+    // One at a time: joined, they would not be known as the ones the ancestor has already.
+    for label in [descriptor.contentDescription, descriptor.text] {
+      if let label = NativeAccessibilityDescriptor.nonBlank(label), !body(label) { return false }
+    }
+    return descriptor.mode == .clearAndSet || forEachSubtreeSemanticLabel(body)
   }
 
   private func forEachSubtreeSemanticLabel(_ body: (String) -> Bool) -> Bool {

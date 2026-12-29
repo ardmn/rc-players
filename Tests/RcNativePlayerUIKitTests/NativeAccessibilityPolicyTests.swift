@@ -136,6 +136,20 @@ import Testing
     #expect(row.semanticBehavior?.activatesTap == true)
   }
 
+  /// An element in a row says its name and its text, and the text again as it draws it.
+  @Test(arguments: [NativeAccessibilityMode.set, .merge])
+  func aMergingNodeReadsTheWordsOfAnElementInItOnce(mode: NativeAccessibilityMode) {
+    let label = TestSemanticNode(
+      semanticComponentID: 2,
+      semanticDescriptor: descriptor(nil, mode: mode, label: "Mail", text: "Inbox"),
+      semanticLocalLabels: ["Inbox"])
+    let row = TestSemanticNode(
+      semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
+      semanticChildren: [label])
+
+    #expect(row.resolvedSemanticLabel == "Mail, Inbox")
+  }
+
   @Test func clearAndSetHidesDescendantLabels() {
     let image = TestSemanticNode(
       semanticComponentID: 1,

@@ -225,6 +225,20 @@
       frame: ButtonFrame, isDescribedOutside: Bool
     ) throws {
       let label = LabelWithAGesture(isDescribedOutside: isDescribedOutside)
+      let shown = RemoteVariable("shown", default: RemoteVisibility.visible)
+
+      for labels in [
+        try labelsRead(ofRowWith: label, frame),
+        try labelsRead(ofRowWith: label.visibility(.visible), frame),
+        try labelsRead(ofRowWith: label.visibility(shown), frame),
+      ] {
+        #expect(labels == ["Mail, Inbox"])
+      }
+    }
+
+    private func labelsRead(ofRowWith label: some RemoteView, _ frame: ButtonFrame) throws
+      -> [String?]
+    {
       let player = try LivePlayer {
         RemoteSection {
           switch frame {
@@ -238,7 +252,7 @@
       }
       defer { player.close() }
 
-      #expect(player.pressedElements().map(\.label) == ["Mail, Inbox"])
+      return player.pressedElements().map(\.label)
     }
 
     /// Whatever the width of its label, a press runs the gesture around the button too, once.

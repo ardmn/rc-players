@@ -127,15 +127,8 @@ extension RemoteWriter {
     // A view in an aligned frame is an element of its own, with its own description, and so is each
     // plain frame around that one.
     let ownElement = label.contains(where: isAlignedFrame) ? labelsView : label.endIndex
-    var labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex..<ownElement])
-    guard labelsContent.contains(where: isTap),
-      !labelsContent.contains(where: RemoteComponentVisibility.sets)
-    else { return (Array(row), look + labelsContent + label[ownElement...]) }
-
-    // With a tap and a name it would be an element in the row's, which reads that name twice.
-    let descriptions = labelsContent.filter(describesView)
-    labelsContent.removeAll(where: describesView)
-    return (row + descriptions, look + labelsContent + label[ownElement...])
+    let labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex..<ownElement])
+    return (Array(row), look + labelsContent + label[ownElement...])
   }
 
   private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {
