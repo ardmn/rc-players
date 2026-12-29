@@ -48,6 +48,47 @@ import Testing
     #expect(try Self.boxCount(column(nil)) == Self.boxCount(column(.top)))
   }
 
+  /// What fills a column with a gap, or does not.
+  enum ColumnMember: CaseIterable {
+    case spacer, weighted, framedSpacer
+
+    var fillsTheColumn: Bool { self != .framedSpacer }
+
+    @RemoteViewBuilder func column(_ distribution: RemoteVerticalDistribution?) -> some RemoteView {
+      switch self {
+      case .spacer:
+        RemoteVStack(spacing: spacing, distribution: distribution) {
+          square
+          RemoteSpacer()
+          square
+        }
+        .frame(height: length)
+      case .weighted:
+        RemoteVStack(spacing: spacing, distribution: distribution) {
+          square
+          square.flexWeight(1)
+        }
+        .frame(height: length)
+      case .framedSpacer:
+        RemoteVStack(spacing: spacing, distribution: distribution) {
+          square
+          RemoteSpacer().frame(height: side)
+          square
+        }
+        .frame(height: length)
+      }
+    }
+  }
+
+  /// A column without free room has nothing to centre.
+  @Test(arguments: ColumnMember.allCases)
+  func aColumnWithAGapHasABoxOnlyWhereItsChildrenLeaveRoom(member: ColumnMember) throws {
+    let centred = try Self.boxCount(member.column(nil))
+    let atTheTop = try Self.boxCount(member.column(.top))
+
+    #expect((centred == atTheTop) == member.fillsTheColumn)
+  }
+
   /// The frame leaves the other axis to the children, where the stack aligns them itself.
   @Test func aRowAtAnEdgeInAFrameOfOneWidthHasNoBox() throws {
     func row(_ distribution: RemoteHorizontalDistribution?) -> some RemoteView {
