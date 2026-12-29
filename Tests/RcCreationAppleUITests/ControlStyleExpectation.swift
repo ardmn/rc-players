@@ -2,30 +2,26 @@ import RcCreation
 
 /// What a chain of styles is expected to draw: the rules of the specification, over plain values.
 struct ExpectedDrawing {
-  var isBuiltIn = true
+  let isBuiltIn: Bool
   /// From the innermost outwards.
-  var paddings: [Double] = []
+  let paddings: [Double]
   /// The styles in force for a control in the label.
-  var layersInLabel: [ControlStyleLayer] = []
+  let layersInLabel: [ControlStyleLayer]
 
-  /// - Parameters:
-  ///   - layers: The styles set around the control, the nearest first.
-  ///   - themeStyle: The theme's style, which draws where no style is left.
-  static func of(
-    _ layers: [ControlStyleLayer], themeStyle: ControlStyleLayer? = nil
-  ) -> ExpectedDrawing {
-    guard let nearest = layers.first else {
-      return themeStyle.map { of([$0]) } ?? ExpectedDrawing()
-    }
+  private static let builtIn = ExpectedDrawing(isBuiltIn: true, paddings: [], layersInLabel: [])
+
+  /// - Parameter layers: The styles set around the control, the nearest first.
+  static func of(_ layers: [ControlStyleLayer]) -> ExpectedDrawing {
+    guard let nearest = layers.first else { return builtIn }
 
     let around = Array(layers.dropFirst())
     return switch nearest {
-    case .around(let padding): of(around, themeStyle: themeStyle).padded(padding)
-    case .labelOnly(let padding):
+    case .automatic: builtIn
+    case .style(.around, let padding): of(around).padded(padding)
+    case .style(.labelOnly, let padding):
       ExpectedDrawing(isBuiltIn: false, paddings: [padding], layersInLabel: around)
-    case .automatic: of([], themeStyle: themeStyle)
-    case .automaticInBody(let padding), .automaticByHand(let padding):
-      of([], themeStyle: themeStyle).padded(padding)
+    case .style(.automaticInBody, let padding), .style(.automaticByHand, let padding):
+      builtIn.padded(padding)
     }
   }
 
@@ -49,19 +45,18 @@ struct NestedControls: CustomStringConvertible, Sendable {
   }
 
   /// The same controls written without a style.
-  func written(_ kind: ControlKind, themeStyle: ControlStyleLayer? = nil) -> AnyRemoteView {
-    Self.written(kind, levels: levels[...], inside: [], themeStyle: themeStyle)
+  func written(_ kind: ControlKind) -> AnyRemoteView {
+    Self.written(kind, levels: levels[...], inside: [])
   }
 
   private static func written(
-    _ kind: ControlKind, levels: ArraySlice<[ControlStyleLayer]>, inside: [ControlStyleLayer],
-    themeStyle: ControlStyleLayer?
+    _ kind: ControlKind, levels: ArraySlice<[ControlStyleLayer]>, inside: [ControlStyleLayer]
   ) -> AnyRemoteView {
     guard let layers = levels.first else { return AnyRemoteView(controlTitle) }
 
-    let drawing = ExpectedDrawing.of(layers + inside, themeStyle: themeStyle)
+    let drawing = ExpectedDrawing.of(layers + inside)
     let label = written(
-      kind, levels: levels.dropFirst(), inside: drawing.layersInLabel, themeStyle: themeStyle)
+      kind, levels: levels.dropFirst(), inside: drawing.layersInLabel)
     return drawing.isBuiltIn
       ? kind.builtIn(label: label, paddings: drawing.paddings)
       : kind.labelOnly(label: label, paddings: drawing.paddings)

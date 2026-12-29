@@ -2,6 +2,16 @@
 /// ``RemoteStyleConfiguration``, and its styles draw that:
 ///
 /// ```swift
+/// struct DialConfiguration: RemoteStyleConfiguration {
+///   let label: AnyRemoteView
+///   static var builtInStyle: RingDialStyle { RingDialStyle() }
+/// }
+/// struct Dial<Label: RemoteView>: RemoteView {
+///   @RemoteViewBuilder let label: Label
+///   var body: some RemoteView {
+///     RemoteStyledView(DialConfiguration(label: AnyRemoteView(label)))
+///   }
+/// }
 /// struct RingDialStyle: RemoteStyle {
 ///   func makeBody(configuration: DialConfiguration) -> some RemoteView {
 ///     configuration.label.background(.red)
@@ -142,8 +152,7 @@ extension RemoteWriter {
     }
   }
 
-  /// What the style of a control draws it as. The style goes on the list of those being drawn last,
-  /// so an error leaves no entry behind.
+  /// What the style of a control draws it as. The style is then on the list of those being drawn.
   @inline(never)
   private func enterStyle<Configuration: RemoteStyleConfiguration>(
     of configuration: Configuration
@@ -176,8 +185,8 @@ extension RemoteWriter {
   }
 
   /// The nearest style set around the control that is not being drawn, so that each step into a
-  /// style leaves one less. Not inlined, as every control around a view would keep its variables
-  /// on the stack.
+  /// style leaves one less. For up to ten styles the list costs less than changing the environment.
+  /// Not inlined, as every control around a view would keep its variables on the stack.
   @inline(never)
   private func nearestStyleNotBeingDrawn<Configuration: RemoteStyleConfiguration>(
     _: Configuration.Type

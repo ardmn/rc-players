@@ -7,10 +7,6 @@ struct DialConfiguration: RemoteStyleConfiguration {
   let label: AnyRemoteView
 
   static var builtInStyle: RingDialStyle { RingDialStyle() }
-
-  func mapLabels(_ transform: (AnyRemoteView) -> AnyRemoteView) -> Self {
-    Self(label: transform(label))
-  }
 }
 
 /// The built-in look of a dial. Its background tells it from a style that draws the label alone.
@@ -38,8 +34,6 @@ final class DrawingLimit: @unchecked Sendable {
   private let lock = NSLock()
   private var drawings = 0
 
-  var isExceeded: Bool { lock.withLock { drawings > Self.mostDrawings } }
-
   func allowsAnotherDrawing() -> Bool {
     lock.withLock {
       drawings += 1
@@ -50,32 +44,45 @@ final class DrawingLimit: @unchecked Sendable {
 
 /// One style set on a control, with the padding it adds.
 enum ControlStyleLayer: Hashable, Sendable {
-  /// Draws the control as the style around does.
-  case around(Double)
-  /// Draws the label alone.
-  case labelOnly(Double)
   case automatic
-  /// Draws the control and says `.automatic` in its own body.
-  case automaticInBody(Double)
-  /// Calls the automatic style's `makeBody` itself.
-  case automaticByHand(Double)
+  case style(Sort, padding: Double)
+
+  enum Sort: Hashable, Sendable {
+    /// Draws the control as the style around does.
+    case around
+    /// Draws the label alone.
+    case labelOnly
+    /// Draws the control and says `.automatic` in its own body.
+    case automaticInBody
+    /// Calls the automatic style's `makeBody` itself.
+    case automaticByHand
+  }
+
+  static func around(_ padding: Double) -> Self { .style(.around, padding: padding) }
+  static func labelOnly(_ padding: Double) -> Self { .style(.labelOnly, padding: padding) }
+  static func automaticInBody(_ padding: Double) -> Self {
+    .style(.automaticInBody, padding: padding)
+  }
+  static func automaticByHand(_ padding: Double) -> Self {
+    .style(.automaticByHand, padding: padding)
+  }
 }
 
-/// A client's style for any control, drawn as `layer` says.
+/// A client's style for any control, of one sort.
 struct LayerStyle<Control: LabelledConfiguration>: RemoteStyle {
-  let layer: ControlStyleLayer
+  let sort: ControlStyleLayer.Sort
+  let padding: Double
   let limit: DrawingLimit
 
   @RemoteViewBuilder func makeBody(configuration: Control) -> some RemoteView {
     if limit.allowsAnotherDrawing() {
-      switch layer {
-      case .around(let padding): RemoteStyledView(configuration).padding(RemoteFloat(padding))
-      case .labelOnly(let padding): configuration.anyLabel.padding(RemoteFloat(padding))
-      case .automatic: RemoteStyledView(configuration).controlStyle(RemoteAutomaticStyle<Control>())
-      case .automaticInBody(let padding):
+      switch sort {
+      case .around: RemoteStyledView(configuration).padding(RemoteFloat(padding))
+      case .labelOnly: configuration.anyLabel.padding(RemoteFloat(padding))
+      case .automaticInBody:
         RemoteStyledView(configuration).padding(RemoteFloat(padding))
           .controlStyle(RemoteAutomaticStyle<Control>())
-      case .automaticByHand(let padding):
+      case .automaticByHand:
         RemoteAutomaticStyle<Control>().makeBody(configuration: configuration)
           .padding(RemoteFloat(padding))
       }
@@ -104,9 +111,12 @@ extension RemoteView {
     _ layers: [ControlStyleLayer], for control: Control.Type, limit: DrawingLimit
   ) -> AnyRemoteView {
     layers.reduce(AnyRemoteView(self)) { view, layer in
-      layer == .automatic
-        ? AnyRemoteView(view.controlStyle(RemoteAutomaticStyle<Control>()))
-        : AnyRemoteView(view.controlStyle(LayerStyle<Control>(layer: layer, limit: limit)))
+      switch layer {
+      case .automatic: AnyRemoteView(view.controlStyle(RemoteAutomaticStyle<Control>()))
+      case .style(let sort, let padding):
+        AnyRemoteView(
+          view.controlStyle(LayerStyle<Control>(sort: sort, padding: padding, limit: limit)))
+      }
     }
   }
 
