@@ -39,6 +39,9 @@ import Testing
     FramedContent("two with a view modifier that holds itself") {
       OwnPair().modifier(OwnPaddings(depth: 1))
     },
+    FramedContent("a view modifier that puts itself around two") {
+      Own().modifier(OwnReplacement(depth: 1))
+    },
     FramedContent("a view modifier that adds one") { Own().modifier(OwnBadge()) },
     FramedContent("two, weighted") { OwnPair().flexWeight(1) },
     FramedContent("a text and a background around nothing") {
@@ -172,6 +175,16 @@ private struct OwnPaddings: RemoteViewModifier {
     -> RemoteConditionalContent<RemoteModifiedByViewModifier<Content, OwnPaddings>, Content>
   {
     if depth > 0 { content.modifier(OwnPaddings(depth: depth - 1)) } else { content }
+  }
+}
+
+private struct OwnReplacement: RemoteViewModifier {
+  let depth: Int
+
+  @RemoteViewBuilder func body(content: Content)
+    -> RemoteConditionalContent<RemoteModifiedByViewModifier<OwnPair, OwnReplacement>, Content>
+  {
+    if depth > 0 { OwnPair().modifier(OwnReplacement(depth: depth - 1)) } else { content }
   }
 }
 

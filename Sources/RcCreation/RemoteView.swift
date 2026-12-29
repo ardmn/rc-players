@@ -153,7 +153,6 @@ package enum StackChildrenOfType: Comparable {
 
 /// A look through the types of a stack's content for one that may write more than one child.
 package struct StackChildrenSearch {
-  /// A type that is still looked through, as it holds itself, has nothing new to add.
   private var answers: [ObjectIdentifier: StackChildrenOfType] = [:]
   /// More than a body names. A generic view that holds itself with another argument has no end.
   private static let mostTypes = 100
@@ -164,13 +163,15 @@ package struct StackChildrenSearch {
     return search.children(of: type) != .oneAtMost
   }
 
-  mutating func children<Content: RemoteStackContent>(of type: Content.Type) -> StackChildrenOfType
-  {
+  /// - Parameter whileOpen: The answer for the type inside itself, which has nothing new to add.
+  mutating func children<Content: RemoteStackContent>(
+    of type: Content.Type, whileOpen: StackChildrenOfType = .oneAtMost
+  ) -> StackChildrenOfType {
     let id = ObjectIdentifier(type)
     if let known = answers[id] { return known }
     guard answers.count < Self.mostTypes else { return .several }
 
-    answers[id] = .oneAtMost
+    answers[id] = whileOpen
     let children = newChildren(of: type)
     answers[id] = children
     return children
@@ -212,7 +213,8 @@ extension AnyRemoteView {
 
 extension RemoteModifiedByViewModifier {
   static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    let ofBody = search.children(of: Modifier.Body.self)
+    // A modifier inside itself shows at least the view it is put around there.
+    let ofBody = search.children(of: Modifier.Body.self, whileOpen: .asModifiedView)
     return ofBody == .asModifiedView ? search.children(of: Content.self) : ofBody
   }
 }
@@ -231,7 +233,8 @@ extension RemoteStyledButton {
 
 extension RemoteConditionalContent {
   package static func children(_ search: inout StackChildrenSearch) -> StackChildrenOfType {
-    max(search.children(of: First.self), search.children(of: Second.self))
+    let first = search.children(of: First.self)
+    return first == .several ? first : max(first, search.children(of: Second.self))
   }
 }
 

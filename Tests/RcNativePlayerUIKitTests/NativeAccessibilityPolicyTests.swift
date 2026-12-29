@@ -151,12 +151,13 @@ import Testing
   }
 
   /// "Adults, 2, Children" would leave the second number out.
-  @Test(arguments: [NativeAccessibilityMode.merge, .clearAndSet])
+  @Test(arguments: [NativeAccessibilityMode.set, .merge, .clearAndSet])
   func aMergingNodeReadsTheSameNumberOfEachGroupInIt(mode: NativeAccessibilityMode) {
     let groups = ["Adults", "Children"].enumerated().map { index, name in
       TestSemanticNode(
         semanticComponentID: index + 2,
-        semanticDescriptor: descriptor(nil, mode: mode, label: name, text: "2"))
+        semanticDescriptor: descriptor(nil, mode: mode, label: name, text: "2"),
+        semanticLocalLabels: ["2"])
     }
     let row = TestSemanticNode(
       semanticComponentID: 1, semanticDescriptor: descriptor(.button, mode: .merge),
