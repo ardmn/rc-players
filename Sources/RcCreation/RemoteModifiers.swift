@@ -401,15 +401,17 @@ extension RemoteView {
   // MARK: Spacing and position
 
   /// `length` points on every edge. 16 points, as SwiftUI usually pads, unless given.
-  public func padding(_ length: RemoteFloat = 16) -> RemoteModifiedContent<Self> {
+  public func padding(_ length: RemoteFloat? = nil) -> RemoteModifiedContent<Self> {
     padding(.all, length)
   }
 
   /// `length` points on the given edges.
-  public func padding(_ edges: RemoteEdgeSet, _ length: RemoteFloat = 16) -> RemoteModifiedContent<
-    Self
-  > {
-    func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length : 0 }
+  public func padding(_ edges: RemoteEdgeSet, _ length: RemoteFloat? = nil)
+    -> RemoteModifiedContent<
+      Self
+    >
+  {
+    func inset(_ edge: RemoteEdgeSet) -> RemoteFloat { edges.contains(edge) ? length ?? 16 : 0 }
     return padding(
       RemoteEdgeInsets(
         top: inset(.top), leading: inset(.leading), bottom: inset(.bottom),

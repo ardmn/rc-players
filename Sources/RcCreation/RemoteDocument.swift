@@ -24,6 +24,8 @@ public enum RemoteEncodingError: Error, Sendable, Hashable {
   /// A spacer's minimum length that is negative or not finite, as no `WidthIn` or `HeightIn`
   /// minimum can be.
   case invalidSpacerMinLength(Double)
+  /// A theme's `stackSpacing` that is negative or not finite.
+  case invalidStackSpacing(Double)
   /// A scroll view's page count that is not 1 or more, or more than a touch expression's stops.
   case invalidPageCount(Int)
   /// One ``RemoteScrollPosition`` given to two scroll views: a position belongs to one.

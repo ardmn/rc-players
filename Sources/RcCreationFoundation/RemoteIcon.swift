@@ -17,9 +17,9 @@ public struct RemoteIcon: RemoteView {
   ///   - symbol: What to draw.
   ///   - size: The side of the square it is drawn in, in points. 20 points, SF Symbols' size
   ///     beside body text, unless given.
-  public init(_ symbol: RemoteSymbol, size: Double = 20) {
+  public init(_ symbol: RemoteSymbol, size: Double? = nil) {
     self.symbol = symbol
-    self.size = size
+    self.size = size ?? 20
     color = nil
   }
 
