@@ -212,16 +212,18 @@
     }
 
     /// Lengths of a box and of a picture as large as it is drawn, and the picture's offset from the
-    /// box: `((int) width - dw) / 2` of ImageScaling.java:175.
+    /// box: the whole number nearest to the middle, and between two the one nearer to zero.
     private nonisolated static let unscaledOffsets:
       [(room: CGFloat, length: CGFloat, offset: CGFloat)] = [
         // The middle is a whole point, or between two.
         (76, 32, 22), (77, 32, 22), (31, 32, 0), (20, 32, -6), (29, 32, -1),
-        // The rounding of a room moves none of them.
+        // A room a hundred-thousandth off is a whole one that was rounded.
         (75.99999, 32, 22), (76.00001, 32, 22), (76.99999, 32, 22), (77.00001, 32, 22),
         (28.99999, 32, -1), (29.00001, 32, -1),
         // The middle is nearer to one of two points.
         (32.75, 32, 0), (33.5, 32, 1), (35.9, 32, 2), (31.5, 33, -1),
+        // So it is by a thousandth of a point.
+        (28.999, 32, -2), (29.001, 32, -1), (76.999, 32, 22), (77.001, 32, 23),
       ]
 
     /// Between two pixels each of the picture's own would be a mixture of two.

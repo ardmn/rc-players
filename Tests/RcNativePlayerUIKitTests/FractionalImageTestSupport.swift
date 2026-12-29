@@ -216,6 +216,7 @@ struct FractionalImage: CustomTestStringConvertible {
   static let unscaledStarts: [(frames: [[ImageModifier]], bitmap: BitmapSize, start: CGPoint)] = [
     ([share(0.7)], .landscape, CGPoint(x: 32, y: 42)),
     ([share(0.9) + [.padding(0, 72)]], .square, CGPoint(x: 22, y: 22)),
+    ([share(0.9) + [.padding(0, 96)]], .small, CGPoint(x: 22, y: 22)),
     (
       [square(90), share(0.7) + [.padding(0.2, 0), .padding(0.8, 0)]], .landscape,
       CGPoint(x: 22, y: 32)

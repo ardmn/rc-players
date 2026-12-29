@@ -19,6 +19,7 @@ struct BitmapSize: Hashable, CustomStringConvertible {
   static let portrait = BitmapSize(width: 40, height: 60)
   static let banner = BitmapSize(width: 90, height: 30)
   static let square = BitmapSize(width: 32, height: 32)
+  static let small = BitmapSize(width: 8, height: 8)
   /// One point wider and higher than `ContentSize.even`.
   static let odd = BitmapSize(width: 31, height: 31)
   /// One point wide.

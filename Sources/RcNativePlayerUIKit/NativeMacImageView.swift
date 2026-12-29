@@ -107,8 +107,8 @@
     }
 
     /// Between two points the one nearer to zero is taken, as the cast in ImageScaling.java:172
-    /// does. A little over a half, as the rounding of a room may put its middle just past it.
-    private static let halfAPoint: CGFloat = 0.5 + 1 / 1024
+    /// does. The little over a half is what the rounding of a room of up to 2000 points can add.
+    private static let halfAPoint: CGFloat = 0.5 + 1 / 16_384
 
     private func show(alpha: Float) {
       let opacity = CGFloat(min(max(alpha, 0), 1))
