@@ -75,11 +75,11 @@
 
       placedBox = box
       let scaled = NativeImageGeometry.destination(
-        source: CGRect(origin: .zero, size: image.size), destination: box,
+        source: CGRect(origin: .zero, size: image.size), destination: room(of: box),
         scaleType: drawCommand.scaleType, scaleFactor: CGFloat(drawCommand.scaleFactor),
         cutsToWholePixels: false)
       let whole =
-        isOwnSize(scaled.size)
+        scaled.size == image.size
         ? CGRect(origin: Self.origin(ofUnscaled: image.size, in: box), size: image.size) : scaled
       let shown = whole.intersection(box)
       isHidden = shown.isEmpty
@@ -95,9 +95,15 @@
       if layer?.contentsRect != layerPart { layer?.contentsRect = layerPart }
     }
 
-    private func isOwnSize(_ size: CGSize) -> Bool {
-      abs(size.width - image.size.width) <= Self.roomRounding
-        && abs(size.height - image.size.height) <= Self.roomRounding
+    /// The box to scale the picture to. As wide or as high as the picture but for rounding, it is taken
+    /// to be exactly so: the scale would carry the difference to the other side, many times larger.
+    private func room(of box: CGRect) -> CGRect {
+      func length(_ length: CGFloat, near own: CGFloat) -> CGFloat {
+        abs(length - own) <= Self.roomRounding ? own : length
+      }
+      return CGRect(
+        x: box.minX, y: box.minY, width: length(box.width, near: image.size.width),
+        height: length(box.height, near: image.size.height))
     }
 
     /// The whole number of points from the corner of `box` that is nearest to its middle: half a

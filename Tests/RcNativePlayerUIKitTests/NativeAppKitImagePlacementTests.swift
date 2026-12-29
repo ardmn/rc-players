@@ -282,6 +282,34 @@
       #expect(painted.paintedBounds(pixelsPerPoint: 1) == place)
     }
 
+    /// The room is 0.99999 points wide, which would make the picture 79.9995 points high.
+    @Test(arguments: [ImageScale.inside, .fit, .fillWidth])
+    func aLineInARoomOfItsOwnWidthKeepsItsRows(scale: ImageScale) throws {
+      let bitmap = BitmapSize.line
+      let room: [ImageModifier] = [
+        .widthShare(0.9), .height(81), .sidePadding(left: 16.2, right: 90.8),
+      ]
+      let image = FractionalImage(frames: [room], bitmap: bitmap, scale: scale)
+      let player = try NativeAppKitWindowController.makeView(
+        data: ImagePlacementDocument.data(image))
+
+      let painted = try PlacementWindow.pixels(of: player).paintedBounds(pixelsPerPoint: 1)
+
+      let firstRow: CGFloat = 20
+      #expect(painted?.minY == firstRow)
+      #expect(painted?.height == CGFloat(bitmap.height))
+    }
+
+    /// A crop cuts itself as it paints; its layer would cut it once more on the screen.
+    @Test func aCropIsNotCutByItsLayer() throws {
+      let view = NativeMacImageView(
+        image: try picture(.landscape), draw: drawCommand(.crop), alpha: 1)
+
+      view.place(in: CGRect(x: 0, y: 0, width: 30, height: 30))
+
+      #expect(view.layer?.contentsRect == CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+
     /// A picture one point larger than its box loses its last row and column, not its first.
     @Test func aPictureThatIsCutOnOneSideShowsItsTopLeft() throws {
       let view = NativeMacImageView(image: try picture(.odd), draw: drawCommand(.none), alpha: 1)
