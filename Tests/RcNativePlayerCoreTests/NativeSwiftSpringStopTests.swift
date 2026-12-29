@@ -124,26 +124,39 @@ extension NativeSwiftAnimationResolutionTests {
       ])
   }
 
+  /// A spring that leaves `start` for `target` at 0 s, and gets another target before a pause.
+  struct RetargetedInFlight: Sendable {
+    let description: SpringDescription
+    let start: Float
+    let target: Float
+    /// The frame before the pause, the one that ends it, and the next one.
+    let frames: [SpringFrame]
+  }
+
   /// Steps of the pause are taken many at once, but never past a turn at the boundary, nor past the
   /// last one. The places are printed by AndroidX's `SpringStopEngine`.
   @Test(arguments: [
-    RetargetedSpring(
-      stiffness: 900, damping: 0.05, stopThreshold: 0.001, boundaryMode: .lower, start: 0.5,
-      legs: [
-        SpringLeg(target: 0, every: 0.05, moving: [0.035787]),
-        SpringLeg(target: 0.75, every: 8, moving: [0.266882]),
-        SpringLeg(target: 0.75, every: 0.016, moving: [0.387088]),
+    RetargetedInFlight(
+      description: SpringDescription(
+        stiffness: 900, damping: 0.05, stopThreshold: 0.001, boundaryMode: .lower),
+      start: 0.5, target: 0,
+      frames: [
+        SpringFrame(0.05, target: 0, 0.035787), SpringFrame(8.05, target: 0.75, 0.266882),
+        SpringFrame(8.066, target: 0.75, 0.387088),
       ]),
-    RetargetedSpring(
-      stiffness: 1600, damping: 0.1, stopThreshold: 0.001, boundaryMode: .lowerAndUpper, start: 0,
-      legs: [
-        SpringLeg(target: 1, every: 0.5, moving: [0.599735]),
-        SpringLeg(target: 0, every: 0.5, moving: [0.993254]),
-        SpringLeg(target: 0, every: 0.016, moving: [0.749113]),
+    RetargetedInFlight(
+      description: SpringDescription(
+        stiffness: 1600, damping: 0.1, stopThreshold: 0.001, boundaryMode: .lowerAndUpper),
+      start: 0, target: 1,
+      frames: [
+        SpringFrame(0.5, target: 1, 0.599735), SpringFrame(1, target: 0, 0.993254),
+        SpringFrame(1.016, target: 0, 0.749113),
       ]),
   ])
-  func aNewTargetBeforeAPauseTurnsAtItsBoundaries(spring: RetargetedSpring) throws {
-    try Self.expectFrames(of: spring)
+  func aNewTargetBeforeAPauseTurnsAtItsBoundaries(spring: RetargetedInFlight) throws {
+    let runtime = try spring.description.runtime(startingAt: spring.start, target: spring.target)
+
+    Self.expect(runtime, follows: spring.frames)
   }
 
   // MARK: Targets beyond the boundary
