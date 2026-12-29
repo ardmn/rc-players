@@ -47,6 +47,29 @@
       }
       #expect(placeDifferences(ours, expected, of: [.red, .green]) == [])
       withKnownIssue { #expect(placeDifferences(ours, expected, of: [.blue]) == []) }
+      let framedBackground = try swiftUIPicture {
+        direction.framed(stack.swiftUI { swiftUIChildren }).background(Paint.blue.swiftUI)
+      }
+      #expect(placeDifferences(ours, framedBackground, of: [.blue]) == [])
+    }
+
+    /// What a stack inside its frame has besides a background, and paints nothing.
+    enum Unpainted: CaseIterable {
+      case label, zIndex, visibility, emptyFrame, frameAcross
+    }
+
+    @available(macOS 13, *)
+    @Test(arguments: StackDirection.allCases, Unpainted.allCases)
+    func whatPaintsNothingLeavesTheBackgroundInItsPlace(
+      direction: StackDirection, unpainted: Unpainted
+    ) throws {
+      let stack = StackPair(direction: direction).remote { remoteChildren }
+        .background(Paint.blue.remote)
+
+      let without = try remotePicture { direction.framed(stack) }
+
+      let around = try remotePicture { direction.framed(remote(unpainted, direction, stack)) }
+      #expect(placeDifferences(around, without, along: direction) == [])
     }
 
     /// A frame around two views is a frame of each, as in SwiftUI: what the stack does with it does
@@ -228,6 +251,22 @@
           direction.framed(stack).frame(height: RemoteFloat(FramedStackSize.frameHeight))
         case .vertical:
           direction.framed(stack).frame(width: RemoteFloat(FramedStackSize.frameWidth))
+        }
+      }
+    }
+
+    @RemoteViewBuilder private func remote(
+      _ unpainted: Unpainted, _ direction: StackDirection, _ stack: some RemoteView
+    ) -> some RemoteView {
+      switch unpainted {
+      case .label: stack.accessibilityLabel("Inbox")
+      case .zIndex: stack.zIndex(1)
+      case .visibility: stack.visibility(.visible)
+      case .emptyFrame: stack.frame(width: nil)
+      case .frameAcross:
+        switch direction {
+        case .horizontal: stack.frame(height: RemoteFloat(FramedStackSize.frameHeight))
+        case .vertical: stack.frame(width: RemoteFloat(FramedStackSize.frameWidth))
         }
       }
     }

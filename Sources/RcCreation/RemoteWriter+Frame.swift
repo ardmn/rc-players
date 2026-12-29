@@ -119,7 +119,8 @@ extension RemoteWriter {
     let labelsFrame = label[..<(shownEnd ?? labelsView)]
     let row = button.filter(belongsToRow) + labelsFrame.filter(describesView)
     let look = button.filter { !belongsToRow($0) } + labelsFrame.filter { !describesView($0) }
-    return (Array(row), look + label[labelsFrame.endIndex...])
+    let labelsContent = withoutWhatIsDescribed(by: row, label[labelsFrame.endIndex...])
+    return (Array(row), look + labelsContent)
   }
 
   private static func isFrame(_ modifier: RemoteModifierElement) -> Bool {
@@ -174,12 +175,19 @@ extension RemoteWriter {
     // Only the box acts, so it is described as a plain frame is, but not by a view that may hide:
     // that one keeps what the box does not say itself.
     if mayViewHide {
-      let view = inner.filter { modifier in
-        !outer.contains { Self.describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
-      }
-      return (outer, view)
+      return (outer, withoutWhatIsDescribed(by: outer, inner))
     }
     return (outer + inner.filter(describesView), inner.filter { !describesView($0) })
+  }
+
+  /// `inner` without the parts of its description that `outer` sets too: the outer ones are spoken.
+  private static func withoutWhatIsDescribed(
+    by outer: some Collection<RemoteModifierElement>,
+    _ inner: some Collection<RemoteModifierElement>
+  ) -> [RemoteModifierElement] {
+    inner.filter { modifier in
+      !outer.contains { describesSame($0, modifier) }  // lint-ok: R15 a handful of modifiers
+    }
   }
 
   /// Whether both set the same part of a description: the label, the value or the role.

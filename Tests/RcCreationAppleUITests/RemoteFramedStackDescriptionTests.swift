@@ -6,12 +6,17 @@ import Testing
 /// The box that centres a framed stack changes nothing that is spoken: of two descriptions of one
 /// view the outer one is written, as for a stack that needs no box.
 @Suite struct RemoteFramedStackDescriptionTests {
-  @Test(arguments: DescribedStack.Surroundings.allCases, DescribedStack.Content.allCases)
+  @Test(
+    arguments: DescribedStack.Surroundings.allCases,
+    DescribedStack.Content.allCases.flatMap { content in
+      DescribedStack.Frame.allCases.map { (content, $0) }
+    })
   func aCentredStackSpeaksAsOneWithoutABox(
-    surroundings: DescribedStack.Surroundings, content: DescribedStack.Content
+    surroundings: DescribedStack.Surroundings, stack: (DescribedStack.Content, DescribedStack.Frame)
   ) throws {
-    let centred = DescribedStack(content: content, distribution: nil)
-    let withoutBox = DescribedStack(content: content, distribution: .top)
+    let (content, frame) = stack
+    let centred = DescribedStack(content: content, frame: frame, distribution: nil)
+    let withoutBox = DescribedStack(content: content, frame: frame, distribution: .top)
 
     let texts = try surroundings.texts(around: centred)
 
@@ -28,11 +33,16 @@ struct DescribedStack: RemoteView {
     case oneText, twoTexts, ownViewOfOneText
   }
 
+  enum Frame: CaseIterable {
+    case height, widthAndHeight
+  }
+
   static let outerWords = "Outer"
   static let innerWords = "Inner"
   private static let name = "title"
 
   let content: Content
+  let frame: Frame
   let distribution: RemoteVerticalDistribution?
 
   var body: some RemoteView {
@@ -47,7 +57,7 @@ struct DescribedStack: RemoteView {
     }
     .accessibilityLabel(RemoteString(RemoteVariable(Self.name, default: Self.innerWords)))
     .onTapGesture(.host(id: 1))
-    .frame(height: 100)
+    .frame(width: frame == .widthAndHeight ? 100 : nil, height: 100)
   }
 
   private var title: RemoteText {
