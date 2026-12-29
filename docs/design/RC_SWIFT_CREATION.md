@@ -160,7 +160,8 @@ name.
   modifier on several; a spacer, and an image whose frame sets both axes, take the frame's size
   themselves. So is a row of a `RemoteSection` around a view with a width of its own, and an exact
   frame along a stack of several children and no `distribution` of its own, which the box centres:
-  a stack with gaps, or one aligned to an edge in a frame that sets both lengths.
+  a stack with a `spacing:` other than 0, or one aligned to an edge in a frame that sets both
+  lengths. The automatic gap needs no box.
 - **Invalid states are type errors.** `flexWeight` returns stack content, not a view, so only a
   stack's builder accepts it. Actions write `RemoteVariable`s or `@RemoteState` storage, directly
   or through a `RemoteBinding`, so an expression or a constant cannot be a target. `opacity(_:)`
