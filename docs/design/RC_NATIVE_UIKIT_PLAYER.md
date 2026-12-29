@@ -573,7 +573,8 @@ The in-memory cache key includes the opaque reference, encoding, type, and decla
 
 Conceptual `ImageLayout` nodes own a `UIImageView`. Bitmap commands inside a canvas remain in the
 ordered command stream so transforms, clipping, blend state, and primitive interleaving are
-preserved. AndroidX scale modes use a shared deterministic integer-centering geometry policy.
+preserved. Both take AndroidX's scale modes from one geometry policy: a bitmap in a canvas is cut to
+whole numbers as there, the picture of an `ImageLayout` node is not, as a point is several pixels.
 Embedded fonts are registered process-wide from private temporary files and unregistered when the
 owning player releases its font registry.
 
