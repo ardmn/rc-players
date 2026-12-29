@@ -132,12 +132,11 @@
       case view, ownView, branch, falseBranch, loop, optional, withEmptySwitch, environmentReader
       case tapped, ownErasedView, erasedEnvironmentReader
 
-      /// How many framed stacks around one another a document can hold. A type that does not tell
-      /// how many children it writes costs each stack two of the players' 256 levels more.
+      /// How many framed stacks around one another a document can hold of the players' 256 levels.
+      /// The first two write a stack of their own around the view.
       var depth: Int {
         switch self {
         case .ownView, .environmentReader: 50
-        case .ownErasedView, .erasedEnvironmentReader: 60
         default: 80
         }
       }
@@ -226,7 +225,7 @@
     @available(macOS 13, *)
     @Test(arguments: StackDirection.allCases)
     func aSquareInManyFramedStacksWithAWeightIsReadable(direction: StackDirection) throws {
-      let depth = OneChild.ownErasedView.depth
+      let depth = OneChild.view.depth
       let nested = (1...depth).reduce(AnyRemoteView(Paint.red.remoteChild)) { inner, _ in
         let weighted = inner.flexWeight(1)
         return switch direction {

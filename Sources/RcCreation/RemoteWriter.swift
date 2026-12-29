@@ -724,9 +724,10 @@ package final class RemoteWriter {
 
   /// The gap, in pixels, a row writes as leading padding on the child written next; `nil` for none.
   private var pendingRowGap: Float? {
-    guard let row = parents.last, row.children > 0, row.rowGap > 0 else { return nil }
+    guard let row = parents.indices.last, parents[row].children > 0, parents[row].rowGap > 0
+    else { return nil }
 
-    return row.rowGap
+    return parents[row].rowGap
   }
 
   /// The modifiers the built-in view being written applies, leaving none for its children.

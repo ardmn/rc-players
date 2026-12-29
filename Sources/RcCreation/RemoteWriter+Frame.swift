@@ -21,11 +21,15 @@ extension RemoteWriter {
   func centringFrame(alongWidth: Bool) -> CentringFrame? {
     var isExact = false
     var isFramedAcross = false
-    for case .frame(let width, let height, let alignment, _) in pendingModifiers.reversed() {
-      if alignment != nil { break }
-      let (along, across) = alongWidth ? (width, height) : (height, width)
-      if across != nil { isFramedAcross = true }
-      if case .exact? = along { isExact = true }
+    for modifier in pendingModifiers.reversed() {
+      if Self.isAlignedFrame(modifier) { break }
+      switch (modifier, alongWidth) {
+      case (.frame(.exact?, let across, _, _), true), (.frame(let across, .exact?, _, _), false):
+        isExact = true
+        if across != nil { isFramedAcross = true }
+      case (.frame(_, .some, _, _), true), (.frame(.some, _, _, _), false): isFramedAcross = true
+      default: break
+      }
     }
     guard isExact else { return nil }
 
@@ -36,12 +40,12 @@ extension RemoteWriter {
   /// a width of its own, as a component keeps only one width.
   private var needsFrameBox: Bool {
     var isInListRow = false
-    for case .frame(let width, _, let alignment, let role) in pendingModifiers {
-      if alignment != nil { return true }
-      switch width {
-      case .exact: if isInListRow { return true }
-      case .fill: if role == .listRow { isInListRow = true }
-      case nil: break
+    for modifier in pendingModifiers {
+      switch modifier {
+      case .frame(_, _, .some, _): return true
+      case .frame(.exact?, _, _, _): if isInListRow { return true }
+      case .frame(.fill?, _, _, .listRow): isInListRow = true
+      default: break
       }
     }
     return false
